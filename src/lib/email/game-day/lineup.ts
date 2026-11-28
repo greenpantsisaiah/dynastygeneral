@@ -104,6 +104,13 @@ export interface StrategistFix {
   lock: Date | null;
   /** Game-time decisions: when the inactives come out (CT label). */
   inactives?: { at: Date; label: string };
+  /**
+   * Game-time only: the fallback plays before the inactives come out AND is
+   * the better bet (the starter is Doubtful, or the fallback's shrunk rate
+   * beats his). Red team 2026-11-28: never tell a user to keep a Questionable
+   * 4.6-a-game starter over a healthy 8.2-a-game fallback.
+   */
+  startFallback?: boolean;
 }
 
 export interface MoneyballSwap {
@@ -353,6 +360,9 @@ export function buildLeagueLineup(args: {
       kind: "game_time", slot, starter: p, replacement: rep,
       lock: minTime(p.kickoff.at, rep?.kickoff?.at),
       inactives: { at, label: inactivesLabel(at, args.now) },
+      startFallback:
+        !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime() &&
+        (p.injury === "Doubtful" || (rep.ppg?.shrunk ?? -Infinity) > (p.ppg?.shrunk ?? Infinity)),
     });
   }
 

@@ -178,6 +178,22 @@ console.log("not playing");
   check("a Doubtful starter is not in root for", !(r.game?.mine ?? []).some((p) => p.id === "t1"));
 }
 
+{
+  // Red team round 2: a Questionable starter whose early fallback outscores him.
+  const sp = new Map(players);
+  sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
+  sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 3, t2: 12 });
+  const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
+  const f = r.fixes.find((x) => x.starter?.id === "t1");
+  check("early fallback that outscores the Questionable starter is the call", f?.startFallback === true && f.replacement?.id === "t2");
+  const lines = strategistRead([r]).lines.join(" ");
+  check("Strategist says start the fallback, never keep the weaker starter", /start Tad Hurt over Ty Q before 12:00 PM CT/.test(lines) && !/keep Ty Q/i.test(lines), lines);
+  check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("more fix"), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
+  check("Moneyballer says every OTHER starter when the Strategist owns a slot", moneyballRead([r]).lines.every((l) => !/^Every starter/.test(l)));
+}
+
 console.log("games and root for");
 {
   check("week game built with the opponent's label, never a roster number", at10.game?.opponent === "mgr2" && !/Roster/.test(at10.game?.opponent ?? ""));
