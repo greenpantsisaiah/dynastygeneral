@@ -80,6 +80,12 @@ import {
 import { DIAL_SPECS, isAtDefault } from "@/lib/lab/dial-types";
 import { loadEffectiveDials } from "@/lib/lab/league-doctrine";
 import { parseCoachRequest } from "@/lib/coach/request";
+import {
+  buildIdentityCheck,
+  findOwnershipContradictions,
+  managerIdentities,
+  type RosteredPlayer,
+} from "@/lib/coach/league-identity";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -493,6 +499,27 @@ yet. When the user asks about a rookie:
   - Availability check follows the rule above: top_available
     presence = on the board; absence + picks_made hit = drafted;
     absence from both = outside the realistic pool.
+
+## Who owns whom: one manager, several names
+
+A manager answers to more than one name. \`opponents[i].also_known_as\`
+(and \`me.also_known_as\`) lists every one: the Sleeper team name
+("Mud Crabs") and the manager's handle ("KnewJack"), plus co-managers.
+Trade offers and the draft board show the handle; standings show the
+team name. They are the SAME team. Never tell the user a player is on
+"X, not Y" when X and Y are two names for one roster, and never ask the
+user to check who "really" sent an offer because the name differs from
+the team name.
+
+Ownership claims come ONLY from \`me.players\`, \`opponents[i].roster\`,
+or an \`[IDENTITY CHECK]\` block (resolved from Sleeper rosters fetched
+this turn). Web search, prior chat turns, and draft history do not
+establish who rosters a player today. When the user names a player and
+the \`[IDENTITY CHECK]\` block says where he is, state it that way. When
+a player the user names is not on any roster in context, say Sleeper
+shows him unrostered in this league as of this read; do not guess an
+owner. When identifying an opponent in a reply, use "Team (handle)" on
+first mention, e.g. "Mud Crabs (KnewJack)".
 
 ## Opponent rosters are KNOWN. Name specific players.
 
@@ -1051,6 +1078,11 @@ export async function POST(
     mySleeperUserId: sleeperUser?.user_id ?? null,
   });
   const { snapshot, ranked, windows } = leagueContext;
+  // Rosters are fetched no-store above, so this is the moment the
+  // ownership facts Coach cites were read from Sleeper.
+  const rostersFetchedAt = new Date().toISOString();
+  const identities = managerIdentities(snapshot.rosters);
+  const identityByRoster = new Map(identities.map((i) => [i.roster_id, i]));
   const opponents = buildOpponentReadout(snapshot);
 
   // Counterparty-stated-plans: persistent notes the user logs about
@@ -1586,6 +1618,7 @@ export async function POST(
     me: me
       ? {
           owner: me.owner_name,
+          also_known_as: identityByRoster.get(me.roster_id)?.labels ?? [],
           position_counts: me.position_counts,
           // Per-position deficit between starter requirement and
           // current count. Use this for "do I need another QB" /
@@ -1801,6 +1834,12 @@ export async function POST(
           .length;
       return {
         owner: r.owner_name ?? t?.owner_name ?? `Roster ${r.roster_id}`,
+        // Every name this manager answers to. The user may say the
+        // handle (trade offers, draft board) or the team name
+        // (standings); both mean this roster. See league-identity.ts.
+        team_name: identityByRoster.get(r.roster_id)?.team_name ?? null,
+        manager: identityByRoster.get(r.roster_id)?.manager ?? null,
+        also_known_as: identityByRoster.get(r.roster_id)?.labels ?? [],
         roster_id: r.roster_id,
         picks: picksCount,
         position_counts: r.position_counts ?? null,
@@ -2055,7 +2094,29 @@ export async function POST(
     history.length > COACH_HISTORY_LIMIT
       ? history.slice(-COACH_HISTORY_LIMIT)
       : history;
-  const turnContent = `<current_state>\n${JSON.stringify(contextPayload, null, 2)}\n</current_state>${tradeGuard}${taxiGuard}${unreadSurfaceGuard}\n\n${message}`;
+  // Ownership + identity facts for the managers and players the user
+  // named, resolved from the live rosters before the model runs. Bug
+  // 2026-11-28: "KnewJack offered me Waller" and Coach answered that
+  // Waller was on Mud Crabs "not KnewJack, per the snapshot". KnewJack
+  // is Mud Crabs. Coach now gets the join as a fact, not a puzzle.
+  const rosteredPlayers: RosteredPlayer[] = [];
+  if (me) {
+    for (const pid of me.player_ids) {
+      const p = myRosterResolved.get(pid);
+      if (p) rosteredPlayers.push({ player_id: pid, name: humanize(p).name, roster_id: me.roster_id });
+    }
+  }
+  for (const [rid, list] of opponentRostersByRosterId) {
+    for (const p of list) rosteredPlayers.push({ player_id: p.player_id, name: p.name, roster_id: rid });
+  }
+  const identityCheck = buildIdentityCheck({
+    message,
+    identities,
+    players: rosteredPlayers,
+    fetchedAt: rostersFetchedAt,
+  });
+  const identityBlock = identityCheck ? `\n\n${identityCheck}\n` : "";
+  const turnContent = `<current_state>\n${JSON.stringify(contextPayload, null, 2)}\n</current_state>${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${identityBlock}\n\n${message}`;
   const messages: Anthropic.MessageParam[] = [
     ...trimmedHistory.map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: turnContent },
@@ -2115,11 +2176,31 @@ export async function POST(
     );
   }
 
-  const text = response.content
+  const rawText = response.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
     .map((b) => b.text)
     .join("\n")
     .trim();
+
+  // Post-model ownership check against the same live rosters. A reply
+  // that pins a player on the wrong team, or splits one manager into
+  // two, gets a correction appended and opens an incident.
+  const ownershipIssues = findOwnershipContradictions(
+    rawText,
+    identities,
+    rosteredPlayers,
+  );
+  if (ownershipIssues.length > 0) {
+    console.error(
+      "[coach:ownership]",
+      JSON.stringify({ leagueId, issues: ownershipIssues.map((i) => i.kind) }),
+    );
+  }
+  const text = ownershipIssues.length
+    ? `${rawText}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
+        .map((i) => i.detail)
+        .join(" ")}`
+    : rawText;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is
