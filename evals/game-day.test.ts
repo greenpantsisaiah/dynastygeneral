@@ -11,6 +11,8 @@ import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actionVerb, agreeLine, andList, gamblerRead, moneyballRead, panelHeadline, strategistRead } from "../src/lib/email/game-day/panel";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
+import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
+import type { WeekGame } from "../src/lib/email/game-day/lineup";
 import { resolveSendMode } from "../src/lib/email/send-guard";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -139,16 +141,80 @@ const mb = moneyballRead(panel.leagues);
 check("Moneyballer cites both raw rates", mb.lines.some((l) => l.includes("Walt Fast") && l.includes("Will Slow") && /in 10/.test(l)));
 check("Moneyballer never mentions the hole", !mb.lines.some((l) => l.includes("Ray Out")));
 check("Gambler reads a game or says none matters", gamblerRead(panel.leagues).lines.length >= 1);
-check("agree box names the hole", agreeLine(panel.leagues).startsWith("All 3 agree on benching Ray Out"));
+check("order box names the hole first", agreeLine(panel.leagues).startsWith("First, fix Ray Out in Test League"), agreeLine(panel.leagues));
+check("order box never claims a consensus nobody stated", !/All 3 agree/.test(agreeLine(panel.leagues)));
 check("verb is Fix with a hole", actionVerb(at10) === "Fix");
 check("verb is Check with only inactives to watch", actionVerb({ ...at10, swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") }) === "Check");
-check("headline counts holes and swaps, not game-time calls", panelHeadline(panel).startsWith("3 lineup fixes before 12:00 PM"), panelHeadline(panel));
+check("headline leads with the first named move", panelHeadline(panel).startsWith("Start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
+check("headline counts the other fixes, not game-time calls", panelHeadline(panel).endsWith("Plus 2 more fixes."), panelHeadline(panel));
 const em = composeGameDayEmail({ ownerName: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10, userNames: ["Test League"] });
 check("email lint clean", em.lint.length === 0, em.lint.join(" | "));
 check("no em dash", !/—/.test(em.html + em.text));
 check("Sleeper lineup link", em.html.includes("https://sleeper.com/leagues/L1/team"));
 const bad = composeGameDayEmail({ ownerName: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "", sendDate: sunday10, preview: true });
 check("missing address is a lint failure shown on previews", bad.lint.includes("missing mailing address") && bad.html.includes("Preview only"));
+
+
+// ---------- red team (2026-11-28): players who are not playing ----------
+console.log("not playing");
+{
+  const extra = new Map(players);
+  const pl = (id: string, o: Record<string, unknown>) => extra.set(id, { player_id: id, ...o } as unknown as SleeperPlayer);
+  pl("w1", { full_name: "Will Slow", position: "WR", team: null, status: "Active" }); // released, still started
+  pl("w2", { full_name: "Walt Fast", position: "WR", team: "NYJ", status: "Inactive" }); // practice squad
+  const r = buildLeagueLineup({ ...base, players: extra, now: sunday10 }) as LeagueLineup;
+  const fx = r.fixes.find((f) => f.starter?.id === "w1");
+  check("a starter with no NFL team is a hole", fx?.kind === "cant_play" && fx.starter?.offRoster === "not on an NFL team");
+  check("an Inactive bench player is never suggested", !r.fixes.some((f) => f.replacement?.id === "w2") && !r.swaps.some((s) => s.bench.id === "w2"));
+  check("the hole line says why", strategistRead([r]).lines.some((l) => l.includes("Will Slow is not on an NFL team")));
+}
+
+{
+  const dp = new Map(players);
+  dp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Doubtful", status: "Active" } as unknown as SleeperPlayer);
+  const r = buildLeagueLineup({ ...base, players: dp, now: sunday10 }) as LeagueLineup;
+  const lines = strategistRead([r]).lines.join(" ");
+  check("Doubtful prints as Doubtful, never as Questionable", lines.includes("Ty Q (Doubtful, Test League)") && !/Ty Q[^.]*is Questionable/.test(lines), lines);
+  check("a Doubtful starter is not in root for", !(r.game?.mine ?? []).some((p) => p.id === "t1"));
+}
+
+{
+  // Red team round 2: a Questionable starter whose early fallback outscores him.
+  const sp = new Map(players);
+  sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
+  sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 3, t2: 12 });
+  const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
+  const f = r.fixes.find((x) => x.starter?.id === "t1");
+  check("early fallback that outscores the Questionable starter is the call", f?.startFallback === true && f.replacement?.id === "t2");
+  const lines = strategistRead([r]).lines.join(" ");
+  check("Strategist says start the fallback, never keep the weaker starter", /start Tad Hurt over Ty Q before 12:00 PM CT/.test(lines) && !/keep Ty Q/i.test(lines), lines);
+  check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("more fix"), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
+  check("Moneyballer says every OTHER starter when the Strategist owns a slot", moneyballRead([r]).lines.every((l) => !/^Every starter/.test(l)));
+}
+
+console.log("games and root for");
+{
+  check("week game built with the opponent's label, never a roster number", at10.game?.opponent === "mgr2" && !/Roster/.test(at10.game?.opponent ?? ""));
+  check("your own team reads You when no team name is set", at10.game?.myTeam === "You");
+  check("record from Sleeper", at10.game?.myRecord === "0-0");
+  const g = (o: Partial<WeekGame>): WeekGame => ({ myTeam: "A", myRecord: "1-1", opponent: "B", oppRecord: "1-1", win_pct: 0.5, playoff_now: 0.5, playoff_if_win: 0.7, playoff_if_loss: 0.3, medianGame: false, mine: [], theirs: [], ...o });
+  check("eliminated says under 2%, no 0% numbers", stakesLine(g({ playoff_now: 0, playoff_if_win: 0.01, playoff_if_loss: 0 })).includes("under 2% even with a win") && !/ 0%/.test(stakesLine(g({ playoff_now: 0, playoff_if_win: 0.01, playoff_if_loss: 0 }))));
+  check("clinched says seeding, no 100%", /seeding/.test(stakesLine(g({ playoff_now: 1, playoff_if_win: 1, playoff_if_loss: 0.99 }))));
+  check("sim declined prints no odds", !/%/.test(stakesLine(g({ win_pct: null, playoff_now: null, playoff_if_win: null, playoff_if_loss: null }))));
+  check("either way only when win and loss print the same", !/either way/.test(stakesLine(g({ playoff_now: 0.97, playoff_if_win: 0.99, playoff_if_loss: 0.964 }))));
+  check("median league says so", /league median/.test(stakesLine(g({ medianGame: true }))));
+  const ko = sched.byTeam.get("BAL")!;
+  const rp = (id: string) => ({ id, name: id, team: "BAL", kickoff: ko });
+  const L = (name: string, mine: string[], theirs: string[]) => ({ ...at10, leagueName: name, game: g({ mine: mine.map(rp), theirs: theirs.map(rp) }) });
+  const rr = rootRows([L("A", ["x", "y"], ["z"]), L("B", ["x"], ["y"])]);
+  check("root for nets across leagues", rr.forYou.map((r) => r.player.id).join() === "x");
+  check("a player for and against you nets to zero and drops", !rr.forYou.some((r) => r.player.id === "y") && !rr.against.some((r) => r.player.id === "y"));
+  check("root against", rr.against.map((r) => r.player.id).join() === "z");
+  const none = composeGameDayEmail({ ownerName: "izzy", panel: { week: 12, leagues: [], skipped: [{ leagueName: "X", reason: "could not load" }] }, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10 });
+  check("zero lineups read blocks the broadcast, never says lineups are set", none.lint.length > 0 && !/lineups are set/.test(none.subject));
+}
 
 // ---------- send guard (user send path, 2026-11-28) ----------
 console.log("send guard");
