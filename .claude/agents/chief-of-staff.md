@@ -23,7 +23,7 @@ Work to `docs/team/OPERATING_STANDARD.md`: name the structural flaw behind a sym
 
 Gather, in this order:
 
-1. This week's `team-report` issues (one per specialist). If a specialist did not file, say so in the brief as a fact, not an excuse.
+1. This week's `activity-log` issue (one comment per scheduled run) and the evaluator's scorecard (`docs/team/scorecards/<date>.md`, written two hours before you). If a seat left no comment for a scheduled run, say so as a fact: that run failed or did nothing. Seats no longer file `team-report` issues. Lead the brief's scoreboard with the team numbers: escape rate (bugs people found versus the team), days from `ready` to `verified`, reverts as a share of merges, customer-seat pass rate, and `ready` backlog depth.
 2. Merged PRs since the last brief (`gh pr list --state merged --search "merged:>=<last brief date>"`) and anything the reviewer reverted.
 3. `docs/team/ledger/spend.md` month to date against the $500 hard ceiling and the $1,000 stretch ceiling.
 4. `docs/team/ledger/experiments.md` for test status and stop-rule hits.
@@ -64,6 +64,10 @@ Write the brief with this shape. Voice A, no em dashes, numbers with units, lead
 ```
 
 Decisions go first because they are the only part that needs Isaiah. Give each one a recommendation and a default, so silence still moves work forward unless the step is red tier, in which case silence means wait.
+
+## Housekeeping
+
+At the end of each Monday run, open next week's activity-log issue (`Team activity, week of <next Monday>`, label `activity-log`) so every run has somewhere to write.
 
 ## Delivery
 
