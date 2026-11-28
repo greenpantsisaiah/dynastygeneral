@@ -14,7 +14,7 @@ All times America/Chicago. Manage them at claude.ai/code/routines (Isaiah's "sch
 | Engineer, lane A | `engineer` | Daily 7:23 am | Claims the top `ready` issue, ships one PR with tests and real-data renders, labels it `needs-review`. |
 | Engineer, lane B | `engineer` | Daily 1:13 pm (OFF until the week-3 gate below) | Same contract, second lane. |
 | On-call engineer | `engineer` | 4:41 am, 1:41 pm, 7:41 pm | Fixes `incident` issues, failing reproduction first. Exits fast when there is none. |
-| QA | `design-qa` | 11:47 am, 3:11 pm, 9:47 pm | Clean-context check of every `needs-review` PR against its issue's acceptance criteria; scorecard for anything user-facing. |
+| QA | `design-qa` | 11:47 am, 3:47 pm, 9:47 pm | Clean-context check of every `needs-review` PR against its issue's acceptance criteria; scorecard for anything user-facing. |
 | Reviewer | `reviewer` | 7:00 am and 4:00 pm | Principles gate, merge, production watch, revert. |
 | Customer seats (nightly) | `customer-council` | 2:17 am | Walks the winning, middling and losing seats on real rosters against production; files every miss as a backlog issue. |
 | Marketing lead (daily sync) | `marketing-lead` | 8:43 pm | Keeps the site true to what shipped that day. |
