@@ -45,8 +45,8 @@ export default function HowItWorksPage() {
                 rosters, draft state, traded picks, opponent owners, league
                 format (1QB / superflex / TE-premium), and your full pick
                 schedule. Sleeper is live today; MyFantasyLeague support is
-                shipping next via the same engine. Each visit triggers a
-                fresh read of your league.
+                shipping next via the same engine. Rosters and traded picks
+                are re-read from Sleeper on every visit.
               </p>
               <p>
                 Mid-draft, picks live on the host's draft endpoint, NOT on the
@@ -59,8 +59,6 @@ export default function HowItWorksPage() {
               n={2}
               title="Windows + Contender Outlook"
               kicker="Direction this year, trajectory five years out"
-              imageSrc="/marketing/contender-outlook.png"
-              imageAlt="Contender Outlook showing 5-year forecast with 2030 peak and protect-the-window bullets"
               reverse
             >
               <p>
@@ -84,8 +82,6 @@ export default function HowItWorksPage() {
               n={3}
               title="The Decision Card"
               kicker="One synthesized take per pick, with PLAYS FROM HERE"
-              imageSrc="/marketing/decision-card.png"
-              imageAlt="Decision card with Plays From Here move-level options and Live Strategy Board paths"
             >
               <p>
                 When the draft is live, the engine produces ONE Decision
