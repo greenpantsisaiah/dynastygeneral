@@ -118,6 +118,29 @@ function run() {
     describeRole(prof({ snap_share: 0.49, targets_per_game: 4.6 })),
   );
 
+  // Injury year (PR #182 review): same 70% role in games played, but only
+  // 8 games, so the season share is 33%. The trend must read the role, not
+  // the missed games: flat, not "down 37 pts".
+  const injuryYear = readOpportunity({
+    prev: prof({
+      snap_share: 340 / 1031,
+      snap_share_basis: "season",
+      snap_share_in_games_played: 340 / 485,
+      games_played: 8,
+    }),
+    prevPrev: prof({ snap_share: 0.7, snap_share_basis: "season", snap_share_in_games_played: 0.7, games_played: 17 }),
+  });
+  check(
+    "injury year with an unchanged role -> trend flat, not falling",
+    injuryYear?.trend === "flat" && /in games played stable vs 70%/.test(injuryYear.detail),
+    injuryYear?.detail ?? "null",
+  );
+  check(
+    "injury-year line leads with the season share and shows the in-games share",
+    injuryYear?.line.startsWith("33% snaps (70% in 8 games played)") === true,
+    injuryYear?.line ?? "null",
+  );
+
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed > 0) process.exit(1);
 }
