@@ -58,7 +58,7 @@
  */
 
 import type { OpportunityProfile } from "@/lib/players/season-stats";
-import { readOpportunity } from "@/lib/players/opportunity-read";
+import { readOpportunity, roleSnapShare } from "@/lib/players/opportunity-read";
 
 // INTERIM ABSOLUTE THRESHOLDS (see C4a above). These three constants are
 // the forked-build's hardcoded numbers. They are slated for deletion when
@@ -133,15 +133,16 @@ export function assessTaxiAdvisable(args: {
   }
 
   // Trigger 1: established role last year (startable-caliber usage).
-  if (
-    prevOpportunity?.snap_share != null &&
-    prevOpportunity.snap_share >= ESTABLISHED_SNAP_SHARE
-  ) {
+  // Judge the role on snaps in games played: missed games are availability,
+  // not a smaller role (a 70%-snap starter who missed half the season is
+  // still a starter, not a taxi stash).
+  const roleShare = roleSnapShare(prevOpportunity);
+  if (roleShare != null && roleShare >= ESTABLISHED_SNAP_SHARE) {
     return {
       advisable: false,
       reason: `established a real role last year (${pct(
-        prevOpportunity.snap_share,
-      )} snaps); starting-caliber usage belongs on your active roster, not stashed where it cannot be started`,
+        roleShare,
+      )} snaps in games played); starting-caliber usage belongs on your active roster, not stashed where it cannot be started`,
     };
   }
   if (
