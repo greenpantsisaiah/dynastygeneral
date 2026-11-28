@@ -152,8 +152,9 @@ export function renderGamesText(a: { leagues: LeagueLineup[]; lineupHref: (leagu
   const asOf = a.leagues[0]?.asOf ?? new Date();
   if (forYou.length || against.length) {
     out.push("", "ROOT FOR, ROOT AGAINST (games not yet started)");
-    if (forYou.length) out.push("  Root for:", ...forYou.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, true, asOf)}`));
-    if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`));
+    const more = (rs: RootRow[]) => (rs.length > MAX_ROOT ? [`    and ${rs.length - MAX_ROOT} more`] : []);
+    if (forYou.length) out.push("  Root for:", ...forYou.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, true, asOf)}`), ...more(forYou));
+    if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`), ...more(against));
   }
   return out.join("\n");
 }

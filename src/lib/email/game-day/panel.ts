@@ -86,7 +86,9 @@ function gameTimeLines(gt: Fx[]): string[] {
     const who = [...byName].map(([n, e]) => `${n} (${e.status}, ${andList(e.leagues)})`);
     const kickoff = kick(xs[0].f.starter!, xs[0].l.asOf);
     const many = byName.size > 1;
-    out.push(`${andList(who)} ${many ? "are" : "is"} listed for the ${kickoff} CT ${many ? "games" : "game"}. Inactives come out ${label} CT, and Sleeper lets you swap ${many ? "each" : "him"} until kickoff.`);
+    const allEarly = xs.every(({ f }) => f.startFallback);
+    const wait = allEarly ? ", too late to wait on: your other option plays first." : `, and Sleeper lets you swap ${many ? "each" : "him"} until kickoff.`;
+    out.push(`${andList(who)} ${many ? "are" : "is"} listed for the ${kickoff} CT ${many ? "games" : "game"}. Inactives come out ${label} CT${wait}`);
     const steps: string[] = [];
     const none: string[] = [];
     const early: string[] = [];
@@ -135,7 +137,7 @@ export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   );
   if (swaps.length > shown.length) lines.push(`${plural(swaps.length - shown.length, "more swap")} clear${swaps.length - shown.length === 1 ? "s" : ""} the same bar; the buttons below open those lineups.`);
   const other = swaps.length || leagues.some((l) => l.fixes.length);
-  if (checked > 0) lines.push(`${other ? "Every other starter" : "Every starter"} is already your best healthy option at his slot, by points per game this season.`);
+  if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, by points per game this season.`);
   const title = swaps.length ? `${plural(swaps.length, "slot")} ${swaps.length === 1 ? "leaves" : "leave"} points on the bench` : "No bench upgrades";
   return { title, lines: lines.length ? lines : ["Not enough games played yet to compare starters with the bench."], source: "Points per game from this season's Sleeper scores, adjusted for how many games each player has played." };
 }
@@ -187,11 +189,11 @@ export function agreeLine(leagues: LeagueLineup[]): string {
   );
   const swaps = leagues.reduce((n, l) => n + l.swaps.length, 0);
   const gt = leagues.reduce((n, l) => n + l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).length, 0);
-  const early = byLock(leagues).flatMap((l) => l.fixes.filter((f) => f.startFallback && f.replacement).map((f) => `${f.replacement!.name} for ${f.starter!.name} in ${l.leagueName}`));
+  const early = byLock(leagues).flatMap((l) => l.fixes.filter((f) => f.startFallback && f.replacement).map((f) => `${f.replacement!.name} for ${f.starter!.name} in ${l.leagueName}${f.replacement!.kickoff ? ` before ${ctWhen(f.replacement!.kickoff.at, l.asOf)} CT` : ""}`));
   const top = swingLeague(leagues);
   const parts: string[] = [];
   if (holes.length) parts.push(`First, fix ${holes.length > 3 ? `the ${holes.length} holes above` : andList(holes)}.`);
-  if (early.length) parts.push(`${holes.length ? "Then start" : "Start"} ${andList(early)} before kickoff.`);
+  if (early.length) parts.push(`${holes.length ? "Then start" : "Start"} ${andList(early)}.`);
   if (swaps) parts.push(`${holes.length || early.length ? "Then make" : "Make"} the Moneyballer's ${plural(swaps, "swap")}.`);
   if (gt) parts.push(`Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`);
   if (top) parts.push(`${parts.length ? "After that, spend" : "Spend"} your time on ${top.leagueName}.`);
