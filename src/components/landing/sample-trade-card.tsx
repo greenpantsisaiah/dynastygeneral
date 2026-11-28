@@ -43,7 +43,7 @@ export function SampleTradeCard() {
           Sample · Worth trying · 1 of 2
         </div>
         <span className="rounded-full border border-border-strong px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-          Trade before Thu 7:15 PM CT
+          Trade before Thu Dec 3, 7:15 PM CT
         </span>
       </div>
       <p className="mt-3 text-lg font-semibold leading-snug text-foreground">
@@ -101,7 +101,7 @@ export function SampleTradeCard() {
           2 of 3 lean sell, if the price is right.
         </span>{" "}
         <span className="text-muted">
-          Ask him for his RB2 plus his 2027 2nd, about even by the engine&apos;s
+          Ask him for a young RB off his bench plus his 2027 2nd, about even by the engine&apos;s
           trade values. His 2027 1st would be a great return. If it doesn&apos;t
           land, two other managers are short a WR.
         </span>

@@ -18,7 +18,7 @@ export function InboxSection() {
         <div className="mt-10 grid gap-4 md:grid-cols-3">
           <Card
             title="Trades worth trying"
-            body="Up to 3 per week, one per league where a move is worth making. Each names the player, the manager to ask, what to ask for from their roster or picks, and who else to call if it doesn't land."
+            body="Up to 3 per week, one per league where a move is worth making. Each names the player, the manager to ask, what to ask for from their bench or picks, and who else to call when another manager fits."
           />
           <Card
             title="Your week in every league"
