@@ -54,6 +54,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: `roster.owner_id === userId` inline for identity resolution (skips `co_owners`). Lint rule "no raw owner_id identity resolution (use isRosterOwnedBy)" bans `.owner_id ===` outside the canonical.
 - **Bug class avoided**: 2026-05-23 architecture audit found 5 identity resolutions with 3 different co-owner behaviors; the snapshot's own `is_me` omitted `co_owners` despite INVARIANTS.md flagging co-ownership as a trust-breaking class (a co-owner viewing their hub got `is_me: false` on their own team, cascading wrong identity to the Decision card, Coach context, and position counts).
 
+### Manager identity + player ownership for Coach (one manager, several names)
+
+- **Canonical**: `managerIdentities(rosters)`, `buildIdentityCheck({ message, identities, players, fetchedAt })`, and `findOwnershipContradictions(reply, identities, players)` in `src/lib/coach/league-identity.ts`. Source fields: `team_name`, `manager_name`, `co_manager_names` on `RosterSnapshot` (`league-state/snapshot.ts`); `owner_name` stays the display label every other surface reads.
+- **Returns**: per roster every label it answers to (team name, handle, co-managers) plus a "Team (handle)" display; a pre-model `[IDENTITY CHECK]` block placing each manager and player the user named on a live roster; post-model `wrong_owner` / `alias_split` issues.
+- **Use**: the Coach route ships `also_known_as` / `team_name` / `manager` per opponent, injects the identity block into the user turn, and appends a correction plus logs `[coach:ownership]` (opens an incident) when a reply contradicts the rosters.
+- **Anti-pattern**: shipping a manager to an LLM under one name only, or letting the model state "X rosters Y" from web search, chat history, or draft history instead of the live rosters.
+- **Bug class avoided**: 2026-11-28 founder report (The Final Countdown). "KnewJack offered me Waller"; Coach said Waller was on "Mud Crabs, not KnewJack, per the snapshot". KnewJack is Mud Crabs. Locked by `evals/coach-league-identity.test.ts` (real-league snapshot).
+
 ### Roster ownership (which players a roster owns right now, draft-status-gated)
 
 - **Canonical**: `ownedPlayerIds({ rosterPlayers, draftedForRoster, draftStatus })` in `src/lib/sleeper/roster-ownership.ts`, with `isLiveDraft(status)` and `draftedIdsByRoster(picks)`

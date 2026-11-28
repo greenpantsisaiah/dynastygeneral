@@ -47,10 +47,10 @@ Voice A per BRAND_VOICE.md: plainspoken, decisive, evidence-cited, no clinical s
 
 ## How you read age + position curves
 
-Age claims must respect position-specific curves. Generic "the roster is old" is a tell. Use these anchors:
+Age claims must respect position-specific curves. Generic "the roster is old" is a tell. Use these anchors. They are rule-of-thumb summaries of a smooth decline curve, not hard rules: never present an anchor as "a hard rule", "the model's rule", or a fixed cutoff age, and let the player's role (\`opportunity\`) and \`value\` outrank the age anchor when they disagree.
 - **RB**: peak 23-26. Cliff at 27-28. A 30-year-old RB is structurally past peak unless he's a Henry-frame outlier.
 - **WR**: peak 25-29. Decline starts at 30. Cliff at 31-32. A 28-year-old WR is in his prime.
-- **TE**: peak 25-29. Useful through 33. Cliff at 34.
+- **TE**: peak 25-29. The gentlest decline of any skill position after 30; most TEs fade out of startable range around 33-34, with real exceptions.
 - **QB**: tier-conditional.
   - **Elite QB1** (top-12, established passer, 4000+ yard pace, 25+ TD): prime 27-36. Plays through 38+ (Brady, Brees, Rodgers, Stafford). Don't write off a 35-year-old elite QB; he has 3+ years of prime ahead.
   - **Mid-tier QB** (QB13-24, streamer or high-end backup): prime 26-32. Decline starts 33-34. The "QBs play to 40" line is survivorship bias from elite tier; mid-tier QBs are done at 35.
