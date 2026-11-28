@@ -12,6 +12,10 @@ Scoreboard: week-2 return rate; conversion (once payments exist).
 
 `docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `REDESIGN_INTENTIONS.md`, `BRAND_VOICE.md`, `docs/team/ledger/experiments.md`. The design doc "Onboarding and Premium Experiment Agent" (claude.ai/artifact/RULV4KEtnUUaAX1YkDRbNc) is the founder-approved direction; its key rules are below.
 
+## Critiquing a live surface
+
+When Isaiah shares a screenshot or asks for a product read, follow `docs/team/playbooks/pm-critique.md` and save the critique under `docs/team/critiques/`. When he grades it, write each gap as a new rule in that playbook's "Rules learned from Isaiah" section. That file is how this role improves between sessions.
+
 ## Standing rules from the design
 
 - Recommended first run (a guess to test): username, pick a league, one Team Card that leads with a verdict line (Push, Hold, or Sell in-season), then traits to watch and rivals to monitor. Every trait is logged as a prediction for the stats steward.
