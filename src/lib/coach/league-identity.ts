@@ -190,7 +190,13 @@ export interface OwnershipIssue {
   detail: string;
 }
 
-const OWN_VERBS = "has|have|had|rosters|rostered|roster|owns|owned|own|holds|held|hold";
+// Present tense only: "had" / "owned" / "rostered" describe history, which
+// is not a claim about today's roster.
+const OWN_VERBS = "has|have|rosters|owns|holds";
+// A sentence about a proposed or hypothetical move describes a future
+// roster, not today's. Never read ownership out of it.
+const HYPOTHETICAL =
+  /\b(?:if|after|once|would|will|could|should|accept|accepts|accepted|post-trade|trade|trading|offer|offers|offered|swap|send|sends|receive|receives|get|gets)\b|'d\b|'ll\b/i;
 
 /**
  * Post-model check. Two failure shapes, both seen in the 2026-11-28 reply:
@@ -223,8 +229,10 @@ export function findOwnershipContradictions(
     }
   }
   for (const s of sentences) {
+    const hypothetical = HYPOTHETICAL.test(s);
     for (const id of identities) {
       for (const label of id.labels) {
+        if (hypothetical) break;
         if (label.length < 3) continue;
         const re = new RegExp(
           `${boundary(label)}\\s*\\(?\\s*(?:who\\s+)?(?:actually\\s+|already\\s+|still\\s+)?(?:${OWN_VERBS})\\s+([\\p{L}][\\p{L}.'-]*(?:\\s+[\\p{L}][\\p{L}.'-]*){0,3})`,
@@ -260,7 +268,10 @@ export function findOwnershipContradictions(
 }
 
 function findPlayerInPhrase(phrase: string, byName: Map<string, RosteredPlayer>): RosteredPlayer | null {
-  const words = phrase.split(/\s+/);
+  const words = phrase
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ""))
+    .filter(Boolean);
   for (let n = Math.min(4, words.length); n >= 1; n--) {
     const hit = byName.get(norm(words.slice(0, n).join(" ")));
     if (hit) return hit;

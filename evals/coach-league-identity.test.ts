@@ -139,7 +139,22 @@ async function main() {
     const wrong = findOwnershipContradictions("KnewJack has Shedeur Sanders on the bench.", identities, players);
     check("wrong owner flagged (Sanders is the user's)", wrong.some((i) => i.kind === "wrong_owner" && i.detail.includes("your roster")));
 
+    const endName = findOwnershipContradictions("Mud Crabs holds Shedeur Sanders.", identities, players);
+    check("full name at sentence end is caught", endName.some((i) => i.kind === "wrong_owner"));
+
     console.log("\n4. A correct reply is not flagged");
+    const mustNotFlag = [
+      "After the trade, KnewJack has Sanders and you have Waller.",
+      "If you accept, Mud Crabs owns Sanders through 2028.",
+      "Mud Crabs had Sanders before? No.",
+      "Mud Crabs would hold Shedeur Sanders as a QB3 after this deal.",
+      "Once KnewJack gets Sanders, he has three QBs.",
+      "KnewJack rostered Shedeur Sanders in an earlier mock.",
+    ];
+    for (const line of mustNotFlag) {
+      const got = findOwnershipContradictions(line, identities, players);
+      check(`not flagged: "${line}"`, got.length === 0, got.map((i) => i.detail).join(" | "));
+    }
     const clean = findOwnershipContradictions(GOOD_REPLY, identities, players);
     check("no issues on a correct reply", clean.length === 0, clean.map((i) => i.detail).join(" | "));
   } finally {
