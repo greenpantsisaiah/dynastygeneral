@@ -172,6 +172,14 @@ async function fetchSeasonStats(season: string): Promise<CacheEntry> {
     });
   }
   attachTeamSeasonSnaps(byPlayerId);
+  const withSnaps = [...byPlayerId.values()].filter((r) => r.team_off_snaps != null);
+  if (withSnaps.length > 0 && withSnaps.every((r) => r.team_season_off_snaps == null)) {
+    // Sleeper dropped `team` from season rows: every snap share silently
+    // falls back to the in-games denominator. Tagged so an incident opens.
+    console.error(
+      `[season-stats] ${season}: no season rows carry a team; snap share falls back to games played for all ${withSnaps.length} players`,
+    );
+  }
   return { byPlayerId, fetchedAt: Date.now() };
 }
 
