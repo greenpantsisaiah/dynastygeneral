@@ -23,6 +23,8 @@ const SLEEPER_BASE = "https://api.sleeper.com";
 const statsEntrySchema = z
   .object({
     player_id: z.string().nullable().optional(),
+    // The player's NFL team for the season row (season-end team).
+    team: z.string().nullable().optional(),
     stats: z
       .object({
         pts_ppr: z.number().nullable().optional(),
@@ -81,8 +83,22 @@ export type PlayerSeasonStats = {
   rz_targets: number | null;
   /** Player offensive snaps (Sleeper off_snp). Null when absent. */
   off_snaps: number | null;
-  /** Team offensive snaps (Sleeper tm_off_snp): snap-share denominator. */
+  /**
+   * Team offensive snaps IN THE GAMES THIS PLAYER PLAYED (Sleeper
+   * tm_off_snp is summed only over his games). Not a season denominator:
+   * dividing by it overstates a part-time player's role.
+   */
   team_off_snaps: number | null;
+  /** Season-end NFL team from the stats row. */
+  team?: string | null;
+  /**
+   * The team's offensive snaps across the WHOLE season: the largest
+   * tm_off_snp of any player on that team (someone who played every game).
+   * The honest snap-share denominator. Bug 2026-11-28: Coach said Shedeur
+   * Sanders "ran a 60% snap share" in 2025; that was 376 of the 625 snaps
+   * in the 8 games he played. Over Cleveland's 1,031 snaps it is 36%.
+   */
+  team_season_off_snaps?: number | null;
 };
 
 type CacheEntry = {
@@ -152,8 +168,10 @@ async function fetchSeasonStats(season: string): Promise<CacheEntry> {
       rz_targets: s.rec_rz_tgt ?? null,
       off_snaps: s.off_snp ?? null,
       team_off_snaps: s.tm_off_snp ?? null,
+      team: entry.team ?? null,
     });
   }
+  attachTeamSeasonSnaps(byPlayerId);
   return { byPlayerId, fetchedAt: Date.now() };
 }
 
@@ -293,8 +311,18 @@ export function productionScore(
  * fetch. Registered as the canonical opportunity read when it surfaces.
  */
 export type OpportunityProfile = {
-  /** Snap share 0-1 (player offensive snaps / team offensive snaps). */
+  /**
+   * Snap share 0-1. Basis "season": player offensive snaps / the team's
+   * offensive snaps across the whole season (missed games count as 0).
+   * Basis "games_played": the season total was unavailable, so this is the
+   * share of team snaps in the games he played only; say so when citing.
+   */
   snap_share: number | null;
+  snap_share_basis?: "season" | "games_played" | null;
+  /** Share of team snaps in only the games he played (context, not the headline). */
+  snap_share_in_games_played?: number | null;
+  /** Games played that season (the denominator of every per-game rate). */
+  games_played?: number | null;
   /** Targets per game. */
   targets_per_game: number | null;
   /** Average depth of target: air yards / targets. */
@@ -306,6 +334,28 @@ export type OpportunityProfile = {
   /** Raw targets (echoed for convenience). */
   targets: number | null;
 };
+
+/**
+ * Fill `team_season_off_snaps` on every row: per team, the largest
+ * tm_off_snp any player on it logged (an every-game starter sees every
+ * team snap). Pure; mutates the map in place. Exported for tests.
+ */
+export function attachTeamSeasonSnaps(
+  byPlayerId: Map<string, PlayerSeasonStats>,
+): void {
+  const maxByTeam = new Map<string, number>();
+  for (const row of byPlayerId.values()) {
+    const team = row.team?.trim().toUpperCase();
+    if (!team || row.team_off_snaps == null) continue;
+    if (row.team_off_snaps > (maxByTeam.get(team) ?? 0)) {
+      maxByTeam.set(team, row.team_off_snaps);
+    }
+  }
+  for (const row of byPlayerId.values()) {
+    const team = row.team?.trim().toUpperCase();
+    row.team_season_off_snaps = team ? maxByTeam.get(team) ?? null : null;
+  }
+}
 
 export function buildOpportunityProfile(
   stats: PlayerSeasonStats | undefined,
@@ -321,13 +371,32 @@ export function buildOpportunityProfile(
   if (!stats) return empty;
   const games = stats.games_played ?? 0;
   const tgt = stats.targets;
+  const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+  const inGames =
+    stats.off_snaps != null &&
+    stats.team_off_snaps != null &&
+    stats.team_off_snaps > 0
+      ? clamp01(stats.off_snaps / stats.team_off_snaps)
+      : null;
+  // The season denominator can never be smaller than the snaps in his own
+  // games; if it is, the team join is wrong (mid-season trade), so fall
+  // back to the in-games share and label it.
+  const seasonDenom =
+    stats.team_season_off_snaps != null &&
+    stats.team_off_snaps != null &&
+    stats.team_season_off_snaps >= stats.team_off_snaps
+      ? stats.team_season_off_snaps
+      : null;
+  const seasonShare =
+    stats.off_snaps != null && seasonDenom != null && seasonDenom > 0
+      ? clamp01(stats.off_snaps / seasonDenom)
+      : null;
   return {
-    snap_share:
-      stats.off_snaps != null &&
-      stats.team_off_snaps != null &&
-      stats.team_off_snaps > 0
-        ? Math.max(0, Math.min(1, stats.off_snaps / stats.team_off_snaps))
-        : null,
+    snap_share: seasonShare ?? inGames,
+    snap_share_basis:
+      seasonShare != null ? "season" : inGames != null ? "games_played" : null,
+    snap_share_in_games_played: inGames,
+    games_played: stats.games_played,
     targets_per_game: tgt != null && games > 0 ? tgt / games : null,
     adot:
       stats.air_yards != null && tgt != null && tgt > 0

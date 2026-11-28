@@ -61,7 +61,21 @@ function round1(n: number): number {
 /** Human-readable role readout from a single season's profile. */
 export function describeRole(prof: OpportunityProfile): string {
   const parts: string[] = [];
-  if (prof.snap_share != null) parts.push(`${pct(prof.snap_share)} snaps`);
+  if (prof.snap_share != null) {
+    if (prof.snap_share_basis === "games_played") {
+      // Season total unavailable: say which denominator this is.
+      parts.push(`${pct(prof.snap_share)} snaps in games played`);
+    } else {
+      const inGames = prof.snap_share_in_games_played;
+      const gp = prof.games_played;
+      const gap = inGames != null ? inGames - prof.snap_share : 0;
+      parts.push(
+        gap >= 0.1 && gp != null
+          ? `${pct(prof.snap_share)} snaps (${pct(inGames!)} in ${gp} games played)`
+          : `${pct(prof.snap_share)} snaps`,
+      );
+    }
+  }
   if (prof.targets_per_game != null)
     parts.push(`${round1(prof.targets_per_game)} tgt/g`);
   if (prof.adot != null) parts.push(`${round1(prof.adot)} aDOT`);
