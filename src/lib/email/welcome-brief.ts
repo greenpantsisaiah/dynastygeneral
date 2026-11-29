@@ -133,7 +133,7 @@ function meter(label: string, o: { pct: number; label: string } | null, color: s
 }
 
 function tileHtml(t: TeamTile, first: boolean): string {
-  const rooms = [t.best ? `<b style="color:${C.ink};">Best room</b> ${esc(room(t.best))}` : null, t.thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(t.thinnest))}` : null]
+  const rooms = [t.best ? `<b style="color:${C.ink};">Strongest</b> ${esc(room(t.best))}` : null, t.thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(t.thinnest))}` : null]
     .filter(Boolean)
     .join(` <span style="color:${C.mute};">·</span> `);
   const rival = rivalSentence(t);
@@ -218,7 +218,7 @@ ${hero}${teams}${call}${founder}
       out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
       if (t.note) out.push(`  ${t.note}`);
       out.push(`  Playoffs ${t.playoff?.label ?? "no odds yet"}. Win the league ${t.title?.label ?? "no odds yet"}.`);
-      const rooms = [t.best ? `Best room ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
+      const rooms = [t.best ? `Strongest ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
       if (rooms) out.push(`  ${rooms}.`);
       const rival = rivalSentence(t);
       if (rival) out.push(`  ${rival}`);

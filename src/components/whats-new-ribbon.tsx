@@ -55,19 +55,25 @@ export function WhatsNewRibbon() {
 
   return (
     <div
-      // Mobile: sit ABOVE the bottom-right Feedback pill (h-10 at bottom-4)
-      // so the two fixed elements stack instead of colliding. Desktop
-      // already separates them (ribbon left, feedback right).
-      className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 sm:bottom-6 sm:justify-start sm:pl-6"
+      // Phone, collapsed: a compact pill on the same bottom row as the
+      // Feedback pill (h-10 at bottom-4 right-4), left of it, so it no
+      // longer floats over the middle of the page content (Isaiah
+      // 2026-11-29: the bar covered a team tile at 390px). The body
+      // reserves the bottom row (layout.tsx pb-16) so nothing is stuck
+      // under it. Expanded, it opens above the row at full width.
+      // Desktop: bottom-left, feedback bottom-right.
+      className={`pointer-events-none fixed z-30 flex sm:inset-x-0 sm:bottom-6 sm:justify-start sm:pl-6 sm:pr-0 ${
+        expanded ? "inset-x-0 bottom-16 justify-center px-4" : "bottom-4 left-4 right-[9.5rem]"
+      }`}
       role="status"
       aria-label="What's new"
     >
       <div
         className={`pointer-events-auto w-full max-w-md rounded-lg border border-accent/50 bg-surface/95 shadow-lg backdrop-blur transition-all ${
-          expanded ? "p-4" : "px-3 py-2"
+          expanded ? "p-4" : "flex h-10 items-center px-3 sm:block sm:h-auto sm:py-2"
         }`}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex w-full items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setExpanded((s) => !s)}
@@ -75,7 +81,7 @@ export function WhatsNewRibbon() {
           >
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />
             <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
-              What's new · {LATEST_VERSION}
+              What's new<span className="hidden sm:inline"> · {LATEST_VERSION}</span>
             </span>
             <span className="font-mono text-[10px] text-muted-2">
               {expanded ? "▼" : "▶"} {CHANGES.length}
@@ -87,7 +93,7 @@ export function WhatsNewRibbon() {
             className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 transition hover:text-foreground"
             title="Dismiss until the next release"
           >
-            Got it ✕
+            <span className="hidden sm:inline">Got it </span>✕
           </button>
         </div>
         {expanded && (

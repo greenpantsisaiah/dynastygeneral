@@ -703,7 +703,12 @@ function TeamTileCard({ t, href }: { t: TeamTile; href: string }) {
         </a>
         {t.chip && <span className="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">{t.chip}</span>}
       </div>
-      {t.note && <p className="mt-1 text-xs text-muted">{t.note}</p>}
+      {t.note && <p className="mt-1 text-sm text-muted">{t.note}</p>}
+      {t.move && (
+        <p className="mt-1.5 text-sm text-foreground">
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent">First move</span> {t.move}
+        </p>
+      )}
       {(t.playoff || t.title) && (
         <div className="mt-3 grid grid-cols-2 gap-4">
           {t.playoff && <OddsMeter label="Playoffs" value={t.playoff} tone="success" />}

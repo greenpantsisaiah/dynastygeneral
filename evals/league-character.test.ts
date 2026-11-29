@@ -6,7 +6,7 @@
  * no em dash. Plus the shared rosterValueRank helper.
  * Run: npm run test:league-character
  */
-import { characterChip, characterLine, rivalLine, teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
+import { attachFirstMove, characterChip, characterLine, characterSentence, rivalLine, teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
 import { rosterValueRank } from "../src/lib/strategy/posture/detect";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
 
@@ -26,10 +26,22 @@ const dyn: LeagueCharacter = {
 };
 console.log("\n1. Character line");
 check("dynasty: posture chip", characterChip(dyn) === "Rebuilder");
-check("dynasty: posture headline then rooms", characterLine(dyn) === "Patient build. War year projects 2028. Best room: QB (5th of 12). Thinnest: RB (10th).", characterLine(dyn) ?? "");
+check("dynasty: posture headline then the fact sentence", characterLine(dyn) === "Patient build. War year projects 2028. QB is the strongest room at 5th of 12, thin at RB (10th of 12): a 7-4 playoff team, 2 games back of Willfredson.", characterLine(dyn) ?? "");
 const red: LeagueCharacter = { ...dyn, kind: "redraft", posture: null, me: { ...dyn.me!, playoff_pct: 0.9 } };
-check("redraft: no war year, this season framing", characterLine(red)!.startsWith("Redraft: this season is the whole story, 90% to make the playoffs.") && !characterLine(red)!.includes("War year"));
+check("redraft: no war year, facts only", characterLine(red) === "QB is the strongest room at 5th of 12, thin at RB (10th of 12): a 7-4 playoff team, 2 games back of Willfredson." && !characterLine(red)!.includes("War year"), characterLine(red) ?? "");
+const yard: LeagueCharacter = {
+  kind: "redraft", posture: null,
+  strongest: { position: "WR", rank: 4, total: 10 }, weakest: { position: "QB", rank: 10, total: 10 },
+  me: { wins: 7, losses: 4, ties: 0, title_pct: 0.25, playoff_pct: 0.9 },
+  rival: { manager: "yardmaster9000", wins: 7, losses: 4, ties: 0, title_pct: 0.3 },
+};
+check("redraft tile: the Imaginary Football case reads as a characterization", teamTile("i", "Imaginary Football", yard)!.note === "WR is the strongest room at 4th of 10, weakest QB room in the league: a 7-4 title threat, neck and neck with yardmaster9000.", teamTile("i", "I", yard)!.note ?? "");
+check("favorite: names the closest chaser", characterSentence({ ...yard, me: { ...yard.me!, title_pct: 0.4 } }) === "WR is the strongest room at 4th of 10, weakest QB room in the league: the 7-4 title favorite, yardmaster9000 closest at 30%.");
+check("first move: lineup move wins over a trade", attachFirstMove(teamTile("i", "I", yard)!, { lineupMove: "Start A over B by 12:00 PM CT.", items: [{ kind: "trade", league_id: "i", title: "Offer X to Y.", priority: 9 }] }).move === "Start A over B by 12:00 PM CT.");
+check("first move: top trade for this league only", attachFirstMove(teamTile("i", "I", yard)!, { items: [{ kind: "trade", league_id: "other", title: "No.", priority: 99 }, { kind: "trade", league_id: "i", title: "Offer X to Y.", priority: 9 }, { kind: "league_call", league_id: "i", title: "Play to win this season.", priority: 999 }] }).move === "Offer X to Y.");
 check("redraft: chip is the playoff odds", /^Playoffs \S+%$/.test(characterChip(red) ?? ""), characterChip(red) ?? "");
+
+check("article: an 11-11, an 8-3, a 7-4", characterSentence({ ...yard, me: { ...yard.me!, wins: 11, losses: 11, title_pct: 0.01, playoff_pct: 0.3 } })!.includes("an 11-11 bubble team") && characterSentence({ ...yard, me: { ...yard.me!, wins: 8, losses: 3 } })!.includes("an 8-3 title threat") && characterSentence(yard)!.includes("a 7-4"));
 
 console.log("\n2. Rival line");
 check("behind: names rival, record, odds, games back", rivalLine(dyn) === "Top rival: Willfredson, 9-2, 35% to win the league. You are 2 games back at 7-4, <2% to win it.", rivalLine(dyn) ?? "");
@@ -52,11 +64,11 @@ check("top roster is 1", rosterValueRank({ snap, rosterId: 2, valueOf: (id) => v
 check("unknown roster is null", rosterValueRank({ snap, rosterId: 9, valueOf: (id) => v[id] }) === null);
 
 const tile = teamTile("12m", "12 Man", dyn)!;
-check("tile: posture chip and short note", tile.chip === "Rebuilder" && tile.note === "Patient build. War year projects 2028.");
+check("tile: posture chip, year headline, then facts", tile.chip === "Rebuilder" && tile.note!.startsWith("Patient build. War year projects 2028. QB is the strongest room"), tile.note ?? "");
 check("tile: games back from records", tile.rival?.gamesBack === 2 && tile.rival?.favorite === false && tile.rival?.myRecord === "7-4");
 check("tile: rooms carried as rank meters", tile.best?.rank === 5 && tile.thinnest?.rank === 10);
 const bal = teamTile("b", "B", { ...dyn, posture: { category: "balanced", headline: "Mid-pack. Two playable lenses; pick a direction." } })!;
-check("tile: balanced drops the filler headline", bal.chip === "Balanced" && bal.note === null);
+check("tile: balanced drops the filler headline", bal.chip === "Balanced" && !bal.note!.includes("lenses") && bal.note!.startsWith("QB is the strongest room"), bal.note ?? "");
 check("tile: redraft chip is the league kind", teamTile("r", "R", red)!.chip === "Redraft");
 
 console.log(`\n${passed} passed, ${failed} failed`);

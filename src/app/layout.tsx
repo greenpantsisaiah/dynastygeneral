@@ -76,7 +76,8 @@ export default async function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      {/* pb-16 on phones: room for the fixed bottom row (What's new + Feedback pills) so they never cover the last content. */}
+      <body className="min-h-full flex flex-col pb-16 sm:pb-0">
         {children}
         <Footer />
         <WhatsNewRibbon />
