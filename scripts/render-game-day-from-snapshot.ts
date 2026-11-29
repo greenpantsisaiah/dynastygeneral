@@ -27,6 +27,8 @@ async function main() {
   const email = composeGameDayEmail({
     ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
     panel: res.panel,
+    appUrl: "https://dynastygeneral.app",
+    username,
     userNames: res.userNames,
     unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?preview=1",
     mailingAddress: "1 Sample Street, Chicago, IL (sample render)",

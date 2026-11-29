@@ -164,6 +164,8 @@ async function handleCron(request: Request): Promise<Response> {
     const out = composeGameDayEmail({
       ownerName: briefOwnerName(profile.display_name as string | null, username),
       panel: res.panel,
+      appUrl,
+      username,
       userNames: res.userNames,
       unsubscribeUrl: unsub,
       mailingAddress: mailingAddress ?? "",

@@ -140,3 +140,7 @@ Return a punch list, grouped by severity:
 End with a one-paragraph summary: how much drift exists, whether the overall voice is holding, the top 3 highest-leverage fixes.
 
 Keep the report tight. This is a specialist pass, not a product review. Under 700 words unless truly necessary.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Flag any line that pairs a call to act with "nothing to fix" or "no changes", any pointer to another section ("See the Gambler above"), and any slogan with no number, move or verdict ("This season is the whole story"). Rewrite into a move or a hold.

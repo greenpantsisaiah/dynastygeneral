@@ -19,6 +19,8 @@ export async function loadLineupPanel(args: {
   /** Pre-loaded kickoffs (offline renders); fetched from nflverse when absent. */
   schedule?: WeekSchedule | null;
   logTag: string;
+  /** Read only this league (the per-league lineup page); the user must be in it. */
+  onlyLeagueId?: string;
 }): Promise<{ panel: LineupPanel; userNames: string[] } | { error: string }> {
   const su = await getUserByUsername(args.username);
   if (!su) return { error: "Sleeper user not found" };
@@ -28,6 +30,7 @@ export async function loadLineupPanel(args: {
   const skipped: LineupPanel["skipped"] = [];
   const userNames = new Set<string>();
   for (const lg of await getLeaguesForUser(su.user_id, args.season)) {
+    if (args.onlyLeagueId && lg.league_id !== args.onlyLeagueId) continue;
     const name = lg.name.trim();
     userNames.add(name);
     try {
