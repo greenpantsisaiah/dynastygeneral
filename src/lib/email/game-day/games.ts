@@ -81,7 +81,19 @@ export interface RootRow {
 export function rootRows(leagues: LeagueLineup[]): { forYou: RootRow[]; against: RootRow[] } {
   const rows = new Map<string, RootRow>();
   for (const l of leagues.filter(hasGame)) {
-    for (const [side, list] of [["forYou", l.game.mine], ["against", l.game.theirs]] as const) {
+    // A starter the email tells you to bench is not someone to root for; his replacement is.
+    const out = new Set<string>([
+      ...l.fixes.filter((f) => f.replacement || f.startFallback).map((f) => f.starter?.id).filter((x): x is string => !!x),
+      ...l.swaps.map((s) => s.starter.id),
+      ...l.matchups.filter((m) => m.alt).map((m) => m.starter.id),
+    ]);
+    const ins: RootPlayer[] = [
+      ...l.fixes.map((f) => f.replacement).filter((r): r is NonNullable<typeof r> => !!r && !!r.kickoff),
+      ...l.swaps.map((s) => s.bench).filter((b) => !!b.kickoff),
+      ...l.matchups.map((m) => m.alt).filter((b): b is NonNullable<typeof b> => !!b && !!b.kickoff),
+    ].map((p) => ({ id: p.id, name: p.name, team: p.team ?? "", kickoff: p.kickoff! }));
+    const mine = [...l.game.mine.filter((p) => !out.has(p.id)), ...ins.filter((p) => p.kickoff.at.getTime() > l.asOf.getTime())];
+    for (const [side, list] of [["forYou", mine], ["against", l.game.theirs]] as const) {
       for (const p of list) {
         const r = rows.get(p.id) ?? { player: p, forYou: [], against: [] };
         r[side].push(l.leagueName);

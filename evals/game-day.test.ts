@@ -207,9 +207,15 @@ console.log("games and root for");
   check("median league says so", /league median/.test(stakesLine(g({ medianGame: true }))));
   const ko = sched.byTeam.get("BAL")!;
   const rp = (id: string) => ({ id, name: id, team: "BAL", kickoff: ko });
-  const L = (name: string, mine: string[], theirs: string[]) => ({ ...at10, leagueName: name, game: g({ mine: mine.map(rp), theirs: theirs.map(rp) }) });
+  const L = (name: string, mine: string[], theirs: string[]) => ({ ...at10, fixes: [], swaps: [], matchups: [], leagueName: name, game: g({ mine: mine.map(rp), theirs: theirs.map(rp) }) });
   const rr = rootRows([L("A", ["x", "y"], ["z"]), L("B", ["x"], ["y"])]);
   check("root for nets across leagues", rr.forYou.map((r) => r.player.id).join() === "x");
+  {
+    const benched = { ...L("C", ["x", "y"], []), fixes: [{ kind: "out", slot: "WR", starter: { id: "x" }, replacement: null, startFallback: false, lock: null }] } as unknown as Parameters<typeof rootRows>[0][number];
+    const withSwap = { ...L("D", ["x"], []), swaps: [{ starter: { id: "x" }, bench: { id: "y", name: "y", team: "KC", kickoff: rp("y").kickoff } }] } as unknown as Parameters<typeof rootRows>[0][number];
+    check("a starter the email benches is not on root for; his replacement is", !rootRows([withSwap]).forYou.some((r) => r.player.id === "x") && rootRows([withSwap]).forYou.some((r) => r.player.id === "y"));
+    check("a starter with no replacement still counts", rootRows([benched]).forYou.some((r) => r.player.id === "x"));
+  }
   check("a player for and against you nets to zero and drops", !rr.forYou.some((r) => r.player.id === "y") && !rr.against.some((r) => r.player.id === "y"));
   check("root against", rr.against.map((r) => r.player.id).join() === "z");
   const none = composeGameDayEmail({ ownerName: "izzy", panel: { week: 12, leagues: [], skipped: [{ leagueName: "X", reason: "could not load" }] }, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10 });

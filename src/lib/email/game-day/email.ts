@@ -22,7 +22,7 @@ const MONO = "'SFMono-Regular',Menlo,Consolas,monospace";
 export const sleeperLineupHref = (leagueId: string) => `https://sleeper.com/leagues/${encodeURIComponent(leagueId)}/team`;
 
 const METHOD =
-  "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, with playoff chances rounded to 5 points; no graded track record yet. Points per game are this season's Sleeper scores, not a forecast. Matchup ranks are the points each NFL defense has allowed by position this season, counted from players rostered in that league. Injury news as of this send.";
+  "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, with playoff chances rounded to 5 points; no graded track record yet. Points per game are this season's Sleeper scores, not a forecast. Matchup ranks are the points each NFL defense has allowed by position this season, counted from players rostered in that league, each credited to his current team. Injury news as of this send.";
 const ASK = "Which game are you sweating today? Hit reply and tell me. I read every one.";
 
 export interface GameDayEmail {

@@ -181,10 +181,10 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
   const head = l.checkedSlots > 0 ? "no bench player clearly beats a starter" : "no injury or bye holes";
   if (short) return tidy(`Set: ${head}.${extra ? ` ${extra}` : ""}`);
-  const facts = ["every starter still to play is active"];
+  const facts = ["no starter still to play is on bye or carries an injury tag in Sleeper"];
   if (l.checkedSlots > 0) facts.push("no bench player clearly outscores one");
   if (!tough.length) facts.push("no QB, RB, WR or TE starter faces a top-3 defense at his position");
-  return tidy(`Already your best: ${andList(facts)}.${extra ? ` ${extra}` : ""}`);
+  return tidy(`Already your best: ${andList(facts)}. Inactives come out 90 minutes before each kickoff.${extra ? ` ${extra}` : ""}`);
 }
 
 export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
@@ -277,7 +277,7 @@ const liveStakes = (l: LeagueLineup) => !l.swing || swingSize(l.swing) >= MIN_SW
 
 export function panelHeadline(p: LineupPanel): string {
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
-  type Move = { at: number; text: string; live: boolean };
+  type Move = { at: number; text: string; live: boolean; league?: string };
   const moves: Move[] = [];
   for (const l of p.leagues) {
     const by = (d: Date | null) => (d ? ` by ${ctWhen(d, l.asOf)} CT` : "");
@@ -287,13 +287,13 @@ export function panelHeadline(p: LineupPanel): string {
       const text = f.kind === "empty"
         ? r ? `Put ${r.name} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}.` : `Your ${l.leagueName} lineup has an empty ${slotLabel(f.slot)} and no bench fit.`
         : r ? `Start ${r.name} for ${f.starter!.name} in ${l.leagueName}${by(f.lock)}.` : `${f.starter!.name} can't play in ${l.leagueName}, and your bench has no fit.`;
-      moves.push({ at: f.lock?.getTime() ?? Infinity, text, live: liveStakes(l) });
+      moves.push({ at: f.lock?.getTime() ?? Infinity, text, live: liveStakes(l), league: l.leagueName });
     }
     for (const f of l.fixes) {
-      if (f.startFallback && f.replacement) moves.push({ at: f.replacement.kickoff!.at.getTime(), text: `Start ${f.replacement.name} over ${f.starter!.name} in ${l.leagueName}${by(f.replacement.kickoff!.at)}.`, live: liveStakes(l) });
+      if (f.startFallback && f.replacement) moves.push({ at: f.replacement.kickoff!.at.getTime(), text: `Start ${f.replacement.name} over ${f.starter!.name} in ${l.leagueName}${by(f.replacement.kickoff!.at)}.`, live: liveStakes(l), league: l.leagueName });
     }
-    for (const s of l.swaps) moves.push({ at: s.lock.getTime(), text: `Start ${s.bench.name} over ${s.starter.name} in ${l.leagueName}${by(s.lock)}.`, live: liveStakes(l) });
-    for (const m of calls(l)) if (m.alt) moves.push({ at: m.lock?.getTime() ?? Infinity, text: `Start ${m.alt.name} over ${m.starter.name} in ${l.leagueName}${by(m.lock)}: better matchup.`, live: liveStakes(l) });
+    for (const s of l.swaps) moves.push({ at: s.lock.getTime(), text: `Start ${s.bench.name} over ${s.starter.name} in ${l.leagueName}${by(s.lock)}.`, live: liveStakes(l), league: l.leagueName });
+    for (const m of calls(l)) if (m.alt) moves.push({ at: m.lock?.getTime() ?? Infinity, text: `Start ${m.alt.name} over ${m.starter.name} in ${l.leagueName}${by(m.lock)}: better matchup.`, live: liveStakes(l), league: l.leagueName });
   }
   // A move in a league whose playoff race is settled never outranks the big game (customer seats 2026-11-28).
   moves.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at);
@@ -302,9 +302,10 @@ export function panelHeadline(p: LineupPanel): string {
   if (moves.length && (moves[0].live || !top)) return tidy(`${moves[0].text}${more(moves.length - 1)}`);
   if (top) {
     const s = top.swing!;
-    const fixes = moves.length ? ` ${plural(moves.length, "fix", "fixes")} below.` : "";
+    const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
+    const fixes = moves.length ? ` ${plural(moves.length, "fix", "fixes")}${where.length ? ` in ${andList(where)}` : ""} below.` : "";
     const set = lineupVerdict(top).startsWith("Already your best");
-    return tidy(`${top.leagueName} is your big game: playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss. ${set ? "Lineup set." : `Beat ${s.opponent}.`}${fixes}`);
+    return tidy(`${top.leagueName} is your big game: playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss. ${set ? `${top.leagueName} lineup set.` : `Beat ${s.opponent}.`}${fixes}`);
   }
   return "Your lineups are set. Nothing to change before kickoff.";
 }
