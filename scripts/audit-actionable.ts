@@ -15,6 +15,7 @@ import {
   headlineFindings,
   linkLandsOnNamedLeague,
   priorityOnHeldTarget,
+  sloganLine,
   type Finding,
 } from "../src/lib/copy/actionable";
 
@@ -48,6 +49,7 @@ function main() {
     lines.forEach((l, i) => {
       // Headline checks include the AI5 cross-reference check.
       for (const f of headlineFindings(l)) push(l, f);
+      push(l, sloganLine(l));
       // Short summary lines (taglines, card subtitles) must carry a fact, a move or a verdict.
       const words = l.split(/\s+/).length;
       if (words >= 3 && words <= 10 && /\.$/.test(l) && /^[A-Z]/.test(l)) push(l, factlessLine(l));

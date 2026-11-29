@@ -4,6 +4,7 @@
  * that lets a shipped bad line through, or blocks a good rewrite, is broken.
  * Run: npm run test:actionable-intelligence
  */
+import { gambler } from "../src/lib/strategy/verdict/voices";
 import {
   actAndHoldTogether,
   countContradictsHold,
@@ -13,6 +14,7 @@ import {
   factlessLine,
   headlineFindings,
   linkLandsOnNamedLeague,
+  sloganLine,
   priorityOnHeldTarget,
 } from "../src/lib/copy/actionable";
 
@@ -66,6 +68,24 @@ check("'This season is the whole story.' fails", factlessLine("This season is th
 check("'Play to win this season.' fails", factlessLine("Play to win this season.")?.rule === "AI1");
 check("a tagline with a fact passes", factlessLine("Redraft, 7-4: 62% to make the playoffs.") === null);
 check("a hold tagline passes", factlessLine("No trade needed this week.") === null);
+
+console.log("AI8: slogans in place of a number or a move");
+check("'That is a live ticket; ride it.' fails", sloganLine("That is a live ticket; ride it.")?.rule === "AI8");
+check("'a live ticket, so ride Saquon Barkley' fails", sloganLine("a live ticket, so ride Saquon Barkley")?.rule === "AI8");
+check("'Play to win this season.' fails", sloganLine("Play to win this season.")?.rule === "AI8");
+check("a number passes", sloganLine("That is 2.1 times an average team's chance, and a sale cashes out nothing in redraft.") === null);
+check("'override' is not 'ride'", sloganLine("Override the default lineup.") === null);
+{
+  // Every Gambler line the panel can produce, redraft and dynasty, with and without a player.
+  for (const horizon of ["this_season", "multi_year"] as const) {
+    for (const title_pct of [0.01, 0.05, 0.08, 0.12, 0.3, 0.6]) {
+      for (const ctx of [undefined, { player: "Saquon Barkley", record: "7-4" }]) {
+        const line = gambler({ title_pct, playoff_pct: 0.9, teams: 12, horizon: horizon === "multi_year" ? undefined : horizon } as never, ctx as never).line;
+        check(`gambler ${horizon} ${title_pct}${ctx ? " card" : ""}: no slogan`, sloganLine(line) === null, line);
+      }
+    }
+  }
+}
 
 console.log("AI4: buttons land on the league they name");
 check("'Open 12 Man.' to sleeper.com fails", linkLandsOnNamedLeague("Open 12 Man. →", "https://sleeper.com/leagues/1360709342365519872/team", LEAGUES)?.rule === "AI4");
