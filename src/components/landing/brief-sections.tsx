@@ -1,4 +1,7 @@
+import Link from "next/link";
 import { ANALYSTS } from "@/components/landing/analysts";
+import { SampleGameDay } from "@/components/landing/sample-game-day";
+import { SampleTradeCard } from "@/components/landing/sample-trade-card";
 
 /**
  * Homepage sections after the hero (2026-11-26). Each describes a
@@ -36,6 +39,92 @@ export function InboxSection() {
             and the one game that moves your season.
           </span>
         </p>
+      </div>
+    </section>
+  );
+}
+
+/** Sunday game-day email (2026-11-29): lineup fixes, the big game, who to root for. */
+export function GameDaySection() {
+  return (
+    <section className="border-b border-border-soft">
+      <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div>
+          <Kicker>Sunday, before kickoff</Kicker>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Every game you&apos;re in, in one email.
+          </h2>
+          <ul className="mt-6 space-y-4 text-sm leading-relaxed text-muted">
+            <li>
+              <span className="font-semibold text-foreground">Your weekend forecast.</span>{" "}
+              Your chance to win each matchup, from 5,000 simulated seasons of
+              that league.
+            </li>
+            <li>
+              <span className="font-semibold text-foreground">The game that matters.</span>{" "}
+              Your playoff chance with a win and with a loss, and the score
+              from last time if it&apos;s a rematch or a revenge game.
+            </li>
+            <li>
+              <span className="font-semibold text-foreground">Lineup fixes.</span>{" "}
+              Starters on bye or carrying an injury tag, and bench players who
+              clearly beat a starter, by name.
+            </li>
+            <li>
+              <span className="font-semibold text-foreground">Who to root for.</span>{" "}
+              Every player starting for you or against you across all your
+              leagues, netted out, so you know which way to cheer.
+            </li>
+          </ul>
+        </div>
+        <SampleGameDay />
+      </div>
+    </section>
+  );
+}
+
+/** Tuesday brief: the trade worth trying, argued by three analysts. */
+export function TuesdaySection() {
+  return (
+    <section className="border-b border-border-soft">
+      <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div>
+          <Kicker>Tuesday, after the games</Kicker>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            The trade worth trying, and who to call.
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            Up to 3 per week, one per league where a move is worth making.
+            Each names the player, the manager to ask (one who is short at
+            the position), what to ask for from their bench or picks, and,
+            when another manager fits, who else to call. Plus last
+            week&apos;s result and your playoff chance in each league, with
+            the change since last Tuesday.
+          </p>
+        </div>
+        <SampleTradeCard />
+      </div>
+    </section>
+  );
+}
+
+/** Closing nudge back to the one form at the top. */
+export function FinalCta() {
+  return (
+    <section className="border-b border-border-soft">
+      <div className="mx-auto max-w-6xl px-6 py-16 text-center">
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          Your Sleeper username is all it takes to look.
+        </h2>
+        <p className="mx-auto mt-3 max-w-xl text-sm text-muted">
+          Free during the beta. Dynasty, redraft, keeper and best ball.
+        </p>
+        <Link
+          href="#start"
+          className="mt-6 inline-flex h-12 items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110"
+        >
+          Show me where my teams stand
+        </Link>
       </div>
     </section>
   );

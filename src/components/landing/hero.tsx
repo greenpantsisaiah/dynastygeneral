@@ -1,41 +1,36 @@
 import Link from "next/link";
 import { Ticker } from "@/components/ui/ticker";
 import { BriefSignupForm } from "@/components/landing/brief-signup-form";
-import { SampleTradeCard } from "@/components/landing/sample-trade-card";
+import { SampleTeams } from "@/components/landing/sample-teams";
 
 /**
- * Hero, rebuilt 2026-11-26 around the weekly brief.
+ * Hero, rebuilt 2026-11-29 around the payoff (Isaiah: the page never
+ * said it characterizes where your team stands, never showed the best
+ * visuals, and gave nobody a reason to just type a username and see).
  *
- * The product's front door is now the Tuesday email: it is where the
- * value lands without the user opening the app, and capturing an email
- * plus a Sleeper username is what lets us start sending it. The single
- * CTA collects both in one step. The right column is a sample of the
- * email's trade card, labeled as a sample, built from the same shape
- * the real brief renders (three analysts, a verdict, numbers from the
- * season simulator).
- *
- * Replaces the 2026-05-12 chart-led hero (Win-Now Floor lane cohort),
- * which described the retired Strategic Lanes surface.
+ * One promise: type your Sleeper username, see every team you have. The
+ * username field comes first; the signup lands straight on the /home
+ * preview of those leagues. The right column is the real `YourTeams`
+ * tile component with made-up leagues (sample-teams.tsx).
  */
 export function Hero() {
   return (
     <section className="relative overflow-hidden border-b border-border-soft">
       <div className="absolute inset-0 bg-grid opacity-50" />
       <div className="absolute inset-0 bg-glow" />
-      <div className="relative mx-auto max-w-6xl px-6 pt-8 pb-16 sm:pt-20 sm:pb-24">
-        <Ticker label="Weekly brief · Sleeper · all your leagues" />
+      <div className="relative mx-auto max-w-6xl px-6 pt-8 pb-16 sm:pt-16 sm:pb-24">
+        <Ticker label="Sleeper · every league you're in" />
 
-        <div className="mt-6 grid items-start gap-12 sm:mt-8 lg:grid-cols-[1.05fr_1fr]">
+        <div className="mt-6 grid items-start gap-10 sm:mt-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
           <div>
             <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl">
-              Every week: your odds in every league, and the trades worth trying.
+              Where does each of your teams actually stand?
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-              Dynasty General simulates each of your Sleeper leagues 5,000
-              times, names the managers short at the position you would sell, and has three
-              analysts argue the call. One email covers dynasty, redraft,
-              keeper and best ball; leagues past their deadline get the odds,
-              not a trade.
+              Type your Sleeper username. Every league you&apos;re in, on one
+              page: your playoff and title odds from 5,000 simulated seasons,
+              your best and thinnest position group against the league, and
+              the rival you&apos;re chasing.
             </p>
 
             <BriefSignupForm />
@@ -54,7 +49,7 @@ export function Hero() {
           </div>
 
           <div className="lg:pl-2">
-            <SampleTradeCard />
+            <SampleTeams />
           </div>
         </div>
       </div>
