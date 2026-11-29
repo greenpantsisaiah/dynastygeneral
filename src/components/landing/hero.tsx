@@ -27,10 +27,10 @@ export function Hero() {
               What type of team did you actually build?
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-              Your advice on picks, trades and lineups across every dynasty
-              league you&apos;re in. See how each opponent is building, what
-              kind of team you built, and your chances to win, so you make the
-              sharper call. Type your Sleeper username to see yours.
+              Advice on picks, trades and lineups across every dynasty league
+              you&apos;re in. See how each opponent is building, what kind of
+              team you built, and your chances to win the title, so you can
+              make sharp decisions. Type your Sleeper username to see yours.
             </p>
 
             <BriefSignupForm />
