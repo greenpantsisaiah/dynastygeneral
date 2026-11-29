@@ -7,6 +7,8 @@
  */
 
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { SiteNav } from "@/components/site-nav";
 import { getLeague, getNflState } from "@/lib/sleeper";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
@@ -26,27 +28,40 @@ export default async function LineupPage({ params, searchParams }: { params: Pro
   const { u } = await searchParams;
   const username = (u ?? "").trim().replace(/^@/, "");
   if (!LEAGUE_ID.test(leagueId)) return <Shell><p className="mx-auto max-w-xl px-4 py-8 text-sm text-muted">No league at that link.</p></Shell>;
+  const rate = await checkRateLimit("lineup-page", clientIpFromHeaders(await headers()));
+  if (!rate.allowed) {
+    return <Shell><p className="mx-auto max-w-xl px-4 py-8 text-sm text-muted">Too many lineup pages opened from this connection. Try again in {Math.ceil(rate.reset_ms / 1000)} seconds.</p></Shell>;
+  }
 
   let lineup: LeagueLineup | null = null;
   let skipped: string | null = null;
   let week: number | null = null;
   let leagueName = "this league";
+  let unknownUser = false;
+  let notMember = false;
   try {
     const [nfl, league] = await Promise.all([getNflState(), getLeague(leagueId)]);
     if (league?.name) leagueName = league.name;
     week = nfl?.week ?? null;
     if (nfl?.week && USERNAME.test(username)) {
       const res = await loadLineupPanel({ username, season: nfl.season, week: nfl.week, now: new Date(), logTag: "lineup-page", onlyLeagueId: leagueId });
-      if ("error" in res) console.error("[lineup-page]", leagueId, res.error);
+      // A username Sleeper doesn't know is the link's problem, not ours: no incident (reviewer, 2026-11-29).
+      if ("error" in res) {
+        if (res.error === "Sleeper user not found") {
+          unknownUser = true;
+          console.warn("lineup-page: unknown username", leagueId);
+        } else console.error("[lineup-page]", leagueId, res.error);
+      }
       else {
         lineup = res.panel.leagues.find((l) => l.leagueId === leagueId) ?? null;
         skipped = res.panel.skipped[0]?.reason ?? null;
+        notMember = !lineup && !skipped && !res.userNames.length;
       }
     }
   } catch (err) {
     console.error("[lineup-page]", leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
   }
-  const miss = lineup || skipped ? undefined : USERNAME.test(username) ? "unreadable" : "no_username";
+  const miss = lineup || skipped ? undefined : !username ? "no_username" : !USERNAME.test(username) || unknownUser ? "unknown_username" : notMember ? "not_member" : "unreadable";
   const v = buildLineupLanding({ leagueId, leagueName, week, lineup, skipped, miss });
 
   return (

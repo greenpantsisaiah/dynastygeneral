@@ -39,8 +39,6 @@ const GAMES_CSV = join(__dirname, "fixtures", "real-leagues", "nflverse-games-20
  */
 const KNOWN_OPEN: Record<string, string> = {
   "questionable_only: headline does not say no decisions next to a pending check": "#233",
-  "ir_top_starter: expected wins drop when the best starter goes on IR": "#232",
-  "out_top_starter: expected wins drop when the best starter is Out": "#232",
   "after_early_games: headline does not say no decisions next to a pending check": "#233",
   '/home copy is free of "this season is the whole story"': "#227",
   "after_early_games: headline does not call every lineup set while a slot is empty": "#239",

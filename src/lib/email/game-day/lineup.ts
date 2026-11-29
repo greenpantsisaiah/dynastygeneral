@@ -474,6 +474,7 @@ export function buildLeagueLineup(args: {
     playoffWeekStart: args.playoffWeekStart,
     playoffTeams: args.playoffTeams,
     medianGame: args.medianGame,
+    players: args.players,
   });
   const res = inPlayoffs
     ? ({ ok: false } as const)
