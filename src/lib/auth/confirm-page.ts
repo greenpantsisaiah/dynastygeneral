@@ -23,17 +23,18 @@ export function renderConfirmHtml(args: { tokenHash: string; type: string; next:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Sign in</title>
 <style>
-:root{--bg:#f7f6f2;--fg:#15171a;--muted:#5b616b;--card:#fff;--line:#e2e0d8;--accent:#0f5c3a;--onaccent:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1114;--fg:#eceae4;--muted:#9aa0a8;--card:#171a1f;--line:#2a2e35;--accent:#4ec28a;--onaccent:#07120c}}
+:root{--bg:#07080a;--fg:#e7e9ee;--muted:#a3a8b4;--card:#0d0f13;--line:#2a2f3a;--accent:#f59e0b;--onaccent:#000}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 main{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px}
 h1{font-size:20px;margin:0 0 8px}p{margin:0 0 20px;color:var(--muted)}
 button{width:100%;min-height:48px;border:0;border-radius:8px;background:var(--accent);color:var(--onaccent);font:inherit;font-weight:600;cursor:pointer}
 button:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+.b{font:700 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.16em;color:var(--accent);margin-bottom:12px}
 .s{margin:16px 0 0;font-size:13px;color:var(--muted)}
 </style></head><body><main>
+<div class="b">DYNASTY GENERAL</div>
 <h1>Finish signing in</h1>
-<p>One tap opens your leagues on this device. The link works once and expires in one hour.</p>
+<p>One tap opens your leagues on this device. The link works once.</p>
 <form method="post" action="/auth/confirm">
 <input type="hidden" name="token_hash" value="${esc(tokenHash)}">
 <input type="hidden" name="type" value="${esc(type)}">

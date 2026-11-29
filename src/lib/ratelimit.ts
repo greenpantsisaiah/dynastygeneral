@@ -41,7 +41,8 @@ type BucketName =
   | "home-preview"
   | "home-preview-daily"
   | "signin-link"
-  | "signin-link-daily";
+  | "signin-link-daily"
+  | "lineup-page";
 
 type LimitSpec = {
   // Requests allowed
@@ -138,6 +139,10 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   "signin-link": { requests: 3, window: "10 m" },
   // Per address (hashed), on top of the per-IP cap: bounds mail to one inbox.
   "signin-link-daily": { requests: 5, window: "1 d" },
+  // /lineup/{id}?u= is public and fans out to several Sleeper calls per view
+  // (league, rosters, matchups for every week). A real user opens a handful
+  // on game day; the hourly incident watch probes each league once.
+  "lineup-page": { requests: 30, window: "10 m" },
 };
 
 let redis: Redis | null = null;

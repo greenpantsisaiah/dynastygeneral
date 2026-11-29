@@ -29,7 +29,7 @@ export default async function LoginPage({
       <SiteNav />
       <main className="flex-1 bg-background">
         <section className="mx-auto max-w-md px-6 py-20">
-          <Ticker label="Sign in · one click" />
+          <Ticker label="Sign in · email link" />
           <h1 className="mt-6 text-3xl font-semibold tracking-tight text-foreground">
             Welcome back.
           </h1>

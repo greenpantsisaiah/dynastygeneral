@@ -22,20 +22,18 @@ export function PreviewSignInLink() {
   }
 
   return (
-    <p className="text-foreground" data-testid="preview-way-back">
-      New account? A sign-in link is in your inbox. Already had one? Go to{" "}
-      <a href="/login" className="font-semibold text-accent underline">Sign in</a> and ask for a link, or{" "}
+    <div className="text-foreground" data-testid="preview-way-back">
+      <p>Sign in by email. New accounts already have a link in the inbox.</p>
       <button
         type="button"
         onClick={send}
         disabled={state === "sending"}
-        className="font-semibold text-accent underline disabled:opacity-50"
+        className="mt-2 inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-4 text-sm font-semibold text-black disabled:opacity-50"
       >
-        {state === "sending" ? "sending a new one" : "email me a link"}
+        {state === "sending" ? "Sending link." : "Email me a sign-in link"}
       </button>
-      .
-      {state === "sent" && <span role="status"> New link sent. It works on any device.</span>}
-      {typeof state === "object" && <span role="alert" className="text-danger"> {state.error}</span>}
-    </p>
+      {state === "sent" && <p role="status" className="mt-2">New link sent. It works on any device.</p>}
+      {typeof state === "object" && <p role="alert" className="mt-2 text-danger">{state.error}</p>}
+    </div>
   );
 }

@@ -76,10 +76,11 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
       },
     });
     setLoading(false);
-    if (err) {
+    // Same line whether or not the address has an account (no enumeration).
+    if (err && !isNoAccountError(err)) {
       setError(magicLinkErrorMessage(err));
     } else {
-      setSuccess("Sign-in link sent. Open it in this browser.");
+      setSuccess("If that email has an account, a sign-in link is on its way.");
     }
   }
 
@@ -132,7 +133,9 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
         className="inline-flex h-11 w-full items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-50"
       >
         {loading
-          ? "Loading..."
+          ? usePassword
+            ? "Signing in."
+            : "Sending link."
           : !usePassword
             ? "Email me a sign-in link"
             : mode === "signin"
@@ -144,7 +147,7 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
         <button
           type="button"
           onClick={() => { setUsePassword((v) => !v); setMode("signin"); setError(null); setSuccess(null); }}
-          className="text-accent hover:underline"
+          className="inline-flex min-h-11 items-center px-2 text-accent hover:underline"
         >
           {usePassword ? "Email me a sign-in link instead" : "Use a password instead"}
         </button>
@@ -191,9 +194,6 @@ function magicLinkErrorMessage(err: {
   status?: number;
   code?: string;
 }): string {
-  if (/signups not allowed|not found/i.test(err.message)) {
-    return "No account uses that email. Sign up on the homepage.";
-  }
   if (
     err.status === 429 ||
     /rate_limit/i.test(err.code ?? "") ||
@@ -202,4 +202,9 @@ function magicLinkErrorMessage(err: {
     return "Link already sent. Check your inbox, or try again in a minute.";
   }
   return err.message;
+}
+
+/** Supabase says so when shouldCreateUser is false and the address is unknown. */
+function isNoAccountError(err: { message: string }): boolean {
+  return /signups not allowed|not found/i.test(err.message);
 }
