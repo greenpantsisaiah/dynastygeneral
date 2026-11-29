@@ -23,6 +23,7 @@ import { simulateSeason } from "@/lib/strategy/verdict/season-sim";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
 import type { Kickoff, WeekSchedule } from "./schedule";
+import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead } from "./matchup";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
 
@@ -122,6 +123,20 @@ export interface MoneyballSwap {
   lock: Date;
 }
 
+/**
+ * A starter facing one of the stingiest defenses at his position (league
+ * scoring, this season). `alt` is a healthy bench fit who scores at least as
+ * much per game and faces a softer defense; null means no better play.
+ */
+export interface MatchupCall {
+  slot: string;
+  starter: LineupPlayer;
+  def: DefenseRead;
+  alt: LineupPlayer | null;
+  altDef: DefenseRead | null;
+  lock: Date | null;
+}
+
 export interface SwingGame {
   opponent: string;
   /** 0..1 */
@@ -156,6 +171,8 @@ export interface WeekGame {
   oppPpg: number | null;
   /** The league also plays everyone against the weekly median. */
   medianGame: boolean;
+  /** Earlier meetings this season (weeks before this one), oldest first. */
+  h2h: Array<{ week: number; mine: number; theirs: number }>;
   /** Unplayed starters on each side. */
   mine: RootPlayer[];
   theirs: RootPlayer[];
@@ -166,8 +183,14 @@ export interface LeagueLineup {
   leagueName: string;
   fixes: StrategistFix[];
   swaps: MoneyballSwap[];
+  /** Starters facing a bottom-3 defense at their position (league scoring). */
+  matchups: MatchupCall[];
+  /** The kept starter with the softest matchup, when it sits in the generous half of the league. */
+  bestMatchup?: { starter: LineupPlayer; def: DefenseRead } | null;
   /** Unlocked skill starters the Moneyballer compared and left alone. */
   checkedSlots: number;
+  /** False when the NFL schedule did not load, so byes and kickoffs are unknown. */
+  scheduleKnown?: boolean;
   swing: SwingGame | null;
   game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
@@ -389,6 +412,34 @@ export function buildLeagueLineup(args: {
     });
   }
 
+  // Matchups: starters left alone who face one of the stingiest defenses at their position.
+  const defenses = buildDefenseTable({ matchupsByWeek, players: args.players, opponentsByWeek: args.schedule.opponentsByWeek, week: args.week });
+  const matchups: MatchupCall[] = [];
+  for (const o of open) {
+    if (taken.has(o.i) || !o.p.kickoff) continue;
+    const def = defenseFor(defenses, o.p.pos, o.p.kickoff.opponent);
+    if (!def || def.toughRank > TOUGH_RANK) continue;
+    let alt: LineupPlayer | null = null;
+    let altDef: DefenseRead | null = null;
+    for (const b of bench) {
+      if (used.has(b.id) || !healthy(b) || !fits(o.slot, b) || !b.ppg || !o.p.ppg || b.ppg.games < MIN_GAMES) continue;
+      if (b.ppg.raw < o.p.ppg.raw) continue;
+      const d = defenseFor(defenses, b.pos, b.kickoff?.opponent);
+      if (!d || d.toughRank < SOFT_RANK) continue;
+      if (!alt || b.ppg.shrunk > alt.ppg!.shrunk) { alt = b; altDef = d; }
+    }
+    if (alt) used.add(alt.id);
+    matchups.push({ slot: o.slot, starter: o.p, def, alt, altDef, lock: alt ? minTime(o.p.kickoff.at, alt.kickoff?.at) : null });
+  }
+
+  let bestMatchup: { starter: LineupPlayer; def: DefenseRead } | null = null;
+  for (const o of open) {
+    if (taken.has(o.i) || !o.p.kickoff || !healthy(o.p)) continue;
+    const def = defenseFor(defenses, o.p.pos, o.p.kickoff.opponent);
+    if (!def || def.toughRank <= def.of / 2) continue;
+    if (!bestMatchup || def.toughRank - def.of > bestMatchup.def.toughRank - bestMatchup.def.of) bestMatchup = { starter: o.p, def };
+  }
+
   // Gambler: this league's game this week, from the season simulator.
   let swing: SwingGame | null = null;
   const sim = buildSimInputFromSleeper({
@@ -436,6 +487,17 @@ export function buildLeagueLineup(args: {
       myPpg: teamPpg(matchupsByWeek, mine.roster_id, args.week),
       oppPpg: teamPpg(matchupsByWeek, oppRoster.roster_id, args.week),
       medianGame: args.medianGame,
+      h2h: Object.entries(matchupsByWeek)
+        .map(([wk, rows]) => ({ week: Number(wk), rows }))
+        .filter((x) => x.week < args.week)
+        .flatMap(({ week, rows }) => {
+          const a = rows.find((r) => r.roster_id === mine.roster_id);
+          const b = rows.find((r) => r.roster_id === oppRoster.roster_id);
+          return a && b && a.matchup_id != null && a.matchup_id === b.matchup_id && typeof a.points === "number" && typeof b.points === "number" && (a.points > 0 || b.points > 0)
+            ? [{ week, mine: a.points, theirs: b.points }]
+            : [];
+        })
+        .sort((x, y) => x.week - y.week),
       mine: live(starters),
       theirs: live(oppRow.starters as string[] | undefined),
     };
@@ -446,10 +508,13 @@ export function buildLeagueLineup(args: {
     leagueName: league.name.trim(),
     fixes,
     swaps,
+    matchups,
+    bestMatchup,
     checkedSlots: open.length - swaps.length,
+    scheduleKnown: args.schedule.byTeam.size > 0,
     swing,
     game,
-    lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock)),
+    lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),
     asOf: args.now,
   };
 }

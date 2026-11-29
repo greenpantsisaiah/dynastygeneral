@@ -32,6 +32,8 @@ export interface WeekSchedule {
   week: number;
   /** Sleeper team code -> kickoff. A team absent from the map is on bye. */
   byTeam: Map<string, Kickoff>;
+  /** Every regular-season week of the season: week -> team -> opponent (for points allowed). */
+  opponentsByWeek?: Map<number, Map<string, string>>;
 }
 
 function ctLabel(hourEt: number, minute: number): string {
@@ -50,10 +52,19 @@ export function parseNflSchedule(csv: string, season: string, week: number): Wee
     weekday: col("weekday"), time: col("gametime"), away: col("away_team"), home: col("home_team"),
   };
   const byTeam = new Map<string, Kickoff>();
-  if (Object.values(ix).some((i) => i < 0)) return { season, week, byTeam };
+  const opponentsByWeek = new Map<number, Map<string, string>>();
+  if (Object.values(ix).some((i) => i < 0)) return { season, week, byTeam, opponentsByWeek };
   for (const line of lines.slice(1)) {
     const f = line.split(",");
-    if (f[ix.season] !== season || f[ix.type] !== "REG" || Number(f[ix.week]) !== week) continue;
+    if (f[ix.season] !== season || f[ix.type] !== "REG") continue;
+    const wk = Number(f[ix.week]);
+    if (Number.isFinite(wk) && f[ix.away] && f[ix.home]) {
+      const m = opponentsByWeek.get(wk) ?? new Map<string, string>();
+      m.set(sleeperTeam(f[ix.away]), sleeperTeam(f[ix.home]));
+      m.set(sleeperTeam(f[ix.home]), sleeperTeam(f[ix.away]));
+      opponentsByWeek.set(wk, m);
+    }
+    if (wk !== week) continue;
     const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f[ix.day] ?? "");
     const t = /^(\d{1,2}):(\d{2})$/.exec(f[ix.time] ?? "");
     if (!d || !t) continue;
@@ -67,7 +78,7 @@ export function parseNflSchedule(csv: string, season: string, week: number): Wee
     byTeam.set(away, { at, label, day, opponent: home });
     byTeam.set(home, { at, label, day, opponent: away });
   }
-  return { season, week, byTeam };
+  return { season, week, byTeam, opponentsByWeek };
 }
 
 /** Fetch one week of kickoffs. Null when the source is down or has no games for the week. */

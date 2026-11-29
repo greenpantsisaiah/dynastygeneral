@@ -11,7 +11,7 @@ import type { LineupPanel } from "./lineup";
 import { actionLeagues, heroSubLine, panelHeadline, renderPanelHtml, renderPanelText } from "./panel";
 import { renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-11-28.gameday3";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-11-28.gameday4";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -22,7 +22,7 @@ const MONO = "'SFMono-Regular',Menlo,Consolas,monospace";
 export const sleeperLineupHref = (leagueId: string) => `https://sleeper.com/leagues/${encodeURIComponent(leagueId)}/team`;
 
 const METHOD =
-  "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, with playoff chances rounded to 5 points; no graded track record yet. Points per game are this season's Sleeper scores, not a forecast. Injury news as of this send.";
+  "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, with playoff chances rounded to 5 points; no graded track record yet. Points per game are this season's Sleeper scores, not a forecast. Matchup ranks are the points each NFL defense has allowed by position this season, counted from players rostered in that league, each credited to his current team. Injury news as of this send.";
 const ASK = "Which game are you sweating today? Hit reply and tell me. I read every one.";
 
 export interface GameDayEmail {

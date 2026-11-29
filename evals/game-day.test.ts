@@ -199,7 +199,7 @@ console.log("games and root for");
   check("week game built with the opponent's label, never a roster number", at10.game?.opponent === "mgr2" && !/Roster/.test(at10.game?.opponent ?? ""));
   check("your own team reads You when no team name is set", at10.game?.myTeam === "You");
   check("record from Sleeper", at10.game?.myRecord === "0-0");
-  const g = (o: Partial<WeekGame>): WeekGame => ({ myTeam: "A", myRecord: "1-1", opponent: "B", oppRecord: "1-1", win_pct: 0.5, playoff_now: 0.5, playoff_if_win: 0.7, playoff_if_loss: 0.3, medianGame: false, mine: [], theirs: [], ...o });
+  const g = (o: Partial<WeekGame>): WeekGame => ({ myTeam: "A", myRecord: "1-1", opponent: "B", oppRecord: "1-1", win_pct: 0.5, playoff_now: 0.5, playoff_if_win: 0.7, playoff_if_loss: 0.3, medianGame: false, h2h: [], mine: [], theirs: [], ...o });
   check("eliminated says under 2%, no 0% numbers", stakesLine(g({ playoff_now: 0, playoff_if_win: 0.01, playoff_if_loss: 0 })).includes("under 2% even with a win") && !/ 0%/.test(stakesLine(g({ playoff_now: 0, playoff_if_win: 0.01, playoff_if_loss: 0 }))));
   check("clinched says seeding, no 100%", /seeding/.test(stakesLine(g({ playoff_now: 1, playoff_if_win: 1, playoff_if_loss: 0.99 }))));
   check("sim declined prints no odds", !/%/.test(stakesLine(g({ win_pct: null, playoff_now: null, playoff_if_win: null, playoff_if_loss: null }))));
@@ -207,13 +207,34 @@ console.log("games and root for");
   check("median league says so", /league median/.test(stakesLine(g({ medianGame: true }))));
   const ko = sched.byTeam.get("BAL")!;
   const rp = (id: string) => ({ id, name: id, team: "BAL", kickoff: ko });
-  const L = (name: string, mine: string[], theirs: string[]) => ({ ...at10, leagueName: name, game: g({ mine: mine.map(rp), theirs: theirs.map(rp) }) });
+  const L = (name: string, mine: string[], theirs: string[]) => ({ ...at10, fixes: [], swaps: [], matchups: [], leagueName: name, game: g({ mine: mine.map(rp), theirs: theirs.map(rp) }) });
   const rr = rootRows([L("A", ["x", "y"], ["z"]), L("B", ["x"], ["y"])]);
   check("root for nets across leagues", rr.forYou.map((r) => r.player.id).join() === "x");
+  {
+    const benched = { ...L("C", ["x", "y"], []), fixes: [{ kind: "out", slot: "WR", starter: { id: "x" }, replacement: null, startFallback: false, lock: null }] } as unknown as Parameters<typeof rootRows>[0][number];
+    const withSwap = { ...L("D", ["x"], []), swaps: [{ starter: { id: "x" }, bench: { id: "y", name: "y", team: "KC", kickoff: rp("y").kickoff } }] } as unknown as Parameters<typeof rootRows>[0][number];
+    check("a starter the email benches is not on root for; his replacement is", !rootRows([withSwap]).forYou.some((r) => r.player.id === "x") && rootRows([withSwap]).forYou.some((r) => r.player.id === "y"));
+    const keepQ = { ...L("E", ["x"], []), fixes: [{ kind: "game_time", slot: "WR", starter: { id: "x" }, replacement: { id: "y", name: "y", team: "KC", kickoff: rp("y").kickoff }, startFallback: false, lock: null }] } as unknown as Parameters<typeof rootRows>[0][number];
+    check("a Questionable starter the email says to keep stays on root for", rootRows([keepQ]).forYou.some((r) => r.player.id === "x") && !rootRows([keepQ]).forYou.some((r) => r.player.id === "y"));
+    check("a starter with no replacement still counts", rootRows([benched]).forYou.some((r) => r.player.id === "x"));
+  }
   check("a player for and against you nets to zero and drops", !rr.forYou.some((r) => r.player.id === "y") && !rr.against.some((r) => r.player.id === "y"));
   check("root against", rr.against.map((r) => r.player.id).join() === "z");
   const none = composeGameDayEmail({ ownerName: "izzy", panel: { week: 12, leagues: [], skipped: [{ leagueName: "X", reason: "could not load" }] }, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10 });
   check("zero lineups read blocks the broadcast, never says lineups are set", none.lint.length > 0 && !/lineups are set/.test(none.subject));
+}
+
+// ---------- owner rules OR1 to OR3 (issues #204 to #206) ----------
+console.log("owner rules");
+{
+  const txt = em.text;
+  // OR1: the big-game section ends in a move or an explicit lineup verdict.
+  if (/biggest game/i.test(txt)) check("OR1: biggest game carries a lineup verdict or move", /lineup (is already your best|: (Not yet|Set|Check it))/.test(txt));
+  // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
+  const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
+  check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Not yet|Set|Already your best|Check it)/.test(l)));
+  // OR3: root-for is rendered as chips and dots, not prose.
+  check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));
 }
 
 // ---------- send guard (user send path, 2026-11-28) ----------
