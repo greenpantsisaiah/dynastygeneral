@@ -48,3 +48,37 @@ export function readHomePreview(token: string | undefined | null, now: number, k
   const username = Buffer.from(u, "base64url").toString("utf8");
   return /^[A-Za-z0-9_.-]{1,64}$/.test(username) ? username : null;
 }
+
+/**
+ * The signup address, kept in a second signed cookie so the preview banner can
+ * send a fresh sign-in link without asking for the address again. HttpOnly, so
+ * page scripts never read it, and the HMAC (a different domain tag from the
+ * preview token) stops a hand-edited cookie from mailing an arbitrary address.
+ * It is set the same way for new and existing addresses.
+ */
+export const SIGNUP_EMAIL_COOKIE = "dg_signup_email";
+
+function signEmail(payload: string, key: string): string {
+  return createHmac("sha256", key).update(`signup_email:${payload}`).digest("base64url");
+}
+
+export function signupEmailToken(email: string, now: number, key = secret()): string | null {
+  if (!key || !email) return null;
+  const payload = `${Buffer.from(email, "utf8").toString("base64url")}.${now + HOME_PREVIEW_TTL_MS}`;
+  return `${payload}.${signEmail(payload, key)}`;
+}
+
+/** The signup email, or null when missing, forged or expired. */
+export function readSignupEmail(token: string | undefined | null, now: number, key = secret()): string | null {
+  if (!key || !token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [e, exp, mac] = parts;
+  const expected = Buffer.from(signEmail(`${e}.${exp}`, key));
+  const got = Buffer.from(mac);
+  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
+  const expiresAt = Number(exp);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) return null;
+  const email = Buffer.from(e, "base64url").toString("utf8");
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email) ? email : null;
+}
