@@ -1,0 +1,58 @@
+
+/tmp/claude-0/renders/playoffs_bracket_pending-brief.html: 0 finding(s), 2 line(s) for the judge to review
+  review AI1  no number, move or verdict: "Bracket not posted yet."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_bracket_pending-gameday.html: 0 finding(s), 3 line(s) for the judge to review
+  review AI1  no number, move or verdict: "From Sleeper injury status and this week's kickoff times."
+  review AI1  no number, move or verdict: "Playoff games from each league's Sleeper bracket."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_bye_out_only-brief.html: 0 finding(s), 2 line(s) for the judge to review
+  review AI1  no number, move or verdict: "Out of the playoffs; nothing to set until next season."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_bye_out_only-gameday.html: 0 finding(s), 3 line(s) for the judge to review
+  review AI1  no number, move or verdict: "From Sleeper injury status and this week's kickoff times."
+  review AI1  no number, move or verdict: "From each league's Sleeper bracket and settings."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_consolation_only-gameday.html: 0 finding(s), 4 line(s) for the judge to review
+  review AI1  no number, move or verdict: "From Sleeper injury status and this week's kickoff times."
+  review AI1  no number, move or verdict: "Playoff games from each league's Sleeper bracket."
+  review AI1  no number, move or verdict: "Games not yet started, across all your lineups."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_title_week-brief.html: 0 finding(s), 6 line(s) for the judge to review
+  review AI1  no number, move or verdict: "Title game this week vs rexrdot."
+  review AI1  no number, move or verdict: "Title game this week vs Surf and Turf 🌊🦞🥩."
+  review AI1  no number, move or verdict: "Third-place game this week vs Two Girls One Kupp."
+  review AI1  no number, move or verdict: "Third-place game this week vs Hurricane Allen."
+  review AI1  no number, move or verdict: "Out of the playoffs; nothing to set until next season."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_title_week-gameday.html: 0 finding(s), 6 line(s) for the judge to review
+  review AI1  no number, move or verdict: "From Sleeper injury status and this week's kickoff times."
+  review AI1  no number, move or verdict: "Playoff games from each league's Sleeper bracket."
+  review AI1  no number, move or verdict: "Games not yet started, across all your lineups."
+  review AI1  no number, move or verdict: "Mixed: your Kyren Williams (Europa) plays against them."
+  review AI1  no number, move or verdict: "Michael Penix Jr."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_week15-brief.html: 0 finding(s), 4 line(s) for the judge to review
+  review AI1  no number, move or verdict: "Consolation game this week vs JLovinDihh."
+  review AI1  no number, move or verdict: "Consolation game this week vs Sampley Sharknadoes."
+  review AI1  no number, move or verdict: "Out of the playoffs; nothing to set until next season."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_week15-gameday.html: 0 finding(s), 4 line(s) for the judge to review
+  review AI1  no number, move or verdict: "From Sleeper injury status and this week's kickoff times."
+  review AI1  no number, move or verdict: "Playoff games from each league's Sleeper bracket."
+  review AI1  no number, move or verdict: "Games not yet started, across all your lineups."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+/tmp/claude-0/renders/playoffs_week16_brief-brief.html: 0 finding(s), 2 line(s) for the judge to review
+  review AI1  no number, move or verdict: "Nothing to set until next season."
+  review AI1  no number, move or verdict: "You get this because you have a Dynasty General account."
+
+0 finding(s) total

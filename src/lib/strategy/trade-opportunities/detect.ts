@@ -45,6 +45,7 @@ import type { UpcomingDraftSummary } from "@/lib/strategy/pre-draft/upcoming-dra
 import { startupPickValue } from "@/lib/players/future-picks";
 import { rosterAtPickNo } from "@/lib/sleeper/pick-resolution";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 export type OpportunityKind =
   | "flat_tier_trade_down"
@@ -366,7 +367,7 @@ function findSurplusOpponents(
     if (surplus >= 1) {
       out.push({
         roster_id: r.roster_id,
-        owner_name: r.owner_name ?? `roster #${r.roster_id}`,
+        owner_name: managerLabel(r),
         count,
         surplus,
       });
@@ -577,7 +578,7 @@ export function detectTradeOpportunities(args: {
                 {
                   roster_id: partner.roster_id,
                   owner_name:
-                    partner.owner_name ?? `roster #${partner.roster_id}`,
+                    managerLabel(partner),
                   trade_signature: partnerSig,
                   why_them: `Holds ${userReceivePickAsset.pick_label}. They get an extra later-round dart for sliding back a few slots; they don't need ${lastOfTier.name} on their roster shape.`,
                 },
@@ -849,7 +850,7 @@ export function detectTradeOpportunities(args: {
             {
               roster_id: partner.roster_id,
               owner_name:
-                partner.owner_name ?? `roster #${partner.roster_id}`,
+                managerLabel(partner),
               trade_signature: partnerSig,
               why_them: `Holds ${userReceivePick.pick_label}. ${partnerSig === "pick_flipper" ? "Already trading picks constantly; this fits their pattern." : "If they have a specific target in your slot range, they'll move up for a small sweetener."}`,
             },
