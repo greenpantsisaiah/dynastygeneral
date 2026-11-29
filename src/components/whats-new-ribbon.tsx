@@ -31,7 +31,7 @@ export function WhatsNewRibbon() {
   // over the signup form on phones. Returning testers see it in the app.
   // Hidden where a fixed overlay would cover a signup or sign-in form.
   const path = usePathname();
-  const onHome = path === "/" || path === "/login";
+  const onHome = path === "/" || path === "/login" || path.startsWith("/lineup/");
 
   useEffect(() => {
     try {

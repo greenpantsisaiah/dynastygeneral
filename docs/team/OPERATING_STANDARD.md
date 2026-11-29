@@ -102,3 +102,7 @@ Each role asks these before calling its work done. They are also in each agent f
 
 1. Shipping: PR #160 (principle 4 machinery, the Travis Hunter fix, the guidance).
 2. Next, in this order: item-contract and vocabulary lints (1), the clock test (3), the email/app/Coach parity test (2), the frustration review step and `user-found` reporting (5, 6). Each is a separate PR through the normal gate.
+
+## Actionable intelligence (added 2026-11-29)
+
+Principle 1 has a product-wide guideline: `docs/team/ACTIONABLE_INTELLIGENCE.md`. Every item is a move (who, what, where, by when, why) or a hold (no change, why, what we watch), never both, never neither. Its machine-checkable parts live in `src/lib/copy/actionable.ts`; the hard rules are in `QUALITY_BAR.md`.

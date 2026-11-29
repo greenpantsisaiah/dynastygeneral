@@ -40,7 +40,11 @@ function realLeagueProbes() {
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
     try {
       const snap = JSON.parse(readFileSync(`${dir}/${f}`, "utf8"));
-      for (const l of snap.leagues ?? []) out.push(`/leagues/${l.league.league_id}?username=${encodeURIComponent(snap.user.username)}`);
+      for (const l of snap.leagues ?? []) {
+        out.push(`/leagues/${l.league.league_id}?username=${encodeURIComponent(snap.user.username)}`);
+        // Every Game Day "Fix / Open lineup" button lands here (src/lib/email/game-day/links.ts).
+        out.push(`/lineup/${l.league.league_id}?u=${encodeURIComponent(snap.user.username)}`);
+      }
     } catch {
       /* unreadable fixture: skip */
     }

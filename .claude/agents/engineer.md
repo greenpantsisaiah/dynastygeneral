@@ -44,3 +44,7 @@ Then a plain-language summary Isaiah could read in 30 seconds, and how you verif
 ## Known debt (do not trip on it)
 
 `npx tsc --noEmit` across the repo and `npx eslint .` both report pre-existing errors (mostly in `evals/`). CI gates on `npm test`, which is the project's ship gate. Do not add new type or lint errors in files you touch, and fix nearby ones when it is cheap.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Build items to the move or hold contract. Every button that names a league deep-links to that league on our site (never a bare sleeper.com link). When you touch a renderer, call the checks in `src/lib/copy/actionable.ts` from its real-snapshot test (headlineFindings on the hero, priorityOnHeldTarget on any priority line, linkLandsOnNamedLeague on every link), and run `scripts/audit-actionable.ts` on your renders before opening the PR.

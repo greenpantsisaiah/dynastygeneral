@@ -52,6 +52,26 @@ A user-facing output ships only with a total of 16 or more out of 20 **and** no 
 | 9 | **Voice A.** `BRAND_VOICE.md`: decisive, no hedging, no em dashes, no exclamation points in chrome. | Hype or hedging. |
 | 10 | **Emotional ROI.** Would Isaiah forward it to a league-mate? It should feel like a senior advisor who knows his leagues, not a report generator. | Reads like a log file. |
 
+### Standing product rules from owner feedback (machine-checked)
+
+- **Every link lands on the thing it names, on a phone (2026-11-29).** A button that says "Fix 12 Man. lineup" must open 12 Man., tapped from iPhone Gmail, not just on desktop. Never link a lineup button straight to `sleeper.com`: Sleeper's phone app opens the last league viewed, and Sleeper publishes no deep link that selects a league. Lineup buttons go to our per-league page `/lineup/{leagueId}?u={username}` (`src/lib/email/game-day/links.ts`), which names the league, states its call, and tells the user how to switch leagues in Sleeper. Each button's text names its league. Checked by `lintLineupLinks` (blocks the send) and OR7 in `evals/game-day.test.ts`. Before approving any email that links into a third-party app, the author taps every button on a phone or states which ones were not tapped.
+- **Every item states its own call (2026-11-29).** "See the Gambler above" is not a lineup call. Each league row says what to do in that league. Checked by OR2b.
+- **A headline that counts decisions names the decision (2026-11-29).** "1 decision today: start X over Y in League by 3:25 PM CT", never a bare count. "No changes" wording appears only when the count is zero, and each league is named once. Checked by the headline cases in `evals/game-day.test.ts`.
+
+- **Actionable intelligence, product wide (Isaiah, 2026-11-29: "it says spend my time on 12 Man. but also says I'm good, so what action am I spending? Give me actionable intelligence").** See the guideline below. Checked for the lineup panel by "order box never says 'spend your time' without an action" in `evals/game-day.test.ts`.
+
+### Actionable intelligence (product guideline)
+
+Intelligence work separates information (what is true) from intelligence (what it means for a decision the reader owns, in time to act). The standard tests used by military and business intelligence (the US joint doctrine attributes: timely, relevant, accurate, specific, actionable; the "so what, now what" brief) reduce to five rules for every line we show:
+
+1. **A verb the user can do, with an object and a place.** "Start Braelon Allen over Woody Marks in Dynasty Disasters", not "spend your time on 12 Man." If the only honest answer is "do nothing", say so once and say what to watch instead ("Root for Ollie Gordon II and Carnell Tate, against Jonathan Taylor"; "check inactives at 10:30 AM CT").
+2. **A deadline or trigger.** When the action stops being possible ("by 12:00 PM CT", "if he is ruled out at 10:30 AM CT"). A call that is past its deadline is removed or rewritten ("Too late to fill the empty K"), never left reading "change before kickoff."
+3. **The stakes, in the user's terms, once.** Why it matters (playoffs 95% with a win, 55% with a loss). State it in one place per screen; do not repeat it in every card.
+4. **The path to act lands on the thing.** Every button opens the exact league, player or offer it names, on a phone. If a third party cannot deep link, our page bridges the gap and says how to finish.
+5. **No contradiction between emphasis and verdict.** Do not highlight, count, or "lead with" something and then say nothing needs doing. Emphasis (a highlight box, a primary button, "your time") is reserved for items with an action.
+
+Cut any line that fails rule 1 and has no fact the user would miss. design-qa scores this under "every line earns its place" and "leads with the answer": a line with emphasis and no action is a 0.
+
 The judge writes one line of evidence per score, quoting the rendered output. A score with no quote counts as 0.
 
 ## Who does what
@@ -65,3 +85,20 @@ The judge writes one line of evidence per score, quoting the rendered output. A 
 ## Tests that back the bar
 
 Every user-facing renderer gets a fixture test per league type (the list in item 2) that asserts the rubric lines a machine can check: no "@" in names, no trade copy when trading is off, no zero-value lines, no duplicate sentences, every league present or explained, week label matches its source. Status: **planned**. The email version is being built by the email redesign work; until it exists, nothing in CI checks these lines and design-qa covers them by hand. Once built, CI should keep the rendered HTML as an artifact so a reviewer can open it (also **planned**). Lines a machine cannot check (hierarchy, emotional ROI, design match) are the `design-qa` judge's job.
+
+## Actionable intelligence: hard rules AI1 to AI8 (block on any)
+
+Every item a user sees is a **move** (who, what, where, by when, why) or a **hold** ("no change, because X; we recheck at Y"), never both and never neither. The full guideline, with its research basis, the mapping to the five-rule summary added with the lineup-link work (PR #224), and real do and don't examples, is `docs/team/ACTIONABLE_INTELLIGENCE.md`. A break of any rule below blocks, whatever the rubric total, and scores 0 on rubric line 4.
+
+| Rule | Bad (shipped) | Good |
+|---|---|---|
+| AI1 move or hold, never neither | "This season is the whole story." | "Redraft, 7-4: 62% to make the playoffs. No trade needed this week." |
+| AI2 never both in one item | "Spend your time on 12 Man." over "Open 12 Man. →" / "nothing to fix" | "No decisions today. 12 Man. is your big game; its lineup is already your best." |
+| AI3 counts match the items | "1 decision to make today (777.) ... 12 Man. needs no changes." | "1 decision today: put Dominic Zvada in your empty K in 777. by 12:00 PM CT." |
+| AI4 every button lands where it says | "Open 12 Man. →" opening sleeper.com (Sleeper's app shows the last league viewed) | "Open 12 Man. lineup →" opening our /lineup page for that league |
+| AI5 every item stands alone | "Lineup: See the Gambler above." | "Lineup: No changes (already your best)." |
+| AI6 priority names the decision, not a place | "Spend your time on 12 Man." | "Your one decision is in 777.: put Zvada in the empty K by 12:00 PM CT." |
+| AI7 every move has a clock | "Check the inactives for Derrick Henry." | "Check Derrick Henry at the 10:30 AM CT inactives; if he sits, start Braelon Allen." |
+| AI8 confidence from the model, not the tone | "That is a live ticket; ride it." | "18% to win the league, against an average team's 8%." |
+
+Automated: `src/lib/copy/actionable.ts` (checks for AI1 to AI6), unit-tested on the lines above in `evals/actionable-intelligence.test.ts`. Run `npx tsx scripts/audit-actionable.ts <username> <rendered files>` over every render in a user-facing PR and paste the result in the PR; design-qa reads it before scoring.
