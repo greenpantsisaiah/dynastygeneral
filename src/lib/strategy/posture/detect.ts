@@ -95,29 +95,47 @@ function lensFor(category: PostureCategory): RecommendedLens {
   }
 }
 
-function headlineFor(
+const ordinal = (n: number) => {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return `${n}${s}`;
+};
+
+/**
+ * The banner headline, built from the facts the classifier read (Isaiah
+ * 2026-11-29, BRAND_VOICE hard rule 8: every tagline carries a fact). The
+ * old yearless lines (the contender "defend it" line, the balanced "pick a direction" line)
+ * were true of any roster in the
+ * category, so they said nothing.
+ */
+export function headlineFor(
   category: PostureCategory,
   window: ContenderWindow,
+  facts: { valueRank: number | null; futureRank: number | null; totalTeams: number; firstRounders: number; lastTitle: string | null },
 ): string {
+  const { valueRank: v, futureRank: f, totalTeams: n, firstRounders: r1, lastTitle } = facts;
+  const value = v != null ? `${ordinal(v)} of ${n} in roster value` : `roster value unranked in a ${n}-team league`;
+  const future = f != null ? `${ordinal(f)} in future picks` : "future picks unranked";
+  const firsts = `${r1} future first${r1 === 1 ? "" : "s"}`;
+  const year = window.peak_year;
   switch (category) {
     case "contender":
-      return "Your window is open now. Defend it.";
+      return `${value}, ${future}: ${year ? `a ${year}` : "a"} contender that keeps its picks.`;
     case "win_now":
-      return window.peak_year
-        ? `Close to contention. Peak projects ${window.peak_year}.`
-        : "Close to contention. Complete the roster.";
-    case "balanced":
-      return "Mid-pack. Two playable lenses; pick a direction.";
+      return `${value} but ${future}: win in ${year ?? "this season"}, the picks are spent.`;
+    case "balanced": {
+      // The classifier's mixed-signal fallback also lands here (e.g. 7th
+      // now, 9th in picks); say that plainly instead of "mid-pack".
+      const low = (r: number | null, frac: number) => r != null && r > n * frac;
+      const read =
+        low(v, 2 / 3) && low(f, 2 / 3) ? "near the bottom now and later" : low(v, 1 / 2) && low(f, 1 / 2) ? "below mid-pack now and later" : "mid-pack both ways";
+      return `${value}, ${future}: ${read}.`;
+    }
     case "rebuilder":
-      return window.peak_year
-        ? `Patient build. War year projects ${window.peak_year}.`
-        : "Patient build. Accumulate young assets and picks.";
+      return year ? `Patient build: ${value}, ${firsts}. War year projects ${year}.` : `Patient build: ${value}, ${firsts}.`;
     case "teardown":
-      return window.peak_year
-        ? `Active teardown. Your war is in ${window.peak_year}.`
-        : "Active teardown. Recent champion in sell-off; future capital banked.";
+      return `Active teardown: ${firsts} banked${lastTitle ? ` after the ${lastTitle} title` : ""}.${year ? ` Your war is in ${year}.` : ""}`;
     case "tank":
-      return "Bottom of the league. Decide whether to commit to teardown.";
+      return `${value}, ${future}: no window in view yet.`;
   }
 }
 
@@ -283,8 +301,11 @@ export function classifyRosterPosture(args: {
   } else {
     category = "balanced";
     confidence = 0.5;
+    // Mixed tiers (e.g. bottom half now, bottom 3 in picks, no recent
+    // title): name the two ranks instead of an engine-internal "could not
+    // classify" line.
     signals.push(
-      `Mixed signals; the model could not cleanly classify the posture.`,
+      `Rostered value ranks ${myCurrentValueRank ?? "unranked"} of ${totalTeams}; future capital ranks ${myFutureRank ?? "unranked"} of ${totalTeams}.`,
     );
   }
 
@@ -329,7 +350,13 @@ export function classifyRosterPosture(args: {
     future_capital: futureCapital,
     signals,
     recommended_lens: lensFor(category),
-    headline: headlineFor(category, window),
+    headline: headlineFor(category, window, {
+      valueRank: myCurrentValueRank,
+      futureRank: myFutureRank,
+      totalTeams,
+      firstRounders: futureCapital.total_first_rounders,
+      lastTitle: championHistory?.seasons.find((s) => s.was_me)?.season ?? null,
+    }),
   };
 }
 

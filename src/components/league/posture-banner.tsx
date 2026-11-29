@@ -73,7 +73,7 @@ const LENS_COPY: Record<
   balance_both: {
     label: "Balance both lenses",
     instruction:
-      "Roster reads mid-pack on both axes. Decide whether to lean toward contention now or hold for future windows; the engine surfaces both paths.",
+      "Neither the roster nor the picks lead this league. Pick one direction, contend now or hold for a later window; the engine surfaces both paths.",
   },
   patient_build: {
     label: "Patient build",

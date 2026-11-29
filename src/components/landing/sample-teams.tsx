@@ -17,7 +17,7 @@ const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; m
     name: "Couch GMs Dynasty",
     c: {
       kind: "dynasty",
-      posture: { category: "contender", headline: "Your window is open now. Defend it." },
+      posture: { category: "contender", headline: "1st of 12 in roster value, 4th in future picks: a 2026 contender that keeps its picks." },
       strongest: { position: "WR", rank: 1, total: 12 },
       weakest: { position: "TE", rank: 10, total: 12 },
       me: { wins: 8, losses: 4, ties: 0, playoff_pct: 0.9, title_pct: 0.25 },
@@ -42,7 +42,7 @@ const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; m
     name: "Superflex Startup",
     c: {
       kind: "dynasty",
-      posture: { category: "rebuilder", headline: "Patient build. War year projects 2028." },
+      posture: { category: "rebuilder", headline: "Patient build: 11th of 12 in roster value, 4 future firsts. War year projects 2028." },
       strongest: { position: "QB", rank: 2, total: 12 },
       weakest: { position: "RB", rank: 12, total: 12 },
       me: { wins: 3, losses: 9, ties: 0, playoff_pct: 0.05, title_pct: 0.01 },
