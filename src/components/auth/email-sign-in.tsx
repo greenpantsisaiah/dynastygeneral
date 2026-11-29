@@ -80,7 +80,7 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
     if (err && !isNoAccountError(err)) {
       setError(magicLinkErrorMessage(err));
     } else {
-      setSuccess("If that email has an account, a sign-in link is on its way.");
+      setSuccess("If that email has an account, a sign-in link is on its way. Open it in this browser.");
     }
   }
 

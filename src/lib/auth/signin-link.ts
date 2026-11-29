@@ -46,7 +46,7 @@ export function composeSignInEmail(url: string): { subject: string; text: string
 <div style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;font-weight:700;letter-spacing:.16em;color:${MAIL.accent};">DYNASTY GENERAL</div>
 <h1 style="margin:16px 0 8px;font-size:20px;line-height:1.3;color:${MAIL.fg};">Your sign-in link</h1>
 <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:${MAIL.muted};">Tap the button to sign in. It works on any device, and only once.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr><td align="center" style="background:${MAIL.accent};border-radius:8px;"><a href="${url}" style="display:block;padding:14px 20px;min-height:44px;font-size:16px;font-weight:700;color:#000000;text-decoration:none;">Sign in to Dynasty General</a></td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr><td align="center" style="background:${MAIL.accent};border-radius:8px;"><a href="${url}" style="display:block;padding:14px 20px;font-size:16px;font-weight:700;color:#000000;text-decoration:none;">Sign in to Dynasty General</a></td></tr></table>
 <p style="margin:20px 0 4px;font-size:12px;color:${MAIL.muted};">Button not working? Paste this link into your browser:</p>
 <p style="margin:0 0 20px;font-size:12px;line-height:1.5;word-break:break-all;"><a href="${url}" style="color:${MAIL.accent};">${url}</a></p>
 <p style="margin:0;padding-top:16px;border-top:1px solid ${MAIL.line};font-size:12px;line-height:1.5;color:${MAIL.muted};">If you did not ask for this, ignore this email. Nothing happens until you tap the sign-in button on the page it opens.</p>
