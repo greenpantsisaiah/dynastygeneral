@@ -24,7 +24,7 @@ import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeIte
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 
 /** Bump on ANY change to the rendered email (see EMAIL_WELCOME_APPROVED_VERSION). */
-export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-28.welcome1";
+export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome3";
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
