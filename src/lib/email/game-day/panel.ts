@@ -180,11 +180,7 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
   if (watch.length) return tidy(`No change yet, pending news. ${extra}`);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
   const head = l.checkedSlots > 0 ? "no bench player clearly beats a starter" : "no injury or bye holes";
-<<<<<<< HEAD
   if (short) return tidy(`Already optimal: ${head}.${extra ? ` ${extra}` : ""}`);
-=======
-  if (short) return tidy(`No change needed: ${head}.${extra ? ` ${extra}` : ""}`);
->>>>>>> origin/main
   const facts = ["no starter still to play is on bye or carries an injury tag in Sleeper"];
   if (l.checkedSlots > 0) facts.push("no bench player clearly outscores one");
   if (!tough.length) facts.push("no QB, RB, WR or TE starter faces a top-3 defense at his position");
@@ -235,19 +231,11 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   }
   const s = top.swing!;
   const v = lineupVerdict(top);
-<<<<<<< HEAD
   const best = v.startsWith("Already optimal");
   const odds = `Your biggest game: ${pctOf(s.playoff_if_win)} to make the playoffs with a win, ${pctOf(s.playoff_if_loss)} with a loss, ${Math.round(s.win_pct * 100)}% to win.`;
   // Isaiah, 2026-11-28: the verdict in one beat; the reasons go to the fine print.
   const lines = best ? [`${odds} Zero changes: this lineup is already your best shot.`] : [odds, `${top.leagueName} lineup: ${v}`];
   const why = best ? ` Zero changes means ${v.replace(/^Already optimal: /, "").replace(/\.$/, "")}.` : "";
-=======
-  const best = v.startsWith("Already your best");
-  const odds = `Your biggest game: ${pctOf(s.playoff_if_win)} to make the playoffs with a win, ${pctOf(s.playoff_if_loss)} with a loss, ${Math.round(s.win_pct * 100)}% to win.`;
-  // Isaiah, 2026-11-28: the verdict in one beat; the reasons go to the fine print.
-  const lines = best ? [`${odds} Zero changes: this lineup is already your best shot.`] : [odds, `${top.leagueName} lineup: ${v}`];
-  const why = best ? ` Zero changes means ${v.replace(/^Already your best: /, "").replace(/\.$/, "")}.` : "";
->>>>>>> origin/main
   return { title: `${top.leagueName} vs ${s.opponent}`, lines, source: `${source}${why}` };
 }
 
@@ -289,9 +277,10 @@ export function actionVerb(l: LeagueLineup): "Fix" | "Check" | "Open" {
 /** True unless the simulator says this week's result cannot move the playoff chance. */
 const liveStakes = (l: LeagueLineup) => !l.swing || swingSize(l.swing) >= MIN_SWING;
 
-export function panelHeadline(p: LineupPanel): string {
-  if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
-  type Move = { at: number; text: string; live: boolean; league?: string };
+type Move = { at: number; text: string; live: boolean; league?: string };
+
+/** Every lineup move the email asks for, live stakes first, then by lock time. */
+function collectMoves(p: LineupPanel): Move[] {
   const moves: Move[] = [];
   for (const l of p.leagues) {
     const by = (d: Date | null) => (d ? ` by ${ctWhen(d, l.asOf)} CT` : "");
@@ -311,25 +300,38 @@ export function panelHeadline(p: LineupPanel): string {
   }
   // A move in a league whose playoff race is settled never outranks the big game (customer seats 2026-11-28).
   moves.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at);
+  return moves;
+}
+
+export function panelHeadline(p: LineupPanel): string {
+  if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
+  const moves = collectMoves(p);
   const top = swingLeague(p.leagues);
   const more = (n: number) => (n > 0 ? ` Plus ${plural(n, "more fix", "more fixes")}.` : "");
   if (moves.length && (moves[0].live || !top)) return tidy(`${plural(moves.length, "decision")} to make today. First: ${moves[0].text.charAt(0).toLowerCase() + moves[0].text.slice(1)}`);
   if (top) {
     const s = top.swing!;
     const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
-<<<<<<< HEAD
     const set = lineupVerdict(top).startsWith("Already optimal");
     const count = moves.length ? `${plural(moves.length, "decision")} to make today${where.length ? ` (${andList(where)})` : ""}.` : "0 decisions to make today.";
     return tidy(`${count} Big game: ${top.leagueName}, playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss${set ? `; ${top.leagueName} needs no changes` : ""}.`);
   }
   return "0 decisions to make today: every lineup is already your best.";
-=======
-    const set = lineupVerdict(top).startsWith("Already your best");
-    const count = moves.length ? `${plural(moves.length, "lineup move")} today${where.length ? ` (${andList(where)})` : ""}.` : "No lineup moves today.";
-    return tidy(`${count} Big game: ${top.leagueName}, playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss${set ? `; ${top.leagueName} needs no changes` : ""}.`);
-  }
-  return "No lineup moves today: every lineup is already your best.";
->>>>>>> origin/main
+}
+
+/**
+ * Inbox subject (Isaiah, 2026-11-29, picked "1 decision today. 12 Man. is
+ * your playoff game."). Count first, then the game that moves the season
+ * most; with no playoff swing, the biggest game by win odds closest to a coin flip.
+ */
+export function gameDaySubject(p: LineupPanel): string {
+  if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
+  const n = collectMoves(p).length;
+  const count = n === 0 ? "No decisions today." : `${plural(n, "decision")} today.`;
+  const top = swingLeague(p.leagues);
+  if (top) return `${count} ${top.leagueName} is your playoff game.`;
+  const big = p.leagues.filter((l) => l.swing).sort((a, b) => swingSize(b.swing) - swingSize(a.swing) || Math.abs(a.swing!.win_pct - 0.5) - Math.abs(b.swing!.win_pct - 0.5))[0];
+  return big ? `${count} ${big.leagueName} is your big game.` : count;
 }
 
 // ---------- layout ----------

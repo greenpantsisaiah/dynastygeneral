@@ -8,7 +8,7 @@
 import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
 import type { LineupPanel } from "./lineup";
-import { actionLeagues, heroSubLine, panelHeadline, renderPanelHtml, renderPanelText } from "./panel";
+import { actionLeagues, gameDaySubject, heroSubLine, panelHeadline, renderPanelHtml, renderPanelText } from "./panel";
 import { renderForecastHtml, renderForecastText, renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
 
 export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday6";
@@ -54,10 +54,11 @@ export function composeGameDayEmail(args: {
 }): GameDayEmail {
   const p = args.panel;
   const href = args.lineupHref ?? sleeperLineupHref;
-  const subject = panelHeadline(p);
+  const headline = panelHeadline(p);
+  const subject = gameDaySubject(p);
   const kick = [args.ownerName, `Week ${p.week} game day`, `${p.leagues.length} ${p.leagues.length === 1 ? "lineup" : "lineups"}`].filter(Boolean).map(esc).join(" · ");
   const skippedText = p.skipped.length ? `Not in this email: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : "";
-  const hero = `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;border-top:4px solid ${C.gold};"><tr><td style="padding:22px;"><div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${kick}</div><h2 style="margin:10px 0 0;font-family:${SERIF};font-size:26px;line-height:1.25;font-weight:700;color:${C.ink};">${esc(subject)}</h2><p style="margin:8px 0 0;font:15px/1.55 ${SANS};color:${C.ink2};">${esc(heroSub(p))}</p></td></tr></table></td></tr>`;
+  const hero = `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;border-top:4px solid ${C.gold};"><tr><td style="padding:22px;"><div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${kick}</div><h2 style="margin:10px 0 0;font-family:${SERIF};font-size:26px;line-height:1.25;font-weight:700;color:${C.ink};">${esc(headline)}</h2><p style="margin:8px 0 0;font:15px/1.55 ${SANS};color:${C.ink2};">${esc(heroSub(p))}</p></td></tr></table></td></tr>`;
   // Every league with a fix or the big game gets its button in the games rows.
   const gameIds = new Set(p.leagues.filter((l) => l.game).map((l) => l.leagueId));
   const buttons = !actionLeagues(p).every((l) => gameIds.has(l.leagueId));
@@ -65,7 +66,7 @@ export function composeGameDayEmail(args: {
   const ask = `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;border-left:4px solid ${C.gold};"><tr><td style="padding:16px 20px;font:15px/1.5 ${SANS};color:${C.ink};">${esc(ASK)}<div style="margin-top:4px;font:13px ${SANS};color:${C.mute};">Isaiah, founder</div></td></tr></table></td></tr>`;
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General game day</title></head>
 <body style="margin:0;padding:0;background:${C.bg};">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(subject)}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(headline)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};"><tr><td align="center" style="padding:20px 8px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.night};border-radius:10px;"><tr><td style="padding:14px 20px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· GAME DAY · BETA</span></td><td align="right" style="padding:14px 20px;font-family:${MONO};font-size:11px;color:#AEB6C2;">WEEK ${p.week} · ${dateLabel(args.sendDate)}</td></tr></table></td></tr>
@@ -76,7 +77,7 @@ ${hero}${panel}${ask}
     `DYNASTY GENERAL GAME DAY (BETA) · WEEK ${p.week} · ${dateLabel(args.sendDate)}`,
     "",
     [args.ownerName, `Week ${p.week} game day`].filter(Boolean).join(" · "),
-    subject,
+    headline,
     heroSub(p),
     "",
     renderPanelText({ panel: p, lineupHref: href, buttons }),
