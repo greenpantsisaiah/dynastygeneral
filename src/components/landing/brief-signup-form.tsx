@@ -57,6 +57,9 @@ export function BriefSignupForm() {
       }
       track({ event: "brief_signup" });
       setState({ kind: "done", username: json.username ?? sleeper_username });
+      // Straight to the payoff: the signup set a view-only /home preview
+      // of these leagues, so open it without a second click.
+      window.location.assign("/home");
     } catch {
       setState({ kind: "error", message: "Network error. Retry in a moment." });
     }
@@ -71,14 +74,14 @@ export function BriefSignupForm() {
           You&apos;re in
         </div>
         <p className="mt-2 text-base text-foreground">
-          Your leagues are ready to open now.
-          The brief arrives every Tuesday during the NFL season.
+          Opening your teams now. Your emails come Sunday before kickoff
+          and Tuesday during the season.
         </p>
         <Link
           href={href}
           className="mt-4 inline-flex h-11 items-center justify-center rounded-md bg-accent px-5 text-sm font-semibold text-black transition hover:brightness-110"
         >
-          Open my home →
+          Open my teams →
         </Link>
       </div>
     );
@@ -86,38 +89,36 @@ export function BriefSignupForm() {
 
   const submitting = state.kind === "submitting";
   return (
-    <form onSubmit={onSubmit} className="mt-6 max-w-xl sm:mt-8">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>
-          <span className="sr-only">Email</span>
-          <input
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
-            placeholder="Email"
-            className={inputCls}
-          />
-        </label>
-        <label>
-          <span className="sr-only">Sleeper username</span>
-          <input
-            name="sleeper_username"
-            required
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder="Sleeper username"
-            className={inputCls}
-          />
-        </label>
-      </div>
+    <form id="start" onSubmit={onSubmit} className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
+      <label className="block">
+        <span className="sr-only">Sleeper username</span>
+        <input
+          name="sleeper_username"
+          required
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="Your Sleeper username"
+          className={`${inputCls} border-accent/60`}
+        />
+      </label>
+      <label className="mt-3 block">
+        <span className="sr-only">Email</span>
+        <input
+          name="email"
+          type="email"
+          required
+          autoComplete="email"
+          placeholder="Email (for the Sunday and Tuesday emails)"
+          className={inputCls}
+        />
+      </label>
       <button
         type="submit"
         disabled={submitting}
         className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-60"
       >
-        {submitting ? "Finding your leagues…" : "Start my weekly brief"}
+        {submitting ? "Finding your leagues…" : "Show me where my teams stand"}
       </button>
       {state.kind === "error" && (
         <p role="alert" className="mt-3 text-sm text-danger">
@@ -137,9 +138,9 @@ export function BriefSignupForm() {
         <a href="/privacy" className="text-accent hover:underline">
           Privacy Policy
         </a>
-        . Rather look first?{" "}
+        . No email?{" "}
         <Link href="/connect" className="text-accent hover:underline">
-          Open the app without an email
+          Look up your leagues without one
         </Link>
         .
       </p>
