@@ -1,7 +1,7 @@
 /**
  * Season simulator: P(playoffs) and P(title) for every roster in a league,
- * from this season's weekly scores. Canonical for playoff_odds@v1 and
- * title_odds@v1 (src/lib/predictions/registry.ts). Pure, seeded, no IO.
+ * from this season's weekly scores. Canonical for playoff_odds@v2 and
+ * title_odds@v2 (src/lib/predictions/registry.ts). Pure, seeded, no IO.
  *
  * Model (stated so the stats steward can attack it):
  * - Each roster's weekly score is Normal(mean_i, sd). mean_i is the
