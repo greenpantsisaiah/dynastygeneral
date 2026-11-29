@@ -9,9 +9,9 @@ import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
 import type { LineupPanel } from "./lineup";
 import { actionLeagues, heroSubLine, panelHeadline, renderPanelHtml, renderPanelText } from "./panel";
-import { renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
+import { renderForecastHtml, renderForecastText, renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-11-28.gameday4";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday5";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -61,7 +61,7 @@ export function composeGameDayEmail(args: {
   // Every league with a fix or the big game gets its button in the games rows.
   const gameIds = new Set(p.leagues.filter((l) => l.game).map((l) => l.leagueId));
   const buttons = !actionLeagues(p).every((l) => gameIds.has(l.leagueId));
-  const panel = renderPanelHtml({ panel: p, lineupHref: href, buttons }) + renderGamesHtml({ leagues: p.leagues, lineupHref: href }) + renderRootHtml(p.leagues);
+  const panel = renderPanelHtml({ panel: p, lineupHref: href, buttons }) + renderForecastHtml(p.leagues) + renderGamesHtml({ leagues: p.leagues, lineupHref: href }) + renderRootHtml(p.leagues);
   const ask = `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;border-left:4px solid ${C.gold};"><tr><td style="padding:16px 20px;font:15px/1.5 ${SANS};color:${C.ink};">${esc(ASK)}<div style="margin-top:4px;font:13px ${SANS};color:${C.mute};">Isaiah, founder</div></td></tr></table></td></tr>`;
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General game day</title></head>
 <body style="margin:0;padding:0;background:${C.bg};">
@@ -81,6 +81,7 @@ ${hero}${panel}${ask}
     "",
     renderPanelText({ panel: p, lineupHref: href, buttons }),
     "",
+    ...(renderForecastText(p.leagues) ? [renderForecastText(p.leagues), ""] : []),
     renderGamesText({ leagues: p.leagues, lineupHref: href }),
     "",
     ASK,

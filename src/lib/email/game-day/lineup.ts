@@ -189,6 +189,8 @@ export interface LeagueLineup {
   bestMatchup?: { starter: LineupPlayer; def: DefenseRead } | null;
   /** Unlocked skill starters the Moneyballer compared and left alone. */
   checkedSlots: number;
+  /** Sleeper auto-sub is on (league.settings.max_subs > 0). */
+  autoSub?: boolean;
   /** False when the NFL schedule did not load, so byes and kickoffs are unknown. */
   scheduleKnown?: boolean;
   swing: SwingGame | null;
@@ -512,6 +514,7 @@ export function buildLeagueLineup(args: {
     bestMatchup,
     checkedSlots: open.length - swaps.length,
     scheduleKnown: args.schedule.byTeam.size > 0,
+    autoSub: Number(settings.max_subs ?? 0) > 0,
     swing,
     game,
     lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),

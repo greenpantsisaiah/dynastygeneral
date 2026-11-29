@@ -15,6 +15,9 @@ const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", r
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const MONO = "'SFMono-Regular',Menlo,Consolas,monospace";
 
+/** One color per league so cards are easy to tell apart (Isaiah, 2026-11-28; OR9). */
+const LEAGUE_COLORS = ["#C2410C", "#1D4ED8", "#047857", "#7C3AED", "#B91C1C", "#0E7490", "#A16207", "#BE185D"];
+
 /** Most names shown on each side of root for / root against. */
 export const MAX_ROOT = 5;
 
@@ -109,7 +112,7 @@ export function rootRows(leagues: LeagueLineup[]): { forYou: RootRow[]; against:
   for (const r of all) {
     if (!/ defense$/i.test(r.player.name)) continue;
     const names = new Set<string>();
-    for (const l of leagues.filter(hasGame)) for (const p of l.game.mine) if (p.kickoff.opponent === r.player.team && p.id !== r.player.id) names.add(p.name);
+    for (const l of leagues.filter(hasGame)) for (const p of l.game.mine) if (p.kickoff.opponent === r.player.team && p.id !== r.player.id) names.add(`${p.name} (${tidy(l.leagueName)})`);
     if (names.size) r.clash = [...names];
   }
   return { forYou: all.filter((r) => net(r) > 0).sort(order), against: all.filter((r) => net(r) < 0).sort(order) };
@@ -141,8 +144,9 @@ export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagu
       const label = rangeLabel(g);
       const verb = actionVerb(l);
       const btn = `<a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${verb === "Fix" ? C.loss : C.ink};padding:7px 10px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb === "Fix" ? "Fix lineup" : "Open lineup"} &rarr;</a>`;
-      return `<tr><td style="padding:12px 0;border-top:1px solid ${C.rule};">
-<div style="font:700 11px ${SANS};letter-spacing:.04em;color:${C.mute};text-transform:uppercase;">${esc(tidy(l.leagueName))}${label ? ` · ${esc(label)}` : ""}</div>
+      const lc = LEAGUE_COLORS[a.leagues.indexOf(l) % LEAGUE_COLORS.length];
+      return `<tr><td style="padding:12px 0 12px 12px;border-top:1px solid ${C.rule};border-left:4px solid ${lc};">
+<div style="font:700 11px ${SANS};letter-spacing:.04em;color:${C.mute};text-transform:uppercase;"><span style="color:${lc};">${esc(tidy(l.leagueName))}</span>${label ? ` · ${esc(label)}` : ""}</div>
 <div style="margin-top:3px;font:700 15px/1.35 ${SANS};color:${C.ink};">${esc(g.myTeam)} <span style="font-weight:400;color:${C.mute};">(${esc(g.myRecord)})</span> vs ${esc(g.opponent)} <span style="font-weight:400;color:${C.mute};">(${esc(g.oppRecord)})</span></div>
 <div style="margin-top:3px;font:14px/1.5 ${SANS};color:${C.ink2};">${esc(stakesLine(g))}${scoringLine(g) ? ` ${esc(scoringLine(g)!)}` : ""}${rematchLine(g) ? ` <b style="color:${C.ink};">${esc(rematchLine(g)!)}</b>` : ""}</div>
 <div style="margin-top:5px;font:14px/1.5 ${SANS};color:${C.ink};"><b>Lineup:</b> ${esc(verdict)}</div>
@@ -151,7 +155,7 @@ export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagu
     .join("");
   const top = gl[0];
   const head = top.game.playoff_if_win != null && swingSize(top.swing) >= 0.05 ? "Biggest playoff swing first" : "Your games";
-  return card(`${kicker(`Your ${gl.length} ${gl.length === 1 ? "game" : "games"} this week · ${head}`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>`);
+  return card(`${kicker(`Your ${gl.length} ${gl.length === 1 ? "game" : "games"} this week · ${head}`)}<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">League by league: your odds, your last meeting, and whether to change the lineup.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>`);
 }
 
 /** Primary team colors for the root-for chips (public team branding colors). */
@@ -219,4 +223,32 @@ export function renderGamesText(a: { leagues: LeagueLineup[]; lineupHref: (leagu
     if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`), ...more(against));
   }
   return out.join("\n");
+}
+
+// ---------- weekend forecast (Isaiah, 2026-11-28: show the 5,000 simulated seasons) ----------
+
+function forecastRows(leagues: LeagueLineup[]): Array<{ l: LeagueLineup; g: WeekGame; pct: number; color: string }> {
+  return gameLeagues(leagues)
+    .filter(({ game }) => game.win_pct != null)
+    .map((x) => ({ l: x, g: x.game, pct: Math.round(x.game.win_pct! * 100), color: LEAGUE_COLORS[leagues.indexOf(x) % LEAGUE_COLORS.length] }))
+    .sort((a, b) => b.pct - a.pct);
+}
+
+export function renderForecastHtml(leagues: LeagueLineup[]): string {
+  const rows = forecastRows(leagues);
+  if (rows.length < 2) return "";
+  const expected = rows.reduce((n, r) => n + r.pct / 100, 0);
+  const body = rows
+    .map(({ l, g, pct, color }) => `<tr><td style="padding:5px 8px 5px 0;font:600 13px/1.3 ${SANS};color:${color};white-space:nowrap;">${esc(tidy(l.leagueName))}<div style="font:12px/1.3 ${SANS};color:${C.mute};">vs ${esc(g.opponent)}</div></td>
+<td width="45%" style="padding:5px 0;"><div style="background:#EEE9DF;border-radius:4px;height:12px;width:100%;"><div style="background:${pct >= 60 ? C.win : pct <= 40 ? C.loss : "#C08A1E"};border-radius:4px;height:12px;width:${Math.max(4, pct)}%;"></div></div></td>
+<td align="right" style="padding:5px 0 5px 8px;font:700 14px ${SANS};color:${C.ink};white-space:nowrap;">${pct}%</td></tr>`)
+    .join("");
+  return card(`${kicker("Weekend forecast · chance to win")}<div style="margin-top:6px;font:14px/1.5 ${SANS};color:${C.ink2};">5,000 simulated seasons expect about <b style="color:${C.ink};">${expected.toFixed(1)} wins</b> from your ${rows.length} games.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${body}</table>`);
+}
+
+export function renderForecastText(leagues: LeagueLineup[]): string {
+  const rows = forecastRows(leagues);
+  if (rows.length < 2) return "";
+  const expected = rows.reduce((n, r) => n + r.pct / 100, 0);
+  return [`WEEKEND FORECAST: about ${expected.toFixed(1)} wins from your ${rows.length} games (5,000 simulated seasons)`, ...rows.map(({ l, g, pct }) => `  ${tidy(l.leagueName)} vs ${g.opponent}: ${pct}% to win`)].join("\n");
 }
