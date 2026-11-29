@@ -10,40 +10,6 @@ import { SampleTradeCard } from "@/components/landing/sample-trade-card";
  * or "beats the market" claims: the prediction log is not live.
  */
 
-export function InboxSection() {
-  return (
-    <section className="border-b border-border-soft">
-      <div className="mx-auto max-w-6xl px-6 py-16">
-        <Kicker>What lands in your inbox</Kicker>
-        <h2 className="mt-2 max-w-2xl text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          One email for all your leagues, before your trade deadlines pass.
-        </h2>
-        <div className="mt-10 grid gap-4 md:grid-cols-3">
-          <Card
-            title="Trades worth trying"
-            body="Up to 3 per week, one per league where a move is worth making. Each names the player, the manager to ask, what to ask for from their bench or picks, and who else to call when another manager fits."
-          />
-          <Card
-            title="Your week in every league"
-            body="Last week's result and your playoff chance in each league, with the change since last week."
-          />
-          <Card
-            title="League shifts"
-            body="Which managers moved up or down a playoff range, or lost a key starter to injury, and why. Where trades are open, each is marked seller, buyer or rival."
-          />
-        </div>
-        <p className="mt-6 text-sm text-muted">
-          Arrives weekly during the NFL season.{" "}
-          <span className="text-muted-2">
-            Coming: a Sunday Game Day email with lineup fixes before kickoff
-            and the one game that moves your season.
-          </span>
-        </p>
-      </div>
-    </section>
-  );
-}
-
 /** Sunday game-day email (2026-11-29): lineup fixes, the big game, who to root for. */
 export function GameDaySection() {
   return (
@@ -72,8 +38,9 @@ export function GameDaySection() {
             </li>
             <li>
               <span className="font-semibold text-foreground">Who to root for.</span>{" "}
-              Every player starting for you or against you across all your
-              leagues, netted out, so you know which way to cheer.
+              The players starting for you and against you in games still to
+              kick off, across all your leagues, so you know which way to
+              cheer.
             </li>
           </ul>
         </div>

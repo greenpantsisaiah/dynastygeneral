@@ -46,7 +46,7 @@ export function SampleGameDay() {
         <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
           Dynasty General · Game day
         </span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">Sample</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">Sample, shortened</span>
       </div>
 
       {/* Weekend forecast */}
@@ -74,14 +74,18 @@ export function SampleGameDay() {
       {/* One game */}
       <div className="mt-3 rounded-lg border-l-4 p-4" style={{ background: C.card, borderColor: LEAGUE.a }}>
         <div className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: LEAGUE.a }}>
-          Couch GMs Dynasty <span style={{ color: C.mute }}>· In the playoff hunt</span>
+          Couch GMs Dynasty <span style={{ color: C.mute }}>· Playoff favorite</span>
         </div>
         <div className="mt-1 text-[15px] font-semibold" style={{ color: C.ink }}>
           You <span style={{ color: C.mute }}>(8-4)</span> vs Taco Tuesday <span style={{ color: C.mute }}>(9-3)</span>
         </div>
         <p className="mt-1 text-sm leading-relaxed" style={{ color: C.ink2 }}>
-          64% to win. Playoffs 75% now: 95% with a win, 55% with a loss.{" "}
+          64% to win. Playoffs 90% now: 95% with a win, 80% with a loss. You
+          average 131.4 points a week; they average 124.9.{" "}
           <b style={{ color: C.ink }}>Revenge game: they beat you 141.2 to 118.6 in week 4.</b>
+        </p>
+        <p className="mt-2 text-sm leading-relaxed" style={{ color: C.ink2 }}>
+          <b style={{ color: C.ink }}>Lineup:</b> Already optimal: no bench player clearly beats a starter.
         </p>
       </div>
 
@@ -90,14 +94,14 @@ export function SampleGameDay() {
         <Kicker>Root for, root against</Kicker>
         <div className="mt-2 border-l-4 pl-2 text-[13px] font-bold" style={{ borderColor: C.win, color: C.win }}>Root for</div>
         <ul className="mt-1 flex flex-col gap-1 text-sm" style={{ color: C.ink }}>
-          <li className="flex items-center justify-between gap-2"><span>Ja&apos;Marr Chase <span style={{ color: C.mute }}>· CIN · 1:00 PM</span></span><Dots n={3} color={C.win} /></li>
-          <li className="flex items-center justify-between gap-2"><span>Jalen Hurts <span style={{ color: C.mute }}>· PHI · 4:25 PM</span></span><Dots n={2} color={C.win} /></li>
+          <li className="flex items-center justify-between gap-2"><span>Ja&apos;Marr Chase <span style={{ color: C.mute }}>· CIN · 1:00 PM CT · For you in 3 leagues</span></span><Dots n={3} color={C.win} /></li>
+          <li className="flex items-center justify-between gap-2"><span>Jalen Hurts <span style={{ color: C.mute }}>· PHI · 4:25 PM CT · For you in 2 leagues</span></span><Dots n={2} color={C.win} /></li>
         </ul>
         <div className="mt-3 border-l-4 pl-2 text-[13px] font-bold" style={{ borderColor: C.loss, color: C.loss }}>Root against</div>
         <ul className="mt-1 flex flex-col gap-1 text-sm" style={{ color: C.ink }}>
-          <li className="flex items-center justify-between gap-2"><span>Bijan Robinson <span style={{ color: C.mute }}>· ATL · 1:00 PM</span></span><Dots n={2} color={C.loss} /></li>
+          <li className="flex items-center justify-between gap-2"><span>Bijan Robinson <span style={{ color: C.mute }}>· ATL · 1:00 PM CT · Against you in 2 leagues</span></span><Dots n={2} color={C.loss} /></li>
         </ul>
-        <p className="mt-2 text-xs" style={{ color: C.mute }}>One dot per league he starts in.</p>
+        <p className="mt-2 text-xs" style={{ color: C.mute }}>Games not yet started. One dot per league he starts in.</p>
       </div>
     </div>
   );
