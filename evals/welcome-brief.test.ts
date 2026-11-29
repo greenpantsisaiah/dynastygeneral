@@ -21,6 +21,11 @@ async function main() {
   const origWarn = console.warn;
   const origInfo = console.info;
   const { composeWelcomeBrief, lintWelcomeBrief, pickFirstCall, rivalSentence, WELCOME_TEAMS_SHOWN } = await import("../src/lib/email/welcome-brief");
+  const { welcomeSubject, SUBJECT_BANNED_STANCES } = await import("../src/lib/email/welcome-brief");
+  const { teamTile } = await import("../src/lib/decisions/character");
+  function okArgs0() {
+    return { subject: "s", html: "<p>x</p><a href=\"https://u\">u</a>", text: "x https://u Addr L1", unsubscribeUrl: "https://u", mailingAddress: "Addr", leagues: [] as never[] };
+  }
   const { buildWelcomeBrief, sendWelcomeBriefIfDue } = await import("../src/lib/email/welcome-send");
 
   console.log("first call");
@@ -36,17 +41,35 @@ async function main() {
   check("nothing when no items", pickFirstCall([]) === null);
 
   console.log("rival sentence");
-  const tile = (gamesBack: number, favorite: boolean) => ({
-    leagueId: "L", leagueName: "L", chip: null, note: null, playoff: null, title: null, best: null, thinnest: null, order: 0,
-    rival: { manager: "Rival", record: "8-3", myRecord: "7-4", titleLabel: "30%", myTitleLabel: "20%", titlePct: 0.3, myTitlePct: 0.2, gamesBack, favorite },
-  });
-  check("games back", rivalSentence(tile(1, false))!.includes("1 game back of them; they lead the title race 30% to your 20%"));
-  check("half games", rivalSentence(tile(1.5, false))!.includes("1.5 games back"));
-  check("ahead", rivalSentence(tile(-2, true))!.includes("2 games up on them; you lead the title race 20% to 30%"));
-  check("level", rivalSentence(tile(0, true))!.includes("level on record"));
+  const tile = (gamesBack: number, my: number, their: number) => {
+    const t = teamTile("L", "L", {
+      kind: "redraft", posture: null, strongest: null, weakest: null,
+      me: { wins: 7, losses: 4, ties: 0, title_pct: my, playoff_pct: 0.8 },
+      rival: { manager: "Rival", wins: 7 + gamesBack, losses: 4 - gamesBack, ties: 0, title_pct: their },
+    })!;
+    return t;
+  };
+  check("games back", rivalSentence(tile(1, 0.2, 0.3))!.includes("1 game back of them; they lead the title race 30% to your 20%"), rivalSentence(tile(1, 0.2, 0.3))!);
+  check("ahead", rivalSentence(tile(-2, 0.3, 0.2))!.includes("2 games up on them; you lead the title race 30% to 20%"), rivalSentence(tile(-2, 0.3, 0.2))!);
+  check("level on record", rivalSentence(tile(0, 0.3, 0.2))!.includes("level on record"));
+  // Matrix: odds that print the same are a tie, never a lead, whatever the raw order (welcome4, 2026-11-29).
+  for (const [my, their] of [[0.152, 0.148], [0.148, 0.152], [0.15, 0.15], [0.01, 0.015], [0.99, 0.985]] as const) {
+    for (const gb of [-1, 0, 1]) {
+      const s = rivalSentence(tile(gb, my, their))!;
+      check(`tie ${my} vs ${their}, ${gb} GB: level, no lead`, s.includes("level in the title race") && !/lead the title race/.test(s), s);
+    }
+  }
+
+  console.log("subject");
+  const t15 = tile(1, 0.25, 0.3);
+  const subj = welcomeSubject([{ ...t15, leagueName: "Imaginary Football" }], { kind: "league_call", stance_label: "Keep going", league_name: "Imaginary Football" } as never, 8);
+  check("no first trade: leads with the best title shot, no stance", subj === "Your best shot: Imaginary Football, 7-4 and 25% to win it all. Where your 8 teams stand", subj);
+  for (const st of SUBJECT_BANNED_STANCES) check(`lint: subject with "${st}" fails`, lintWelcomeBrief({ ...okArgs0(), subject: `First call: ${st}` }).some((l) => l.includes("stance")));
+  check("lint: tie told as a lead fails", lintWelcomeBrief({ ...okArgs0(), text: okArgs0().text + " you lead the title race 15% to 15%" }).some((l) => l.includes("tie")));
+  check("lint: a real lead passes", !lintWelcomeBrief({ ...okArgs0(), text: okArgs0().text + " you lead the title race 20% to 15%" }).some((l) => l.includes("tie")));
 
   console.log("lint");
-  const okArgs = { subject: "s", html: "<p>x</p><a href=\"https://u\">u</a>", text: "x https://u Addr L1", unsubscribeUrl: "https://u", mailingAddress: "Addr", leagues: [] };
+  const okArgs = okArgs0();
   check("clean passes", lintWelcomeBrief(okArgs).length === 0, lintWelcomeBrief(okArgs).join("|"));
   check("em dash blocks", lintWelcomeBrief({ ...okArgs, text: `${okArgs.text} a — b` }).some((l) => l.includes("em dash")));
   check("missing unsubscribe blocks", lintWelcomeBrief({ ...okArgs, text: "x Addr" }).includes("missing unsubscribe link"));
@@ -84,7 +107,7 @@ async function main() {
       check(`${username}: characterizes every league with a read`, b.tiles.length >= Math.min(snap.leagues.length - 1, 1) && b.tiles.length > 0, `${b.tiles.length} tiles`);
       check(`${username}: shows at most ${WELCOME_TEAMS_SHOWN} rows, names the rest`, b.tiles.slice(WELCOME_TEAMS_SHOWN).every((t) => b.text.includes(t.leagueName)));
       check(`${username}: a first call links to its /home item`, !!b.firstCall && b.html.includes(encodeURIComponent(b.firstCall.id).replace(/'/g, "&#39;")));
-      check(`${username}: subject leads with the teams`, /^Where your \d+ teams? stand/.test(b.subject), b.subject);
+      check(`${username}: subject leads with the teams`, /(^First move: |^Your best shot: |^)[^]*Where your \d+ teams? stand$/.test(b.subject) && !SUBJECT_BANNED_STANCES.some((st) => b.subject.includes(st)), b.subject);
       check(`${username}: tiles sorted best chance first`, b.tiles.every((t, i) => i === 0 || b.tiles[i - 1].order >= t.order));
       check(`${username}: every tile has odds`, b.tiles.every((t) => t.playoff && t.title));
       const again = composeWelcomeBrief({ ownerName: "x", leagues: [], items: [], appUrl: "https://a", unsubscribeUrl: unsub, mailingAddress: "1 St" });

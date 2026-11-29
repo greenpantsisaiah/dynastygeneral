@@ -24,7 +24,7 @@ import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeIte
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 
 /** Bump on ANY change to the rendered email (see EMAIL_WELCOME_APPROVED_VERSION). */
-export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome4";
+export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome5";
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -71,9 +71,12 @@ export function rivalSentence(t: TeamTile): string | null {
   if (!r) return null;
   const gb = r.gamesBack;
   const gap = gb === 0 ? "level on record" : gb > 0 ? `${fmtGames(gb)} back of them` : `${fmtGames(-gb)} up on them`;
-  const race = r.favorite
-    ? `you lead the title race ${r.myTitleLabel} to ${r.titleLabel}`
-    : `they lead the title race ${r.titleLabel} to your ${r.myTitleLabel}`;
+  const race =
+    r.race === "level"
+      ? `you are level in the title race at ${r.myTitleLabel} each`
+      : r.race === "lead"
+        ? `you lead the title race ${r.myTitleLabel} to ${r.titleLabel}`
+        : `they lead the title race ${r.titleLabel} to your ${r.myTitleLabel}`;
   return `Top rival: ${r.manager} (${r.record}). You are ${r.myRecord}, ${gap}; ${race}.`;
 }
 function fmtGames(g: number): string {
@@ -81,14 +84,27 @@ function fmtGames(g: number): string {
   return `${s} ${g === 1 ? "game" : "games"}`;
 }
 
+/**
+ * The subject leads with a named move (a trade to try) or, when there is
+ * none, the most interesting fact: your best title shot. Never a bare stance
+ * label ("Keep going" was the welcome4 subject; Isaiah's voice rule bans
+ * non-advice leads). `lintWelcomeBrief` fails a subject carrying a stance.
+ */
 export function welcomeSubject(tiles: TeamTile[], first: FirstCall | null, leagueCount: number): string {
   const n = Math.max(tiles.length, leagueCount);
   if (n === 0) return "Connect your Sleeper leagues to get your first read";
   const teams = plural(n, "team");
-  if (first?.kind === "trade") return `Where your ${teams} stand. First call: ${first.title.split(", ")[0].replace(/\.$/, "")}`;
-  if (first) return `Where your ${teams} stand. First call in ${first.league_name}: ${first.stance_label}`;
+  if (first?.kind === "trade") return `First move: ${first.title.split(", ")[0].replace(/\.$/, "")}. Where your ${teams} stand`;
+  const best = tiles.find((t) => t.title && t.title.pct >= 0.02);
+  if (best?.title) {
+    const record = best.rival?.myRecord ? `${best.rival.myRecord} and ` : "";
+    return `Your best shot: ${best.leagueName}, ${record}${best.title.label} to win it all. Where your ${teams} stand`;
+  }
   return `Where your ${teams} stand`;
 }
+
+/** Stance labels are verdicts without a fact; they never lead a subject. */
+export const SUBJECT_BANNED_STANCES = ["Keep going", "Lean keep", "Lean sell", "Sell now", "Split", "Nothing to trade"];
 
 export interface WelcomeBriefArgs {
   ownerName: string;
@@ -268,5 +284,12 @@ export function lintWelcomeBrief(a: {
   // Every league is named somewhere (a row, or the "no read yet" line); nothing silently dropped.
   for (const l of a.leagues) if (!a.text.includes(l.leagueName)) out.push(`league not named: ${l.leagueName}`);
   if (/undefined|NaN|\[object/.test(visible)) out.push("rendered a missing value");
+  for (const st of SUBJECT_BANNED_STANCES) if (new RegExp(`\\b${st}\\b`).test(a.subject)) out.push(`subject leads with a stance label: ${st}`);
+  // A tie told as a lead: "you lead the title race 15% to 15%" (welcome4, 2026-11-29).
+  const tie = visible.match(/leads? the title race (\S+%) to (?:your )?(\S+%)/g)?.find((m) => {
+    const [, a1, b1] = m.match(/race (\S+%) to (?:your )?(\S+%)/)!;
+    return a1 === b1;
+  });
+  if (tie) out.push(`tie told as a lead: ${tie}`);
   return out;
 }
