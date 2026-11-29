@@ -233,6 +233,7 @@ console.log("owner rules");
   // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
   const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
   check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Make \d+ change|No change|Already your best|Check it)/.test(l)));
+  check("headline names the league that needs no changes", !/no changes needed/.test(em.subject) && (!/needs no changes/.test(em.subject) || /; .+ needs no changes/.test(em.subject)), em.subject);
   // OR3: root-for is rendered as chips and dots, not prose.
   check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));
 }

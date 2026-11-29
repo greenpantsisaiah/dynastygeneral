@@ -88,8 +88,7 @@ function gameTimeLines(gt: Fx[]): string[] {
     const kickoff = kick(xs[0].f.starter!, xs[0].l.asOf);
     const many = byName.size > 1;
     const allEarly = xs.every(({ f }) => f.startFallback);
-    const auto = allEarly && xs.some(({ l }) => l.autoSub) ? " Auto-sub only helps if he is ruled out." : "";
-    const wait = allEarly ? `, after your other option plays.${auto}` : `, and Sleeper lets you swap ${many ? "each" : "him"} until kickoff.`;
+        const wait = allEarly ? ", after your other option plays." : `, and Sleeper lets you swap ${many ? "each" : "him"} until kickoff.`;
     out.push(`${andList(who)} ${many ? "are" : "is"} listed for the ${kickoff} CT ${many ? "games" : "game"}. Inactives come out ${label} CT${wait}`);
     const steps: string[] = [];
     const none: string[] = [];
@@ -308,7 +307,7 @@ export function panelHeadline(p: LineupPanel): string {
     const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
     const set = lineupVerdict(top).startsWith("Already your best");
     const count = moves.length ? `${plural(moves.length, "lineup move")} today${where.length ? ` (${andList(where)})` : ""}.` : "No lineup moves today.";
-    return tidy(`${count} Big game: ${top.leagueName}, playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss${set ? "; no changes needed" : ""}.`);
+    return tidy(`${count} Big game: ${top.leagueName}, playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss${set ? `; ${top.leagueName} needs no changes` : ""}.`);
   }
   return "No lineup moves today: every lineup is already your best.";
 }
