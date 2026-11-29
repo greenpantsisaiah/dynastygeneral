@@ -263,14 +263,18 @@ export function agreeLine(leagues: LeagueLineup[]): string {
     l.fixes.filter((f) => f.kind !== "game_time").map((f) => (f.kind === "empty" ? `the empty ${slotLabel(f.slot)} in ${l.leagueName}` : `${f.starter!.name} in ${l.leagueName}`)),
   );
   const swaps = leagues.reduce((n, l) => n + l.swaps.length + calls(l).filter((m) => m.alt).length, 0);
-  const gt = leagues.reduce((n, l) => n + l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).length, 0);
+  const gtFixes = leagues.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback));
+  const gt = gtFixes.length;
   const early = byLock(leagues).flatMap((l) => l.fixes.filter((f) => f.startFallback && f.replacement).map((f) => `${f.replacement!.name} for ${f.starter!.name} in ${l.leagueName}${f.replacement!.kickoff ? ` before ${ctWhen(f.replacement!.kickoff.at, l.asOf)} CT` : ""}`));
   const top = swingLeague(leagues);
   const parts: string[] = [];
   if (holes.length) parts.push(`First, fix ${holes.length > 3 ? `the ${holes.length} holes above` : andList(holes)}.`);
   if (early.length) parts.push(`${holes.length ? "Then start" : "Start"} ${andList(early)}.`);
   if (swaps) parts.push(`${holes.length || early.length ? "Then make" : "Make"} the Moneyballer's ${plural(swaps, "swap")}.`);
-  if (gt) parts.push(`Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`);
+  if (gt) {
+    const first = [...gtFixes].sort((a, b) => (a.inactives?.at.getTime() ?? 0) - (b.inactives?.at.getTime() ?? 0))[0];
+    parts.push(gt === 1 && first.starter && first.inactives ? `Check ${first.starter.name}'s status ${first.inactives.label} CT.` : `Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`);
+  }
   // Isaiah, 2026-11-29: "says spend my time on 12 Man., but also says I'm good, so what action am I spending?"
   // The big game's stakes and root-for list live on the Gambler card and the league row; this box only orders the actions.
   return tidy(parts.length ? parts.join(" ") : "Nothing to change before kickoff.");
@@ -360,13 +364,12 @@ export function panelHeadline(p: LineupPanel): string {
     // sat above "1 to check after inactives"). The headline leads with that move; it never claims a clean slate.
     const pending = pendingChecks(p);
     if (pending.length) {
+      // Only the move, with the computed inactives time; the big game and the count live on the line below (heroSubLine).
       const first = pending[0];
       const move = first.replacement
-        ? `if ${first.starter} is ruled out, start ${first.replacement} in ${first.league}`
-        : `${first.starter} has no healthy bench fit in ${first.league}, so check the news`;
-      const more = pending.length > 1 ? ` ${plural(pending.length - 1, "more check")} after that.` : "";
-      const big = top ? (top.leagueName !== first.league ? ` ${top.leagueName} is your big game, ${stakes}.` : ` That is your big game: ${stakes}.`) : "";
-      return tidy(`No lineup change needed yet. Inactives come out ${first.label} CT: ${move}.${more}${big}`);
+        ? `If ${first.starter} is ruled out ${first.label} CT, start ${first.replacement} in ${first.league}.`
+        : `${first.starter} has no healthy bench fit in ${first.league}: check the news ${first.label} CT.`;
+      return tidy(move);
     }
     if (!top) return "No decisions today: every lineup is already your best.";
     const v = lineupVerdict(top);
@@ -529,14 +532,19 @@ export function moveCountLine(p: LineupPanel): string {
   const n = p.leagues.length;
   const wait = p.leagues.filter((l) => lineupVerdict(l).startsWith("No change yet"));
   const fine = p.leagues.filter((l) => !lineupVerdict(l).startsWith("Make ") && !wait.includes(l)).length;
-  const parts = [`${fine} of ${plural(n, "lineup")} need${fine === 1 ? "s" : ""} no changes`, wait.length ? `${wait.length} to check after inactives (${andList(wait.map((l) => l.leagueName))})` : ""].filter(Boolean);
-  return `${parts.join("; ")}.`;
+  // A lineup waiting on inactives is not "no changes": say what it waits on, then how many are set.
+  if (wait.length) return `${plural(wait.length, "lineup")} ${wait.length === 1 ? "waits" : "wait"} on inactives${fine ? `; ${fine} ${fine === 1 ? "is" : "are"} set` : ""}.`;
+  return `${fine} of ${plural(n, "lineup")} need${fine === 1 ? "s" : ""} no changes.`;
 }
 
 export function heroSubLine(p: LineupPanel): string {
   const mc = moveCountLine(p);
   const odds = oddsLine(p);
-  return [mc, odds].filter(Boolean).join(" ");
+  // With a pending check the headline is only the move, so the big game's stakes live here.
+  const top = swingLeague(p.leagues);
+  const pending = collectMoves(p).length === 0 && pendingChecks(p).length > 0;
+  const big = pending && top ? `${top.leagueName} is your big game: playoffs ${pctOf(top.swing!.playoff_if_win)} with a win, ${pctOf(top.swing!.playoff_if_loss)} with a loss.` : "";
+  return [mc, big, odds].filter(Boolean).join(" ");
 }
 
 function oddsLine(p: LineupPanel): string {

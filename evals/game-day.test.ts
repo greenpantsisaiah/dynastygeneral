@@ -9,6 +9,7 @@
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "../src/lib/sleeper/schemas";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
+import { actAndHoldTogether } from "../src/lib/copy/actionable";
 import { actionLeagues, actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { buildLineupLanding } from "../src/lib/email/game-day/landing";
@@ -192,19 +193,28 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       // 2026-11-29 /home (lincolnenglish): "0 decisions to make today: every lineup is already your best." sat above
       // "1 to check after inactives (Watson's Massage Parlor)", with "if Tee Higgins sits, play Kyle Williams" far below.
       const q = at10.fixes.find((f) => f.kind === "game_time")!;
-      const gt = { ...q, startFallback: false, replacement: { ...q.replacement!, name: "Kyle Williams" }, starter: { ...q.starter!, name: "Tee Higgins" }, inactives: { at: new Date("2026-11-29T16:30:00Z"), label: "10:30 AM" } } as typeof q;
+      const gt = { ...q, startFallback: false, replacement: { ...q.replacement!, name: "Kyle Williams" }, starter: { ...q.starter!, name: "Tee Higgins" } } as typeof q;
+      // The inactives time is the real one the lineup builder computed (kickoff minus 90 minutes), never a hand-set label.
+      const seaKick = sched.byTeam.get("SEA")!.at.getTime();
+      const wantAt = new Date(seaKick - 90 * 60_000);
+      check("pending fixture: inactives time is kickoff minus 90 minutes", gt.inactives?.at.getTime() === wantAt.getTime() && gt.inactives?.label === `at ${ctWhen(wantAt, sunday10)}`, `${gt.inactives?.label}`);
       {
         const watson = { ...calm, leagueId: "w", leagueName: "Watson's Massage Parlor", swing: null, fixes: [gt] } as LeagueLineup;
         const shot = { week: 12, leagues: [watson, quiet(1), quiet(2)], skipped: [] };
         const h = panelHeadline(shot);
         const sub = heroSubLine(shot);
         check("pending check: headline never says 0 decisions or every lineup is best", !/0 decisions|every lineup is already your best|every lineup is set/i.test(h), h);
-        check("pending check: headline leads with the if-then move", new RegExp(`^No lineup change needed yet\\. Inactives come out .+ CT: if ${gt.starter!.name} is ruled out, start ${gt.replacement!.name} in Watson's Massage Parlor\\.$`).test(h), h);
-        check("pending check: headline and count line agree (sub says check after inactives)", /to check after inactives/.test(sub) && /ruled out/.test(h), `${h} | ${sub}`);
+        check("pending check: headline is only the move, with the computed inactives time", h === `If ${gt.starter!.name} is ruled out ${gt.inactives!.label} CT, start ${gt.replacement!.name} in Watson's Massage Parlor.`, h);
+        check("pending check: count line says what waits and what is set", sub.startsWith("1 lineup waits on inactives; 2 are set."), sub);
+        const act = actAndHoldTogether([h, sub]);
+        check("pending check: headline plus count line never pairs a move with a hold (AI2)", act === null, act?.detail);
+        check("pending check: league named once in the top section", (`${h} ${sub}`.match(/Watson's Massage Parlor/g) ?? []).length === 1, `${h} | ${sub}`);
+        check("pending check: headline is short enough for 4 lines at 390 px", h.length <= 100, String(h.length));
         check("pending check: subject does not say no decisions", !/^No decisions/.test(gameDaySubject(shot)), gameDaySubject(shot));
         const shotBig = { week: 12, leagues: [bigSet, watson], skipped: [] };
         const hb = panelHeadline(shotBig);
-        check("pending check with a big game: move first, big game named once", /^No lineup change needed yet\./.test(hb) && /12 Man\. is your big game, playoffs 95% with a win/.test(hb) && !/needs no changes|every lineup is set/.test(hb), hb);
+        check("pending check with a big game: headline stays the move; big game moves to the line below", hb === h.replace("Watson's Massage Parlor", "Watson's Massage Parlor") && /12 Man\. is your big game: playoffs 95% with a win/.test(heroSubLine(shotBig)) && actAndHoldTogether([hb, heroSubLine(shotBig)]) === null, hb);
+        check("pending check: email callout names the player and the time, once", /Check Tee Higgins's status at .+ CT\./.test(agreeLine(shotBig.leagues)), agreeLine(shotBig.leagues));
       }
     }
     for (const [name, ls, re] of cases) {
