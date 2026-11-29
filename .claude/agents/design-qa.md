@@ -51,3 +51,7 @@ Fixes required to pass: 1. ... 2. ...
 - Follow every button and link the way a phone user would (390px, from the email to wherever it lands). A link that opens the wrong league, the App Store, or a login wall is a line 2 zero. Lineup buttons must open `/lineup/{leagueId}` for the league they name (QUALITY_BAR "Standing product rules").
 - Apply the actionable-intelligence guideline in QUALITY_BAR: any highlighted line, primary button, or "spend your time" phrasing must carry a verb, a place and a deadline. Emphasis on an item that needs nothing is a contradiction (line 3 zero).
 - Voice A in everything you write. No em dashes.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Before scoring, run `npx tsx scripts/audit-actionable.ts <username> <rendered files>` and put its findings in the scorecard. Then read each item the way Isaiah did on 2026-11-29: after 10 seconds on a phone, can you say the one move or the hold? Tap every button on the phone render and confirm it lands on the league it names. Any AI1 to AI8 break blocks and scores rubric line 4 at 0. The script lists short factless lines as review items; judge each one.

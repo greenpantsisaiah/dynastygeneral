@@ -9,7 +9,7 @@
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "../src/lib/sleeper/schemas";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
-import { actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { actionLeagues, actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { buildLineupLanding } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
@@ -150,6 +150,7 @@ check("order box never claims a consensus nobody stated", !/All 3 agree/.test(ag
   // Isaiah, 2026-11-29: "spend my time on 12 Man." next to "nothing to fix" gave no action.
   const al = agreeLine(panel.leagues);
   check("order box never says 'spend your time' without an action", !/spend your time/i.test(al), al);
+  check("every lineup button is an action: no button for a league that needs nothing", actionLeagues(panel).every((l) => actionVerb(l) !== "Open"));
 }
 check("verb is Fix with a hole", actionVerb(at10) === "Fix");
 check("verb is Check with only inactives to watch", actionVerb({ ...at10, swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") }) === "Check");
@@ -220,7 +221,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       check("first analyst card never says no change under a decision headline", !/no change|zero changes/i.test(first), first);
       const g = gamblerRead(shot.leagues).lines.join(" ");
       check("Gambler card does not repeat the headline's playoff swing", !/with a win|with a loss/.test(g), g);
-      check("Gambler card on a set lineup says something about the game, not 'no change here'", !/no change here|zero changes/i.test(g) && /underdog|favorite|coin flip/.test(g), g);
+      check("Gambler card on a set lineup says something about the game, not 'no change here'", !/no change here|zero changes/i.test(g) && /Root for/.test(g) && !/% to win/.test(g), g);
       check("no decision: Gambler still leads the big game", voiceOrder({ week: 12, leagues: [bigSet, quiet(1)], skipped: [] })[0].key === "gambler");
     }
     check("headline check catches the 2026-11-29 failure", problems("1 decision to make today (Dynasty Disasters). Big game: 12 Man., playoffs 95% with a win, 55% with a loss; 12 Man. needs no changes.", [bigSet, dd]).length >= 2);
@@ -353,7 +354,7 @@ console.log("owner rules");
     const noUser = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "no_username" });
     check("OR7: a link with no username says the username is missing, not that something is down", /missing your Sleeper username/.test(noUser.call) && !/could not be read/.test(noUser.call), noUser.call);
     const skip = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, skipped: "best ball sets itself" });
-    check("OR7: a skipped league says why and points to Sleeper", /does not check this lineup \(best ball sets itself\)/.test(skip.call) && skip.verb === "Open");
+    check("OR7: a skipped league says why and points to Sleeper", /does not check this lineup \(best ball sets itself\)/.test(skip.call) && !/to set it/.test(skip.call) && skip.verb === "Open" && !skip.primary);
     const after = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, allKickedOff: true } });
     const lateK = lineupVerdict({ ...at10, fixes: [], swaps: [], matchups: [], missedSlots: ["K"] }, true);
     check("an empty slot whose bench fits have kicked off is never called 'already optimal'", /Too late to fill the empty K/.test(lateK) && !/Already optimal/.test(lateK), lateK);
