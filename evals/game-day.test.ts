@@ -216,6 +216,19 @@ console.log("games and root for");
   check("zero lineups read blocks the broadcast, never says lineups are set", none.lint.length > 0 && !/lineups are set/.test(none.subject));
 }
 
+// ---------- owner rules OR1 to OR3 (issues #204 to #206) ----------
+console.log("owner rules");
+{
+  const txt = em.text;
+  // OR1: the big-game section ends in a move or an explicit lineup verdict.
+  if (/biggest game/i.test(txt)) check("OR1: biggest game carries a lineup verdict or move", /lineup (is already your best|: (Not yet|Set|Check it))/.test(txt));
+  // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
+  const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
+  check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Not yet|Set|Already your best|Check it)/.test(l)));
+  // OR3: root-for is rendered as chips and dots, not prose.
+  check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));
+}
+
 // ---------- send guard (user send path, 2026-11-28) ----------
 console.log("send guard");
 {
