@@ -337,7 +337,7 @@ console.log("owner rules");
     const skip = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, skipped: "best ball sets itself" });
     check("OR7: a skipped league says why and points to Sleeper", /does not check this lineup \(best ball sets itself\)/.test(skip.call) && !/to set it/.test(skip.call) && skip.verb === "Open" && !skip.primary);
     const bad = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "unknown_username" });
-    check("OR7: an unknown username says so, not that something is down", /doesn't know the username/.test(bad.call) && !/could not be read/.test(bad.call), bad.call);
+    check("OR7: an unknown username says so, not that something is down", /didn't return the username/.test(bad.call) && !/could not be read/.test(bad.call), bad.call);
     const notIn = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "not_member" });
     check("OR7: a username outside the league says so", /isn't in Test League/.test(notIn.call), notIn.call);
     const setL = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, fixes: [], swaps: [], matchups: [] } });

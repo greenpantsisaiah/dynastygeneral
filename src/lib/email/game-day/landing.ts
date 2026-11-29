@@ -42,7 +42,7 @@ function callFor(l: LeagueLineup | null, name: string, week: number | null, skip
   if (l) return lineupVerdict(l, true);
   if (skipped) return `Nothing to do here: Dynasty General does not check this lineup (${skipped}).`;
   if (miss === "no_username") return `This link is missing your Sleeper username, so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
-  if (miss === "unknown_username") return `Sleeper doesn't know the username in this link, so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
+  if (miss === "unknown_username") return `Sleeper didn't return the username in this link (it may be mistyped, or Sleeper may be slow right now), so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
   if (miss === "not_member") return `The Sleeper username in this link isn't in ${name}, so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper.`;
   return `This lineup could not be read right now. Open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
 }
