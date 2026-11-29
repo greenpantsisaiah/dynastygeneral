@@ -12,7 +12,7 @@ import { actionLeagues, gameDaySubject, heroSubLine, panelHeadline, renderPanelH
 import { lineupPageHref, lintLineupLinks } from "./links";
 import { renderForecastHtml, renderForecastText, renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday12";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday13";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -69,7 +69,8 @@ export function composeGameDayEmail(args: {
   const headline = panelHeadline(p);
   const subject = gameDaySubject(p);
   const kick = [args.ownerName, `Week ${p.week} game day`, `${p.leagues.length} ${p.leagues.length === 1 ? "lineup" : "lineups"}`].filter(Boolean).map(esc).join(" · ");
-  const skippedText = p.skipped.length ? `Not in this email: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : "";
+  // With no league to read, the body already lists every league and why (design-qa on #244), so the footer does not repeat it.
+  const skippedText = p.skipped.length && p.leagues.length ? `Not in this email: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : "";
   const hero = `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;border-top:4px solid ${C.gold};"><tr><td style="padding:22px;"><div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${kick}</div><h2 style="margin:10px 0 0;font-family:${SERIF};font-size:26px;line-height:1.25;font-weight:700;color:${C.ink};">${esc(headline)}</h2><p style="margin:8px 0 0;font:15px/1.55 ${SANS};color:${C.ink2};">${esc(heroSub(p))}</p></td></tr></table></td></tr>`;
   // Every league with a fix or the big game gets its button in the games rows.
   const gameIds = new Set(p.leagues.filter((l) => l.game).map((l) => l.leagueId));

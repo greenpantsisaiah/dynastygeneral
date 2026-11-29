@@ -146,7 +146,13 @@ const mb = moneyballRead(panel.leagues);
 check("Moneyballer cites both raw rates", mb.lines.some((l) => l.includes("Walt Fast") && l.includes("Will Slow") && /in 10/.test(l)));
 check("Moneyballer never mentions the hole", !mb.lines.some((l) => l.includes("Ray Out")));
 check("Gambler reads a game or says none matters", gamblerRead(panel.leagues).lines.length >= 1);
-check("order box names the hole first", agreeLine(panel.leagues).startsWith("First, fix Ray Out in Test League"), agreeLine(panel.leagues));
+{
+  // design-qa 2026-11-29 (week 16): the headline said the Finders Keepers swap first, the order box said the empty K.
+  const head = panelHeadline(panel);
+  const box = agreeLine(panel.leagues);
+  const firstMove = box.match(/^First, (.+?)\.(?: Check the|$)/)?.[1] ?? box.match(/ 1\. (.+?)\.(?: 2\. | Check the|$)/)?.[1] ?? "";
+  check("order box's first move is the headline's first move", !!firstMove && head.toLowerCase().includes(firstMove.toLowerCase()), `${head} || ${box}`);
+}
 check("order box never claims a consensus nobody stated", !/All 3 agree/.test(agreeLine(panel.leagues)));
 {
   // Isaiah, 2026-11-29: "spend my time on 12 Man." next to "nothing to fix" gave no action.
@@ -186,8 +192,8 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
     const cases: Array<[string, LeagueLineup[], RegExp]> = [
       ["zero moves, big game", [bigSet, quiet(1)], /^No decisions today: every lineup is set\. 12 Man\. is your big game, playoffs 95% with a win, 55% with a loss\.$/],
       ["zero moves, no big game", [quiet(1), quiet(2)], /^No decisions today: every lineup is already your best\.$/],
-      ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\. 12 Man\\. is your big game, playoffs 95% with a win, 55% with a loss\\.$`)],
-      ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT\. That is your big game: playoffs 95% with a win, 55% with a loss\.$/],
+      ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\. 12 Man\\. is your big game\\.$`)],
+      ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT, your big game\.$/],
       ["many moves across leagues incl. the big game", [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^4 decisions today\. First: .+ Then .+\.$/],
     ];
     {
@@ -285,6 +291,22 @@ console.log("not playing");
 }
 
 {
+  // Live week 16 (2026-11-29): a no-fit hole read "Then evan McPherson can't play in Imaginary Football, and your bench has no fit".
+  // Every move in the headline and the order box opens with a verb, so no name is ever lowercased.
+  const extra = new Map(players);
+  extra.set("q1", { player_id: "q1", full_name: "Quinn Arm", position: "QB", team: "BAL", injury_status: "Out", status: "Active" } as unknown as SleeperPlayer);
+  const r = buildLeagueLineup({ ...base, players: extra, now: sunday10 }) as LeagueLineup;
+  const p = { week: 12, leagues: [r], skipped: [] };
+  const both = `${panelHeadline(p)} || ${agreeLine([r])}`;
+  check("no-fit hole is a verb-first move with a clock: replace him with a free agent by the next kickoff", /replace Quinn Arm in Test League with a free agent by 12:00 PM CT \(he can't play, no bench fit\)/i.test(both), both);
+  const card = lineupVerdict(r);
+  check("league card names the no-fit move verb-first, with the same clock", /^Make \d+ changes?: [a-z]/.test(card) && /replace Quinn Arm with a free agent by 12:00 PM CT/.test(card), card);
+  const strat = strategistRead([r]).lines.join(" ");
+  check("one name for the fix: free agent, never waiver pickup", /free agent, picked up and started by 12:00 PM CT/.test(strat) && !/waiver/i.test(`${strat} ${card} ${both}`), strat);
+  check("no lowercased player name in the headline or order box", !/(?:First[,:]|Then|today:) [a-z]+ [A-Z][a-z]+ (?:can't|is|has)/.test(both) && !/quinn Arm/.test(both), both);
+}
+
+{
   const dp = new Map(players);
   dp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Doubtful", status: "Active" } as unknown as SleeperPlayer);
   const r = buildLeagueLineup({ ...base, players: dp, now: sunday10 }) as LeagueLineup;
@@ -320,6 +342,36 @@ console.log("not playing");
   const lines = strategistRead([r]).lines.join(" ");
   const m = /keep Ty Q in[^.]*\.[^.]*Ty Q outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
   check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
+}
+
+{
+  // Coordinator 2026-11-29 (week 16 live copy): "Woody Marks outscores him this season (7.8 points a game to his 8.2)".
+  // Keep is decided on the games-adjusted rate; the copy must state the claim on the same basis as the numbers it prints.
+  const sp = new Map(players);
+  sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
+  sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 12, t2: Number(wk) <= 3 ? 14 : 0 });
+  const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
+  const f = r.fixes.find((x) => x.starter?.id === "t1");
+  check("raw-lower, adjusted-higher starter is kept", f?.startFallback === false && f.replacement?.id === "t2", JSON.stringify(f));
+  const lines = strategistRead([r]).lines.join(" ");
+  const out = /outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
+  check("never claims 'outscores' with a smaller first average", !out || Number(out[1]) >= Number(out[2]), lines);
+  check("says the fallback's higher average is a small sample and prints games for both", /Tad Hurt's 14\.0 points a game come from only 3 games \(Ty Q: 12\.0 over 11\)/.test(lines), lines);
+}
+
+{
+  // design-qa on #244: a near-tie (live: 7.8 vs 8.2) is "about the same", never a named edge.
+  const sp = new Map(players);
+  sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
+  sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 12, t2: Number(wk) <= 5 ? 12.5 : 0 });
+  const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
+  check("near-tie starter is kept", r.fixes.find((x) => x.starter?.id === "t1")?.startFallback === false);
+  const lines = strategistRead([r]).lines.join(" ");
+  check("near-tie reads 'about the same', no games-played claim", /Ty Q and Tad Hurt score about the same \(12\.0 and 12\.5 points a game\), so keep your starter\./.test(lines) && !/games played/.test(lines), lines);
 }
 
 console.log("games and root for");

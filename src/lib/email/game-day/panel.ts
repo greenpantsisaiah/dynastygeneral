@@ -49,7 +49,7 @@ export interface VoiceRead {
 
 function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
-  if (!r) return "Nobody healthy on that bench fits the slot, so it takes a waiver pickup.";
+  if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
   return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.`;
 }
@@ -101,11 +101,21 @@ function gameTimeLines(gt: Fx[]): string[] {
         const both = !!(r.ppg && s.ppg && r.ppg.games >= 3 && s.ppg.games >= 3);
         const rates = both ? ` (${fmt1(r.ppg!.raw)} points a game to his ${fmt1(s.ppg!.raw)})` : "";
         // "X outscores him (X's average to his)": the subject's average comes first (reviewer, 2026-11-29: it printed 6.9 to his 26.3).
-        const keepRates = both ? ` (${fmt1(s.ppg!.raw)} points a game to his ${fmt1(r.ppg!.raw)})` : "";
+        // The keep call is made on sample-adjusted rates; print the claim on the same basis as the numbers beside it
+        // (design-qa, 2026-11-29: "outscores him (7.8 points a game to his 8.2)").
+        // design-qa on #244: a tiny adjusted edge is "about the same", not a reason worth naming.
+        const gap = both ? r.ppg!.raw - s.ppg!.raw : 0;
+        const keepWhy = !both
+          ? `${r.name} has no clear scoring edge on him`
+          : gap <= 0
+            ? `${s.name} outscores him this season (${fmt1(s.ppg!.raw)} points a game to his ${fmt1(r.ppg!.raw)})`
+            : gap <= KEEP_SAME_PPG
+              ? `${s.name} and ${r.name} score about the same (${fmt1(s.ppg!.raw)} and ${fmt1(r.ppg!.raw)} points a game), so keep your starter`
+              : `${r.name}'s ${fmt1(r.ppg!.raw)} points a game come from only ${plural(r.ppg!.games, "game")} (${s.name}: ${fmt1(s.ppg!.raw)} over ${s.ppg!.games}), too few to bench your starter for`;
         early.push(
           f.startFallback
             ? `In ${inLeague(l)}, start ${r.name} over ${s.name} by ${kick(r, l.asOf)} CT. ${s.injury === "Doubtful" ? `Doubtful means ${s.name} is unlikely to play.` : rates ? `${r.name} averages ${fmt1(r.ppg!.raw)} points; ${s.name} averages ${fmt1(s.ppg!.raw)}.` : `${r.name} outscores him this season.`}`
-            : `In ${inLeague(l)}, keep ${s.name} in unless he is ruled out before ${kick(r, l.asOf)} CT, when your fallback ${r.name} kicks off. ${s.name} outscores him this season${keepRates}.`,
+            : `In ${inLeague(l)}, keep ${s.name} in unless he is ruled out before ${kick(r, l.asOf)} CT, when your fallback ${r.name} kicks off. ${keepWhy}.`,
         );
       }
       else steps.push(`${r.name} in ${inLeague(l)}`);
@@ -163,9 +173,10 @@ function lineupMoves(l: LeagueLineup): string[] {
   for (const f of l.fixes) {
     if (f.kind === "game_time" && !f.startFallback) continue;
     const r = f.replacement;
-    const by = r?.kickoff ? ` by ${ctWhen(f.kind === "game_time" ? r.kickoff.at : f.lock ?? r.kickoff.at, l.asOf)} CT` : "";
-    if (f.kind === "empty") moves.push(r ? `put ${r.name} in the empty ${slotLabel(f.slot)} slot${by}` : `your ${slotLabel(f.slot)} is empty with no bench fit`);
-    else moves.push(r ? `start ${r.name} for ${f.starter!.name}${by}` : `${f.starter!.name} can't play and no bench player fits`);
+    const at = f.kind === "game_time" ? r?.kickoff?.at : f.lock ?? r?.kickoff?.at;
+    const by = at ? ` by ${ctWhen(at, l.asOf)} CT` : "";
+    if (f.kind === "empty") moves.push(r ? `put ${r.name} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)} with a free agent${by} (no bench fit)`);
+    else moves.push(r ? `start ${r.name} for ${f.starter!.name}${by}` : `replace ${f.starter!.name} with a free agent${by} (${f.kind === "bye" ? "he is on bye" : "he can't play"}, no bench fit)`);
   }
   for (const sw of l.swaps) moves.push(`start ${sw.bench.name} over ${sw.starter.name} by ${ctWhen(sw.lock, l.asOf)} CT`);
   for (const m of calls(l)) if (m.alt) moves.push(`start ${m.alt.name} over ${m.starter.name} (matchup)${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
@@ -193,8 +204,8 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
     tough.length ? `Tough matchup${tough.length > 1 ? "s" : ""}: ${toughList(tough)}${short ? "; no better bench play." : ", with no bench player who scores more and has a softer game."}` : "",
   ].filter(Boolean).join(" ");
   if (moves.length) {
-    const first = moves[0].charAt(0).toUpperCase() + moves[0].slice(1);
-    return tidy(`Make ${plural(moves.length, "change")}: ${first.charAt(0).toLowerCase() + first.slice(1)}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
+    // Every move opens with a verb (lineupMoves), so it needs no case change (design-qa on #244: "evan McPherson").
+    return tidy(`Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
   }
   if (watch.length) return tidy(`No change yet, pending news. ${extra}`);
   if (late) return tidy(extra);
@@ -212,7 +223,8 @@ export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   const checked = leagues.reduce((n, l) => n + l.checkedSlots, 0);
   const shown = swaps.slice(0, MAX_SWAPS_SHOWN);
   const lines = shown.map(({ s, l }) =>
-    `In ${inLeague(l)}, ${s.bench.name} sits at ${fmt1(s.bench.ppg!.raw)} points a game over ${s.bench.ppg!.games} games while ${s.starter.name} starts at ${slotLabel(s.slot)} at ${fmt1(s.starter.ppg!.raw)}. After adjusting for sample size, it is ${inTen(s.p_higher)} that ${s.bench.name}'s rate is the higher one.`,
+    // Verb and clock first, like the matchup lines beside it (design-qa on #244).
+    `In ${inLeague(l)}, start ${s.bench.name} over ${s.starter.name} at ${slotLabel(s.slot)} by ${ctWhen(s.lock, l.asOf)} CT. ${s.bench.name} averages ${fmt1(s.bench.ppg!.raw)} points a game over ${s.bench.ppg!.games} games to ${s.starter.name}'s ${fmt1(s.starter.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${s.bench.name}'s rate is the higher one.`,
   );
   const mcalls = byLock(leagues).flatMap((l) => calls(l).filter((m) => m.alt).map((m) => matchupMove(m, l)));
   lines.push(...mcalls);
@@ -256,7 +268,7 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const s = top.swing!;
   const v = lineupVerdict(top);
   const best = v.startsWith("Already optimal");
-  // The headline already gives the playoff swing (with a win / with a loss); this card adds the win odds, not a repeat.
+  // The games row gives the playoff swing (with a win / with a loss); this card adds the win odds, not a repeat.
   // Set lineup: the action is who to root for; the odds and stakes are on the league row and in the headline (design-qa, 2026-11-29: stakes said 4 times).
   const root = rootLine(top);
   const odds = `Your biggest game, ${Math.round(s.win_pct * 100)}% to win. Playoffs ${pctOf(s.playoff_now)} now.`;
@@ -308,26 +320,40 @@ export function playoffGamblerRead(leagues: LeagueLineup[]): VoiceRead {
  * one of them named (PM seat, 2026-11-28): holes are the Strategist's,
  * swaps the Moneyballer's, the big game the Gambler's.
  */
+/**
+ * The order box: every move the headline counts, numbered, in the same order
+ * as the headline, with the ordering rule stated (design-qa on #244: "First
+ * ... Then" put a 3:25 PM move before a 12:00 PM one with no reason given,
+ * and "the other N, in the order above" pointed at no list).
+ */
+export function orderBox(leagues: LeagueLineup[]): { lead: string; steps: string[]; after: string } {
+  const moves = collectMoves({ week: 0, leagues, skipped: [] });
+  const gt = leagues.reduce((n, l) => n + l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).length, 0);
+  // One pending check names the player and the time (#233); several get the count.
+  const firstCheck = gt === 1 ? pendingChecks({ leagues })[0] : undefined;
+  const after = !gt ? "" : firstCheck
+    ? firstCheck.early ? `Decide on ${firstCheck.starter} before ${firstCheck.by} CT.` : `Check ${firstCheck.starter}'s status by ${firstCheck.by} CT.`
+    : `Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`;
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  if (!moves.length) return { lead: gt ? "No lineup changes." : "Nothing to change before kickoff.", steps: [], after };
+  if (moves.length === 1) return { lead: tidy(`First, ${moves[0].clause}.`), steps: [], after };
+  // Settled leagues sort after live ones (collectMoves), so say so when it changes the order.
+  const mixed = moves.some((m) => m.live) && moves.some((m) => !m.live);
+  // Say so when stakes, not the clock, set the order of two moves (title week: four moves at 12:00 PM).
+  const tieBroken = moves.some((m, i) => i > 0 && m.at === moves[i - 1].at && (m.swing ?? 0) !== (moves[i - 1].swing ?? 0));
+  return {
+    lead: `${mixed ? "In this order: leagues with playoff stakes first, then by lock time" : `In this order, by lock time${tieBroken ? "; bigger stakes first when times tie" : ""}`}.`,
+    steps: moves.map((m) => tidy(`${cap(m.clause)}.`)),
+    after,
+  };
+}
+
+/** The order box as one line of text (/home desk, plain-text email). */
 export function agreeLine(leagues: LeagueLineup[]): string {
-  const holes = byLock(leagues).flatMap((l) =>
-    l.fixes.filter((f) => f.kind !== "game_time").map((f) => (f.kind === "empty" ? `the empty ${slotLabel(f.slot)} in ${l.leagueName}` : `${f.starter!.name} in ${l.leagueName}`)),
-  );
-  const swaps = leagues.reduce((n, l) => n + l.swaps.length + calls(l).filter((m) => m.alt).length, 0);
-  const gtFixes = leagues.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback));
-  const gt = gtFixes.length;
-  const early = byLock(leagues).flatMap((l) => l.fixes.filter((f) => f.startFallback && f.replacement).map((f) => `${f.replacement!.name} for ${f.starter!.name} in ${l.leagueName}${f.replacement!.kickoff ? ` before ${ctWhen(f.replacement!.kickoff.at, l.asOf)} CT` : ""}`));
-  const top = swingLeague(leagues);
-  const parts: string[] = [];
-  if (holes.length) parts.push(`First, fix ${holes.length > 3 ? `the ${holes.length} holes above` : andList(holes)}.`);
-  if (early.length) parts.push(`${holes.length ? "Then start" : "Start"} ${andList(early)}.`);
-  if (swaps) parts.push(`${holes.length || early.length ? "Then make" : "Make"} the Moneyballer's ${plural(swaps, "swap")}.`);
-  if (gt) {
-    const first = pendingChecks({ leagues })[0];
-    parts.push(gt === 1 && first ? (first.early ? `Decide on ${first.starter} before ${first.by} CT.` : `Check ${first.starter}'s status by ${first.by} CT.`) : `Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`);
-  }
   // Isaiah, 2026-11-29: "says spend my time on 12 Man., but also says I'm good, so what action am I spending?"
   // The big game's stakes and root-for list live on the Gambler card and the league row; this box only orders the actions.
-  return tidy(parts.length ? parts.join(" ") : "Nothing to change before kickoff.");
+  const b = orderBox(leagues);
+  return [b.lead, ...b.steps.map((t, i) => `${i + 1}. ${t}`), b.after].filter(Boolean).join(" ");
 }
 
 /** Who to root for in a league's game: your first two starters to kick off, their first. Empty with no game. */
@@ -354,7 +380,32 @@ export function actionVerb(l: LeagueLineup): "Fix" | "Check" | "Open" {
 /** True unless the simulator says this week's result cannot move the playoff chance. */
 const liveStakes = (l: LeagueLineup) => !l.swing || swingSize(l.swing) >= MIN_SWING;
 
-type Move = { at: number; text: string; live: boolean; league?: string; by: "strategist" | "moneyball" };
+/**
+ * Copy threshold only (the keep call itself is the games-adjusted rate in
+ * lineup.ts): a fallback averaging at most this many points a game more than
+ * the starter reads "about the same". Under a quarter of every position's
+ * weekly SD in PPG_PRIOR (6.7 to 9.4).
+ */
+const KEEP_SAME_PPG = 1.5;
+
+/**
+ * `clause` is the move as a lowercase verb phrase (no closing period), shared
+ * by the headline and the "First, ... Then ..." box so both say it the same
+ * way. It always opens with a verb, never a player name, so nothing ever
+ * lowercases a name (live week 16: "Then evan McPherson can't play").
+ */
+/**
+ * Tie-break weight for moves that lock at the same time. Playoff weeks: title
+ * game, then elimination game, then a placement game. Regular season: the
+ * simulated playoff swing (0 to 1, always under the playoff weights).
+ */
+function stakesWeight(l: LeagueLineup | undefined): number {
+  const g = l?.game?.playoff;
+  if (g) return g.kind === "alive" ? (g.final ? 3 : 2) : 1;
+  return l?.swing ? swingSize(l.swing) : 0;
+}
+
+type Move = { at: number; clause: string; live: boolean; swing?: number; league?: string; by: "strategist" | "moneyball" };
 
 /** Every lineup move the email asks for, live stakes first, then by lock time. */
 function collectMoves(p: LineupPanel): Move[] {
@@ -364,19 +415,21 @@ function collectMoves(p: LineupPanel): Move[] {
     for (const f of l.fixes) {
       if (f.kind === "game_time") continue;
       const r = f.replacement;
-      const text = f.kind === "empty"
-        ? r ? `Put ${r.name} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}.` : `Your ${l.leagueName} lineup has an empty ${slotLabel(f.slot)} and no bench fit.`
-        : r ? `Start ${r.name} for ${f.starter!.name} in ${l.leagueName}${by(f.lock)}.` : `${f.starter!.name} can't play in ${l.leagueName}, and your bench has no fit.`;
-      moves.push({ at: f.lock?.getTime() ?? Infinity, text, live: liveStakes(l), league: l.leagueName, by: "strategist" });
+      const clause = f.kind === "empty"
+        ? r ? `put ${r.name} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}` : `fill the empty ${slotLabel(f.slot)} in ${l.leagueName} with a free agent${by(f.lock)} (no bench fit)`
+        : r ? `start ${r.name} for ${f.starter!.name} in ${l.leagueName}${by(f.lock)}` : `replace ${f.starter!.name} in ${l.leagueName} with a free agent${by(f.lock)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}, no bench fit)`;
+      moves.push({ at: f.lock?.getTime() ?? Infinity, clause, live: liveStakes(l), league: l.leagueName, by: "strategist" });
     }
     for (const f of l.fixes) {
-      if (f.startFallback && f.replacement) moves.push({ at: f.replacement.kickoff!.at.getTime(), text: `Start ${f.replacement.name} over ${f.starter!.name} in ${l.leagueName}${by(f.replacement.kickoff!.at)}.`, live: liveStakes(l), league: l.leagueName, by: "strategist" });
+      if (f.startFallback && f.replacement) moves.push({ at: f.replacement.kickoff!.at.getTime(), clause: `start ${f.replacement.name} over ${f.starter!.name} in ${l.leagueName}${by(f.replacement.kickoff!.at)}`, live: liveStakes(l), league: l.leagueName, by: "strategist" });
     }
-    for (const s of l.swaps) moves.push({ at: s.lock.getTime(), text: `Start ${s.bench.name} over ${s.starter.name} in ${l.leagueName}${by(s.lock)}.`, live: liveStakes(l), league: l.leagueName, by: "moneyball" });
-    for (const m of calls(l)) if (m.alt) moves.push({ at: m.lock?.getTime() ?? Infinity, text: `Start ${m.alt.name} over ${m.starter.name} in ${l.leagueName}${by(m.lock)}: better matchup.`, live: liveStakes(l), league: l.leagueName, by: "moneyball" });
+    for (const s of l.swaps) moves.push({ at: s.lock.getTime(), clause: `start ${s.bench.name} over ${s.starter.name} in ${l.leagueName}${by(s.lock)}`, live: liveStakes(l), league: l.leagueName, by: "moneyball" });
+    for (const m of calls(l)) if (m.alt) moves.push({ at: m.lock?.getTime() ?? Infinity, clause: `start ${m.alt.name} over ${m.starter.name} in ${l.leagueName}${by(m.lock)} (better matchup)`, live: liveStakes(l), league: l.leagueName, by: "moneyball" });
   }
   // A move in a league whose playoff race is settled never outranks the big game (customer seats 2026-11-28).
-  moves.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at);
+  // Same lock time: higher stakes first, so a tie never puts a third-place K fill ahead of a title game (design-qa on #244).
+  for (const m of moves) m.swing = stakesWeight(p.leagues.find((x) => x.leagueName === m.league));
+  moves.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0));
   return moves;
 }
 
@@ -427,7 +480,6 @@ export function panelHeadline(p: LineupPanel): string {
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
   const moves = collectMoves(p);
   const top = swingLeague(p.leagues);
-  const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
   const stakes = top ? `playoffs ${pctOf(top.swing!.playoff_if_win)} with a win, ${pctOf(top.swing!.playoff_if_loss)} with a loss` : "";
   if (!moves.length) {
     // A Questionable starter is an if-then move waiting on the inactives (2026-11-29 /home: "0 decisions ... every lineup is already your best"
@@ -449,19 +501,24 @@ export function panelHeadline(p: LineupPanel): string {
     return tidy(`No decisions today: every lineup is set. ${top.leagueName} is your big game, ${stakes}${state}.`);
   }
   const first = moves[0];
-  const head = moves.length === 1 ? `1 decision today: ${lower(first.text)}` : `${moves.length} decisions today. First: ${lower(first.text)}`;
+  // The big game's stakes sit on the move they belong to, never on a "That" after a list of other leagues
+  // (design-qa on #244: "Then 3 in ..., 777. and Finders Keepers. That is your big game").
+  // Phone length (design-qa on #244: 7 lines): the stakes numbers live on the Gambler card and the league row.
+  const firstBig = top && top.leagueName === first.league ? ", your big game" : "";
+  const head = moves.length === 1 ? `1 decision today: ${first.clause}${firstBig}.` : `${moves.length} decisions today. First: ${first.clause}${firstBig}.`;
   const rest = moves.slice(1);
   const there = rest.filter((m) => m.league === first.league).length;
   const others = [...new Set(rest.filter((m) => m.league !== first.league).map((m) => m.league).filter(Boolean))] as string[];
   const otherCount = rest.length - there;
-  const named = others.map((n) => (top && n === top.leagueName ? `${n} (your big game, ${stakes})` : n));
+  const named = others.map((n) => (top && n === top.leagueName ? `${n} (your big game)` : n));
   const then = [there ? `${there} more there` : "", otherCount ? `${otherCount} in ${andList(named)}` : ""].filter(Boolean);
   const parts = [head];
   if (then.length) parts.push(`Then ${then.join(", ")}.`);
-  if (top && top.leagueName === first.league) parts.push(`That is your big game: ${stakes}.`);
-  else if (top && !others.includes(top.leagueName)) {
+  if (firstBig) {
+    // stated in the first sentence
+  } else if (top && !others.includes(top.leagueName)) {
     const pending = lineupVerdict(top).startsWith("No change yet");
-    parts.push(`${top.leagueName} is your big game, ${stakes}${pending ? "; check its inactives before kickoff" : ""}.`);
+    parts.push(`${top.leagueName} is your big game${pending ? "; check its inactives before kickoff" : ""}.`);
   }
   return tidy(parts.join(" "));
 }
@@ -543,9 +600,9 @@ export function renderPanelHtml(a: PanelArgs): string {
     return `<tr><td valign="top" width="40" style="padding:14px 12px 14px 0;border-top:1px solid ${C.rule};"><div style="width:32px;height:32px;border-radius:16px;background:${color};color:#fff;font:700 13px/32px ${SANS};text-align:center;">${v.letter}</div></td>
 <td style="padding:14px 0;border-top:1px solid ${C.rule};"><div style="font:700 14px ${SANS};color:${C.ink};">${v.name} <span style="font-weight:400;color:${C.mute};">·</span> <span style="color:${color};">${esc(r.title)}</span></div>${body}<p style="margin:5px 0 0;font:11px/1.4 ${SANS};color:${C.mute};">${esc(r.source)}</p></td></tr>`;
   }).join("");
-  const agree = agreeLine(a.panel.leagues);
-  const [lead, ...rest] = agree.split(/(?<=\.) /);
-  const box = `<table role="presentation" width="100%" style="margin-top:12px;background:${C.goldBg};border-radius:8px"><tr><td style="padding:12px 14px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink}">${esc(lead)}</b>${rest.length ? ` ${esc(rest.join(" "))}` : ""}</td></tr></table>`;
+  const ob = orderBox(a.panel.leagues);
+  const steps = ob.steps.map((t, i) => `<div style="margin-top:4px;padding-left:18px;text-indent:-18px;">${i + 1}.&nbsp;${esc(t)}</div>`).join("");
+  const box = `<table role="presentation" width="100%" style="margin-top:12px;background:${C.goldBg};border-radius:8px"><tr><td style="padding:12px 14px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink}">${esc(ob.lead)}</b>${steps}${ob.after ? `<div style="margin-top:4px;">${esc(ob.after)}</div>` : ""}</td></tr></table>`;
   const acts = a.buttons === false ? [] : actionLeagues(a.panel);
   // Inline blocks, not table cells, so seven leagues wrap on a phone.
   const buttons = acts.length
@@ -568,7 +625,8 @@ export function renderPanelText(a: PanelArgs): string {
     for (const l of rs[i].lines) out.push(`  ${l}`);
     out.push(`  (${rs[i].source})`);
   });
-  out.push("", agreeLine(a.panel.leagues), "");
+  const ob = orderBox(a.panel.leagues);
+  out.push("", ob.lead, ...ob.steps.map((t, i) => `  ${i + 1}. ${t}`), ...(ob.after ? [ob.after] : []), "");
   const acts = a.buttons === false ? [] : actionLeagues(a.panel);
   if (acts.length) {
     out.push("OPEN EACH LINEUP, IN KICKOFF ORDER");

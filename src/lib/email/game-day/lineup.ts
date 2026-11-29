@@ -393,6 +393,9 @@ export function buildLeagueLineup(args: {
   const missed: string[] = [];
   const owned = new Set<number>();
   const starterReads: Array<{ i: number; slot: string; p: LineupPlayer }> = [];
+  // A hole with no bench fit needs a free agent; the next kickoff is the clock, because after it every
+  // free agent in that game is locked too (design-qa on #244: a numbered move with no deadline).
+  const nextKick = [...args.schedule.byTeam.values()].map((k) => k.at).filter((d) => d.getTime() > args.now.getTime()).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
   slots.forEach((slot, i) => {
     const id = starters[i];
     if (isEmpty(id)) {
@@ -401,7 +404,7 @@ export function buildLeagueLineup(args: {
       if (rep) used.add(rep.id);
       // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
       if (!rep && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
-      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep?.kickoff?.at ?? null });
+      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : nextKick });
       return;
     }
     const p = read(id);
@@ -411,7 +414,7 @@ export function buildLeagueLineup(args: {
       owned.add(i);
       const rep = bestFor(slot);
       if (rep) used.add(rep.id);
-      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep?.kickoff?.at ?? null });
+      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : nextKick });
       return;
     }
     starterReads.push({ i, slot, p });
