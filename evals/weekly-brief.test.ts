@@ -202,6 +202,13 @@ const tue = new Date("2026-12-01T15:00:00Z");
 const sun = new Date("2026-11-29T23:00:00Z");
 check("week final on Tuesday only when every row scored", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: matchups, now: tue }) === 11);
 check("Sunday night is not final even when every team scored", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: matchups, now: sun }) === 10);
+{
+  // An abandoned roster that scored 0.0 must not hold the whole league a week behind.
+  const withZero = { ...matchups, 11: (matchups[11] ?? []).map((r, i) => (i === 0 ? { ...r, points: 0 } : r)) };
+  check("week final on Tuesday even when one abandoned roster scored 0", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: withZero, now: tue }) === 11);
+  const unplayed = { ...matchups, 11: (matchups[11] ?? []).map((r) => ({ ...r, points: 0 })) };
+  check("an unplayed week (all 0) is not final on Tuesday", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: unplayed, now: tue }) === 10);
+}
 check("after Sleeper flips, the prior week is final", lastCompletedWeek({ nflWeek: 12, matchupsByWeek: matchups, now: tue }) === 11);
 check("template version bumped for the Trade Desk", WEEKLY_BRIEF_TEMPLATE_VERSION.includes("desk"));
 

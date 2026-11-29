@@ -119,7 +119,11 @@ export function lintTradeDesk(args: {
 
   // Zero / NaN / out-of-range probability checks on what a reader sees.
   if (/\bNaN\b|undefined|\bnull\b/.test(body)) f.push("NaN, undefined or null rendered");
-  if (/\b0\.0\b/.test(body)) f.push("\"0.0\" rendered");
+  // A real final score can be 0.0 (an abandoned or empty lineup: "Lost
+  // 0.0-134.6"), so score pairs are exempt; any other 0.0 is a missing value.
+  // Before this exemption one abandoned roster blocked the whole Tuesday
+  // send (scenario matrix, 2026-11-29).
+  if (/\b0\.0\b/.test(body.replace(/\b\d+\.\d\s*[-–]\s*\d+\.\d\b/g, ""))) f.push("\"0.0\" rendered");
   const names = userSuppliedNames(m);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
