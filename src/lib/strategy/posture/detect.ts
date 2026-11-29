@@ -100,6 +100,21 @@ const ordinal = (n: number) => {
   return `${n}${s}`;
 };
 
+/** Where a 1-indexed rank sits in the league, by thirds. */
+export function rankBand(rank: number | null, n: number): "near the top" | "mid-pack" | "near the bottom" | "unranked" {
+  if (rank == null || n <= 0) return "unranked";
+  if (rank <= n / 3) return "near the top";
+  if (rank > (2 * n) / 3) return "near the bottom";
+  return "mid-pack";
+}
+
+/** "mid-pack now and later" / "mid-pack now, near the bottom in picks". */
+export function axesRead(valueRank: number | null, futureRank: number | null, n: number): string {
+  const now = rankBand(valueRank, n);
+  const later = rankBand(futureRank, n);
+  return now === later ? `${now} now and later` : `${now} now, ${later} in picks`;
+}
+
 /**
  * The banner headline, built from the facts the classifier read (Isaiah
  * 2026-11-29, BRAND_VOICE hard rule 8: every tagline carries a fact). The
@@ -122,14 +137,11 @@ export function headlineFor(
       return `${value}, ${future}: ${year ? `a ${year}` : "a"} contender that keeps its picks.`;
     case "win_now":
       return `${value} but ${future}: win in ${year ?? "this season"}, the picks are spent.`;
-    case "balanced": {
-      // The classifier's mixed-signal fallback also lands here (e.g. 7th
-      // now, 9th in picks); say that plainly instead of "mid-pack".
-      const low = (r: number | null, frac: number) => r != null && r > n * frac;
-      const read =
-        low(v, 2 / 3) && low(f, 2 / 3) ? "near the bottom now and later" : low(v, 1 / 2) && low(f, 1 / 2) ? "below mid-pack now and later" : "mid-pack both ways";
-      return `${value}, ${future}: ${read}.`;
-    }
+    case "balanced":
+      // The classifier's mixed-signal fallback also lands here (e.g. 5th
+      // now, 11th in picks), so each axis is described on its own
+      // (reviewer, #227: one "mid-pack" read was false for those).
+      return `${value}, ${future}: ${axesRead(v, f, n)}.`;
     case "rebuilder":
       return year ? `Patient build: ${value}, ${firsts}. War year projects ${year}.` : `Patient build: ${value}, ${firsts}.`;
     case "teardown":

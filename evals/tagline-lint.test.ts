@@ -87,6 +87,22 @@ for (const kind of kinds)
         }
 console.log(`  checked ${tiles} tiles`);
 
+console.log("\n2b. Balanced headline describes each axis truthfully");
+// Reviewer #227: 5th of 12 now, 11th in picks read as mid-pack on both axes.
+const bal = (v: number | null, f: number | null) => headlineFor("balanced", win(null), { valueRank: v, futureRank: f, totalTeams: 12, firstRounders: 1, lastTitle: null });
+check("5th now, 11th in picks names the picks as near the bottom", bal(5, 11) === "5th of 12 in roster value, 11th in future picks: mid-pack now, near the bottom in picks.", bal(5, 11));
+check("7th of 10, 9th: near the bottom both ways", headlineFor("balanced", win(null), { valueRank: 7, futureRank: 9, totalTeams: 10, firstRounders: 0, lastTitle: null }).endsWith("near the bottom now and later."));
+for (const n of [8, 10, 12, 14])
+  for (let v = 1; v <= n; v++)
+    for (let f = 1; f <= n; f++) {
+      const h = headlineFor("balanced", win(null), { valueRank: v, futureRank: f, totalTeams: n, firstRounders: 0, lastTitle: null });
+      const mid = (r: number) => r > n / 3 && r <= (2 * n) / 3;
+      const nowClaim = h.match(/: (near the top|mid-pack|near the bottom) now/)?.[1];
+      const laterClaim = h.includes("now and later") ? nowClaim : h.match(/now, (near the top|mid-pack|near the bottom) in picks/)?.[1];
+      const band = (r: number) => (r <= n / 3 ? "near the top" : r > (2 * n) / 3 ? "near the bottom" : "mid-pack");
+      check(`balanced ${v}/${f} of ${n}: each axis claim matches its rank`, nowClaim === band(v) && laterClaim === band(f) && (!h.includes("mid-pack") || mid(v) || mid(f)), h);
+    }
+
 console.log("\n3. Homepage sample tiles");
 for (const t of SAMPLE_TILES) check(`sample ${t.leagueName}: note carries a fact`, !!t.note && taglineProblem(t.note) === null, t.note ?? "null");
 

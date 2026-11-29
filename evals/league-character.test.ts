@@ -67,8 +67,8 @@ const tile = teamTile("12m", "12 Man", dyn)!;
 check("tile: posture chip, year headline, then facts", tile.chip === "Rebuilder" && tile.note!.startsWith("War year projects 2028. QB is the strongest room"), tile.note ?? "");
 check("tile: games back from records", tile.rival?.gamesBack === 2 && tile.rival?.favorite === false && tile.rival?.myRecord === "7-4");
 check("tile: rooms carried as rank meters", tile.best?.rank === 5 && tile.thinnest?.rank === 10);
-const bal = teamTile("b", "B", { ...dyn, posture: { category: "balanced", headline: "5th of 12 in roster value, 6th in future picks: mid-pack both ways." } })!;
-check("tile: balanced drops the filler headline", bal.chip === "Balanced" && !bal.note!.includes("mid-pack both ways") && bal.note!.startsWith("QB is the strongest room"), bal.note ?? "");
+const bal = teamTile("b", "B", { ...dyn, posture: { category: "balanced", headline: "5th of 12 in roster value, 6th in future picks: mid-pack now and later." } })!;
+check("tile: balanced drops the filler headline", bal.chip === "Balanced" && !bal.note!.includes("mid-pack now and later") && bal.note!.startsWith("QB is the strongest room"), bal.note ?? "");
 check("tile: redraft chip is the league kind", teamTile("r", "R", red)!.chip === "Redraft");
 
 console.log(`\n${passed} passed, ${failed} failed`);
