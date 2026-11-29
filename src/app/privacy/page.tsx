@@ -40,6 +40,14 @@ export default function PrivacyPage() {
                   advertising.
                 </li>
                 <li>
+                  Our own anonymous signup counts: a random visit id that
+                  lives only in your browser tab, the campaign tag or
+                  referring site that sent you, and whether the signup form
+                  was started, submitted and accepted. No email address,
+                  IP address or Sleeper username is stored with these
+                  counts.
+                </li>
+                <li>
                   Standard server logs (IP address, request path, user
                   agent) retained by our hosting provider Vercel for
                   operational and security purposes.

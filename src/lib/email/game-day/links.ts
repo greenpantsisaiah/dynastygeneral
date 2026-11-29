@@ -40,7 +40,7 @@ export function leagueIdOfLineupHref(href: string): string | null {
 export function lintLineupLinks(html: string, leagues: Array<{ leagueId: string; leagueName: string }>): string[] {
   const out: string[] = [];
   const ids = new Set(leagues.map((l) => l.leagueId));
-  const anchors = [...html.matchAll(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ href: m[1].replace(/&amp;/g, "&"), text: m[2].replace(/<[^>]+>/g, "").replace(/&rarr;|&amp;/g, " ").trim() }));
+  const anchors = [...html.matchAll(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ href: m[1].replace(/&amp;/g, "&"), text: m[2].replace(/<[^>]+>/g, "").replace(/&rarr;|&amp;/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim() }));
   for (const a of anchors) {
     if (!/lineup|^(Fix|Check|Open)\b/i.test(a.text)) continue;
     if (/sleeper\.(com|app)/.test(a.href)) {

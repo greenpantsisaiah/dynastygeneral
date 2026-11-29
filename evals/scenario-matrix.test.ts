@@ -38,9 +38,6 @@ const GAMES_CSV = join(__dirname, "fixtures", "real-leagues", "nflverse-games-20
  * Remove the entry in the PR that fixes it (this suite fails until you do).
  */
 const KNOWN_OPEN: Record<string, string> = {
-  "questionable_only: headline does not say no decisions next to a pending check": "#233",
-  "after_early_games: headline does not say no decisions next to a pending check": "#233",
-  "after_early_games: headline does not call every lineup set while a slot is empty": "#239",
   "sunday_night: headline does not call every lineup set while a slot is empty": "#239",
 };
 

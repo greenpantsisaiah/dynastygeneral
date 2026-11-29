@@ -8,6 +8,12 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
 import { getUserByUsername } from "@/lib/sleeper";
 import { parseSignupSource } from "@/lib/growth/signup-source";
+import {
+  buildFunnelRow,
+  outcomeForBranch,
+  recordFunnelEvent,
+  type SignupBranch,
+} from "@/lib/growth/funnel";
 
 /**
  * Landing-page signup: email + Sleeper username in one step.
@@ -49,27 +55,55 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request) {
+  // Funnel attribution (issue #231). Filled once the body parses; every
+  // exit goes through `done`, which logs the outcome without ever
+  // blocking or failing the response.
+  const funnelMeta: { visitId?: unknown; source?: unknown } = {};
+  const done = (branch: SignupBranch, res: Response): Response => {
+    const write = () =>
+      recordFunnelEvent(
+        buildFunnelRow({
+          event: "signup_result",
+          outcome: outcomeForBranch(branch),
+          visitId: funnelMeta.visitId,
+          source: funnelMeta.source,
+        }),
+      );
+    try {
+      // Runs after the response so a slow insert never delays the signup.
+      after(write);
+    } catch {
+      void write();
+    }
+    return res;
+  };
+
   const rate = await checkRateLimit("waitlist", clientIpFrom(req));
   if (!rate.allowed) {
-    return Response.json(
+    return done("rate_limited", Response.json(
       { ok: false, error: "Too many signups from this connection. Wait a minute and retry." },
       { status: 429, headers: { "retry-after": String(Math.ceil(rate.reset_ms / 1000)) } },
-    );
+    ));
   }
 
   let json: unknown;
   try {
     json = await req.json();
   } catch {
-    return Response.json(
+    return done("unreadable_body", Response.json(
       { ok: false, error: "Signup was unreadable. Refresh and retry." },
       { status: 400 },
-    );
+    ));
+  }
+  {
+    const b = (json && typeof json === "object" ? json : {}) as Record<string, unknown>;
+    funnelMeta.visitId = b.visit_id;
+    funnelMeta.source = b.source;
   }
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path[0];
-    return Response.json(
+    return done(field === "email" ? "invalid_email" : "invalid_username", Response.json(
       {
         ok: false,
         error:
@@ -78,7 +112,7 @@ export async function POST(req: Request) {
             : "Check the Sleeper username. Letters, numbers, dots, dashes and underscores only.",
       },
       { status: 400 },
-    );
+    ));
   }
   const { email, sleeper_username } = parsed.data;
   // Channel attribution rides outside the schema and is salvaged per
@@ -90,16 +124,16 @@ export async function POST(req: Request) {
     sleeperUser = await getUserByUsername(sleeper_username);
   } catch (err) {
     console.error("[brief-signup:sleeper]", err instanceof Error ? err.message : err);
-    return Response.json(
+    return done("sleeper_down", Response.json(
       { ok: false, error: "Sleeper didn't respond. Retry in a moment." },
       { status: 502 },
-    );
+    ));
   }
   if (!sleeperUser) {
-    return Response.json(
+    return done("username_not_found", Response.json(
       { ok: false, error: `No Sleeper account matches "${sleeper_username}".` },
       { status: 404 },
-    );
+    ));
   }
 
   let admin;
@@ -107,10 +141,10 @@ export async function POST(req: Request) {
     admin = getAdminClient();
   } catch (err) {
     console.error("[brief-signup:config]", err instanceof Error ? err.message : err);
-    return Response.json(
+    return done("offline", Response.json(
       { ok: false, error: "Signups are offline right now. Retry later." },
       { status: 503 },
-    );
+    ));
   }
 
   const { data: created, error: createErr } = await admin.auth.admin.createUser({
@@ -135,13 +169,13 @@ export async function POST(req: Request) {
       // Existing account: change nothing, answer the same as a new one
       // (the same view-only preview cookie, so nothing reveals the account).
       await setHomePreview(sleeperUser.username ?? sleeper_username, email);
-      return Response.json({ ok: true, username: sleeperUser.username ?? sleeper_username });
+      return done("existing", Response.json({ ok: true, username: sleeperUser.username ?? sleeper_username }));
     }
     console.error("[brief-signup:create]", createErr?.code, msg);
-    return Response.json(
+    return done("create_failed", Response.json(
       { ok: false, error: "Couldn't create the account. Retry in a moment." },
       { status: 500 },
-    );
+    ));
   }
 
   const { error: profileErr } = await admin
@@ -176,7 +210,7 @@ export async function POST(req: Request) {
     console.info("[brief-signup:welcome]", userId, outcome);
   });
   console.info("[brief-signup:created]", JSON.stringify({ user: created.user.id, utm: signupUtm }));
-  return Response.json({ ok: true, username: sleeperUser.username ?? sleeper_username });
+  return done("created", Response.json({ ok: true, username: sleeperUser.username ?? sleeper_username }));
 }
 
 /**

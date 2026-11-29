@@ -42,6 +42,7 @@ type BucketName =
   | "home-preview-daily"
   | "signin-link"
   | "signin-link-daily"
+  | "funnel"
   | "lineup-page";
 
 type LimitSpec = {
@@ -139,6 +140,10 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   "signin-link": { requests: 3, window: "10 m" },
   // Per address (hashed), on top of the per-IP cap: bounds mail to one inbox.
   "signin-link-daily": { requests: 5, window: "1 d" },
+  // First-party funnel beacon (/api/funnel): a visitor sends ~3 events per
+  // page load. 30/min covers shared networks without letting one IP flood
+  // the table.
+  funnel: { requests: 30, window: "1 m" },
   // /lineup/{id}?u= is public and fans out to several Sleeper calls per view
   // (league, rosters, matchups for every week). A real user opens a handful
   // on game day; the hourly incident watch probes each league once.
