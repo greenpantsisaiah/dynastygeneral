@@ -145,8 +145,8 @@ check("order box names the hole first", agreeLine(panel.leagues).startsWith("Fir
 check("order box never claims a consensus nobody stated", !/All 3 agree/.test(agreeLine(panel.leagues)));
 check("verb is Fix with a hole", actionVerb(at10) === "Fix");
 check("verb is Check with only inactives to watch", actionVerb({ ...at10, swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") }) === "Check");
-check("headline leads with the first named move", panelHeadline(panel).startsWith("Start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
-check("headline counts the other fixes, not game-time calls", panelHeadline(panel).endsWith("Plus 2 more fixes."), panelHeadline(panel));
+check("headline leads with the decision count, then the first named move", panelHeadline(panel).startsWith("3 decisions to make today. First: start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
+check("headline counts the fixes, not game-time calls", /^3 decisions/.test(panelHeadline(panel)), panelHeadline(panel));
 const em = composeGameDayEmail({ ownerName: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10, userNames: ["Test League"] });
 check("email lint clean", em.lint.length === 0, em.lint.join(" | "));
 check("no em dash", !/—/.test(em.html + em.text));
@@ -190,7 +190,7 @@ console.log("not playing");
   check("early fallback that outscores the Questionable starter is the call", f?.startFallback === true && f.replacement?.id === "t2");
   const lines = strategistRead([r]).lines.join(" ");
   check("Strategist says start the fallback, never keep the weaker starter", /start Tad Hurt over Ty Q by 12:00 PM CT/.test(lines) && !/keep Ty Q/i.test(lines), lines);
-  check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("more fix"), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
+  check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || /^\d+ decisions? to make today/.test(panelHeadline({ week: 12, leagues: [r], skipped: [] })), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
   check("Moneyballer says every OTHER starter when the Strategist owns a slot", moneyballRead([r]).lines.every((l) => !/^Every starter/.test(l)));
 }
 
@@ -233,6 +233,8 @@ console.log("owner rules");
   // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
   const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
   check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Make \d+ change|No change|Already your best|Check it)/.test(l)));
+  // OR6 (Isaiah, twice on 2026-11-28): the hero opens with the decision count. Mirrors heroOpensWithDecisionCount (#184).
+  check("OR6: hero opens with the number of decisions", /^(\d+|No) decisions?\b/.test(em.subject), em.subject);
   check("headline names the league that needs no changes", !/no changes needed/.test(em.subject) && (!/needs no changes/.test(em.subject) || /; .+ needs no changes/.test(em.subject)), em.subject);
   // OR3: root-for is rendered as chips and dots, not prose.
   check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));

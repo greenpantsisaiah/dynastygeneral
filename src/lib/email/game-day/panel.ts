@@ -301,7 +301,7 @@ export function panelHeadline(p: LineupPanel): string {
   moves.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at);
   const top = swingLeague(p.leagues);
   const more = (n: number) => (n > 0 ? ` Plus ${plural(n, "more fix", "more fixes")}.` : "");
-  if (moves.length && (moves[0].live || !top)) return tidy(`${moves[0].text}${more(moves.length - 1)}`);
+  if (moves.length && (moves[0].live || !top)) return tidy(`${plural(moves.length, "decision")} to make today. First: ${moves[0].text.charAt(0).toLowerCase() + moves[0].text.slice(1)}`);
   if (top) {
     const s = top.swing!;
     const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
