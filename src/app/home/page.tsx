@@ -24,6 +24,7 @@ import { buildDecisionItems, type TradeItem } from "@/lib/decisions/items";
 import { loadEmailedTrades, overlayEmailedTrades } from "@/lib/decisions/emailed";
 import { DecisionHome } from "@/components/home/decision-feed";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
+import { lineupPagePath } from "@/lib/email/game-day/links";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 import { teamTile } from "@/lib/decisions/character";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
@@ -157,7 +158,7 @@ export default async function HomePage({
           hrefs={{
             offer: (t) => `/leagues/${t.league_id}/trade?${q}${tradeCheckParams(t)}`,
             coach: (t) => `/leagues/${t.league_id}/coach?${q}&ask=${encodeURIComponent(`Talk me through this call: ${t.title}`)}`,
-            sleeper: (l) => `https://sleeper.com/leagues/${l.league_id}/team`,
+            lineup: (id) => lineupPagePath(id, username),
             league: (id) => `/leagues/${id}?${q}`,
             item: (i) => `/home?item=${encodeURIComponent(i.id)}`,
             allLeagues: "/leagues",

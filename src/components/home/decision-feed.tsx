@@ -554,7 +554,7 @@ export function LineupDeskCard({ desk, sleeperHref }: { desk: LineupDesk; sleepe
       <p className="rounded-lg bg-accent/10 px-3 py-2 text-sm text-foreground">{desk.agree}</p>
       {desk.actions.length > 0 && (
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Open each lineup in Sleeper, in kickoff order</p>
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Open each lineup, in kickoff order</p>
           <div className="mt-2 flex flex-wrap gap-3">
             {desk.actions.map((a) => (
               <div key={a.leagueId} className="flex flex-col gap-1">
@@ -568,7 +568,7 @@ export function LineupDeskCard({ desk, sleeperHref }: { desk: LineupDesk; sleepe
         </div>
       )}
       {desk.skipped && <p className="text-xs text-muted-2">{desk.skipped}</p>}
-      <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you; each button opens that lineup.</p>
+      <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you. Each button opens that league&apos;s call, then Sleeper.</p>
     </section>
   );
 }
@@ -772,7 +772,8 @@ export function DecisionHome({
   hrefs: {
     offer: (item: TradeItem) => string;
     coach: (item: TradeItem) => string;
-    sleeper: (item: LineupItem) => string;
+    /** Our per-league lineup page (see lib/email/game-day/links.ts): never a raw sleeper.com link. */
+    lineup: (leagueId: string) => string;
     league: (leagueId: string) => string;
     item: (item: DecisionItem) => string;
     allLeagues: string;
@@ -795,7 +796,7 @@ export function DecisionHome({
   const lineupsLead = !!lineups && feed.length === 0;
   const headline = lineupsLead ? lineups!.headline : digest.headline;
   const subline = lineupsLead ? `${lineups!.sub} ${digest.headline}` : digest.subline;
-  const lineupCard = lineups ? <LineupDeskCard desk={lineups} sleeperHref={(id) => `https://sleeper.com/leagues/${encodeURIComponent(id)}/team`} /> : null;
+  const lineupCard = lineups ? <LineupDeskCard desk={lineups} sleeperHref={hrefs.lineup} /> : null;
   const firstTrade = feed.find((i) => i.kind === "trade")?.id ?? null;
   const openTrade = focused?.kind === "trade" ? focused.id : firstTrade;
 
@@ -830,7 +831,7 @@ export function DecisionHome({
               coachHref={hrefs.coach(i)}
             />
           ) : (
-            <LineupCard key={i.id} item={i} focused={i.id === focusId} sleeperHref={hrefs.sleeper(i)} />
+            <LineupCard key={i.id} item={i} focused={i.id === focusId} sleeperHref={hrefs.lineup(i.league_id ?? "")} />
           ),
         )}
 

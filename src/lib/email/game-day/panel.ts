@@ -303,20 +303,45 @@ function collectMoves(p: LineupPanel): Move[] {
   return moves;
 }
 
+/**
+ * The hero headline (Isaiah, 2026-11-29: "it doesn't tell me the decision",
+ * "it says I need to make a decision then recommends no changes", "states 12
+ * Man. twice"). Rules, locked by evals/game-day.test.ts:
+ *   - It opens with the decision count (OR6), and when the count is 1 or more
+ *     the same sentence names the first move: player in, player out, league,
+ *     lock time. A count never stands alone.
+ *   - "No changes" language appears only when the count is zero, so the
+ *     headline never asks for a decision and then says nothing changes.
+ *   - Each league name appears at most once.
+ */
 export function panelHeadline(p: LineupPanel): string {
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
   const moves = collectMoves(p);
   const top = swingLeague(p.leagues);
-  const more = (n: number) => (n > 0 ? ` Plus ${plural(n, "more fix", "more fixes")}.` : "");
-  if (moves.length && (moves[0].live || !top)) return tidy(`${plural(moves.length, "decision")} to make today. First: ${moves[0].text.charAt(0).toLowerCase() + moves[0].text.slice(1)}`);
-  if (top) {
-    const s = top.swing!;
-    const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
-    const set = lineupVerdict(top).startsWith("Already optimal");
-    const count = moves.length ? `${plural(moves.length, "decision")} to make today${where.length ? ` (${andList(where)})` : ""}.` : "0 decisions to make today.";
-    return tidy(`${count} Big game: ${top.leagueName}, playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss${set ? `; ${top.leagueName} needs no changes` : ""}.`);
+  const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+  const stakes = top ? `playoffs ${pctOf(top.swing!.playoff_if_win)} with a win, ${pctOf(top.swing!.playoff_if_loss)} with a loss` : "";
+  if (!moves.length) {
+    if (!top) return "No decisions today: every lineup is already your best.";
+    const v = lineupVerdict(top);
+    const state = v.startsWith("No change yet") ? ", so check its inactives before kickoff" : "";
+    return tidy(`No decisions today: every lineup is set. ${top.leagueName} is your big game, ${stakes}${state}.`);
   }
-  return "0 decisions to make today: every lineup is already your best.";
+  const first = moves[0];
+  const head = moves.length === 1 ? `1 decision today: ${lower(first.text)}` : `${moves.length} decisions today. First: ${lower(first.text)}`;
+  const rest = moves.slice(1);
+  const there = rest.filter((m) => m.league === first.league).length;
+  const others = [...new Set(rest.filter((m) => m.league !== first.league).map((m) => m.league).filter(Boolean))] as string[];
+  const otherCount = rest.length - there;
+  const named = others.map((n) => (top && n === top.leagueName ? `${n} (your big game, ${stakes})` : n));
+  const then = [there ? `${there} more there` : "", otherCount ? `${otherCount} in ${andList(named)}` : ""].filter(Boolean);
+  const parts = [head];
+  if (then.length) parts.push(`Then ${then.join(", ")}.`);
+  if (top && top.leagueName === first.league) parts.push(`That is your big game: ${stakes}.`);
+  else if (top && !others.includes(top.leagueName)) {
+    const pending = lineupVerdict(top).startsWith("No change yet");
+    parts.push(`${top.leagueName} is your big game, ${stakes}${pending ? "; check its inactives before kickoff" : ", and its lineup is set"}.`);
+  }
+  return tidy(parts.join(" "));
 }
 
 /**
@@ -391,7 +416,7 @@ export function renderPanelHtml(a: PanelArgs): string {
   const acts = a.buttons === false ? [] : actionLeagues(a.panel);
   // Inline blocks, not table cells, so seven leagues wrap on a phone.
   const buttons = acts.length
-    ? `<div style="margin-top:14px">${kicker("Open each lineup in Sleeper, in kickoff order")}</div><div style="margin-top:8px">${acts
+    ? `<div style="margin-top:14px">${kicker("Open each lineup, in kickoff order")}</div><div style="margin-top:8px">${acts
         .map((l) => {
           const verb = actionVerb(l);
           const sub = l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "nothing to fix";
@@ -413,7 +438,7 @@ export function renderPanelText(a: PanelArgs): string {
   out.push("", agreeLine(a.panel.leagues), "");
   const acts = a.buttons === false ? [] : actionLeagues(a.panel);
   if (acts.length) {
-    out.push("OPEN EACH LINEUP IN SLEEPER, IN KICKOFF ORDER");
+    out.push("OPEN EACH LINEUP, IN KICKOFF ORDER");
     for (const l of acts) out.push(`  ${actionVerb(l)} ${l.leagueName}${l.lock ? ` (locks ${ctWhen(l.lock, l.asOf)})` : ""}: ${a.lineupHref(l.leagueId)}`);
   }
   return out.join("\n");

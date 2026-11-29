@@ -52,6 +52,12 @@ A user-facing output ships only with a total of 16 or more out of 20 **and** no 
 | 9 | **Voice A.** `BRAND_VOICE.md`: decisive, no hedging, no em dashes, no exclamation points in chrome. | Hype or hedging. |
 | 10 | **Emotional ROI.** Would Isaiah forward it to a league-mate? It should feel like a senior advisor who knows his leagues, not a report generator. | Reads like a log file. |
 
+### Standing product rules from owner feedback (machine-checked)
+
+- **Every link lands on the thing it names, on a phone (2026-11-29).** A button that says "Fix 12 Man. lineup" must open 12 Man., tapped from iPhone Gmail, not just on desktop. Never link a lineup button straight to `sleeper.com`: Sleeper's phone app opens the last league viewed, and Sleeper publishes no deep link that selects a league. Lineup buttons go to our per-league page `/lineup/{leagueId}?u={username}` (`src/lib/email/game-day/links.ts`), which names the league, states its call, and tells the user how to switch leagues in Sleeper. Each button's text names its league. Checked by `lintLineupLinks` (blocks the send) and OR7 in `evals/game-day.test.ts`. Before approving any email that links into a third-party app, the author taps every button on a phone or states which ones were not tapped.
+- **Every item states its own call (2026-11-29).** "See the Gambler above" is not a lineup call. Each league row says what to do in that league. Checked by OR2b.
+- **A headline that counts decisions names the decision (2026-11-29).** "1 decision today: start X over Y in League by 3:25 PM CT", never a bare count. "No changes" wording appears only when the count is zero, and each league is named once. Checked by the headline cases in `evals/game-day.test.ts`.
+
 The judge writes one line of evidence per score, quoting the rendered output. A score with no quote counts as 0.
 
 ## Who does what
