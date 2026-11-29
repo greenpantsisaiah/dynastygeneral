@@ -17,6 +17,7 @@ import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
 import type { WeekGame } from "../src/lib/email/game-day/lineup";
 import { resolveSendMode } from "../src/lib/email/send-guard";
+import { weekGuard } from "../src/lib/email/game-day/week-guard";
 import { gameDayFrom } from "../src/lib/email/sender";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -413,8 +414,27 @@ console.log("send guard");
   check("matching approval broadcasts", g(GAME_DAY_TEMPLATE_VERSION).mode === "broadcast");
 }
 
+// ---------- one game-day email per person per week (2026-11-29 duplicate preview) ----------
+{
+  console.log("week guard");
+  const pre = "game_day_2026_w12_";
+  // 10 AM on gameday6 sends to A, defers B. 11 AM runs on a bumped, approved gameday12.
+  const tenAm = [{ user_id: "A", kind: `${pre}2026-11-29.gameday6` }];
+  const eleven = weekGuard(tenAm, pre, "broadcast");
+  check("11 AM broadcast on a bumped version skips A (sent at 10 AM)", eleven.sentUsers.has("A") && !eleven.stop);
+  check("11 AM broadcast still sends to B (deferred at 10 AM)", !eleven.sentUsers.has("B"));
+  check("no owner preview once the week has broadcast", weekGuard(tenAm, pre, "preview").stop);
+  check("an owner preview alone does not block the broadcast", weekGuard([{ user_id: "I", kind: `${pre}preview_2026-11-29.gameday12` }], pre, "broadcast").sentUsers.size === 0);
+  check("a preview run with no broadcast yet still previews", !weekGuard([], pre, "preview").stop);
+  check("last week's broadcast does not count", weekGuard([{ user_id: "A", kind: "game_day_2026_w11_2026-11-22.gameday2" }], pre, "broadcast").sentUsers.size === 0);
+  check("week 1 is not confused with week 12", weekGuard([{ user_id: "A", kind: `${pre}x` }], "game_day_2026_w1_", "broadcast").sentUsers.size === 0);
+  const route = readFileSync(join(process.cwd(), "src/app/api/cron/game-day/route.ts"), "utf8");
+  check("cron applies the week guard before sending", route.includes("weekGuard(") && route.indexOf("weekGuard(") < route.indexOf("resend.emails.send") && route.includes("done.add(u)"));
+}
+
 if (failed > 0) {
   console.log(`\n${failed} failed`);
   process.exit(1);
 }
 console.log("\nall game-day checks passed");
+
