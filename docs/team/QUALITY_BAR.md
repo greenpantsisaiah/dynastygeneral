@@ -58,6 +58,20 @@ A user-facing output ships only with a total of 16 or more out of 20 **and** no 
 - **Every item states its own call (2026-11-29).** "See the Gambler above" is not a lineup call. Each league row says what to do in that league. Checked by OR2b.
 - **A headline that counts decisions names the decision (2026-11-29).** "1 decision today: start X over Y in League by 3:25 PM CT", never a bare count. "No changes" wording appears only when the count is zero, and each league is named once. Checked by the headline cases in `evals/game-day.test.ts`.
 
+- **Actionable intelligence, product wide (Isaiah, 2026-11-29: "it says spend my time on 12 Man. but also says I'm good, so what action am I spending? Give me actionable intelligence").** See the guideline below. Checked for the lineup panel by "order box never says 'spend your time' without an action" in `evals/game-day.test.ts`.
+
+### Actionable intelligence (product guideline)
+
+Intelligence work separates information (what is true) from intelligence (what it means for a decision the reader owns, in time to act). The standard tests used by military and business intelligence (the US joint doctrine attributes: timely, relevant, accurate, specific, actionable; the "so what, now what" brief) reduce to five rules for every line we show:
+
+1. **A verb the user can do, with an object and a place.** "Start Braelon Allen over Woody Marks in Dynasty Disasters", not "spend your time on 12 Man." If the only honest answer is "do nothing", say so once and say what to watch instead ("Root for Ollie Gordon II and Carnell Tate, against Jonathan Taylor"; "check inactives at 10:30 AM CT").
+2. **A deadline or trigger.** When the action stops being possible ("by 12:00 PM CT", "if he is ruled out at 10:30 AM CT"). A call that is past its deadline is removed or rewritten ("Too late to fill the empty K"), never left reading "change before kickoff."
+3. **The stakes, in the user's terms, once.** Why it matters (playoffs 95% with a win, 55% with a loss). State it in one place per screen; do not repeat it in every card.
+4. **The path to act lands on the thing.** Every button opens the exact league, player or offer it names, on a phone. If a third party cannot deep link, our page bridges the gap and says how to finish.
+5. **No contradiction between emphasis and verdict.** Do not highlight, count, or "lead with" something and then say nothing needs doing. Emphasis (a highlight box, a primary button, "your time") is reserved for items with an action.
+
+Cut any line that fails rule 1 and has no fact the user would miss. design-qa scores this under "every line earns its place" and "leads with the answer": a line with emphasis and no action is a 0.
+
 The judge writes one line of evidence per score, quoting the rendered output. A score with no quote counts as 0.
 
 ## Who does what

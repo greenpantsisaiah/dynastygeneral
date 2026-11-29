@@ -49,4 +49,5 @@ Fixes required to pass: 1. ... 2. ...
 - Be blunt and specific. "Feels busy" is not a finding; "the same buyers line repeats under all 6 players" is.
 - Owner preview is still required after you pass. Your pass means it is good enough to show Isaiah, not that he has approved it.
 - Follow every button and link the way a phone user would (390px, from the email to wherever it lands). A link that opens the wrong league, the App Store, or a login wall is a line 2 zero. Lineup buttons must open `/lineup/{leagueId}` for the league they name (QUALITY_BAR "Standing product rules").
+- Apply the actionable-intelligence guideline in QUALITY_BAR: any highlighted line, primary button, or "spend your time" phrasing must carry a verb, a place and a deadline. Emphasis on an item that needs nothing is a contradiction (line 3 zero).
 - Voice A in everything you write. No em dashes.

@@ -31,7 +31,19 @@ export function handoffLine(leagueName: string): string {
   return `On a phone, Sleeper opens the last league you looked at. If the league name at the top of Sleeper isn't ${q}, go back to your league list and pick ${q}.`;
 }
 
-export function buildLineupLanding(a: { leagueId: string; leagueName: string; week: number | null; lineup: LeagueLineup | null; skipped?: string | null }): LineupLanding {
+/** Why the page could not read a lineup, when it could not. */
+export type LandingMiss = "no_username" | "unreadable";
+
+function callFor(l: LeagueLineup | null, name: string, week: number | null, skipped: string | null | undefined, miss: LandingMiss | undefined): string {
+  if (l?.allKickedOff) return `Every starter in ${name} has kicked off${week ? ` for week ${week}` : ""}, and Sleeper locks each player at his kickoff, so this lineup is set.`;
+  // The short form is the exact line the email row shows for this league.
+  if (l) return lineupVerdict(l, true);
+  if (skipped) return `Dynasty General does not check this lineup (${skipped}). Open ${name} in Sleeper to set it.`;
+  if (miss === "no_username") return `This link is missing your Sleeper username, so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
+  return `This lineup could not be read right now. Open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
+}
+
+export function buildLineupLanding(a: { leagueId: string; leagueName: string; week: number | null; lineup: LeagueLineup | null; skipped?: string | null; miss?: LandingMiss }): LineupLanding {
   const l = a.lineup;
   const name = tidy((l?.leagueName ?? a.leagueName).trim());
   const g = l?.game ?? null;
@@ -40,9 +52,9 @@ export function buildLineupLanding(a: { leagueId: string; leagueName: string; we
     leagueName: name,
     week: a.week,
     matchup: g ? `${g.myTeam} (${g.myRecord}) vs ${g.opponent} (${g.oppRecord})` : null,
-    stakes: g ? stakesLine(g) : null,
-    call: l ? lineupVerdict(l) : a.skipped ? `Dynasty General does not check this lineup (${a.skipped}). Open ${name} in Sleeper to set it.` : `This lineup could not be read right now. Open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`,
-    verb: l ? actionVerb(l) : "Open",
+    stakes: g && !l?.allKickedOff ? stakesLine(g) : null,
+    call: callFor(l, name, a.week, a.skipped, a.miss),
+    verb: l && !l.allKickedOff ? actionVerb(l) : "Open",
     sleeperHref: sleeperWebLineupHref(a.leagueId),
     handoff: handoffLine(name),
   };

@@ -522,10 +522,10 @@ export function RootForList({ items }: { items: RootForItem[] }) {
 /**
  * This week's lineups: the Game Day panel (three analysts on every lineup),
  * the same copy the Sunday email prints, with a button per league that
- * opens the lineup in Sleeper. Lineups are the decision that comes back
+ * opens that league's lineup call on Dynasty General, then Sleeper. Lineups are the decision that comes back
  * every week, so on a week with no trade worth trying this leads the page.
  */
-export function LineupDeskCard({ desk, sleeperHref }: { desk: LineupDesk; sleeperHref: (leagueId: string) => string }) {
+export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupHref: (leagueId: string) => string }) {
   return (
     <section id="lineups" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-strong bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -558,7 +558,7 @@ export function LineupDeskCard({ desk, sleeperHref }: { desk: LineupDesk; sleepe
           <div className="mt-2 flex flex-wrap gap-3">
             {desk.actions.map((a) => (
               <div key={a.leagueId} className="flex flex-col gap-1">
-                <Button href={sleeperHref(a.leagueId)} primary={a.verb === "Fix"}>
+                <Button href={lineupHref(a.leagueId)} primary={a.verb === "Fix"}>
                   {a.verb} {a.leagueName} →
                 </Button>
                 <span className="text-xs text-muted-2">{a.when}</span>
@@ -796,7 +796,7 @@ export function DecisionHome({
   const lineupsLead = !!lineups && feed.length === 0;
   const headline = lineupsLead ? lineups!.headline : digest.headline;
   const subline = lineupsLead ? `${lineups!.sub} ${digest.headline}` : digest.subline;
-  const lineupCard = lineups ? <LineupDeskCard desk={lineups} sleeperHref={hrefs.lineup} /> : null;
+  const lineupCard = lineups ? <LineupDeskCard desk={lineups} lineupHref={hrefs.lineup} /> : null;
   const firstTrade = feed.find((i) => i.kind === "trade")?.id ?? null;
   const openTrade = focused?.kind === "trade" ? focused.id : firstTrade;
 

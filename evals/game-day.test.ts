@@ -146,6 +146,11 @@ check("Moneyballer never mentions the hole", !mb.lines.some((l) => l.includes("R
 check("Gambler reads a game or says none matters", gamblerRead(panel.leagues).lines.length >= 1);
 check("order box names the hole first", agreeLine(panel.leagues).startsWith("First, fix Ray Out in Test League"), agreeLine(panel.leagues));
 check("order box never claims a consensus nobody stated", !/All 3 agree/.test(agreeLine(panel.leagues)));
+{
+  // Isaiah, 2026-11-29: "spend my time on 12 Man." next to "nothing to fix" gave no action.
+  const al = agreeLine(panel.leagues);
+  check("order box never says 'spend your time' without an action", !/spend your time/i.test(al), al);
+}
 check("verb is Fix with a hole", actionVerb(at10) === "Fix");
 check("verb is Check with only inactives to watch", actionVerb({ ...at10, swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") }) === "Check");
 check("headline leads with the decision count, then the first named move", panelHeadline(panel).startsWith("3 decisions today. First: start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
@@ -178,7 +183,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
     const cases: Array<[string, LeagueLineup[], RegExp]> = [
       ["zero moves, big game", [bigSet, quiet(1)], /^No decisions today: every lineup is set\. 12 Man\. is your big game, playoffs 95% with a win, 55% with a loss\.$/],
       ["zero moves, no big game", [quiet(1), quiet(2)], /^No decisions today: every lineup is already your best\.$/],
-      ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\. 12 Man\\. is your big game, playoffs 95% with a win, 55% with a loss, and its lineup is set\\.$`)],
+      ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\. 12 Man\\. is your big game, playoffs 95% with a win, 55% with a loss\\.$`)],
       ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT\. That is your big game: playoffs 95% with a win, 55% with a loss\.$/],
       ["many moves across leagues incl. the big game", [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^4 decisions today\. First: .+ Then .+\.$/],
     ];
@@ -196,6 +201,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       check("first analyst card never says no change under a decision headline", !/no change|zero changes/i.test(first), first);
       const g = gamblerRead(shot.leagues).lines.join(" ");
       check("Gambler card does not repeat the headline's playoff swing", !/with a win|with a loss/.test(g), g);
+      check("Gambler card on a set lineup says something about the game, not 'no change here'", !/no change here|zero changes/i.test(g) && /underdog|favorite|coin flip/.test(g), g);
       check("no decision: Gambler still leads the big game", voiceOrder({ week: 12, leagues: [bigSet, quiet(1)], skipped: [] })[0].key === "gambler");
     }
     check("headline check catches the 2026-11-29 failure", problems("1 decision to make today (Dynasty Disasters). Big game: 12 Man., playoffs 95% with a win, 55% with a loss; 12 Man. needs no changes.", [bigSet, dd]).length >= 2);
@@ -322,9 +328,17 @@ console.log("owner rules");
   check("OR7: lint passes a correct button", lintLineupLinks(`<a href="https://d.app/lineup/111?u=x">Open 12 Man. &rarr;</a>`, L2).length === 0);
   {
     const land = buildLineupLanding({ leagueId: "L1", leagueName: "Test League ", week: 12, lineup: at10 });
-    check("OR7: lineup page states this league's own call and names it in the Sleeper handoff", land.call === lineupVerdict(at10) && land.handoff.includes("Test League") && land.sleeperHref.endsWith("/leagues/L1/team"), JSON.stringify(land));
+    check("OR7: lineup page states this league's own call and names it in the Sleeper handoff", land.call === lineupVerdict(at10, true) && land.handoff.includes("Test League") && land.sleeperHref.endsWith("/leagues/L1/team"), JSON.stringify(land));
     const unread = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null });
     check("OR7: an unread lineup still names the league and says what to check", /could not be read/.test(unread.call) && unread.call.includes("Test League"));
+    const noUser = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "no_username" });
+    check("OR7: a link with no username says the username is missing, not that something is down", /missing your Sleeper username/.test(noUser.call) && !/could not be read/.test(noUser.call), noUser.call);
+    const skip = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, skipped: "best ball sets itself" });
+    check("OR7: a skipped league says why and points to Sleeper", /does not check this lineup \(best ball sets itself\)/.test(skip.call) && skip.verb === "Open");
+    const after = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, allKickedOff: true } });
+    const lateK = lineupVerdict({ ...at10, fixes: [], swaps: [], matchups: [], missedSlots: ["K"] }, true);
+    check("an empty slot whose bench fits have kicked off is never called 'already optimal'", /Too late to fill the empty K/.test(lateK) && !/Already optimal/.test(lateK), lateK);
+    check("OR7: after every kickoff the page says the lineup is locked, with no stale 'before kickoff' call", /has kicked off/.test(after.call) && !/ by \d/.test(after.call) && after.verb === "Open" && after.stakes === null, after.call);
   }
   // OR3: root-for is rendered as chips and dots, not prose.
   check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));

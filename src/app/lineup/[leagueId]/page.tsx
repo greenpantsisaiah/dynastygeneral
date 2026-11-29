@@ -46,7 +46,8 @@ export default async function LineupPage({ params, searchParams }: { params: Pro
   } catch (err) {
     console.error("[lineup-page]", leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
   }
-  const v = buildLineupLanding({ leagueId, leagueName, week, lineup, skipped });
+  const miss = lineup || skipped ? undefined : USERNAME.test(username) ? "unreadable" : "no_username";
+  const v = buildLineupLanding({ leagueId, leagueName, week, lineup, skipped, miss });
 
   return (
     <Shell>
