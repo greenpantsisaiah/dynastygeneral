@@ -24,7 +24,7 @@ import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeIte
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 
 /** Bump on ANY change to the rendered email (see EMAIL_WELCOME_APPROVED_VERSION). */
-export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome5";
+export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome6";
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -93,14 +93,36 @@ function fmtGames(g: number): string {
 export function welcomeSubject(tiles: TeamTile[], first: FirstCall | null, leagueCount: number): string {
   const n = Math.max(tiles.length, leagueCount);
   if (n === 0) return "Connect your Sleeper leagues to get your first read";
-  const teams = plural(n, "team");
-  if (first?.kind === "trade") return `First move: ${first.title.split(", ")[0].replace(/\.$/, "")}. Where your ${teams} stand`;
+  const stand = whereYourTeamsStand(n);
+  if (first?.kind === "trade") {
+    // Place and clock in the subject (design-qa #249 F3): "First move in
+    // Europa: offer Jaylen Warren to ladovina11 by Thu Nov 26, 11:30 AM CT".
+    const move = first.title.split(", ")[0].replace(/\.$/, "");
+    const by = first.deadline_label?.startsWith("Trade before ") ? ` by ${first.deadline_label.slice("Trade before ".length)}` : "";
+    const where = first.league_name ? ` in ${first.league_name}` : "";
+    return `First move${where}: ${move.charAt(0).toLowerCase()}${move.slice(1)}${by}`;
+  }
   const best = tiles.find((t) => t.title && t.title.pct >= 0.02);
   if (best?.title) {
     const record = best.rival?.myRecord ? `${best.rival.myRecord} and ` : "";
-    return `Your best shot: ${best.leagueName}, ${record}${best.title.label} to win it all. Where your ${teams} stand`;
+    // Lead with the number; one team is not a "best" shot (design-qa #249).
+    // A league name that already ends a sentence ("777.") gets no extra period.
+    const end = /[.!?]$/.test(best.leagueName) ? "" : ".";
+    return `${n === 1 ? "" : "Your best shot: "}${record}${best.title.label} to win ${best.leagueName}${end} ${stand}`;
   }
-  return `Where your ${teams} stand`;
+  // No real title shot anywhere: the playoff chance is the next fact.
+  const alive = tiles.find((t) => t.playoff && t.playoff.pct >= 0.02);
+  if (alive?.playoff) {
+    const record = alive.rival?.myRecord ? `${alive.rival.myRecord} and ` : "";
+    const end = /[.!?]$/.test(alive.leagueName) ? "" : ".";
+    return `${n === 1 ? "" : "Your best shot: "}${record}${alive.playoff.label} to make the playoffs in ${alive.leagueName}${end} ${stand}`;
+  }
+  return stand;
+}
+
+/** "Where your team stands" / "Where your 8 teams stand". */
+export function whereYourTeamsStand(n: number): string {
+  return n === 1 ? "Where your team stands" : `Where your ${n} teams stand`;
 }
 
 /** Stance labels are verdicts without a fact; they never lead a subject. */
@@ -197,11 +219,13 @@ export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
 
-  const headline = n === 0 ? "No Sleeper leagues found yet" : `Where your ${plural(n, "team")} stand`;
+  const headline = n === 0 ? "No Sleeper leagues found yet" : whereYourTeamsStand(n);
   const sub =
     n === 0
       ? "Join or connect a Sleeper league and the first read lands on your home page."
-      : "Where each team stands right now, its best and thinnest rooms, and the rival to watch. Then the first call worth making. The full read, with every league and the three analysts, is on your home page.";
+      : n === 1
+        ? "Where your team stands right now, its best and thinnest rooms, and the rival to watch. Then the first call worth making. The full read, with the three analysts, is on your home page."
+        : "Where each team stands right now, its best and thinnest rooms, and the rival to watch. Then the first call worth making. The full read, with every league and the three analysts, is on your home page.";
 
   // ---------- HTML ----------
   const hero = card(`${kicker([a.ownerName, "Welcome"].filter(Boolean).map(esc).join(" · "))}
@@ -209,7 +233,7 @@ ${h(esc(headline), 27)}
 ${p(esc(sub), 15)}
 <div style="margin-top:14px;">${button(n === 0 ? "Connect Sleeper" : "Open your home", n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : home)}</div>`, C.gold);
   const teams = shown.length
-    ? card(`${kicker(`Your teams · best chance to win first`)}
+    ? card(`${kicker(shown.length === 1 ? "Your team" : "Your teams · best chance to win first")}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${shown.map((t, i) => tileHtml(t, i === 0)).join("")}</table>
 ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(tiles.slice(WELCOME_TEAMS_SHOWN).map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
     : "";
@@ -229,7 +253,7 @@ ${hero}${teams}${call}${founder}
   const out: string[] = ["DYNASTY GENERAL · YOUR FIRST READ (BETA)", ""];
   out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${n === 0 ? "Connect Sleeper" : "Open your home"}: ${n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : home}`, "");
   if (shown.length) {
-    out.push("YOUR TEAMS · BEST CHANCE TO WIN FIRST");
+    out.push(shown.length === 1 ? "YOUR TEAM" : "YOUR TEAMS · BEST CHANCE TO WIN FIRST");
     for (const t of shown) {
       out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
       if (t.note) out.push(`  ${t.note}`);
@@ -286,7 +310,8 @@ export function lintWelcomeBrief(a: {
   if (/undefined|NaN|\[object/.test(visible)) out.push("rendered a missing value");
   // Only the generated words: league names and the trade title (player and
   // manager names) are user text, and "Split Happens" must not block a send.
-  let generated = a.subject.replace(/^First move: .*?(?=\. Where your \d+ teams? stand$)/, "First move: ");
+  // A trade subject is all user text after "First move" (league, players, managers, clock).
+  let generated = a.subject.replace(/^First move( in .*)?: .*$/, "First move");
   for (const l of a.leagues) generated = generated.split(l.leagueName).join("");
   for (const st of SUBJECT_BANNED_STANCES) if (new RegExp(`\\b${st}\\b`).test(generated)) out.push(`subject leads with a stance label: ${st}`);
   // A tie told as a lead: "you lead the title race 15% to 15%" (welcome4, 2026-11-29).
