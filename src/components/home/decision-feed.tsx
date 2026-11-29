@@ -696,7 +696,7 @@ const TEAMS_SHOWN = 3;
 
 function TeamTileCard({ t, href }: { t: TeamTile; href: string }) {
   return (
-    <li className="rounded-xl border border-border-soft bg-surface p-4">
+    <li className="min-w-0 rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <a href={href} className="min-w-0 font-semibold text-foreground hover:text-accent">
           {t.leagueName}
@@ -737,7 +737,7 @@ export function YourTeams({ teams, leagueHref }: { teams: TeamTile[]; leagueHref
   return (
     <section id="your-teams" className="flex flex-col gap-2">
       <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Your teams · who they are, who they chase</h2>
-      <ul className="grid gap-2">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {teams.slice(0, TEAMS_SHOWN).map((t) => (
           <TeamTileCard key={t.leagueId} t={t} href={leagueHref(t.leagueId)} />
         ))}

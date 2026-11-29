@@ -42,7 +42,7 @@ const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; m
     name: "Superflex Startup",
     c: {
       kind: "dynasty",
-      posture: { category: "rebuilder", headline: "Patient build: 11th of 12 in roster value, 4 future firsts. War year projects 2028." },
+      posture: { category: "rebuilder", headline: "Patient build: 11th of 12 in roster value, 4 future firsts through 2030. Title window opens 2028." },
       strongest: { position: "QB", rank: 2, total: 12 },
       weakest: { position: "RB", rank: 12, total: 12 },
       me: { wins: 3, losses: 9, ties: 0, playoff_pct: 0.05, title_pct: 0.01 },

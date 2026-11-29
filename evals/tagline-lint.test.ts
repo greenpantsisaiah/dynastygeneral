@@ -10,7 +10,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { BANNED_PHRASES, taglineProblem } from "../src/lib/voice/tagline-rules";
+import { BANNED_PATTERNS, BANNED_PHRASES, taglineProblem } from "../src/lib/voice/tagline-rules";
 import { teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
 import { POSTURE_LABEL } from "../src/lib/decisions/character";
 import { SAMPLE_TILES } from "../src/components/landing/sample-teams";
@@ -39,8 +39,15 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 const files = walk("src");
 for (const f of files) {
-  const low = readFileSync(f, "utf8").toLowerCase();
+  // Code only: comments may quote a banned phrase as the example of what
+  // a rule forbids (src/lib/copy/actionable.ts does).
+  const src = readFileSync(f, "utf8")
+    .split("\n")
+    .filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l))
+    .join("\n");
+  const low = src.toLowerCase();
   for (const b of BANNED_PHRASES) check(`${f}: no "${b.phrase}"`, !low.includes(b.phrase), b.why);
+  for (const b of BANNED_PATTERNS) check(`${f}: no ${b.pattern}`, !b.pattern.test(src), b.why);
 }
 console.log(`  scanned ${files.length} files`);
 
@@ -107,6 +114,7 @@ console.log("\n3. Homepage sample tiles");
 for (const t of SAMPLE_TILES) check(`sample ${t.leagueName}: note carries a fact`, !!t.note && taglineProblem(t.note) === null, t.note ?? "null");
 
 console.log("\n4. The rule catches what it should");
+check("flags the templated teams-read headline", taglineProblem("Your 8 teams, read") !== null);
 check("flags the old redraft tagline", taglineProblem("This season is the whole story.") !== null);
 check("flags a fact-free line", taglineProblem("Your window is open now. Defend it.") !== null);
 for (const old of ["Your window is open now. Defend it.", "Mid-pack. Two playable lenses; pick a direction.", "Close to contention. Complete the roster.", "Bottom of the league. Decide whether to commit to teardown.", "Patient build. Accumulate young assets and picks."])

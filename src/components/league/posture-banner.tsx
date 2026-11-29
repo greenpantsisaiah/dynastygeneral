@@ -88,7 +88,7 @@ const LENS_COPY: Record<
   evaluate_teardown: {
     label: "Evaluate teardown",
     instruction:
-      "Bottom of the league with light future capital. Decide whether to commit to a deliberate teardown (sell remaining starters for picks) or hold and stack rookie value.",
+      "Roster value and future picks both sit in the bottom of the league. Decide whether to commit to a deliberate teardown (sell remaining starters for picks) or hold and stack rookie value.",
   },
 };
 
@@ -104,6 +104,9 @@ export function PostureBanner({
   const tone = POSTURE_TONE[posture.category];
   const lens = LENS_COPY[posture.recommended_lens];
   const confidencePct = Math.round(posture.confidence * 100);
+  // The pick horizon, so "5 future R1s" reads as "through 2030", not as a
+  // contradiction of "9 of 10" (design-qa #227).
+  const throughSeason = Object.keys(posture.future_capital.by_season).sort().at(-1) ?? null;
   return (
     <section
       className={`mt-4 rounded-lg ${tone.border} ${tone.bg} px-5 py-4`}
@@ -141,21 +144,21 @@ export function PostureBanner({
                 </span>
                 future R1
                 {posture.future_capital.total_first_rounders === 1 ? "" : "s"}
+                {throughSeason && <> through {throughSeason}</>}
               </>
             )}
           </span>
         )}
       </div>
 
+      <p className="mt-3 text-lg font-semibold leading-tight text-foreground">
+        {posture.headline}
+      </p>
       {longTerm && (
         <p className="mt-2 text-xs text-muted">
           The roster&apos;s multi-year shape, from player ages and future picks. This week&apos;s keep-or-sell call reads this season&apos;s results and sits at the top of the page.
         </p>
       )}
-
-      <p className="mt-3 text-lg font-semibold leading-tight text-foreground">
-        {posture.headline}
-      </p>
 
       {!(longTerm && posture.contender_window.peak_year == null) && (
         <p className="mt-1 text-xs leading-snug text-muted">

@@ -97,6 +97,15 @@ async function main() {
       return t ? [attachFirstMove(t, { lineupMove: desk?.firstMoves?.[l.leagueId] ?? null, items: o3.items })] : [];
     }).sort((a, b) => b.order - a.order);
     writeFileSync(join(outDir, "home_weekend_lineups.html"), page("home weekend", renderToStaticMarkup(<DecisionHome digest={o3.digest} items={o3.items} focusId={null} hrefs={hrefs} lineups={desk} teams={teams} />)));
+    // 4c. A weekday before the trade-by time: no lineup panel, so a tile's
+    // first move falls back to its league's trade card title.
+    const weekdayTeams = withChar.flatMap((l) => {
+      const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
+      return t ? [attachFirstMove(t, { lineupMove: null, items: brief.items })] : [];
+    }).sort((a, b) => b.order - a.order);
+    writeFileSync(join(outDir, "home_weekday_tiles.html"), page("home weekday", renderToStaticMarkup(<DecisionHome digest={brief.digest} items={brief.items} focusId={null} hrefs={hrefs} teams={weekdayTeams} />)));
+    for (const t of weekdayTeams) if (t.move) console.log(`weekday first move (${t.leagueName}): ${t.move}`);
+    for (const t of teams) if (t.move) console.log(`weekend first move (${t.leagueName}): ${t.move}`);
   }
   // 5. No leagues (email).
   const none = compose([], now);
