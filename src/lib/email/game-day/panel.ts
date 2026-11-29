@@ -157,17 +157,29 @@ function toughList(ms: MatchupCall[]): string {
  * optimized for this key moment".) Names the move when it is not, and backs
  * "already your best" with the facts that were checked.
  */
-export function lineupVerdict(l: LeagueLineup, short = false): string {
+/** The named lineup moves for one league, lowercase, in the order they lock. */
+function lineupMoves(l: LeagueLineup): string[] {
   const moves: string[] = [];
   for (const f of l.fixes) {
     if (f.kind === "game_time" && !f.startFallback) continue;
     const r = f.replacement;
     const by = r?.kickoff ? ` by ${ctWhen(f.kind === "game_time" ? r.kickoff.at : f.lock ?? r.kickoff.at, l.asOf)} CT` : "";
-    if (f.kind === "empty") moves.push(r ? `put ${r.name} in the empty ${slotLabel(f.slot)}${by}` : `your ${slotLabel(f.slot)} is empty with no bench fit`);
+    if (f.kind === "empty") moves.push(r ? `put ${r.name} in the empty ${slotLabel(f.slot)} slot${by}` : `your ${slotLabel(f.slot)} is empty with no bench fit`);
     else moves.push(r ? `start ${r.name} for ${f.starter!.name}${by}` : `${f.starter!.name} can't play and no bench player fits`);
   }
   for (const sw of l.swaps) moves.push(`start ${sw.bench.name} over ${sw.starter.name} by ${ctWhen(sw.lock, l.asOf)} CT`);
   for (const m of calls(l)) if (m.alt) moves.push(`start ${m.alt.name} over ${m.starter.name} (matchup)${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
+  return moves;
+}
+
+/** The first named lineup move as a sentence ("Start X over Y by 12:00 PM CT."), or null. Feeds the /home team tile. */
+export function firstLineupMove(l: LeagueLineup): string | null {
+  const m = lineupMoves(l)[0];
+  return m ? tidy(`${m.charAt(0).toUpperCase()}${m.slice(1)}.`) : null;
+}
+
+export function lineupVerdict(l: LeagueLineup, short = false): string {
+  const moves = lineupMoves(l);
   const watch = l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).map((f) => f.starter!.name);
   const tough = calls(l).filter((m) => !m.alt);
   const bm = l.bestMatchup;
@@ -490,6 +502,8 @@ export interface LineupDesk {
   agree: string;
   /** Leagues to open in Sleeper, in kickoff order. */
   actions: Array<{ leagueId: string; leagueName: string; verb: "Fix" | "Check" | "Open"; when: string }>;
+  /** Per league, the first named lineup move (`firstLineupMove`), for the /home team tile. */
+  firstMoves?: Record<string, string>;
   /** True when a hole or a swap is on the table (not just a swing game to watch). */
   hasFix: boolean;
   skipped: string | null;
@@ -539,6 +553,10 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       leagueName: l.leagueName,
       verb: actionVerb(l),
       when: l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff",
+    })),
+    firstMoves: Object.fromEntries(p.leagues.flatMap((l) => {
+      const m = firstLineupMove(l);
+      return m ? [[l.leagueId, m] as const] : [];
     })),
     hasFix: p.leagues.some((l) => l.swaps.length || l.fixes.some((f) => f.kind !== "game_time" || f.startFallback)),
     skipped: p.skipped.length ? `Not read: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : null,
