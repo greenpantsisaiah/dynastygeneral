@@ -566,18 +566,39 @@ async function main() {
           if (fm) check(`${sc.name}: action box starts with the headline's move`, panelHeadline(panel).toLowerCase().includes(fm), `${panelHeadline(panel)} || ${box}`);
           // design-qa on #244: a list always names every move, and "by lock time" means lock times never go backwards.
           check(`${sc.name}: order box never points at a list it does not show`, !/in the order above/.test(box), box);
-          if (/^In this order, by lock time\./.test(box)) {
+          if (/^In this order, by lock time[.;]/.test(box)) {
             const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? "Sun"] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
             check(`${sc.name}: "by lock time" list is in lock-time order`, mins.every((x, i) => i === 0 || mins[i - 1] <= x), box);
           }
           // design-qa on #244 round 2: every league card's moves open with a verb (no "evan McPherson"), every
           // numbered move has a clock, one name for a no-fit fix, and the stakes line names its league.
           const cards = email.text.split("\n").filter((x) => /^\s*Lineup: /.test(x));
-          const badCard = cards.filter((x) => /Make \d+ changes?: /.test(x) && !/Make \d+ changes?: (?:put|start|replace|fill) /.test(x));
-          check(`${sc.name}: every Lineup: line names its move verb-first`, badCard.length === 0, badCard.join(" | "));
+          // Every move on the card, not just the first: "Make N changes: a. Then b, c and d." (design-qa on #244 round 3).
+          const VERB = /^(?:put|start|replace|fill) /;
+          const cardMoves = cards.flatMap((x) => {
+            const m = x.match(/Make \d+ changes?: (.*)$/);
+            if (!m) return [];
+            const [first, then] = m[1].split(/\. Then /);
+            const firstMove = first.split(/\. (?=[A-Z])/)[0];
+            const rest = then ? then.split(/\. (?=[A-Z])/)[0].replace(/\.$/, "").split(/, | and (?=[a-z]+ )/) : [];
+            return [firstMove, ...rest].map((t) => t.trim());
+          });
+          const badCard = cardMoves.filter((t) => !VERB.test(t));
+          check(`${sc.name}: every move on every Lineup: line opens with a verb`, badCard.length === 0, badCard.join(" | "));
+          const lowered = [panelHeadline(panel), box, ...cards].filter((x) => /(?:First[,:]|Then|today:|changes?:|,| and) [a-z]+ [A-Z][a-z]+ (?:can't|is|has)\b/.test(x));
+          check(`${sc.name}: no lowercased player name in the headline, box or any Lineup: line`, lowered.length === 0, lowered.join(" | "));
+          // Moneyballer swap lines lead with the move and its clock, like the matchup lines.
+          const mb = email.text.split("\n").filter((x) => /rate is the higher one/.test(x));
+          check(`${sc.name}: Moneyballer swap lines lead with a verb and a clock`, mb.every((x) => /^\s*In .+?, start .+? by (?:(?:Sun|Mon|Thu|Sat) )?\d+:\d+ (?:AM|PM) CT\./.test(x)), mb.join(" | "));
           const steps = box.split(/ \d+\. (?=[A-Z])/).slice(1).map((t) => t.replace(/ Check the inactives[^]*$/, ""));
           const unclocked = steps.filter((t) => !/ by (?:(?:Sun|Mon|Thu|Sat) )?\d+:\d+ (?:AM|PM) CT/.test(t));
           check(`${sc.name}: every numbered move has a clock`, unclocked.length === 0, unclocked.join(" | "));
+          // Ties in lock time break by stakes: no placement-game move ahead of a title or elimination move at the same time.
+          const rankOf = (name: string) => { const g = panel.leagues.find((l) => l.leagueName === name)?.game?.playoff; return g ? (g.kind === "alive" ? (g.final ? 3 : 2) : 1) : 0; };
+          const stepLeague = (t: string) => panel.leagues.map((l) => l.leagueName).filter((n) => t.includes(` in ${n}`)).sort((a, b) => b.length - a.length)[0] ?? "";
+          const stepTime = (t: string) => t.match(/ by ((?:(?:Sun|Mon|Thu|Sat) )?\d+:\d+ (?:AM|PM)) CT/)?.[1] ?? "";
+          const tieBad = steps.filter((t, i) => i > 0 && !!stepTime(t) && stepTime(t) === stepTime(steps[i - 1]) && rankOf(stepLeague(t)) > rankOf(stepLeague(steps[i - 1])));
+          check(`${sc.name}: same-time moves list the higher-stakes playoff game first`, tieBad.length === 0, `${tieBad.join(" | ")} || ${box}`);
           check(`${sc.name}: a no-fit fix is a free agent everywhere, never a waiver pickup`, !/waiver/i.test(email.text));
           check(`${sc.name}: "That is your big game" never follows a list of other leagues`, !/Then [^.]*\. That is your big game/.test(panelHeadline(panel)), panelHeadline(panel));
           // A keep-in claim never says "outscores" with numbers that show the opposite (live week 16:
