@@ -24,7 +24,7 @@ import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeIte
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 
 /** Bump on ANY change to the rendered email (see EMAIL_WELCOME_APPROVED_VERSION). */
-export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-28.welcome1";
+export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome3";
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -85,9 +85,9 @@ export function welcomeSubject(tiles: TeamTile[], first: FirstCall | null, leagu
   const n = Math.max(tiles.length, leagueCount);
   if (n === 0) return "Connect your Sleeper leagues to get your first read";
   const teams = plural(n, "team");
-  if (first?.kind === "trade") return `Your ${teams}, read. First call: ${first.title.split(", ")[0].replace(/\.$/, "")}`;
-  if (first) return `Your ${teams}, read. First call in ${first.league_name}: ${first.stance_label}`;
-  return `Your ${teams}, read`;
+  if (first?.kind === "trade") return `Where your ${teams} stand. First call: ${first.title.split(", ")[0].replace(/\.$/, "")}`;
+  if (first) return `Where your ${teams} stand. First call in ${first.league_name}: ${first.stance_label}`;
+  return `Where your ${teams} stand`;
 }
 
 export interface WelcomeBriefArgs {
@@ -133,7 +133,7 @@ function meter(label: string, o: { pct: number; label: string } | null, color: s
 }
 
 function tileHtml(t: TeamTile, first: boolean): string {
-  const rooms = [t.best ? `<b style="color:${C.ink};">Best room</b> ${esc(room(t.best))}` : null, t.thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(t.thinnest))}` : null]
+  const rooms = [t.best ? `<b style="color:${C.ink};">Strongest</b> ${esc(room(t.best))}` : null, t.thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(t.thinnest))}` : null]
     .filter(Boolean)
     .join(` <span style="color:${C.mute};">·</span> `);
   const rival = rivalSentence(t);
@@ -181,7 +181,7 @@ export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
 
-  const headline = n === 0 ? "No Sleeper leagues found yet" : `Your ${plural(n, "team")}, read`;
+  const headline = n === 0 ? "No Sleeper leagues found yet" : `Where your ${plural(n, "team")} stand`;
   const sub =
     n === 0
       ? "Join or connect a Sleeper league and the first read lands on your home page."
@@ -218,7 +218,7 @@ ${hero}${teams}${call}${founder}
       out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
       if (t.note) out.push(`  ${t.note}`);
       out.push(`  Playoffs ${t.playoff?.label ?? "no odds yet"}. Win the league ${t.title?.label ?? "no odds yet"}.`);
-      const rooms = [t.best ? `Best room ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
+      const rooms = [t.best ? `Strongest ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
       if (rooms) out.push(`  ${rooms}.`);
       const rival = rivalSentence(t);
       if (rival) out.push(`  ${rival}`);

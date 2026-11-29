@@ -107,7 +107,7 @@ export function crossReference(text: string): Finding | null {
 
 /**
  * AI1: a summary line (headline, tagline, card subtitle) with no fact and no
- * move and no hold: "This season is the whole story." A fact here is a number;
+ * move and no hold: a filler line like "This season is everything." A fact here is a number;
  * a move is a call to act; a hold is a no-action verdict.
  */
 export function factlessLine(text: string): Finding | null {
