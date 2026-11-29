@@ -15,6 +15,7 @@ import { join, relative } from "node:path";
 import {
   ambiguousStatus,
   headlineHasActionCount,
+  heroOpensWithDecisionCount,
   wordsPerFact,
   WORDS_PER_FACT_BUDGET,
 } from "../src/lib/copy/owner-rules";
@@ -99,6 +100,13 @@ console.log("OR6: headlines count the recommended actions");
 check("\"1 swap\" counts", headlineHasActionCount("12 Man. is your big game: 95% with a win, 55% with a loss. 1 swap today."));
 check("\"No changes\" counts", headlineHasActionCount("No changes in 6 leagues, 1 swap in Dynasty Disasters"));
 check("a headline with only odds does not count", !headlineHasActionCount("12 Man. is your big game: playoffs 95% with a win, 55% with a loss."));
+
+console.log("OR6 (tightened after a repeat): the hero opens with the decision count");
+const gameday5Hero = "12 Man. is your big game: playoffs 95% with a win, 55% with a loss. Lineup set. 1 fix below.";
+check("the gameday5 hero fails (count buried at the end)", !heroOpensWithDecisionCount(gameday5Hero));
+check("\"1 decision today: ...\" passes", heroOpensWithDecisionCount("1 decision today: start DeMario Douglas in Dynasty Disasters before 3:05 PM CT. 12 Man. is your big game."));
+check("\"No decisions today.\" passes", heroOpensWithDecisionCount("No decisions today. All 7 lineups are already your best."));
+check("a count in the second sentence fails", !heroOpensWithDecisionCount("Big week. 2 decisions before kickoff."));
 
 console.log("OR7: words per fact");
 const model = "Your biggest game: 95% to make playoffs with a win, 55% without, only 35% to win, ZERO CHANGES for your best attempt at it.";

@@ -63,7 +63,7 @@ These come from Isaiah's own feedback. The examples are illustrative, not real s
 - **OR3. Who to root for is a picture.** Bad: a sentence listing teams to cheer. Good: for and against chips (team, player, point swing) or a swing bar, one line of text at most.
 - **OR4. No bare verdicts, no invented confidence.** Bad: "Decline. 72% confidence." Good: the analysts' reads with the numbers each used, then where they agree. A confidence or probability number shows only when a registered prediction type produced it.
 - **OR5. Status words name the action.** Bad: "Lineup: Set." Good: "Lineup: no changes needed."
-- **OR6. Headlines count the moves.** Bad: "12 Man. is your big game: playoffs 95% with a win." Good: "1 swap today. 12 Man. is your big game: 95% with a win, 55% with a loss."
+- **OR6. The top panel opens with the decision count.** Bad (shipped twice): "12 Man. is your big game: playoffs 95% with a win, 55% with a loss. Lineup set. 1 fix below." Good: "1 decision today: start DeMario Douglas before 3:05 PM CT." or "No decisions today."
 - **OR7. Nine words per fact or fewer.** Bad: a 40-word paragraph explaining why no bench player beats a starter. Good: "Your biggest game: 95% to make playoffs with a win, 55% without, only 35% to win, zero changes for your best shot."
 - **OR8. Keep the fun hook.** Good, and Isaiah liked it: "Revenge game: they beat you 162.0 to 87.3 in week 1." One per card, always with the real score.
 - **OR9. Leagues look different.** Bad: seven league blocks told apart only by a gray caps label. Good: each league carries the same color or badge in email and app.

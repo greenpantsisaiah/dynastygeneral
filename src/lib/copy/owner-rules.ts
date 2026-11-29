@@ -32,6 +32,21 @@ export function headlineHasActionCount(headline: string): boolean {
 }
 
 /**
+ * OR6, tightened after Isaiah had to repeat it on gameday5 (2026-11-28):
+ * "This STILL doesn't tell me how many decisions I need to make with the
+ * top panel." A count tucked at the end ("Lineup set. 1 fix below.") does
+ * not pass. The hero panel's FIRST sentence states the decision count with
+ * the word "decision": "1 decision today", "No decisions today",
+ * "2 decisions before 3:05 PM CT".
+ */
+const DECISION_COUNT_LEAD = /^\W*(\d+|no|zero|one|two|three|four|five)\s+decisions?\b/i;
+
+export function heroOpensWithDecisionCount(heroText: string): boolean {
+  const firstSentence = heroText.trim().split(/(?<=[.:])\s/)[0] ?? "";
+  return DECISION_COUNT_LEAD.test(firstSentence);
+}
+
+/**
  * OR7: words per fact. A fact is a number (percent, score, record, points),
  * or an action count. Isaiah's model sentence runs 6 words per fact:
  * "Your biggest game: 95% to make playoffs with a win, 55% without, only 35%
