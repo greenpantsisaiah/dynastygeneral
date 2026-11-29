@@ -426,7 +426,7 @@ export function reads(p: LineupPanel): VoiceRead[] {
   return voiceOrder(p).map((v) => by[v.key](p.leagues)).map((r) => ({ ...r, title: tidy(r.title), lines: r.lines.map(tidy) }));
 }
 
-/** Leagues with something to do, in the order they lock; the Gambler's league joins even if set. */
+/** Leagues with something to do (Fix or Check), in the order they lock. A set league, big game or not, gets no button here; its games row still links to its lineup page. */
 export function actionLeagues(p: LineupPanel): LeagueLineup[] {
   // A button is an action: a league whose lineup needs nothing gets none, big game or not (Isaiah, 2026-11-29).
   return byLock(p.leagues).filter((l) => actionVerb(l) !== "Open");
