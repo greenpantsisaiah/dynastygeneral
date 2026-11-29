@@ -107,6 +107,9 @@ export async function loadContendOrSellVerdict(args: {
   // different trade partner (Warren: email ladovina11, app Revolver420).
   const resultsWeek = args.resultsWeek ?? lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
   const firstUnplayedWeek = resultsWeek + 1;
+  // Every roster's players: injury status feeds the known-absence correction
+  // for all teams, not just mine.
+  const playersMap = args.playersMap ?? (await resolvePlayers(args.snapshot.rosters.flatMap((r) => r.player_ids)));
   const sim = buildSimInputFromSleeper({
     rosterIds: args.snapshot.rosters.map((r) => r.roster_id),
     matchupsByWeek,
@@ -114,9 +117,9 @@ export async function loadContendOrSellVerdict(args: {
     playoffWeekStart,
     playoffTeams,
     medianGame,
+    players: playersMap,
   });
 
-  const playersMap = args.playersMap ?? (await resolvePlayers(me.player_ids));
   const meta = me.player_ids.map((id) => {
     const p = playersMap.get(id);
     return {
