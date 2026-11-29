@@ -9,9 +9,17 @@ export function LineupLandingView({ v }: { v: LineupLanding }) {
       <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-2">
         {v.week ? `Week ${v.week} lineup` : "Lineup"} · {v.leagueName}
       </p>
-      <h1 className="mt-2 font-serif text-2xl font-semibold leading-snug">{v.matchup ?? v.leagueName}</h1>
+      <h1 className="mt-2 font-serif text-2xl font-semibold leading-snug">
+        {/* Keep each side together so a record never breaks as "(2-" / "9)". */}
+        {(v.matchup ?? v.leagueName).split(" vs ").map((side, i) => (
+          <span key={i}>
+            {i > 0 && " vs "}
+            <span className="whitespace-nowrap">{side}</span>
+          </span>
+        ))}
+      </h1>
       {v.stakes && <p className="mt-2 text-sm text-muted">{v.stakes}</p>}
-      <a href={v.sleeperHref} className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-accent px-4 font-semibold text-background">
+      <a href={v.sleeperHref} className={`mt-4 inline-flex min-h-11 items-center rounded-lg px-4 font-semibold ${v.primary ? "bg-accent text-background" : "border border-border-strong text-foreground"}`}>
         Open {v.leagueName} in Sleeper →
       </a>
       <p className="mt-2 text-sm text-muted">{v.handoff}</p>

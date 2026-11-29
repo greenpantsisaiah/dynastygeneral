@@ -241,16 +241,14 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const v = lineupVerdict(top);
   const best = v.startsWith("Already optimal");
   // The headline already gives the playoff swing (with a win / with a loss); this card adds the win odds, not a repeat.
-  const win = Math.round(s.win_pct * 100);
-  const side = win < 45 ? ": you're the underdog" : win > 55 ? ": you're the favorite" : ", close to a coin flip";
-  const odds = `Your biggest game, ${win}% to win${side}. Playoffs ${pctOf(s.playoff_now)} now.`;
-  // A set lineup gets a real point about the game, not "no change here" (design-qa, 2026-11-29); the lineup call lives on the league row.
-  const last = top.game?.h2h.at(-1);
-  const rematch = last ? `Rematch: ${last.theirs > last.mine ? `${s.opponent} beat you ${fmt1(last.theirs)} to ${fmt1(last.mine)}` : `you beat ${s.opponent} ${fmt1(last.mine)} to ${fmt1(last.theirs)}`} in week ${last.week}.` : "";
+  // Set lineup: the action is who to root for; the odds and stakes are on the league row and in the headline (design-qa, 2026-11-29: stakes said 4 times).
+  const root = rootLine(top);
+  const odds = `Your biggest game, ${Math.round(s.win_pct * 100)}% to win. Playoffs ${pctOf(s.playoff_now)} now.`;
   // Isaiah, 2026-11-28: the verdict in one beat; the reasons go to the fine print.
-  const lines = best ? [odds, rematch].filter(Boolean) : [odds, `${top.leagueName} lineup: ${v}`];
+  const lines = best ? [root ? `Your lineup there is set, so the job is rooting. ${root}` : odds] : [odds, `${top.leagueName} lineup: ${v}`];
   const why = best ? ` The lineup stays as is: ${v.replace(/^Already optimal: /, "").replace(/\.$/, "")}.` : "";
-  return { title: `${top.leagueName} vs ${s.opponent}`, lines, source: `${source}${why}` };
+  const src = best && root ? `Root list: the first of your starters and theirs to kick off in this game, from Sleeper.${why}` : `${source}${why}`;
+  return { title: `${top.leagueName} vs ${s.opponent}`, lines, source: src };
 }
 
 // ---------- agree / split, headline ----------
@@ -274,23 +272,18 @@ export function agreeLine(leagues: LeagueLineup[]): string {
   if (swaps) parts.push(`${holes.length || early.length ? "Then make" : "Make"} the Moneyballer's ${plural(swaps, "swap")}.`);
   if (gt) parts.push(`Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`);
   // Isaiah, 2026-11-29: "says spend my time on 12 Man., but also says I'm good, so what action am I spending?"
-  // Actionable intelligence: a league with nothing to change gets what to watch and why it matters, never a bare "spend your time".
-  if (top && actionVerb(top) !== "Fix") parts.push(bigGameWatch(top));
+  // The big game's stakes and root-for list live on the Gambler card and the league row; this box only orders the actions.
   return tidy(parts.length ? parts.join(" ") : "Nothing to change before kickoff.");
 }
 
-/**
- * The big game when its lineup needs nothing: what to do there (root for these
- * starters, check inactives). The stakes live in the headline, so they are not repeated here.
- */
-export function bigGameWatch(top: LeagueLineup): string {
-  const g = top.game;
+/** Who to root for in a league's game: your first two starters to kick off, their first. Empty with no game. */
+export function rootLine(l: LeagueLineup): string {
+  const g = l.game;
+  if (!g) return "";
   const byKick = <T extends { kickoff: { at: Date } }>(xs: T[]) => [...xs].sort((a, b) => a.kickoff.at.getTime() - b.kickoff.at.getTime());
-  const fors = g ? byKick(g.mine).slice(0, 2).map((p) => p.name) : [];
-  const vs = g ? byKick(g.theirs).slice(0, 1).map((p) => p.name) : [];
-  const root = fors.length ? ` Root for ${andList(fors)}${vs.length ? `, against ${vs[0]}` : ""}.` : "";
-  const state = top.fixes.length ? `${top.leagueName} is your big game: check its inactives before kickoff.` : `${top.leagueName} is your big game and its lineup is already your best.`;
-  return `${state}${root}`;
+  const fors = byKick(g.mine).slice(0, 2).map((p) => p.name);
+  const vs = byKick(g.theirs).slice(0, 1).map((p) => p.name);
+  return fors.length ? `Root for ${andList(fors)}${vs.length ? `, against ${vs[0]}` : ""}.` : "";
 }
 
 /** Fix (a hole or swap), Check (only inactives to watch) or Open (the swing game). */
@@ -435,8 +428,8 @@ export function reads(p: LineupPanel): VoiceRead[] {
 
 /** Leagues with something to do, in the order they lock; the Gambler's league joins even if set. */
 export function actionLeagues(p: LineupPanel): LeagueLineup[] {
-  const top = swingLeague(p.leagues);
-  return byLock(p.leagues).filter((l) => l.fixes.length || l.swaps.length || l === top);
+  // A button is an action: a league whose lineup needs nothing gets none, big game or not (Isaiah, 2026-11-29).
+  return byLock(p.leagues).filter((l) => actionVerb(l) !== "Open");
 }
 
 export function renderPanelHtml(a: PanelArgs): string {
@@ -457,7 +450,7 @@ export function renderPanelHtml(a: PanelArgs): string {
     ? `<div style="margin-top:14px">${kicker("Open each lineup, in kickoff order")}</div><div style="margin-top:8px">${acts
         .map((l) => {
           const verb = actionVerb(l);
-          const sub = l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : l.fixes.length ? "check inactives before kickoff" : "big game; lineup already set";
+          const sub = l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff";
           return `<div style="display:inline-block;vertical-align:top;margin:0 8px 10px 0;"><a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${C.ink};padding:8px 11px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb} ${esc(l.leagueName)} &rarr;</a><div style="font:11px ${SANS};color:${C.mute};margin-top:3px;">${sub}</div></div>`;
         })
         .join("")}</div>`
@@ -545,7 +538,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       leagueId: l.leagueId,
       leagueName: l.leagueName,
       verb: actionVerb(l),
-      when: l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : l.fixes.length ? "check inactives before kickoff" : "big game; lineup already set",
+      when: l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff",
     })),
     hasFix: p.leagues.some((l) => l.swaps.length || l.fixes.some((f) => f.kind !== "game_time" || f.startFallback)),
     skipped: p.skipped.length ? `Not read: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : null,

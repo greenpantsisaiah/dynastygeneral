@@ -20,6 +20,8 @@ export interface LineupLanding {
   /** The league's own lineup call: the moves, or why nothing changes. */
   call: string;
   verb: "Fix" | "Check" | "Open";
+  /** False when there is nothing to do in Sleeper (skipped league, every game kicked off): the button is secondary. */
+  primary: boolean;
   sleeperHref: string;
   /** How to land on this league in the Sleeper app on a phone. */
   handoff: string;
@@ -38,7 +40,7 @@ function callFor(l: LeagueLineup | null, name: string, week: number | null, skip
   if (l?.allKickedOff) return `Every starter in ${name} has kicked off${week ? ` for week ${week}` : ""}, and Sleeper locks each player at his kickoff, so this lineup is set.`;
   // The short form is the exact line the email row shows for this league.
   if (l) return lineupVerdict(l, true);
-  if (skipped) return `Dynasty General does not check this lineup (${skipped}). Open ${name} in Sleeper to set it.`;
+  if (skipped) return `Nothing to do here: Dynasty General does not check this lineup (${skipped}).`;
   if (miss === "no_username") return `This link is missing your Sleeper username, so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
   return `This lineup could not be read right now. Open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
 }
@@ -55,6 +57,7 @@ export function buildLineupLanding(a: { leagueId: string; leagueName: string; we
     stakes: g && !l?.allKickedOff ? stakesLine(g) : null,
     call: callFor(l, name, a.week, a.skipped, a.miss),
     verb: l && !l.allKickedOff ? actionVerb(l) : "Open",
+    primary: !a.skipped && !l?.allKickedOff,
     sleeperHref: sleeperWebLineupHref(a.leagueId),
     handoff: handoffLine(name),
   };

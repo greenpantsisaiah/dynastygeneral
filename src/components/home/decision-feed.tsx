@@ -529,7 +529,7 @@ export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupH
   return (
     <section id="lineups" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-strong bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Kicker>Week {desk.week} lineups · the three analysts</Kicker>
+        <Kicker>Week {desk.week} lineups · {desk.reads.length === 3 ? "the three analysts" : desk.reads.length === 2 ? "your two analysts" : "your analyst"}</Kicker>
         {desk.hasFix && <Chip tone="deadline">Fix before kickoff</Chip>}
       </div>
       <ul className="flex flex-col">
