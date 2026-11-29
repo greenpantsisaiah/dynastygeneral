@@ -40,6 +40,8 @@ type BucketName =
   | "client-error"
   | "home-preview"
   | "home-preview-daily"
+  | "signin-link"
+  | "signin-link-daily"
   | "funnel"
   | "lineup-page";
 
@@ -134,6 +136,10 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   // running simulations all day. Repeat views also hit the preview cache.
   "home-preview": { requests: 10, window: "10 m" },
   "home-preview-daily": { requests: 40, window: "1 d" },
+  // Sign-in link emails (resend from the /home preview), keyed per IP and per address.
+  "signin-link": { requests: 3, window: "10 m" },
+  // Per address (hashed), on top of the per-IP cap: bounds mail to one inbox.
+  "signin-link-daily": { requests: 5, window: "1 d" },
   // First-party funnel beacon (/api/funnel): a visitor sends ~3 events per
   // page load. 30/min covers shared networks without letting one IP flood
   // the table.
