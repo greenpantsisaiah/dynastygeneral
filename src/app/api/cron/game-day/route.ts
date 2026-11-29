@@ -28,6 +28,7 @@ import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { alreadyBroadcastThisWeek } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
@@ -96,6 +97,28 @@ async function handleCron(request: Request): Promise<Response> {
   const forceResend = honorForce(force, sendMode);
 
   const admin = getAdminClient();
+  // One game-day email per person per week (Isaiah, 2026-11-29: a template bump
+  // after the 10 AM broadcast made the 11 AM catch-up send him a [Preview]
+  // duplicate). Once any version has broadcast this week, later runs send
+  // nothing: no second broadcast on a newer version, no owner preview.
+  // A manual preview still runs with ?mode=preview&force=1.
+  if (!forceResend) {
+    const weekPrefix = `game_day_${nfl.season}_w${nfl.week}_`;
+    const { data: sentThisWeek, error: weekErr } = await admin
+      .from("notifications")
+      .select("kind")
+      .eq("status", "sent")
+      .like("kind", `${weekPrefix.replace(/_/g, "\\_")}%`)
+      .limit(50);
+    if (weekErr) {
+      console.error("[cron:game-day:week-check]", weekErr.message);
+      return NextResponse.json({ ok: false, error: "week_check_failed" }, { status: 500 });
+    }
+    if (alreadyBroadcastThisWeek((sentThisWeek ?? []).map((r) => r.kind as string), weekPrefix)) {
+      console.log("[cron:game-day:skip] already broadcast this week", weekPrefix);
+      return NextResponse.json({ ok: true, note: "already_broadcast_this_week", week: nfl.week, template: GAME_DAY_TEMPLATE_VERSION });
+    }
+  }
   const { data: profiles, error } = await admin.from("profiles").select("id, sleeper_username, display_name").not("sleeper_username", "is", null);
   if (error) {
     console.error("[cron:game-day:profiles]", error.message);
