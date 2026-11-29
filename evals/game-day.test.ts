@@ -190,7 +190,11 @@ console.log("not playing");
   check("early fallback that outscores the Questionable starter is the call", f?.startFallback === true && f.replacement?.id === "t2");
   const lines = strategistRead([r]).lines.join(" ");
   check("Strategist says start the fallback, never keep the weaker starter", /start Tad Hurt over Ty Q by 12:00 PM CT/.test(lines) && !/keep Ty Q/i.test(lines), lines);
+<<<<<<< HEAD
   check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || /^\d+ decisions? to make today/.test(panelHeadline({ week: 12, leagues: [r], skipped: [] })), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
+=======
+  check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("more fix"), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
+>>>>>>> origin/main
   check("Moneyballer says every OTHER starter when the Strategist owns a slot", moneyballRead([r]).lines.every((l) => !/^Every starter/.test(l)));
 }
 
@@ -229,12 +233,19 @@ console.log("owner rules");
 {
   const txt = em.text;
   // OR1: the big-game section ends in a move or an explicit lineup verdict.
+<<<<<<< HEAD
   if (/biggest game/i.test(txt)) check("OR1: biggest game carries a lineup verdict or move", /lineup (is already your best|: (Make \d+ change|No change|Already optimal|Check it))/.test(txt));
   // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
   const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
   check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Make \d+ change|No change|Already optimal|Check it)/.test(l)));
   // OR6 (Isaiah, twice on 2026-11-28): the hero opens with the decision count. Mirrors heroOpensWithDecisionCount (#184).
   check("OR6: hero opens with the number of decisions", /^(\d+|No) decisions?\b/.test(em.subject), em.subject);
+=======
+  if (/biggest game/i.test(txt)) check("OR1: biggest game carries a lineup verdict or move", /lineup (is already your best|: (Make \d+ change|No change|Check it))/.test(txt));
+  // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
+  const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
+  check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Make \d+ change|No change|Already your best|Check it)/.test(l)));
+>>>>>>> origin/main
   check("headline names the league that needs no changes", !/no changes needed/.test(em.subject) && (!/needs no changes/.test(em.subject) || /; .+ needs no changes/.test(em.subject)), em.subject);
   // OR3: root-for is rendered as chips and dots, not prose.
   check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));
