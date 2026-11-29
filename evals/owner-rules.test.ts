@@ -12,6 +12,14 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import {
+  ambiguousStatus,
+  headlineHasActionCount,
+  wordsPerFact,
+  WORDS_PER_FACT_BUDGET,
+} from "../src/lib/copy/owner-rules";
+import { readAutoSubPolicy } from "../src/lib/sleeper/auto-sub";
+import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 
 let failed = 0;
 function check(name: string, cond: boolean, detail?: string) {
@@ -79,6 +87,40 @@ check(
   cleared.length === 0,
   `${cleared.join(", ")} no longer render a confidence number; remove them from KNOWN_DEBT`,
 );
+
+// ---------- OR5 to OR7 helpers (renderers call these in their own tests) ----------
+// Examples are Isaiah's gameday4 comments, 2026-11-28 (#209).
+console.log("OR5: status words name the action");
+check("\"Lineup: Set: no bench player...\" is ambiguous", ambiguousStatus("Lineup: Set: no bench player clearly beats a starter.") === "Set");
+check("\"Lineup: No changes needed\" is clear", ambiguousStatus("Lineup: No changes needed. Best matchup: Jakobi Meyers vs TEN.") === null);
+check("\"Lineup set.\" inside a headline is ambiguous", ambiguousStatus("55% with a loss. Lineup set. 1 fix below.") !== null);
+
+console.log("OR6: headlines count the recommended actions");
+check("\"1 swap\" counts", headlineHasActionCount("12 Man. is your big game: 95% with a win, 55% with a loss. 1 swap today."));
+check("\"No changes\" counts", headlineHasActionCount("No changes in 6 leagues, 1 swap in Dynasty Disasters"));
+check("a headline with only odds does not count", !headlineHasActionCount("12 Man. is your big game: playoffs 95% with a win, 55% with a loss."));
+
+console.log("OR7: words per fact");
+const model = "Your biggest game: 95% to make playoffs with a win, 55% without, only 35% to win, ZERO CHANGES for your best attempt at it.";
+check(`Isaiah's model sentence is within ${WORDS_PER_FACT_BUDGET} words per fact`, wordsPerFact(model) <= WORDS_PER_FACT_BUDGET, String(wordsPerFact(model)));
+const gameday4 = "12 Man. lineup is already your best: every starter still to play is active, no bench player clearly outscores one and no QB, RB, WR or TE starter faces a top-3 defense at his position.";
+check("the gameday4 Gambler paragraph is over budget", wordsPerFact(gameday4) > WORDS_PER_FACT_BUDGET, String(wordsPerFact(gameday4)));
+
+console.log("OR10: auto-sub policy read from the real leagues");
+check("missing settings read as off", readAutoSubPolicy(undefined).auto_sub === false);
+check("best ball never auto-subs (no lineup advice at all)", readAutoSubPolicy({ best_ball: 1, max_subs: 3 }).auto_sub === false);
+for (const user of listRealLeagueSnapshots()) {
+  const snap = loadRealLeagueSnapshot(user, { allowStale: true });
+  const byName = new Map(snap.leagues.map((l) => [l.league.name.trim(), readAutoSubPolicy(l.league.settings)]));
+  for (const [name, p] of byName) {
+    check(`${user} / ${name}: policy is defined`, typeof p.auto_sub === "boolean" && p.max_subs >= 0);
+  }
+  if (user === "izzydabomb") {
+    // Captured 2026-11-28; the gameday4 Tez Johnson swap was in Dynasty Disasters.
+    check("Dynasty Disasters has auto-sub on (3 a week)", byName.get("Dynasty Disasters")?.auto_sub === true && byName.get("Dynasty Disasters")?.max_subs === 3);
+    check("Europa has auto-sub off", byName.get("Europa")?.auto_sub === false);
+  }
+}
 
 console.log(failed === 0 ? "\nowner rules: all checks passed" : `\nowner rules: ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
