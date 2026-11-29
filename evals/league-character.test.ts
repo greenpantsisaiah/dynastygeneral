@@ -6,7 +6,7 @@
  * no em dash. Plus the shared rosterValueRank helper.
  * Run: npm run test:league-character
  */
-import { attachFirstMove, characterChip, characterLine, characterSentence, rivalLine, teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
+import { titleRace, attachFirstMove, characterChip, characterLine, characterSentence, rivalLine, teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
 import { rosterValueRank } from "../src/lib/strategy/posture/detect";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
 
@@ -71,6 +71,22 @@ check("tile: rooms carried as rank meters", tile.best?.rank === 5 && tile.thinne
 const bal = teamTile("b", "B", { ...dyn, posture: { category: "balanced", headline: "5th of 12 in roster value, 6th in future picks: mid-pack now and later." } })!;
 check("tile: balanced drops the filler headline", bal.chip === "Balanced" && !bal.note!.includes("mid-pack now and later") && bal.note!.startsWith("QB is the strongest room"), bal.note ?? "");
 check("tile: redraft chip is the league kind", teamTile("r", "R", red)!.chip === "Redraft");
+
+console.log("\n5. Title race ties (welcome4, 2026-11-29: \"you lead 15% to 15%\", \"the 6-5 title favorite\" at 15%)");
+check("same printed odds are level", titleRace(0.152, 0.148) === "level" && titleRace(0.148, 0.152) === "level");
+check("printed lead is a lead", titleRace(0.2, 0.15) === "lead" && titleRace(0.15, 0.2) === "trail");
+for (const [my, their] of [[0.152, 0.148], [0.15, 0.15], [0.148, 0.152], [0.01, 0.012]] as const) {
+  for (const gb of [-1, 0, 1]) {
+    const c: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: my, playoff_pct: 0.99 }, rival: { manager: "Shhhh777", wins: 6 + gb, losses: 5 - gb, ties: 0, title_pct: their } };
+    const s = characterSentence(c) ?? "";
+    const l = rivalLine(c) ?? "";
+    const t = teamTile("x", "X", c)!;
+    check(`tie ${my}/${their} ${gb} GB: sentence never "favorite"`, !/favorite/.test(s) && /level|neck and neck/.test(s), s);
+    check(`tie ${my}/${their} ${gb} GB: rival line level`, !/favorite/.test(l) && l.includes("level at"), l);
+    check(`tie ${my}/${their} ${gb} GB: tile race level`, t.rival?.race === "level" && t.rival.favorite === false);
+  }
+}
+check("777 case reads as a tie", characterSentence({ ...red, strongest: { position: "QB", rank: 1, total: 12 }, weakest: { position: "WR", rank: 9, total: 12 }, me: { wins: 6, losses: 5, ties: 0, title_pct: 0.152, playoff_pct: 0.99 }, rival: { manager: "Shhhh777", wins: 7, losses: 4, ties: 0, title_pct: 0.148 } }) === "Best QB room in the league, thin at WR (9th of 12): a 6-5 title threat, 1 game back of Shhhh777, level at 15% each to win it all.");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

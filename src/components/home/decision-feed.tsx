@@ -679,7 +679,7 @@ function RivalRow({ r }: { r: NonNullable<TeamTile["rival"]> }) {
     <div className="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-          {r.favorite ? "Title favorite · top threat" : "Top rival · title race"}
+          {r.race === "lead" ? "Title favorite · top threat" : r.race === "level" ? "Top rival · level title race" : "Top rival · title race"}
         </span>
         <span className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums ${badge.cls}`}>{badge.text}</span>
       </div>

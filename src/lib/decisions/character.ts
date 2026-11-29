@@ -174,6 +174,19 @@ const TITLE_THREAT_PCT = 0.15;
 /** Under this playoff chance a team is a long shot, not on the bubble. */
 const LONG_SHOT_PCT = 0.15;
 
+/**
+ * Who leads the title race between you and your top rival, as the reader
+ * sees it. Odds that print the same (both "15%") are level: "you lead 15% to
+ * 15%" and "the title favorite at 15%" were both on the welcome email
+ * (2026-11-29). Lead only when your printed odds are higher, which, since the
+ * rival is the other team with the best odds, means the league's best.
+ */
+export type TitleRace = "lead" | "level" | "trail";
+export function titleRace(myPct: number, theirPct: number): TitleRace {
+  if (fmtPct(myPct) === fmtPct(theirPct)) return "level";
+  return myPct > theirPct ? "lead" : "trail";
+}
+
 /** Title-odds gap (10 points) past which a same-record rival is "level on record", not "neck and neck". */
 const LEVEL_ODDS_GAP = 0.1;
 
@@ -181,6 +194,11 @@ const LEVEL_ODDS_GAP = 0.1;
 function rivalPhrase(me: NonNullable<LeagueCharacter["me"]>, r: NonNullable<LeagueCharacter["rival"]>, favorite: boolean): string {
   const gap = r.wins + r.ties / 2 - (me.wins + me.ties / 2);
   const g = (n: number) => (n === 1 ? "1 game" : `${n} games`);
+  if (titleRace(me.title_pct, r.title_pct) === "level") {
+    const odds = `${fmtPct(me.title_pct)} each to win it all`;
+    if (gap === 0) return `neck and neck with ${r.manager} at ${odds}`;
+    return gap > 0 ? `${g(gap)} back of ${r.manager}, level at ${odds}` : `${g(-gap)} up on ${r.manager}, level at ${odds}`;
+  }
   if (favorite) return gap > 0 ? `though ${r.manager} is ${g(gap)} up at ${rec(r)}` : `${r.manager} closest at ${fmtPct(r.title_pct)}`;
   if (gap === 0) {
     // Same record, very different odds reads as "level", not "neck and neck" (design-qa #227).
@@ -203,7 +221,7 @@ export function characterSentence(c: LeagueCharacter): string | null {
   const roomText = rooms.join(", ");
   let standing = "";
   if (c.me) {
-    const favorite = !!c.rival && c.me.title_pct >= c.rival.title_pct;
+    const favorite = !!c.rival && titleRace(c.me.title_pct, c.rival.title_pct) === "lead";
     standing = standingPhrase(c.me, favorite);
     if (c.rival) standing += `, ${rivalPhrase(c.me, c.rival, favorite)}`;
   }
@@ -224,7 +242,12 @@ export function rivalLine(c: LeagueCharacter): string | null {
   const myGames = me.wins + me.ties / 2;
   const theirGames = r.wins + r.ties / 2;
   const gap = theirGames - myGames;
-  if (me.title_pct >= r.title_pct) {
+  const race = titleRace(me.title_pct, r.title_pct);
+  if (race === "level") {
+    const games = gap === 0 ? `level on record at ${rec(me)}` : gap > 0 ? `${gap === 1 ? "1 game" : `${gap} games`} back at ${rec(me)}` : `${-gap === 1 ? "1 game" : `${-gap} games`} ahead on record at ${rec(me)}`;
+    return `Top rival: ${r.manager}, ${rec(r)}. You are ${games}, and level at ${fmtPct(me.title_pct)} each to win the league.`;
+  }
+  if (race === "lead") {
     return `You are the favorite to win the league at ${fmtPct(me.title_pct)}. Next: ${r.manager}, ${rec(r)}, ${fmtPct(r.title_pct)}.`;
   }
   const games = gap === 0 ? `level on record at ${rec(me)}` : gap > 0 ? `${gap === 1 ? "1 game" : `${gap} games`} back at ${rec(me)}` : `${-gap === 1 ? "1 game" : `${-gap} games`} ahead on record at ${rec(me)}`;
@@ -264,8 +287,10 @@ export interface TeamTile {
     myTitlePct: number;
     /** Games behind the rival on record (negative = ahead); ties count half. */
     gamesBack: number;
-    /** You have the better chance to win the league. */
+    /** You have the better printed chance to win the league (`titleRace` is "lead"). */
     favorite: boolean;
+    /** Lead, level (same printed odds) or trail in the title race. */
+    race: TitleRace;
   } | null;
   /** Sort key: your chance to win the league, best first. */
   order: number;
@@ -301,7 +326,8 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
             titlePct: r.title_pct,
             myTitlePct: me.title_pct,
             gamesBack: r.wins + r.ties / 2 - (me.wins + me.ties / 2),
-            favorite: me.title_pct >= r.title_pct,
+            favorite: titleRace(me.title_pct, r.title_pct) === "lead",
+            race: titleRace(me.title_pct, r.title_pct),
           }
         : null,
     order: me?.title_pct ?? -1,
