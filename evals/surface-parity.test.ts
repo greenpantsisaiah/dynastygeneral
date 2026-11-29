@@ -24,6 +24,25 @@ let passed = 0;
 let failed = 0;
 let compared = 0;
 let offers = 0;
+let labelsChecked = 0;
+let splitNameLeagues = 0;
+
+/**
+ * Every manager name a surface prints, as [where, label]: `manager` keys
+ * (email week, /home rival, trade items) and buyer `label`s (objects that
+ * carry a roster_id).
+ */
+function managerNames(node: unknown, where: string, out: Array<[string, string]> = []): Array<[string, string]> {
+  if (Array.isArray(node)) {
+    node.forEach((n, i) => managerNames(n, `${where}[${i}]`, out));
+  } else if (node && typeof node === "object") {
+    const o = node as Record<string, unknown>;
+    if (typeof o.manager === "string") out.push([`${where}.manager`, o.manager]);
+    if (typeof o.label === "string" && typeof o.roster_id === "number") out.push([`${where}.label`, o.label]);
+    for (const [k, v] of Object.entries(o)) if (v && typeof v === "object") managerNames(v, `${where}.${k}`, out);
+  }
+  return out;
+}
 function check(name: string, ok: boolean, detail?: string) {
   if (ok) passed++;
   else failed++;
@@ -62,6 +81,7 @@ async function main() {
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
   const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
   const { buildDecisionItems } = await import("../src/lib/decisions/items");
+  const { managerIdentities, managerLabel } = await import("../src/lib/coach/league-identity");
 
   for (const username of listRealLeagueSnapshots()) {
     const snap = loadRealLeagueSnapshot(username, { allowStale: true });
@@ -96,6 +116,7 @@ async function main() {
           seasonType: nfl.season_type,
           logTag: "parity",
           now,
+          withCharacter: true,
         });
         const model = buildTradeDeskModel({
           ownerName: "Parity",
@@ -155,6 +176,34 @@ async function main() {
                 })
               : null;
 
+            // One manager label everywhere (#187): every manager name the
+            // email week, the /home rival, the trade items and the page
+            // verdict print is that roster's identity display, the same
+            // string Coach's opponent block carries.
+            const ids = managerIdentities(ctx.snapshot.rosters);
+            const displays = new Set(ids.map((i) => i.display));
+            for (const r of ctx.snapshot.rosters) {
+              const id = ids.find((i) => i.roster_id === r.roster_id);
+              check(`${name}: roster ${r.roster_id} label is the identity display`, managerLabel(r) === id?.display, `${managerLabel(r)} vs ${id?.display}`);
+              const squash = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+              if (r.team_name && r.manager_name && squash(r.team_name) !== squash(r.manager_name)) {
+                check(`${name}: roster ${r.roster_id} label carries team and handle`, managerLabel(r) === `${r.team_name.trim()} (${r.manager_name.trim()})`, managerLabel(r));
+              }
+              if (r.manager_name) check(`${name}: roster ${r.roster_id} never reads "Roster N" with a handle`, !/^Roster \d+$/.test(managerLabel(r)));
+            }
+            if (nflWeek === nfl.week && now.getUTCDay() === 1 && ids.some((i) => i.team_name && i.manager && i.display.includes("("))) splitNameLeagues++;
+            const briefLeague = brief.leagues.find((l) => l.leagueId === leagueId);
+            const named = [
+              ...managerNames(briefLeague?.week ?? null, "email.week"),
+              ...managerNames(briefLeague?.character ?? null, "home.character"),
+              ...managerNames(items.filter((i) => i.league_id === leagueId), "items"),
+              ...managerNames(res.ok ? res.verdict : null, "page.verdict"),
+            ];
+            for (const [where, label] of named) {
+              labelsChecked++;
+              if (!displays.has(label)) check(`${name}: ${where} "${label}" is a roster's identity display`, false, [...displays].join(" | "));
+            }
+
             const a = comparable(emailItem);
             const b = comparable(pageItem as unknown as Record<string, unknown> | null);
             // The email caps the number of trade cards (MAX_CARDS); a league
@@ -179,6 +228,9 @@ async function main() {
   // A parity test that compares nothing proves nothing.
   check(`compared at least 8 email/page call pairs (got ${compared})`, compared >= 8);
   check(`real leagues produced at least one opening offer (got ${offers})`, offers >= 1);
+  // A label check that sees no split names (team differs from handle) proves nothing.
+  check(`checked manager labels on every surface (got ${labelsChecked})`, labelsChecked >= 20);
+  check(`at least one real league has a team name that differs from the handle (got ${splitNameLeagues})`, splitNameLeagues >= 1);
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

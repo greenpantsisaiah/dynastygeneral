@@ -7,9 +7,10 @@
  */
 
 import { playoffRange } from "@/lib/email/trade-desk/league-week";
+import { placementName } from "@/lib/sleeper/playoff-status";
 import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
-import { actionVerb, lineupVerdict, pctOf, swingLeague, tidy } from "./panel";
+import { actionVerb, lineupVerdict, pctOf, tidy } from "./panel";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -24,15 +25,27 @@ export const MAX_ROOT = 5;
 type WithGame = LeagueLineup & { game: WeekGame };
 const hasGame = (l: LeagueLineup): l is WithGame => !!l.game;
 
-/** Leagues with a game, biggest playoff swing first; leagues the sim declined last. */
+/**
+ * Leagues with a game. Playoff weeks: the title game, then elimination
+ * games, then placement and consolation games (design-qa, PR #241).
+ * Regular season: biggest playoff swing first; leagues the sim declined last.
+ */
 export function gameLeagues(leagues: LeagueLineup[]): WithGame[] {
+  const stage = (g: WeekGame) => (!g.playoff ? 1 : g.playoff.kind === "alive" ? (g.playoff.final ? 0 : 0.5) : 2);
   const swing = (g: WeekGame) => (g.playoff_if_win != null && g.playoff_if_loss != null ? g.playoff_if_win - g.playoff_if_loss : -1);
-  return leagues.filter(hasGame).sort((a, b) => swing(b.game) - swing(a.game) || a.leagueName.localeCompare(b.leagueName));
+  return leagues.filter(hasGame).sort((a, b) => stage(a.game) - stage(b.game) || swing(b.game) - swing(a.game) || a.leagueName.localeCompare(b.leagueName));
 }
 
 /** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
 export function stakesLine(g: WeekGame): string {
   const median = g.medianGame ? " You also play the league median this week." : "";
+  if (g.playoff) {
+    if (g.playoff.kind === "consolation") {
+      const name = placementName(g.playoff.placement);
+      return name ? `${name.charAt(0).toUpperCase()}${name.slice(1)} game: the title is decided elsewhere; win and you finish ${name === "third-place" ? "third" : name.replace("-place", "")}.` : "Consolation game: the title is decided elsewhere.";
+    }
+    return g.playoff.final ? "Title game: win and you are the league champion." : `Playoff round ${g.playoff.round}: win and you advance, lose and you are out.`;
+  }
   if (g.win_pct == null || g.playoff_now == null || g.playoff_if_win == null || g.playoff_if_loss == null) {
     return `Too few games scored to simulate this league yet.${median}`;
   }
@@ -136,14 +149,13 @@ const card = (inner: string) => `<tr><td style="padding:0 0 14px;"><table role="
 export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagueId: string) => string }): string {
   const gl = gameLeagues(a.leagues);
   if (!gl.length) return "";
-  const lead = swingLeague(a.leagues);
   const rows = gl
     .map((l) => {
       const g = l.game;
-      const verdict = l === lead ? "See the Gambler above." : lineupVerdict(l, true);
+      const verdict = lineupVerdict(l, true);
       const label = rangeLabel(g);
       const verb = actionVerb(l);
-      const btn = `<a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${verb === "Fix" ? C.loss : C.ink};padding:7px 10px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb === "Fix" ? "Fix lineup" : "Open lineup"} &rarr;</a>`;
+      const btn = `<a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${verb === "Fix" ? C.loss : C.ink};padding:7px 10px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb === "Fix" ? "Fix" : "Open"} ${esc(tidy(l.leagueName))} lineup &rarr;</a>`;
       const lc = LEAGUE_COLORS[a.leagues.indexOf(l) % LEAGUE_COLORS.length];
       return `<tr><td style="padding:12px 0 12px 12px;border-top:1px solid ${C.rule};border-left:4px solid ${lc};">
 <div style="font:700 11px ${SANS};letter-spacing:.04em;color:${C.mute};text-transform:uppercase;"><span style="color:${lc};">${esc(tidy(l.leagueName))}</span>${label ? ` · ${esc(label)}` : ""}</div>
@@ -154,8 +166,8 @@ export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagu
     })
     .join("");
   const top = gl[0];
-  const head = top.game.playoff_if_win != null && swingSize(top.swing) >= 0.05 ? "Biggest playoff swing first" : "Your games";
-  return card(`${kicker(`Your ${gl.length} ${gl.length === 1 ? "game" : "games"} this week · ${head}`)}<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">League by league: your odds, your last meeting, and whether to change the lineup.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>`);
+  const head = top.game.playoff ? "Title and elimination games first" : top.game.playoff_if_win != null && swingSize(top.swing) >= 0.05 ? "Biggest playoff swing first" : "Your games";
+  return card(`${kicker(`Your ${gl.length} ${gl.length === 1 ? "game" : "games"} this week · ${head}`)}<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">League by league: ${top.game.playoff ? "what is at stake" : "your odds"}, your last meeting, and whether to change the lineup.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>`);
 }
 
 /** Primary team colors for the root-for chips (public team branding colors). */
@@ -204,14 +216,13 @@ export function renderGamesText(a: { leagues: LeagueLineup[]; lineupHref: (leagu
   const out: string[] = [];
   if (gl.length) {
     out.push(`YOUR ${gl.length} ${gl.length === 1 ? "GAME" : "GAMES"} THIS WEEK`);
-    const lead = swingLeague(a.leagues);
     for (const l of gl) {
       const g = l.game;
       const label = rangeLabel(g);
       out.push(`  ${tidy(l.leagueName)}${label ? ` (${label})` : ""}: ${g.myTeam} (${g.myRecord}) vs ${g.opponent} (${g.oppRecord})`);
       out.push(`    ${stakesLine(g)}${scoringLine(g) ? ` ${scoringLine(g)}` : ""}${rematchLine(g) ? ` ${rematchLine(g)}` : ""}`);
-      out.push(`    Lineup: ${l === lead ? "See the Gambler above." : lineupVerdict(l, true)}`);
-      out.push(`    ${actionVerb(l) === "Fix" ? "Fix lineup" : "Open lineup"}: ${a.lineupHref(l.leagueId)}`);
+      out.push(`    Lineup: ${lineupVerdict(l, true)}`);
+      out.push(`    ${actionVerb(l) === "Fix" ? "Fix" : "Open"} ${tidy(l.leagueName)} lineup: ${a.lineupHref(l.leagueId)}`);
     }
   }
   const { forYou, against } = rootRows(a.leagues);

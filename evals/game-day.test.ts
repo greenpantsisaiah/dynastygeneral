@@ -9,7 +9,9 @@
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "../src/lib/sleeper/schemas";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
-import { actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, moneyballRead, panelHeadline, strategistRead } from "../src/lib/email/game-day/panel";
+import { actionLeagues, actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { lintLineupLinks } from "../src/lib/email/game-day/links";
+import { buildLineupLanding } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
 import type { WeekGame } from "../src/lib/email/game-day/lineup";
@@ -144,11 +146,17 @@ check("Moneyballer never mentions the hole", !mb.lines.some((l) => l.includes("R
 check("Gambler reads a game or says none matters", gamblerRead(panel.leagues).lines.length >= 1);
 check("order box names the hole first", agreeLine(panel.leagues).startsWith("First, fix Ray Out in Test League"), agreeLine(panel.leagues));
 check("order box never claims a consensus nobody stated", !/All 3 agree/.test(agreeLine(panel.leagues)));
+{
+  // Isaiah, 2026-11-29: "spend my time on 12 Man." next to "nothing to fix" gave no action.
+  const al = agreeLine(panel.leagues);
+  check("order box never says 'spend your time' without an action", !/spend your time/i.test(al), al);
+  check("every lineup button is an action: no button for a league that needs nothing", actionLeagues(panel).every((l) => actionVerb(l) !== "Open"));
+}
 check("verb is Fix with a hole", actionVerb(at10) === "Fix");
 check("verb is Check with only inactives to watch", actionVerb({ ...at10, swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") }) === "Check");
-check("headline leads with the decision count, then the first named move", panelHeadline(panel).startsWith("3 decisions to make today. First: start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
+check("headline leads with the decision count, then the first named move", panelHeadline(panel).startsWith("3 decisions today. First: start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
 check("headline counts the fixes, not game-time calls", /^3 decisions/.test(panelHeadline(panel)), panelHeadline(panel));
-const em = composeGameDayEmail({ ownerName: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10, userNames: ["Test League"] });
+const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10, userNames: ["Test League"] });
 // Subject (Isaiah, 2026-11-29): "{N} decision(s) today. {League} is your playoff game."
 {
   const swing = (win_pct: number, w: number, l: number) => ({ win_pct, playoff_now: (w + l) / 2, playoff_if_win: w, playoff_if_loss: l, opponent: "Opp" });
@@ -157,6 +165,48 @@ const em = composeGameDayEmail({ ownerName: "izzy", panel, unsubscribeUrl: "http
   const one = { week: 12, leagues: [base], skipped: [] };
   check("subject counts decisions, plural", /^3 decisions today\. /.test(gameDaySubject(one)), gameDaySubject(one));
   const big = { ...calm, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup;
+  // Headline rules (Isaiah, 2026-11-29: "doesn't tell me the decision", "says I need to make a decision then recommends no changes", "states 12 Man. twice").
+  {
+    const count = (h: string, n: string) => h.split(n).length - 1;
+    const problems = (h: string, ls: LeagueLineup[]) => {
+      const out: string[] = [];
+      const n = Number(/^(\d+) decisions? today/.exec(h)?.[1] ?? (/^No decisions today/.test(h) ? 0 : NaN));
+      if (Number.isNaN(n)) out.push("does not open with the decision count");
+      if (n > 0 && !/^\d+ decisions? today(: |\. First: )(start|put) /i.test(h)) out.push("count without the named decision");
+      if (n > 0 && /no changes|needs no|lineup is set\b.*decision/i.test(h)) out.push("asks for a decision, then says no changes");
+      for (const l of ls) if (count(h, l.leagueName) > 1) out.push(`names ${l.leagueName} twice`);
+      return out;
+    };
+    const sw = at10.swaps[0];
+    const dd = { ...calm, leagueId: "dd", leagueName: "Dynasty Disasters", swing: null, swaps: [sw] } as LeagueLineup;
+    const bigSet = { ...calm, leagueId: "12", leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup;
+    const quiet = (i: number) => ({ ...calm, leagueId: `q${i}`, leagueName: `Quiet ${i}`, swing: null }) as LeagueLineup;
+    const cases: Array<[string, LeagueLineup[], RegExp]> = [
+      ["zero moves, big game", [bigSet, quiet(1)], /^No decisions today: every lineup is set\. 12 Man\. is your big game, playoffs 95% with a win, 55% with a loss\.$/],
+      ["zero moves, no big game", [quiet(1), quiet(2)], /^No decisions today: every lineup is already your best\.$/],
+      ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\. 12 Man\\. is your big game, playoffs 95% with a win, 55% with a loss\\.$`)],
+      ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT\. That is your big game: playoffs 95% with a win, 55% with a loss\.$/],
+      ["many moves across leagues incl. the big game", [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^4 decisions today\. First: .+ Then .+\.$/],
+    ];
+    for (const [name, ls, re] of cases) {
+      const h = panelHeadline({ week: 12, leagues: ls, skipped: [] });
+      check(`headline (${name}) matches the rule`, re.test(h), h);
+      check(`headline (${name}) passes every headline check`, problems(h, ls).length === 0, `${h} :: ${problems(h, ls).join("; ")}`);
+    }
+    {
+      // Reviewer 2026-11-29: under a "1 decision" headline the first analyst must own that decision, not say "no change".
+      const shot = { week: 12, leagues: [bigSet, dd, quiet(1)], skipped: [] };
+      const order = voiceOrder(shot).map((v) => v.key);
+      check("first analyst owns the headline's decision (move elsewhere: Moneyballer leads, Gambler last)", order[0] === "moneyball" && order[order.length - 1] === "gambler", order.join());
+      const first = reads(shot)[0].lines.join(" ");
+      check("first analyst card never says no change under a decision headline", !/no change|zero changes/i.test(first), first);
+      const g = gamblerRead(shot.leagues).lines.join(" ");
+      check("Gambler card does not repeat the headline's playoff swing", !/with a win|with a loss/.test(g), g);
+      check("Gambler card on a set lineup says something about the game, not 'no change here'", !/no change here|zero changes/i.test(g) && /Root for/.test(g) && !/% to win/.test(g), g);
+      check("no decision: Gambler still leads the big game", voiceOrder({ week: 12, leagues: [bigSet, quiet(1)], skipped: [] })[0].key === "gambler");
+    }
+    check("headline check catches the 2026-11-29 failure", problems("1 decision to make today (Dynasty Disasters). Big game: 12 Man., playoffs 95% with a win, 55% with a loss; 12 Man. needs no changes.", [bigSet, dd]).length >= 2);
+  }
   check("subject: zero decisions + playoff game", gameDaySubject({ week: 12, leagues: [big], skipped: [] }) === "No decisions today. 12 Man. is your playoff game.", gameDaySubject({ week: 12, leagues: [big], skipped: [] }));
   const small = { ...calm, leagueName: "Low Stakes", swing: swing(0.5, 0.51, 0.49) } as LeagueLineup;
   check("subject: no playoff swing falls back to the big game", gameDaySubject({ week: 12, leagues: [small], skipped: [] }) === "No decisions today. Low Stakes is your big game.", gameDaySubject({ week: 12, leagues: [small], skipped: [] }));
@@ -166,8 +216,8 @@ const em = composeGameDayEmail({ ownerName: "izzy", panel, unsubscribeUrl: "http
 }
 check("email lint clean", em.lint.length === 0, em.lint.join(" | "));
 check("no em dash", !/—/.test(em.html + em.text));
-check("Sleeper lineup link", em.html.includes("https://sleeper.com/leagues/L1/team"));
-const bad = composeGameDayEmail({ ownerName: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "", sendDate: sunday10, preview: true });
+check("lineup button opens our per-league lineup page", em.html.includes("https://dynastygeneral.app/lineup/L1?u=izzy"));
+const bad = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "", sendDate: sunday10, preview: true });
 check("missing address is a lint failure shown on previews", bad.lint.includes("missing mailing address") && bad.html.includes("Preview only"));
 
 
@@ -206,8 +256,21 @@ console.log("not playing");
   check("early fallback that outscores the Questionable starter is the call", f?.startFallback === true && f.replacement?.id === "t2");
   const lines = strategistRead([r]).lines.join(" ");
   check("Strategist says start the fallback, never keep the weaker starter", /start Tad Hurt over Ty Q by 12:00 PM CT/.test(lines) && !/keep Ty Q/i.test(lines), lines);
-  check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || /^\d+ decisions? to make today/.test(panelHeadline({ week: 12, leagues: [r], skipped: [] })), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
+  check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || /^\d+ decisions? today/.test(panelHeadline({ week: 12, leagues: [r], skipped: [] })), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
   check("Moneyballer says every OTHER starter when the Strategist owns a slot", moneyballRead([r]).lines.every((l) => !/^Every starter/.test(l)));
+}
+
+{
+  // Reviewer 2026-11-29: "keep X in ... X outscores him (6.9 points a game to his 26.3)" had the averages reversed.
+  const sp = new Map(players);
+  sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
+  sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 20, t2: 4 });
+  const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
+  const lines = strategistRead([r]).lines.join(" ");
+  const m = /keep Ty Q in[^.]*\.[^.]*Ty Q outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
+  check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
 }
 
 console.log("games and root for");
@@ -236,7 +299,7 @@ console.log("games and root for");
   }
   check("a player for and against you nets to zero and drops", !rr.forYou.some((r) => r.player.id === "y") && !rr.against.some((r) => r.player.id === "y"));
   check("root against", rr.against.map((r) => r.player.id).join() === "z");
-  const none = composeGameDayEmail({ ownerName: "izzy", panel: { week: 12, leagues: [], skipped: [{ leagueName: "X", reason: "could not load" }] }, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10 });
+  const none = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: { week: 12, leagues: [], skipped: [{ leagueName: "X", reason: "could not load" }] }, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10 });
   check("zero lineups read blocks the broadcast, never says lineups are set", none.lint.length > 0 && !/lineups are set/.test(none.subject));
 }
 
@@ -248,11 +311,42 @@ console.log("owner rules");
   if (/biggest game/i.test(txt)) check("OR1: biggest game carries a lineup verdict or move", /lineup (is already your best|: (Make \d+ change|No change|Already optimal|Check it))/.test(txt));
   // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
   const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
-  check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Make \d+ change|No change|Already optimal|Check it)/.test(l)));
+  check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (Make \d+ change|No change|Already optimal|Check it)/.test(l)));
+  // Owner feedback 2026-11-29: "Lineup: See the Gambler above" is a non-answer. Every league states its own call.
+  check("OR2b: no league card defers its lineup call to another section", !/see the (gambler|strategist|moneyballer)/i.test(txt) && !/see the (gambler|strategist|moneyballer)/i.test(em.html));
   // OR6 (Isaiah, twice on 2026-11-28): the hero opens with the decision count. Mirrors heroOpensWithDecisionCount (#184).
   const heroLine = em.text.split("\n").find((l) => /decision/.test(l)) ?? "";
   check("OR6: hero opens with the number of decisions", /^(\d+|No) decisions?\b/.test(heroLine) && /^(\d+|No) decisions?\b/.test(em.subject), `${heroLine} | ${em.subject}`);
   check("headline names the league that needs no changes", !/no changes needed/.test(em.subject) && (!/needs no changes/.test(em.subject) || /; .+ needs no changes/.test(em.subject)), em.subject);
+  // Owner feedback 2026-11-29 (lineup links): every lineup button lands on the league it names, never a raw Sleeper link.
+  check("OR7: compose lint passes the lineup-link check", !em.lint.some((l) => /lineup button|names .* but opens/.test(l)), em.lint.join(" | "));
+  const hrefs = [...em.html.matchAll(/href="([^"]+)"[^>]*>(?:Fix|Check|Open)[^<]*/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  check("OR7: every lineup button opens /lineup/{that league}?u={user}", hrefs.length > 0 && hrefs.every((h) => h === "https://dynastygeneral.app/lineup/L1?u=izzy"), hrefs.join(" "));
+  check("OR7: no sleeper.com link anywhere in the email", !/sleeper\.(com|app)/.test(em.html) && !/sleeper\.(com|app)/.test(em.text));
+  const L2 = [{ leagueId: "111", leagueName: "12 Man." }, { leagueId: "222", leagueName: "Europa" }];
+  check("OR7: lint catches a button that names one league and opens another", lintLineupLinks(`<a href="https://d.app/lineup/222?u=x">Fix 12 Man. &rarr;</a>`, L2).some((l) => /names 12 Man\. but opens league 222/.test(l)));
+  check("OR7: lint catches a raw sleeper.com lineup button", lintLineupLinks(`<a href="https://sleeper.com/leagues/111/team">Open lineup &rarr;</a>`, L2).length === 1);
+  check("OR7: lint passes a correct button", lintLineupLinks(`<a href="https://d.app/lineup/111?u=x">Open 12 Man. &rarr;</a>`, L2).length === 0);
+  {
+    const land = buildLineupLanding({ leagueId: "L1", leagueName: "Test League ", week: 12, lineup: at10 });
+    check("OR7: lineup page states this league's own call and names it in the Sleeper handoff", land.call === lineupVerdict(at10, true) && land.handoff.includes("Test League") && land.sleeperHref.endsWith("/leagues/L1/team"), JSON.stringify(land));
+    const unread = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null });
+    check("OR7: an unread lineup still names the league and says what to check", /could not be read/.test(unread.call) && unread.call.includes("Test League"));
+    const noUser = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "no_username" });
+    check("OR7: a link with no username says the username is missing, not that something is down", /missing your Sleeper username/.test(noUser.call) && !/could not be read/.test(noUser.call), noUser.call);
+    const skip = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, skipped: "best ball sets itself" });
+    check("OR7: a skipped league says why and points to Sleeper", /does not check this lineup \(best ball sets itself\)/.test(skip.call) && !/to set it/.test(skip.call) && skip.verb === "Open" && !skip.primary);
+    const bad = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "unknown_username" });
+    check("OR7: an unknown username says so, not that something is down", /didn't return the username/.test(bad.call) && !/could not be read/.test(bad.call), bad.call);
+    const notIn = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "not_member" });
+    check("OR7: a username outside the league says so", /isn't in Test League/.test(notIn.call), notIn.call);
+    const setL = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, fixes: [], swaps: [], matchups: [] } });
+    check("OR7: a set lineup gets a secondary Sleeper button; a lineup with a change gets the primary one", !setL.primary && (actionVerb(at10) === "Open" || land.primary), JSON.stringify({ set: setL.primary, verb: actionVerb(at10), land: land.primary }));
+    const after = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, allKickedOff: true } });
+    const lateK = lineupVerdict({ ...at10, fixes: [], swaps: [], matchups: [], missedSlots: ["K"] }, true);
+    check("an empty slot whose bench fits have kicked off is never called 'already optimal'", /Too late to fill the empty K/.test(lateK) && !/Already optimal/.test(lateK), lateK);
+    check("OR7: after every kickoff the page says the lineup is locked, with no stale 'before kickoff' call", /has kicked off/.test(after.call) && !/ by \d/.test(after.call) && after.verb === "Open" && after.stakes === null, after.call);
+  }
   // OR3: root-for is rendered as chips and dots, not prose.
   check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));
 }

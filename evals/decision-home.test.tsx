@@ -73,7 +73,7 @@ const digest: DecisionDigest = {
 const hrefs = {
   offer: (i: { league_id: string | null }) => `/leagues/${i.league_id}?tab=trades`,
   coach: (i: { league_id: string | null }) => `/leagues/${i.league_id}?coach=1`,
-  sleeper: (i: { league_id: string | null }) => `https://sleeper.com/leagues/${i.league_id}/team`,
+  lineup: (id: string) => `/lineup/${id}?u=tester`,
   league: (id: string) => `/leagues/${id}`,
   item: (i: { id: string }) => `/home?item=${encodeURIComponent(i.id)}`,
   allLeagues: "/leagues",
@@ -142,7 +142,7 @@ const escH = digest.headline.replace(/'/g, "&#x27;");
 check("trade headline moves into the subline", lHtml.includes(escH));
 check("lineup card sits above the league calls", lHtml.indexOf('id="lineups"') > 0 && lHtml.indexOf('id="lineups"') < lHtml.indexOf("No trade move this week"));
 check("all three analysts read the lineups", (lHtml.match(/title="(Strategist|Moneyballer|Gambler): /g) ?? []).length >= 3 || ["Strategist", "Moneyballer", "Gambler"].every((n) => lHtml.includes(n)));
-check("each action opens the lineup in Sleeper", lHtml.includes('href="https://sleeper.com/leagues/rd/team"') && lHtml.includes("Fix 777. →"));
+check("each action opens that league's lineup page, never a raw Sleeper link (2026-11-29)", lHtml.includes('href="/lineup/rd?u=tester"') && lHtml.includes("Fix 777. →") && !/href="https:\/\/sleeper\.com/.test(lHtml));
 const tHtml = renderToStaticMarkup(<DecisionHome digest={digest} items={items} focusId={null} hrefs={hrefs} lineups={desk} />);
 check("with trade cards, the trade headline still leads", tHtml.includes(`>${escH}<`) && tHtml.indexOf(evansId) < tHtml.indexOf('id="lineups"'));
 const teams: TeamTile[] = [
