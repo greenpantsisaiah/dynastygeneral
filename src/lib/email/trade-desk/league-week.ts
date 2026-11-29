@@ -138,6 +138,8 @@ export function buildLeagueWeek(args: {
         playoffWeekStart: args.playoffWeekStart,
         playoffTeams: args.playoffTeams,
         medianGame: args.medianGame,
+        // Today's injuries in both runs, so the week-over-week change is the result, not the news.
+        players: args.players,
       }),
       { seed: args.seed },
     );

@@ -9,8 +9,9 @@
  * zero points, which is how the remaining schedule is read.
  */
 
-import type { SleeperMatchup } from "@/lib/sleeper/schemas";
-import type { SimInput, SimTeam } from "./season-sim";
+import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import type { KnownAbsence, SimInput, SimTeam } from "./season-sim";
 
 export interface SleeperSimArgs {
   rosterIds: number[];
@@ -29,6 +30,13 @@ export interface SleeperSimArgs {
    * 11-week season reads 11-11, not 5-6. Off by default.
    */
   medianGame?: boolean;
+  /**
+   * Sleeper player records (injury_status, position) for rostered players.
+   * When present, starters who are out today come off their roster's mean
+   * for the weeks they will miss (computeKnownAbsences). Absent players in
+   * the map are treated as healthy.
+   */
+  players?: Map<string, SleeperPlayer>;
 }
 
 /**
@@ -109,13 +117,140 @@ export function buildSimInputFromSleeper(args: SleeperSimArgs): SimInput {
       }
     }
   }
+  const known = args.players ? computeKnownAbsences({ ...args, players: args.players }) : null;
   return {
     teams: [...teams.values()],
     scored,
     remaining,
     playoffTeams: args.playoffTeams,
     medianGame: args.medianGame === true,
+    ...(known && known.absences.length > 0 ? { weeklyShift: known.weeklyShift, absences: known.absences } : {}),
   };
+}
+
+/**
+ * Upcoming games a player with this Sleeper designation is assumed to miss.
+ * Floors from NFL rules, not a fitted injury model: reserve/injured and
+ * in-season PUP both sit a player at least 4 games; Out and a suspension of
+ * unknown length cover the next game. Questionable and Doubtful players
+ * usually play or are decided on game day, so they stay in.
+ * FIXME: hardcoded, no canonical yet. Replace with absence lengths measured
+ * from nflverse injury reports (scoping doc "Depth risk in title odds",
+ * 2026-11-29); log the change as a new playoff_odds / title_odds version.
+ */
+export const KNOWN_ABSENCE_WEEKS: Readonly<Record<string, number>> = {
+  IR: 4,
+  PUP: 4,
+  Out: 1,
+  Sus: 1,
+  Suspended: 1,
+};
+/** IR and PUP carry a minimum stay; games already missed count toward it. */
+const MINIMUM_STAY = new Set(["IR", "PUP"]);
+
+/**
+ * Starters who are out today, and how much each one's absence costs his
+ * roster per upcoming week. The team mean in the simulator is this season's
+ * average, which still contains the weeks he played. The correction takes
+ * off his share of that average: (his started ppg minus the next healthy
+ * player at his position) times the share of scored weeks he started. A
+ * player who already sat for weeks has a smaller share, so a long absence
+ * is not taken off twice.
+ */
+export function computeKnownAbsences(args: SleeperSimArgs & { players: Map<string, SleeperPlayer> }): {
+  weeklyShift: Record<number, number[]>;
+  absences: KnownAbsence[];
+} {
+  const scoredWeeks = Object.keys(args.matchupsByWeek)
+    .map(Number)
+    .filter((w) => w < args.firstUnplayedWeek && w < args.playoffWeekStart && (args.matchupsByWeek[w]?.length ?? 0) > 0)
+    .sort((a, b) => a - b);
+  const posOf = (id: string) => playerPosition(args.players.get(id));
+  const statusOf = (id: string): string | null => {
+    const s = args.players.get(id)?.injury_status;
+    return typeof s === "string" && s in KNOWN_ABSENCE_WEEKS ? s : null;
+  };
+
+  // League bench level by position: what a body off the bench or the wire
+  // scores. Used when a roster has nobody behind the injured starter.
+  const benchPts = new Map<string, number[]>();
+  for (const w of scoredWeeks) {
+    for (const row of args.matchupsByWeek[w]) {
+      const starters = new Set(row.starters ?? []);
+      const pts = pointsMap(row);
+      for (const id of row.players ?? []) {
+        // Zero-point bench weeks are mostly byes and inactive players, not
+        // what a body pressed into the lineup scores.
+        if (starters.has(id) || !(pts[id] > 0)) continue;
+        const pos = posOf(id);
+        if (!pos) continue;
+        const list = benchPts.get(pos) ?? [];
+        list.push(pts[id]);
+        benchPts.set(pos, list);
+      }
+    }
+  }
+  const benchLevel = (pos: string) => {
+    const v = [...(benchPts.get(pos) ?? [])].sort((a, b) => a - b);
+    if (v.length === 0) return 0;
+    const m = Math.floor(v.length / 2);
+    return v.length % 2 === 0 ? (v[m - 1] + v[m]) / 2 : v[m];
+  };
+
+  const weeklyShift: Record<number, number[]> = {};
+  const absences: KnownAbsence[] = [];
+  for (const rid of args.rosterIds) {
+    const rowFor = (w: number) => args.matchupsByWeek[w]?.find((r) => r.roster_id === rid);
+    const played = scoredWeeks.filter((w) => rowFor(w));
+    if (played.length === 0) continue;
+    // Current roster: this week's row lists it when Sleeper has the week, else the last scored week.
+    const current = rowFor(args.firstUnplayedWeek)?.players ?? rowFor(played[played.length - 1])?.players ?? [];
+    for (const id of current) {
+      const status = statusOf(id);
+      const pos = posOf(id);
+      if (!status || !pos) continue;
+      const startedIn = played.filter((w) => (rowFor(w)?.starters ?? []).includes(id));
+      if (startedIn.length === 0) continue;
+      const { ppg_started } = startedPoints(args.matchupsByWeek, rid, id, args.firstUnplayedWeek);
+      if (ppg_started == null) continue;
+
+      // Who steps in: a healthy player at the position who was not already
+      // starting next to him (a fellow starter keeps his own slot).
+      const candidates = current.filter((o) => {
+        if (o === id || posOf(o) !== pos || statusOf(o)) return false;
+        const coStarted = startedIn.filter((w) => (rowFor(w)?.starters ?? []).includes(o)).length;
+        return coStarted * 2 < startedIn.length;
+      });
+      const repl = replacementPpg(args.matchupsByWeek, rid, candidates, args.firstUnplayedWeek);
+      const replacement = repl.player_id ? repl : { player_id: null, ppg: benchLevel(pos) };
+
+      let weeksOut = KNOWN_ABSENCE_WEEKS[status];
+      if (MINIMUM_STAY.has(status)) {
+        let sat = 0;
+        for (let k = played.length - 1; k >= 0 && !(rowFor(played[k])?.starters ?? []).includes(id); k--) sat++;
+        weeksOut = Math.max(1, weeksOut - sat);
+      }
+      const share = startedIn.length / played.length;
+      const loss = share * Math.max(0, ppg_started - replacement.ppg);
+      if (loss <= 0) continue;
+      const arr = weeklyShift[rid] ?? [];
+      for (let w = 0; w < weeksOut; w++) arr[w] = (arr[w] ?? 0) - loss;
+      weeklyShift[rid] = Array.from(arr, (x) => x ?? 0);
+      absences.push({
+        roster_id: rid,
+        player_id: id,
+        position: pos,
+        status,
+        weeks_out: weeksOut,
+        ppg_started,
+        replacement_id: replacement.player_id,
+        replacement_ppg: replacement.ppg,
+        start_share: share,
+        weekly_loss: loss,
+      });
+    }
+  }
+  return { weeklyShift, absences };
 }
 
 function pointsMap(row: SleeperMatchup): Record<string, number> {
