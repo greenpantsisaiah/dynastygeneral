@@ -173,12 +173,20 @@ const TITLE_THREAT_PCT = 0.15;
 /** Under this playoff chance a team is a long shot, not on the bubble. */
 const LONG_SHOT_PCT = 0.15;
 
-/** "level with yardmaster9000" / "2 games back of yardmaster9000" / "1 game up on yardmaster9000". */
+/** Title-odds gap (10 points) past which a same-record rival is "level on record", not "neck and neck". */
+const LEVEL_ODDS_GAP = 0.1;
+
+/** "neck and neck with yardmaster9000" / "2 games back of yardmaster9000" / "1 game up on yardmaster9000". */
 function rivalPhrase(me: NonNullable<LeagueCharacter["me"]>, r: NonNullable<LeagueCharacter["rival"]>, favorite: boolean): string {
   const gap = r.wins + r.ties / 2 - (me.wins + me.ties / 2);
   const g = (n: number) => (n === 1 ? "1 game" : `${n} games`);
   if (favorite) return gap > 0 ? `though ${r.manager} is ${g(gap)} up at ${rec(r)}` : `${r.manager} closest at ${fmtPct(r.title_pct)}`;
-  if (gap === 0) return `neck and neck with ${r.manager}`;
+  if (gap === 0) {
+    // Same record, very different odds reads as "level", not "neck and neck" (design-qa #227).
+    return Math.abs(r.title_pct - me.title_pct) > LEVEL_ODDS_GAP
+      ? `level on record with ${r.manager} (${fmtPct(me.title_pct)} vs ${fmtPct(r.title_pct)} to win it all)`
+      : `neck and neck with ${r.manager}`;
+  }
   return gap > 0 ? `${g(gap)} back of ${r.manager}` : `${g(-gap)} up on ${r.manager}, who has the better odds`;
 }
 
