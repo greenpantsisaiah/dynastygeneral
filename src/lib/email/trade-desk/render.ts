@@ -229,7 +229,7 @@ export function heroHeadline(m: TradeDeskModel): string {
       if (race) return race === n ? `Title still in reach in all ${plural(n, "league")}.` : `Title still in reach in ${race} of your ${plural(n, "league")}.`;
       if (pending) return pending === n ? `Playoff brackets not posted yet in all ${plural(n, "league")}.` : `Playoff brackets not posted yet in ${pending} of your ${plural(n, "league")}.`;
       const cons = ps.filter((l) => kindOf(l) === "consolation").length;
-      return cons ? `No title on the line: ${plural(cons, "consolation game")} in Week ${m.aheadWeek}.` : `Your title runs are over in all ${plural(ps.length, "playoff league")}.`;
+      return cons ? `No title on the line: ${plural(cons, consolationNoun(m))} in Week ${m.aheadWeek}.` : `Your title runs are over in all ${plural(ps.length, "playoff league")}.`;
     }
     return "No trades worth trying this week.";
   }
@@ -266,7 +266,7 @@ export function heroSub(m: TradeDeskModel): string {
   if (po.length) {
     const games = m.leagues.filter(hasGameDayRead).length;
     const sunday = games ? "Sunday's game-day email sets the lineups." : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this Sunday.`;
-    parts.push(`Week ${m.aheadWeek} is a playoff week in ${po.length === n ? `all ${plural(n, "league")}` : `${po.length} of your ${plural(n, "league")}`}. The table shows each bracket game. ${sunday}`);
+    parts.push(`Week ${m.aheadWeek} is a playoff week in ${po.length === n ? `all ${plural(n, "league")}` : `${po.length} of your ${plural(n, "league")}`}.${po.some((l) => kindOf(l) === "alive" || kindOf(l) === "consolation") ? " The table shows each bracket game." : ""} ${sunday}`);
   }
   if (closed > 0) parts.push(closed === n ? `${n === 1 ? "Your 1 league is" : `All ${n} leagues are`} past the trade deadline or best ball.` : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
   if (read > 0) parts.push(read === n ? `In all ${plural(n, "league")} the analysts see no sale worth trying.` : `In the ${read === 1 ? "1 league" : `${read} leagues`} with a read, the analysts see no sale worth trying.`);
@@ -395,6 +395,12 @@ const PLAYOFF_ORDER: Record<string, number> = { alive: 0, bye: 1, consolation: 2
 const kindOf = (l: DeskLeague) => l.playoff?.status.kind;
 /** Playoff leagues still in the title race: playing for it this week or on a bye. */
 const inTitleRace = (l: DeskLeague) => kindOf(l) === "alive" || kindOf(l) === "bye";
+/** "third-place game" when every placement game this week is the same one, else "consolation game" (one name in the H1 and the table). */
+function consolationNoun(m: TradeDeskModel): string {
+  const names = new Set(m.leagues.filter((l) => kindOf(l) === "consolation").map((l) => placementName(l.playoff!.status.placement)));
+  const one = names.size === 1 ? [...names][0] : null;
+  return one ? `${one} game` : "consolation game";
+}
 /** Sunday's Game Day email reads a lineup here (it skips best ball, byes and teams that are out). */
 export function hasGameDayRead(l: DeskLeague): boolean {
   if (l.kind === "best_ball") return false;
@@ -438,12 +444,13 @@ export function playoffHeadline(m: TradeDeskModel): string | null {
   const bye = count("bye");
   const cons = count("consolation");
   const pending = count("unknown");
-  // "a third-place game" when every placement game is the same one, else "a consolation game".
-  const consLabel = () => {
-    const names = new Set(ps.filter((l) => kindOf(l) === "consolation").map((l) => placementName(l.playoff!.status.placement)));
-    const one = names.size === 1 ? [...names][0] : null;
-    return one ? `a ${one} game` : "a consolation game";
-  };
+  const consLabel = () => `a ${consolationNoun(m)}`;
+  const pl = pendingLine(m);
+  // When the H1 already gives the bracket status (no title race left), the table headline keeps only what is new: the record and the one pending sentence.
+  if (m.cards.length === 0 && !alive && !bye) {
+    // "" (not null) so the regular-season week headline never fills in.
+    return [rec.trim(), pl].filter(Boolean).join(" ");
+  }
   const parts = [
     alive ? `alive in ${plural(alive, "league")}` : null,
     bye ? `on a bye in ${bye}` : null,
@@ -453,7 +460,6 @@ export function playoffHeadline(m: TradeDeskModel): string | null {
   // "No title games left" only when every bracket is posted and none is in the race.
   const none = !alive && !bye && !pending ? `no title games left for you${cons ? `; ${consLabel()} in ${cons}` : ""}.` : null;
   const head = `${rec}Week ${m.aheadWeek}: ${none ?? `${parts.join(", ")}.`}`;
-  const pl = pendingLine(m);
   if (pl && pending === ps.length) return `${rec}Week ${m.aheadWeek}: ${pl.charAt(0).toLowerCase()}${pl.slice(1)}`.replace(/: sleeper/, ": Sleeper");
   return pl ? `${head} ${pl}` : head;
 }
