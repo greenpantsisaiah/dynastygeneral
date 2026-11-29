@@ -306,10 +306,10 @@ export function panelHeadline(p: LineupPanel): string {
     const s = top.swing!;
     const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
     const set = lineupVerdict(top).startsWith("Already your best");
-    const count = moves.length ? `${plural(moves.length, "lineup move")} today${where.length ? ` (${andList(where)})` : ""}.` : "No lineup moves today.";
+    const count = moves.length ? `${plural(moves.length, "decision")} to make today${where.length ? ` (${andList(where)})` : ""}.` : "0 decisions to make today.";
     return tidy(`${count} Big game: ${top.leagueName}, playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss${set ? `; ${top.leagueName} needs no changes` : ""}.`);
   }
-  return "No lineup moves today: every lineup is already your best.";
+  return "0 decisions to make today: every lineup is already your best.";
 }
 
 // ---------- layout ----------
