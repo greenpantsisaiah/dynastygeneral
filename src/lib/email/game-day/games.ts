@@ -8,6 +8,7 @@
 
 import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import { playoffRange } from "@/lib/email/trade-desk/league-week";
+import { placementName } from "@/lib/sleeper/playoff-status";
 import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
 import { actionVerb, lineupVerdict, pctOf, tidy } from "./panel";
@@ -25,15 +26,27 @@ export const MAX_ROOT = 5;
 type WithGame = LeagueLineup & { game: WeekGame };
 const hasGame = (l: LeagueLineup): l is WithGame => !!l.game;
 
-/** Leagues with a game, biggest playoff swing first; leagues the sim declined last. */
+/**
+ * Leagues with a game. Playoff weeks: the title game, then elimination
+ * games, then placement and consolation games (design-qa, PR #241).
+ * Regular season: biggest playoff swing first; leagues the sim declined last.
+ */
 export function gameLeagues(leagues: LeagueLineup[]): WithGame[] {
+  const stage = (g: WeekGame) => (!g.playoff ? 1 : g.playoff.kind === "alive" ? (g.playoff.final ? 0 : 0.5) : 2);
   const swing = (g: WeekGame) => (g.playoff_if_win != null && g.playoff_if_loss != null ? g.playoff_if_win - g.playoff_if_loss : -1);
-  return leagues.filter(hasGame).sort((a, b) => swing(b.game) - swing(a.game) || a.leagueName.localeCompare(b.leagueName));
+  return leagues.filter(hasGame).sort((a, b) => stage(a.game) - stage(b.game) || swing(b.game) - swing(a.game) || a.leagueName.localeCompare(b.leagueName));
 }
 
 /** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
 export function stakesLine(g: WeekGame): string {
   const median = g.medianGame ? " You also play the league median this week." : "";
+  if (g.playoff) {
+    if (g.playoff.kind === "consolation") {
+      const name = placementName(g.playoff.placement);
+      return name ? `${name.charAt(0).toUpperCase()}${name.slice(1)} game: the title is decided elsewhere; win and you finish ${name === "third-place" ? "third" : name.replace("-place", "")}.` : "Consolation game: the title is decided elsewhere.";
+    }
+    return g.playoff.final ? "Title game: win and you are the league champion." : `Playoff round ${g.playoff.round}: win and you advance, lose and you are out.`;
+  }
   if (g.win_pct == null || g.playoff_now == null || g.playoff_if_win == null || g.playoff_if_loss == null) {
     return `Too few games scored to simulate this league yet.${median}`;
   }
@@ -154,8 +167,8 @@ export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagu
     })
     .join("");
   const top = gl[0];
-  const head = top.game.playoff_if_win != null && swingSize(top.swing) >= 0.05 ? "Biggest playoff swing first" : "Your games";
-  return card(`${kicker(`Your ${gl.length} ${gl.length === 1 ? "game" : "games"} this week · ${head}`)}<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">League by league: your odds, your last meeting, and whether to change the lineup.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>`);
+  const head = top.game.playoff ? "Title and elimination games first" : top.game.playoff_if_win != null && swingSize(top.swing) >= 0.05 ? "Biggest playoff swing first" : "Your games";
+  return card(`${kicker(`Your ${gl.length} ${gl.length === 1 ? "game" : "games"} this week · ${head}`)}<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">League by league: ${top.game.playoff ? "what is at stake" : "your odds"}, your last meeting, and whether to change the lineup.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>`);
 }
 
 /** Primary team colors for the root-for chips (public team branding colors). */
