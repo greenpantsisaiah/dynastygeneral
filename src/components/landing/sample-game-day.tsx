@@ -53,7 +53,7 @@ export function SampleGameDay() {
       <div className="mt-3 rounded-lg p-4" style={{ background: C.card }}>
         <Kicker>Weekend forecast · chance to win</Kicker>
         <p className="mt-1.5 text-sm" style={{ color: C.ink2 }}>
-          5,000 simulated seasons expect about <b style={{ color: C.ink }}>{expected.toFixed(1)} wins</b> from your {FORECAST.length} games.
+          Each bar is the share of 5,000 simulated seasons in which you win that game. Added up, you win about <b style={{ color: C.ink }}>{expected.toFixed(1)} of your {FORECAST.length} games</b> this weekend.
         </p>
         <ul className="mt-2 flex flex-col gap-2">
           {FORECAST.map((r) => (

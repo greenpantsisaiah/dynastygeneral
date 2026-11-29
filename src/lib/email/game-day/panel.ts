@@ -272,8 +272,8 @@ export function agreeLine(leagues: LeagueLineup[]): string {
   if (early.length) parts.push(`${holes.length ? "Then start" : "Start"} ${andList(early)}.`);
   if (swaps) parts.push(`${holes.length || early.length ? "Then make" : "Make"} the Moneyballer's ${plural(swaps, "swap")}.`);
   if (gt) {
-    const first = [...gtFixes].sort((a, b) => (a.inactives?.at.getTime() ?? 0) - (b.inactives?.at.getTime() ?? 0))[0];
-    parts.push(gt === 1 && first.starter && first.inactives ? `Check ${first.starter.name}'s status ${first.inactives.label} CT.` : `Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`);
+    const first = pendingChecks({ leagues })[0];
+    parts.push(gt === 1 && first ? (first.early ? `Decide on ${first.starter} before ${first.by} CT.` : `Check ${first.starter}'s status by ${first.by} CT.`) : `Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`);
   }
   // Isaiah, 2026-11-29: "says spend my time on 12 Man., but also says I'm good, so what action am I spending?"
   // The big game's stakes and root-for list live on the Gambler card and the league row; this box only orders the actions.
@@ -341,13 +341,32 @@ function collectMoves(p: LineupPanel): Move[] {
  *     headline never asks for a decision and then says nothing changes.
  *   - Each league name appears at most once.
  */
-/** Questionable starters waiting on inactives with no move to make yet: who, the swap if he sits, and when the news lands. Soonest first. */
-export function pendingChecks(p: LineupPanel): Array<{ starter: string; replacement: string | null; league: string; label: string; at: number }> {
-  const out: Array<{ starter: string; replacement: string | null; league: string; label: string; at: number }> = [];
+export interface PendingCheck {
+  starter: string;
+  replacement: string | null;
+  league: string;
+  /** The time the call has to be made by, e.g. "1:55 PM" (inactives) or "12:00 PM" (the fallback kicks off first). */
+  by: string;
+  /** True when the replacement kicks off before the starter's inactives: keep him in unless he is out before `by`. */
+  early: boolean;
+  at: number;
+}
+
+/**
+ * Questionable starters waiting on inactives with no move to make yet: who, the swap if he sits, and the DEADLINE.
+ * The deadline is the earlier of the starter's inactives time and the replacement's kickoff: if the fallback plays
+ * first, news after his kickoff can no longer be acted on (design-qa, 2026-11-29: "ruled out at 1:55 PM" with the
+ * fallback locked at 12:00 PM). The Strategist card reads the same two times. Soonest deadline first.
+ */
+export function pendingChecks(p: { leagues: LeagueLineup[] }): PendingCheck[] {
+  const out: PendingCheck[] = [];
   for (const l of p.leagues) {
     for (const f of l.fixes) {
       if (f.kind !== "game_time" || f.startFallback || !f.inactives || !f.starter) continue;
-      out.push({ starter: f.starter.name, replacement: f.replacement?.name ?? null, league: l.leagueName, label: f.inactives.label, at: f.inactives.at.getTime() });
+      const rk = f.replacement?.kickoff?.at;
+      const early = !!rk && rk.getTime() < f.inactives.at.getTime();
+      const by = early ? ctWhen(rk!, l.asOf) : f.inactives.label.replace(/^at /, "").replace(/ at /, " ");
+      out.push({ starter: f.starter.name, replacement: f.replacement?.name ?? null, league: l.leagueName, by, early, at: (early ? rk! : f.inactives.at).getTime() });
     }
   }
   return out.sort((a, b) => a.at - b.at);
@@ -366,9 +385,11 @@ export function panelHeadline(p: LineupPanel): string {
     if (pending.length) {
       // Only the move, with the computed inactives time; the big game and the count live on the line below (heroSubLine).
       const first = pending[0];
-      const move = first.replacement
-        ? `If ${first.starter} is ruled out ${first.label} CT, start ${first.replacement} in ${first.league}.`
-        : `${first.starter} has no healthy bench fit in ${first.league}: check the news ${first.label} CT.`;
+      const move = !first.replacement
+        ? `${first.starter} has no healthy bench fit in ${first.league}: check the news by ${first.by} CT.`
+        : first.early
+          ? `Keep ${first.starter} in ${first.league} unless he is out before ${first.by} CT.`
+          : `If ${first.starter} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, start ${first.replacement} in ${first.league}.`;
       return tidy(move);
     }
     if (!top) return "No decisions today: every lineup is already your best.";
@@ -402,9 +423,11 @@ export function panelHeadline(p: LineupPanel): string {
 export function gameDaySubject(p: LineupPanel): string {
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
   const n = collectMoves(p).length;
-  const count = n === 0 ? (pendingChecks(p).length ? "Check the inactives today." : "No decisions today.") : `${plural(n, "decision")} today.`;
+  const pend = n === 0 ? pendingChecks(p) : [];
+  const surname = (full: string) => full.split(" ").slice(1).join(" ") || full;
+  const count = n === 0 ? (pend.length ? `Decide on ${pend.length === 1 ? surname(pend[0].starter) : plural(pend.length, "starter")} by ${pend[0].by} CT.` : "No decisions today.") : `${plural(n, "decision")} today.`;
   const top = swingLeague(p.leagues);
-  if (top) return `${count} ${top.leagueName} is your playoff game.`;
+  if (top) return `${count} ${top.leagueName} is your big game.`;
   const big = p.leagues.filter((l) => l.swing).sort((a, b) => swingSize(b.swing) - swingSize(a.swing) || Math.abs(a.swing!.win_pct - 0.5) - Math.abs(b.swing!.win_pct - 0.5))[0];
   return big ? `${count} ${big.leagueName} is your big game.` : count;
 }

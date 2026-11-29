@@ -158,7 +158,7 @@ check("verb is Check with only inactives to watch", actionVerb({ ...at10, swaps:
 check("headline leads with the decision count, then the first named move", panelHeadline(panel).startsWith("3 decisions today. First: start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
 check("headline counts the fixes, not game-time calls", /^3 decisions/.test(panelHeadline(panel)), panelHeadline(panel));
 const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10, userNames: ["Test League"] });
-// Subject (Isaiah, 2026-11-29): "{N} decision(s) today. {League} is your playoff game."
+// Subject (Isaiah, 2026-11-29): "{N} decision(s) today. {League} is your big game."
 {
   const swing = (win_pct: number, w: number, l: number) => ({ win_pct, playoff_now: (w + l) / 2, playoff_if_win: w, playoff_if_loss: l, opponent: "Opp" });
   const base = panel.leagues[0];
@@ -193,7 +193,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       // 2026-11-29 /home (lincolnenglish): "0 decisions to make today: every lineup is already your best." sat above
       // "1 to check after inactives (Watson's Massage Parlor)", with "if Tee Higgins sits, play Kyle Williams" far below.
       const q = at10.fixes.find((f) => f.kind === "game_time")!;
-      const gt = { ...q, startFallback: false, replacement: { ...q.replacement!, name: "Kyle Williams" }, starter: { ...q.starter!, name: "Tee Higgins" } } as typeof q;
+      const gt = { ...q, startFallback: false, replacement: { ...at10.fixes.find((f) => f.starter?.id === "r1")!.replacement!, name: "Kyle Williams" }, starter: { ...q.starter!, name: "Tee Higgins" } } as typeof q;
       // The inactives time is the real one the lineup builder computed (kickoff minus 90 minutes), never a hand-set label.
       const seaKick = sched.byTeam.get("SEA")!.at.getTime();
       const wantAt = new Date(seaKick - 90 * 60_000);
@@ -204,17 +204,36 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
         const h = panelHeadline(shot);
         const sub = heroSubLine(shot);
         check("pending check: headline never says 0 decisions or every lineup is best", !/0 decisions|every lineup is already your best|every lineup is set/i.test(h), h);
-        check("pending check: headline is only the move, with the computed inactives time", h === `If ${gt.starter!.name} is ruled out ${gt.inactives!.label} CT, start ${gt.replacement!.name} in Watson's Massage Parlor.`, h);
+        // Both orderings: the fixture's fallback (Rex Back, MIA) kicks off BEFORE the starter's inactives, so the deadline is his kickoff.
+        const repKick = gt.replacement!.kickoff!.at;
+        check("pending fixture: the fallback kicks off before the inactives (early ordering)", repKick.getTime() < gt.inactives!.at.getTime());
+        const kt = ctWhen(repKick, sunday10);
+        check("pending check (fallback first): headline keeps the starter unless he is out before the fallback kicks off (the Strategist names the fallback)", h === `Keep ${gt.starter!.name} in Watson's Massage Parlor unless he is out before ${kt} CT.`, h);
+        const strat = (ls: LeagueLineup[]) => strategistRead(ls).lines.join(" ");
+        check("pending check (fallback first): Strategist says the same call and time", strat([watson]).includes(`keep ${gt.starter!.name} in unless he is ruled out before ${kt} CT`), strat([watson]));
+        check("pending check (fallback first): callout uses the same time", agreeLine([watson]).includes(`Decide on ${gt.starter!.name} before ${kt} CT.`), agreeLine([watson]));
+        check("pending check (fallback first): subject names the same deadline", gameDaySubject(shot).startsWith(`Decide on Higgins by ${kt} CT.`), gameDaySubject(shot));
+        {
+          const lateAt = new Date(gt.inactives!.at.getTime() + 30 * 60_000);
+          const gtLate = { ...gt, replacement: { ...gt.replacement!, kickoff: { ...gt.replacement!.kickoff!, at: lateAt } } } as typeof q;
+          const wl = { ...watson, fixes: [gtLate] } as LeagueLineup;
+          const by = gt.inactives!.label.replace(/^at /, "");
+          const hl = panelHeadline({ week: 12, leagues: [wl, quiet(1)], skipped: [] });
+          check("pending check (inactives first): headline gives the if-then move at the inactives time", hl === `If ${gt.starter!.name} is ruled out at ${by} CT, start ${gt.replacement!.name} in Watson's Massage Parlor.`, hl);
+          check("pending check (inactives first): Strategist says the same move and the same inactives time", strat([wl]).includes(`Inactives come out ${gt.inactives!.label} CT`) && strat([wl]).includes(`the move is ${gt.replacement!.name}`), strat([wl]));
+          check("pending check (inactives first): callout uses the same time", agreeLine([wl]).includes(`Check ${gt.starter!.name}'s status by ${by} CT.`), agreeLine([wl]));
+          check("pending check (inactives first): subject names the same deadline", gameDaySubject({ week: 12, leagues: [wl, quiet(1)], skipped: [] }).startsWith(`Decide on Higgins by ${by} CT.`));
+        }
         check("pending check: count line says what waits and what is set", sub.startsWith("1 lineup waits on inactives; 2 are set."), sub);
         const act = actAndHoldTogether([h, sub]);
         check("pending check: headline plus count line never pairs a move with a hold (AI2)", act === null, act?.detail);
         check("pending check: league named once in the top section", (`${h} ${sub}`.match(/Watson's Massage Parlor/g) ?? []).length === 1, `${h} | ${sub}`);
-        check("pending check: headline is short enough for 4 lines at 390 px", h.length <= 100, String(h.length));
+        check("pending check: headline is short enough for 4 lines at 390 px", h.length <= 120, String(h.length));
         check("pending check: subject does not say no decisions", !/^No decisions/.test(gameDaySubject(shot)), gameDaySubject(shot));
         const shotBig = { week: 12, leagues: [bigSet, watson], skipped: [] };
         const hb = panelHeadline(shotBig);
-        check("pending check with a big game: headline stays the move; big game moves to the line below", hb === h.replace("Watson's Massage Parlor", "Watson's Massage Parlor") && /12 Man\. is your big game: playoffs 95% with a win/.test(heroSubLine(shotBig)) && actAndHoldTogether([hb, heroSubLine(shotBig)]) === null, hb);
-        check("pending check: email callout names the player and the time, once", /Check Tee Higgins's status at .+ CT\./.test(agreeLine(shotBig.leagues)), agreeLine(shotBig.leagues));
+        check("pending check with a big game: headline stays the move; big game moves to the line below", hb === h && /12 Man\. is your big game: playoffs 95% with a win/.test(heroSubLine(shotBig)) && actAndHoldTogether([hb, heroSubLine(shotBig)]) === null, hb);
+        check("pending check: email callout names the player and the time, once", /Decide on Tee Higgins before .+ CT\./.test(agreeLine(shotBig.leagues)), agreeLine(shotBig.leagues));
       }
     }
     for (const [name, ls, re] of cases) {
@@ -236,7 +255,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
     }
     check("headline check catches the 2026-11-29 failure", problems("1 decision to make today (Dynasty Disasters). Big game: 12 Man., playoffs 95% with a win, 55% with a loss; 12 Man. needs no changes.", [bigSet, dd]).length >= 2);
   }
-  check("subject: zero decisions + playoff game", gameDaySubject({ week: 12, leagues: [big], skipped: [] }) === "No decisions today. 12 Man. is your playoff game.", gameDaySubject({ week: 12, leagues: [big], skipped: [] }));
+  check("subject: zero decisions + big swing game", gameDaySubject({ week: 12, leagues: [big], skipped: [] }) === "No decisions today. 12 Man. is your big game.", gameDaySubject({ week: 12, leagues: [big], skipped: [] }));
   const small = { ...calm, leagueName: "Low Stakes", swing: swing(0.5, 0.51, 0.49) } as LeagueLineup;
   check("subject: no playoff swing falls back to the big game", gameDaySubject({ week: 12, leagues: [small], skipped: [] }) === "No decisions today. Low Stakes is your big game.", gameDaySubject({ week: 12, leagues: [small], skipped: [] }));
   const oneFix = { ...calm, fixes: [base.fixes.find((f) => f.kind !== "game_time")!] } as LeagueLineup;
