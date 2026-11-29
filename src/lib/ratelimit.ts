@@ -39,7 +39,8 @@ type BucketName =
   | "plays"
   | "client-error"
   | "home-preview"
-  | "home-preview-daily";
+  | "home-preview-daily"
+  | "funnel";
 
 type LimitSpec = {
   // Requests allowed
@@ -132,6 +133,10 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   // running simulations all day. Repeat views also hit the preview cache.
   "home-preview": { requests: 10, window: "10 m" },
   "home-preview-daily": { requests: 40, window: "1 d" },
+  // First-party funnel beacon (/api/funnel): a visitor sends ~3 events per
+  // page load. 30/min covers shared networks without letting one IP flood
+  // the table.
+  funnel: { requests: 30, window: "1 m" },
 };
 
 let redis: Redis | null = null;
