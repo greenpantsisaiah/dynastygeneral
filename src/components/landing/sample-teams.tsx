@@ -35,9 +35,9 @@ const SAMPLE_TILES: TeamTile[] = [
   },
   {
     leagueId: "sample-2",
-    leagueName: "Work League",
-    chip: "Redraft",
-    note: null,
+    leagueName: "Bar League Dynasty",
+    chip: "Win-now",
+    note: "Close to contention. Peak projects 2027.",
     playoff: { pct: 0.55, label: "55%" },
     title: { pct: 0.15, label: "15%" },
     best: { position: "RB", rank: 3, total: 10 },

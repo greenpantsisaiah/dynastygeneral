@@ -14,7 +14,7 @@ const LEAGUE = { a: "#C2410C", b: "#1D4ED8", c: "#047857" };
 
 const FORECAST = [
   { league: "Couch GMs Dynasty", opp: "Taco Tuesday", pct: 64, color: LEAGUE.a },
-  { league: "Work League", opp: "Dad Bod Squad", pct: 51, color: LEAGUE.b },
+  { league: "Bar League Dynasty", opp: "Dad Bod Squad", pct: 51, color: LEAGUE.b },
   { league: "Superflex Startup", opp: "Gridiron Gurus", pct: 33, color: LEAGUE.c },
 ];
 

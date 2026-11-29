@@ -12,10 +12,10 @@ import {
 import { Waitlist } from "@/components/landing/waitlist";
 
 const DESCRIPTION =
-  "Type your Sleeper username and see where every one of your teams stands: playoff and title odds from 5,000 simulated seasons, your best and thinnest position group, and the rival you're chasing. Then a Sunday game-day email and a Tuesday trade brief. Free during the beta.";
+  "What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your chances to win from 5,000 simulated seasons. Free during the beta.";
 
 export const metadata: Metadata = {
-  title: "Dynasty General: see where every one of your Sleeper teams stands",
+  title: "Dynasty General: what type of team did you actually build?",
   description: DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: {
