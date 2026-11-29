@@ -12,7 +12,7 @@ import { actionLeagues, gameDaySubject, heroSubLine, panelHeadline, renderPanelH
 import { lineupPageHref, lintLineupLinks } from "./links";
 import { renderForecastHtml, renderForecastText, renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday12";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday13";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
