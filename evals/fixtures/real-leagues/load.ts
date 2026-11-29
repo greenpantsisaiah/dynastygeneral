@@ -21,6 +21,9 @@ export interface RealLeagueEntry {
   drafts: Array<Record<string, unknown>>;
   draft_picks: Record<string, Array<Record<string, unknown>>>;
   matchups: Record<string, Array<Record<string, unknown>>>;
+  /** Playoff brackets, once Sleeper posts them (absent before the playoffs). */
+  winners_bracket?: Array<Record<string, unknown>>;
+  losers_bracket?: Array<Record<string, unknown>>;
 }
 
 export interface RealLeagueSnapshot {
