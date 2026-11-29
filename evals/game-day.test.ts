@@ -199,7 +199,7 @@ console.log("games and root for");
   check("week game built with the opponent's label, never a roster number", at10.game?.opponent === "mgr2" && !/Roster/.test(at10.game?.opponent ?? ""));
   check("your own team reads You when no team name is set", at10.game?.myTeam === "You");
   check("record from Sleeper", at10.game?.myRecord === "0-0");
-  const g = (o: Partial<WeekGame>): WeekGame => ({ myTeam: "A", myRecord: "1-1", opponent: "B", oppRecord: "1-1", win_pct: 0.5, playoff_now: 0.5, playoff_if_win: 0.7, playoff_if_loss: 0.3, medianGame: false, mine: [], theirs: [], ...o });
+  const g = (o: Partial<WeekGame>): WeekGame => ({ myTeam: "A", myRecord: "1-1", opponent: "B", oppRecord: "1-1", win_pct: 0.5, playoff_now: 0.5, playoff_if_win: 0.7, playoff_if_loss: 0.3, medianGame: false, h2h: [], mine: [], theirs: [], ...o });
   check("eliminated says under 2%, no 0% numbers", stakesLine(g({ playoff_now: 0, playoff_if_win: 0.01, playoff_if_loss: 0 })).includes("under 2% even with a win") && !/ 0%/.test(stakesLine(g({ playoff_now: 0, playoff_if_win: 0.01, playoff_if_loss: 0 }))));
   check("clinched says seeding, no 100%", /seeding/.test(stakesLine(g({ playoff_now: 1, playoff_if_win: 1, playoff_if_loss: 0.99 }))));
   check("sim declined prints no odds", !/%/.test(stakesLine(g({ win_pct: null, playoff_now: null, playoff_if_win: null, playoff_if_loss: null }))));
@@ -214,6 +214,8 @@ console.log("games and root for");
     const benched = { ...L("C", ["x", "y"], []), fixes: [{ kind: "out", slot: "WR", starter: { id: "x" }, replacement: null, startFallback: false, lock: null }] } as unknown as Parameters<typeof rootRows>[0][number];
     const withSwap = { ...L("D", ["x"], []), swaps: [{ starter: { id: "x" }, bench: { id: "y", name: "y", team: "KC", kickoff: rp("y").kickoff } }] } as unknown as Parameters<typeof rootRows>[0][number];
     check("a starter the email benches is not on root for; his replacement is", !rootRows([withSwap]).forYou.some((r) => r.player.id === "x") && rootRows([withSwap]).forYou.some((r) => r.player.id === "y"));
+    const keepQ = { ...L("E", ["x"], []), fixes: [{ kind: "game_time", slot: "WR", starter: { id: "x" }, replacement: { id: "y", name: "y", team: "KC", kickoff: rp("y").kickoff }, startFallback: false, lock: null }] } as unknown as Parameters<typeof rootRows>[0][number];
+    check("a Questionable starter the email says to keep stays on root for", rootRows([keepQ]).forYou.some((r) => r.player.id === "x") && !rootRows([keepQ]).forYou.some((r) => r.player.id === "y"));
     check("a starter with no replacement still counts", rootRows([benched]).forYou.some((r) => r.player.id === "x"));
   }
   check("a player for and against you nets to zero and drops", !rr.forYou.some((r) => r.player.id === "y") && !rr.against.some((r) => r.player.id === "y"));

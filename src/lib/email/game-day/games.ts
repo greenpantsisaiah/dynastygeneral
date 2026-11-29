@@ -82,13 +82,15 @@ export function rootRows(leagues: LeagueLineup[]): { forYou: RootRow[]; against:
   const rows = new Map<string, RootRow>();
   for (const l of leagues.filter(hasGame)) {
     // A starter the email tells you to bench is not someone to root for; his replacement is.
+    // A game-time Questionable starter the email says to keep (no start-fallback) stays.
+    const benchFixes = l.fixes.filter((f) => !!f.replacement && (f.kind !== "game_time" || f.startFallback));
     const out = new Set<string>([
-      ...l.fixes.filter((f) => f.replacement || f.startFallback).map((f) => f.starter?.id).filter((x): x is string => !!x),
+      ...benchFixes.map((f) => f.starter?.id).filter((x): x is string => !!x),
       ...l.swaps.map((s) => s.starter.id),
       ...l.matchups.filter((m) => m.alt).map((m) => m.starter.id),
     ]);
     const ins: RootPlayer[] = [
-      ...l.fixes.map((f) => f.replacement).filter((r): r is NonNullable<typeof r> => !!r && !!r.kickoff),
+      ...benchFixes.map((f) => f.replacement).filter((r): r is NonNullable<typeof r> => !!r && !!r.kickoff),
       ...l.swaps.map((s) => s.bench).filter((b) => !!b.kickoff),
       ...l.matchups.map((m) => m.alt).filter((b): b is NonNullable<typeof b> => !!b && !!b.kickoff),
     ].map((p) => ({ id: p.id, name: p.name, team: p.team ?? "", kickoff: p.kickoff! }));
