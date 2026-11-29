@@ -21,6 +21,7 @@ import { getRealisticStarterMax } from "@/lib/engine/roster-fit";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { tradeWindow } from "./trade-window";
 import { lastCompletedWeek } from "./weeks";
+import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import { normalizePosition, playerPosition, type Position } from "../archetypes/schema";
 import type { LeagueSnapshot } from "../league-state/snapshot";
 import { buildContendOrSellVerdict, type VerdictPlayer, type VerdictResult } from "./compose";
@@ -146,6 +147,7 @@ export async function loadContendOrSellVerdict(args: {
     });
   }
 
+  const inactive = inactiveRosterIds(matchupsByWeek, resultsWeek);
   const buyers = (position: string): BuyerInput[] => {
     const pos = normalizePosition(position);
     if (!pos) return [];
@@ -156,6 +158,7 @@ export async function loadContendOrSellVerdict(args: {
       playoff_pct: 0,
       startable_at_pos: r.startable_counts?.[pos] ?? r.position_counts[pos] ?? 0,
       starters_at_pos: getRealisticStarterMax(args.snapshot, pos),
+      inactive: inactive.has(r.roster_id),
     }));
   };
 

@@ -53,7 +53,9 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot): () => void {
           return json(l.matchups[wk]);
         }
         if (rest.startsWith("/transactions/")) return json([]);
-        if (rest === "/winners_bracket" || rest === "/losers_bracket") return json([]);
+        // Brackets are not captured before the playoffs; a scenario can set them on the entry.
+        if (rest === "/winners_bracket") return json((l as { winners_bracket?: unknown[] }).winners_bracket ?? []);
+        if (rest === "/losers_bracket") return json((l as { losers_bracket?: unknown[] }).losers_bracket ?? []);
       }
       if ((m = p.match(/^\/draft\/([^/]+)\/picks$/))) return json(picks.get(m[1]) ?? []);
       if ((m = p.match(/^\/draft\/([^/]+)$/))) return json(drafts.get(m[1]) ?? null);

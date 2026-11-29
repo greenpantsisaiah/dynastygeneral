@@ -45,8 +45,6 @@ const KNOWN_OPEN: Record<string, string> = {
   '/home copy is free of "this season is the whole story"': "#227",
   "after_early_games: headline does not call every lineup set while a slot is empty": "#239",
   "sunday_night: headline does not call every lineup set while a slot is empty": "#239",
-  "playoffs_week15: game day email passes its own send lint": "#238",
-  "playoffs_week15: weekly brief passes its own send lint": "#238",
 };
 
 let passed = 0;
@@ -141,6 +139,11 @@ function finalizeWeek(snap: Snap, wk: number, zeroRoster?: (leagueIdx: number) =
       row.points = row.roster_id === zero ? 0 : Math.round(mean * 10 + Number(row.roster_id)) / 10;
     }
   });
+}
+
+interface PlayoffCase {
+  kind: "alive" | "bye" | "eliminated" | "consolation";
+  opponent: number | null;
 }
 
 interface Scenario {
@@ -292,7 +295,29 @@ async function main() {
       mutate: (snap) => {
         for (let w = ns.week; w < playoffWeek; w++) finalizeWeek(snap, w);
         (snap.nfl_state as { week: number }).week = playoffWeek;
-        return {};
+        // Sleeper posts the brackets at the end of the regular season. Seed each league
+        // so the user is, in turn: playing round 1, on a first-round bye, out, in the consolation bracket.
+        const states: Record<string, PlayoffCase> = {};
+        snap.leagues.forEach((l, i) => {
+          const me = myRoster(snap, i);
+          if (!me) return;
+          const others = (l.rosters as Roster[]).map((r) => r.roster_id).filter((id) => id !== me.roster_id);
+          const kind = (["alive", "bye", "eliminated", "consolation"] as const)[i % 4];
+          const seeds = kind === "alive" ? [others[0], others[1], me.roster_id, ...others.slice(2, 5)]
+            : kind === "bye" ? [me.roster_id, ...others.slice(0, 5)]
+            : others.slice(0, 6);
+          l.winners_bracket = [
+            { r: 1, m: 1, t1: seeds[2], t2: seeds[5], w: null, l: null },
+            { r: 1, m: 2, t1: seeds[3], t2: seeds[4], w: null, l: null },
+            { r: 2, m: 3, t1: seeds[0], t2: null, t2_from: { w: 2 }, w: null, l: null },
+            { r: 2, m: 4, t1: seeds[1], t2: null, t2_from: { w: 1 }, w: null, l: null },
+            { r: 3, m: 5, t1: null, t2: null, p: 1, w: null, l: null },
+          ];
+          const out = others.slice(6);
+          l.losers_bracket = kind === "consolation" && out.length ? [{ r: 1, m: 1, t1: me.roster_id, t2: out[0], w: null, l: null }] : [];
+          states[l.league.league_id] = { kind: kind === "consolation" && !out.length ? "eliminated" : kind, opponent: kind === "alive" ? seeds[5] : kind === "consolation" && out.length ? out[0] : null };
+        });
+        return { playoffs: states };
       },
     },
     {
@@ -313,6 +338,7 @@ async function main() {
       expectResultsWeek?: number;
       onlyLeague?: boolean;
       failLeague?: string;
+      playoffs?: Record<string, PlayoffCase>;
     };
     const restoreReplay = installSnapshotFetch(snap);
     let restore = restoreReplay;
@@ -355,6 +381,24 @@ async function main() {
           const name = snap.leagues.find((l) => l.league.league_id === effect.failLeague)!.league.name.trim();
           check(`${sc.name}: the failed league is named as not read`, panel.skipped.some((x) => x.leagueName === name) && /Not read/.test(desk?.skipped ?? ""), desk?.skipped ?? "no skipped line");
           check(`${sc.name}: the other leagues still get their read`, panel.leagues.length >= snap.leagues.length - 2);
+        }
+        if (effect.playoffs) {
+          for (const [lid, pc] of Object.entries(effect.playoffs)) {
+            const lg = snap.leagues.find((l) => l.league.league_id === lid)!;
+            const name = lg.league.name.trim();
+            if ((lg.league.settings as Record<string, unknown> | undefined)?.best_ball === 1) continue;
+            const read = panel.leagues.find((l) => l.leagueId === lid);
+            if (pc.kind === "alive" || pc.kind === "consolation") {
+              check(`${sc.name}: ${pc.kind} team gets a lineup read (${name})`, !!read);
+              const oppRoster = (lg.rosters as Roster[]).find((r) => r.roster_id === pc.opponent);
+              const oppUser = (lg.users as Array<Record<string, unknown>>).find((u) => u.user_id === oppRoster?.owner_id);
+              check(`${sc.name}: ${pc.kind} opponent comes from the bracket (${name})`, !!read?.game && !!oppUser && read.game.opponent.includes(String(oppUser.display_name)), `${read?.game?.opponent} vs ${String(oppUser?.display_name)}`);
+              check(`${sc.name}: no regular-season playoff odds in a playoff game (${name})`, !read?.swing && read?.game?.playoff_now == null);
+            } else {
+              check(`${sc.name}: ${pc.kind} team gets no lineup call (${name})`, !read && panel.skipped.some((x) => x.leagueName === name));
+            }
+          }
+          check(`${sc.name}: no copy says the regular season is over`, !/regular season is over/i.test(`${email.text} ${desk?.skipped ?? ""}`));
         }
         check(`${sc.name}: game day email passes its own send lint`, email.lint.length === 0, email.lint.join(" | "));
 
@@ -434,7 +478,24 @@ async function main() {
           const l = leagues.find((x) => x.leagueId === effect.failLeague);
           check(`${sc.name}: brief keeps the failed league with a reason, never drops it`, !!l && !!l.note, l ? String(l.note) : `${name} missing`);
         }
+        if (effect.playoffs) {
+          const notes = leagues.map((l) => l.note ?? "").join(" | ");
+          check(`${sc.name}: brief says where each team stands in the bracket, not an engine note`, !/No read this week|not simulated/i.test(notes), notes.slice(0, 200));
+          for (const [lid, pc] of Object.entries(effect.playoffs)) {
+            const l = leagues.find((x) => x.leagueId === lid);
+            const want = pc.kind === "alive" ? /^Playoffs, round 1 vs / : pc.kind === "bye" ? /^First-round bye/ : pc.kind === "consolation" ? /^Consolation game/ : /^Out of the playoffs/;
+            check(`${sc.name}: ${pc.kind} note in ${l?.leagueName}`, !!l?.note && want.test(l.note), l?.note);
+          }
+        }
         if (effect.expectResultsWeek != null) {
+          if (sc.name === "tuesday_abandoned_roster") {
+            const zero = new Set<string>();
+            for (const l of snap.leagues) for (const r of (l.matchups[String(effect.expectResultsWeek)] as Array<Record<string, unknown>>) ?? []) if (r.points === 0) zero.add(`${l.league.league_id}:${r.roster_id}`);
+            const named = leagues.flatMap((l) => (l.week?.shifts ?? []).filter((x) => x.action && zero.has(`${l.leagueId}:${x.roster_id}`)).map((x) => `${x.manager}: ${x.action}`));
+            check(`${sc.name}: a manager who set no lineup is never named as a trade partner`, named.length === 0, named.slice(0, 2).join(" | "));
+            const buyers = leagues.flatMap((l) => (l.verdict?.candidates ?? []).flatMap((c) => c.buyers.filter((b) => zero.has(`${l.leagueId}:${b.roster_id}`)).map((b) => b.label)));
+            check(`${sc.name}: a manager who set no lineup is never a buyer`, buyers.length === 0, buyers.join(", "));
+          }
           check(`${sc.name}: week ${effect.expectResultsWeek} counts as final on Tuesday`, resultsWeek === effect.expectResultsWeek, `resultsWeek ${resultsWeek}`);
         }
         const model = buildTradeDeskModel({ ownerName: "izzy", tier: "pro", resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });

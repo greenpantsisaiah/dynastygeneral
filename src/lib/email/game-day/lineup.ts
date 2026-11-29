@@ -22,6 +22,7 @@ import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { simulateSeason } from "@/lib/strategy/verdict/season-sim";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
+import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import type { Kickoff, WeekSchedule } from "./schedule";
 import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead } from "./matchup";
 
@@ -173,6 +174,8 @@ export interface WeekGame {
   medianGame: boolean;
   /** Earlier meetings this season (weeks before this one), oldest first. */
   h2h: Array<{ week: number; mine: number; theirs: number }>;
+  /** Fantasy playoff game (bracket state), when this week is a playoff week. */
+  playoff?: { kind: "alive" | "consolation"; round: number; final: boolean } | null;
   /** Unplayed starters on each side. */
   mine: RootPlayer[];
   theirs: RootPlayer[];
@@ -298,13 +301,25 @@ export function buildLeagueLineup(args: {
   playoffTeams: number;
   medianGame: boolean;
   seed?: number;
+  /**
+   * Bracket state in a fantasy playoff week (playoffStatus canonical). The
+   * lineup read runs for any roster with a game; the opponent comes from the
+   * bracket, never from the regular-season matchup ids.
+   */
+  playoff?: PlayoffStatus | null;
 }): LeagueLineup | { skip: string } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
   if (settings.best_ball === 1) return { skip: "best ball sets itself" };
   const mine = rosters.find((r) => isRosterOwnedBy(r, args.sleeperUserId));
   if (!mine) return { skip: "no roster of yours" };
-  if (args.week >= args.playoffWeekStart) return { skip: "regular season is over" };
+  const inPlayoffs = args.week >= args.playoffWeekStart;
+  if (inPlayoffs) {
+    const k = args.playoff?.kind;
+    if (k === "eliminated") return { skip: "out of the playoffs" };
+    if (k === "champion") return { skip: "season won" };
+    if (k === "bye") return { skip: "first-round bye this week" };
+  }
   const row = (matchupsByWeek[args.week] ?? []).find((r) => r.roster_id === mine.roster_id);
   const starters = row?.starters ?? (mine.starters as string[] | undefined) ?? [];
   const slots = ((league.roster_positions ?? []) as string[]).filter((s) => s !== "BN" && s !== "TAXI" && s !== "IR");
@@ -450,6 +465,7 @@ export function buildLeagueLineup(args: {
   }
 
   // Gambler: this league's game this week, from the season simulator.
+  // Playoff weeks: no regular-season simulation (it does not model brackets).
   let swing: SwingGame | null = null;
   const sim = buildSimInputFromSleeper({
     rosterIds: rosters.map((r) => r.roster_id),
@@ -459,7 +475,9 @@ export function buildLeagueLineup(args: {
     playoffTeams: args.playoffTeams,
     medianGame: args.medianGame,
   });
-  const res = simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed });
+  const res = inPlayoffs
+    ? ({ ok: false } as const)
+    : simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed });
   if (res.ok && res.week_one) {
     swing = {
       opponent: teamLabel(rosters.find((r) => r.roster_id === res.week_one!.opponent_id), users) ?? "your opponent",
@@ -473,7 +491,10 @@ export function buildLeagueLineup(args: {
   // This week's game: the opponent from Sleeper's matchup pairing, odds from the same sim.
   let game: WeekGame | null = null;
   const weekRows = matchupsByWeek[args.week] ?? [];
-  const oppRow = row?.matchup_id != null ? weekRows.find((r) => r.matchup_id === row.matchup_id && r.roster_id !== mine.roster_id) : undefined;
+  const bracketOpp = inPlayoffs ? args.playoff?.opponentRosterId ?? null : null;
+  const oppRow = inPlayoffs
+    ? bracketOpp != null ? weekRows.find((r) => r.roster_id === bracketOpp) : undefined
+    : row?.matchup_id != null ? weekRows.find((r) => r.matchup_id === row.matchup_id && r.roster_id !== mine.roster_id) : undefined;
   const oppRoster = oppRow ? rosters.find((r) => r.roster_id === oppRow.roster_id) : undefined;
   if (oppRow && oppRoster) {
     const live = (ids: string[] | undefined): RootPlayer[] =>
@@ -495,7 +516,10 @@ export function buildLeagueLineup(args: {
       playoff_if_loss: ok ? res.week_one!.playoff_if_loss : null,
       myPpg: teamPpg(matchupsByWeek, mine.roster_id, args.week),
       oppPpg: teamPpg(matchupsByWeek, oppRoster.roster_id, args.week),
-      medianGame: args.medianGame,
+      medianGame: inPlayoffs ? false : args.medianGame,
+      playoff: inPlayoffs && (args.playoff?.kind === "alive" || args.playoff?.kind === "consolation")
+        ? { kind: args.playoff.kind, round: args.playoff.round, final: args.playoff.final }
+        : null,
       h2h: Object.entries(matchupsByWeek)
         .map(([wk, rows]) => ({ week: Number(wk), rows }))
         .filter((x) => x.week < args.week)

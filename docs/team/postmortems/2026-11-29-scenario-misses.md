@@ -48,3 +48,9 @@ Checked and holding: nobody Out, on IR, on bye or locked is ever recommended; a 
 - Auth return trip (signed out after the 24h preview, sign-in link on another device): #235 carries its own tests; add a route-level scenario once it merges.
 - Phone rendering of links out of email: covered by #224's lint and the incident probe of /lineup, not by this matrix.
 - Coach answers under the same states (needs the Coach test set, not a deterministic check).
+
+## Follow-up (same day)
+
+- **#238 fixed.** Playoff weeks now read the Sleeper winners and losers brackets (`src/lib/sleeper/playoff-status.ts`). Game Day and /home give a lineup read against the bracket opponent for teams still alive or in a consolation game, say "first-round bye" or "out of the playoffs" plainly, and drop regular-season odds. The weekly brief prints one bracket line per league instead of the engine note, so its lint no longer blocks the send.
+- **#240 fixed.** A manager who scored 0.0 in each of the last 2 finished weeks (`src/lib/sleeper/manager-activity.ts`) is never named as a trade partner or buyer.
+- The matrix now checks alive, bye, eliminated and consolation playoff teams, and an inactive manager; the #238 `KNOWN_OPEN` entries are gone.

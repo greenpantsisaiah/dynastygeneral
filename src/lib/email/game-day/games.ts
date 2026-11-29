@@ -33,6 +33,10 @@ export function gameLeagues(leagues: LeagueLineup[]): WithGame[] {
 /** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
 export function stakesLine(g: WeekGame): string {
   const median = g.medianGame ? " You also play the league median this week." : "";
+  if (g.playoff) {
+    if (g.playoff.kind === "consolation") return "Consolation game: no title at stake.";
+    return g.playoff.final ? "Title game: win and you are the league champion." : `Playoff round ${g.playoff.round}: win and you advance, lose and you are out.`;
+  }
   if (g.win_pct == null || g.playoff_now == null || g.playoff_if_win == null || g.playoff_if_loss == null) {
     return `Too few games scored to simulate this league yet.${median}`;
   }

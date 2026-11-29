@@ -234,6 +234,19 @@ export function pctOf(p: number): string {
 export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const top = swingLeague(leagues);
   const source = "Odds from 5,000 simulated seasons of each league. Matchups: points each defense has allowed by position, from players rostered in that league.";
+  const alive = leagues.filter((l) => l.game?.playoff?.kind === "alive");
+  if (!top && alive.length) {
+    const final = alive.filter((l) => l.game!.playoff!.final).map((l) => l.leagueName);
+    return {
+      title: final.length ? "Title game" : "Win or go home",
+      lines: [
+        final.length
+          ? `${andList(final)}: win and you are the champion. Every point counts, so set the lineup for points.`
+          : `Playoff ${alive.length === 1 ? "game" : "games"} in ${andList(alive.map((l) => l.leagueName))}: lose and that season is over. Every point counts, so set each lineup for points.`,
+      ],
+      source: "Playoff games from each league's Sleeper bracket.",
+    };
+  }
   if (!top) {
     return { title: "No single game swings it", lines: ["None of this week's games moves your playoff chance by more than 5 percentage points. Set lineups for points, not for any one game."], source };
   }
