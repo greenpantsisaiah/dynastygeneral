@@ -20,6 +20,7 @@ import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/d
 import { analyzeTeamIdentity } from "@/lib/strategy/team-identity/analyze";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 export interface RoomRead {
   position: string;
@@ -91,7 +92,7 @@ export function buildLeagueCharacter(args: {
       .filter((o) => o.roster_id !== mine.roster_id)
       .sort((a, b) => b.title_pct - a.title_pct)[0];
     const r = best ? snap.rosters.find((x) => x.roster_id === best.roster_id) : undefined;
-    if (best && r) rival = { manager: r.owner_name ?? `Roster ${r.roster_id}`, wins: r.wins, losses: r.losses, ties: r.ties, title_pct: best.title_pct };
+    if (best && r) rival = { manager: managerLabel(r), wins: r.wins, losses: r.losses, ties: r.ties, title_pct: best.title_pct };
   }
   return { kind: args.kind, posture, strongest, weakest, me, rival };
 }

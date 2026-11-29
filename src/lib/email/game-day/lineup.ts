@@ -24,6 +24,7 @@ import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
 import type { Kickoff, WeekSchedule } from "./schedule";
 import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead } from "./matchup";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
 
@@ -540,8 +541,9 @@ export function teamLabel(r: SleeperRoster | undefined, users: SleeperLeagueUser
   const handle = u?.display_name?.trim() || null;
   const meta = (u as Record<string, unknown> | undefined)?.metadata as Record<string, unknown> | undefined;
   const team = typeof meta?.team_name === "string" && meta.team_name.trim() ? meta.team_name.trim() : null;
-  if (team && handle && team.toLowerCase() !== handle.toLowerCase()) return `${team} (${handle})`;
-  return team ?? handle;
+  if (!team && !handle) return null;
+  // One label per roster on every surface: the identity canonical (#187).
+  return managerLabel({ roster_id: r.roster_id, team_name: team, manager_name: handle });
 }
 
 /** A roster's average weekly points before `week`, over weeks it scored. */

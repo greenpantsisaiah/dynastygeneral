@@ -19,6 +19,7 @@ import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { DeskLeague, LeagueKind } from "@/lib/email/trade-desk/model";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 export function leagueKind(lg: SleeperLeague): LeagueKind {
   const s = (lg.settings ?? {}) as Record<string, unknown>;
@@ -76,7 +77,7 @@ export async function buildBriefLeagues(args: {
           ? buildLeagueWeek({
               rosters: ctx.snapshot.rosters.map((r) => ({
                 roster_id: r.roster_id,
-                manager: r.owner_name ?? `Roster ${r.roster_id}`,
+                manager: managerLabel(r),
                 is_me: r.is_me,
                 player_ids: r.player_ids,
                 starters: resultRows.find((m) => m.roster_id === r.roster_id)?.starters ?? [],

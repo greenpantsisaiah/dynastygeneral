@@ -31,6 +31,7 @@ import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } fr
 import type { TeamOdds } from "./season-sim";
 import { futurePickKey, resolveFuturePickValues, type PickTier } from "@/lib/players/values";
 import { alignPicksToScoring } from "@/lib/players/value-mode";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 const SKILL: Position[] = ["QB", "RB", "WR", "TE"];
 /** Sleeper's default when a league does not set playoff_week_start. */
@@ -151,7 +152,7 @@ export async function loadContendOrSellVerdict(args: {
     if (!pos) return [];
     return args.snapshot.rosters.map((r) => ({
       roster_id: r.roster_id,
-      label: r.owner_name ?? `Roster ${r.roster_id}`,
+      label: managerLabel(r),
       title_pct: 0,
       playoff_pct: 0,
       startable_at_pos: r.startable_counts?.[pos] ?? r.position_counts[pos] ?? 0,

@@ -21,6 +21,7 @@ import type {
   LeagueSnapshot,
 } from "../league-state/snapshot";
 import type { Position } from "../archetypes/schema";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 const POSITION_LABEL: Record<Position, string> = {
   QB: "QB",
@@ -386,7 +387,7 @@ export function buildOpponentReadout(
     if (obs.length > 0 || tradeAngles.length > 0) {
       teams.push({
         roster_id: roster.roster_id,
-        owner_name: roster.owner_name ?? `Roster ${roster.roster_id}`,
+        owner_name: managerLabel(roster),
         picks_count: picks.length,
         observations: obs,
         trade_angles: tradeAngles,
