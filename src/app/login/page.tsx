@@ -34,7 +34,7 @@ export default async function LoginPage({
             Welcome back.
           </h1>
           <p className="mt-3 text-sm text-muted">
-            Sign in with Google, or with your email and a password or a sign-in link.
+            Sign in with Google, or get a sign-in link by email. Signed up from the homepage? The link is how you get back in.
           </p>
 
           {params.error && (
@@ -57,7 +57,7 @@ export default async function LoginPage({
             <EmailSignInForm next={safeNext} />
 
             <p className="text-xs text-muted-2">
-              First time? We'll create your account on first sign-in. By
+              New here? Sign up on the homepage, or sign in with Google. By
               continuing you agree to the{" "}
               <a href="/terms" className="text-accent hover:underline">
                 Terms

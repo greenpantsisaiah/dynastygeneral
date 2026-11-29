@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 
 export function EmailSignInForm({ next = "/" }: { next?: string }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
+  // The link is the default path: homepage signups have no password.
+  const [usePassword, setUsePassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -15,6 +17,10 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!usePassword) {
+      await sendMagicLink();
+      return;
+    }
     setLoading(true);
     setError(null);
     setSuccess(null);
@@ -73,7 +79,7 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
     if (err) {
       setError(magicLinkErrorMessage(err));
     } else {
-      setSuccess("Sign-in link sent. Open it on this device.");
+      setSuccess("Sign-in link sent. Open it in this browser.");
     }
   }
 
@@ -92,6 +98,7 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
           className="mt-1 block w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none"
         />
       </label>
+      {usePassword && (
       <label className="block">
         <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
           Password
@@ -106,6 +113,7 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
           className="mt-1 block w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none"
         />
       </label>
+      )}
 
       {error && (
         <div className="rounded-md border border-danger/50 bg-danger/10 px-3 py-2 text-xs text-danger">
@@ -125,22 +133,24 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
       >
         {loading
           ? "Loading..."
-          : mode === "signin"
-            ? "Sign in"
-            : "Create account"}
+          : !usePassword
+            ? "Email me a sign-in link"
+            : mode === "signin"
+              ? "Sign in"
+              : "Create account"}
       </button>
 
-      {mode === "signin" && (
+      <p className="text-center text-xs text-muted-2">
         <button
           type="button"
-          onClick={sendMagicLink}
-          disabled={loading}
-          className="inline-flex h-11 w-full items-center justify-center rounded-md border border-border-strong bg-surface px-6 text-sm font-medium text-foreground transition hover:border-accent/60 disabled:opacity-50"
+          onClick={() => { setUsePassword((v) => !v); setMode("signin"); setError(null); setSuccess(null); }}
+          className="text-accent hover:underline"
         >
-          Email me a sign-in link instead
+          {usePassword ? "Email me a sign-in link instead" : "Use a password instead"}
         </button>
-      )}
+      </p>
 
+      {usePassword && (
       <p className="text-center text-xs text-muted-2">
         {mode === "signin" ? (
           <>
@@ -166,6 +176,7 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
           </>
         )}
       </p>
+      )}
     </form>
   );
 }

@@ -39,7 +39,8 @@ type BucketName =
   | "plays"
   | "client-error"
   | "home-preview"
-  | "home-preview-daily";
+  | "home-preview-daily"
+  | "signin-link";
 
 type LimitSpec = {
   // Requests allowed
@@ -132,6 +133,8 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   // running simulations all day. Repeat views also hit the preview cache.
   "home-preview": { requests: 10, window: "10 m" },
   "home-preview-daily": { requests: 40, window: "1 d" },
+  // Sign-in link emails (resend from the /home preview), keyed per IP and per address.
+  "signin-link": { requests: 3, window: "10 m" },
 };
 
 let redis: Redis | null = null;

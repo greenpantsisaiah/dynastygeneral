@@ -10,7 +10,8 @@
 
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
-import { HOME_PREVIEW_COOKIE, readHomePreview } from "@/lib/auth/home-preview";
+import { HOME_PREVIEW_COOKIE, SIGNUP_EMAIL_COOKIE, readHomePreview, readSignupEmail } from "@/lib/auth/home-preview";
+import { PreviewSignInLink } from "@/components/home/preview-sign-in-link";
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { getOptionalUser } from "@/lib/auth/session";
@@ -49,6 +50,7 @@ export default async function HomePage({
   // Signed out: a fresh homepage signup carries a view-only preview of its
   // Sleeper username's public leagues (no session, no account data).
   const previewUsername = user ? null : readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now());
+  const hasSignupEmail = !user && readSignupEmail((await cookies()).get(SIGNUP_EMAIL_COOKIE)?.value, Date.now()) !== null;
   if (!user && !previewUsername) redirect(loginHref);
   if (user && !flagOn("multi_league_home", user.id) && !isAdminEmail(user.email)) redirect("/leagues");
 
@@ -144,7 +146,7 @@ export default async function HomePage({
     <>
       <SiteNav />
       <main className="flex-1 bg-background">
-        {previewUsername && <PreviewBanner username={previewUsername} loginHref={loginHref} />}
+        {previewUsername && <PreviewBanner username={previewUsername} loginHref={loginHref} canEmailLink={hasSignupEmail} />}
         <DecisionHome
           digest={digest}
           items={items}
@@ -214,16 +216,20 @@ async function loadLineupDesk(username: string, season: string, week: number): P
  * Shown on the view-only preview a homepage signup lands on. Says what this
  * is (public Sleeper leagues, no sign-in yet) and where signing in leads.
  */
-function PreviewBanner({ username, loginHref }: { username: string; loginHref: string }) {
+function PreviewBanner({ username, loginHref, canEmailLink }: { username: string; loginHref: string; canEmailLink: boolean }) {
   return (
     <div className="border-b border-accent/30 bg-accent/10">
-      <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-6 py-3 text-sm">
+      <div className="mx-auto flex max-w-3xl flex-col gap-2 px-6 py-3 text-sm">
         <p className="text-foreground">
           Preview built from {username}&apos;s public Sleeper leagues. Sign in to keep it, open Coach and draft offers.
         </p>
-        <Link href={loginHref} className="font-semibold text-accent underline">
-          Sign in
-        </Link>
+        {canEmailLink ? (
+          <PreviewSignInLink />
+        ) : (
+          <Link href={loginHref} className="font-semibold text-accent underline">
+            Sign in
+          </Link>
+        )}
       </div>
     </div>
   );
