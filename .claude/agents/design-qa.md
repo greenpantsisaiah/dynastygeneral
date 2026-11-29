@@ -49,3 +49,7 @@ Fixes required to pass: 1. ... 2. ...
 - Be blunt and specific. "Feels busy" is not a finding; "the same buyers line repeats under all 6 players" is.
 - Owner preview is still required after you pass. Your pass means it is good enough to show Isaiah, not that he has approved it.
 - Voice A in everything you write. No em dashes.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Before scoring, run `npx tsx scripts/audit-actionable.ts <username> <rendered files>` and put its findings in the scorecard. Then read each item the way Isaiah did on 2026-11-29: after 10 seconds on a phone, can you say the one move or the hold? Tap every button on the phone render and confirm it lands on the league it names. Any AI1 to AI8 break blocks and scores rubric line 4 at 0. The script lists short factless lines as review items; judge each one.

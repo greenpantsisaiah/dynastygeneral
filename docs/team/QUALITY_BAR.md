@@ -65,3 +65,20 @@ The judge writes one line of evidence per score, quoting the rendered output. A 
 ## Tests that back the bar
 
 Every user-facing renderer gets a fixture test per league type (the list in item 2) that asserts the rubric lines a machine can check: no "@" in names, no trade copy when trading is off, no zero-value lines, no duplicate sentences, every league present or explained, week label matches its source. Status: **planned**. The email version is being built by the email redesign work; until it exists, nothing in CI checks these lines and design-qa covers them by hand. Once built, CI should keep the rendered HTML as an artifact so a reviewer can open it (also **planned**). Lines a machine cannot check (hierarchy, emotional ROI, design match) are the `design-qa` judge's job.
+
+## Actionable intelligence: hard rules AI1 to AI8 (block on any)
+
+Every item a user sees is a **move** (who, what, where, by when, why) or a **hold** ("no change, because X; we recheck at Y"), never both and never neither. The full guideline, with its research basis, the mapping to the five-rule summary added with the lineup-link work (PR #224), and real do and don't examples, is `docs/team/ACTIONABLE_INTELLIGENCE.md`. A break of any rule below blocks, whatever the rubric total, and scores 0 on rubric line 4.
+
+| Rule | Bad (shipped) | Good |
+|---|---|---|
+| AI1 move or hold, never neither | "This season is the whole story." | "Redraft, 7-4: 62% to make the playoffs. No trade needed this week." |
+| AI2 never both in one item | "Spend your time on 12 Man." over "Open 12 Man. →" / "nothing to fix" | "No decisions today. 12 Man. is your big game; its lineup is already your best." |
+| AI3 counts match the items | "1 decision to make today (777.) ... 12 Man. needs no changes." | "1 decision today: put Dominic Zvada in your empty K in 777. by 12:00 PM CT." |
+| AI4 every button lands where it says | "Open 12 Man. →" opening sleeper.com (Sleeper's app shows the last league viewed) | "Open 12 Man. lineup →" opening our /lineup page for that league |
+| AI5 every item stands alone | "Lineup: See the Gambler above." | "Lineup: No changes (already your best)." |
+| AI6 priority names the decision, not a place | "Spend your time on 12 Man." | "Your one decision is in 777.: put Zvada in the empty K by 12:00 PM CT." |
+| AI7 every move has a clock | "Check the inactives for Derrick Henry." | "Check Derrick Henry at the 10:30 AM CT inactives; if he sits, start Braelon Allen." |
+| AI8 confidence from the model, not the tone | "That is a live ticket; ride it." | "18% to win the league, against an average team's 8%." |
+
+Automated: `src/lib/copy/actionable.ts` (checks for AI1 to AI6), unit-tested on the lines above in `evals/actionable-intelligence.test.ts`. Run `npx tsx scripts/audit-actionable.ts <username> <rendered files>` over every render in a user-facing PR and paste the result in the PR; design-qa reads it before scoring.
