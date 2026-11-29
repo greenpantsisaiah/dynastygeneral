@@ -177,10 +177,10 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
     const first = moves[0].charAt(0).toUpperCase() + moves[0].slice(1);
     return tidy(`Not yet. ${first}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
   }
-  if (watch.length) return tidy(`Set, pending news. ${extra}`);
+  if (watch.length) return tidy(`No change yet, pending news. ${extra}`);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
   const head = l.checkedSlots > 0 ? "no bench player clearly beats a starter" : "no injury or bye holes";
-  if (short) return tidy(`Set: ${head}.${extra ? ` ${extra}` : ""}`);
+  if (short) return tidy(`No change needed: ${head}.${extra ? ` ${extra}` : ""}`);
   const facts = ["no starter still to play is on bye or carries an injury tag in Sleeper"];
   if (l.checkedSlots > 0) facts.push("no bench player clearly outscores one");
   if (!tough.length) facts.push("no QB, RB, WR or TE starter faces a top-3 defense at his position");
@@ -305,7 +305,7 @@ export function panelHeadline(p: LineupPanel): string {
     const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
     const fixes = moves.length ? ` ${plural(moves.length, "fix", "fixes")}${where.length ? ` in ${andList(where)}` : ""} below.` : "";
     const set = lineupVerdict(top).startsWith("Already your best");
-    return tidy(`${top.leagueName} is your big game: playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss. ${set ? `${top.leagueName} lineup set.` : `Beat ${s.opponent}.`}${fixes}`);
+    return tidy(`${top.leagueName} is your big game: playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss. ${set ? `No changes needed there.` : `Beat ${s.opponent}.`}${fixes}`);
   }
   return "Your lineups are set. Nothing to change before kickoff.";
 }
