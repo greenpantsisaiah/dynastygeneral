@@ -66,9 +66,9 @@ The judge writes one line of evidence per score, quoting the rendered output. A 
 
 Every user-facing renderer gets a fixture test per league type (the list in item 2) that asserts the rubric lines a machine can check: no "@" in names, no trade copy when trading is off, no zero-value lines, no duplicate sentences, every league present or explained, week label matches its source. Status: **planned**. The email version is being built by the email redesign work; until it exists, nothing in CI checks these lines and design-qa covers them by hand. Once built, CI should keep the rendered HTML as an artifact so a reviewer can open it (also **planned**). Lines a machine cannot check (hierarchy, emotional ROI, design match) are the `design-qa` judge's job.
 
-## Actionable intelligence (hard rules, block on any)
+## Actionable intelligence: hard rules AI1 to AI8 (block on any)
 
-Every item a user sees is a **move** (who, what, where, by when, why) or a **hold** ("no change, because X; we recheck at Y"), never both and never neither. The full guideline, with its research basis and real do and don't examples, is `docs/team/ACTIONABLE_INTELLIGENCE.md`. A break of any rule below blocks, whatever the rubric total, and scores 0 on rubric line 4.
+Every item a user sees is a **move** (who, what, where, by when, why) or a **hold** ("no change, because X; we recheck at Y"), never both and never neither. The full guideline, with its research basis, the mapping to the five-rule summary added with the lineup-link work (PR #224), and real do and don't examples, is `docs/team/ACTIONABLE_INTELLIGENCE.md`. A break of any rule below blocks, whatever the rubric total, and scores 0 on rubric line 4.
 
 | Rule | Bad (shipped) | Good |
 |---|---|---|

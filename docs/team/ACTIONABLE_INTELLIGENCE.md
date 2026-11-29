@@ -53,8 +53,10 @@ Context (stakes, a team's character, a rivalry hook) is welcome when it hangs of
 
 ## Hard rules (block on any)
 
-- **AI1. Move or hold, never neither.** A line that states stakes or a slogan with no move and no hold attached is cut. ("This season is the whole story." Cut, or finish it into the move.)
-- **AI2. Never both.** One item never pairs a call to act with a no-action verdict. "Spend your time on 12 Man" above "nothing to fix" tells the user to act and not to act. Decide which it is.
+These extend the five-rule summary that shipped in `QUALITY_BAR.md` with the lineup-link work (PR #224): (1) a verb with an object and a place, or an explicit "do nothing" plus what to watch; (2) a deadline or trigger; (3) stakes once; (4) the path lands on the thing; (5) no contradiction between emphasis and verdict. Mapping: rule 1 is AI1 and AI6, rule 2 is AI7, rule 3 sits in AI1, rule 4 is AI4, rule 5 is AI2 and AI3. AI5 and AI8 are new.
+
+- **AI1. Move or hold, never neither.** A line that states stakes or a slogan with no move and no hold attached is cut. ("This season is the whole story." Cut, or finish it into the move.) Stakes appear once per screen, attached to the item they explain.
+- **AI2. Never both.** One item never pairs a call to act with a no-action verdict. "Spend your time on 12 Man" above "nothing to fix" tells the user to act and not to act. Decide which it is. Emphasis (a highlight box, a primary button, "your time", a lead position) is reserved for moves.
 - **AI3. Counts match the items.** A headline that says "1 decision" has exactly one move below, and does not also say that the same league "needs no changes." "No decisions" has zero moves below.
 - **AI4. Every button lands where it says.** "Open 12 Man" opens 12 Man (our league page or the lineup page for that league), never the app's home screen and never a generic sleeper.com. If no deep link exists, the label says what the user will see and where to tap next.
 - **AI5. Every item stands alone.** No pointers to other sections ("See the Gambler above", "as noted below"). Restate the verdict in a few words. Phones scroll; email clients clip.
@@ -87,7 +89,7 @@ Context (stakes, a team's character, a rivalry hook) is welcome when it hangs of
 
 `scripts/audit-actionable.ts` runs the same checks over rendered output (the game-day email, the weekly brief, and the /home and league renders from `scripts/render-*-from-snapshot.*`) and exits non-zero on a hard finding. AI1 there is a review list for the judge, because names and provenance lines can trip it. Every user-facing PR pastes its output. As each open violation is fixed, the fixing PR wires the checks into that renderer's real-snapshot test so the class stays fixed.
 
-First audit (2026-11-29, snapshot of 2026-11-26, main at 3dedb03): 16 hard findings across the game-day email and /home weekend lineups, 0 in the weekly brief and the league trade card. The headline (AI3), "See the Gambler above" (AI5) and sleeper.com buttons (AI4) are fixed in PR #224; the remaining classes are filed as issues labelled `actionable-intelligence`.
+First audit (2026-11-29, snapshot of 2026-11-26, main at 3dedb03): 16 hard findings across the game-day email and /home weekend lineups, 0 in the weekly brief and the league trade card. The headline (AI3), "See the Gambler above" (AI5), sleeper.com buttons (AI4) and the "spend your time on 12 Man." priority over "nothing to fix" (AI2, AI6) are fixed in PR #224; the remaining classes are filed as issues labelled `actionable-intelligence`: #226 ("Sell now" voices under a hold), #228 (redraft "Keep going" cards with no move), #229 (brief "League shifts" with no move).
 
 ## Who owns what
 
