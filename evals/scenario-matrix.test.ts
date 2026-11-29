@@ -404,6 +404,7 @@ async function main() {
     playoffScenario("playoffs_consolation_only", playoffWeek, ["consolation"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, false),
     playoffScenario("playoffs_bracket_pending", playoffWeek, ["pending"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, true),
     playoffScenario("playoffs_title_week", playoffWeek + 2, ["final", "third", "eliminated"], iso(sunOf(playoffWeek + 2).getTime() - 2 * HOUR), playoffWeek + 2, true, true),
+    playoffScenario("playoffs_third_only", playoffWeek + 2, ["third"], iso(sunOf(playoffWeek + 2).getTime() - 2 * HOUR), playoffWeek + 2, true, true),
     playoffScenario("playoffs_bye_out_only", playoffWeek, ["bye", "eliminated"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, true),
     playoffScenario("playoffs_week16_brief", playoffWeek + 1, ["won_r1", "lost_r1"], iso(sunOf(playoffWeek).getTime() + 48 * HOUR), playoffWeek + 1, false, true),
     {
@@ -700,6 +701,11 @@ async function main() {
             check(`${sc.name}: playoff brief headline leads with the bracket, not trades`, !/No trades worth trying/.test(brief.text), brief.text.split("\n")[3]);
             check(`${sc.name}: no empty Worth trying column`, !/>Worth trying</.test(brief.html));
           }
+          // Follow-ups from design-qa 19/20: no claim of bracket games when none are listed, one name for placement games.
+          const hasGame = leagues.some((l) => l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "consolation");
+          check(`${sc.name}: brief says "each bracket game" only when the table lists one`, /The table shows each bracket game/.test(brief.text) === hasGame);
+          const third = leagues.filter((l) => l.playoff?.status.kind === "consolation").every((l) => l.playoff!.status.placement === 3) && kinds.has("consolation");
+          if (third) check(`${sc.name}: third-place games are never called consolation games`, !/consolation game/i.test(brief.text), brief.text.split("\n").find((x) => /consolation game/i.test(x)));
           // The brief promises a Sunday email only when Sunday has a lineup to read.
           const sunday = leagues.some(hasGameDayRead);
           check(`${sc.name}: brief promises a game-day email only when one will come`, /Sunday's game-day email sets the lineups/.test(brief.text) === sunday, `game day reads: ${sunday}`);
