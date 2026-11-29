@@ -85,9 +85,9 @@ export function welcomeSubject(tiles: TeamTile[], first: FirstCall | null, leagu
   const n = Math.max(tiles.length, leagueCount);
   if (n === 0) return "Connect your Sleeper leagues to get your first read";
   const teams = plural(n, "team");
-  if (first?.kind === "trade") return `Your ${teams}, read. First call: ${first.title.split(", ")[0].replace(/\.$/, "")}`;
-  if (first) return `Your ${teams}, read. First call in ${first.league_name}: ${first.stance_label}`;
-  return `Your ${teams}, read`;
+  if (first?.kind === "trade") return `Where your ${teams} stand. First call: ${first.title.split(", ")[0].replace(/\.$/, "")}`;
+  if (first) return `Where your ${teams} stand. First call in ${first.league_name}: ${first.stance_label}`;
+  return `Where your ${teams} stand`;
 }
 
 export interface WelcomeBriefArgs {
@@ -181,7 +181,7 @@ export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
 
-  const headline = n === 0 ? "No Sleeper leagues found yet" : `Your ${plural(n, "team")}, read`;
+  const headline = n === 0 ? "No Sleeper leagues found yet" : `Where your ${plural(n, "team")} stand`;
   const sub =
     n === 0
       ? "Join or connect a Sleeper league and the first read lands on your home page."

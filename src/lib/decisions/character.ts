@@ -3,7 +3,7 @@
  * the app's origin is characterizing my teams; home should characterize
  * each team, then call the first decisions). A thin adapter over existing
  * canonicals, never a re-derivation:
- *   - posture (contender / rebuilder / war year): `classifyRosterPosture`
+ *   - posture (contender / rebuilder / title window): `classifyRosterPosture`
  *     with `rosterValueRank`, the same inputs the league page's banner uses;
  *   - strongest and weakest room: `analyzeTeamIdentity` position fingerprint;
  *   - top rival and how far behind: the contend-or-sell verdict's one
@@ -114,7 +114,7 @@ export function characterChip(c: LeagueCharacter): string | null {
 }
 
 /**
- * "War year projects 2028. Deep QB room (2nd of 12), weakest RB room in the league: a 3-9 long shot."
+ * "Title window opens 2028. Deep QB room (2nd of 12), weakest RB room in the league: a 3-9 long shot."
  * Redraft drops the multi-year posture: a redraft team is this season only.
  */
 export function characterLine(c: LeagueCharacter): string | null {
@@ -127,15 +127,15 @@ export function characterLine(c: LeagueCharacter): string | null {
 }
 
 /**
- * The multi-year fact the tile adds: "War year projects 2028." for a
+ * The multi-year fact the tile adds: "Title window opens 2028." for a
  * rebuilder or teardown. The posture headline itself (ranks, future
  * firsts) belongs to the league page banner; on the tile the chip plus
- * the fact sentence carry it, and other postures' war year is this season.
+ * the fact sentence carry it, and other postures are about this season.
  */
 function factualPostureHeadline(c: LeagueCharacter): string | null {
   if (!c.posture || (c.posture.category !== "rebuilder" && c.posture.category !== "teardown")) return null;
-  const y = c.posture.headline.match(/(?:projects|war is in) (20\d\d)/)?.[1];
-  return y ? `War year projects ${y}.` : null;
+  const y = c.posture.headline.match(/(?:window opens|projects|war is in) (20\d\d)/)?.[1];
+  return y ? `Title window opens ${y}.` : null;
 }
 
 /** "Deep WR room (2nd of 10)" / "Best WR room in the league" / "WR is the strongest room at 6th of 10". */
