@@ -3,7 +3,7 @@
  * the app's origin is characterizing my teams; home should characterize
  * each team, then call the first decisions). A thin adapter over existing
  * canonicals, never a re-derivation:
- *   - posture (contender / rebuilder / war year): `classifyRosterPosture`
+ *   - posture (contender / rebuilder / title window): `classifyRosterPosture`
  *     with `rosterValueRank`, the same inputs the league page's banner uses;
  *   - strongest and weakest room: `analyzeTeamIdentity` position fingerprint;
  *   - top rival and how far behind: the contend-or-sell verdict's one
@@ -115,16 +115,102 @@ export function characterChip(c: LeagueCharacter): string | null {
 }
 
 /**
- * "Patient build. War year projects 2028. Best room: QB (5th of 12). Thinnest: RB (10th)."
+ * "Title window opens 2028. Deep QB room (2nd of 12), weakest RB room in the league: a 3-9 long shot."
  * Redraft drops the multi-year posture: a redraft team is this season only.
  */
 export function characterLine(c: LeagueCharacter): string | null {
   const parts: string[] = [];
-  if (c.posture) parts.push(c.posture.headline);
-  else if (c.kind === "redraft" && c.me) parts.push(`Redraft: this season is the whole story, ${fmtPct(c.me.playoff_pct)} to make the playoffs.`);
-  if (c.strongest) parts.push(`Best room: ${c.strongest.position} (${ord(c.strongest.rank)} of ${c.strongest.total}).`);
-  if (c.weakest) parts.push(`Thinnest: ${c.weakest.position} (${ord(c.weakest.rank)}).`);
+  const head = factualPostureHeadline(c);
+  if (head) parts.push(head);
+  const s = characterSentence(c);
+  if (s) parts.push(s);
   return parts.length ? parts.join(" ") : null;
+}
+
+/**
+ * The multi-year fact the tile adds: "Title window opens 2028." for a
+ * rebuilder or teardown. The posture headline itself (ranks, future
+ * firsts) belongs to the league page banner; on the tile the chip plus
+ * the fact sentence carry it, and other postures are about this season.
+ */
+function factualPostureHeadline(c: LeagueCharacter): string | null {
+  if (!c.posture || (c.posture.category !== "rebuilder" && c.posture.category !== "teardown")) return null;
+  const y = c.posture.headline.match(/(?:window opens|projects|war is in) (20\d\d)/)?.[1];
+  return y ? `Title window opens ${y}.` : null;
+}
+
+/** "Deep WR room (2nd of 10)" / "Best WR room in the league" / "WR is the strongest room at 6th of 10". */
+function strongPhrase(r: RoomRead): string {
+  if (r.rank === 1) return `Best ${r.position} room in the league`;
+  if (r.rank <= Math.floor(r.total / 3)) return `Deep ${r.position} room (${ord(r.rank)} of ${r.total})`;
+  return `${r.position} is the strongest room at ${ord(r.rank)} of ${r.total}`;
+}
+
+/** "weakest QB room in the league" / "thin at RB (9th of 12)"; null when the room is mid-pack. */
+function weakPhrase(r: RoomRead): string | null {
+  if (r.rank === r.total) return `weakest ${r.position} room in the league`;
+  if (r.rank > Math.floor((2 * r.total) / 3)) return `thin at ${r.position} (${ord(r.rank)} of ${r.total})`;
+  return null;
+}
+
+/** "a 7-4 title threat" / "the 8-3 title favorite" / "a 6-5 playoff team" / "a 5-6 bubble team" / "a 3-8 long shot". */
+function standingPhrase(me: NonNullable<LeagueCharacter["me"]>, favorite: boolean): string {
+  const r = rec(me);
+  // "an 8-3", "an 11-11", "an 18-4": the article follows the spoken number.
+  const a = /^(8|11|18)\b|^8\d/.test(r) ? "an" : "a";
+  if (favorite) return `the ${r} title favorite`;
+  if (me.title_pct >= TITLE_THREAT_PCT) return `${a} ${r} title threat`;
+  if (me.playoff_pct >= 0.5) return `${a} ${r} playoff team`;
+  if (me.playoff_pct >= LONG_SHOT_PCT) return `${a} ${r} bubble team`;
+  return `${a} ${r} long shot`;
+}
+
+/**
+ * The chance to win the league that reads as a real title threat: the
+ * simulator's odds for a team in a 10 to 12 team league start at about
+ * 8-10% for an average team, so 15% is clearly above the field.
+ */
+const TITLE_THREAT_PCT = 0.15;
+/** Under this playoff chance a team is a long shot, not on the bubble. */
+const LONG_SHOT_PCT = 0.15;
+
+/** Title-odds gap (10 points) past which a same-record rival is "level on record", not "neck and neck". */
+const LEVEL_ODDS_GAP = 0.1;
+
+/** "neck and neck with yardmaster9000" / "2 games back of yardmaster9000" / "1 game up on yardmaster9000". */
+function rivalPhrase(me: NonNullable<LeagueCharacter["me"]>, r: NonNullable<LeagueCharacter["rival"]>, favorite: boolean): string {
+  const gap = r.wins + r.ties / 2 - (me.wins + me.ties / 2);
+  const g = (n: number) => (n === 1 ? "1 game" : `${n} games`);
+  if (favorite) return gap > 0 ? `though ${r.manager} is ${g(gap)} up at ${rec(r)}` : `${r.manager} closest at ${fmtPct(r.title_pct)}`;
+  if (gap === 0) {
+    // Same record, very different odds reads as "level", not "neck and neck" (design-qa #227).
+    return Math.abs(r.title_pct - me.title_pct) > LEVEL_ODDS_GAP
+      ? `level on record with ${r.manager} (${fmtPct(me.title_pct)} vs ${fmtPct(r.title_pct)} to win it all)`
+      : `neck and neck with ${r.manager}`;
+  }
+  return gap > 0 ? `${g(gap)} back of ${r.manager}` : `${g(-gap)} up on ${r.manager}, who has the better odds`;
+}
+
+/**
+ * Who this team is, in one sentence of facts (Isaiah 2026-11-29: "This
+ * season is the w-h-o-l-e story" tagline said nothing). Every clause is read off the
+ * character: room ranks, record, simulator odds, the top rival.
+ *   "Deep WR room (4th of 10), weakest QB room in the league: a 7-4 title threat, neck and neck with yardmaster9000."
+ * Null when there is no fact to state (never a filler line).
+ */
+export function characterSentence(c: LeagueCharacter): string | null {
+  const rooms = [c.strongest ? strongPhrase(c.strongest) : null, c.weakest ? weakPhrase(c.weakest) : null].filter((x): x is string => !!x);
+  const roomText = rooms.join(", ");
+  let standing = "";
+  if (c.me) {
+    const favorite = !!c.rival && c.me.title_pct >= c.rival.title_pct;
+    standing = standingPhrase(c.me, favorite);
+    if (c.rival) standing += `, ${rivalPhrase(c.me, c.rival, favorite)}`;
+  }
+  if (roomText && standing) return `${roomText}: ${standing}.`;
+  if (roomText) return `${roomText}.`;
+  if (standing) return `${standing.charAt(0).toUpperCase()}${standing.slice(1)}.`;
+  return null;
 }
 
 /**
@@ -155,8 +241,14 @@ export interface TeamTile {
   leagueName: string;
   /** Posture label (dynasty, keeper) or the league kind (redraft, best ball). */
   chip: string | null;
-  /** One short line, or null when the posture headline would be filler. */
+  /**
+   * Who this team is, in facts (`characterSentence`), after the posture
+   * headline in dynasty and keeper. Never a fact-free tagline: the
+   * tagline lint (evals/tagline-lint.test.ts) fails the build on one.
+   */
   note: string | null;
+  /** The first named move for this team this week, when there is one ("Start X over Y by 12:00 PM CT."). */
+  move?: string | null;
   /** Probabilities 0..1 with display text from `fmtPct`. */
   playoff: { pct: number; label: string } | null;
   title: { pct: number; label: string } | null;
@@ -185,15 +277,15 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
   const me = c.me;
   if (!me && !c.strongest && !c.posture) return null;
   const pct = (p: number) => ({ pct: p, label: fmtPct(p) });
-  // "Balanced" already says mid-pack; its headline ("Two playable lenses")
-  // adds no read, so the tile shows the numbers alone.
-  const note = c.posture ? (c.posture.category === "balanced" ? null : c.posture.headline) : c.kind === "redraft" ? "This season is the whole story." : null;
+  // Yearless posture headlines add no read, so only the fact sentence shows.
+  const note = [factualPostureHeadline(c), characterSentence(c)].filter(Boolean).join(" ") || null;
   const r = c.rival;
   return {
     leagueId,
     leagueName,
     chip: c.posture ? POSTURE_LABEL[c.posture.category] : KIND_CHIP[c.kind],
     note,
+    move: null,
     playoff: me ? pct(me.playoff_pct) : null,
     title: me ? pct(me.title_pct) : null,
     best: c.strongest,
@@ -214,4 +306,19 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
         : null,
     order: me?.title_pct ?? -1,
   };
+}
+
+/**
+ * The tile's first move: this week's first named lineup move (it locks
+ * soonest), else the top trade card's title ("Offer X to Y, who ..."). Only
+ * named moves count: the "do nothing" league calls never become a move.
+ */
+export function attachFirstMove(
+  tile: TeamTile,
+  args: { lineupMove?: string | null; items: ReadonlyArray<{ kind: string; league_id: string | null; title: string; priority: number }> },
+): TeamTile {
+  const trade = args.items
+    .filter((i) => i.kind === "trade" && i.league_id === tile.leagueId)
+    .sort((a, b) => b.priority - a.priority)[0];
+  return { ...tile, move: args.lineupMove ?? trade?.title ?? null };
 }

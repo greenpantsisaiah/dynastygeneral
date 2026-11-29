@@ -210,6 +210,22 @@ export async function getWinnersBracket(
   return data ?? [];
 }
 
+/**
+ * A league's losers (consolation) bracket, same entry shape as the winners
+ * bracket. Empty when the league has none or Sleeper has not posted it.
+ * Cached 5 minutes: it fills in as each playoff round finishes.
+ */
+export async function getLosersBracket(
+  leagueId: string,
+): Promise<SleeperBracketEntry[]> {
+  const data = await sleeperGet(
+    `/league/${encodeURIComponent(leagueId)}/losers_bracket`,
+    z.array(sleeperBracketEntrySchema),
+    { revalidate: 300 },
+  );
+  return data ?? [];
+}
+
 export async function getLeagueDrafts(
   leagueId: string,
 ): Promise<SleeperDraft[]> {
