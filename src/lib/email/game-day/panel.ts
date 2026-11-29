@@ -230,11 +230,13 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
     return { title: "No single game swings it", lines: ["None of this week's games moves your playoff chance by more than 5 percentage points. Set lineups for points, not for any one game."], source };
   }
   const s = top.swing!;
-  const lines = [
-    `Your biggest game: ${pctOf(s.playoff_if_win)} to make the playoffs with a win, ${pctOf(s.playoff_if_loss)} with a loss (${Math.round(s.win_pct * 100)}% to win).`,
-    (() => { const v = lineupVerdict(top); return v.startsWith("Already your best") ? `${top.leagueName} lineup is ${v.replace(/^Already/, "already")}` : `${top.leagueName} lineup: ${v}`; })(),
-  ];
-  return { title: `${top.leagueName} vs ${s.opponent}`, lines, source };
+  const v = lineupVerdict(top);
+  const best = v.startsWith("Already your best");
+  const odds = `Your biggest game: ${pctOf(s.playoff_if_win)} to make the playoffs with a win, ${pctOf(s.playoff_if_loss)} with a loss, ${Math.round(s.win_pct * 100)}% to win.`;
+  // Isaiah, 2026-11-28: the verdict in one beat; the reasons go to the fine print.
+  const lines = best ? [`${odds} Zero changes: this lineup is already your best shot.`] : [odds, `${top.leagueName} lineup: ${v}`];
+  const why = best ? ` Zero changes means ${v.replace(/^Already your best: /, "").replace(/\.$/, "")}.` : "";
+  return { title: `${top.leagueName} vs ${s.opponent}`, lines, source: `${source}${why}` };
 }
 
 // ---------- agree / split, headline ----------
@@ -303,11 +305,11 @@ export function panelHeadline(p: LineupPanel): string {
   if (top) {
     const s = top.swing!;
     const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
-    const fixes = moves.length ? ` ${plural(moves.length, "fix", "fixes")}${where.length ? ` in ${andList(where)}` : ""} below.` : "";
     const set = lineupVerdict(top).startsWith("Already your best");
-    return tidy(`${top.leagueName} is your big game: playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss. ${set ? `No changes needed there.` : `Beat ${s.opponent}.`}${fixes}`);
+    const count = moves.length ? `${plural(moves.length, "lineup move")} today${where.length ? ` (${andList(where)})` : ""}.` : "No lineup moves today.";
+    return tidy(`${count} Big game: ${top.leagueName}, playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss${set ? "; no changes needed" : ""}.`);
   }
-  return "Your lineups are set. Nothing to change before kickoff.";
+  return "No lineup moves today: every lineup is already your best.";
 }
 
 // ---------- layout ----------
@@ -419,7 +421,23 @@ export interface LineupDesk {
  * The line under the headline, shared by the Game Day email and /home: how
  * today's games stack up, from the simulator. Facts only.
  */
+/** "1 lineup to change (Dynasty Disasters); 6 need no changes." Isaiah, 2026-11-28: the headline must say how many moves. */
+export function moveCountLine(p: LineupPanel): string {
+  if (!p.leagues.length) return "";
+  const n = p.leagues.length;
+  const wait = p.leagues.filter((l) => lineupVerdict(l).startsWith("No change yet"));
+  const fine = p.leagues.filter((l) => !lineupVerdict(l).startsWith("Not yet") && !wait.includes(l)).length;
+  const parts = [`${fine} of ${plural(n, "lineup")} need${fine === 1 ? "s" : ""} no changes`, wait.length ? `${wait.length} to check after inactives (${andList(wait.map((l) => l.leagueName))})` : ""].filter(Boolean);
+  return `${parts.join("; ")}.`;
+}
+
 export function heroSubLine(p: LineupPanel): string {
+  const mc = moveCountLine(p);
+  const odds = oddsLine(p);
+  return [mc, odds].filter(Boolean).join(" ");
+}
+
+function oddsLine(p: LineupPanel): string {
   const games = p.leagues.map((l) => l.game).filter((g): g is NonNullable<LeagueLineup["game"]> => !!g && g.win_pct != null);
   if (!games.length) return p.leagues.length ? `${plural(p.leagues.length, "lineup")} read as of this morning.` : "Sleeper did not return your leagues.";
   const fav = games.filter((g) => g.win_pct! >= 0.6).length;
