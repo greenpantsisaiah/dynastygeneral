@@ -191,7 +191,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       ["zero moves, big game", [bigSet, quiet(1)], /^No decisions today: every lineup is set\. 12 Man\. is your big game, playoffs 95% with a win, 55% with a loss\.$/],
       ["zero moves, no big game", [quiet(1), quiet(2)], /^No decisions today: every lineup is already your best\.$/],
       ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\. 12 Man\\. is your big game, playoffs 95% with a win, 55% with a loss\\.$`)],
-      ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT\. That is your big game: playoffs 95% with a win, 55% with a loss\.$/],
+      ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT, your big game \(playoffs 95% with a win, 55% with a loss\)\.$/],
       ["many moves across leagues incl. the big game", [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^4 decisions today\. First: .+ Then .+\.$/],
     ];
     for (const [name, ls, re] of cases) {
@@ -249,7 +249,11 @@ console.log("not playing");
   const r = buildLeagueLineup({ ...base, players: extra, now: sunday10 }) as LeagueLineup;
   const p = { week: 12, leagues: [r], skipped: [] };
   const both = `${panelHeadline(p)} || ${agreeLine([r])}`;
-  check("no-fit hole is a verb-first move: replace him from free agents", /replace Quinn Arm in Test League from free agents \(he can't play, no bench fit\)/i.test(both), both);
+  check("no-fit hole is a verb-first move with a clock: replace him with a free agent by the next kickoff", /replace Quinn Arm in Test League with a free agent by 12:00 PM CT \(he can't play, no bench fit\)/i.test(both), both);
+  const card = lineupVerdict(r);
+  check("league card names the no-fit move verb-first, with the same clock", /^Make \d+ changes?: [a-z]/.test(card) && /replace Quinn Arm with a free agent by 12:00 PM CT/.test(card), card);
+  const strat = strategistRead([r]).lines.join(" ");
+  check("one name for the fix: free agent, never waiver pickup", /free agent, picked up and started by 12:00 PM CT/.test(strat) && !/waiver/i.test(`${strat} ${card} ${both}`), strat);
   check("no lowercased player name in the headline or order box", !/(?:First[,:]|Then|today:) [a-z]+ [A-Z][a-z]+ (?:can't|is|has)/.test(both) && !/quinn Arm/.test(both), both);
 }
 

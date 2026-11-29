@@ -49,7 +49,7 @@ export interface VoiceRead {
 
 function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
-  if (!r) return "Nobody healthy on that bench fits the slot, so it takes a waiver pickup.";
+  if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
   return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.`;
 }
@@ -173,9 +173,10 @@ function lineupMoves(l: LeagueLineup): string[] {
   for (const f of l.fixes) {
     if (f.kind === "game_time" && !f.startFallback) continue;
     const r = f.replacement;
-    const by = r?.kickoff ? ` by ${ctWhen(f.kind === "game_time" ? r.kickoff.at : f.lock ?? r.kickoff.at, l.asOf)} CT` : "";
-    if (f.kind === "empty") moves.push(r ? `put ${r.name} in the empty ${slotLabel(f.slot)} slot${by}` : `your ${slotLabel(f.slot)} is empty with no bench fit`);
-    else moves.push(r ? `start ${r.name} for ${f.starter!.name}${by}` : `${f.starter!.name} can't play and no bench player fits`);
+    const at = f.kind === "game_time" ? r?.kickoff?.at : f.lock ?? r?.kickoff?.at;
+    const by = at ? ` by ${ctWhen(at, l.asOf)} CT` : "";
+    if (f.kind === "empty") moves.push(r ? `put ${r.name} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)} with a free agent${by} (no bench fit)`);
+    else moves.push(r ? `start ${r.name} for ${f.starter!.name}${by}` : `replace ${f.starter!.name} with a free agent${by} (${f.kind === "bye" ? "he is on bye" : "he can't play"}, no bench fit)`);
   }
   for (const sw of l.swaps) moves.push(`start ${sw.bench.name} over ${sw.starter.name} by ${ctWhen(sw.lock, l.asOf)} CT`);
   for (const m of calls(l)) if (m.alt) moves.push(`start ${m.alt.name} over ${m.starter.name} (matchup)${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
@@ -203,8 +204,8 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
     tough.length ? `Tough matchup${tough.length > 1 ? "s" : ""}: ${toughList(tough)}${short ? "; no better bench play." : ", with no bench player who scores more and has a softer game."}` : "",
   ].filter(Boolean).join(" ");
   if (moves.length) {
-    const first = moves[0].charAt(0).toUpperCase() + moves[0].slice(1);
-    return tidy(`Make ${plural(moves.length, "change")}: ${first.charAt(0).toLowerCase() + first.slice(1)}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
+    // Every move opens with a verb (lineupMoves), so it needs no case change (design-qa on #244: "evan McPherson").
+    return tidy(`Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
   }
   if (watch.length) return tidy(`No change yet, pending news. ${extra}`);
   if (late) return tidy(extra);
@@ -386,7 +387,7 @@ const KEEP_SAME_PPG = 1.5;
  * way. It always opens with a verb, never a player name, so nothing ever
  * lowercases a name (live week 16: "Then evan McPherson can't play").
  */
-type Move = { at: number; clause: string; live: boolean; league?: string; by: "strategist" | "moneyball" };
+type Move = { at: number; clause: string; live: boolean; swing?: number; league?: string; by: "strategist" | "moneyball" };
 
 /** Every lineup move the email asks for, live stakes first, then by lock time. */
 function collectMoves(p: LineupPanel): Move[] {
@@ -397,8 +398,8 @@ function collectMoves(p: LineupPanel): Move[] {
       if (f.kind === "game_time") continue;
       const r = f.replacement;
       const clause = f.kind === "empty"
-        ? r ? `put ${r.name} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}` : `fill the empty ${slotLabel(f.slot)} in ${l.leagueName} from free agents (no bench fit)`
-        : r ? `start ${r.name} for ${f.starter!.name} in ${l.leagueName}${by(f.lock)}` : `replace ${f.starter!.name} in ${l.leagueName} from free agents (he can't play, no bench fit)`;
+        ? r ? `put ${r.name} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}` : `fill the empty ${slotLabel(f.slot)} in ${l.leagueName} with a free agent${by(f.lock)} (no bench fit)`
+        : r ? `start ${r.name} for ${f.starter!.name} in ${l.leagueName}${by(f.lock)}` : `replace ${f.starter!.name} in ${l.leagueName} with a free agent${by(f.lock)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}, no bench fit)`;
       moves.push({ at: f.lock?.getTime() ?? Infinity, clause, live: liveStakes(l), league: l.leagueName, by: "strategist" });
     }
     for (const f of l.fixes) {
@@ -408,7 +409,9 @@ function collectMoves(p: LineupPanel): Move[] {
     for (const m of calls(l)) if (m.alt) moves.push({ at: m.lock?.getTime() ?? Infinity, clause: `start ${m.alt.name} over ${m.starter.name} in ${l.leagueName}${by(m.lock)} (better matchup)`, live: liveStakes(l), league: l.leagueName, by: "moneyball" });
   }
   // A move in a league whose playoff race is settled never outranks the big game (customer seats 2026-11-28).
-  moves.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at);
+  // Same lock time: the bigger playoff swing first, so a tie never puts a settled-stakes move ahead of the big game.
+  for (const m of moves) m.swing = (() => { const l = p.leagues.find((x) => x.leagueName === m.league); return l?.swing ? swingSize(l.swing) : 0; })();
+  moves.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0));
   return moves;
 }
 
@@ -436,7 +439,10 @@ export function panelHeadline(p: LineupPanel): string {
     return tidy(`No decisions today: every lineup is set. ${top.leagueName} is your big game, ${stakes}${state}.`);
   }
   const first = moves[0];
-  const head = moves.length === 1 ? `1 decision today: ${first.clause}.` : `${moves.length} decisions today. First: ${first.clause}.`;
+  // The big game's stakes sit on the move they belong to, never on a "That" after a list of other leagues
+  // (design-qa on #244: "Then 3 in ..., 777. and Finders Keepers. That is your big game").
+  const firstBig = top && top.leagueName === first.league ? `, your big game (${stakes})` : "";
+  const head = moves.length === 1 ? `1 decision today: ${first.clause}${firstBig}.` : `${moves.length} decisions today. First: ${first.clause}${firstBig}.`;
   const rest = moves.slice(1);
   const there = rest.filter((m) => m.league === first.league).length;
   const others = [...new Set(rest.filter((m) => m.league !== first.league).map((m) => m.league).filter(Boolean))] as string[];
@@ -445,8 +451,9 @@ export function panelHeadline(p: LineupPanel): string {
   const then = [there ? `${there} more there` : "", otherCount ? `${otherCount} in ${andList(named)}` : ""].filter(Boolean);
   const parts = [head];
   if (then.length) parts.push(`Then ${then.join(", ")}.`);
-  if (top && top.leagueName === first.league) parts.push(`That is your big game: ${stakes}.`);
-  else if (top && !others.includes(top.leagueName)) {
+  if (firstBig) {
+    // stated in the first sentence
+  } else if (top && !others.includes(top.leagueName)) {
     const pending = lineupVerdict(top).startsWith("No change yet");
     parts.push(`${top.leagueName} is your big game, ${stakes}${pending ? "; check its inactives before kickoff" : ""}.`);
   }

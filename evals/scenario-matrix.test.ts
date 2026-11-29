@@ -507,6 +507,7 @@ async function main() {
             check(`${sc.name}: nothing-to-set preview names the next game week of each bye`, /your round 2 game is week \d+/.test(email.text));
           }
         }
+        if (!panel.leagues.length) check(`${sc.name}: footer does not repeat the body's league list`, !/Not in this email/.test(email.text));
         dumpRender(`${sc.name}-gameday`, email.html, `${email.subject}\n\n${email.text}`);
         if (!nothingToSet(panel)) check(`${sc.name}: game day email passes its own send lint`, email.lint.length === 0, email.lint.join(" | "));
 
@@ -568,6 +569,16 @@ async function main() {
             const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? "Sun"] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
             check(`${sc.name}: "by lock time" list is in lock-time order`, mins.every((x, i) => i === 0 || mins[i - 1] <= x), box);
           }
+          // design-qa on #244 round 2: every league card's moves open with a verb (no "evan McPherson"), every
+          // numbered move has a clock, one name for a no-fit fix, and the stakes line names its league.
+          const cards = email.text.split("\n").filter((x) => /^\s*Lineup: /.test(x));
+          const badCard = cards.filter((x) => /Make \d+ changes?: /.test(x) && !/Make \d+ changes?: (?:put|start|replace|fill) /.test(x));
+          check(`${sc.name}: every Lineup: line names its move verb-first`, badCard.length === 0, badCard.join(" | "));
+          const steps = box.split(/ \d+\. (?=[A-Z])/).slice(1).map((t) => t.replace(/ Check the inactives[^]*$/, ""));
+          const unclocked = steps.filter((t) => !/ by (?:(?:Sun|Mon|Thu|Sat) )?\d+:\d+ (?:AM|PM) CT/.test(t));
+          check(`${sc.name}: every numbered move has a clock`, unclocked.length === 0, unclocked.join(" | "));
+          check(`${sc.name}: a no-fit fix is a free agent everywhere, never a waiver pickup`, !/waiver/i.test(email.text));
+          check(`${sc.name}: "That is your big game" never follows a list of other leagues`, !/Then [^.]*\. That is your big game/.test(panelHeadline(panel)), panelHeadline(panel));
           // A keep-in claim never says "outscores" with numbers that show the opposite (live week 16:
           // "Woody Marks outscores him this season (7.8 points a game to his 8.2)").
           const outs = [...email.text.matchAll(/outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/g)].filter((m) => Number(m[1]) < Number(m[2]));
