@@ -29,6 +29,7 @@ import {
   findOwnershipContradictions,
   findPlayerMentions,
   managerIdentities,
+  managerLabel,
   type RosteredPlayer,
 } from "../src/lib/coach/league-identity";
 
@@ -94,6 +95,10 @@ async function main() {
     const id11 = identities.find((i) => i.roster_id === 11)!;
     check("display reads Mud Crabs (KnewJack)", id11.display === "Mud Crabs (KnewJack)", id11.display);
     check("labels carry both names", id11.labels.includes("Mud Crabs") && id11.labels.includes("KnewJack"));
+    check("managerLabel equals the identity display (one label everywhere, #187)", managerLabel(r11!) === id11.display, managerLabel(r11!));
+    check("managerLabel: a spacing-only difference is one name", managerLabel({ roster_id: 4, team_name: "Texas Mustangs", manager_name: "TexasMustangs" }) === "Texas Mustangs");
+    check("managerLabel: no team name reads as the handle", managerLabel({ roster_id: 3, team_name: null, manager_name: "izzydabomb", owner_name: "izzydabomb" }) === "izzydabomb");
+    check("managerLabel: Roster N only when Sleeper has no name", managerLabel({ roster_id: 9, owner_name: null }) === "Roster 9");
     const me = identities.find((i) => i.is_me);
     check("the user is roster 3", me?.roster_id === 3, String(me?.roster_id));
 

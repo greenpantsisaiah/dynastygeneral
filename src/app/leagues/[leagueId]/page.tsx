@@ -78,6 +78,7 @@ import { TradeCard as WeekTradeCard, LeagueCallCard } from "@/components/home/de
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { flagOn } from "@/lib/flags/server";
 import { computeContenderForecast } from "@/lib/strategy/contender-outlook/forecast";
+import { managerLabel } from "@/lib/coach/league-identity";
 import { synthesizeContenderOutlook } from "@/lib/strategy/contender-outlook/synthesize";
 import type { ContenderOutlook } from "@/lib/strategy/contender-outlook/types";
 import { getMyRoster } from "@/lib/strategy/league-state/snapshot";
@@ -2167,7 +2168,7 @@ export default async function LeagueHubPage({
   const thisSeasonOnly = ["redraft", "best_ball"].includes(leagueKind(league));
   const seasonStripShown = inSeasonLayout && !noRosterIdentified && standing != null;
   const ownerNameByRoster = new Map(
-    (leagueSnapshot?.rosters ?? []).map((r) => [r.roster_id, r.owner_name] as const),
+    (leagueSnapshot?.rosters ?? []).map((r) => [r.roster_id, managerLabel(r)] as const),
   );
   const seasonStandingsRows: SeasonStandingsRow[] = inSeasonLayout
     ? sortedStandings(rosters).map((r) => ({
@@ -2254,7 +2255,7 @@ export default async function LeagueHubPage({
                         new Map(
                           leagueSnapshot?.rosters.map((r) => [
                             r.roster_id,
-                            r.owner_name ?? `roster #${r.roster_id}`,
+                            managerLabel(r),
                           ]) ?? [],
                         )
                       }
@@ -2318,7 +2319,7 @@ export default async function LeagueHubPage({
                 new Map(
                   leagueSnapshot?.rosters.map((r) => [
                     r.roster_id,
-                    r.owner_name ?? `roster #${r.roster_id}`,
+                    managerLabel(r),
                   ]) ?? [],
                 )
               }
@@ -3032,7 +3033,7 @@ export default async function LeagueHubPage({
                         new Map(
                           leagueSnapshot?.rosters.map((r) => [
                             r.roster_id,
-                            r.owner_name ?? `roster #${r.roster_id}`,
+                            managerLabel(r),
                           ]) ?? [],
                         )
                       }
