@@ -8,7 +8,7 @@
 
 import { round5, VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type StrategistFix } from "./lineup";
+import { byLock, ctWhen, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type StrategistFix, nothingToSet } from "./lineup";
 import { rankPhrase, type DefenseRead } from "./matchup";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
@@ -249,6 +249,7 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   // Fantasy playoff weeks: the simulator stops at the bracket, so the
   // Gambler reads the bracket, never the regular-season swing (#238, design-qa PR #241).
   if (!top && leagues.some((l) => l.playoffWeek)) return playoffGamblerRead(leagues);
+  if (leagues.length === 0) return { title: "No game to read", lines: ["No league of yours has a lineup to set this week."], source: "From each league's Sleeper bracket and settings." };
   if (!top) {
     return { title: "No single game swings it", lines: ["None of this week's games moves your playoff chance by more than 5 percentage points. Set lineups for points, not for any one game."], source };
   }
@@ -387,6 +388,7 @@ function collectMoves(p: LineupPanel): Move[] {
  *   - Each league name appears at most once.
  */
 export function panelHeadline(p: LineupPanel): string {
+  if (nothingToSet(p)) return "No lineups to set this week: every league is on a bye, out of the playoffs or best ball.";
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
   const moves = collectMoves(p);
   const top = swingLeague(p.leagues);
@@ -422,6 +424,7 @@ export function panelHeadline(p: LineupPanel): string {
  * most; with no playoff swing, the biggest game by win odds closest to a coin flip.
  */
 export function gameDaySubject(p: LineupPanel): string {
+  if (nothingToSet(p)) return "No lineups to set this week.";
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
   const n = collectMoves(p).length;
   const count = n === 0 ? "No decisions today." : `${plural(n, "decision")} today.`;
@@ -561,6 +564,7 @@ export function moveCountLine(p: LineupPanel): string {
 }
 
 export function heroSubLine(p: LineupPanel): string {
+  if (nothingToSet(p)) return p.skipped.map((s) => `${s.leagueName}: ${s.reason}.`).join(" ");
   const mc = moveCountLine(p);
   const odds = oddsLine(p);
   return [mc, odds].filter(Boolean).join(" ");

@@ -5,6 +5,7 @@
  * here: the model decides, this file only writes it down once.
  */
 
+import { placementName } from "@/lib/sleeper/playoff-status";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
@@ -218,7 +219,20 @@ function firstTradeBy(m: TradeDeskModel): TradeCard["tradeBy"] {
 export function heroHeadline(m: TradeDeskModel): string {
   if (m.leagues.length === 0) return "Connect a Sleeper league and this brief fills in.";
   const k = m.cards.length;
-  if (k === 0) return "No trades worth trying this week.";
+  if (k === 0) {
+    // Playoff weeks lead with the bracket; trades are off the table (design-qa PR #241).
+    const ps = m.leagues.filter((l) => l.playoff);
+    if (ps.length) {
+      const race = ps.filter(inTitleRace).length;
+      const pending = ps.filter((l) => kindOf(l) === "unknown").length;
+      const n = m.leagues.length;
+      if (race) return race === n ? `Title still in reach in all ${plural(n, "league")}.` : `Title still in reach in ${race} of your ${plural(n, "league")}.`;
+      if (pending) return pending === n ? `Playoff brackets not posted yet in all ${plural(n, "league")}.` : `Playoff brackets not posted yet in ${pending} of your ${plural(n, "league")}.`;
+      const cons = ps.filter((l) => kindOf(l) === "consolation").length;
+      return cons ? `No title on the line: ${plural(cons, "consolation game")} in Week ${m.aheadWeek}.` : `Your title runs are over in all ${plural(ps.length, "playoff league")}.`;
+    }
+    return "No trades worth trying this week.";
+  }
   const n = k === 1 ? "1 trade" : `${k} trades`;
   const first = firstTradeBy(m);
   if (!first) {
@@ -250,8 +264,9 @@ export function heroSub(m: TradeDeskModel): string {
   const noRead = rest.filter((l) => !l.verdict).length;
   const parts: string[] = [];
   if (po.length) {
-    const alive = po.filter((l) => l.playoff!.status.kind === "alive" || l.playoff!.status.kind === "bye").length;
-    parts.push(`Week ${m.aheadWeek} is a playoff week in ${po.length === n ? `all ${plural(n, "league")}` : `${po.length} of your ${plural(n, "league")}`}${alive ? `, with a title still in reach in ${alive}` : ""}. The table shows each bracket game; Sunday's game-day email sets the lineups.`);
+    const games = m.leagues.filter(hasGameDayRead).length;
+    const sunday = games ? "Sunday's game-day email sets the lineups." : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this Sunday.`;
+    parts.push(`Week ${m.aheadWeek} is a playoff week in ${po.length === n ? `all ${plural(n, "league")}` : `${po.length} of your ${plural(n, "league")}`}. The table shows each bracket game. ${sunday}`);
   }
   if (closed > 0) parts.push(closed === n ? `${n === 1 ? "Your 1 league is" : `All ${n} leagues are`} past the trade deadline or best ball.` : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
   if (read > 0) parts.push(read === n ? `In all ${plural(n, "league")} the analysts see no sale worth trying.` : `In the ${read === 1 ? "1 league" : `${read} leagues`} with a read, the analysts see no sale worth trying.`);
@@ -373,9 +388,39 @@ export function playoffResultText(l: DeskLeague): string | null {
   const r = l.playoff?.result;
   if (!r) return null;
   const tag = r.won == null ? "T" : r.won ? "W" : "L";
-  return `${tag} ${fmtScore(r.my)}-${fmtScore(r.opp)} in ${r.game}${r.outcome ? `, ${r.outcome}` : ""}`;
+  const o = outcomeText(l);
+  return `${tag} ${fmtScore(r.my)}-${fmtScore(r.opp)} in ${r.game}${o ? `, ${o}` : ""}`;
 }
-const PLAYOFF_ORDER: Record<string, number> = { alive: 0, consolation: 1, bye: 2, unknown: 3, champion: 4, eliminated: 5 };
+const PLAYOFF_ORDER: Record<string, number> = { alive: 0, bye: 1, consolation: 2, unknown: 3, champion: 4, eliminated: 5 };
+const kindOf = (l: DeskLeague) => l.playoff?.status.kind;
+/** Playoff leagues still in the title race: playing for it this week or on a bye. */
+const inTitleRace = (l: DeskLeague) => kindOf(l) === "alive" || kindOf(l) === "bye";
+/** Sunday's Game Day email reads a lineup here (it skips best ball, byes and teams that are out). */
+export function hasGameDayRead(l: DeskLeague): boolean {
+  if (l.kind === "best_ball") return false;
+  const k = kindOf(l);
+  return k == null || k === "alive" || k === "consolation" || k === "unknown";
+}
+/** The once-per-email sentence for brackets Sleeper has not posted (the rows stay short). */
+function pendingLine(m: TradeDeskModel): string | null {
+  const u = m.leagues.filter((l) => kindOf(l) === "unknown").length;
+  if (!u) return null;
+  const all = u === m.leagues.filter((l) => l.playoff).length;
+  return `Sleeper has not posted ${all && u > 1 ? `the bracket in any of these ${u} leagues` : u === 1 ? "1 bracket" : `${u} brackets`} yet; each playoff game shows in the next email once it does.`;
+}
+/** Row text for a playoff league: short where the headline already says it, never doubled with the result. */
+function playoffRowLine(l: DeskLeague): string {
+  const st = l.playoff!.status;
+  if (st.kind === "unknown") return "Bracket not posted yet.";
+  if (st.kind === "eliminated" && l.playoff!.result) return "Nothing to set until next season.";
+  return l.playoff!.line;
+}
+/** The result outcome without a next-game clause the Week-ahead column already states. */
+function outcomeText(l: DeskLeague): string {
+  const r = l.playoff?.result;
+  if (!r) return "";
+  return l.playoff!.status.kind === "consolation" ? r.outcome.replace(/; plays the [a-z-]+ game next$/, "") : r.outcome;
+}
 function playoffRank(l: DeskLeague): number {
   const st = l.playoff?.status;
   if (!st) return 9;
@@ -388,10 +433,29 @@ export function playoffHeadline(m: TradeDeskModel): string | null {
   const played = ps.filter((l) => l.playoff!.result);
   const r = m.record;
   const rec = played.length ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""} in playoff games last week. ` : "";
-  const alive = ps.filter((l) => l.playoff!.status.kind === "alive").length;
-  const bye = ps.filter((l) => l.playoff!.status.kind === "bye").length;
-  const parts = [alive ? `alive in ${plural(alive, "league")}` : null, bye ? `on a bye in ${bye}` : null].filter(Boolean);
-  return `${rec}Week ${m.aheadWeek}: ${parts.length ? `${parts.join(", ")}.` : "no title games left for you."}`;
+  const count = (k: string) => ps.filter((l) => kindOf(l) === k).length;
+  const alive = count("alive");
+  const bye = count("bye");
+  const cons = count("consolation");
+  const pending = count("unknown");
+  // "a third-place game" when every placement game is the same one, else "a consolation game".
+  const consLabel = () => {
+    const names = new Set(ps.filter((l) => kindOf(l) === "consolation").map((l) => placementName(l.playoff!.status.placement)));
+    const one = names.size === 1 ? [...names][0] : null;
+    return one ? `a ${one} game` : "a consolation game";
+  };
+  const parts = [
+    alive ? `alive in ${plural(alive, "league")}` : null,
+    bye ? `on a bye in ${bye}` : null,
+    cons ? `${consLabel()} in ${cons}` : null,
+    pending ? `bracket not posted in ${pending}` : null,
+  ].filter(Boolean);
+  // "No title games left" only when every bracket is posted and none is in the race.
+  const none = !alive && !bye && !pending ? `no title games left for you${cons ? `; ${consLabel()} in ${cons}` : ""}.` : null;
+  const head = `${rec}Week ${m.aheadWeek}: ${none ?? `${parts.join(", ")}.`}`;
+  const pl = pendingLine(m);
+  if (pl && pending === ps.length) return `${rec}Week ${m.aheadWeek}: ${pl.charAt(0).toLowerCase()}${pl.slice(1)}`.replace(/: sleeper/, ": Sleeper");
+  return pl ? `${head} ${pl}` : head;
 }
 
 // ---------- HTML ----------
@@ -451,7 +515,7 @@ function resultCell(l: DeskLeague): string {
   const pr = l.playoff?.result;
   if (pr) {
     const tone = pr.won == null ? C.ink2 : pr.won ? C.green : C.red;
-    return `<span style="color:${tone};">${pr.won == null ? "T" : pr.won ? "W" : "L"}</span> ${fmtScore(pr.my)}-${fmtScore(pr.opp)}<div style="font:400 11px/1.35 ${SANS};color:${C.mute};white-space:normal;">${esc(pr.game)}${pr.outcome ? `, ${esc(pr.outcome)}` : ""}</div>`;
+    return `<span style="color:${tone};">${pr.won == null ? "T" : pr.won ? "W" : "L"}</span> ${fmtScore(pr.my)}-${fmtScore(pr.opp)}<div style="font:400 11px/1.35 ${SANS};color:${C.mute};white-space:normal;">${esc(pr.game)}${outcomeText(l) ? `, ${esc(outcomeText(l))}` : ""}</div>`;
   }
   const r = l.week?.result;
   if (!r) return `<span style="color:${C.mute};">No result</span>`;
@@ -468,7 +532,7 @@ function resultCell(l: DeskLeague): string {
 /** A playoff move this size or bigger is a headline mover in the week table. */
 export const BIG_MOVE_PTS = 10;
 function playoffCell(l: DeskLeague): string {
-  if (l.playoff) return `<span style="font:600 12px/1.4 ${SANS};color:${C.ink};white-space:normal;">${esc(l.playoff.line)}</span>`;
+  if (l.playoff) return `<span style="font:600 12px/1.4 ${SANS};color:${C.ink};white-space:normal;">${esc(playoffRowLine(l))}</span>`;
   const w = l.week;
   if (!w || w.playoff_now == null) return `<span style="font:12px ${SANS};color:${C.mute};">No odds yet</span>`;
   const d = playoffDelta(w) ?? 0;
@@ -494,18 +558,20 @@ export function weekOrder(m: TradeDeskModel): DeskLeague[] {
 }
 function weekHtml(m: TradeDeskModel, appUrl: string): string {
   const td = (x: string, extra = "") => `<td style="padding:10px 6px 10px 0;border-top:1px solid ${C.rule};${extra}">${x}</td>`;
+  // No trade in any league: drop the "Worth trying" column instead of printing it empty.
+  const anyRecs = m.leagues.some((l) => (m.recsByLeague[l.leagueId] ?? 0) > 0);
   const rows = weekOrder(m)
     .map((l) => {
       const rec = l.week ? `${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}` : "";
       const quiet = (m.recsByLeague[l.leagueId] ?? 0) === 0 && Math.abs(playoffDelta(l.week) ?? 0) < BIG_MOVE_PTS;
-      return `<tr>${td(`<div style="font:${quiet ? 400 : 600} 13px/1.3 ${SANS};color:${quiet ? C.ink2 : C.ink};">${esc(l.leagueName)}</div><div style="font:11px ${SANS};color:${C.mute};">${KIND_LABEL[l.kind]}${rec ? ` · ${rec}` : ""}</div>`)}${td(resultCell(l), `font:600 13px ${SANS};color:${C.ink2};white-space:nowrap;`)}${td(playoffCell(l), l.playoff ? "" : "white-space:nowrap;")}<td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};">${recsCell(m.recsByLeague[l.leagueId] ?? 0, leagueHref(appUrl, m, l.leagueId))}</td></tr>`;
+      return `<tr>${td(`<div style="font:${quiet ? 400 : 600} 13px/1.3 ${SANS};color:${quiet ? C.ink2 : C.ink};">${esc(l.leagueName)}</div><div style="font:11px ${SANS};color:${C.mute};">${KIND_LABEL[l.kind]}${rec ? ` · ${rec}` : ""}</div>`)}${td(resultCell(l), `font:600 13px ${SANS};color:${C.ink2};white-space:nowrap;`)}${td(playoffCell(l), l.playoff ? "" : "white-space:nowrap;")}${anyRecs ? `<td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};">${recsCell(m.recsByLeague[l.leagueId] ?? 0, leagueHref(appUrl, m, l.leagueId))}</td>` : ""}</tr>`;
     })
     .join("");
   const notes = m.leagues.filter((l) => !l.week && !l.playoff && l.note).map((l) => `${esc(l.leagueName)}: ${esc(l.note!)}`);
   const swing = biggestSwing(m);
   return card(`${kicker(`Week ${m.resultsWeek} across your ${plural(m.leagues.length, "league")}`)}
 ${(playoffHeadline(m) ?? weekHeadline(m)) ? h(esc((playoffHeadline(m) ?? weekHeadline(m))!), 20, 8) : ""}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding-bottom:6px;">${kicker("League")}</td><td style="padding:0 6px 6px 0;">${kicker(`Week ${m.resultsWeek}`)}</td><td style="padding:0 6px 6px 0;">${kicker(m.leagues.some((l) => l.playoff) ? `Week ${m.aheadWeek}` : "Playoffs")}</td><td align="right" style="padding-bottom:6px;">${kicker("Worth trying")}</td></tr>${rows}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding-bottom:6px;">${kicker("League")}</td><td style="padding:0 6px 6px 0;">${kicker(`Week ${m.resultsWeek}`)}</td><td style="padding:0 6px 6px 0;">${kicker(m.leagues.some((l) => l.playoff) ? `Week ${m.aheadWeek}` : "Playoffs")}</td>${anyRecs ? `<td align="right" style="padding-bottom:6px;">${kicker("Worth trying")}</td>` : ""}</tr>${rows}</table>
 ${swing ? p(esc(swing), 13, C.mute, 10) : ""}${notes.length ? p(notes.join("<br>"), 12, C.mute, 8) : ""}`);
 }
 function shiftsHtml(m: TradeDeskModel, appUrl: string): string {
@@ -582,7 +648,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
       const pres = playoffResultText(l) ?? (w?.result ? res : null);
       // "L ..., out of the playoffs" already says it; the status line would repeat it.
       const said = l.playoff.status.kind === "eliminated" && !!l.playoff.result;
-      out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${pres ? `${pres}.` : ""}${said ? "" : `${pres ? " " : ""}${l.playoff.line}`}`);
+      out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${pres ? `${pres}.` : ""}${said ? "" : `${pres ? " " : ""}${playoffRowLine(l)}`}`);
       continue;
     }
     out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${res}, ${po}${recs ? `, ${plural(recs, "trade")} worth trying` : ""}${!w && l.note ? `. ${l.note}` : ""}`);

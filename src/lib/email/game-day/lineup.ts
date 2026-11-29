@@ -213,8 +213,21 @@ export interface LeagueLineup {
 export interface LineupPanel {
   week: number;
   leagues: LeagueLineup[];
-  /** Leagues skipped, with why (best ball, no lineup found). */
-  skipped: Array<{ leagueName: string; reason: string }>;
+  /**
+   * Leagues skipped, with why (best ball, no lineup found). `settled` marks a
+   * league with nothing to set this week by design (best ball, a playoff bye,
+   * out of the playoffs, season won), as opposed to a read that failed.
+   */
+  skipped: Array<{ leagueName: string; reason: string; settled?: boolean }>;
+}
+
+/**
+ * True when no league has a lineup to read and every league is settled by
+ * design (best ball, bye, out, champion). Common by playoff week 16: the
+ * Game Day send skips this user cleanly instead of tripping the content lint.
+ */
+export function nothingToSet(p: LineupPanel): boolean {
+  return p.leagues.length === 0 && p.skipped.length > 0 && p.skipped.every((s) => s.settled);
 }
 
 // ---------- helpers ----------
@@ -309,20 +322,20 @@ export function buildLeagueLineup(args: {
    * bracket, never from the regular-season matchup ids.
    */
   playoff?: PlayoffStatus | null;
-}): LeagueLineup | { skip: string } {
+}): LeagueLineup | { skip: string; settled?: boolean } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
-  if (settings.best_ball === 1) return { skip: "best ball sets itself" };
+  if (settings.best_ball === 1) return { skip: "best ball sets itself", settled: true };
   const mine = rosters.find((r) => isRosterOwnedBy(r, args.sleeperUserId));
   if (!mine) return { skip: "no roster of yours" };
   const inPlayoffs = args.week >= args.playoffWeekStart;
   if (inPlayoffs) {
     const k = args.playoff?.kind;
-    if (k === "eliminated") return { skip: "out of the playoffs; nothing to set until next season" };
-    if (k === "champion") return { skip: "season won" };
+    if (k === "eliminated") return { skip: "out of the playoffs; nothing to set until next season", settled: true };
+    if (k === "champion") return { skip: "season won", settled: true };
     if (k === "bye") {
       const nx = args.playoff?.next;
-      return { skip: nx ? `playoff bye; your ${nx.final ? "title game" : `round ${nx.round} game`} is week ${nx.week}` : "playoff bye this week" };
+      return { skip: nx ? `playoff bye; your ${nx.final ? "title game" : `round ${nx.round} game`} is week ${nx.week}` : "playoff bye this week", settled: true };
     }
   }
   const row = (matchupsByWeek[args.week] ?? []).find((r) => r.roster_id === mine.roster_id);

@@ -190,6 +190,8 @@ async function main() {
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { buildLineupDesk, lineupVerdict } = await import("../src/lib/email/game-day/panel");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
+  const { nothingToSet } = await import("../src/lib/email/game-day/lineup");
+  const { hasGameDayRead } = await import("../src/lib/email/trade-desk/render");
   const { leagueIdOfLineupHref, lineupPagePath } = await import("../src/lib/email/game-day/links");
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
@@ -402,6 +404,7 @@ async function main() {
     playoffScenario("playoffs_consolation_only", playoffWeek, ["consolation"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, false),
     playoffScenario("playoffs_bracket_pending", playoffWeek, ["pending"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, true),
     playoffScenario("playoffs_title_week", playoffWeek + 2, ["final", "third", "eliminated"], iso(sunOf(playoffWeek + 2).getTime() - 2 * HOUR), playoffWeek + 2, true, true),
+    playoffScenario("playoffs_bye_out_only", playoffWeek, ["bye", "eliminated"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, true),
     playoffScenario("playoffs_week16_brief", playoffWeek + 1, ["won_r1", "lost_r1"], iso(sunOf(playoffWeek).getTime() + 48 * HOUR), playoffWeek + 1, false, true),
     {
       // Sleeper fails for one league: it must be named as not read, never silently dropped.
@@ -496,9 +499,16 @@ async function main() {
           if (roles.has("third")) check(`${sc.name}: third-place game says so`, /Third-place game: the title is decided elsewhere/.test(email.text));
           if ([...roles].every((r) => r === "consolation")) check(`${sc.name}: placement-only week has no title on the line`, /No title on the line/.test(email.text));
           if ([...roles].every((r) => r === "pending")) check(`${sc.name}: bracket not posted is said plainly`, /Bracket not posted/.test(email.text));
+          // Every league on a bye, out or best ball: the send is a counted skip, never a lint error (design-qa, PR #241).
+          const settledOnly = [...roles].every((r) => r === "bye" || r === "eliminated");
+          check(`${sc.name}: Game Day skips cleanly exactly when no league has a lineup to set`, nothingToSet(panel) === settledOnly, `${panel.leagues.length} read, ${panel.skipped.length} skipped`);
+          if (settledOnly) {
+            check(`${sc.name}: nothing-to-set preview never blames Sleeper`, !/did not return/.test(`${email.subject} ${email.text}`), email.subject);
+            check(`${sc.name}: nothing-to-set preview names the next game week of each bye`, /your round 2 game is week \d+/.test(email.text));
+          }
         }
         dumpRender(`${sc.name}-gameday`, email.html, `${email.subject}\n\n${email.text}`);
-        check(`${sc.name}: game day email passes its own send lint`, email.lint.length === 0, email.lint.join(" | "));
+        if (!nothingToSet(panel)) check(`${sc.name}: game day email passes its own send lint`, email.lint.length === 0, email.lint.join(" | "));
 
         // Best ball never gets a lineup call.
         const bestBall = snap.leagues.filter((l) => (l.league.settings as Record<string, unknown> | undefined)?.best_ball === 1).map((l) => l.league.league_id);
@@ -633,7 +643,39 @@ async function main() {
         check(`${sc.name}: weekly brief passes its own send lint`, brief.lint.length === 0, brief.lint.slice(0, 3).join(" | "));
         if (effect.playoffs) {
           // The RENDERED brief, not just the data (design-qa, PR #241).
-          for (const l of leagues) if (l.playoff) check(`${sc.name}: rendered brief shows the bracket line for ${l.leagueName}`, (brief.text.includes(l.playoff.line) || (l.playoff.status.kind === "eliminated" && !!l.playoff.result && brief.text.includes("out of the playoffs."))) && brief.html.includes(l.playoff.line.replace(/&/g, "&amp;").replace(/'/g, "&#39;")), l.playoff.line);
+          const enc = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#39;");
+          const rowLine = (l: (typeof leagues)[number]) => {
+            const k = l.playoff!.status.kind;
+            return k === "unknown" ? "Bracket not posted yet." : k === "eliminated" && l.playoff!.result ? null : l.playoff!.line;
+          };
+          for (const l of leagues) {
+            if (!l.playoff) continue;
+            const want = rowLine(l);
+            const row = brief.text.split("\n").find((x) => x.startsWith(`  ${l.leagueName} (`)) ?? "";
+            check(`${sc.name}: rendered brief shows the bracket line for ${l.leagueName}`, want ? row.includes(want) && brief.html.includes(enc(want)) : /out of the playoffs\.$/.test(row), `${row} | want ${want}`);
+          }
+          // Each sentence once: the pending-bracket line and placement wording never repeat.
+          const pendingHits = brief.text.split("Sleeper has not posted").length - 1;
+          check(`${sc.name}: the bracket-not-posted sentence appears at most once`, pendingHits <= 1, `${pendingHits} times`);
+          check(`${sc.name}: no row says the placement game twice`, !brief.text.split("\n").some((x) => /game next/.test(x) && /-place game this week/.test(x)), brief.text.split("\n").find((x) => /game next/.test(x)));
+          // The headline matches the rows: never "no title games left" next to a bye, a live game or a bracket not posted.
+          const kinds = new Set(leagues.map((l) => l.playoff?.status.kind));
+          const inPlay = kinds.has("alive") || kinds.has("bye") || kinds.has("unknown");
+          check(`${sc.name}: week headline never says no title games left while one may be`, !(inPlay && /no title games left/.test(brief.text)), brief.text.split("\n").find((x) => /no title games left/.test(x)));
+          // Table order: in the race (alive, bye), then consolation, then pending, then out.
+          const order: Record<string, number> = { alive: 0, bye: 1, consolation: 2, unknown: 3, champion: 4, eliminated: 5 };
+          const rowsInOrder = brief.text.split("\n").map((x) => leagues.find((l) => x.startsWith(`  ${l.leagueName} (`))).filter((l): l is (typeof leagues)[number] => !!l?.playoff);
+          const ranks = rowsInOrder.map((l) => (l.playoff!.status.final && l.playoff!.status.kind === "alive" ? -1 : order[l.playoff!.status.kind]));
+          check(`${sc.name}: brief table lists the title race before consolation and out`, ranks.every((r, i) => i === 0 || ranks[i - 1] <= r), rowsInOrder.map((l) => l.playoff!.status.kind).join(", "));
+          // Playoff weeks lead with the bracket, and an empty trade column is dropped.
+          const noTrades = !/WORTH TRYING \d/.test(brief.text);
+          if (noTrades) {
+            check(`${sc.name}: playoff brief headline leads with the bracket, not trades`, !/No trades worth trying/.test(brief.text), brief.text.split("\n")[3]);
+            check(`${sc.name}: no empty Worth trying column`, !/>Worth trying</.test(brief.html));
+          }
+          // The brief promises a Sunday email only when Sunday has a lineup to read.
+          const sunday = leagues.some(hasGameDayRead);
+          check(`${sc.name}: brief promises a game-day email only when one will come`, /Sunday's game-day email sets the lineups/.test(brief.text) === sunday, `game day reads: ${sunday}`);
           check(`${sc.name}: rendered brief shows no season odds in a playoff week`, !/playoffs [<>]?\d+%/i.test(brief.text), brief.text.match(/.{40}playoffs [<>]?\d+%.{10}/i)?.[0]);
           check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
           check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);

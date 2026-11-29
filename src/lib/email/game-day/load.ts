@@ -76,7 +76,7 @@ export async function loadLineupPanel(args: {
         now: args.now,
         ...ps,
       });
-      if ("skip" in res) skipped.push({ leagueName: name, reason: res.skip });
+      if ("skip" in res) skipped.push({ leagueName: name, reason: res.skip, settled: res.settled });
       else leagues.push(res);
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

@@ -7,12 +7,12 @@
 
 import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
-import type { LineupPanel } from "./lineup";
+import { nothingToSet, type LineupPanel } from "./lineup";
 import { actionLeagues, gameDaySubject, heroSubLine, panelHeadline, renderPanelHtml, renderPanelText } from "./panel";
 import { lineupPageHref, lintLineupLinks } from "./links";
 import { renderForecastHtml, renderForecastText, renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday9-playoffs";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday10-playoffs";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -106,7 +106,8 @@ ${hero}${panel}${ask}
     `Dynasty General · ${args.mailingAddress}`,
   ].join("\n");
 
-  const lint = p.leagues.length === 0 ? ["no lineup was read, so there is nothing true to send"] : [];
+  // The cron skips a nothing-to-set panel before composing (counted, no error tag); this only guards a direct call.
+  const lint = p.leagues.length === 0 ? [nothingToSet(p) ? "no league has a lineup to set this week; the send skips this user" : "no lineup was read, so there is nothing true to send"] : [];
   lint.push(...lintLineupLinks(html, p.leagues));
   lint.push(...lintGameDay({ html, text, subject, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress, userNames: [args.ownerName, ...(args.userNames ?? [])] }));
   if (args.preview && lint.length) {
