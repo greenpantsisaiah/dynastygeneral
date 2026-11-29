@@ -6,6 +6,7 @@
  * Sleeper lineups. No points projections.
  */
 
+import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import { playoffRange } from "@/lib/email/trade-desk/league-week";
 import { placementName } from "@/lib/sleeper/playoff-status";
 import { esc } from "@/lib/email/trade-desk/render";
@@ -236,7 +237,8 @@ export function renderGamesText(a: { leagues: LeagueLineup[]; lineupHref: (leagu
   return out.join("\n");
 }
 
-// ---------- weekend forecast (Isaiah, 2026-11-28: show the 5,000 simulated seasons) ----------
+// ---------- weekend forecast (Isaiah, 2026-11-28: show the simulated seasons) ----------
+const SIMS_LABEL = DEFAULT_SIMS.toLocaleString("en-US");
 
 function forecastRows(leagues: LeagueLineup[]): Array<{ l: LeagueLineup; g: WeekGame; pct: number; color: string }> {
   return gameLeagues(leagues)
@@ -254,12 +256,12 @@ export function renderForecastHtml(leagues: LeagueLineup[]): string {
 <td width="45%" style="padding:5px 0;"><div style="background:#EEE9DF;border-radius:4px;height:12px;width:100%;"><div style="background:${pct >= 60 ? C.win : pct <= 40 ? C.loss : "#C08A1E"};border-radius:4px;height:12px;width:${Math.max(4, pct)}%;"></div></div></td>
 <td align="right" style="padding:5px 0 5px 8px;font:700 14px ${SANS};color:${C.ink};white-space:nowrap;">${pct}%</td></tr>`)
     .join("");
-  return card(`${kicker("Weekend forecast · chance to win")}<div style="margin-top:6px;font:14px/1.5 ${SANS};color:${C.ink2};">5,000 simulated seasons expect about <b style="color:${C.ink};">${expected.toFixed(1)} wins</b> from your ${rows.length} games.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${body}</table>`);
+  return card(`${kicker("Weekend forecast · chance to win")}<div style="margin-top:6px;font:14px/1.5 ${SANS};color:${C.ink2};">Each bar is the share of ${SIMS_LABEL} simulated seasons in which you win that game. Added up, that is about <b style="color:${C.ink};">${expected.toFixed(1)} expected wins</b> from your ${rows.length} games this weekend.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${body}</table>`);
 }
 
 export function renderForecastText(leagues: LeagueLineup[]): string {
   const rows = forecastRows(leagues);
   if (rows.length < 2) return "";
   const expected = rows.reduce((n, r) => n + r.pct / 100, 0);
-  return [`WEEKEND FORECAST: about ${expected.toFixed(1)} wins from your ${rows.length} games (5,000 simulated seasons)`, ...rows.map(({ l, g, pct }) => `  ${tidy(l.leagueName)} vs ${g.opponent}: ${pct}% to win`)].join("\n");
+  return [`WEEKEND FORECAST: about ${expected.toFixed(1)} expected wins from your ${rows.length} games this weekend (each chance is the share of ${SIMS_LABEL} simulated seasons you win that game)`, ...rows.map(({ l, g, pct }) => `  ${tidy(l.leagueName)} vs ${g.opponent}: ${pct}% to win`)].join("\n");
 }

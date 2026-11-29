@@ -58,6 +58,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 - **Canonical**: `managerIdentities(rosters)`, `buildIdentityCheck({ message, identities, players, fetchedAt })`, and `findOwnershipContradictions(reply, identities, players)` in `src/lib/coach/league-identity.ts`. Source fields: `team_name`, `manager_name`, `co_manager_names` on `RosterSnapshot` (`league-state/snapshot.ts`); `owner_name` stays the display label every other surface reads.
 - **Returns**: per roster every label it answers to (team name, handle, co-managers) plus a "Team (handle)" display; a pre-model `[IDENTITY CHECK]` block placing each manager and player the user named on a live roster; post-model `wrong_owner` / `alias_split` issues.
+- **Display label (every surface)**: `managerLabel(roster)` in the same file is THE one string a surface prints for a manager: "Team (handle)" when the team name and the handle differ, the one name otherwise, "Roster N" only when Sleeper has no name. It equals `managerIdentities(...).display`. Consumers: the trade buyer label (`verdict/load.ts`), the email week (`email/build-brief.ts`), the /home rival (`decisions/character.ts`), the league page standings and draft banners, opponent characterizations / observations, trade opportunities, pick approach, the game-day `teamLabel`, and the Coach opponent `owner`. Lint "no inline manager label fallback (use managerLabel)" bans `owner_name ?? \`Roster` outside the canonical; `evals/surface-parity.test.ts` checks every manager name on the email, /home and page paths is a roster's identity display (issue #187).
 - **Use**: the Coach route ships `also_known_as` / `team_name` / `manager` per opponent, injects the identity block into the user turn, and appends a correction plus logs `[coach:ownership]` (opens an incident) when a reply contradicts the rosters.
 - **Anti-pattern**: shipping a manager to an LLM under one name only, or letting the model state "X rosters Y" from web search, chat history, or draft history instead of the live rosters.
 - **Bug class avoided**: 2026-11-28 founder report (The Final Countdown). "KnewJack offered me Waller"; Coach said Waller was on "Mud Crabs, not KnewJack, per the snapshot". KnewJack is Mud Crabs. Locked by `evals/coach-league-identity.test.ts` (real-league snapshot).
@@ -452,6 +453,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: attribution never blocks a signup; parse per field (same salvage discipline as `parseCoachRequest`).
 - **Anti-pattern**: reading `utm_*` params inline in another signup surface, or putting `source` inside the strict body schema so a bad tag 400s the signup.
 - **Bug class avoided**: 2026-11-26 traffic plan had no way to count signups per channel (league chats, Reddit, podcasters, paid tests). Locked by `evals/signup-source.test.ts`.
+
+### Signup funnel events (visits to accounts, per channel)
+
+- **Canonical**: `src/lib/growth/funnel.ts` (`outcomeForBranch`, `buildFunnelRow`, `parseClientFunnelEvent`, `recordFunnelEvent`, `summarizeFunnel`), table `funnel_events` (migration 0020), client beacon `POST /api/funnel`, server `signup_result` written inside `/api/brief-signup`, read at `/admin/growth`.
+- **Returns**: per UTC day and channel (utm_source, else referrer_host, else direct): distinct visits, form starts, submits, results by outcome (ok / existing / bad_username / invalid / rate_limited / sleeper_down / server_error), and accounts (auth users with `signup_source: landing_brief`, grouped by `signup_utm`).
+- **Rule**: writes are fire-and-forget and never throw; a failed insert is logged (message + stack) and dropped, so measurement can never fail a signup. Source fields reuse `signup-source.ts`. No email, IP or Sleeper username is stored; service role only (RLS on, no policies).
+- **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.
+- **Bug class avoided**: 2026-11-29 nobody on the team could read GTM/GA, so channel conversion was unmeasurable before any ad spend (issue #231). Locked by `evals/funnel.test.ts`.
 
 ### Feature flags and experiments
 

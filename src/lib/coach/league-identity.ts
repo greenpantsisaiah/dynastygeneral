@@ -50,6 +50,37 @@ export interface ManagerIdentity {
   is_me: boolean;
 }
 
+/** The fields a single manager label reads. Every snapshot roster satisfies it. */
+export interface LabelRoster {
+  roster_id: number;
+  owner_name?: string | null;
+  team_name?: string | null;
+  manager_name?: string | null;
+  co_manager_names?: string[];
+}
+
+/**
+ * THE display label for one roster, on every surface (email, /home, league
+ * page, Coach). "Mud Crabs (KnewJack)" when the team name and the handle
+ * differ, the one name otherwise, "Roster N" only when Sleeper gives no name
+ * at all. Same string as `managerIdentities(...).display`.
+ *
+ * Why (issue #187, 2026-11-29): Coach named a manager "Team (handle)" while
+ * the email, /home and the trade card named him by team name alone, so the
+ * Tuesday email could say "KnewJack" where the app said "Mud Crabs". Do not
+ * write `owner_name ?? \`Roster ...\`` inline; call this.
+ */
+export function managerLabel(r: LabelRoster): string {
+  const team = clean(r.team_name);
+  const manager = clean(r.manager_name);
+  // "Texas Mustangs" and "TexasMustangs" are one name, not two: compare
+  // letters and digits only, so the handle is added only when it tells the
+  // reader something the team name does not.
+  if (team && manager && compact(team) !== compact(manager)) return `${team} (${manager})`;
+  const co = (r.co_manager_names ?? []).map(clean).find((x): x is string => !!x) ?? null;
+  return team ?? manager ?? co ?? clean(r.owner_name) ?? `Roster ${r.roster_id}`;
+}
+
 export function managerIdentities(rosters: IdentityRoster[]): ManagerIdentity[] {
   return rosters.map((r) => {
     const team = clean(r.team_name);
@@ -57,10 +88,7 @@ export function managerIdentities(rosters: IdentityRoster[]): ManagerIdentity[] 
     const co = (r.co_manager_names ?? []).map(clean).filter((x): x is string => !!x);
     const fallback = clean(r.owner_name);
     const labels = distinct([team, manager, ...co, fallback]);
-    const display =
-      team && manager && norm(team) !== norm(manager)
-        ? `${team} (${manager})`
-        : labels[0] ?? `Roster ${r.roster_id}`;
+    const display = managerLabel(r);
     return {
       roster_id: r.roster_id,
       team_name: team,
@@ -282,6 +310,10 @@ function findPlayerInPhrase(phrase: string, byName: Map<string, RosteredPlayer>)
 function clean(s: string | null | undefined): string | null {
   const t = s?.trim();
   return t ? t : null;
+}
+
+function compact(s: string): string {
+  return norm(s).replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 function norm(s: string): string {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
@@ -11,6 +11,44 @@ type State =
   | { kind: "done"; username: string }
   | { kind: "error"; message: string };
 
+const VISIT_KEY = "dg_visit";
+
+/** Random per-tab visit id (no PII). Null when storage is blocked. */
+function visitId(): string | null {
+  try {
+    let id = window.sessionStorage.getItem(VISIT_KEY);
+    if (!id) {
+      id = crypto.randomUUID().replace(/-/g, "");
+      window.sessionStorage.setItem(VISIT_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+/** First-party funnel beacon (issue #231). Never throws, never awaited. */
+function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
+  try {
+    void fetch("/api/funnel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        event,
+        visit_id: visitId(),
+        source: signupSourceFromLanding({
+          search: window.location.search,
+          referrer: document.referrer,
+          ownHost: window.location.hostname,
+        }),
+      }),
+    }).catch(() => {});
+  } catch {
+    // Measurement must never reach the page.
+  }
+}
+
 /**
  * The one signup on the homepage: email + Sleeper username. Posts to
  * /api/brief-signup, which creates the account and stores the Sleeper
@@ -20,6 +58,17 @@ type State =
  */
 export function BriefSignupForm() {
   const [state, setState] = useState<State>({ kind: "idle" });
+  const started = useRef(false);
+
+  useEffect(() => {
+    beacon("landing_view");
+  }, []);
+
+  function onFormStart() {
+    if (started.current) return;
+    started.current = true;
+    beacon("signup_form_start");
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -27,6 +76,7 @@ export function BriefSignupForm() {
     const email = String(fd.get("email") ?? "").trim();
     const sleeper_username = String(fd.get("sleeper_username") ?? "").trim();
     setState({ kind: "submitting" });
+    beacon("signup_submit");
     try {
       const res = await fetch("/api/brief-signup", {
         method: "POST",
@@ -34,6 +84,7 @@ export function BriefSignupForm() {
         body: JSON.stringify({
           email,
           sleeper_username,
+          visit_id: visitId(),
           // Which channel sent this signup (utm tags on the landing URL,
           // or the referring site). Optional; never blocks the signup.
           source: signupSourceFromLanding({
@@ -89,7 +140,7 @@ export function BriefSignupForm() {
 
   const submitting = state.kind === "submitting";
   return (
-    <form id="start" onSubmit={onSubmit} className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
+    <form id="start" onSubmit={onSubmit} onFocus={onFormStart} className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
       <label className="block">
         <span className="sr-only">Sleeper username</span>
         <input

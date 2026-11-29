@@ -84,6 +84,7 @@ import {
   buildIdentityCheck,
   findOwnershipContradictions,
   managerIdentities,
+  managerLabel,
   type RosteredPlayer,
 } from "@/lib/coach/league-identity";
 
@@ -1833,7 +1834,7 @@ export async function POST(
         snapshot.draft.picks_made.filter((p) => p.roster_id === r.roster_id)
           .length;
       return {
-        owner: r.owner_name ?? t?.owner_name ?? `Roster ${r.roster_id}`,
+        owner: managerLabel(r),
         // Every name this manager answers to. The user may say the
         // handle (trade offers, draft board) or the team name
         // (standings); both mean this roster. See league-identity.ts.
