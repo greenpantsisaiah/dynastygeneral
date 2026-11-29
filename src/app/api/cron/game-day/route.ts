@@ -26,7 +26,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
-import { briefFrom } from "@/lib/email/sender";
+import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
@@ -179,7 +179,7 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (dry || !resend) return;
     const { error: sendErr } = await resend.emails.send({
-      from: briefFrom(),
+      from: gameDayFrom(),
       to: email,
       replyTo,
       subject: preview ? `[Preview] ${out.subject}` : out.subject,
