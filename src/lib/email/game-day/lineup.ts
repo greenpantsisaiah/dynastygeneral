@@ -193,6 +193,10 @@ export interface LeagueLineup {
   autoSub?: boolean;
   /** False when the NFL schedule did not load, so byes and kickoffs are unknown. */
   scheduleKnown?: boolean;
+  /** Empty slots whose bench fits have all kicked off: too late to fill. */
+  missedSlots?: string[];
+  /** Every starter's game has kicked off (or he has no game): Sleeper has locked the lineup. */
+  allKickedOff?: boolean;
   swing: SwingGame | null;
   game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
@@ -352,6 +356,7 @@ export function buildLeagueLineup(args: {
 
   // Strategist first: holes, then game-time decisions.
   const fixes: StrategistFix[] = [];
+  const missed: string[] = [];
   const owned = new Set<number>();
   const starterReads: Array<{ i: number; slot: string; p: LineupPlayer }> = [];
   slots.forEach((slot, i) => {
@@ -360,6 +365,8 @@ export function buildLeagueLineup(args: {
       owned.add(i);
       const rep = bestFor(slot);
       if (rep) used.add(rep.id);
+      // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
+      if (!rep && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
       fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep?.kickoff?.at ?? null });
       return;
     }
@@ -515,6 +522,8 @@ export function buildLeagueLineup(args: {
     bestMatchup,
     checkedSlots: open.length - swaps.length,
     scheduleKnown: args.schedule.byTeam.size > 0,
+    missedSlots: missed,
+    allKickedOff: args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; }),
     autoSub: Number(settings.max_subs ?? 0) > 0,
     swing,
     game,

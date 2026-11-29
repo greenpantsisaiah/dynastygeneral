@@ -51,3 +51,7 @@ After merges, and once every daily pass:
 ## Engineers you may spawn
 
 For a small fix that unblocks a PR (a lint error, an em dash), comment the fix request; do not write it yourself on that PR, because then you would be reviewing your own work. Spawn an `engineer` subagent on a fresh branch and review its PR on the next pass.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Block a user-facing PR when its renders show an AI1 to AI8 break, or when it adds a renderer without the actionable checks in its test. The audit output belongs in the PR body.

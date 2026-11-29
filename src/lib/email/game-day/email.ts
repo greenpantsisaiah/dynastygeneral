@@ -9,17 +9,16 @@ import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
 import type { LineupPanel } from "./lineup";
 import { actionLeagues, gameDaySubject, heroSubLine, panelHeadline, renderPanelHtml, renderPanelText } from "./panel";
+import { lineupPageHref, lintLineupLinks } from "./links";
 import { renderForecastHtml, renderForecastText, renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday6";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday7";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const SERIF = "Georgia,'Times New Roman',serif";
 const MONO = "'SFMono-Regular',Menlo,Consolas,monospace";
 
-/** Sleeper's lineup page for a league (opens the app on phones with it installed). */
-export const sleeperLineupHref = (leagueId: string) => `https://sleeper.com/leagues/${encodeURIComponent(leagueId)}/team`;
 
 const METHOD =
   "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, with playoff chances rounded to 5 points; no graded track record yet. Points per game are this season's Sleeper scores, not a forecast. Matchup ranks are the points each NFL defense has allowed by position this season, counted from players rostered in that league, each credited to his current team. Injury news as of this send.";
@@ -46,14 +45,16 @@ export function composeGameDayEmail(args: {
   unsubscribeUrl: string;
   mailingAddress: string;
   sendDate: Date;
-  /** Override the Sleeper link (tests). */
-  lineupHref?: (leagueId: string) => string;
+  /** Site origin; lineup buttons go to {appUrl}/lineup/{leagueId}?u={username} (links.ts). */
+  appUrl: string;
+  /** The recipient's Sleeper username, so the lineup page reads their team. */
+  username: string;
   preview?: boolean;
   /** Names users chose (leagues, managers, players), exempt from the copy rules. */
   userNames?: string[];
 }): GameDayEmail {
   const p = args.panel;
-  const href = args.lineupHref ?? sleeperLineupHref;
+  const href = (leagueId: string) => lineupPageHref(args.appUrl, leagueId, args.username);
   const headline = panelHeadline(p);
   const subject = gameDaySubject(p);
   const kick = [args.ownerName, `Week ${p.week} game day`, `${p.leagues.length} ${p.leagues.length === 1 ? "lineup" : "lineups"}`].filter(Boolean).map(esc).join(" · ");
@@ -95,6 +96,7 @@ ${hero}${panel}${ask}
   ].join("\n");
 
   const lint = p.leagues.length === 0 ? ["no lineup was read, so there is nothing true to send"] : [];
+  lint.push(...lintLineupLinks(html, p.leagues));
   lint.push(...lintGameDay({ html, text, subject, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress, userNames: [args.ownerName, ...(args.userNames ?? [])] }));
   if (args.preview && lint.length) {
     html = html.replace(/<body([^>]*)>/, `<body$1><div style="background:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content lint would block this broadcast:<br>${lint.map(esc).join("<br>")}</div>`);

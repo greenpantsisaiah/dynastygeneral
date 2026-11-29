@@ -9,7 +9,7 @@
 import { playoffRange } from "@/lib/email/trade-desk/league-week";
 import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
-import { actionVerb, lineupVerdict, pctOf, swingLeague, tidy } from "./panel";
+import { actionVerb, lineupVerdict, pctOf, tidy } from "./panel";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -136,14 +136,13 @@ const card = (inner: string) => `<tr><td style="padding:0 0 14px;"><table role="
 export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagueId: string) => string }): string {
   const gl = gameLeagues(a.leagues);
   if (!gl.length) return "";
-  const lead = swingLeague(a.leagues);
   const rows = gl
     .map((l) => {
       const g = l.game;
-      const verdict = l === lead ? "See the Gambler above." : lineupVerdict(l, true);
+      const verdict = lineupVerdict(l, true);
       const label = rangeLabel(g);
       const verb = actionVerb(l);
-      const btn = `<a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${verb === "Fix" ? C.loss : C.ink};padding:7px 10px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb === "Fix" ? "Fix lineup" : "Open lineup"} &rarr;</a>`;
+      const btn = `<a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${verb === "Fix" ? C.loss : C.ink};padding:7px 10px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb === "Fix" ? "Fix" : "Open"} ${esc(tidy(l.leagueName))} lineup &rarr;</a>`;
       const lc = LEAGUE_COLORS[a.leagues.indexOf(l) % LEAGUE_COLORS.length];
       return `<tr><td style="padding:12px 0 12px 12px;border-top:1px solid ${C.rule};border-left:4px solid ${lc};">
 <div style="font:700 11px ${SANS};letter-spacing:.04em;color:${C.mute};text-transform:uppercase;"><span style="color:${lc};">${esc(tidy(l.leagueName))}</span>${label ? ` · ${esc(label)}` : ""}</div>
@@ -204,14 +203,13 @@ export function renderGamesText(a: { leagues: LeagueLineup[]; lineupHref: (leagu
   const out: string[] = [];
   if (gl.length) {
     out.push(`YOUR ${gl.length} ${gl.length === 1 ? "GAME" : "GAMES"} THIS WEEK`);
-    const lead = swingLeague(a.leagues);
     for (const l of gl) {
       const g = l.game;
       const label = rangeLabel(g);
       out.push(`  ${tidy(l.leagueName)}${label ? ` (${label})` : ""}: ${g.myTeam} (${g.myRecord}) vs ${g.opponent} (${g.oppRecord})`);
       out.push(`    ${stakesLine(g)}${scoringLine(g) ? ` ${scoringLine(g)}` : ""}${rematchLine(g) ? ` ${rematchLine(g)}` : ""}`);
-      out.push(`    Lineup: ${l === lead ? "See the Gambler above." : lineupVerdict(l, true)}`);
-      out.push(`    ${actionVerb(l) === "Fix" ? "Fix lineup" : "Open lineup"}: ${a.lineupHref(l.leagueId)}`);
+      out.push(`    Lineup: ${lineupVerdict(l, true)}`);
+      out.push(`    ${actionVerb(l) === "Fix" ? "Fix" : "Open"} ${tidy(l.leagueName)} lineup: ${a.lineupHref(l.leagueId)}`);
     }
   }
   const { forYou, against } = rootRows(a.leagues);

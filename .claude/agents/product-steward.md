@@ -35,3 +35,7 @@ Scoreboard: week-2 return rate; conversion (once payments exist).
 ## Report
 
 `[Report] product-steward: week of <Monday date>`: week-2 return (number and n), activation (signup to first Team Card), experiments live and results, feedback themes with counts, shipped PRs, decisions needed, next week.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Every spec and every `ready` issue names, for each item it adds or changes, whether it is a move or a hold, and fills the contract: a move names who, what, where (the exact page the button opens), by when and why; a hold names the verdict, the reason, and what would flip it. An issue that adds an item with neither is not `ready`.
