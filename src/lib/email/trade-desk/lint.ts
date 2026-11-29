@@ -19,6 +19,12 @@ export const BANNED: Array<[RegExp, string]> = [
   [/title odds/i, "the phrase \"title odds\""],
   [/\bEV\b/, "bare \"EV\""],
   [/receipts/i, "the word \"receipts\""],
+  // Owner rule OR5 (docs/team/OWNER_RULES.md), repeated by Isaiah on
+  // gameday5: "set" reads as a command and a conclusion. Say "Already
+  // optimal", "No changes needed" or "Make 1 swap".
+  [/\blineup\s*(:|is)?\s*set\b/i, "the ambiguous status \"Lineup set\" (say \"Already optimal\" or \"No changes needed\")"],
+  [/:\s*set\s*[:.]/i, "the ambiguous status \"Set:\" (say \"Already optimal\" or \"No changes needed\")"],
+  [/:\s*not yet\s*[:.]/i, "the ambiguous status \"Not yet\" (say \"Make 1 swap\")"],
 ];
 
 export function visibleText(html: string): string {

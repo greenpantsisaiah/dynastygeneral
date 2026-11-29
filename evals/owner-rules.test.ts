@@ -19,6 +19,7 @@ import {
   wordsPerFact,
   WORDS_PER_FACT_BUDGET,
 } from "../src/lib/copy/owner-rules";
+import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { readAutoSubPolicy } from "../src/lib/sleeper/auto-sub";
 import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 
@@ -96,6 +97,18 @@ check("\"Lineup: Set: no bench player...\" is ambiguous", ambiguousStatus("Lineu
 check("\"Lineup: No changes needed\" is clear", ambiguousStatus("Lineup: No changes needed. Best matchup: Jakobi Meyers vs TEN.") === null);
 check("\"Lineup set.\" inside a headline is ambiguous", ambiguousStatus("55% with a loss. Lineup set. 1 fix below.") !== null);
 
+console.log("OR5 (tightened after a repeat): bare \"set\" is banned as a status");
+import_banned_check();
+const gameday5Rows = [
+  "Lineup: Set: no bench player clearly beats a starter. Best matchup: Ladd McConkey vs NE.",
+  "Lineup: Not yet. Start DeMario Douglas for Tez Johnson by 3:05 PM CT.",
+  "Lineup set. 1 fix below.",
+];
+for (const row of gameday5Rows) check(`gameday5 wording fails: "${row.slice(0, 32)}..."`, ambiguousStatus(row) !== null);
+for (const ok of ["Lineup: Already optimal. Best matchup: Ladd McConkey vs NE.", "Optimal lineup is set.", "Lineup: Make 1 swap. Start DeMario Douglas by 3:05 PM CT."]) {
+  check(`conclusion passes: "${ok.slice(0, 32)}..."`, ambiguousStatus(ok) === null);
+}
+
 console.log("OR6: headlines count the recommended actions");
 check("\"1 swap\" counts", headlineHasActionCount("12 Man. is your big game: 95% with a win, 55% with a loss. 1 swap today."));
 check("\"No changes\" counts", headlineHasActionCount("No changes in 6 leagues, 1 swap in Dynasty Disasters"));
@@ -128,6 +141,15 @@ for (const user of listRealLeagueSnapshots()) {
     check("Dynasty Disasters has auto-sub on (3 a week)", byName.get("Dynasty Disasters")?.auto_sub === true && byName.get("Dynasty Disasters")?.max_subs === 3);
     check("Europa has auto-sub off", byName.get("Europa")?.auto_sub === false);
   }
+}
+
+function import_banned_check() {
+  const hits = (t: string) => BANNED.some(([re]) => re.test(t));
+  check("email lint bans \"Lineup: Set:\"", hits("Lineup: Set: no bench player clearly beats a starter."));
+  check("email lint bans \"Lineup set.\"", hits("55% with a loss. Lineup set. 1 fix below."));
+  check("email lint bans \"Lineup: Not yet.\"", hits("Lineup: Not yet. Start DeMario Douglas."));
+  check("email lint allows \"Lineup: Already optimal.\"", !hits("Lineup: Already optimal. Best matchup: Ladd McConkey vs NE."));
+  check("email lint allows the verb in \"set a backup\"", !hits("Auto-sub is on: keep him in and set a backup on the bench."));
 }
 
 console.log(failed === 0 ? "\nowner rules: all checks passed" : `\nowner rules: ${failed} failed`);

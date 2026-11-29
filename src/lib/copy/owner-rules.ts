@@ -9,9 +9,11 @@
  * whether he was already set or had to set it (2026-11-28). Say "No changes
  * needed" or "Make 1 swap" instead.
  */
-const AMBIGUOUS_STATUS = /(^|[:\n.]\s*)(Set|OK|Okay|Good|Fine|Done|Ready|Locked)\s*[:.]/;
+const AMBIGUOUS_STATUS = /(^|[:\n.]\s*)(Set|Not yet|OK|Okay|Good|Fine|Done|Ready|Locked)\s*[:.]/;
 
-const AMBIGUOUS_PHRASE = /\b(lineup|roster|status)\s+(is\s+)?(set|ok|okay|good|fine|done|ready|locked)\b/i;
+// "Already set" and "Optimal lineup is set" are conclusions and pass;
+// a bare "Lineup set" reads as an order (Isaiah, gameday5, repeated).
+const AMBIGUOUS_PHRASE = /\b(?<!already\s)(?<!optimal\s)(lineup|roster|status)\s*(:|is)?\s*(set|ok|okay|good|fine|done|ready|locked)\b/i;
 
 export function ambiguousStatus(text: string): string | null {
   const m = text.match(AMBIGUOUS_STATUS);

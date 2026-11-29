@@ -62,7 +62,7 @@ These come from Isaiah's own feedback. The examples are illustrative, not real s
 - **OR2. Lineup calls include a matchup read.** Bad: "Start Nacua, 18.2 points a game." Good: "Start Nacua: the Rams play a Seattle secondary allowing the 4th-most WR points." The first analyst says whether the lineup is optimized for this game.
 - **OR3. Who to root for is a picture.** Bad: a sentence listing teams to cheer. Good: for and against chips (team, player, point swing) or a swing bar, one line of text at most.
 - **OR4. No bare verdicts, no invented confidence.** Bad: "Decline. 72% confidence." Good: the analysts' reads with the numbers each used, then where they agree. A confidence or probability number shows only when a registered prediction type produced it.
-- **OR5. Status words name the action.** Bad: "Lineup: Set." Good: "Lineup: no changes needed."
+- **OR5. Status words name the action.** Bad (shipped twice): "Lineup: Set: no bench player clearly beats a starter." and "Lineup: Not yet." Good: "Lineup: Already optimal." or "Lineup: Make 1 swap. Start DeMario Douglas by 3:05 PM CT."
 - **OR6. The top panel opens with the decision count.** Bad (shipped twice): "12 Man. is your big game: playoffs 95% with a win, 55% with a loss. Lineup set. 1 fix below." Good: "1 decision today: start DeMario Douglas before 3:05 PM CT." or "No decisions today."
 - **OR7. Nine words per fact or fewer.** Bad: a 40-word paragraph explaining why no bench player beats a starter. Good: "Your biggest game: 95% to make playoffs with a win, 55% without, only 35% to win, zero changes for your best shot."
 - **OR8. Keep the fun hook.** Good, and Isaiah liked it: "Revenge game: they beat you 162.0 to 87.3 in week 1." One per card, always with the real score.
