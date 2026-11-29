@@ -148,7 +148,7 @@ check("Gambler reads a game or says none matters", gamblerRead(panel.leagues).li
   // design-qa 2026-11-29 (week 16): the headline said the Finders Keepers swap first, the order box said the empty K.
   const head = panelHeadline(panel);
   const box = agreeLine(panel.leagues);
-  const firstMove = box.match(/^First, (.+?)\. (Then|Check|$)/)?.[1] ?? "";
+  const firstMove = box.match(/^First, (.+?)\.(?: Check the|$)/)?.[1] ?? box.match(/ 1\. (.+?)\.(?: 2\. | Check the|$)/)?.[1] ?? "";
   check("order box's first move is the headline's first move", !!firstMove && head.toLowerCase().includes(firstMove.toLowerCase()), `${head} || ${box}`);
 }
 check("order box never claims a consensus nobody stated", !/All 3 agree/.test(agreeLine(panel.leagues)));
@@ -249,7 +249,7 @@ console.log("not playing");
   const r = buildLeagueLineup({ ...base, players: extra, now: sunday10 }) as LeagueLineup;
   const p = { week: 12, leagues: [r], skipped: [] };
   const both = `${panelHeadline(p)} || ${agreeLine([r])}`;
-  check("no-fit hole is a verb-first move: replace him from free agents", /replace Quinn Arm in Test League from free agents \(he can't play, no bench fit\)/.test(both), both);
+  check("no-fit hole is a verb-first move: replace him from free agents", /replace Quinn Arm in Test League from free agents \(he can't play, no bench fit\)/i.test(both), both);
   check("no lowercased player name in the headline or order box", !/(?:First[,:]|Then|today:) [a-z]+ [A-Z][a-z]+ (?:can't|is|has)/.test(both) && !/quinn Arm/.test(both), both);
 }
 
@@ -305,7 +305,20 @@ console.log("not playing");
   const lines = strategistRead([r]).lines.join(" ");
   const out = /outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
   check("never claims 'outscores' with a smaller first average", !out || Number(out[1]) >= Number(out[2]), lines);
-  check("says the edge is the games-adjusted rate and prints games for both", /Ty Q rates higher once games played are counted: 12\.0 points a game over 11 games to his 14\.0 over 3/.test(lines), lines);
+  check("says the fallback's higher average is a small sample and prints games for both", /Tad Hurt's 14\.0 points a game come from only 3 games \(Ty Q: 12\.0 over 11\)/.test(lines), lines);
+}
+
+{
+  // design-qa on #244: a near-tie (live: 7.8 vs 8.2) is "about the same", never a named edge.
+  const sp = new Map(players);
+  sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
+  sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 12, t2: Number(wk) <= 5 ? 12.5 : 0 });
+  const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
+  check("near-tie starter is kept", r.fixes.find((x) => x.starter?.id === "t1")?.startFallback === false);
+  const lines = strategistRead([r]).lines.join(" ");
+  check("near-tie reads 'about the same', no games-played claim", /Ty Q and Tad Hurt score about the same \(12\.0 and 12\.5 points a game\), so keep your starter\./.test(lines) && !/games played/.test(lines), lines);
 }
 
 console.log("games and root for");

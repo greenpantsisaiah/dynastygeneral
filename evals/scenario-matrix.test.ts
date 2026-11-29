@@ -560,9 +560,14 @@ async function main() {
           // The action box's first move is the headline's first move (live week 16, 2026-11-29: headline said
           // the Finders Keepers swap first, the box said "First, fix the empty K in 777.").
           const box = agreeLine(panel.leagues);
-          const firstMove = box.match(/^First, (.+?)\. (?:Then|Check)|^First, (.+?)\.$/);
-          const fm = (firstMove?.[1] ?? firstMove?.[2] ?? "").toLowerCase();
+          const fm = (box.match(/^First, (.+?)\.(?: Check the|$)/)?.[1] ?? box.match(/ 1\. (.+?)\.(?: 2\. | Check the|$)/)?.[1] ?? "").toLowerCase();
           if (fm) check(`${sc.name}: action box starts with the headline's move`, panelHeadline(panel).toLowerCase().includes(fm), `${panelHeadline(panel)} || ${box}`);
+          // design-qa on #244: a list always names every move, and "by lock time" means lock times never go backwards.
+          check(`${sc.name}: order box never points at a list it does not show`, !/in the order above/.test(box), box);
+          if (/^In this order, by lock time\./.test(box)) {
+            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? "Sun"] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
+            check(`${sc.name}: "by lock time" list is in lock-time order`, mins.every((x, i) => i === 0 || mins[i - 1] <= x), box);
+          }
           // A keep-in claim never says "outscores" with numbers that show the opposite (live week 16:
           // "Woody Marks outscores him this season (7.8 points a game to his 8.2)").
           const outs = [...email.text.matchAll(/outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/g)].filter((m) => Number(m[1]) < Number(m[2]));
