@@ -5,7 +5,9 @@
  * never silently dropped.
  */
 
-import { getLeagueUsers, getLeaguesForUser, getRosters, getUserByUsername } from "@/lib/sleeper";
+import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
+import { playoffStatus } from "@/lib/sleeper/playoff-status";
 import { resolvePlayers } from "@/lib/players/cache";
 import { fetchSeasonMatchups, playoffSettings } from "@/lib/strategy/verdict/load";
 import { buildLeagueLineup, type LeagueLineup, type LineupPanel } from "./lineup";
@@ -46,7 +48,26 @@ export async function loadLineupPanel(args: {
         if (typeof n === "string" && n) userNames.add(n);
       }
       const ps = playoffSettings(lg);
+      // Fantasy playoff weeks: who is still playing comes from the bracket.
+      let playoff = null;
+      if (args.week >= ps.playoffWeekStart) {
+        const mine = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
+        const [winners, losers, weekRows] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id), getMatchups(lg.league_id, args.week)]);
+        // fetchSeasonMatchups stops at the regular season; this week's lineups live in the playoff week's rows.
+        matchupsByWeek[args.week] = weekRows;
+        playoff = mine
+          ? playoffStatus({
+              week: args.week,
+              playoffWeekStart: ps.playoffWeekStart,
+              roundType: Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0),
+              rosterId: mine.roster_id,
+              winners,
+              losers,
+            })
+          : null;
+      }
       const res = buildLeagueLineup({
+        playoff,
         input: { league: lg, rosters, users, matchupsByWeek },
         sleeperUserId: su.user_id,
         week: args.week,
@@ -55,7 +76,7 @@ export async function loadLineupPanel(args: {
         now: args.now,
         ...ps,
       });
-      if ("skip" in res) skipped.push({ leagueName: name, reason: res.skip });
+      if ("skip" in res) skipped.push({ leagueName: name, reason: res.skip, settled: res.settled });
       else leagues.push(res);
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

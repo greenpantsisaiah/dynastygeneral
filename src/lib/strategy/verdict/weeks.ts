@@ -6,9 +6,14 @@
  *
  * Sleeper flips `nfl_state.week` at an unannounced time early in the week
  * (observed: already the next week by Tuesday evening). So:
- * - week `nflWeek` counts as final only when every matchup row has points
+ * - week `nflWeek` counts as final only when most matchup rows have points
  *   AND it is Tuesday or Wednesday in Chicago (after Monday night, before
  *   Thursday kickoff); a Sunday with every team scoring is not final yet.
+ *   "Most", not "every": an abandoned or empty-lineup roster scores 0.0
+ *   (seen live: "W 174.3-0.0"), and requiring every row held the whole
+ *   league one week behind on Tuesday (scenario matrix, 2026-11-29). Once
+ *   Sleeper flips, the new week's rows are all 0, so a majority still
+ *   tells the two apart.
  * - otherwise the final week is `nflWeek - 1`.
  */
 
@@ -26,8 +31,9 @@ export function lastCompletedWeek(args: {
   now?: Date;
 }): number {
   const rows = args.matchupsByWeek[args.nflWeek] ?? [];
-  const allScored = rows.length > 0 && rows.every((r) => (r.points ?? 0) > 0);
+  const scored = rows.filter((r) => (r.points ?? 0) > 0).length;
+  const mostScored = rows.length > 0 && scored * 2 > rows.length;
   const day = chicagoWeekday(args.now ?? new Date());
-  if (allScored && (day === "Tue" || day === "Wed")) return args.nflWeek;
+  if (mostScored && (day === "Tue" || day === "Wed")) return args.nflWeek;
   return args.nflWeek - 1;
 }
