@@ -189,7 +189,7 @@ console.log("not playing");
   const f = r.fixes.find((x) => x.starter?.id === "t1");
   check("early fallback that outscores the Questionable starter is the call", f?.startFallback === true && f.replacement?.id === "t2");
   const lines = strategistRead([r]).lines.join(" ");
-  check("Strategist says start the fallback, never keep the weaker starter", /start Tad Hurt over Ty Q before 12:00 PM CT/.test(lines) && !/keep Ty Q/i.test(lines), lines);
+  check("Strategist says start the fallback, never keep the weaker starter", /start Tad Hurt over Ty Q by 12:00 PM CT/.test(lines) && !/keep Ty Q/i.test(lines), lines);
   check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("more fix"), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
   check("Moneyballer says every OTHER starter when the Strategist owns a slot", moneyballRead([r]).lines.every((l) => !/^Every starter/.test(l)));
 }
@@ -229,10 +229,10 @@ console.log("owner rules");
 {
   const txt = em.text;
   // OR1: the big-game section ends in a move or an explicit lineup verdict.
-  if (/biggest game/i.test(txt)) check("OR1: biggest game carries a lineup verdict or move", /lineup (is already your best|: (Not yet|No change|Check it))/.test(txt));
+  if (/biggest game/i.test(txt)) check("OR1: biggest game carries a lineup verdict or move", /lineup (is already your best|: (Make \d+ change|No change|Check it))/.test(txt));
   // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
   const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
-  check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Not yet|No change|Already your best|Check it)/.test(l)));
+  check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (See the Gambler above|Make \d+ change|No change|Already your best|Check it)/.test(l)));
   // OR3: root-for is rendered as chips and dots, not prose.
   check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));
 }

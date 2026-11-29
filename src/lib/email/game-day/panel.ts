@@ -88,7 +88,8 @@ function gameTimeLines(gt: Fx[]): string[] {
     const kickoff = kick(xs[0].f.starter!, xs[0].l.asOf);
     const many = byName.size > 1;
     const allEarly = xs.every(({ f }) => f.startFallback);
-    const wait = allEarly ? ", too late to wait on: your other option plays first." : `, and Sleeper lets you swap ${many ? "each" : "him"} until kickoff.`;
+    const auto = allEarly && xs.some(({ l }) => l.autoSub) ? " Auto-sub only helps if he is ruled out." : "";
+    const wait = allEarly ? `, after your other option plays.${auto}` : `, and Sleeper lets you swap ${many ? "each" : "him"} until kickoff.`;
     out.push(`${andList(who)} ${many ? "are" : "is"} listed for the ${kickoff} CT ${many ? "games" : "game"}. Inactives come out ${label} CT${wait}`);
     const steps: string[] = [];
     const none: string[] = [];
@@ -101,7 +102,7 @@ function gameTimeLines(gt: Fx[]): string[] {
         const rates = r.ppg && s.ppg && r.ppg.games >= 3 && s.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game to his ${fmt1(s.ppg.raw)})` : "";
         early.push(
           f.startFallback
-            ? `In ${inLeague(l)}, start ${r.name} over ${s.name} before ${kick(r, l.asOf)} CT. ${r.name} is healthy and ${s.injury === "Doubtful" ? "Doubtful means unlikely to play" : `outscores him this season${rates}`}, and his game starts before that news.`
+            ? `In ${inLeague(l)}, start ${r.name} over ${s.name} by ${kick(r, l.asOf)} CT. ${s.injury === "Doubtful" ? `Doubtful means ${s.name} is unlikely to play.` : rates ? `${r.name} averages ${fmt1(r.ppg!.raw)} points; ${s.name} averages ${fmt1(s.ppg!.raw)}.` : `${r.name} outscores him this season.`}`
             : `In ${inLeague(l)}, keep ${s.name} in unless he is ruled out before ${kick(r, l.asOf)} CT, when your fallback ${r.name} kicks off. ${s.name} outscores him this season${rates}.`,
         );
       }
@@ -175,7 +176,7 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
   ].filter(Boolean).join(" ");
   if (moves.length) {
     const first = moves[0].charAt(0).toUpperCase() + moves[0].slice(1);
-    return tidy(`Not yet. ${first}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
+    return tidy(`Make ${plural(moves.length, "change")}: ${first.charAt(0).toLowerCase() + first.slice(1)}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
   }
   if (watch.length) return tidy(`No change yet, pending news. ${extra}`);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
@@ -426,7 +427,7 @@ export function moveCountLine(p: LineupPanel): string {
   if (!p.leagues.length) return "";
   const n = p.leagues.length;
   const wait = p.leagues.filter((l) => lineupVerdict(l).startsWith("No change yet"));
-  const fine = p.leagues.filter((l) => !lineupVerdict(l).startsWith("Not yet") && !wait.includes(l)).length;
+  const fine = p.leagues.filter((l) => !lineupVerdict(l).startsWith("Make ") && !wait.includes(l)).length;
   const parts = [`${fine} of ${plural(n, "lineup")} need${fine === 1 ? "s" : ""} no changes`, wait.length ? `${wait.length} to check after inactives (${andList(wait.map((l) => l.leagueName))})` : ""].filter(Boolean);
   return `${parts.join("; ")}.`;
 }
