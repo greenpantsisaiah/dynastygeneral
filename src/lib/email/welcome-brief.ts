@@ -284,7 +284,11 @@ export function lintWelcomeBrief(a: {
   // Every league is named somewhere (a row, or the "no read yet" line); nothing silently dropped.
   for (const l of a.leagues) if (!a.text.includes(l.leagueName)) out.push(`league not named: ${l.leagueName}`);
   if (/undefined|NaN|\[object/.test(visible)) out.push("rendered a missing value");
-  for (const st of SUBJECT_BANNED_STANCES) if (new RegExp(`\\b${st}\\b`).test(a.subject)) out.push(`subject leads with a stance label: ${st}`);
+  // Only the generated words: league names and the trade title (player and
+  // manager names) are user text, and "Split Happens" must not block a send.
+  let generated = a.subject.replace(/^First move: .*?(?=\. Where your \d+ teams? stand$)/, "First move: ");
+  for (const l of a.leagues) generated = generated.split(l.leagueName).join("");
+  for (const st of SUBJECT_BANNED_STANCES) if (new RegExp(`\\b${st}\\b`).test(generated)) out.push(`subject leads with a stance label: ${st}`);
   // A tie told as a lead: "you lead the title race 15% to 15%" (welcome4, 2026-11-29).
   const tie = visible.match(/leads? the title race (\S+%) to (?:your )?(\S+%)/g)?.find((m) => {
     const [, a1, b1] = m.match(/race (\S+%) to (?:your )?(\S+%)/)!;

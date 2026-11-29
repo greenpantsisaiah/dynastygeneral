@@ -65,6 +65,14 @@ async function main() {
   const subj = welcomeSubject([{ ...t15, leagueName: "Imaginary Football" }], { kind: "league_call", stance_label: "Keep going", league_name: "Imaginary Football" } as never, 8);
   check("no first trade: leads with the best title shot, no stance", subj === "Your best shot: Imaginary Football, 7-4 and 25% to win it all. Where your 8 teams stand", subj);
   for (const st of SUBJECT_BANNED_STANCES) check(`lint: subject with "${st}" fails`, lintWelcomeBrief({ ...okArgs0(), subject: `First call: ${st}` }).some((l) => l.includes("stance")));
+  // User text that happens to be a stance never blocks a send (reviewer, #249).
+  for (const name of ["Split Happens", "Sell Now Dynasty", "Keep Going League", "Nothing to Trade FFL", "Lean Keep 12"]) {
+    const sub = welcomeSubject([{ ...t15, leagueName: name }], null, 1);
+    const l = lintWelcomeBrief({ ...okArgs0(), subject: sub, text: `${okArgs0().text} ${name}`, leagues: [{ leagueName: name }] as never[] });
+    check(`lint: league "${name}" in the subject passes`, !l.some((x) => x.includes("stance")), `${sub} | ${l.join("|")}`);
+    const tr = lintWelcomeBrief({ ...okArgs0(), subject: `First move: Offer Split Keepgoing to Sell Now Sam. Where your 1 team stand`, text: `${okArgs0().text} ${name}`, leagues: [{ leagueName: name }] as never[] });
+    check(`lint: trade title with stance words passes (${name})`, !tr.some((x) => x.includes("stance")), tr.join("|"));
+  }
   check("lint: tie told as a lead fails", lintWelcomeBrief({ ...okArgs0(), text: okArgs0().text + " you lead the title race 15% to 15%" }).some((l) => l.includes("tie")));
   check("lint: a real lead passes", !lintWelcomeBrief({ ...okArgs0(), text: okArgs0().text + " you lead the title race 20% to 15%" }).some((l) => l.includes("tie")));
 
