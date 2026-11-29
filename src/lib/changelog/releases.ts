@@ -33,6 +33,38 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-11-29",
+    title: "A Sunday game-day email for your leagues",
+    summary:
+      "Sunday morning, one email covers every league with a game this week. It opens with the number of lineup decisions to make today, then names your biggest game and who to root for across all your games.",
+    changes: [
+      {
+        tag: "DECISIONS FIRST",
+        text: "The top line counts the lineup changes to make today and names the league. A lineup with nothing to change reads Already optimal.",
+      },
+      {
+        tag: "LINEUP FIXES",
+        text: "Starters who are out, on bye, or not on an NFL roster get flagged, with the best bench replacement when there is one. A Questionable starter whose backup plays first gets a swap call with the exact kickoff time, and in leagues with auto-sub the call says auto-sub only helps if he is ruled out.",
+      },
+      {
+        tag: "MATCHUP READS",
+        text: "Each lineup names its best and toughest matchup, ranked by the points each NFL defense has allowed by position in that league this season.",
+      },
+      {
+        tag: "WEEKEND FORECAST",
+        text: "Your win chance in each league from 5,000 simulated seasons, plus the expected number of wins across all your games.",
+      },
+      {
+        tag: "EVERY GAME",
+        text: "Each league gets one card in its own color: both records, your win chance, your playoff chance with a win or a loss, both teams' points per game, and your last meeting.",
+      },
+      {
+        tag: "ROOT FOR, ROOT AGAINST",
+        text: "Players in games that have not started yet, counted across all your lineups, so a player who starts for you in 3 leagues ranks higher.",
+      },
+    ],
+  },
+  {
     version: "2026-11-28",
     title: "Home reads your teams first, and trade cards come with the message",
     summary:
@@ -53,6 +85,14 @@ export const RELEASES: Release[] = [
       {
         tag: "WHEN THEY REPLY",
         text: "Open the offer from a trade card and the trade check fills in the deal and the manager. When they counter, edit the deal to match and check it again for take it, counter or pass.",
+      },
+      {
+        tag: "TRADE CHECK, THREE ANALYSTS",
+        text: "The trade check prices every piece of an offer, then the Moneyballer, the Strategist and the Gambler each weigh it. A take that cites a number the check did not compute is dropped.",
+      },
+      {
+        tag: "ONE MANAGER, SEVERAL NAMES",
+        text: "Coach now knows a manager's team name and Sleeper handle are the same person, and checks who owns a player against the live rosters before it answers.",
       },
       {
         tag: "SIGNUP PREVIEW",

@@ -35,6 +35,8 @@ export async function loadLineupPanel(args: {
       for (const u of users) if (u.display_name) userNames.add(u.display_name);
       const ids = new Set<string>();
       for (const r of rosters) for (const id of (r.players as string[] | undefined) ?? []) ids.add(id);
+      // Past weeks' players too, so points allowed counts players since dropped.
+      for (const rows of Object.values(matchupsByWeek)) for (const r of rows) for (const id of r.players ?? []) ids.add(id);
       const players = await resolvePlayers([...ids]);
       for (const p of players.values()) {
         const n = (p as Record<string, unknown>).full_name;

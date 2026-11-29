@@ -26,6 +26,20 @@
 
 import type { OpportunityProfile } from "./season-stats";
 
+/**
+ * Role-quality snap share: the share of snaps in the games the player
+ * actually played. Use this to JUDGE a role (is he established, did his
+ * role grow or shrink), because missed games are availability, not role.
+ * The season share (`snap_share`) stays the number Coach cites as "share
+ * of the team's season". Falls back to `snap_share` when the profile has
+ * no in-games view (older shape, or the season denominator was missing,
+ * in which case `snap_share` already is the in-games share).
+ */
+export function roleSnapShare(p: OpportunityProfile | null | undefined): number | null {
+  if (!p) return null;
+  return p.snap_share_in_games_played ?? p.snap_share ?? null;
+}
+
 // A snap-share swing of >= 7 percentage points (e.g. 65% -> 58%) is a
 // material role change; below that is season-to-season noise. The
 // per-game-target fallback (used when snap share is absent in either
@@ -61,7 +75,21 @@ function round1(n: number): number {
 /** Human-readable role readout from a single season's profile. */
 export function describeRole(prof: OpportunityProfile): string {
   const parts: string[] = [];
-  if (prof.snap_share != null) parts.push(`${pct(prof.snap_share)} snaps`);
+  if (prof.snap_share != null) {
+    if (prof.snap_share_basis === "games_played") {
+      // Season total unavailable: say which denominator this is.
+      parts.push(`${pct(prof.snap_share)} snaps in games played`);
+    } else {
+      const inGames = prof.snap_share_in_games_played;
+      const gp = prof.games_played;
+      const gap = inGames != null ? inGames - prof.snap_share : 0;
+      parts.push(
+        gap >= 0.1 && gp != null
+          ? `${pct(prof.snap_share)} snaps (${pct(inGames!)} in ${gp} games played)`
+          : `${pct(prof.snap_share)} snaps`,
+      );
+    }
+  }
   if (prof.targets_per_game != null)
     parts.push(`${round1(prof.targets_per_game)} tgt/g`);
   if (prof.adot != null) parts.push(`${round1(prof.adot)} aDOT`);
@@ -87,27 +115,36 @@ export function readOpportunity(args: {
 
   const line = describeRole(prev);
 
-  // Trend on snap share (preferred) or per-game targets (fallback).
-  if (prev.snap_share != null && prevPrev?.snap_share != null) {
-    const delta = prev.snap_share - prevPrev.snap_share;
+  // Trend on role snap share (in games played, so an injury year does not
+  // read as a shrinking role) or per-game targets (fallback).
+  const prevRole = roleSnapShare(prev);
+  const prevPrevRole = roleSnapShare(prevPrev);
+  if (prevRole != null && prevPrevRole != null) {
+    const delta = prevRole - prevPrevRole;
+    // Name the basis when the role share differs from the season share the
+    // line leads with, so "36% snaps" next to "stable vs 58%" is not a puzzle.
+    const label =
+      prev.snap_share != null && Math.abs(prevRole - prev.snap_share) >= 0.005
+        ? "snap share in games played"
+        : "snap share";
     if (delta >= SNAP_SHARE_MATERIAL_DELTA) {
       return {
         line,
         trend: "rising",
-        detail: `snap share up ${ppt(delta)} from ${pct(prevPrev.snap_share)}`,
+        detail: `${label} up ${ppt(delta)} from ${pct(prevPrevRole)}`,
       };
     }
     if (delta <= -SNAP_SHARE_MATERIAL_DELTA) {
       return {
         line,
         trend: "falling",
-        detail: `snap share down ${ppt(Math.abs(delta))} from ${pct(prevPrev.snap_share)}`,
+        detail: `${label} down ${ppt(Math.abs(delta))} from ${pct(prevPrevRole)}`,
       };
     }
     return {
       line,
       trend: "flat",
-      detail: `snap share stable vs ${pct(prevPrev.snap_share)}`,
+      detail: `${label} stable vs ${pct(prevPrevRole)}`,
     };
   }
 

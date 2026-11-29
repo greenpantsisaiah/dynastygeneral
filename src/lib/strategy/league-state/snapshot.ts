@@ -43,7 +43,19 @@ import {
 export type RosterSnapshot = {
   roster_id: number;
   owner_id: string | null;
+  // Display label: the Sleeper team name when the manager set one, else
+  // the manager's display name. Kept for every existing surface.
   owner_name: string | null;
+  // The two halves of that label, kept separately so no reader has to
+  // guess. A manager is addressed by EITHER (Sleeper trade offers and the
+  // draft board show the handle; standings show the team name). Bug
+  // 2026-11-28 (The Final Countdown): Coach knew roster 11 only as "Mud
+  // Crabs", the user said "KnewJack" (the same manager), and Coach told
+  // him Waller was on a different team. Canonical reader:
+  // managerIdentities in src/lib/coach/league-identity.ts.
+  team_name?: string | null;
+  manager_name?: string | null;
+  co_manager_names?: string[];
   is_me: boolean;
   position_counts: Record<Position, number>;
   // Per-position list of Sleeper search_rank values for this roster's
@@ -507,12 +519,18 @@ export async function buildLeagueSnapshot(args: {
 
   // Owner name lookup
   const userById = new Map<string, string>();
+  const teamNameById = new Map<string, string>();
+  const handleById = new Map<string, string>();
   for (const u of users) {
     const meta = (u.metadata ?? {}) as Record<string, unknown>;
-    const name =
-      (typeof meta.team_name === "string" && meta.team_name) ||
-      u.display_name ||
-      `User ${u.user_id}`;
+    const teamName =
+      typeof meta.team_name === "string" && meta.team_name.trim()
+        ? meta.team_name.trim()
+        : null;
+    const handle = u.display_name?.trim() || null;
+    if (teamName) teamNameById.set(u.user_id, teamName);
+    if (handle) handleById.set(u.user_id, handle);
+    const name = teamName || handle || `User ${u.user_id}`;
     userById.set(u.user_id, name);
   }
 
@@ -732,6 +750,11 @@ export async function buildLeagueSnapshot(args: {
       roster_id: r.roster_id,
       owner_id: r.owner_id,
       owner_name: r.owner_id ? userById.get(r.owner_id) ?? null : null,
+      team_name: r.owner_id ? teamNameById.get(r.owner_id) ?? null : null,
+      manager_name: r.owner_id ? handleById.get(r.owner_id) ?? null : null,
+      co_manager_names: (r.co_owners ?? [])
+        .map((id) => handleById.get(id))
+        .filter((n): n is string => !!n),
       is_me: isRosterOwnedBy(r, mySleeperUserId),
       position_counts: counts,
       position_ranks: ranks,
