@@ -451,6 +451,7 @@ export function buildLeagueLineup(args: {
     playoffWeekStart: args.playoffWeekStart,
     playoffTeams: args.playoffTeams,
     medianGame: args.medianGame,
+    players: args.players,
   });
   const res = simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed });
   if (res.ok && res.week_one) {
