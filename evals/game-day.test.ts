@@ -9,7 +9,7 @@
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "../src/lib/sleeper/schemas";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
-import { actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, moneyballRead, panelHeadline, strategistRead } from "../src/lib/email/game-day/panel";
+import { actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { buildLineupLanding } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
@@ -187,6 +187,17 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       check(`headline (${name}) matches the rule`, re.test(h), h);
       check(`headline (${name}) passes every headline check`, problems(h, ls).length === 0, `${h} :: ${problems(h, ls).join("; ")}`);
     }
+    {
+      // Reviewer 2026-11-29: under a "1 decision" headline the first analyst must own that decision, not say "no change".
+      const shot = { week: 12, leagues: [bigSet, dd, quiet(1)], skipped: [] };
+      const order = voiceOrder(shot).map((v) => v.key);
+      check("first analyst owns the headline's decision (move elsewhere: Moneyballer leads, Gambler last)", order[0] === "moneyball" && order[order.length - 1] === "gambler", order.join());
+      const first = reads(shot)[0].lines.join(" ");
+      check("first analyst card never says no change under a decision headline", !/no change|zero changes/i.test(first), first);
+      const g = gamblerRead(shot.leagues).lines.join(" ");
+      check("Gambler card does not repeat the headline's playoff swing", !/with a win|with a loss/.test(g), g);
+      check("no decision: Gambler still leads the big game", voiceOrder({ week: 12, leagues: [bigSet, quiet(1)], skipped: [] })[0].key === "gambler");
+    }
     check("headline check catches the 2026-11-29 failure", problems("1 decision to make today (Dynasty Disasters). Big game: 12 Man., playoffs 95% with a win, 55% with a loss; 12 Man. needs no changes.", [bigSet, dd]).length >= 2);
   }
   check("subject: zero decisions + playoff game", gameDaySubject({ week: 12, leagues: [big], skipped: [] }) === "No decisions today. 12 Man. is your playoff game.", gameDaySubject({ week: 12, leagues: [big], skipped: [] }));
@@ -240,6 +251,19 @@ console.log("not playing");
   check("Strategist says start the fallback, never keep the weaker starter", /start Tad Hurt over Ty Q by 12:00 PM CT/.test(lines) && !/keep Ty Q/i.test(lines), lines);
   check("it is a lineup fix (verb and headline)", actionVerb(r) === "Fix" && panelHeadline({ week: 12, leagues: [r], skipped: [] }).includes("Tad Hurt over Ty Q") || /^\d+ decisions? today/.test(panelHeadline({ week: 12, leagues: [r], skipped: [] })), panelHeadline({ week: 12, leagues: [r], skipped: [] }));
   check("Moneyballer says every OTHER starter when the Strategist owns a slot", moneyballRead([r]).lines.every((l) => !/^Every starter/.test(l)));
+}
+
+{
+  // Reviewer 2026-11-29: "keep X in ... X outscores him (6.9 points a game to his 26.3)" had the averages reversed.
+  const sp = new Map(players);
+  sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
+  sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 20, t2: 4 });
+  const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
+  const lines = strategistRead([r]).lines.join(" ");
+  const m = /keep Ty Q in[^.]*\.[^.]*Ty Q outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
+  check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
 }
 
 console.log("games and root for");

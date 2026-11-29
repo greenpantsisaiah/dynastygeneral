@@ -98,11 +98,14 @@ function gameTimeLines(gt: Fx[]): string[] {
       if (!r) none.push(inLeague(l));
       else if (r.kickoff && r.kickoff.at.getTime() < f.inactives!.at.getTime()) {
         const s = f.starter!;
-        const rates = r.ppg && s.ppg && r.ppg.games >= 3 && s.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game to his ${fmt1(s.ppg.raw)})` : "";
+        const both = !!(r.ppg && s.ppg && r.ppg.games >= 3 && s.ppg.games >= 3);
+        const rates = both ? ` (${fmt1(r.ppg!.raw)} points a game to his ${fmt1(s.ppg!.raw)})` : "";
+        // "X outscores him (X's average to his)": the subject's average comes first (reviewer, 2026-11-29: it printed 6.9 to his 26.3).
+        const keepRates = both ? ` (${fmt1(s.ppg!.raw)} points a game to his ${fmt1(r.ppg!.raw)})` : "";
         early.push(
           f.startFallback
             ? `In ${inLeague(l)}, start ${r.name} over ${s.name} by ${kick(r, l.asOf)} CT. ${s.injury === "Doubtful" ? `Doubtful means ${s.name} is unlikely to play.` : rates ? `${r.name} averages ${fmt1(r.ppg!.raw)} points; ${s.name} averages ${fmt1(s.ppg!.raw)}.` : `${r.name} outscores him this season.`}`
-            : `In ${inLeague(l)}, keep ${s.name} in unless he is ruled out before ${kick(r, l.asOf)} CT, when your fallback ${r.name} kicks off. ${s.name} outscores him this season${rates}.`,
+            : `In ${inLeague(l)}, keep ${s.name} in unless he is ruled out before ${kick(r, l.asOf)} CT, when your fallback ${r.name} kicks off. ${s.name} outscores him this season${keepRates}.`,
         );
       }
       else steps.push(`${r.name} in ${inLeague(l)}`);
@@ -232,9 +235,10 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const s = top.swing!;
   const v = lineupVerdict(top);
   const best = v.startsWith("Already optimal");
-  const odds = `Your biggest game: ${pctOf(s.playoff_if_win)} to make the playoffs with a win, ${pctOf(s.playoff_if_loss)} with a loss, ${Math.round(s.win_pct * 100)}% to win.`;
+  // The headline already gives the playoff swing (with a win / with a loss); this card adds the win odds, not a repeat.
+  const odds = `Your biggest game, ${Math.round(s.win_pct * 100)}% to win. Playoffs ${pctOf(s.playoff_now)} now.`;
   // Isaiah, 2026-11-28: the verdict in one beat; the reasons go to the fine print.
-  const lines = best ? [`${odds} Zero changes: this lineup is already your best shot.`] : [odds, `${top.leagueName} lineup: ${v}`];
+  const lines = best ? [`${odds} No change here: this lineup is already your best shot.`] : [odds, `${top.leagueName} lineup: ${v}`];
   const why = best ? ` Zero changes means ${v.replace(/^Already optimal: /, "").replace(/\.$/, "")}.` : "";
   return { title: `${top.leagueName} vs ${s.opponent}`, lines, source: `${source}${why}` };
 }
@@ -277,7 +281,7 @@ export function actionVerb(l: LeagueLineup): "Fix" | "Check" | "Open" {
 /** True unless the simulator says this week's result cannot move the playoff chance. */
 const liveStakes = (l: LeagueLineup) => !l.swing || swingSize(l.swing) >= MIN_SWING;
 
-type Move = { at: number; text: string; live: boolean; league?: string };
+type Move = { at: number; text: string; live: boolean; league?: string; by: "strategist" | "moneyball" };
 
 /** Every lineup move the email asks for, live stakes first, then by lock time. */
 function collectMoves(p: LineupPanel): Move[] {
@@ -290,13 +294,13 @@ function collectMoves(p: LineupPanel): Move[] {
       const text = f.kind === "empty"
         ? r ? `Put ${r.name} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}.` : `Your ${l.leagueName} lineup has an empty ${slotLabel(f.slot)} and no bench fit.`
         : r ? `Start ${r.name} for ${f.starter!.name} in ${l.leagueName}${by(f.lock)}.` : `${f.starter!.name} can't play in ${l.leagueName}, and your bench has no fit.`;
-      moves.push({ at: f.lock?.getTime() ?? Infinity, text, live: liveStakes(l), league: l.leagueName });
+      moves.push({ at: f.lock?.getTime() ?? Infinity, text, live: liveStakes(l), league: l.leagueName, by: "strategist" });
     }
     for (const f of l.fixes) {
-      if (f.startFallback && f.replacement) moves.push({ at: f.replacement.kickoff!.at.getTime(), text: `Start ${f.replacement.name} over ${f.starter!.name} in ${l.leagueName}${by(f.replacement.kickoff!.at)}.`, live: liveStakes(l), league: l.leagueName });
+      if (f.startFallback && f.replacement) moves.push({ at: f.replacement.kickoff!.at.getTime(), text: `Start ${f.replacement.name} over ${f.starter!.name} in ${l.leagueName}${by(f.replacement.kickoff!.at)}.`, live: liveStakes(l), league: l.leagueName, by: "strategist" });
     }
-    for (const s of l.swaps) moves.push({ at: s.lock.getTime(), text: `Start ${s.bench.name} over ${s.starter.name} in ${l.leagueName}${by(s.lock)}.`, live: liveStakes(l), league: l.leagueName });
-    for (const m of calls(l)) if (m.alt) moves.push({ at: m.lock?.getTime() ?? Infinity, text: `Start ${m.alt.name} over ${m.starter.name} in ${l.leagueName}${by(m.lock)}: better matchup.`, live: liveStakes(l), league: l.leagueName });
+    for (const s of l.swaps) moves.push({ at: s.lock.getTime(), text: `Start ${s.bench.name} over ${s.starter.name} in ${l.leagueName}${by(s.lock)}.`, live: liveStakes(l), league: l.leagueName, by: "moneyball" });
+    for (const m of calls(l)) if (m.alt) moves.push({ at: m.lock?.getTime() ?? Infinity, text: `Start ${m.alt.name} over ${m.starter.name} in ${l.leagueName}${by(m.lock)}: better matchup.`, live: liveStakes(l), league: l.leagueName, by: "moneyball" });
   }
   // A move in a league whose playoff race is settled never outranks the big game (customer seats 2026-11-28).
   moves.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at);
@@ -383,7 +387,15 @@ export interface PanelArgs {
  * 2026-11-28).
  */
 export function voiceOrder(p: LineupPanel): typeof VOICES {
-  const order = swingLeague(p.leagues) ? [VOICES[2], VOICES[0], VOICES[1]] : VOICES;
+  // The analyst who owns the headline's decision leads (reviewer, 2026-11-29: a "1 decision" headline
+  // followed by the Gambler's "no change" card read as a contradiction). The Gambler leads only when
+  // there is no decision, or the first decision is in the big game.
+  const top = swingLeague(p.leagues);
+  const first = collectMoves(p)[0];
+  const owner = first ? (first.by === "strategist" ? VOICES[0] : VOICES[1]) : null;
+  const order = !top || !first
+    ? top ? [VOICES[2], VOICES[0], VOICES[1]] : VOICES
+    : first.league === top.leagueName ? [VOICES[2], owner!, ...VOICES.slice(0, 2).filter((v) => v !== owner)] : [owner!, ...VOICES.filter((v) => v !== owner && v !== VOICES[2]), VOICES[2]];
   // An analyst with nothing to add is dropped rather than shown saying so (Isaiah's seats, 2026-11-28).
   const moneyballEmpty = !p.leagues.some((l) => l.swaps.length || l.matchups.some((m) => m.alt));
   const kept = order.filter((v) => !(v.key === "moneyball" && moneyballEmpty));

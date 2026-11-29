@@ -27,7 +27,8 @@ export interface LineupLanding {
 
 export function handoffLine(leagueName: string): string {
   const n = tidy(leagueName.trim());
-  return tidy(`On a phone, Sleeper opens the last league you looked at. If the top of the Sleeper screen doesn't say ${n}, tap the back arrow next to the league name and pick ${n}.`);
+  const q = `"${n.replace(/\.+$/, "")}"`;
+  return `On a phone, Sleeper opens the last league you looked at. If the league name at the top of Sleeper isn't ${q}, go back to your league list and pick ${q}.`;
 }
 
 export function buildLineupLanding(a: { leagueId: string; leagueName: string; week: number | null; lineup: LeagueLineup | null; skipped?: string | null }): LineupLanding {
