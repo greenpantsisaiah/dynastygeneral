@@ -346,6 +346,7 @@ console.log("owner rules");
   check("OR7: lint catches a button that names one league and opens another", lintLineupLinks(`<a href="https://d.app/lineup/222?u=x">Fix 12 Man. &rarr;</a>`, L2).some((l) => /names 12 Man\. but opens league 222/.test(l)));
   check("OR7: lint catches a raw sleeper.com lineup button", lintLineupLinks(`<a href="https://sleeper.com/leagues/111/team">Open lineup &rarr;</a>`, L2).length === 1);
   check("OR7: lint passes a correct button", lintLineupLinks(`<a href="https://d.app/lineup/111?u=x">Open 12 Man. &rarr;</a>`, L2).length === 0);
+  check("OR7: lint passes a button for a league name with an apostrophe (escaped in HTML)", lintLineupLinks(`<a href="https://d.app/lineup/333?u=x">Check Watson&#39;s Massage Parlor &rarr;</a>`, [{ leagueId: "333", leagueName: "Watson's Massage Parlor" }]).length === 0);
   {
     const land = buildLineupLanding({ leagueId: "L1", leagueName: "Test League ", week: 12, lineup: at10 });
     check("OR7: lineup page states this league's own call and names it in the Sleeper handoff", land.call === lineupVerdict(at10, true) && land.handoff.includes("Test League") && land.sleeperHref.endsWith("/leagues/L1/team"), JSON.stringify(land));
