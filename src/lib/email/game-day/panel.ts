@@ -234,19 +234,9 @@ export function pctOf(p: number): string {
 export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const top = swingLeague(leagues);
   const source = "Odds from 5,000 simulated seasons of each league. Matchups: points each defense has allowed by position, from players rostered in that league.";
-  const alive = leagues.filter((l) => l.game?.playoff?.kind === "alive");
-  if (!top && alive.length) {
-    const final = alive.filter((l) => l.game!.playoff!.final).map((l) => l.leagueName);
-    return {
-      title: final.length ? "Title game" : "Win or go home",
-      lines: [
-        final.length
-          ? `${andList(final)}: win and you are the champion. Every point counts, so set the lineup for points.`
-          : `Playoff ${alive.length === 1 ? "game" : "games"} in ${andList(alive.map((l) => l.leagueName))}: lose and that season is over. Every point counts, so set each lineup for points.`,
-      ],
-      source: "Playoff games from each league's Sleeper bracket.",
-    };
-  }
+  // Fantasy playoff weeks: the simulator stops at the bracket, so the
+  // Gambler reads the bracket, never the regular-season swing (#238, design-qa PR #241).
+  if (!top && leagues.some((l) => l.playoffWeek)) return playoffGamblerRead(leagues);
   if (!top) {
     return { title: "No single game swings it", lines: ["None of this week's games moves your playoff chance by more than 5 percentage points. Set lineups for points, not for any one game."], source };
   }
@@ -262,6 +252,40 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const why = best ? ` The lineup stays as is: ${v.replace(/^Already optimal: /, "").replace(/\.$/, "")}.` : "";
   const src = best && root ? "Root list: the first of your starters and theirs to kick off in this game, from Sleeper." : `${source}${why}`;
   return { title: `${top.leagueName} vs ${s.opponent}`, lines, source: src };
+}
+
+/** Names up to three leagues; past that, a count, so the card never reads as a comma list. */
+function leaguesLabel(names: string[]): string {
+  return names.length > 3 ? `${names.length} leagues` : andList(names);
+}
+
+export function playoffGamblerRead(leagues: LeagueLineup[]): VoiceRead {
+  const source = "Playoff games from each league's Sleeper bracket.";
+  const withGame = (pred: (g: NonNullable<NonNullable<LeagueLineup["game"]>["playoff"]>) => boolean) =>
+    leagues.filter((l) => l.game?.playoff && pred(l.game.playoff)).map((l) => l.leagueName);
+  const finals = withGame((p) => p.kind === "alive" && p.final);
+  const elim = withGame((p) => p.kind === "alive" && !p.final);
+  const placement = withGame((p) => p.kind === "consolation");
+  if (finals.length || elim.length) {
+    const lines: string[] = [];
+    if (finals.length) lines.push(`Title ${finals.length === 1 ? "game" : "games"} in ${leaguesLabel(finals)}: win and you are the champion.`);
+    if (elim.length) lines.push(`${finals.length ? "Elimination" : "Playoff"} ${elim.length === 1 ? "game" : "games"} in ${leaguesLabel(elim)}: lose and that season is over.`);
+    lines.push("Every point counts, so set each lineup for points.");
+    return { title: finals.length ? "Title game" : "Win or go home", lines: [lines.join(" ")], source };
+  }
+  if (placement.length) {
+    return {
+      title: "No title on the line",
+      lines: [`Your ${placement.length === 1 ? "game is a placement game" : "games are placement games"} in ${leaguesLabel(placement)}: the title is decided elsewhere. Set the lineup for points.`],
+      source,
+    };
+  }
+  const pending = leagues.filter((l) => l.playoffWeek?.kind === "unknown").map((l) => l.leagueName);
+  return {
+    title: "Bracket not posted",
+    lines: [`Sleeper has not posted the bracket${pending.length ? ` in ${leaguesLabel(pending)}` : ""} yet, so there is no opponent to read. Set the lineup for points; the game shows in Sleeper once the bracket is up.`],
+    source,
+  };
 }
 
 // ---------- agree / split, headline ----------

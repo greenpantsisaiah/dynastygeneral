@@ -6,8 +6,8 @@
  * (BUILD_SPEC PR 1: "Every league the user is in, no cap").
  */
 
-import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
-import { playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
+import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { resolvePlayers } from "@/lib/players/cache";
@@ -17,7 +17,7 @@ import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
-import type { DeskLeague, LeagueKind } from "@/lib/email/trade-desk/model";
+import type { DeskLeague, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 
@@ -122,23 +122,27 @@ export async function buildBriefLeagues(args: {
           console.error(`[${args.logTag}:character]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         }
       }
-      // Fantasy playoff weeks: the season simulator stops at the bracket, so
-      // say where this team stands in it instead of an engine note (#238).
+      // Fantasy playoffs: when the week ahead is a bracket week, say where this
+      // team stands in the bracket (and how its last playoff game went) in
+      // place of the season odds (#238; design-qa PR #241).
       let note: string | undefined = res.ok ? undefined : `No read this week (${res.reason}).`;
-      if (!res.ok && args.seasonType === "regular" && args.nflWeek >= playoffWeekStart) {
+      let playoff: DeskPlayoff | null = null;
+      if (args.seasonType === "regular" && resultsWeek + 1 >= playoffWeekStart) {
         const me = ctx.snapshot.rosters.find((r) => r.is_me);
         if (me) {
-          const [winners, losers] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]);
-          const st = playoffStatus({
-            week: args.nflWeek,
-            playoffWeekStart,
-            roundType: Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0),
-            rosterId: me.roster_id,
-            winners,
-            losers,
-          });
+          const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
+          const played = resultsWeek >= playoffWeekStart;
+          const [winners, losers, rows] = await Promise.all([
+            getWinnersBracket(lg.league_id),
+            getLosersBracket(lg.league_id),
+            played ? getMatchups(lg.league_id, resultsWeek) : Promise.resolve([]),
+          ]);
+          const bracket = { playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers };
+          const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
           const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
-          note = playoffStatusLine(st, opp?.owner_name ?? null);
+          const line = playoffStatusLine(st, opp?.owner_name ?? null);
+          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null };
+          note = line;
         }
       }
       leagues.push({
@@ -147,6 +151,7 @@ export async function buildBriefLeagues(args: {
         week,
         note,
         character,
+        playoff,
       });
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

@@ -24,7 +24,7 @@
  * regress silently after it merges.
  */
 
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
@@ -71,6 +71,15 @@ const BANNED_COPY = [/this season is the whole story/i, /your \d+ teams, read/i,
 
 type Snap = RealLeagueSnapshot;
 type Roster = { roster_id: number; owner_id?: string | null; co_owners?: string[] | null; starters?: string[]; players?: string[] };
+
+/** SCENARIO_OUT=<dir> writes every rendered email, for screenshots and design-qa. */
+function dumpRender(name: string, html: string, text: string) {
+  const dir = process.env.SCENARIO_OUT;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${name}.html`), html);
+  writeFileSync(join(dir, `${name}.txt`), text);
+}
 
 function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x)) as T;
@@ -139,9 +148,16 @@ function finalizeWeek(snap: Snap, wk: number, zeroRoster?: (leagueIdx: number) =
   });
 }
 
+type PlayoffRole = "alive" | "bye" | "eliminated" | "consolation" | "pending" | "final" | "third" | "won_r1" | "lost_r1";
 interface PlayoffCase {
-  kind: "alive" | "bye" | "eliminated" | "consolation";
+  role: PlayoffRole;
+  /** The user has a game this week (gets a lineup read with a bracket opponent). */
+  plays: boolean;
   opponent: number | null;
+  /** The bracket line the brief must show for the week ahead. */
+  line: RegExp;
+  /** The played playoff game's result line, when the results week was a playoff week. */
+  result?: RegExp;
 }
 
 interface Scenario {
@@ -237,6 +253,94 @@ async function main() {
   const targetTeam = String((base.players[target.playerId] as Record<string, unknown>).team);
   console.log(`Target starter: ${targetName} (${targetTeam}) in ${targetLeague.name} (${targetLeague.league_id})`);
 
+  const sunOf = (wk: number) => sundayEarly(parseNflSchedule(gamesCsv, ns.season, wk)!);
+  /**
+   * A playoff-week scenario. Every regular week is final, Sleeper is on
+   * `flipWeek`, and each league's bracket is seeded so the user plays
+   * roles[i % roles.length]. Bracket games already played get fixed scores
+   * (winner 130.0, loser 100.0) so result lines are exact.
+   */
+  function playoffScenario(name: string, week: number, roles: PlayoffRole[], now: string, flipWeek: number, lineups: boolean, brief: boolean): Scenario {
+    return {
+      name, now, lineups, brief,
+      mutate: (snap) => {
+        for (let w = ns.week; w < week; w++) finalizeWeek(snap, w);
+        (snap.nfl_state as { week: number }).week = flipWeek;
+        const states: Record<string, PlayoffCase> = {};
+        snap.leagues.forEach((l, i) => {
+          const me = myRoster(snap, i);
+          if (!me) return;
+          const o = (l.rosters as Roster[]).map((r) => r.roster_id).filter((id) => id !== me.roster_id);
+          const score = (wk: number, win: number, lose: number) => {
+            for (const r of (l.matchups[String(wk)] as Array<Record<string, unknown>>) ?? []) {
+              if (r.roster_id === win) r.points = 130;
+              if (r.roster_id === lose) r.points = 100;
+            }
+          };
+          const W = playoffWeek;
+          const role = roles[i % roles.length];
+          const e = (r: number, m: number, t1: number | null, t2: number | null, extra: Record<string, unknown> = {}) => ({ r, m, t1, t2, w: null, l: null, ...extra });
+          let winners: Array<Record<string, unknown>> = [];
+          let losers: Array<Record<string, unknown>> = [];
+          let c: PlayoffCase;
+          switch (role) {
+            case "alive":
+              winners = [e(1, 1, me.roster_id, o[4]), e(1, 2, o[2], o[3]), e(2, 3, o[0], null), e(2, 4, o[1], null), e(3, 5, null, null, { p: 1 })];
+              c = { role, plays: true, opponent: o[4], line: /^Playoffs, round 1 vs .+: win and you advance\.$/ };
+              break;
+            case "bye":
+              winners = [e(1, 1, o[1], o[4]), e(1, 2, o[2], o[3]), e(2, 3, me.roster_id, null), e(2, 4, o[0], null), e(3, 5, null, null, { p: 1 })];
+              c = { role, plays: false, opponent: null, line: new RegExp(`^First-round bye: no game this week; your round 2 game is week ${W + 1}\\.$`) };
+              break;
+            case "eliminated":
+              winners = [e(1, 1, o[1], o[4]), e(1, 2, o[2], o[3]), e(2, 3, o[0], null), e(2, 4, o[5], null), e(3, 5, null, null, { p: 1 })];
+              if (week > W) {
+                // Lost in round 1 two weeks ago: out, no game.
+                winners[0] = e(1, 1, me.roster_id, o[4], { w: o[4], l: me.roster_id });
+                score(W, o[4], me.roster_id);
+              }
+              c = { role, plays: false, opponent: null, line: /^Out of the playoffs; nothing to set until next season\.$/ };
+              break;
+            case "consolation":
+              winners = [e(1, 1, o[1], o[4]), e(1, 2, o[2], o[3]), e(2, 3, o[0], null), e(2, 4, o[5], null), e(3, 5, null, null, { p: 1 })];
+              losers = [e(1, 1, me.roster_id, o[6])];
+              c = { role, plays: true, opponent: o[6], line: /^Consolation game this week vs / };
+              break;
+            case "pending":
+              c = { role, plays: false, opponent: null, line: /^Sleeper has not posted this bracket yet; your playoff game shows in the next email once it does\.$/ };
+              break;
+            case "final":
+              winners = [e(1, 1, me.roster_id, o[4], { w: me.roster_id, l: o[4] }), e(1, 2, o[2], o[3], { w: o[2], l: o[3] }), e(2, 3, o[0], o[2], { w: o[0], l: o[2] }), e(2, 4, o[1], me.roster_id, { w: me.roster_id, l: o[1] }), e(3, 5, o[0], me.roster_id, { p: 1 }), e(3, 6, o[2], o[1], { p: 3 })];
+              score(W, me.roster_id, o[4]);
+              score(W + 1, me.roster_id, o[1]);
+              c = { role, plays: true, opponent: o[0], line: /^Title game this week vs .+\.$/, result: /^W 130\.0-100\.0 in round 2, into the title game$/ };
+              break;
+            case "third":
+              winners = [e(1, 1, me.roster_id, o[4], { w: me.roster_id, l: o[4] }), e(1, 2, o[2], o[3], { w: o[2], l: o[3] }), e(2, 3, o[0], o[2], { w: o[0], l: o[2] }), e(2, 4, o[1], me.roster_id, { w: o[1], l: me.roster_id }), e(3, 5, o[0], o[1], { p: 1 }), e(3, 6, me.roster_id, o[2], { p: 3 })];
+              score(W, me.roster_id, o[4]);
+              score(W + 1, o[1], me.roster_id);
+              c = { role, plays: true, opponent: o[2], line: /^Third-place game this week vs / , result: /^L 100\.0-130\.0 in round 2, out of the title race; plays the third-place game next$/ };
+              break;
+            case "won_r1":
+              winners = [e(1, 1, me.roster_id, o[4], { w: me.roster_id, l: o[4] }), e(1, 2, o[2], o[3], { w: o[2], l: o[3] }), e(2, 3, o[0], o[2]), e(2, 4, o[1], me.roster_id), e(3, 5, null, null, { p: 1 })];
+              score(W, me.roster_id, o[4]);
+              c = { role, plays: true, opponent: o[1], line: /^Playoffs, round 2 vs .+: win and you advance\.$/, result: /^W 130\.0-100\.0 in round 1, into round 2$/ };
+              break;
+            case "lost_r1":
+              winners = [e(1, 1, me.roster_id, o[4], { w: o[4], l: me.roster_id }), e(1, 2, o[2], o[3], { w: o[2], l: o[3] }), e(2, 3, o[0], o[2]), e(2, 4, o[1], o[4]), e(3, 5, null, null, { p: 1 })];
+              score(W, o[4], me.roster_id);
+              c = { role, plays: false, opponent: null, line: /^Out of the playoffs; nothing to set until next season\.$/, result: /^L 100\.0-130\.0 in round 1, out of the playoffs$/ };
+              break;
+          }
+          l.winners_bracket = winners;
+          l.losers_bracket = losers;
+          states[l.league.league_id] = c!;
+        });
+        return { playoffs: states };
+      },
+    };
+  }
+
   const scenarios: Scenario[] = [
     { name: "saturday", now: SAT, lineups: true },
     { name: "sunday_send", now: SUN_SEND, lineups: true, brief: true },
@@ -292,37 +396,14 @@ async function main() {
         return { expectResultsWeek: ns.week };
       },
     },
-    {
-      // The first fantasy playoff Sunday: every regular week final, Sleeper on the playoff week.
-      name: "playoffs_week15", now: iso(playoffSunday.getTime() - 2 * HOUR), lineups: true, brief: true,
-      mutate: (snap) => {
-        for (let w = ns.week; w < playoffWeek; w++) finalizeWeek(snap, w);
-        (snap.nfl_state as { week: number }).week = playoffWeek;
-        // Sleeper posts the brackets at the end of the regular season. Seed each league
-        // so the user is, in turn: playing round 1, on a first-round bye, out, in the consolation bracket.
-        const states: Record<string, PlayoffCase> = {};
-        snap.leagues.forEach((l, i) => {
-          const me = myRoster(snap, i);
-          if (!me) return;
-          const others = (l.rosters as Roster[]).map((r) => r.roster_id).filter((id) => id !== me.roster_id);
-          const kind = (["alive", "bye", "eliminated", "consolation"] as const)[i % 4];
-          const seeds = kind === "alive" ? [others[0], others[1], me.roster_id, ...others.slice(2, 5)]
-            : kind === "bye" ? [me.roster_id, ...others.slice(0, 5)]
-            : others.slice(0, 6);
-          l.winners_bracket = [
-            { r: 1, m: 1, t1: seeds[2], t2: seeds[5], w: null, l: null },
-            { r: 1, m: 2, t1: seeds[3], t2: seeds[4], w: null, l: null },
-            { r: 2, m: 3, t1: seeds[0], t2: null, t2_from: { w: 2 }, w: null, l: null },
-            { r: 2, m: 4, t1: seeds[1], t2: null, t2_from: { w: 1 }, w: null, l: null },
-            { r: 3, m: 5, t1: null, t2: null, p: 1, w: null, l: null },
-          ];
-          const out = others.slice(6);
-          l.losers_bracket = kind === "consolation" && out.length ? [{ r: 1, m: 1, t1: me.roster_id, t2: out[0], w: null, l: null }] : [];
-          states[l.league.league_id] = { kind: kind === "consolation" && !out.length ? "eliminated" : kind, opponent: kind === "alive" ? seeds[5] : kind === "consolation" && out.length ? out[0] : null };
-        });
-        return { playoffs: states };
-      },
-    },
+    // Fantasy playoffs (#238; design-qa PR #241): first Sunday (alive, bye, out,
+    // consolation), placement games only, bracket not posted, the title week
+    // (final, third place, out) and the Tuesday after round 1 (won, lost).
+    playoffScenario("playoffs_week15", playoffWeek, ["alive", "bye", "eliminated", "consolation"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, true),
+    playoffScenario("playoffs_consolation_only", playoffWeek, ["consolation"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, false),
+    playoffScenario("playoffs_bracket_pending", playoffWeek, ["pending"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, true),
+    playoffScenario("playoffs_title_week", playoffWeek + 2, ["final", "third", "eliminated"], iso(sunOf(playoffWeek + 2).getTime() - 2 * HOUR), playoffWeek + 2, true, true),
+    playoffScenario("playoffs_week16_brief", playoffWeek + 1, ["won_r1", "lost_r1"], iso(sunOf(playoffWeek).getTime() + 48 * HOUR), playoffWeek + 1, false, true),
     {
       // Sleeper fails for one league: it must be named as not read, never silently dropped.
       name: "one_league_fails", now: SUN_SEND, lineups: true, brief: true,
@@ -391,18 +472,33 @@ async function main() {
             const name = lg.league.name.trim();
             if ((lg.league.settings as Record<string, unknown> | undefined)?.best_ball === 1) continue;
             const read = panel.leagues.find((l) => l.leagueId === lid);
-            if (pc.kind === "alive" || pc.kind === "consolation") {
-              check(`${sc.name}: ${pc.kind} team gets a lineup read (${name})`, !!read);
+            if (pc.plays) {
+              check(`${sc.name}: ${pc.role} team gets a lineup read (${name})`, !!read);
               const oppRoster = (lg.rosters as Roster[]).find((r) => r.roster_id === pc.opponent);
               const oppUser = (lg.users as Array<Record<string, unknown>>).find((u) => u.user_id === oppRoster?.owner_id);
-              check(`${sc.name}: ${pc.kind} opponent comes from the bracket (${name})`, !!read?.game && !!oppUser && read.game.opponent.includes(String(oppUser.display_name)), `${read?.game?.opponent} vs ${String(oppUser?.display_name)}`);
+              check(`${sc.name}: ${pc.role} opponent comes from the bracket (${name})`, !!read?.game && !!oppUser && read.game.opponent.includes(String(oppUser.display_name)), `${read?.game?.opponent} vs ${String(oppUser?.display_name)}`);
               check(`${sc.name}: no regular-season playoff odds in a playoff game (${name})`, !read?.swing && read?.game?.playoff_now == null);
+            } else if (pc.role === "pending") {
+              check(`${sc.name}: bracket not posted still gets a lineup read with no invented opponent (${name})`, !!read && !read.game);
             } else {
-              check(`${sc.name}: ${pc.kind} team gets no lineup call (${name})`, !read && panel.skipped.some((x) => x.leagueName === name));
+              check(`${sc.name}: ${pc.role} team gets no lineup call (${name})`, !read && panel.skipped.some((x) => x.leagueName === name));
             }
           }
-          check(`${sc.name}: no copy says the regular season is over`, !/regular season is over/i.test(`${email.text} ${desk?.skipped ?? ""}`));
+          const all = `${email.text} ${desk?.skipped ?? ""}`;
+          check(`${sc.name}: no copy says the regular season is over`, !/regular season is over/i.test(all));
+          check(`${sc.name}: Gambler never reads a regular-season swing in a playoff week`, !/moves your playoff chance|No single game swings it/.test(all), email.text.split("\n").find((x) => /playoff chance by/.test(x)));
+          check(`${sc.name}: footer cites the simulator only when a simulated number shows`, !/simulated seasons/.test(email.text));
+          check(`${sc.name}: no single list of more than 3 league names in the Gambler card`, !/(?:[^,:]+, ){3,}[^,:]+ and [^,:]+: win/.test(email.text));
+          // Title game, then elimination games, then placement games (design-qa, PR #241).
+          const games = email.text.split("\n").filter((x) => /^ {4}(Title game|Playoff round|Third-place game|Fifth-place game|Consolation game)/.test(x));
+          const rank = (x: string) => (/^ {4}Title game/.test(x) ? 0 : /^ {4}Playoff round/.test(x) ? 1 : 2);
+          check(`${sc.name}: title and elimination games list before placement games`, games.every((x, i) => i === 0 || rank(games[i - 1]) <= rank(x)), games.map((x) => x.trim().slice(0, 18)).join(" / "));
+          const roles = new Set(Object.values(effect.playoffs).map((c) => c.role));
+          if (roles.has("third")) check(`${sc.name}: third-place game says so`, /Third-place game: the title is decided elsewhere/.test(email.text));
+          if ([...roles].every((r) => r === "consolation")) check(`${sc.name}: placement-only week has no title on the line`, /No title on the line/.test(email.text));
+          if ([...roles].every((r) => r === "pending")) check(`${sc.name}: bracket not posted is said plainly`, /Bracket not posted/.test(email.text));
         }
+        dumpRender(`${sc.name}-gameday`, email.html, `${email.subject}\n\n${email.text}`);
         check(`${sc.name}: game day email passes its own send lint`, email.lint.length === 0, email.lint.join(" | "));
 
         // Best ball never gets a lineup call.
@@ -486,8 +582,12 @@ async function main() {
           check(`${sc.name}: brief says where each team stands in the bracket, not an engine note`, !/No read this week|not simulated/i.test(notes), notes.slice(0, 200));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             const l = leagues.find((x) => x.leagueId === lid);
-            const want = pc.kind === "alive" ? /^Playoffs, round 1 vs / : pc.kind === "bye" ? /^First-round bye/ : pc.kind === "consolation" ? /^Consolation game/ : /^Out of the playoffs/;
-            check(`${sc.name}: ${pc.kind} note in ${l?.leagueName}`, !!l?.note && want.test(l.note), l?.note);
+            check(`${sc.name}: ${pc.role} bracket line in ${l?.leagueName}`, !!l?.playoff && pc.line.test(l.playoff.line), l?.playoff?.line ?? "no playoff line");
+            if (pc.result) {
+              const r = l?.playoff?.result;
+              const t = r ? `${r.won == null ? "T" : r.won ? "W" : "L"} ${r.my.toFixed(1)}-${r.opp.toFixed(1)} in ${r.game}${r.outcome ? `, ${r.outcome}` : ""}` : "no result";
+              check(`${sc.name}: ${pc.role} result in ${l?.leagueName}`, pc.result.test(t), t);
+            }
           }
         }
         if (effect.expectResultsWeek != null) {
@@ -530,7 +630,23 @@ async function main() {
           seasonStartDate: ns.season_start_date, season: ns.season, appUrl: "https://dynastygeneral.app",
           unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street (eval)", sendDate: now, preview: true,
         });
+        dumpRender(`${sc.name}-brief`, brief.html, `${brief.subject}\n\n${brief.text}`);
         check(`${sc.name}: weekly brief passes its own send lint`, brief.lint.length === 0, brief.lint.slice(0, 3).join(" | "));
+        if (effect.playoffs) {
+          // The RENDERED brief, not just the data (design-qa, PR #241).
+          for (const l of leagues) if (l.playoff) check(`${sc.name}: rendered brief shows the bracket line for ${l.leagueName}`, (brief.text.includes(l.playoff.line) || (l.playoff.status.kind === "eliminated" && !!l.playoff.result && brief.text.includes("out of the playoffs."))) && brief.html.includes(l.playoff.line.replace(/&/g, "&amp;").replace(/'/g, "&#39;")), l.playoff.line);
+          check(`${sc.name}: rendered brief shows no season odds in a playoff week`, !/playoffs [<>]?\d+%/i.test(brief.text), brief.text.match(/.{40}playoffs [<>]?\d+%.{10}/i)?.[0]);
+          check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
+          check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);
+          check(`${sc.name}: no "no result, no odds yet" after a played playoff round`, !/no result, no odds yet/.test(brief.text));
+          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
+          for (const [lid, pc] of Object.entries(effect.playoffs)) {
+            if (!pc.result) continue;
+            const name = leagues.find((x) => x.leagueId === lid)?.leagueName ?? lid;
+            const line = brief.text.split("\n").find((x) => x.startsWith(`  ${name} (`)) ?? "";
+            check(`${sc.name}: rendered brief shows the playoff result for ${name}`, /\b[WL] 1[03]0\.0-1[03]0\.0 in /.test(line), line);
+          }
+        }
         const homeIds = new Set(items.map((i) => i.id));
         const linked = [...brief.html.matchAll(/\/home\?item=([^"&]+)/g)].map((m) => decodeURIComponent(m[1]));
         const dead = linked.filter((id) => !homeIds.has(id));

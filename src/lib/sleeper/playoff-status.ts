@@ -34,6 +34,22 @@ export interface PlayoffStatus {
   opponentRosterId: number | null;
   /** This round is the title game. */
   final: boolean;
+  /** Placement game number from the bracket (3 = third place, 5 = fifth place), when this is one. */
+  placement?: number | null;
+  /** On a bye: the round and first week of this roster's next game, from its bracket entry. */
+  next?: { round: number; week: number; final: boolean } | null;
+}
+
+/** First week of bracket round `round` (inverse of playoffRound). */
+export function roundWeek(round: number, playoffWeekStart: number, roundType = 0): number {
+  if (roundType === 2) return playoffWeekStart + 2 * (round - 1);
+  return playoffWeekStart + round - 1;
+}
+
+/** "third-place" for p = 3, "fifth-place" for 5; null for the final or an unnamed game. */
+export function placementName(p: number | null | undefined): string | null {
+  const names: Record<number, string> = { 3: "third-place", 5: "fifth-place", 7: "seventh-place", 9: "ninth-place", 11: "eleventh-place" };
+  return p != null && p !== 1 ? names[p] ?? null : null;
 }
 
 /** Bracket round played in `week`. */
@@ -60,6 +76,11 @@ export function playoffStatus(args: {
   const rounds = Math.max(0, ...w.map((e) => e.r ?? 0));
   const round = playoffRound(args.week, args.playoffWeekStart, args.roundType ?? 0, rounds || 3);
   const none = (kind: PlayoffStatusKind): PlayoffStatus => ({ kind, round, opponentRosterId: null, final: false });
+  const bye = (): PlayoffStatus => {
+    const later = w.filter((e) => (e.r ?? 0) > round && has(e, args.rosterId)).sort((a, b) => (a.r ?? 0) - (b.r ?? 0))[0];
+    const r = later?.r ?? round + 1;
+    return { ...none("bye"), next: { round: r, week: roundWeek(r, args.playoffWeekStart, args.roundType ?? 0), final: later?.p === 1 } };
+  };
   if (w.length === 0) return none("unknown");
   const me = args.rosterId;
   const opp = (e: SleeperBracketEntry) => (e.t1 === me ? e.t2 ?? null : e.t1 ?? null);
@@ -71,7 +92,7 @@ export function playoffStatus(args: {
   if (here) {
     const final = here.p === 1;
     const placement = here.p != null && here.p !== 1;
-    return { kind: placement ? "consolation" : "alive", round, opponentRosterId: opp(here), final };
+    return { kind: placement ? "consolation" : "alive", round, opponentRosterId: opp(here), final, placement: placement ? here.p : null };
   }
   const cons = lb.find((e) => e.r === round && has(e, me));
   if (cons) return { kind: "consolation", round, opponentRosterId: opp(cons), final: false };
@@ -79,28 +100,94 @@ export function playoffStatus(args: {
   const roundSet = w.filter((e) => e.r === round);
   if (roundSet.length > 0 && roundSet.some((e) => e.t1 == null || e.t2 == null)) {
     // Teams for this round not filled in yet: a bye team may be about to appear.
-    if (w.some((e) => (e.r ?? 0) > round && has(e, me))) return none("bye");
+    if (w.some((e) => (e.r ?? 0) > round && has(e, me))) return bye();
     if (!w.some((e) => has(e, me) && e.l === me)) return none("unknown");
   }
-  if (w.some((e) => (e.r ?? 0) > round && has(e, me))) return none("bye");
+  if (w.some((e) => (e.r ?? 0) > round && has(e, me))) return bye();
   return none("eliminated");
 }
 
-/** One plain line for a playoff week, shown where the season odds would be. */
+/**
+ * One plain line for a playoff week, shown where the season odds would be.
+ * Every line is a game to play or a hold with the date it ends (actionable
+ * rule): a bye names the week of the next game.
+ */
 export function playoffStatusLine(s: PlayoffStatus, opponentLabel: string | null): string {
   const vs = opponentLabel ? ` vs ${opponentLabel}` : "";
   switch (s.kind) {
     case "alive":
-      return s.final ? `Title game this week${vs}.` : `Playoffs, round ${s.round}${vs}.`;
-    case "consolation":
-      return `Consolation game this week${vs}.`;
-    case "bye":
-      return s.round <= 1 ? `First-round bye; you play in round ${s.round + 1}.` : `Bye this week; you play in round ${s.round + 1}.`;
+      return s.final ? `Title game this week${vs}.` : `Playoffs, round ${s.round}${vs}: win and you advance.`;
+    case "consolation": {
+      const name = placementName(s.placement);
+      return name ? `${cap(name)} game this week${vs}.` : `Consolation game this week${vs}.`;
+    }
+    case "bye": {
+      const nx = s.next;
+      const lead = s.round <= 1 ? "First-round bye" : "Bye";
+      if (!nx) return `${lead}: no game this week.`;
+      return `${lead}: no game this week; your ${nx.final ? "title game" : `round ${nx.round} game`} is week ${nx.week}.`;
+    }
     case "eliminated":
-      return "Out of the playoffs.";
+      return "Out of the playoffs; nothing to set until next season.";
     case "champion":
       return "League champion.";
     default:
-      return "Bracket not posted yet.";
+      return "Sleeper has not posted this bracket yet; your playoff game shows in the next email once it does.";
   }
+}
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** A played playoff game, for the results column ("W 141.1-115.9, into round 2"). */
+export interface PlayoffResult {
+  won: boolean | null;
+  my: number;
+  opp: number;
+  /** What the result means: "into round 2", "league champion", "out of the playoffs". */
+  outcome: string;
+  /** Round, title or placement game the result came from ("round 1", "the title game"). */
+  game: string;
+}
+
+/**
+ * The playoff game this roster played in `week`, scored from that week's
+ * Sleeper matchup rows. Null with no game that week (bye, out) or no scores.
+ */
+export function playoffResult(args: {
+  week: number;
+  playoffWeekStart: number;
+  roundType?: number;
+  rosterId: number;
+  winners: SleeperBracketEntry[];
+  losers?: SleeperBracketEntry[];
+  rows: Array<{ roster_id: number; points?: number | null }>;
+}): PlayoffResult | null {
+  const st = playoffStatus(args);
+  if ((st.kind !== "alive" && st.kind !== "consolation") || st.opponentRosterId == null) return null;
+  const mine = args.rows.find((r) => r.roster_id === args.rosterId)?.points ?? null;
+  const theirs = args.rows.find((r) => r.roster_id === st.opponentRosterId)?.points ?? null;
+  if (mine == null || theirs == null || (mine <= 0 && theirs <= 0)) return null;
+  const won = mine === theirs ? null : mine > theirs;
+  const name = placementName(st.placement);
+  const game = st.final ? "the title game" : st.kind === "alive" ? `round ${st.round}` : name ? `the ${name} game` : "a consolation game";
+  let outcome = "";
+  if (st.kind === "alive") {
+    if (st.final) outcome = won ? "league champion" : "runner-up";
+    else if (won) {
+      const nx = (args.winners ?? []).filter((e) => (e.r ?? 0) > st.round && (e.t1 === args.rosterId || e.t2 === args.rosterId)).sort((a, b) => (a.r ?? 0) - (b.r ?? 0))[0];
+      outcome = nx?.p === 1 ? "into the title game" : `into round ${st.round + 1}`;
+    } else {
+      const place = (args.winners ?? []).find((e) => (e.r ?? 0) > st.round && (e.t1 === args.rosterId || e.t2 === args.rosterId) && e.p != null && e.p !== 1);
+      outcome = placementName(place?.p) ? `out of the title race; plays the ${placementName(place?.p)} game next` : "out of the playoffs";
+    }
+  }
+  return { won, my: mine, opp: theirs, outcome, game };
+}
+
+/**
+ * A bracket line that can honestly repeat across leagues ("Out of the
+ * playoffs; ..." in two leagues). The repeat-sentence lints skip these.
+ */
+export function isSharedPlayoffLine(sentence: string): boolean {
+  return /^(First-round bye|Bye): no game this week|^Out of the playoffs; nothing to set|^Sleeper has not posted this bracket yet|^League champion\.$/.test(sentence.trim());
 }

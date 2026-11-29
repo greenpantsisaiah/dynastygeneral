@@ -175,7 +175,7 @@ export interface WeekGame {
   /** Earlier meetings this season (weeks before this one), oldest first. */
   h2h: Array<{ week: number; mine: number; theirs: number }>;
   /** Fantasy playoff game (bracket state), when this week is a playoff week. */
-  playoff?: { kind: "alive" | "consolation"; round: number; final: boolean } | null;
+  playoff?: { kind: "alive" | "consolation"; round: number; final: boolean; placement?: number | null } | null;
   /** Unplayed starters on each side. */
   mine: RootPlayer[];
   theirs: RootPlayer[];
@@ -204,6 +204,8 @@ export interface LeagueLineup {
   game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
   lock: Date | null;
+  /** Bracket state when this is a fantasy playoff week (null in the regular season). */
+  playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
   asOf: Date;
 }
@@ -316,9 +318,12 @@ export function buildLeagueLineup(args: {
   const inPlayoffs = args.week >= args.playoffWeekStart;
   if (inPlayoffs) {
     const k = args.playoff?.kind;
-    if (k === "eliminated") return { skip: "out of the playoffs" };
+    if (k === "eliminated") return { skip: "out of the playoffs; nothing to set until next season" };
     if (k === "champion") return { skip: "season won" };
-    if (k === "bye") return { skip: "playoff bye this week" };
+    if (k === "bye") {
+      const nx = args.playoff?.next;
+      return { skip: nx ? `playoff bye; your ${nx.final ? "title game" : `round ${nx.round} game`} is week ${nx.week}` : "playoff bye this week" };
+    }
   }
   const row = (matchupsByWeek[args.week] ?? []).find((r) => r.roster_id === mine.roster_id);
   const starters = row?.starters ?? (mine.starters as string[] | undefined) ?? [];
@@ -519,7 +524,7 @@ export function buildLeagueLineup(args: {
       oppPpg: teamPpg(matchupsByWeek, oppRoster.roster_id, args.week),
       medianGame: inPlayoffs ? false : args.medianGame,
       playoff: inPlayoffs && (args.playoff?.kind === "alive" || args.playoff?.kind === "consolation")
-        ? { kind: args.playoff.kind, round: args.playoff.round, final: args.playoff.final }
+        ? { kind: args.playoff.kind, round: args.playoff.round, final: args.playoff.final, placement: args.playoff.placement ?? null }
         : null,
       h2h: Object.entries(matchupsByWeek)
         .map(([wk, rows]) => ({ week: Number(wk), rows }))
@@ -553,6 +558,7 @@ export function buildLeagueLineup(args: {
     game,
     lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),
     asOf: args.now,
+    playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };
 }
 

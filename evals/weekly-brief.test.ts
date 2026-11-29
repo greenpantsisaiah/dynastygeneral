@@ -227,8 +227,8 @@ check("after Sleeper flips, the prior week is final", lastCompletedWeek({ nflWee
     check(`score pair exempt: ${t}`, !/\b0\.0\b/.test(withoutScorePairs(t)));
   for (const t of ["Bench gain 12.0-0.0", "projected 0.0 points", "range 0.0-4.1"])
     check(`bare 0.0 still blocks: ${t}`, /\b0\.0\b/.test(withoutScorePairs(t)));
-  check("bye copy: round 1", playoffStatusLine({ kind: "bye", round: 1, opponentRosterId: null, final: false }, null) === "First-round bye; you play in round 2.");
-  check("bye copy: round 2 is not called first-round", playoffStatusLine({ kind: "bye", round: 2, opponentRosterId: null, final: false }, null) === "Bye this week; you play in round 3.");
+  check("bye copy: round 1 names the next game week", playoffStatusLine({ kind: "bye", round: 1, opponentRosterId: null, final: false, next: { round: 2, week: 16, final: false } }, null) === "First-round bye: no game this week; your round 2 game is week 16.");
+  check("bye copy: round 2 is not called first-round", playoffStatusLine({ kind: "bye", round: 2, opponentRosterId: null, final: false, next: { round: 3, week: 17, final: true } }, null) === "Bye: no game this week; your title game is week 17.");
 }
 check("template version bumped for the Trade Desk", WEEKLY_BRIEF_TEMPLATE_VERSION.includes("desk"));
 

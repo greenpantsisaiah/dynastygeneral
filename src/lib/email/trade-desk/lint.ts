@@ -9,6 +9,7 @@
 import { cardTitle, deskSubject } from "./render";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
+import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
 
 export const MAX_HTML_BYTES = 95 * 1024;
 
@@ -146,7 +147,7 @@ export function lintTradeDesk(args: {
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
   const sentences = body.split(/(?<=[.?])\s+|\n/).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
-  const dup = sentences.find((s, i) => sentences.indexOf(s) !== i);
+  const dup = sentences.find((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s));
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
@@ -193,7 +194,7 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
       if (item.delivery.emailed) sentences.push(...raw.split(/(?<=[.?])\s+/).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
     }
   }
-  const dup = sentences.find((x, i) => sentences.indexOf(x) !== i);
+  const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x));
   if (dup) f.push(`item sentence repeated: "${dup.slice(0, 80)}"`);
   return [...new Set(f)];
 }

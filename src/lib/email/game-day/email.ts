@@ -12,7 +12,7 @@ import { actionLeagues, gameDaySubject, heroSubLine, panelHeadline, renderPanelH
 import { lineupPageHref, lintLineupLinks } from "./links";
 import { renderForecastHtml, renderForecastText, renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday8-playoffs";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-11-29.gameday9-playoffs";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -20,8 +20,19 @@ const SERIF = "Georgia,'Times New Roman',serif";
 const MONO = "'SFMono-Regular',Menlo,Consolas,monospace";
 
 
-const METHOD =
-  "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, with playoff chances rounded to 5 points; no graded track record yet. Points per game are this season's Sleeper scores, not a forecast. Matchup ranks are the points each NFL defense has allowed by position this season, counted from players rostered in that league, each credited to his current team. Injury news as of this send.";
+const SIM_METHOD =
+  "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, with playoff chances rounded to 5 points; no graded track record yet. ";
+const REST_METHOD =
+  "Points per game are this season's Sleeper scores, not a forecast. Matchup ranks are the points each NFL defense has allowed by position this season, counted from players rostered in that league, each credited to his current team. Injury news as of this send.";
+/**
+ * The footer cites the simulator only when the email shows a simulated
+ * number; playoff weeks read the Sleeper bracket instead (design-qa, PR #241).
+ */
+export function methodLine(p: LineupPanel): string {
+  const simmed = p.leagues.some((l) => l.game?.win_pct != null || l.game?.playoff_now != null || l.swing != null);
+  const bracket = p.leagues.some((l) => l.playoffWeek) ? "Playoff games come from each league's Sleeper bracket. " : "";
+  return `${simmed ? SIM_METHOD : ""}${bracket}${REST_METHOD}`;
+}
 const ASK = "Which game are you sweating today? Hit reply and tell me. I read every one.";
 
 export interface GameDayEmail {
@@ -72,7 +83,7 @@ export function composeGameDayEmail(args: {
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.night};border-radius:10px;"><tr><td style="padding:14px 20px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· GAME DAY · BETA</span></td><td align="right" style="padding:14px 20px;font-family:${MONO};font-size:11px;color:#AEB6C2;">WEEK ${p.week} · ${dateLabel(args.sendDate)}</td></tr></table></td></tr>
 ${hero}${panel}${ask}
-<tr><td style="padding:6px 4px 0;font:11px/1.6 ${SANS};color:${C.mute};">${skippedText ? `${esc(skippedText)}<br>` : ""}${esc(METHOD)}<br>You get this because you have a Dynasty General account. <a href="${esc(args.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(args.mailingAddress)}</td></tr>
+<tr><td style="padding:6px 4px 0;font:11px/1.6 ${SANS};color:${C.mute};">${skippedText ? `${esc(skippedText)}<br>` : ""}${esc(methodLine(p))}<br>You get this because you have a Dynasty General account. <a href="${esc(args.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(args.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
   let text = [
     `DYNASTY GENERAL GAME DAY (BETA) · WEEK ${p.week} · ${dateLabel(args.sendDate)}`,
@@ -90,7 +101,7 @@ ${hero}${panel}${ask}
     "Isaiah, founder",
     "",
     ...(skippedText ? [skippedText] : []),
-    METHOD,
+    methodLine(p),
     `Unsubscribe: ${args.unsubscribeUrl}`,
     `Dynasty General · ${args.mailingAddress}`,
   ].join("\n");
