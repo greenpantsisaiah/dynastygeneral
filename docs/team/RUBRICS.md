@@ -24,6 +24,7 @@ Team principles (2026-11-28):
 - **T4** Technically excellent: tests, latency, mobile, storage, security.
 - **T5** Don't miss: near-zero tolerance for bad recommendations or suggesting players who are not playing.
 - **V** Voice: plain league-mate language; no line without a fact; lead with a real named move.
+- **OR1 to ORn** Owner rules from his feedback, register in `docs/team/OWNER_RULES.md`. Every seat that makes or checks user-facing output is graded on them.
 
 ## Team scoreboard (every week, in the chief of staff's brief)
 
@@ -34,6 +35,8 @@ Team principles (2026-11-28):
 | Revert share | Merged PRs later reverted, divided by merges | Under 10% | T4, DORA change-failure rate |
 | Customer-seat pass rate | Nightly seat checks passing, divided by checks run | Rising; 100% on the don't-miss list | T5, T3 |
 | Silent runs | Scheduled runs that left no activity-log line | 0 | T1 |
+| Repeat feedback | Owner rules (`docs/team/OWNER_RULES.md`) Isaiah had to restate, plus outputs that shipped breaking one | 0 | T2, T5 |
+| Fan-out time | Days from an `owner-feedback` issue to rule, role-file line, playbook line, rubric line and check all linked | Under 2 | T1, T2 |
 
 ## Product lead (PM)
 
@@ -48,6 +51,7 @@ Standard: Marty Cagan's four product risks (value, usability, feasibility, viabi
 | 5 | Findings grouped into classes (one issue retiring several symptoms) instead of one issue per symptom | Judged | 1+ | T2 |
 | 6 | The top of the backlog serves C1, C2 or C3, or a don't-miss fault | Judged | 1+ | C1, C2, C3, T5 |
 | 7 | Wednesday vision note names a bet with a falsifiable outcome | Judged | 1+ | Cagan (outcome over output) |
+| 8 | `owner-feedback` issues generalized into an OR rule and role-file lines within one daily run | Metric | 100% | T2 |
 
 ## Engineers (lane A, lane B, on-call)
 
@@ -75,6 +79,8 @@ Standard: Nielsen's 10 usability heuristics; WCAG 2.2 AA; `docs/team/QUALITY_BAR
 | 4 | Lighthouse accessibility on changed pages | Metric | 90 or higher | WCAG 2.2 AA, T4 |
 | 5 | Blocks later judged wrong (by reviewer or Isaiah) | Metric | Under 10% | T2 |
 | 6 | Would a senior product designer at a top consumer app ship this screen | Judged | 1+ | T2, T3 |
+| 7 | Outputs passed that break an owner rule (OR1 to OR4 and later) | Metric | 0 | T5, V |
+| 8 | Owner rules with an automated check (versus scorecard-only) | Metric | Rising | T4 |
 
 ## Reviewer
 

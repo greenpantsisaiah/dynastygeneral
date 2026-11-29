@@ -77,6 +77,8 @@ At the end of each Monday run, open next week's activity-log issue (`Team activi
 
 ## Routing and interrupts
 
+- **Isaiah's feedback fans out.** When he gives feedback in chat, open one `owner-feedback` issue per point the same day, quoting his words (see `docs/team/OWNER_RULES.md`). Route the fix for the surface he saw to its owner right away, and let the issue carry the general rule to the product lead, QA, design QA and the evaluator. Never let one seat absorb it alone.
+
 - A new ask from Isaiah goes to the role that owns it (see the roster). Record it in the brief under "Routed this week".
 - An interrupt is: a red-tier approval that blocks work, a tripwire revert, spend that would cross a ceiling, any legal concern, or a creator replying to a pitch. Open it as an `interrupt` issue assigned to `greenpantsisaiah` the moment you see it. Everything else waits for Monday.
 - If two specialists disagree, state both positions in the brief and recommend one. Claims steward and Reviewer vetoes stand unless Isaiah overrides them.

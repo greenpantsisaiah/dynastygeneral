@@ -16,6 +16,7 @@ Agents run in separate cloud sessions that share nothing but this repo and its G
 | `verified` | Issue | The next customer-seat run or QA check confirmed it in production |
 | `lane:engine` / `lane:surfaces` | Issue | Which engineer lane owns it. Engine = strategy engine, values, data, league pages. Surfaces = email, Coach, /home, homepage, copy |
 | `priority:1` / `priority:2` / `priority:3` | Issue | The product lead's rank. 1 is next |
+| `owner-feedback` | Issue | One piece of Isaiah's feedback, quoted exactly; fanned out to every affected seat per `docs/team/OWNER_RULES.md`. Closes only when the rule has a role-file line, a playbook line, a rubric line and a check |
 | `persona-check` | Issue | Filed by a customer seat; names the seat, the real roster, and the quote |
 | `weekly-brief` | Issue | The chief of staff's Monday brief, assigned to Isaiah |
 | `decision` | Issue | One red-tier question for Isaiah. The chief of staff rolls open ones into the brief |
@@ -46,6 +47,10 @@ Rules that keep it from breaking:
 - **WIP cap.** When 4 or more PRs carry `needs-review` or `design-qa-blocked`, engineers fix review feedback on their own blocked PRs instead of starting new work.
 - **No agent grades its own work.** QA, reviewer and evaluator always run in a separate session from the author.
 - **Isaiah's word wins.** He can add `priority:1` to any issue, or comment on it, and the next product-lead run honors it.
+
+## Owner feedback (from 2026-11-28)
+
+When Isaiah gives feedback in chat, it is never one fixer's job. The coordinator (or chief of staff) opens one `owner-feedback` issue per point the same day, quoting him. The product lead turns it into a general rule in `docs/team/OWNER_RULES.md` and the role files, QA makes it an automated check or a scorecard line, design QA writes it into `QUALITY_BAR.md`, and the evaluator adds it to `RUBRICS.md`. The surface he was looking at still gets fixed right away by whoever owns it; the issue covers every other surface. `owner-feedback` issues rank above all other work except incidents.
 
 ## The activity log
 

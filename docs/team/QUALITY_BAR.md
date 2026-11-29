@@ -54,6 +54,15 @@ A user-facing output ships only with a total of 16 or more out of 20 **and** no 
 
 The judge writes one line of evidence per score, quoting the rendered output. A score with no quote counts as 0.
 
+## Owner rules (pass or fail, any fail blocks)
+
+These come from Isaiah's own feedback. The examples are illustrative, not real stats. The register with sources and checks is `docs/team/OWNER_RULES.md`; design QA checks each one that applies, with a quote, on top of the rubric.
+
+- **OR1. A moment that matters carries a move.** Bad: three paragraphs on why the Sunday night game decides the week, with nothing to change. Good: "This game decides it. Your lineup is already your best for it" or "Start Pacheco over Warren for this one; KC faces the 28th-ranked run defense."
+- **OR2. Lineup calls include a matchup read.** Bad: "Start Nacua, 18.2 points a game." Good: "Start Nacua: the Rams play a Seattle secondary allowing the 4th-most WR points." The first analyst says whether the lineup is optimized for this game.
+- **OR3. Who to root for is a picture.** Bad: a sentence listing teams to cheer. Good: for and against chips (team, player, point swing) or a swing bar, one line of text at most.
+- **OR4. No bare verdicts, no invented confidence.** Bad: "Decline. 72% confidence." Good: the analysts' reads with the numbers each used, then where they agree. A confidence or probability number shows only when a registered prediction type produced it.
+
 ## Who does what
 
 - **Author (engineer or specialist):** meets items 1 to 3 of the definition of done before opening the PR, and asks `design-qa` for item 4.
