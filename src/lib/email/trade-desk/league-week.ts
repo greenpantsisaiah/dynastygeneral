@@ -307,6 +307,17 @@ export function shiftAction(a: {
   return null;
 }
 
+/**
+ * The probability the reader sees, as a number: fmtPct's rounding (steps of
+ * 5, floors at <2% / >98%). Labels gated on odds read this, so two teams
+ * that both print "15%" get the same label (design-qa #249 F2).
+ */
+export function printedPct(p: number): number {
+  if (p < 0.02) return 0;
+  if (p > 0.98) return 1;
+  return Math.min(95, Math.max(5, Math.round((p * 100) / 5) * 5)) / 100;
+}
+
 /** Probabilities as printed in the brief: rounded to 5, clamped to "<2%" / ">98%". */
 export function fmtPct(p: number): string {
   if (p < 0.02) return "<2%";

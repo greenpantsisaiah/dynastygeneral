@@ -27,7 +27,7 @@ const VERDICT = /\b(keep|sell|hold|buy|lean|pass|ride|bench|trade|start|swap|cla
 const PRIORITY_ON = /\b(?:spend your time on|focus on|your priority is)\s+([^.;:]+?)\s*(?:[.;:]|$)/i;
 
 export interface Finding {
-  rule: "AI1" | "AI2" | "AI3" | "AI4" | "AI5" | "AI6";
+  rule: "AI1" | "AI2" | "AI3" | "AI4" | "AI5" | "AI6" | "AI8";
   detail: string;
 }
 
@@ -129,6 +129,17 @@ export function linkLandsOnNamedLeague(label: string, href: string, leagues: { n
   if (/^https?:\/\/([\w-]+\.)?sleeper\.(com|app)\b/i.test(href)) return { rule: "AI4", detail: `"${label}" opens Sleeper (${href}), which lands on the last league viewed, not ${l.name}` };
   if (!href.includes(l.id)) return { rule: "AI4", detail: `"${label}" does not carry ${l.name}'s league id (${href})` };
   return null;
+}
+
+/**
+ * AI8: a slogan standing in for a number or a move. "That is a live ticket;
+ * ride it." is the QUALITY_BAR bad example word for word, and shipped in the
+ * Gambler's redraft line until #250 (issue #228). Say the number or the move.
+ */
+export const SLOGAN = /\b(live ticket|ride (it|him|her|them)\b|play to win)/i;
+export function sloganLine(text: string): Finding | null {
+  const m = text.match(SLOGAN);
+  return m ? { rule: "AI8", detail: `slogan in place of a number or a move: "${m[0]}"` } : null;
 }
 
 /** All headline checks in one call. */

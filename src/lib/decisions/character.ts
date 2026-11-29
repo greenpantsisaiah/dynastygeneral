@@ -18,7 +18,7 @@ import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import type { ChampionHistory, PostureCategory } from "@/lib/strategy/posture/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { analyzeTeamIdentity } from "@/lib/strategy/team-identity/analyze";
-import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { fmtPct, printedPct } from "@/lib/email/trade-desk/league-week";
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
 import { managerLabel } from "@/lib/coach/league-identity";
 
@@ -159,9 +159,13 @@ function standingPhrase(me: NonNullable<LeagueCharacter["me"]>, favorite: boolea
   // "an 8-3", "an 11-11", "an 18-4": the article follows the spoken number.
   const a = /^(8|11|18)\b|^8\d/.test(r) ? "an" : "a";
   if (favorite) return `the ${r} title favorite`;
-  if (me.title_pct >= TITLE_THREAT_PCT) return `${a} ${r} title threat`;
-  if (me.playoff_pct >= 0.5) return `${a} ${r} playoff team`;
-  if (me.playoff_pct >= LONG_SHOT_PCT) return `${a} ${r} bubble team`;
+  // Gate on the printed odds, never the raw ones: two teams that both print
+  // "15%" get the same label (design-qa #249 F2).
+  const title = printedPct(me.title_pct);
+  const playoff = printedPct(me.playoff_pct);
+  if (title >= TITLE_THREAT_PCT) return `${a} ${r} title threat`;
+  if (playoff >= 0.5) return `${a} ${r} playoff team`;
+  if (playoff >= LONG_SHOT_PCT) return `${a} ${r} bubble team`;
   return `${a} ${r} long shot`;
 }
 

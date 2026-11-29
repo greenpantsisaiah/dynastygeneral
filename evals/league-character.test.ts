@@ -86,6 +86,13 @@ for (const [my, their] of [[0.152, 0.148], [0.15, 0.15], [0.148, 0.152], [0.01, 
     check(`tie ${my}/${their} ${gb} GB: tile race level`, t.rival?.race === "level" && t.rival.favorite === false);
   }
 }
+// Same printed odds, same label, whichever side you are on (design-qa #249 F2).
+const label = (c: LeagueCharacter) => (characterSentence(c) ?? "").match(/an? \d+-\d+ (title threat|playoff team|bubble team|long shot)/)?.[1];
+for (const [a, b, pa, pb] of [[0.152, 0.148, 0.99, 0.99], [0.11, 0.09, 0.6, 0.6], [0.03, 0.02, 0.51, 0.49], [0.03, 0.02, 0.152, 0.148]] as const) {
+  const x: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: a, playoff_pct: pa }, rival: { manager: "R", wins: 6, losses: 5, ties: 0, title_pct: b } };
+  const y: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: b, playoff_pct: pb }, rival: { manager: "R", wins: 6, losses: 5, ties: 0, title_pct: a } };
+  check(`same printed odds (${a}/${b}, playoffs ${pa}/${pb}): same label both sides`, !!label(x) && label(x) === label(y), `${label(x)} vs ${label(y)}`);
+}
 check("777 case reads as a tie", characterSentence({ ...red, strongest: { position: "QB", rank: 1, total: 12 }, weakest: { position: "WR", rank: 9, total: 12 }, me: { wins: 6, losses: 5, ties: 0, title_pct: 0.152, playoff_pct: 0.99 }, rival: { manager: "Shhhh777", wins: 7, losses: 4, ties: 0, title_pct: 0.148 } }) === "Best QB room in the league, thin at WR (9th of 12): a 6-5 title threat, 1 game back of Shhhh777, level at 15% each to win it all.");
 
 console.log(`\n${passed} passed, ${failed} failed`);
