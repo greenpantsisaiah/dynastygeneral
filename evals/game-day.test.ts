@@ -144,7 +144,13 @@ const mb = moneyballRead(panel.leagues);
 check("Moneyballer cites both raw rates", mb.lines.some((l) => l.includes("Walt Fast") && l.includes("Will Slow") && /in 10/.test(l)));
 check("Moneyballer never mentions the hole", !mb.lines.some((l) => l.includes("Ray Out")));
 check("Gambler reads a game or says none matters", gamblerRead(panel.leagues).lines.length >= 1);
-check("order box names the hole first", agreeLine(panel.leagues).startsWith("First, fix Ray Out in Test League"), agreeLine(panel.leagues));
+{
+  // design-qa 2026-11-29 (week 16): the headline said the Finders Keepers swap first, the order box said the empty K.
+  const head = panelHeadline(panel);
+  const box = agreeLine(panel.leagues);
+  const firstMove = box.match(/^First, (.+?)\. (Then|Check|$)/)?.[1] ?? "";
+  check("order box's first move is the headline's first move", !!firstMove && head.toLowerCase().includes(firstMove.toLowerCase()), `${head} || ${box}`);
+}
 check("order box never claims a consensus nobody stated", !/All 3 agree/.test(agreeLine(panel.leagues)));
 {
   // Isaiah, 2026-11-29: "spend my time on 12 Man." next to "nothing to fix" gave no action.
@@ -236,6 +242,18 @@ console.log("not playing");
 }
 
 {
+  // Live week 16 (2026-11-29): a no-fit hole read "Then evan McPherson can't play in Imaginary Football, and your bench has no fit".
+  // Every move in the headline and the order box opens with a verb, so no name is ever lowercased.
+  const extra = new Map(players);
+  extra.set("q1", { player_id: "q1", full_name: "Quinn Arm", position: "QB", team: "BAL", injury_status: "Out", status: "Active" } as unknown as SleeperPlayer);
+  const r = buildLeagueLineup({ ...base, players: extra, now: sunday10 }) as LeagueLineup;
+  const p = { week: 12, leagues: [r], skipped: [] };
+  const both = `${panelHeadline(p)} || ${agreeLine([r])}`;
+  check("no-fit hole is a verb-first move: replace him from free agents", /replace Quinn Arm in Test League from free agents \(he can't play, no bench fit\)/.test(both), both);
+  check("no lowercased player name in the headline or order box", !/(?:First[,:]|Then|today:) [a-z]+ [A-Z][a-z]+ (?:can't|is|has)/.test(both) && !/quinn Arm/.test(both), both);
+}
+
+{
   const dp = new Map(players);
   dp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Doubtful", status: "Active" } as unknown as SleeperPlayer);
   const r = buildLeagueLineup({ ...base, players: dp, now: sunday10 }) as LeagueLineup;
@@ -271,6 +289,23 @@ console.log("not playing");
   const lines = strategistRead([r]).lines.join(" ");
   const m = /keep Ty Q in[^.]*\.[^.]*Ty Q outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
   check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
+}
+
+{
+  // Coordinator 2026-11-29 (week 16 live copy): "Woody Marks outscores him this season (7.8 points a game to his 8.2)".
+  // Keep is decided on the games-adjusted rate; the copy must state the claim on the same basis as the numbers it prints.
+  const sp = new Map(players);
+  sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
+  sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 12, t2: Number(wk) <= 3 ? 14 : 0 });
+  const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
+  const f = r.fixes.find((x) => x.starter?.id === "t1");
+  check("raw-lower, adjusted-higher starter is kept", f?.startFallback === false && f.replacement?.id === "t2", JSON.stringify(f));
+  const lines = strategistRead([r]).lines.join(" ");
+  const out = /outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
+  check("never claims 'outscores' with a smaller first average", !out || Number(out[1]) >= Number(out[2]), lines);
+  check("says the edge is the games-adjusted rate and prints games for both", /Ty Q rates higher once games played are counted: 12\.0 points a game over 11 games to his 14\.0 over 3/.test(lines), lines);
 }
 
 console.log("games and root for");
