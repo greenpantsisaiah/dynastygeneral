@@ -247,7 +247,7 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   // Isaiah, 2026-11-28: the verdict in one beat; the reasons go to the fine print.
   const lines = best ? [root ? `Your lineup there is set, so the job is rooting. ${root}` : odds] : [odds, `${top.leagueName} lineup: ${v}`];
   const why = best ? ` The lineup stays as is: ${v.replace(/^Already optimal: /, "").replace(/\.$/, "")}.` : "";
-  const src = best && root ? `Root list: the first of your starters and theirs to kick off in this game, from Sleeper.${why}` : `${source}${why}`;
+  const src = best && root ? "Root list: the first of your starters and theirs to kick off in this game, from Sleeper." : `${source}${why}`;
   return { title: `${top.leagueName} vs ${s.opponent}`, lines, source: src };
 }
 
