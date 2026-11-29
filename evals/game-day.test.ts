@@ -9,7 +9,7 @@
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "../src/lib/sleeper/schemas";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
-import { actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { buildLineupLanding } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
@@ -187,6 +187,25 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT\. That is your big game: playoffs 95% with a win, 55% with a loss\.$/],
       ["many moves across leagues incl. the big game", [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^4 decisions today\. First: .+ Then .+\.$/],
     ];
+    {
+      // 2026-11-29 /home (lincolnenglish): "0 decisions to make today: every lineup is already your best." sat above
+      // "1 to check after inactives (Watson's Massage Parlor)", with "if Tee Higgins sits, play Kyle Williams" far below.
+      const q = at10.fixes.find((f) => f.kind === "game_time")!;
+      const gt = { ...q, startFallback: false, replacement: { ...q.replacement!, name: "Kyle Williams" }, starter: { ...q.starter!, name: "Tee Higgins" }, inactives: { at: new Date("2026-11-29T16:30:00Z"), label: "10:30 AM" } } as typeof q;
+      {
+        const watson = { ...calm, leagueId: "w", leagueName: "Watson's Massage Parlor", swing: null, fixes: [gt] } as LeagueLineup;
+        const shot = { week: 12, leagues: [watson, quiet(1), quiet(2)], skipped: [] };
+        const h = panelHeadline(shot);
+        const sub = heroSubLine(shot);
+        check("pending check: headline never says 0 decisions or every lineup is best", !/0 decisions|every lineup is already your best|every lineup is set/i.test(h), h);
+        check("pending check: headline leads with the if-then move", new RegExp(`^No lineup change needed yet\\. Inactives come out .+ CT: if ${gt.starter!.name} is ruled out, start ${gt.replacement!.name} in Watson's Massage Parlor\\.$`).test(h), h);
+        check("pending check: headline and count line agree (sub says check after inactives)", /to check after inactives/.test(sub) && /ruled out/.test(h), `${h} | ${sub}`);
+        check("pending check: subject does not say no decisions", !/^No decisions/.test(gameDaySubject(shot)), gameDaySubject(shot));
+        const shotBig = { week: 12, leagues: [bigSet, watson], skipped: [] };
+        const hb = panelHeadline(shotBig);
+        check("pending check with a big game: move first, big game named once", /^No lineup change needed yet\./.test(hb) && /12 Man\. is your big game, playoffs 95% with a win/.test(hb) && !/needs no changes|every lineup is set/.test(hb), hb);
+      }
+    }
     for (const [name, ls, re] of cases) {
       const h = panelHeadline({ week: 12, leagues: ls, skipped: [] });
       check(`headline (${name}) matches the rule`, re.test(h), h);

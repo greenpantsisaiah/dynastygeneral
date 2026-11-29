@@ -344,6 +344,18 @@ function collectMoves(p: LineupPanel): Move[] {
  *     headline never asks for a decision and then says nothing changes.
  *   - Each league name appears at most once.
  */
+/** Questionable starters waiting on inactives with no move to make yet: who, the swap if he sits, and when the news lands. Soonest first. */
+export function pendingChecks(p: LineupPanel): Array<{ starter: string; replacement: string | null; league: string; label: string; at: number }> {
+  const out: Array<{ starter: string; replacement: string | null; league: string; label: string; at: number }> = [];
+  for (const l of p.leagues) {
+    for (const f of l.fixes) {
+      if (f.kind !== "game_time" || f.startFallback || !f.inactives || !f.starter) continue;
+      out.push({ starter: f.starter.name, replacement: f.replacement?.name ?? null, league: l.leagueName, label: f.inactives.label, at: f.inactives.at.getTime() });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
 export function panelHeadline(p: LineupPanel): string {
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
   const moves = collectMoves(p);
@@ -351,6 +363,18 @@ export function panelHeadline(p: LineupPanel): string {
   const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
   const stakes = top ? `playoffs ${pctOf(top.swing!.playoff_if_win)} with a win, ${pctOf(top.swing!.playoff_if_loss)} with a loss` : "";
   if (!moves.length) {
+    // A Questionable starter is an if-then move waiting on the inactives (2026-11-29 /home: "0 decisions ... every lineup is already your best"
+    // sat above "1 to check after inactives"). The headline leads with that move; it never claims a clean slate.
+    const pending = pendingChecks(p);
+    if (pending.length) {
+      const first = pending[0];
+      const move = first.replacement
+        ? `if ${first.starter} is ruled out, start ${first.replacement} in ${first.league}`
+        : `${first.starter} has no healthy bench fit in ${first.league}, so check the news`;
+      const more = pending.length > 1 ? ` ${plural(pending.length - 1, "more check")} after that.` : "";
+      const big = top ? (top.leagueName !== first.league ? ` ${top.leagueName} is your big game, ${stakes}.` : ` That is your big game: ${stakes}.`) : "";
+      return tidy(`No lineup change needed yet. Inactives come out ${first.label} CT: ${move}.${more}${big}`);
+    }
     if (!top) return "No decisions today: every lineup is already your best.";
     const v = lineupVerdict(top);
     const state = v.startsWith("No change yet") ? ", so check its inactives before kickoff" : "";
@@ -382,7 +406,7 @@ export function panelHeadline(p: LineupPanel): string {
 export function gameDaySubject(p: LineupPanel): string {
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
   const n = collectMoves(p).length;
-  const count = n === 0 ? "No decisions today." : `${plural(n, "decision")} today.`;
+  const count = n === 0 ? (pendingChecks(p).length ? "Check the inactives today." : "No decisions today.") : `${plural(n, "decision")} today.`;
   const top = swingLeague(p.leagues);
   if (top) return `${count} ${top.leagueName} is your playoff game.`;
   const big = p.leagues.filter((l) => l.swing).sort((a, b) => swingSize(b.swing) - swingSize(a.swing) || Math.abs(a.swing!.win_pct - 0.5) - Math.abs(b.swing!.win_pct - 0.5))[0];
