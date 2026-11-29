@@ -39,9 +39,14 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 const files = walk("src");
 for (const f of files) {
-  const low = readFileSync(f, "utf8").toLowerCase();
+  // Code only: comments may quote a banned phrase as the example of what
+  // a rule forbids (src/lib/copy/actionable.ts does).
+  const src = readFileSync(f, "utf8")
+    .split("\n")
+    .filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l))
+    .join("\n");
+  const low = src.toLowerCase();
   for (const b of BANNED_PHRASES) check(`${f}: no "${b.phrase}"`, !low.includes(b.phrase), b.why);
-  const src = readFileSync(f, "utf8");
   for (const b of BANNED_PATTERNS) check(`${f}: no ${b.pattern}`, !b.pattern.test(src), b.why);
 }
 console.log(`  scanned ${files.length} files`);
