@@ -36,7 +36,7 @@ export const RELEASES: Release[] = [
     version: "2026-11-29",
     title: "A Sunday game-day email for your leagues",
     summary:
-      "Sunday morning, one email covers every league with a game this week. It opens with the number of lineup decisions to make today, then names your biggest game and who to root for across all your games.",
+      "Sunday morning, one email covers every league where you set a lineup this week. It opens with the number of lineup decisions to make today, then names your biggest game and who to root for across all your games.",
     changes: [
       {
         tag: "DECISIONS FIRST",
@@ -44,11 +44,11 @@ export const RELEASES: Release[] = [
       },
       {
         tag: "LINEUP FIXES",
-        text: "Starters who are out, on bye, or not on an NFL roster get flagged, with the best bench replacement when there is one. A Questionable starter whose backup plays first gets a swap call with the exact kickoff time, and in leagues with auto-sub the call says auto-sub only helps if he is ruled out.",
+        text: "Starters who are out, on bye, or not on an NFL roster get flagged, with the best bench replacement when there is one. A Questionable starter whose backup plays first gets a swap call with the exact kickoff time.",
       },
       {
         tag: "MATCHUP READS",
-        text: "Each lineup names its best and toughest matchup, ranked by the points each NFL defense has allowed by position in that league this season.",
+        text: "A lineup can name its best matchup and any starter facing a top-3 defense at his position, ranked by the points each NFL defense has allowed by position in that league this season.",
       },
       {
         tag: "WEEKEND FORECAST",
@@ -56,7 +56,7 @@ export const RELEASES: Release[] = [
       },
       {
         tag: "EVERY GAME",
-        text: "Each league gets one card in its own color: both records, your win chance, your playoff chance with a win or a loss, both teams' points per game, and your last meeting.",
+        text: "Each league gets one card in its own color: both records, your win chance, your playoff chance with a win or a loss, and both teams' points per game. When you have already played them this season, it names the score of that game.",
       },
       {
         tag: "ROOT FOR, ROOT AGAINST",
@@ -88,7 +88,7 @@ export const RELEASES: Release[] = [
       },
       {
         tag: "TRADE CHECK, THREE ANALYSTS",
-        text: "The trade check prices every piece of an offer, then the Moneyballer, the Strategist and the Gambler each weigh it. A take that cites a number the check did not compute is dropped.",
+        text: "The trade check prices each player and future pick in an offer on one scale and marks any piece it cannot price. Then the Moneyballer, the Strategist and the Gambler each weigh it. If an analyst cites a number the check did not compute, the analysts are left out and the rest of the check stays.",
       },
       {
         tag: "ONE MANAGER, SEVERAL NAMES",
