@@ -318,7 +318,7 @@ export function buildLeagueLineup(args: {
     const k = args.playoff?.kind;
     if (k === "eliminated") return { skip: "out of the playoffs" };
     if (k === "champion") return { skip: "season won" };
-    if (k === "bye") return { skip: "first-round bye this week" };
+    if (k === "bye") return { skip: "playoff bye this week" };
   }
   const row = (matchupsByWeek[args.week] ?? []).find((r) => r.roster_id === mine.roster_id);
   const starters = row?.starters ?? (mine.starters as string[] | undefined) ?? [];

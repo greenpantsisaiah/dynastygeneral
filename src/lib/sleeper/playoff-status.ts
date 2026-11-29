@@ -95,7 +95,7 @@ export function playoffStatusLine(s: PlayoffStatus, opponentLabel: string | null
     case "consolation":
       return `Consolation game this week${vs}.`;
     case "bye":
-      return `First-round bye; you play in round ${s.round + 1}.`;
+      return s.round <= 1 ? `First-round bye; you play in round ${s.round + 1}.` : `Bye this week; you play in round ${s.round + 1}.`;
     case "eliminated":
       return "Out of the playoffs.";
     case "champion":

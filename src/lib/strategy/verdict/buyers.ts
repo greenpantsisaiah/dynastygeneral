@@ -18,7 +18,7 @@ export interface BuyerInput {
   startable_at_pos: number;
   /** Realistic starters at the position for this league. */
   starters_at_pos: number;
-  /** Set no lineup lately (inactiveRosterIds): never named as a buyer. */
+  /** Scored 0.0 in each of the last 2 finished weeks (inactiveRosterIds): never named as a buyer. */
   inactive?: boolean;
 }
 

@@ -278,11 +278,16 @@ async function main() {
     {
       name: "tuesday_abandoned_roster", now: TUE, brief: true,
       mutate: (snap) => {
-        // One roster in each league scored 0 (abandoned / empty lineup): "W 174.3-0.0".
-        finalizeWeek(snap, ns.week, (i) => {
+        // One roster in each league scored 0 in each of the last two weeks
+        // (abandoned / empty lineup, "W 174.3-0.0"): that manager is inactive (#240).
+        const gone = (i: number) => {
           const me = myRoster(snap, i);
-          const other = (snap.leagues[i].rosters as Roster[]).find((r) => r.roster_id !== me?.roster_id);
-          return other?.roster_id ?? null;
+          return (snap.leagues[i].rosters as Roster[]).find((r) => r.roster_id !== me?.roster_id)?.roster_id ?? null;
+        };
+        finalizeWeek(snap, ns.week, gone);
+        snap.leagues.forEach((l, i) => {
+          const id = gone(i);
+          for (const r of (l.matchups[String(ns.week - 1)] as Array<Record<string, unknown>>) ?? []) if (r.roster_id === id) r.points = 0;
         });
         return { expectResultsWeek: ns.week };
       },
@@ -488,7 +493,11 @@ async function main() {
         if (effect.expectResultsWeek != null) {
           if (sc.name === "tuesday_abandoned_roster") {
             const zero = new Set<string>();
-            for (const l of snap.leagues) for (const r of (l.matchups[String(effect.expectResultsWeek)] as Array<Record<string, unknown>>) ?? []) if (r.points === 0) zero.add(`${l.league.league_id}:${r.roster_id}`);
+            for (const l of snap.leagues) {
+              const prev = new Set(((l.matchups[String(effect.expectResultsWeek - 1)] as Array<Record<string, unknown>>) ?? []).filter((r) => r.points === 0).map((r) => r.roster_id));
+              for (const r of (l.matchups[String(effect.expectResultsWeek)] as Array<Record<string, unknown>>) ?? []) if (r.points === 0 && prev.has(r.roster_id)) zero.add(`${l.league.league_id}:${r.roster_id}`);
+            }
+            check(`${sc.name}: the fixture has inactive managers to test`, zero.size > 0, `${zero.size}`);
             const named = leagues.flatMap((l) => (l.week?.shifts ?? []).filter((x) => x.action && zero.has(`${l.leagueId}:${x.roster_id}`)).map((x) => `${x.manager}: ${x.action}`));
             check(`${sc.name}: a manager who set no lineup is never named as a trade partner`, named.length === 0, named.slice(0, 2).join(" | "));
             const buyers = leagues.flatMap((l) => (l.verdict?.candidates ?? []).flatMap((c) => c.buyers.filter((b) => zero.has(`${l.leagueId}:${b.roster_id}`)).map((b) => b.label)));

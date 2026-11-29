@@ -21,7 +21,9 @@ import type { TradeItem } from "../src/lib/decisions/items";
 import { leagueHref } from "../src/lib/email/trade-desk/render";
 import { tradeBy } from "../src/lib/email/trade-desk/deadline";
 import { resolveMailingAddress } from "../src/lib/email/mailing-address";
-import { lintDecisionItems, BANNED_SUBJECT_LEAD } from "../src/lib/email/trade-desk/lint";
+import { lintDecisionItems, BANNED_SUBJECT_LEAD, withoutScorePairs } from "../src/lib/email/trade-desk/lint";
+import { inactiveRosterIds } from "../src/lib/sleeper/manager-activity";
+import { playoffStatusLine } from "../src/lib/sleeper/playoff-status";
 import { briefFrom } from "../src/lib/email/sender";
 import { strategist } from "../src/lib/strategy/verdict/voices";
 import type { DeskLeague } from "../src/lib/email/trade-desk/model";
@@ -210,6 +212,24 @@ check("Sunday night is not final even when every team scored", lastCompletedWeek
   check("an unplayed week (all 0) is not final on Tuesday", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: unplayed, now: tue }) === 10);
 }
 check("after Sleeper flips, the prior week is final", lastCompletedWeek({ nflWeek: 12, matchupsByWeek: matchups, now: tue }) === 11);
+{
+  // Inactive manager (#240): 0.0 in BOTH of the last 2 finished weeks, never just one.
+  const wk = (zeros: number[]) => [1, 2, 3, 4, 5, 6].map((id) => ({ roster_id: id, matchup_id: id, points: zeros.includes(id) ? 0 : 100 } as SleeperMatchup));
+  const both = inactiveRosterIds({ 10: wk([1, 2]), 11: wk([1]) }, 11);
+  check("inactive: 0.0 in both of the last 2 weeks is flagged", both.has(1));
+  check("inactive: 0.0 in only one of the last 2 weeks is not", !both.has(2));
+  check("inactive: 0.0 in only the latest week is not", !inactiveRosterIds({ 10: wk([]), 11: wk([3]) }, 11).has(3));
+  check("inactive: with one finished week nobody is flagged", inactiveRosterIds({ 1: wk([1]) }, 1).size === 0);
+  const unplayed = [1, 2, 3, 4, 5, 6].map((id) => ({ roster_id: id, matchup_id: id, points: 0 } as SleeperMatchup));
+  check("inactive: an unplayed week never counts", inactiveRosterIds({ 10: wk([1]), 11: unplayed }, 11).size === 0);
+  // Score-pair lint exemption covers only the renderers' final-score shapes.
+  for (const t of ["W 174.3-0.0", "L 0.0 -134.6", "Lost 0.0-134.6 to Gridirongoat", "Beat Mud Crabs 88.2-0.0, now 7-4", "after a 0.0-121.4 loss"])
+    check(`score pair exempt: ${t}`, !/\b0\.0\b/.test(withoutScorePairs(t)));
+  for (const t of ["Bench gain 12.0-0.0", "projected 0.0 points", "range 0.0-4.1"])
+    check(`bare 0.0 still blocks: ${t}`, /\b0\.0\b/.test(withoutScorePairs(t)));
+  check("bye copy: round 1", playoffStatusLine({ kind: "bye", round: 1, opponentRosterId: null, final: false }, null) === "First-round bye; you play in round 2.");
+  check("bye copy: round 2 is not called first-round", playoffStatusLine({ kind: "bye", round: 2, opponentRosterId: null, final: false }, null) === "Bye this week; you play in round 3.");
+}
 check("template version bumped for the Trade Desk", WEEKLY_BRIEF_TEMPLATE_VERSION.includes("desk"));
 
 

@@ -79,6 +79,20 @@ export function withoutNames(text: string, names: string[]): string {
   return out;
 }
 
+/**
+ * Drops final-score pairs the renderers write ("W 174.3-0.0", "Lost 0.0-134.6
+ * to X", "Beat X 88.2-0.0", "after a 0.0-121.4 loss"), so a real 0.0 score
+ * passes the lint. Only those shapes: a bare "12.0-0.0" elsewhere still blocks.
+ */
+const SCORE = String.raw`\d+\.\d\s*[-–]\s*\d+\.\d\b`;
+const SCORE_PAIRS = [
+  new RegExp(String.raw`\b(?:W|L|T|Lost|after a)\s+` + SCORE, "g"),
+  new RegExp(String.raw`\b(?:Beat|Tied)\s+[^\n]{1,60}?\s` + SCORE, "g"),
+];
+export function withoutScorePairs(text: string): string {
+  return SCORE_PAIRS.reduce((t, re) => t.replace(re, " "), text);
+}
+
 const PLACEHOLDER_ADDRESS = /\[mailing address|\(mailing address\)/i;
 
 export function lintTradeDesk(args: {
@@ -123,7 +137,7 @@ export function lintTradeDesk(args: {
   // 0.0-134.6"), so score pairs are exempt; any other 0.0 is a missing value.
   // Before this exemption one abandoned roster blocked the whole Tuesday
   // send (scenario matrix, 2026-11-29).
-  if (/\b0\.0\b/.test(body.replace(/\b\d+\.\d\s*[-–]\s*\d+\.\d\b/g, ""))) f.push("\"0.0\" rendered");
+  if (/\b0\.0\b/.test(withoutScorePairs(body))) f.push("\"0.0\" rendered");
   const names = userSuppliedNames(m);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
