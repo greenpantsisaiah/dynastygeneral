@@ -40,7 +40,8 @@ type BucketName =
   | "client-error"
   | "home-preview"
   | "home-preview-daily"
-  | "signin-link";
+  | "signin-link"
+  | "signin-link-daily";
 
 type LimitSpec = {
   // Requests allowed
@@ -135,6 +136,8 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   "home-preview-daily": { requests: 40, window: "1 d" },
   // Sign-in link emails (resend from the /home preview), keyed per IP and per address.
   "signin-link": { requests: 3, window: "10 m" },
+  // Per address (hashed), on top of the per-IP cap: bounds mail to one inbox.
+  "signin-link-daily": { requests: 5, window: "1 d" },
 };
 
 let redis: Redis | null = null;

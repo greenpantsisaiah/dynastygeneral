@@ -15,6 +15,8 @@ import {
   readSignupEmail,
   signupEmailToken,
 } from "../src/lib/auth/home-preview";
+import { safeNextPath } from "../src/lib/auth/safe-next";
+import { csrfMatches, renderConfirmHtml, sameOriginPost } from "../src/lib/auth/confirm-page";
 import { buildConfirmUrl, composeSignInEmail } from "../src/lib/auth/signin-link";
 
 let failed = 0;
@@ -69,14 +71,45 @@ check("link is not the implicit-flow /otp endpoint", !/\/auth\/v1\/otp/.test(lib
 check("sent from login@dynastygeneral.app via Resend", lib.includes("login@dynastygeneral.app") && lib.includes("Resend"));
 const confirm = read("src/app/auth/confirm/route.ts");
 check("/auth/confirm verifies the token hash", /verifyOtp\(\{ token_hash: tokenHash, type: "magiclink" \}\)/.test(confirm));
+const getBody = confirm.slice(confirm.indexOf("export async function GET"), confirm.indexOf("export async function POST"));
+check("GET never consumes the token (scanner prefetch)", !getBody.includes("verifyOtp") && !getBody.includes("createClient"));
+check("GET renders the confirm page", getBody.includes("renderConfirmHtml"));
+check("POST verifies after origin + csrf checks", /sameOriginPost[\s\S]*csrfMatches[\s\S]*verifyOtp/.test(confirm));
 check("/auth/confirm gates next", confirm.includes("safeNextPath"));
 const resend = read("src/app/api/auth/signin-link/route.ts");
 check("resend reads the address from the signed cookie, not the body", resend.includes("readSignupEmail") && !/req\.json\(\)/.test(resend));
-check("resend is rate limited per IP and per address", /checkRateLimit\("signin-link", clientIpFrom/.test(resend) && resend.includes("email:${email}"));
+check("resend is rate limited per IP and per address", /checkRateLimit\("signin-link", clientIpFrom/.test(resend) && resend.includes("emailKey") && resend.includes('"signin-link-daily"'));
+check("resend keys the limiter on a hash, not the raw address", resend.includes('createHash("sha256")') && !resend.includes("email:${email}"));
+check("every cap returns the same 429 body", (resend.match(/status: 429/g) ?? []).length === 1);
+
+console.log("\n── safeNextPath ──");
+for (const bad of ["/\\evil.com", "/\\/evil.com", "//evil.com", "/%5Cevil.com", "/%2F/evil.com", "%2F%2Fevil.com", "/%255Cevil.com", "/%252F%252Fevil.com", "https://evil.com", "javascript:alert(1)", "/\tfoo", "/%09/evil.com", "/%0d%0a", "evil.com", "/%E0%A4%A"]) {
+  check(`rejects ${JSON.stringify(bad)}`, safeNextPath(bad) === "/home");
+}
+for (const good of ["/home", "/home?item=1", "/leagues/123?tab=a%20b", "/home#x"]) {
+  check(`keeps ${good}`, safeNextPath(good) === good);
+}
+check("custom fallback honoured", safeNextPath("//x", "/login") === "/login");
+
+console.log("\n── confirm page + CSRF ──");
+const page = renderConfirmHtml({ tokenHash: 'a"b<c', type: "magiclink", next: "/home", csrf: "tok" });
+check("page has one button, text per brief", (page.match(/<button/g) ?? []).length === 1 && page.includes("Sign in to Dynasty General</button>"));
+check("page posts to /auth/confirm with csrf field", page.includes('method="post" action="/auth/confirm"') && page.includes('name="csrf" value="tok"'));
+check("page escapes the token", !page.includes('a"b<c') && page.includes("a&quot;b&lt;c"));
+check("page is mobile-ready, no em dash or exclamation", page.includes("width=device-width") && !/—|!</.test(page.replace("<!doctype html>", "")) );
+const mk = (h: Record<string, string>) => new Request("https://dynastygeneral.app/auth/confirm", { method: "POST", headers: h });
+check("same-origin Origin accepted", sameOriginPost(mk({ origin: "https://dynastygeneral.app" })));
+check("same-origin Referer accepted", sameOriginPost(mk({ referer: "https://dynastygeneral.app/auth/confirm?x=1" })));
+check("third-party Origin refused", !sameOriginPost(mk({ origin: "https://evil.example" })));
+check("third-party Referer refused", !sameOriginPost(mk({ referer: "https://evil.example/p" })));
+check("Origin null with no Referer refused", !sameOriginPost(mk({ origin: "null" })));
+check("no Origin or Referer refused", !sameOriginPost(mk({})));
+check("lookalike host refused", !sameOriginPost(mk({ origin: "https://dynastygeneral.app.evil.example" })));
+check("csrf match required", csrfMatches("a".repeat(24), "a".repeat(24)) && !csrfMatches("a".repeat(24), "b".repeat(24)) && !csrfMatches(undefined, "a".repeat(24)) && !csrfMatches("a".repeat(24), ""));
 
 console.log("\n── copy ──");
 const banner = read("src/components/home/preview-sign-in-link.tsx");
-check("preview line says check your inbox or email a new one", banner.includes("Check your inbox for a sign-in link, or") && banner.includes("email me a new one"));
+check("banner covers new accounts and existing accounts truthfully", banner.includes("New account? A sign-in link is in your inbox.") && banner.includes("Already had one?") && banner.includes('href="/login"') && !banner.includes("Check your inbox for a sign-in link"));
 check("preview line never prints the address", !/\bemail\}/.test(banner) && !banner.includes("readSignupEmail"));
 const home = read("src/app/home/page.tsx");
 check("home banner renders the way-back line", home.includes("<PreviewSignInLink />"));

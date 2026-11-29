@@ -1,28 +1,65 @@
 /**
  * Cross-device sign-in. The emailed link carries a `token_hash` minted by
- * `admin.auth.admin.generateLink` (src/lib/auth/signin-link.ts); verifying it
- * here sets the session cookie in whatever browser opened the link, so it does
- * not need the browser that asked for it (unlike the PKCE /auth/callback).
+ * `admin.auth.admin.generateLink` (src/lib/auth/signin-link.ts). Verifying it
+ * sets the session cookie in whatever browser does it, so it does not need
+ * the browser that asked for it (unlike the PKCE /auth/callback).
+ *
+ * GET only renders a confirm page. Email scanners prefetch links, so GET must
+ * never call verifyOtp. The button's POST verifies, after a same-origin and
+ * CSRF-token check (see confirm-page.ts).
  */
 
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/auth/safe-next";
+import { CONFIRM_CSRF_COOKIE, csrfMatches, renderConfirmHtml, sameOriginPost } from "@/lib/auth/confirm-page";
+
+const INCOMPLETE = "/login?error=That+sign-in+link+is+incomplete.+Request+a+new+one.";
+const EXPIRED = "/login?error=That+sign-in+link+expired+or+was+already+used.+Request+a+new+one.";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const tokenHash = url.searchParams.get("token_hash");
   const type = url.searchParams.get("type");
-  const next = safeNextPath(url.searchParams.get("next"));
+  if (!tokenHash || type !== "magiclink") return NextResponse.redirect(new URL(INCOMPLETE, url));
+  const csrf = randomBytes(24).toString("base64url");
+  const res = new NextResponse(
+    renderConfirmHtml({ tokenHash, type, next: safeNextPath(url.searchParams.get("next")), csrf }),
+    { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
+  );
+  res.cookies.set(CONFIRM_CSRF_COOKIE, csrf, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production",
+    path: "/auth/confirm",
+    maxAge: 60 * 60,
+  });
+  return res;
+}
 
-  if (!tokenHash || type !== "magiclink") {
-    return NextResponse.redirect(new URL("/login?error=That+sign-in+link+is+incomplete.+Request+a+new+one.", url));
-  }
+export async function POST(req: Request) {
+  const url = new URL(req.url);
+  if (!sameOriginPost(req)) return NextResponse.redirect(new URL(INCOMPLETE, url), 303);
+  const form = await req.formData().catch(() => null);
+  const field = (k: string) => (typeof form?.get(k) === "string" ? (form!.get(k) as string) : null);
+  const cookieHeader = req.headers.get("cookie") ?? "";
+  const cookieVal = cookieHeader
+    .split(/;\s*/)
+    .find((c) => c.startsWith(`${CONFIRM_CSRF_COOKIE}=`))
+    ?.slice(CONFIRM_CSRF_COOKIE.length + 1);
+  if (!csrfMatches(cookieVal, field("csrf"))) return NextResponse.redirect(new URL(INCOMPLETE, url), 303);
+
+  const tokenHash = field("token_hash");
+  if (!tokenHash || field("type") !== "magiclink") return NextResponse.redirect(new URL(INCOMPLETE, url), 303);
+
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
   if (error) {
     console.error("[auth:confirm]", error.message);
-    return NextResponse.redirect(new URL("/login?error=That+sign-in+link+expired+or+was+already+used.+Request+a+new+one.", url));
+    return NextResponse.redirect(new URL(EXPIRED, url), 303);
   }
-  return NextResponse.redirect(new URL(next, url));
+  const res = NextResponse.redirect(new URL(safeNextPath(field("next")), url), 303);
+  res.cookies.delete({ name: CONFIRM_CSRF_COOKIE, path: "/auth/confirm" });
+  return res;
 }

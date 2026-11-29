@@ -35,9 +35,9 @@ export function composeSignInEmail(url: string): { subject: string; text: string
     "",
     url,
     "",
-    "If you did not ask for this, ignore this email. Nothing happens until the link is opened.",
+    "If you did not ask for this, ignore this email. Nothing happens until you tap the sign-in button on the page it opens.",
   ].join("\n");
-  const html = `<p>Open this link to sign in to Dynasty General. It works on any device and expires in one hour.</p><p><a href="${url}">Sign in to Dynasty General</a></p><p style="color:#666;font-size:12px">If you did not ask for this, ignore this email. Nothing happens until the link is opened.</p>`;
+  const html = `<p>Open this link to sign in to Dynasty General. It works on any device and expires in one hour.</p><p><a href="${url}">Sign in to Dynasty General</a></p><p style="color:#666;font-size:12px">If you did not ask for this, ignore this email. Nothing happens until you tap the sign-in button on the page it opens.</p>`;
   return { subject, text, html };
 }
 

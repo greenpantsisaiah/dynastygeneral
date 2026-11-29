@@ -23,14 +23,15 @@ export function PreviewSignInLink() {
 
   return (
     <p className="text-foreground" data-testid="preview-way-back">
-      Check your inbox for a sign-in link, or{" "}
+      New account? A sign-in link is in your inbox. Already had one? Go to{" "}
+      <a href="/login" className="font-semibold text-accent underline">Sign in</a> and ask for a link, or{" "}
       <button
         type="button"
         onClick={send}
         disabled={state === "sending"}
         className="font-semibold text-accent underline disabled:opacity-50"
       >
-        {state === "sending" ? "sending a new one" : "email me a new one"}
+        {state === "sending" ? "sending a new one" : "email me a link"}
       </button>
       .
       {state === "sent" && <span role="status"> New link sent. It works on any device.</span>}

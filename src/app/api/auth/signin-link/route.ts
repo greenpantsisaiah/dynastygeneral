@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { SIGNUP_EMAIL_COOKIE, readSignupEmail } from "@/lib/auth/home-preview";
 import { sendSignInLink } from "@/lib/auth/signin-link";
@@ -16,11 +17,16 @@ export async function POST(req: Request) {
       { status: 401 },
     );
   }
-  const [byIp, byEmail] = await Promise.all([
+  // Keyed on a hash so raw addresses never land in the limiter store. A hit on
+  // any cap returns the same 429 body, so the response never says which
+  // address or limit tripped.
+  const emailKey = `email:${createHash("sha256").update(email.trim().toLowerCase()).digest("hex")}`;
+  const [byIp, byEmail, byEmailDaily] = await Promise.all([
     checkRateLimit("signin-link", clientIpFrom(req)),
-    checkRateLimit("signin-link", `email:${email}`),
+    checkRateLimit("signin-link", emailKey),
+    checkRateLimit("signin-link-daily", emailKey),
   ]);
-  const blocked = !byIp.allowed ? byIp : !byEmail.allowed ? byEmail : null;
+  const blocked = [byIp, byEmail, byEmailDaily].find((r) => !r.allowed) ?? null;
   if (blocked) {
     return Response.json(
       { ok: false, error: "Link already sent. Check your inbox, or try again in a few minutes." },
