@@ -40,6 +40,7 @@ type BucketName =
   | "client-error"
   | "home-preview"
   | "home-preview-daily"
+  | "funnel"
   | "lineup-page";
 
 type LimitSpec = {
@@ -133,6 +134,10 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   // running simulations all day. Repeat views also hit the preview cache.
   "home-preview": { requests: 10, window: "10 m" },
   "home-preview-daily": { requests: 40, window: "1 d" },
+  // First-party funnel beacon (/api/funnel): a visitor sends ~3 events per
+  // page load. 30/min covers shared networks without letting one IP flood
+  // the table.
+  funnel: { requests: 30, window: "1 m" },
   // /lineup/{id}?u= is public and fans out to several Sleeper calls per view
   // (league, rosters, matchups for every week). A real user opens a handful
   // on game day; the hourly incident watch probes each league once.
