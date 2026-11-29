@@ -125,9 +125,24 @@ export function parseClientFunnelEvent(json: unknown): FunnelRow | null {
   return buildFunnelRow({ event, visitId: b.visit_id, source: b.source });
 }
 
+/**
+ * True when Supabase says the table does not exist yet: Postgres 42P01
+ * (undefined_table), PostgREST PGRST205 (table not in the schema cache), or
+ * the matching message. The funnel ships before migration 0020 is applied to
+ * production, so this state is expected and must stay silent: no throw, no
+ * console.error (which the incident log and the post-deploy tripwire count).
+ */
+export function isMissingTableError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: unknown; message?: unknown };
+  if (e.code === "42P01" || e.code === "PGRST205") return true;
+  const m = typeof e.message === "string" ? e.message : "";
+  return /could not find the table/i.test(m) || /relation ["']?(public\.)?funnel_events["']? does not exist/i.test(m);
+}
+
 type Inserter = {
   from: (table: string) => {
-    insert: (row: FunnelRow) => PromiseLike<{ error: { message: string } | null }>;
+    insert: (row: FunnelRow) => PromiseLike<{ error: { message: string; code?: string } | null }>;
   };
 };
 
@@ -138,8 +153,8 @@ async function defaultClient(): Promise<Inserter> {
 
 /**
  * Write one event. NEVER throws and never rejects: a missing config, a
- * missing table (migration not applied), or a Supabase error is logged and
- * dropped. Callers may `void` it or await it; neither can fail a signup.
+ * Supabase error is logged and dropped; a missing
+ * table (migration 0020 not applied yet) is dropped silently. Callers may `void` it or await it; neither can fail a signup.
  * `getClient` is injectable for tests.
  */
 export async function recordFunnelEvent(
@@ -149,8 +164,9 @@ export async function recordFunnelEvent(
   try {
     const client = await getClient();
     const { error } = await client.from("funnel_events").insert(row);
-    if (error) console.error("[funnel:insert]", error.message);
+    if (error && !isMissingTableError(error)) console.error("[funnel:insert]", error.message);
   } catch (err) {
+    if (isMissingTableError(err)) return;
     console.error(
       "[funnel:record]",
       err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err),

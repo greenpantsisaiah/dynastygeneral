@@ -5,6 +5,7 @@ import { getAdminUser } from "@/lib/auth/admin";
 import { getAdminClient } from "@/lib/supabase/admin";
 import {
   FUNNEL_OUTCOMES,
+  isMissingTableError,
   summarizeFunnel,
   type AccountSource,
   type FunnelEvent,
@@ -52,6 +53,8 @@ export default async function GrowthAdminPage() {
     .order("created_at", { ascending: false })
     .limit(MAX_EVENTS);
 
+  // Migration 0020 not applied yet: show a plain note, log nothing.
+  const tableMissing = isMissingTableError(error);
   const accounts: AccountSource[] = [];
   let accountsError: string | null = null;
   try {
@@ -105,7 +108,12 @@ export default async function GrowthAdminPage() {
             stored on the account. Channel is utm_source, else the referring
             site, else direct.
           </p>
-          {error && (
+          {tableMissing && (
+            <div className="mt-4 rounded-md border border-border-soft bg-surface px-4 py-3 text-xs text-muted">
+              Funnel tracking is not collecting yet: migration 0020 (funnel_events) has not been applied to this database.
+            </div>
+          )}
+          {error && !tableMissing && (
             <pre className="mt-4 rounded-md border border-danger/40 bg-danger/5 px-4 py-3 text-xs text-danger">
               funnel_events failed to load: {error.message}. Apply migration
               0020 if the table is missing.

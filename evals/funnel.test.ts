@@ -13,6 +13,7 @@ import {
   buildFunnelRow,
   outcomeForBranch,
   parseClientFunnelEvent,
+  isMissingTableError,
   recordFunnelEvent,
   summarizeFunnel,
   type SignupBranch,
@@ -95,6 +96,37 @@ async function main() {
   }
   console.error = origErr;
   check("recordFunnelEvent swallows throw, reject, and DB error", !threw);
+
+  console.log("\n── missing funnel_events table (migration 0020 not applied) stays silent ──");
+  {
+    const logged: unknown[][] = [];
+    const orig = console.error;
+    console.error = (...a: unknown[]) => void logged.push(a);
+    let t = false;
+    const dbErr = (error: { message: string; code?: string }) => () => ({
+      from: () => ({ insert: async () => ({ error }) }),
+    });
+    try {
+      await recordFunnelEvent(buildFunnelRow({ event: "landing_view" }), dbErr({ message: "x", code: "42P01" }));
+      await recordFunnelEvent(buildFunnelRow({ event: "landing_view" }), dbErr({ message: "x", code: "PGRST205" }));
+      await recordFunnelEvent(buildFunnelRow({ event: "landing_view" }), dbErr({ message: "Could not find the table 'public.funnel_events' in the schema cache" }));
+      await recordFunnelEvent(buildFunnelRow({ event: "landing_view" }), dbErr({ message: 'relation "funnel_events" does not exist' }));
+      await recordFunnelEvent(buildFunnelRow({ event: "landing_view" }), () => ({
+        from: () => ({ insert: () => Promise.reject({ code: "42P01", message: "undefined table" }) }),
+      }));
+    } catch {
+      t = true;
+    }
+    const quiet = logged.length;
+    await recordFunnelEvent(buildFunnelRow({ event: "landing_view" }), dbErr({ message: "permission denied", code: "42501" }));
+    console.error = orig;
+    check("missing-table errors (42P01, PGRST205, message forms, thrown) neither throw nor console.error", !t && quiet === 0, `logged ${quiet}`);
+    check("a different DB error is still logged", logged.length === 1);
+    check("isMissingTableError rejects unrelated errors", !isMissingTableError({ code: "23505", message: "duplicate key" }) && !isMissingTableError(null) && !isMissingTableError("x"));
+    const admin = readFileSync("src/app/admin/growth/page.tsx", "utf8");
+    check("/admin/growth treats a missing table as a plain note, not an error box", /isMissingTableError\(error\)/.test(admin) && /error && !tableMissing/.test(admin));
+    check("/admin/growth never console.errors on the events query", !/console\.error\([^)]*funnel_events/.test(admin) && !/if \(error\) console/.test(admin));
+  }
 
   const route = readFileSync("src/app/api/brief-signup/route.ts", "utf8");
   check("brief-signup writes results after the response", /after\(write\)/.test(route));
