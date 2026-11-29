@@ -9,6 +9,7 @@
 import { cardTitle, deskSubject } from "./render";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
+import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
 
 export const MAX_HTML_BYTES = 95 * 1024;
 
@@ -79,6 +80,20 @@ export function withoutNames(text: string, names: string[]): string {
   return out;
 }
 
+/**
+ * Drops final-score pairs the renderers write ("W 174.3-0.0", "Lost 0.0-134.6
+ * to X", "Beat X 88.2-0.0", "after a 0.0-121.4 loss"), so a real 0.0 score
+ * passes the lint. Only those shapes: a bare "12.0-0.0" elsewhere still blocks.
+ */
+const SCORE = String.raw`\d+\.\d\s*[-–]\s*\d+\.\d\b`;
+const SCORE_PAIRS = [
+  new RegExp(String.raw`\b(?:W|L|T|Lost|after a)\s+` + SCORE, "g"),
+  new RegExp(String.raw`\b(?:Beat|Tied)\s+[^\n]{1,60}?\s` + SCORE, "g"),
+];
+export function withoutScorePairs(text: string): string {
+  return SCORE_PAIRS.reduce((t, re) => t.replace(re, " "), text);
+}
+
 const PLACEHOLDER_ADDRESS = /\[mailing address|\(mailing address\)/i;
 
 export function lintTradeDesk(args: {
@@ -119,7 +134,11 @@ export function lintTradeDesk(args: {
 
   // Zero / NaN / out-of-range probability checks on what a reader sees.
   if (/\bNaN\b|undefined|\bnull\b/.test(body)) f.push("NaN, undefined or null rendered");
-  if (/\b0\.0\b/.test(body)) f.push("\"0.0\" rendered");
+  // A real final score can be 0.0 (an abandoned or empty lineup: "Lost
+  // 0.0-134.6"), so score pairs are exempt; any other 0.0 is a missing value.
+  // Before this exemption one abandoned roster blocked the whole Tuesday
+  // send (scenario matrix, 2026-11-29).
+  if (/\b0\.0\b/.test(withoutScorePairs(body))) f.push("\"0.0\" rendered");
   const names = userSuppliedNames(m);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
@@ -128,7 +147,7 @@ export function lintTradeDesk(args: {
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
   const sentences = body.split(/(?<=[.?])\s+|\n/).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
-  const dup = sentences.find((s, i) => sentences.indexOf(s) !== i);
+  const dup = sentences.find((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s));
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
@@ -175,7 +194,7 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
       if (item.delivery.emailed) sentences.push(...raw.split(/(?<=[.?])\s+/).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
     }
   }
-  const dup = sentences.find((x, i) => sentences.indexOf(x) !== i);
+  const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x));
   if (dup) f.push(`item sentence repeated: "${dup.slice(0, 80)}"`);
   return [...new Set(f)];
 }

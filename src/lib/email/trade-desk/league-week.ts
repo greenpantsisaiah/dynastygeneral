@@ -9,6 +9,7 @@
  * No storage, no new model (CANONICAL_SOURCES "Season simulator").
  */
 
+import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { simulateSeason, type TeamOdds } from "@/lib/strategy/verdict/season-sim";
@@ -195,6 +196,7 @@ export function buildLeagueWeek(args: {
   const oddsBefore: Record<number, TeamOdds> | null = before.ok ? before.odds : null;
 
   const shifts: LeagueShift[] = [];
+  const inactive = inactiveRosterIds(args.matchupsByWeek, args.resultsWeek);
   if (me && oddsNow) {
     const myNow = oddsNow[me.roster_id]?.playoff_pct ?? 0;
     const iContend = myNow >= 0.5;
@@ -224,7 +226,8 @@ export function buildLeagueWeek(args: {
       ].filter(Boolean).join("; ");
       const alive = RANGE_ORDER.indexOf(to) >= RANGE_ORDER.indexOf("bubble");
       const intoHunt = up && (to === "favorite" || to === "in_the_hunt");
-      const role: ShiftRole | null = args.tradeOpen === false
+      // A manager who set no lineup (scored 0.0) will not answer an offer (#240).
+      const role: ShiftRole | null = args.tradeOpen === false || inactive.has(r.roster_id)
         ? null
         : to === "long_shot" || to === "no_chance"
           ? "seller"

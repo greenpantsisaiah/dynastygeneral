@@ -32,6 +32,7 @@ import type { RankedArchetype } from "../archetypes/schema";
 import { rosterAtPickNo } from "@/lib/sleeper/pick-resolution";
 import type { AvailablePlayer } from "@/lib/players/available";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 const SCORING_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 
@@ -471,7 +472,7 @@ function predictPicker(
     pick_no: pickNo,
     pick_label: pickLabel(pickNo, snap.total_teams),
     roster_id: rosterId,
-    owner_name: picker.owner_name ?? `Roster ${rosterId}`,
+    owner_name: managerLabel(picker),
     posture: detectPosture(theirPicks),
     candidates: ranked.map((c) => {
       const conf = confidenceFromScore(c.score);

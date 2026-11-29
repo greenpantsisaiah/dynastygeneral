@@ -84,7 +84,7 @@ async function main() {
       check(`${username}: characterizes every league with a read`, b.tiles.length >= Math.min(snap.leagues.length - 1, 1) && b.tiles.length > 0, `${b.tiles.length} tiles`);
       check(`${username}: shows at most ${WELCOME_TEAMS_SHOWN} rows, names the rest`, b.tiles.slice(WELCOME_TEAMS_SHOWN).every((t) => b.text.includes(t.leagueName)));
       check(`${username}: a first call links to its /home item`, !!b.firstCall && b.html.includes(encodeURIComponent(b.firstCall.id).replace(/'/g, "&#39;")));
-      check(`${username}: subject leads with the teams`, /^Your \d+ teams?, read/.test(b.subject), b.subject);
+      check(`${username}: subject leads with the teams`, /^Where your \d+ teams? stand/.test(b.subject), b.subject);
       check(`${username}: tiles sorted best chance first`, b.tiles.every((t, i) => i === 0 || b.tiles[i - 1].order >= t.order));
       check(`${username}: every tile has odds`, b.tiles.every((t) => t.playoff && t.title));
       const again = composeWelcomeBrief({ ownerName: "x", leagues: [], items: [], appUrl: "https://a", unsubscribeUrl: unsub, mailingAddress: "1 St" });

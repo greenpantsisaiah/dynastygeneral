@@ -98,7 +98,12 @@ async function captureUser(username: string, nflState: Json, players: Record<str
     // The app always prices with numTeams=12 (src/lib/players/values.ts); mirror it.
     formats.set(`${numQbs}:${ppr}`, { numQbs, ppr, numTeams: 12 });
 
-    out.push({ league, rosters, users: users.map(publicUser), traded_picks: tradedPicks, drafts, draft_picks: draftPicks, matchups });
+    // Playoff brackets (empty before the playoffs), so playoff-week renders replay real brackets.
+    const [winners_bracket, losers_bracket] = await Promise.all([
+      get<Json[]>(`${SLEEPER}/league/${id}/winners_bracket`).catch(() => []),
+      get<Json[]>(`${SLEEPER}/league/${id}/losers_bracket`).catch(() => []),
+    ]);
+    out.push({ league, rosters, users: users.map(publicUser), traded_picks: tradedPicks, drafts, draft_picks: draftPicks, matchups, winners_bracket: winners_bracket ?? [], losers_bracket: losers_bracket ?? [] });
     console.log(`  ${league.name}: ${rosters.length} rosters, weeks 1-${Object.keys(matchups).length}`);
   }
 
