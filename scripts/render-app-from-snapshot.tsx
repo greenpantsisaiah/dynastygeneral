@@ -50,7 +50,7 @@ async function main() {
   const hrefs = {
     offer: (t: TradeItem) => `/leagues/${t.league_id}/trade`,
     coach: (t: TradeItem) => `/leagues/${t.league_id}/coach`,
-    sleeper: () => "https://sleeper.com",
+    lineup: (id: string) => `/lineup/${id}?u=preview`,
     league: (id: string) => `/leagues/${id}`,
     item: (i: { id: string }) => `/home?item=${encodeURIComponent(i.id)}`,
     allLeagues: "/leagues",
