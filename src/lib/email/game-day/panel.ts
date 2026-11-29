@@ -180,11 +180,11 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
   if (watch.length) return tidy(`No change yet, pending news. ${extra}`);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
   const head = l.checkedSlots > 0 ? "no bench player clearly beats a starter" : "no injury or bye holes";
-  if (short) return tidy(`No change needed: ${head}.${extra ? ` ${extra}` : ""}`);
+  if (short) return tidy(`Already optimal: ${head}.${extra ? ` ${extra}` : ""}`);
   const facts = ["no starter still to play is on bye or carries an injury tag in Sleeper"];
   if (l.checkedSlots > 0) facts.push("no bench player clearly outscores one");
   if (!tough.length) facts.push("no QB, RB, WR or TE starter faces a top-3 defense at his position");
-  return tidy(`Already your best: ${andList(facts)}. Inactives come out 90 minutes before each kickoff.${extra ? ` ${extra}` : ""}`);
+  return tidy(`Already optimal: ${andList(facts)}. Inactives come out 90 minutes before each kickoff.${extra ? ` ${extra}` : ""}`);
 }
 
 export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
@@ -231,11 +231,11 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   }
   const s = top.swing!;
   const v = lineupVerdict(top);
-  const best = v.startsWith("Already your best");
+  const best = v.startsWith("Already optimal");
   const odds = `Your biggest game: ${pctOf(s.playoff_if_win)} to make the playoffs with a win, ${pctOf(s.playoff_if_loss)} with a loss, ${Math.round(s.win_pct * 100)}% to win.`;
   // Isaiah, 2026-11-28: the verdict in one beat; the reasons go to the fine print.
   const lines = best ? [`${odds} Zero changes: this lineup is already your best shot.`] : [odds, `${top.leagueName} lineup: ${v}`];
-  const why = best ? ` Zero changes means ${v.replace(/^Already your best: /, "").replace(/\.$/, "")}.` : "";
+  const why = best ? ` Zero changes means ${v.replace(/^Already optimal: /, "").replace(/\.$/, "")}.` : "";
   return { title: `${top.leagueName} vs ${s.opponent}`, lines, source: `${source}${why}` };
 }
 
@@ -305,7 +305,7 @@ export function panelHeadline(p: LineupPanel): string {
   if (top) {
     const s = top.swing!;
     const where = [...new Set(moves.map((m) => m.league).filter(Boolean))] as string[];
-    const set = lineupVerdict(top).startsWith("Already your best");
+    const set = lineupVerdict(top).startsWith("Already optimal");
     const count = moves.length ? `${plural(moves.length, "decision")} to make today${where.length ? ` (${andList(where)})` : ""}.` : "0 decisions to make today.";
     return tidy(`${count} Big game: ${top.leagueName}, playoffs ${pctOf(s.playoff_if_win)} with a win, ${pctOf(s.playoff_if_loss)} with a loss${set ? `; ${top.leagueName} needs no changes` : ""}.`);
   }
