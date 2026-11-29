@@ -34,13 +34,13 @@ export interface Release {
 export const RELEASES: Release[] = [
   {
     version: "2026-11-29",
-    title: "A Sunday game-day email for every league",
+    title: "A Sunday game-day email for your leagues",
     summary:
-      "Sunday morning, one email covers every lineup you have: the game that moves your season most, the lineup fixes to make before kickoff, and who to root for across all your games.",
+      "Sunday morning, one email covers every league with a game this week: the game that moves your season most, the lineup fixes to make before kickoff, and who to root for across all your games.",
     changes: [
       {
         tag: "LINEUP FIXES",
-        text: "Starters who are out, on bye, or not on an NFL roster get flagged with a named replacement. A Questionable starter whose backup plays first gets a swap call with the exact kickoff time.",
+        text: "Starters who are out, on bye, or not on an NFL roster get flagged, with the best bench replacement when there is one. A Questionable starter whose backup plays first gets a swap call with the exact kickoff time.",
       },
       {
         tag: "EVERY GAME",
@@ -48,7 +48,7 @@ export const RELEASES: Release[] = [
       },
       {
         tag: "ROOT FOR, ROOT AGAINST",
-        text: "Players in games that have not started yet, counted across all your lineups, so a player who starts for you in 3 leagues tops the list.",
+        text: "Players in games that have not started yet, counted across all your lineups, so a player who starts for you in 3 leagues ranks higher.",
       },
     ],
   },
