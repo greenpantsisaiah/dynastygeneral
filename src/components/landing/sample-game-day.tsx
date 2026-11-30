@@ -85,7 +85,7 @@ export function SampleGameDay() {
           <b style={{ color: C.ink }}>Revenge game: they beat you 141.2 to 118.6 in week 4.</b>
         </p>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: C.ink2 }}>
-          <b style={{ color: C.ink }}>Lineup:</b> Start Jaylen Warren over Rachaad White at FLEX by 12:00 PM CT. Warren averages 14.8 points a game over 11 games to White&apos;s 9.6.
+          <b style={{ color: C.ink }}>Lineup:</b>{" "}Start Jaylen Warren over Rachaad White at FLEX by 12:00 PM CT. Warren averages 14.8 points a game over 11 games to White&apos;s 9.6. White faces MIN, which has allowed the 3rd-fewest RB points in this league this season; Warren faces NYG, which has allowed the 2nd-most.
         </p>
       </div>
 
@@ -94,12 +94,12 @@ export function SampleGameDay() {
         <Kicker>Root for, root against</Kicker>
         <div className="mt-2 border-l-4 pl-2 text-[13px] font-bold" style={{ borderColor: C.win, color: C.win }}>Root for</div>
         <ul className="mt-1 flex flex-col gap-1 text-sm" style={{ color: C.ink }}>
-          <li className="flex items-center justify-between gap-2"><span>Ja&apos;Marr Chase <span style={{ color: C.mute }}>· CIN · 1:00 PM CT · For you in 3 leagues</span></span><Dots n={3} color={C.win} /></li>
+          <li className="flex items-center justify-between gap-2"><span>Ja&apos;Marr Chase <span style={{ color: C.mute }}>· CIN · 12:00 PM CT · For you in 3 leagues</span></span><Dots n={3} color={C.win} /></li>
           <li className="flex items-center justify-between gap-2"><span>Jalen Hurts <span style={{ color: C.mute }}>· PHI · 4:25 PM CT · For you in 2 leagues</span></span><Dots n={2} color={C.win} /></li>
         </ul>
         <div className="mt-3 border-l-4 pl-2 text-[13px] font-bold" style={{ borderColor: C.loss, color: C.loss }}>Root against</div>
         <ul className="mt-1 flex flex-col gap-1 text-sm" style={{ color: C.ink }}>
-          <li className="flex items-center justify-between gap-2"><span>Bijan Robinson <span style={{ color: C.mute }}>· ATL · 1:00 PM CT · Against you in 2 leagues</span></span><Dots n={2} color={C.loss} /></li>
+          <li className="flex items-center justify-between gap-2"><span>Bijan Robinson <span style={{ color: C.mute }}>· ATL · 12:00 PM CT · Against you in 2 leagues</span></span><Dots n={2} color={C.loss} /></li>
         </ul>
         <p className="mt-2 text-xs" style={{ color: C.mute }}>Games not yet started. One dot per league he starts in.</p>
       </div>
