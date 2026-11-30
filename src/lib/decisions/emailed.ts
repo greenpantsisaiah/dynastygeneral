@@ -10,6 +10,7 @@
  */
 
 import type { DecisionDigest, DecisionItem, TradeItem } from "./items";
+import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 
 /** The rows to save at send time: trade items that carry a deadline. */
 export function emailedTradeRows(args: {
@@ -164,25 +165,32 @@ export function emailedTradeIsOpen(item: TradeItem, now: Date): boolean {
 
 /**
  * What /home says when an email link points at a trade that is no longer on
- * the page: the trade-by time passed (or this week's read dropped it). Names
- * the move, says it is off, and gives the next step, per the actionable
- * intelligence rule (no bare "expired").
+ * the page. Names the move, says it is off once, and gives the next step,
+ * per the actionable intelligence rule (no bare "expired"). `liveTrades` is
+ * the trade count the page shows right now, so the note never contradicts
+ * the hero above it.
  */
-export function closedTradeNote(item: TradeItem | null, now: Date): { headline: string; line: string } {
+export function closedTradeNote(item: TradeItem | null, now: Date, liveTrades: number | null): { headline: string; line: string } {
+  const next = `The next brief, ${nextBriefDayLabel(now)}, reprices it.`;
+  const nowLine = liveTrades === null
+    ? ""
+    : liveTrades === 0
+    ? "Nothing else is worth trading this week; your league calls are below."
+    : `The ${liveTrades === 1 ? "1 trade" : `${liveTrades} trades`} worth trying this week ${liveTrades === 1 ? "is" : "are"} below.`;
   if (!item) {
     return {
-      headline: "That trade from your email is no longer on the board.",
-      line: "This week's read no longer recommends it, so there is no offer to send. The leagues below show what is worth doing now.",
+      headline: "That trade from your email is not on this page.",
+      line: `The link does not match a trade saved for this account, so there is nothing to send from it. ${nowLine}`.trim(),
     };
   }
   const league = item.league_name ?? "this league";
   const when = item.deadline_label?.replace(/^Trade before /, "") ?? null;
+  const to = item.manager ? ` to ${item.manager}` : "";
   const passed = !emailedTradeIsOpen(item, now);
-  const who = item.manager || null;
   return {
     headline: `The ${league} trade from your email is off.`,
     line: passed
-      ? `Its safe trade-by time${when ? `, ${when},` : ""} has passed${who ? `, so don't send the offer to ${who}` : ""}. No move needed in ${league} now; the next weekly brief reprices it.`
-      : `This week's read no longer recommends this trade${who ? `, so don't send the offer to ${who}` : ""}. No move needed in ${league} now; the next weekly brief reprices it.`,
+      ? `Its safe trade-by time${when ? `, ${when},` : ""} has passed, so don't send the offer${to}. ${next} ${nowLine}`.trim()
+      : `This week's read no longer recommends it, so don't send the offer${to}. ${next} ${nowLine}`.trim(),
   };
 }

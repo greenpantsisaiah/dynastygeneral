@@ -142,7 +142,8 @@ export default async function HomePage({
     ? await cachedPreview(previewCacheKey(username, season, week), load)
     : await load();
   if (leagues.length === 0) {
-    return <EmptyHome line={`No ${nfl.season} Sleeper leagues found for ${username}. Join or connect one and its decisions land here.`} />;
+    const trade = item?.startsWith("trade:") ? "That trade from your email is off: this account has no league to make it in. " : "";
+    return <EmptyHome line={`${trade}No ${nfl.season} Sleeper leagues found for ${username}. Join or connect one and its decisions land here.`} />;
   }
   const now = new Date();
   const model = buildTradeDeskModel({
@@ -168,7 +169,11 @@ export default async function HomePage({
   const missing = !!item && item.startsWith("trade:") && !items.some((i) => i.id === item);
   const emailedCopy = missing ? await lookupEmailedTrade(item!) : null;
   const closedNote = missing
-    ? closedTradeNote(emailedCopy && (!user || emailedCopy.userId === user.id) ? emailedCopy.item : null, now)
+    ? closedTradeNote(
+        emailedCopy && (!user || emailedCopy.userId === user.id) ? emailedCopy.item : null,
+        now,
+        items.filter((i) => i.kind === "trade").length,
+      )
     : null;
 
   const q = new URLSearchParams({ username, season: nfl.season }).toString();
@@ -248,7 +253,7 @@ async function EmailedTradeView({ found, loginHref, now }: { found: EmailedTrade
           <div className="mx-auto flex max-w-3xl flex-col gap-2 px-6 py-3 text-sm">
             <p className="text-foreground">
               {open
-                ? "This trade as your email sent it. Sign in to see every league, open Coach and draft the offer."
+                ? "This is the trade as your email sent it. Sign in to see every league and open Coach."
                 : "This trade came from your email. Sign in to see this week's read for every league."}
             </p>
             <Link href={loginHref} className="font-semibold text-accent underline">
@@ -259,11 +264,11 @@ async function EmailedTradeView({ found, loginHref, now }: { found: EmailedTrade
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-7 sm:px-6">
           {open ? (
             <>
-              <TradeCard item={t} open focused emailOnly offerHref={offerHref} coachHref={loginHref} />
+              <TradeCard item={t} open focused emailOnly offerHref={offerHref} offerLabel={username ? undefined : "Sign in to open the offer"} coachHref={loginHref} />
               <FocusScroll id={t.id} />
             </>
           ) : (
-            <ClosedNote note={closedTradeNote(t, now)} />
+            <ClosedNote note={closedTradeNote(t, now, null)} />
           )}
         </div>
       </main>

@@ -151,6 +151,7 @@ export function TradeCard({
   offerHref,
   coachHref,
   emailOnly = false,
+  offerLabel,
 }: {
   item: TradeItem;
   open: boolean;
@@ -159,6 +160,8 @@ export function TradeCard({
   coachHref: string;
   /** Signed-out email-link view: only what the email carried (no message, Coach or package note). */
   emailOnly?: boolean;
+  /** Replaces the CTA label when the button lands on sign-in instead of the offer. */
+  offerLabel?: string;
 }) {
   return (
     <details
@@ -226,7 +229,7 @@ export function TradeCard({
         )}
         <div className="flex flex-wrap gap-2.5">
           <Button href={offerHref} primary>
-            {item.cta_label}
+            {offerLabel ?? item.cta_label}
           </Button>
           {!emailOnly && <Button href={coachHref}>Talk it through with Coach</Button>}
         </div>
