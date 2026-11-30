@@ -150,12 +150,15 @@ export function TradeCard({
   focused,
   offerHref,
   coachHref,
+  emailOnly = false,
 }: {
   item: TradeItem;
   open: boolean;
   focused: boolean;
   offerHref: string;
   coachHref: string;
+  /** Signed-out email-link view: only what the email carried (no message, Coach or package note). */
+  emailOnly?: boolean;
 }) {
   return (
     <details
@@ -210,9 +213,9 @@ export function TradeCard({
           <p className="mt-1.5 text-sm text-muted">
             <b className="text-foreground">If it doesn&apos;t land:</b> {item.if_it_doesnt_land}
           </p>
-          {item.package_note && <p className="mt-1.5 text-sm text-muted-2">{item.package_note}</p>}
+          {item.package_note && !emailOnly && <p className="mt-1.5 text-sm text-muted-2">{item.package_note}</p>}
         </div>
-        {item.offer && (
+        {item.offer && !emailOnly && (
           <div className="rounded-lg border border-accent/30 bg-accent/5 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Message to {item.manager}</p>
@@ -225,10 +228,10 @@ export function TradeCard({
           <Button href={offerHref} primary>
             {item.cta_label}
           </Button>
-          <Button href={coachHref}>Talk it through with Coach</Button>
+          {!emailOnly && <Button href={coachHref}>Talk it through with Coach</Button>}
         </div>
         <p className="text-xs text-muted-2">
-          {item.offer
+          {item.offer && !emailOnly
             ? `Opens this deal in the trade check. When ${item.manager} answers, change it to their counter and check it again: you get take it, counter or pass, and a reply to send. `
             : "Opens this league's trade view. "}
           You send the offer in Sleeper; Dynasty General can&apos;t send trades for you.

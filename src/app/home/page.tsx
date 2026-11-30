@@ -247,7 +247,9 @@ async function EmailedTradeView({ found, loginHref, now }: { found: EmailedTrade
         <div className="border-b border-accent/30 bg-accent/10">
           <div className="mx-auto flex max-w-3xl flex-col gap-2 px-6 py-3 text-sm">
             <p className="text-foreground">
-              {open ? "This trade as your email sent it." : "This trade came from your email."} Sign in to see every league, open Coach and draft the offer.
+              {open
+                ? "This trade as your email sent it. Sign in to see every league, open Coach and draft the offer."
+                : "This trade came from your email. Sign in to see this week's read for every league."}
             </p>
             <Link href={loginHref} className="font-semibold text-accent underline">
               Sign in
@@ -257,7 +259,7 @@ async function EmailedTradeView({ found, loginHref, now }: { found: EmailedTrade
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-7 sm:px-6">
           {open ? (
             <>
-              <TradeCard item={t} open focused offerHref={offerHref} coachHref={loginHref} />
+              <TradeCard item={t} open focused emailOnly offerHref={offerHref} coachHref={loginHref} />
               <FocusScroll id={t.id} />
             </>
           ) : (

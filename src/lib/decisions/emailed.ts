@@ -178,10 +178,11 @@ export function closedTradeNote(item: TradeItem | null, now: Date): { headline: 
   const league = item.league_name ?? "this league";
   const when = item.deadline_label?.replace(/^Trade before /, "") ?? null;
   const passed = !emailedTradeIsOpen(item, now);
+  const who = item.manager || null;
   return {
     headline: `The ${league} trade from your email is off.`,
     line: passed
-      ? `Its safe trade-by time${when ? `, ${when},` : ""} has passed, so "${item.title}" is off. No move needed in ${league} now; the next weekly brief reprices it.`
-      : `This week's read no longer recommends "${item.title}", so there is no offer to send. No move needed in ${league} now; the next weekly brief reprices it.`,
+      ? `Its safe trade-by time${when ? `, ${when},` : ""} has passed${who ? `, so don't send the offer to ${who}` : ""}. No move needed in ${league} now; the next weekly brief reprices it.`
+      : `This week's read no longer recommends this trade${who ? `, so don't send the offer to ${who}` : ""}. No move needed in ${league} now; the next weekly brief reprices it.`,
   };
 }

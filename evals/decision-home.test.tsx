@@ -206,7 +206,7 @@ console.log("\n6. Email links that no longer match a card (follow-ups to #271)")
   const future = { ...t, deadline: "2026-12-03T17:30:00Z", deadline_label: "Trade before Thu Dec 3, 11:30 AM CT" };
   check("open vs closed follows the trade-by time", !emailedTradeIsOpen(past, now) && emailedTradeIsOpen(future, now) && !emailedTradeIsOpen({ ...t, deadline: null }, now));
   const n = closedTradeNote(past, now);
-  check("closed note names the league, the time and the move", n.headline === "The Europa trade from your email is off." && n.line.includes("Thu Nov 26, 11:30 AM CT") && n.line.includes(t.title) && n.line.includes("next weekly brief"));
+  check("closed note names the league, the time and the move", n.headline === "The Europa trade from your email is off." && n.line.includes("Thu Nov 26, 11:30 AM CT") && n.line.includes(`don't send the offer to ${t.manager}`) && n.line.includes("next weekly brief") && !n.line.includes(t.title) && ((n.headline + n.line).match(/\boff\b/g) ?? []).length === 1);
   const dropped = closedTradeNote(future, now);
   check("a trade this week's read dropped says so, not 'passed'", !dropped.line.includes("has passed") && dropped.line.includes("no longer recommends"));
   const unknown = closedTradeNote(null, now);
@@ -215,7 +215,9 @@ console.log("\n6. Email links that no longer match a card (follow-ups to #271)")
   const withNote = renderToStaticMarkup(<DecisionHome digest={digest} items={items} focusId="trade:2026w12:eu:gone" closedNote={n} hrefs={hrefs} />);
   check("/home renders the closed note when the linked trade is gone", withNote.includes('id="email-trade-closed"') && withNote.includes(n.headline));
   check("no closed note when the link matches a card", !html.includes("email-trade-closed"));
-  check("closed note component renders headline and line", renderToStaticMarkup(<ClosedNote note={n} />).includes(n.line.replace(/"/g, "&quot;")));
+  const eo = renderToStaticMarkup(<TradeCard item={{ ...t, package_note: "Selling both keeps about 7 value points." }} open focused emailOnly offerHref="/x" coachHref="/login" />);
+  check("signed-out email view shows only what the email carried", eo.includes(t.title) && eo.includes(t.cta_label) && !eo.includes("Copy message") && !eo.includes("Talk it through with Coach") && !eo.includes("Selling both keeps"));
+  check("closed note component renders headline and line", renderToStaticMarkup(<ClosedNote note={n} />).includes(n.line.replace(/'/g, "&#x27;")));
 }
 
 void (async () => {
