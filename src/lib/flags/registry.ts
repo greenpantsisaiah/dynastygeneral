@@ -74,6 +74,21 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [0],
   },
+  coach_state_cache: {
+    description:
+      "Coach prompt-cache layout: the <current_state> snapshot rides in a cached system block, with a [STATE] recency pointer in the user turn. Cuts repeat-turn input cost. Off = original layout.",
+    owner: "engineer",
+    created: "2026-11-24",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    // Dark first. Raise only when BOTH hold: (1) a Coach test-set run by
+    // the coach-quality agent scores the "on" layout at or above the
+    // previous score (recency: answers still cite the live pick label and
+    // standing call), and (2) a production [coach:usage] log line with
+    // FLAG_OVERRIDES=coach_state_cache=on shows cache_read > 0 on a
+    // follow-up turn. Then raise rollout to 100.
+    rollout: [0],
+  },
   // example_experiment: {
   //   description: "Lead the first-run Team Card with the verdict line.",
   //   owner: "product steward",
