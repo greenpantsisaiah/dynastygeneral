@@ -105,10 +105,10 @@ export function AnalystsSection() {
           <div>
             <Kicker>Every keep-or-sell call</Kicker>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              Keep him or sell him: 3 analysts each pick a side, on the same numbers.
+              Keep him or sell him: 3 analysts each weigh in, on the same numbers.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              When all 3 agree, the call is easy. When they split, you read
+              When all 3 agree, the call is easy. When they disagree, you read
               each case and make the call yourself.
             </p>
           </div>
