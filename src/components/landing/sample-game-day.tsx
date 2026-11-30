@@ -85,7 +85,7 @@ export function SampleGameDay() {
           <b style={{ color: C.ink }}>Revenge game: they beat you 141.2 to 118.6 in week 4.</b>
         </p>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: C.ink2 }}>
-          <b style={{ color: C.ink }}>Lineup:</b> Already optimal: no bench player clearly beats a starter.
+          <b style={{ color: C.ink }}>Lineup:</b> Start Jaylen Warren over Rachaad White at FLEX by 12:00 PM CT. Warren averages 14.8 points a game over 11 games to White&apos;s 9.6.
         </p>
       </div>
 
