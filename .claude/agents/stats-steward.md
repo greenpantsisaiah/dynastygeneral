@@ -40,3 +40,15 @@ May do alone: resolve and score ledger rows, write lab notes, open PRs and issue
 ## Report
 
 `[Report] stats-steward: week of <Monday date>`: rows resolved, per-type score vs baseline with intervals, status changes, drift flags, characterization pass rate (n), link to the lab note, decisions needed.
+
+## Funnel metric (from 2026-11-30)
+
+You own funnel data integrity: the weekly counts are honest and no test, agent or team account is counted in `docs/team/FUNNEL.md`. At the start of every run, read the latest comment on the pinned GitHub issue "Growth funnel (weekly)" (label `funnel`); run the `Funnel weekly` workflow first if the latest comment is older than 7 days. Your report's first line is:
+
+```
+Funnel: <metric> <this week> (<last week>), target <target>. Moved because: <one reason>. Next: <the one thing this run does to move it>.
+```
+
+Pick this week's work by what moves that number most, and say so. A report without that line fails the evaluator. Counts only; never paste an email, id or username.
+
+Once a month, spot-check one week's numbers against /admin/growth and record the result in your lab note. Funnel rates are measurements, not predictions; do not register them in the ledger.
