@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { capWindowCopy } from "@/lib/consumption/window-copy";
+import { capWindowCopy, nextMonthResetLabel } from "@/lib/consumption/window-copy";
 
 type Feature = "coach" | "briefing" | "multi_pick" | "verdict";
 
@@ -36,6 +36,8 @@ type UsageResponse = {
   tier: "free" | "pro";
   features: FeatureUsage[];
   day_pass_active: boolean;
+  /** Free monthly spend ceiling reached (blocks even when counts are under cap). */
+  monthly_limit_reached?: boolean;
 };
 
 const LABELS: Record<Feature, string> = {
@@ -67,6 +69,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
   const [usage, setUsage] = useState<FeatureUsage | null>(null);
   const [authed, setAuthed] = useState(true);
   const [dayPass, setDayPass] = useState(false);
+  const [monthlyLimit, setMonthlyLimit] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,6 +78,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
       if (cancelled || !data) return;
       setAuthed(data.authenticated);
       setDayPass(data.day_pass_active);
+      setMonthlyLimit(Boolean(data.monthly_limit_reached));
       const f = data.features.find((x) => x.feature === feature);
       if (f) setUsage(f);
     }
@@ -100,6 +104,18 @@ export function UsageChip({ feature }: { feature: Feature }) {
       >
         <span className="inline-block h-1 w-1 rounded-full bg-accent" />
         Day Pass · unlimited
+      </span>
+    );
+  }
+
+  if (monthlyLimit) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-sm border border-danger/60 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-danger"
+        title={`Free monthly limit reached. Resumes ${nextMonthResetLabel()} at midnight UTC.`}
+      >
+        <span className="inline-block h-1 w-1 rounded-full bg-danger" />
+        Monthly limit reached
       </span>
     );
   }
@@ -160,14 +176,25 @@ export function UsageDetail() {
           {windowCopy.adjective} usage
         </div>
         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-          {windowCopy.reset} · tier: {data.tier}
+          {windowCopy.resetShort} · tier: {data.tier}
         </span>
       </div>
-      <p className="mt-2 text-xs text-muted">
-        {data.tier === "free"
-          ? "Free caps run by the week. The weekly email is never counted. Hit a cap and want to keep going? Pro raises them."
-          : "Pro caps are daily ceilings most people never reach."}
-      </p>
+      {data.tier === "free" && (
+        <p className="mt-2 text-xs text-muted">
+          The weekly email is never counted. Hit a cap and want to keep
+          going? Pro raises them.
+        </p>
+      )}
+      {data.monthly_limit_reached && !data.day_pass_active && (
+        <div className="mt-3 rounded-md border border-danger/50 bg-danger/10 px-3 py-2 text-xs text-foreground">
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-danger">
+            Monthly free limit reached ·
+          </span>{" "}
+          This account used its free model allowance for the month. Every
+          metered feature resumes {nextMonthResetLabel()} at midnight
+          UTC.
+        </div>
+      )}
 
       {data.day_pass_active && (
         <div className="mt-3 rounded-md border border-accent/50 bg-accent/10 px-3 py-2 text-xs text-foreground">

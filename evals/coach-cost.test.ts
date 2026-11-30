@@ -21,7 +21,7 @@
 import { buildCoachTurn, renderStatePointer } from "../src/lib/coach/turn";
 import { costUsd } from "../src/lib/budget";
 import { capWindowFor, windowBucket } from "../src/lib/consumption/track";
-import { capWindowCopy } from "../src/lib/consumption/window-copy";
+import { capHitCopy, capWindowCopy, nextMonthResetLabel } from "../src/lib/consumption/window-copy";
 import { buildIdentityCheck, managerIdentities } from "../src/lib/coach/league-identity";
 import { readFileSync } from "node:fs";
 
@@ -151,6 +151,25 @@ check("monday 00:00 starts a new week", windowBucket("week", new Date("2026-11-3
 check("day bucket is the UTC date", windowBucket("day", new Date("2026-11-24T23:30:00Z")) === "2026-11-24");
 check("weekly copy", capWindowCopy("week").reset === "Resets Monday at midnight UTC.");
 check("daily copy", capWindowCopy("day").period === "today");
+check("header reset has no trailing period", !capWindowCopy("week").resetShort.endsWith("."));
+
+console.log("Cap-hit copy");
+{
+  const countHit = capHitCopy({ featureLabel: "Coach", window: "week", reason: "count", used: 15, cap: 15 });
+  check("count hit label names the window", countHit.label === "Weekly cap reached", countHit.label);
+  check("count hit message carries count and reset", countHit.message === "Weekly Coach cap reached (15/15). Resets Monday at midnight UTC.");
+  const now = new Date("2026-11-30T03:00:00Z");
+  const spendHit = capHitCopy({ featureLabel: "Coach", window: "week", reason: "spend", used: 4, cap: 15, now });
+  check("spend hit never says cap reached", !/cap reached/i.test(spendHit.label + spendHit.message), spendHit.message);
+  check("spend hit never prints an under-cap count", !spendHit.message.includes("4/15"));
+  check("spend hit names the monthly reset date", spendHit.message.includes("December 1"), spendHit.message);
+  check("december rolls to january", nextMonthResetLabel(new Date("2026-12-15T00:00:00Z")) === "January 1");
+  check("no hardcoded Daily label in the Coach banner", !readFileSync("src/components/league/coach-chat.tsx", "utf8").includes("Daily cap reached"));
+  for (const r of ["src/app/api/coach/[leagueId]/route.ts", "src/app/api/briefings/run/[leagueId]/route.ts"]) {
+    const src = readFileSync(r, "utf8");
+    check(`${r.split("/")[3]} 429 carries cap_window + cap_reason`, src.includes("cap_window: cap.window") && src.includes("cap_reason:"));
+  }
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -161,7 +161,13 @@ export type CapCheck = {
   // True when the cap WOULD have blocked but beta mode let it through.
   // Caller can log this for tuning.
   observed_only: boolean;
+  // Why the check would block: the window count, or the free monthly
+  // spend ceiling (which can fire while the count is still under cap).
+  // Absent when nothing would block.
+  reason?: CapBlockReason;
 };
+
+export type CapBlockReason = "count" | "spend";
 
 function dayPassKey(userId: string): string {
   return `day_pass:${userId}`;
@@ -234,6 +240,7 @@ export async function checkCap(
   ]);
   const used = typeof usedRaw === "number" ? usedRaw : Number(usedRaw ?? 0);
   let wouldBlock = Number.isFinite(used) && used >= cap;
+  let reason: CapBlockReason | undefined = wouldBlock ? "count" : undefined;
   // Free-tier dollar backstop: once a free user's month-to-date model
   // spend passes the ceiling, treat every metered feature as capped.
   if (!wouldBlock && tier === "free") {
@@ -241,6 +248,7 @@ export async function checkCap(
     const ceiling = freeMonthlyUsdCeiling();
     if (spent >= ceiling) {
       wouldBlock = true;
+      reason = "spend";
       console.info(
         `[consumption:spend-ceiling] user=${userId} feature=${feature} spent_usd=${spent.toFixed(2)} ceiling_usd=${ceiling}`,
       );
@@ -258,7 +266,7 @@ export async function checkCap(
     console.info(
       `[consumption:observe] user=${userId} feature=${feature} tier=${tier} used=${used} cap=${cap} (beta open; not enforced)`,
     );
-    return { window, allowed: true, used, cap, observed_only: true };
+    return { window, allowed: true, used, cap, observed_only: true, reason };
   }
   return {
     window,
@@ -266,7 +274,27 @@ export async function checkCap(
     used: Number.isFinite(used) ? used : 0,
     cap,
     observed_only: false,
+    reason,
   };
+}
+
+/**
+ * True when a free user's month-to-date model spend has reached the
+ * free ceiling. The usage meter reads this so it never shows a green
+ * "4/15 this week" while the spend backstop is what blocks the user.
+ * Pro has no spend ceiling, so it is always false there.
+ */
+export async function monthlySpendLimitReached(
+  userId: string,
+  tier: Tier,
+): Promise<boolean> {
+  if (tier !== "free") return false;
+  try {
+    return (await getUserMonthSpend(userId)) >= freeMonthlyUsdCeiling();
+  } catch (err) {
+    console.error("[consumption:spend-read]", err);
+    return false;
+  }
 }
 
 export type FeatureUsage = {

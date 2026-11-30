@@ -25,7 +25,7 @@ import { checkBudget } from "@/lib/budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
-import { capWindowCopy } from "@/lib/consumption/window-copy";
+import { capHitCopy } from "@/lib/consumption/window-copy";
 import { isPlanAvailable } from "@/lib/stripe/client";
 
 export async function POST(
@@ -61,10 +61,22 @@ export async function POST(
   if (gate.user.id !== "anonymous-dev") {
     const cap = await checkCap(gate.user.id, "briefing", gate.user.tier);
     if (!cap.allowed) {
+      const hit = capHitCopy({
+        featureLabel: "Briefings",
+        window: cap.window,
+        reason: cap.reason,
+        used: cap.used,
+        cap: cap.cap,
+      });
       return NextResponse.json(
         {
+          // Error code kept for existing clients; cap_window and
+          // cap_reason say which limit fired.
           error: "daily_cap_reached",
-          message: `${capWindowCopy(cap.window).adjective} Briefings cap reached (${cap.used}/${cap.cap}). ${capWindowCopy(cap.window).reset}`,
+          message: hit.message,
+          cap_label: hit.label,
+          cap_window: cap.window,
+          cap_reason: cap.reason ?? "count",
           cap_used: cap.used,
           cap_max: cap.cap,
           tier: gate.user.tier,
