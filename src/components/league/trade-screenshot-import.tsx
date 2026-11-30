@@ -22,12 +22,19 @@ import {
   readPaywallReason,
   type PaywallReason,
 } from "@/components/billing/paywall-modal";
+import {
+  assetNote,
+  formValuesFromRead,
+  ownerPhrase,
+  type LeftOutItem,
+} from "@/lib/trade/screenshot-match";
 
 type Choice = {
   player_id: string;
   label: string;
   detail: string;
   owner_roster_id: number | null;
+  owner_label: string | null;
 };
 
 type Asset = {
@@ -38,6 +45,7 @@ type Asset = {
   player_id: string | null;
   detail: string | null;
   owner_roster_id: number | null;
+  owner_label: string | null;
   alternatives: Choice[];
 };
 
@@ -50,6 +58,8 @@ type ReadResponse =
       you_send: Asset[];
       you_receive: Asset[];
       other_manager: string | null;
+      other_roster_id: number | null;
+      my_roster_id: number | null;
       side_confidence: "high" | "low";
       side_reason: string;
       warnings: string[];
@@ -60,6 +70,8 @@ export type ScreenshotTrade = {
   you_send: string[];
   you_receive: string[];
   other_manager: string | null;
+  /** Items that matched nothing; the form keeps a note saying what to type. */
+  left_out: LeftOutItem[];
 };
 
 const MAX_EDGE = 2000;
@@ -179,27 +191,34 @@ export function TradeScreenshotImport({
   // goes straight to the evaluator: the user fixes it in the form first.
   const unmatched = [...send, ...receive].filter((a) => a.confidence === "unmatched").length;
 
-  function labelsFor(assets: Asset[], side: "send" | "receive"): string[] {
-    return assets.map((a, i) => {
-      const chosen = choices[sideKey(side, i)];
-      if (!chosen) return a.label;
-      if (chosen === a.player_id) return a.label;
-      return a.alternatives.find((c) => c.player_id === chosen)?.label ?? a.label;
-    });
-  }
-
   function apply(evaluate: boolean) {
     if (!read) return;
+    const values = formValuesFromRead({
+      send: { assets: send, chosen: send.map((_, i) => choices[sideKey("send", i)]) },
+      receive: { assets: receive, chosen: receive.map((_, i) => choices[sideKey("receive", i)]) },
+    });
     onApply(
       {
-        you_send: labelsFor(send, "send"),
-        you_receive: labelsFor(receive, "receive"),
-        other_manager: read.other_manager,
+        ...values,
+        // After a manual swap the offering manager is the other party,
+        // whose label the read does not know: the user picks it.
+        other_manager: swapped ? null : read.other_manager,
       },
       evaluate,
     );
     setRead(null);
   }
+
+  const noteCtx = (side: "send" | "receive") =>
+    read
+      ? {
+          side,
+          expectedRosterId:
+            side === "send" ? read.my_roster_id : swapped ? null : read.other_roster_id,
+          myRosterId: read.my_roster_id,
+          leagueName: read.league_name,
+        }
+      : null;
 
   return (
     <div className="grid gap-3">
@@ -273,20 +292,24 @@ export function TradeScreenshotImport({
               read.side_confidence === "low" && !swapped ? "text-warning" : "text-muted"
             }`}
           >
-            {swapped ? "Sides swapped by you." : read.side_reason}
+            {swapped
+              ? "Sides swapped. Tap Swap sides again to undo."
+              : `${read.side_reason} Tap Swap sides if you send the other list.`}
           </p>
 
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <SideList
               title="You send"
               assets={send}
+              ctx={noteCtx("send")!}
               keyFor={(i) => sideKey("send", i)}
               choices={choices}
               onChoose={(k, id) => setChoices((c) => ({ ...c, [k]: id }))}
             />
             <SideList
-              title={`You receive${read.other_manager ? ` from ${read.other_manager}` : ""}`}
+              title={`You receive${read.other_manager && !swapped ? ` from ${read.other_manager}` : ""}`}
               assets={receive}
+              ctx={noteCtx("receive")!}
               keyFor={(i) => sideKey("receive", i)}
               choices={choices}
               onChoose={(k, id) => setChoices((c) => ({ ...c, [k]: id }))}
@@ -324,7 +347,7 @@ export function TradeScreenshotImport({
               </span>
             ) : unmatched > 0 ? (
               <span className="text-xs text-muted">
-                {unmatched} item{unmatched === 1 ? "" : "s"} not matched. Fill the form and fix {unmatched === 1 ? "it" : "them"} before evaluating.
+                {unmatched} item{unmatched === 1 ? "" : "s"} not matched. Tap Fill the form, then type {unmatched === 1 ? "it" : "them"} in by hand.
               </span>
             ) : null}
           </div>
@@ -337,12 +360,14 @@ export function TradeScreenshotImport({
 function SideList({
   title,
   assets,
+  ctx,
   keyFor,
   choices,
   onChoose,
 }: {
   title: string;
   assets: Asset[];
+  ctx: Parameters<typeof assetNote>[1];
   keyFor: (i: number) => string;
   choices: Record<string, string>;
   onChoose: (key: string, playerId: string) => void;
@@ -353,6 +378,7 @@ function SideList({
       <ul className="mt-2 space-y-2">
         {assets.map((a, i) => {
           const k = keyFor(i);
+          const note = assetNote(a, ctx);
           if (a.confidence === "ambiguous" && a.player_id) {
             const options: Choice[] = [
               {
@@ -360,27 +386,35 @@ function SideList({
                 label: a.label,
                 detail: a.detail ?? "",
                 owner_roster_id: a.owner_roster_id,
+                owner_label: a.owner_label,
               },
               ...a.alternatives,
             ];
             return (
               <li key={k} className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2">
                 <div className="text-xs text-muted">
-                  Which player is &ldquo;{a.read_as}&rdquo;?
+                  Which player is &ldquo;{a.read_as}&rdquo;? {note}
                 </div>
-                <div className="mt-1.5 grid gap-1">
+                <div className="mt-2 grid gap-1.5">
                   {options.map((o) => (
-                    <label key={o.player_id} className="flex cursor-pointer items-baseline gap-2 text-sm text-foreground">
+                    <label
+                      key={o.player_id}
+                      className={`flex w-full min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 ${
+                        choices[k] === o.player_id ? "border-accent bg-accent/10" : "border-border-strong"
+                      }`}
+                    >
                       <input
                         type="radio"
                         name={k}
+                        className="shrink-0"
                         checked={choices[k] === o.player_id}
                         onChange={() => onChoose(k, o.player_id)}
                       />
-                      <span className="font-medium">{o.label}</span>
-                      <span className="font-mono text-[10px] text-muted-2">
-                        {o.detail}
-                        {o.owner_roster_id !== null ? " · rostered here" : ""}
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-foreground">{o.label}</span>
+                        <span className="block text-xs text-muted">
+                          {o.detail} · {ownerPhrase(o.owner_roster_id, o.owner_label, ctx.myRosterId, ctx.leagueName)}
+                        </span>
                       </span>
                     </label>
                   ))}
@@ -388,22 +422,14 @@ function SideList({
               </li>
             );
           }
-          const tone =
-            a.confidence === "exact"
-              ? "border-border-strong"
-              : "border-warning/50 bg-warning/5";
+          const tone = note ? "border-warning/50 bg-warning/5" : "border-border-strong";
           return (
             <li key={k} className={`rounded-md border px-3 py-2 ${tone}`}>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm font-medium text-foreground">{a.label}</span>
-                <span className="font-mono text-[10px] text-muted-2">{a.detail}</span>
+                <span className="shrink-0 font-mono text-[10px] text-muted-2">{a.detail}</span>
               </div>
-              {a.confidence !== "exact" && (
-                <div className="mt-0.5 text-xs text-muted">
-                  {a.confidence === "unmatched" ? "Not matched. " : "Best guess. "}
-                  Read as &ldquo;{a.read_as}&rdquo;.
-                </div>
-              )}
+              {note && <div className="mt-0.5 text-xs text-warning">{note}</div>}
             </li>
           );
         })}

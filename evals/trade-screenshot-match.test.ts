@@ -9,8 +9,11 @@
  */
 
 import {
+  assetNote,
   cleanReadText,
+  formValuesFromRead,
   matchScreenshotTrade,
+  readableWait,
   ScreenshotReadError,
   type ExtractedAsset,
   type ExtractedTrade,
@@ -19,6 +22,9 @@ import {
 } from "../src/lib/trade/screenshot-match";
 import { canonicalManagerLabel, leagueManagerOptions } from "../src/lib/trade/manager-options";
 import type { SleeperLeagueUser, SleeperRoster } from "../src/lib/sleeper/schemas";
+import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { buildFormatRulesFromRosterPositions } from "../src/lib/engine/llm-contract";
+import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
 
 let passed = 0;
 let failed = 0;
@@ -45,9 +51,9 @@ const POOL: MatchPlayer[] = [
 
 // izzydabomb = roster 1 (owns Stroud). jwatts0723 = roster 2 (owns Shakir, Reed).
 const ROSTERS: MatchRoster[] = [
-  { roster_id: 1, manager_names: ["izzydabomb"], player_ids: ["9758", "9509"] },
-  { roster_id: 2, manager_names: ["jwatts0723"], player_ids: ["7564", "9488"] },
-  { roster_id: 3, manager_names: ["watticusgg"], player_ids: ["9221"] },
+  { roster_id: 1, manager_names: ["izzydabomb"], player_ids: ["9758", "9509"], label: "Green Pants (izzydabomb)" },
+  { roster_id: 2, manager_names: ["jwatts0723"], player_ids: ["7564", "9488"], label: "Watts, Up (jwatts0723)" },
+  { roster_id: 3, manager_names: ["watticusgg"], player_ids: ["9221"], label: "Mud Crabs (watticusgg)" },
 ];
 
 const player = (name: string, position: string, team: string): ExtractedAsset => ({
@@ -75,10 +81,14 @@ console.log("\n── chat trade card (Stroud for Shakir + picks) ──");
   check("user sends Stroud", m.you_send.length === 1 && m.you_send[0].label === "C.J. Stroud", JSON.stringify(m.you_send));
   check("Stroud match is exact", m.you_send[0].confidence === "exact");
   check("user receives Shakir + 4 picks", m.you_receive.length === 5 && m.you_receive[0].label === "Khalil Shakir");
-  check("pick label keeps original owner", m.you_receive[1].label === "2028 2nd (via jwatts0723)", m.you_receive[1].label);
-  check("other manager is jwatts0723", m.other_manager === "jwatts0723");
+  check("pick origin uses the Team (handle) label, no commas", m.you_receive[1].label === "2028 2nd from Watts Up (jwatts0723)", m.you_receive[1].label);
+  check("pick has no duplicate owner line", m.you_receive[1].detail === "Rookie pick", m.you_receive[1].detail ?? "");
+  check("other manager is the roster label", m.other_manager === "Watts, Up (jwatts0723)", m.other_manager ?? "");
+  check("side reason names the user's team", m.side_reason === "You are Green Pants (izzydabomb) in this screenshot.", m.side_reason);
   check("sides high confidence", m.side_confidence === "high", m.side_reason);
   check("no warnings", m.warnings.length === 0, m.warnings.join(" | "));
+  const ctx = { expectedRosterId: m.other_roster_id, myRosterId: 1, leagueName: "Dynasty Disasters" };
+  check("clean items carry no note", [...m.you_send.map((a) => assetNote(a, { ...ctx, side: "send", expectedRosterId: 1 })), ...m.you_receive.map((a) => assetNote(a, { ...ctx, side: "receive" }))].every((n) => n === null));
 }
 
 console.log("\n── offer screen, own header cut off (Stroud for Reed + picks) ──");
@@ -127,7 +137,9 @@ console.log("\n── look-alike names (two B. Robinson RBs on ATL) ──");
   check("best guess is the user's rostered Bijan", a?.label === "Bijan Robinson", a?.label);
   check("Brian Robinson offered as the alternative", a?.alternatives.length === 1 && a.alternatives[0].label === "Brian Robinson Jr.");
   check("Wan'Dale (WR, NYG) not offered", !a?.alternatives.some((c) => c.label.startsWith("Wan")));
-  check("warning asks the user to pick", m.warnings.some((w) => w.includes("Pick the right one")));
+  check("no item warning in the shared list", m.warnings.length === 0, m.warnings.join(" | "));
+  check("the item itself asks the user to pick", assetNote(a!, { side: "send", expectedRosterId: 1, myRosterId: 1, leagueName: "Dynasty Disasters" }) === "Pick the player the screenshot means.");
+  check("look-alike options name their roster", a?.owner_label === "Green Pants (izzydabomb)" && a.alternatives[0].owner_label === "Mud Crabs (watticusgg)");
 
   const full = matchScreenshotTrade({
     extracted: { ...extracted, parties: [{ manager: "jwatts0723", receives: [player("Bijan Robinson", "RB", "ATL")] }, extracted.parties[1]] },
@@ -135,6 +147,40 @@ console.log("\n── look-alike names (two B. Robinson RBs on ATL) ──");
   });
   check("a full first name is not ambiguous", full.you_send[0]?.confidence === "exact", full.you_send[0]?.confidence);
 }
+
+console.log("\n── best-guess owner notes ──");
+{
+  // "C. Ridley" reads as a player on no roster; Brian Robinson sits on a
+  // third team, not the offering one.
+  const pool: MatchPlayer[] = [
+    ...POOL,
+    { player_id: "4981", first_name: "Calvin", last_name: "Ridley", full_name: "Calvin Ridley", position: "WR", team: "TEN", search_rank: 300 },
+    { player_id: "4982", first_name: "Calvin", last_name: "Ridley", full_name: "Calvin Ridley", position: "WR", team: null, search_rank: 9999 },
+  ];
+  const m = matchScreenshotTrade({
+    extracted: {
+      format: "chat_card", league_name: null,
+      parties: [
+        { manager: "jwatts0723", receives: [player("C. Stroud", "QB", "HOU")] },
+        { manager: "izzydabomb", receives: [player("C. Ridley", "WR", "LV"), player("Brian Robinson", "RB", "ATL")] },
+      ],
+    },
+    pool, rosters: ROSTERS, myRosterId: 1,
+  });
+  const ctx = { side: "receive" as const, expectedRosterId: m.other_roster_id, myRosterId: 1, leagueName: "Dynasty Disasters" };
+  const ridley = m.you_receive[0];
+  const ridleyNote = assetNote(ridley, ctx) ?? "";
+  check("Ridley is a best guess", ridley.confidence === "likely", ridley.confidence);
+  check("best guess on no roster says so", ridleyNote.includes("Calvin Ridley is on no Dynasty Disasters roster"), ridleyNote);
+  check("no bare Confirm.", !/Confirm\./.test(ridleyNote), ridleyNote);
+  const robNote = assetNote(m.you_receive[1], ctx) ?? "";
+  check("player on a third roster names it", robNote.includes("on Mud Crabs (watticusgg), not the offering team"), robNote);
+}
+
+console.log("\n── readable waits ──");
+check("a day-cap wait reads in hours", readableWait(52_341_000) === "15 hours", readableWait(52_341_000) ?? "");
+check("a short wait reads in minutes", readableWait(61_000) === "2 minutes", readableWait(61_000) ?? "");
+check("no reset time falls back", readableWait(0) === null);
 
 console.log("\n── guards ──");
 {
@@ -159,7 +205,16 @@ console.log("\n── guards ──");
     },
     pool: POOL, rosters: ROSTERS, myRosterId: 1,
   });
-  check("unknown player is kept and flagged", m.you_send[0]?.confidence === "unmatched" && m.warnings.length > 0);
+  check("unknown player is kept and flagged", m.you_send[0]?.confidence === "unmatched");
+  check("unknown player note says what to type", assetNote(m.you_send[0]!, { side: "send", expectedRosterId: 1, myRosterId: 1, leagueName: null }) === 'No player matches "X. Nobody WR - KC". Type the player you meant in You send.');
+  // Design QA 2026-11-30: "Fill the form to edit" used to turn an
+  // unmatched item into a normal chip. It now stays out of the form.
+  const values = formValuesFromRead({
+    send: { assets: m.you_send, chosen: [] },
+    receive: { assets: m.you_receive, chosen: [] },
+  });
+  check("unmatched item stays out of the form", values.you_send.length === 0 && values.you_receive.join("|") === "Khalil Shakir", JSON.stringify(values));
+  check("unmatched item is listed as left out", values.left_out.length === 1 && values.left_out[0].side === "send" && values.left_out[0].read_as === "X. Nobody WR - KC", JSON.stringify(values.left_out));
 
   // Injection guard: text read from a crafted image is flattened + clipped
   // before it can reach the trade prompt.
@@ -196,6 +251,20 @@ console.log("\n── guards ──");
   check("picker lists other managers with canonical labels", JSON.stringify(opts) === JSON.stringify(["jwatts0723", "Mud Crabs (KnewJack)"]));
   check("screenshot handle maps to the picker label", canonicalManagerLabel("@knewjack", rosters, users) === "Mud Crabs (KnewJack)");
   check("unknown manager name passes through", canonicalManagerLabel("stranger", rosters, users) === "stranger");
+}
+
+// Trade page note: the real-league snapshot (week 12) has Finders Keepers
+// past its week-11 deadline and Dynasty Disasters still open.
+{
+  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const week = (snap.nfl_state as { week: number }).week;
+  const win = (name: string) => {
+    const l = snap.leagues.find((x) => x.league.league_id === name)!.league as { roster_positions?: string[]; settings?: Record<string, unknown> };
+    return tradeWindow(buildFormatRulesFromRosterPositions({ rosterPositions: l.roster_positions ?? [], scoringHighlights: [], isSuperflex: false, leagueSettings: l.settings ?? null }), week);
+  };
+  const fk = win("1344495382889000960");
+  check("Finders Keepers reads deadline passed", !fk.open && fk.reason === "deadline_passed" && fk.deadline_week === 11, JSON.stringify(fk));
+  check("Dynasty Disasters trades are open", win("1315790476086878208").open);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

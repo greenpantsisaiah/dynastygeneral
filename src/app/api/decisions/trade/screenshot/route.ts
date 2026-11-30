@@ -17,6 +17,7 @@ import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { checkProGate } from "@/lib/auth/paywall";
 import { __dumpAllPlayers } from "@/lib/players/cache";
 import {
+  getLeague,
   getLeagueUsers,
   getRosters,
   getUserByUsername,
@@ -26,10 +27,11 @@ import {
   ALLOWED_IMAGE_TYPES,
   readTradeScreenshot,
 } from "@/lib/trade/screenshot-read";
-import { canonicalManagerLabel } from "@/lib/trade/manager-options";
+import { canonicalManagerLabel, rosterLabelById } from "@/lib/trade/manager-options";
 import {
   ScreenshotReadError,
   matchScreenshotTrade,
+  readableWait,
   type MatchRoster,
 } from "@/lib/trade/screenshot-match";
 
@@ -93,9 +95,15 @@ export async function POST(req: Request) {
     ? await checkRateLimit("trade-screenshot-user", `user:${gate.user.id}`)
     : ipRate;
   if (!rate.allowed) {
-    const wait = Math.ceil(rate.reset_ms / 1000);
+    const wait = Math.max(1, Math.ceil(rate.reset_ms / 1000));
+    const readable = readableWait(rate.reset_ms);
     return Response.json(
-      { ok: false, error: `Too many screenshot uploads. Wait ${wait}s.` },
+      {
+        ok: false,
+        error: readable
+          ? `Screenshot upload limit reached. Try again in ${readable}, or type the trade below.`
+          : "Screenshot upload limit reached. Try again later, or type the trade below.",
+      },
       { status: 429, headers: { "retry-after": String(wait) } },
     );
   }
@@ -133,13 +141,19 @@ export async function POST(req: Request) {
 
   try {
     // League data and the vision read run in parallel.
-    const [read, rosters, users, me, pool] = await Promise.all([
+    const [read, rosters, users, me, pool, league] = await Promise.all([
       readTradeScreenshot({ base64: image_base64, mediaType: media_type }),
       getRosters(league_id),
       getLeagueUsers(league_id),
       sleeper_username ? getUserByUsername(sleeper_username) : Promise.resolve(null),
       __dumpAllPlayers(),
+      getLeague(league_id).catch((err: unknown) => {
+        const e = err instanceof Error ? err : new Error(String(err));
+        console.error("[decisions:trade:screenshot] league name", e.message, e.stack);
+        return null;
+      }),
     ]);
+    const labels = rosterLabelById(rosters, users);
 
     const nameById = new Map<string, string[]>();
     for (const u of users) {
@@ -156,6 +170,7 @@ export async function POST(req: Request) {
       // draft; trades are proposed between drafts. A player missing here
       // still resolves through the full player pool.
       player_ids: r.players ?? [],
+      label: labels.get(r.roster_id),
     }));
     const myRoster = me
       ? rosters.find((r) => isRosterOwnedBy(r, me.user_id)) ?? null
@@ -180,7 +195,8 @@ export async function POST(req: Request) {
       ok: true,
       engine_mode: read.mode,
       format: read.extracted.format,
-      league_name: read.extracted.league_name,
+      // The real league name, not the one the image printed.
+      league_name: league?.name ?? read.extracted.league_name,
       ...match,
     });
   } catch (err) {

@@ -37,6 +37,14 @@ export function canonicalManagerLabel(
   return hit?.label ?? name;
 }
 
+/** roster_id -> canonical "Team (handle)" label, for the screenshot matcher. */
+export function rosterLabelById(
+  rosters: SleeperRoster[],
+  users: SleeperLeagueUser[],
+): Map<number, string> {
+  return new Map(rosterLabels(rosters, users).map(({ roster, label }) => [roster.roster_id, label]));
+}
+
 function rosterLabels(rosters: SleeperRoster[], users: SleeperLeagueUser[]) {
   const teamById = new Map<string, string>();
   const handleById = new Map<string, string>();

@@ -62,6 +62,8 @@ export type MatchRoster = {
   /** Display names (and usernames when known) of every owner / co-owner. */
   manager_names: string[];
   player_ids: string[];
+  /** The canonical "Team (handle)" display (`managerLabel`). */
+  label?: string;
 };
 
 export type MatchConfidence = "exact" | "likely" | "ambiguous" | "unmatched";
@@ -78,6 +80,8 @@ export type MatchedAsset = {
   detail: string | null;
   /** Roster that owns the player today (null for picks / free agents). */
   owner_roster_id: number | null;
+  /** "Team (handle)" of that roster, null when no roster owns it. */
+  owner_label: string | null;
   /**
    * Look-alikes the screenshot cannot tell apart from `label` (same
    * initial, surname, position, team). Non-empty means the user must
@@ -91,15 +95,24 @@ export type AssetChoice = {
   label: string;
   detail: string;
   owner_roster_id: number | null;
+  owner_label: string | null;
 };
 
 export type ScreenshotTradeMatch = {
   you_send: MatchedAsset[];
   you_receive: MatchedAsset[];
   other_manager: string | null;
+  /** The other party's roster when its manager name matched one. */
+  other_roster_id: number | null;
+  /** The user's roster, echoed so the confirm step can phrase owner notes. */
+  my_roster_id: number | null;
   side_confidence: "high" | "low";
   side_reason: string;
-  /** Plain-language problems the confirm step should show. */
+  /**
+   * Problems that belong to no single item (the trade does not involve
+   * you, your username is unknown). Item problems live on the item as
+   * `assetNote(...)`, one note per item.
+   */
   warnings: string[];
 };
 
@@ -257,77 +270,192 @@ export function cleanReadText(s: string, max = 60): string {
     .slice(0, max);
 }
 
-function pickLabel(a: ExtractedAsset): { label: string; ok: boolean } {
+/**
+ * Labels feed comma-separated token inputs, so a label never carries a
+ * comma (a team named "Smith, Inc." would split into two tokens).
+ */
+function noCommas(s: string): string {
+  return s.replace(/,/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function pickLabel(
+  a: ExtractedAsset,
+  ownerLabel: (printed: string) => string,
+): { label: string; ok: boolean } {
   if (a.season && a.round) {
-    const owner = a.original_owner ? cleanReadText(a.original_owner.replace(/^@/, ""), 40) : "";
-    const via = owner ? ` (via ${owner})` : "";
-    return { label: `${a.season} ${ordinal(a.round)}${via}`, ok: true };
+    const printed = a.original_owner ? cleanReadText(a.original_owner.replace(/^@/, ""), 40) : "";
+    const from = printed ? ` from ${noCommas(ownerLabel(printed))}` : "";
+    return { label: `${a.season} ${ordinal(a.round)}${from}`, ok: true };
   }
-  return { label: cleanReadText(a.raw_text), ok: false };
+  return { label: noCommas(cleanReadText(a.raw_text)), ok: false };
 }
 
 function resolveAssets(
   assets: ExtractedAsset[],
   pool: MatchPlayer[],
   ownerByPlayerId: Map<string, number>,
-  warnings: string[],
+  labelOfRoster: (rosterId: number | null) => string | null,
+  ownerLabel: (printed: string) => string,
 ): MatchedAsset[] {
   const out: MatchedAsset[] = [];
   for (const a of assets) {
     if (a.kind === "pick") {
-      const { label, ok } = pickLabel(a);
-      if (!ok) warnings.push(`Could not read the year or round for "${a.raw_text}".`);
+      const { label, ok } = pickLabel(a, ownerLabel);
       out.push({
         kind: "pick",
         label,
         read_as: a.raw_text,
         confidence: ok ? "exact" : "unmatched",
         player_id: null,
-        detail: a.original_owner ? `Original owner ${a.original_owner}` : "Rookie pick",
+        detail: "Rookie pick",
         owner_roster_id: null,
+        owner_label: null,
         alternatives: [],
       });
       continue;
     }
     const hit = matchPlayer(a, pool, ownerByPlayerId);
     if (!hit) {
-      warnings.push(`No player match for "${a.raw_text}". Fix it before evaluating.`);
       out.push({
         kind: "player",
-        label: cleanReadText(a.name ?? a.raw_text),
+        label: noCommas(cleanReadText(a.name ?? a.raw_text)),
         read_as: a.raw_text,
         confidence: "unmatched",
         player_id: null,
         detail: [a.position, a.team].filter(Boolean).join(" · ") || null,
         owner_roster_id: null,
+        owner_label: null,
         alternatives: [],
       });
       continue;
     }
-    if (hit.confidence === "likely") {
-      warnings.push(`"${a.raw_text}" read as ${playerLabel(hit.player)}. Confirm.`);
-    }
-    if (hit.confidence === "ambiguous") {
-      const names = [hit.player, ...hit.alternatives].map(playerLabel).join(" or ");
-      warnings.push(`"${a.raw_text}" matches more than one player (${names}). Pick the right one.`);
-    }
+    const owner = ownerByPlayerId.get(hit.player.player_id) ?? null;
     out.push({
       kind: "player",
-      label: playerLabel(hit.player),
+      label: noCommas(playerLabel(hit.player)),
       read_as: a.raw_text,
       confidence: hit.confidence,
       player_id: hit.player.player_id,
       detail: playerDetail(hit.player),
-      owner_roster_id: ownerByPlayerId.get(hit.player.player_id) ?? null,
-      alternatives: hit.alternatives.map((p) => ({
-        player_id: p.player_id,
-        label: playerLabel(p),
-        detail: playerDetail(p),
-        owner_roster_id: ownerByPlayerId.get(p.player_id) ?? null,
-      })),
+      owner_roster_id: owner,
+      owner_label: labelOfRoster(owner),
+      alternatives: hit.alternatives.map((p) => {
+        const altOwner = ownerByPlayerId.get(p.player_id) ?? null;
+        return {
+          player_id: p.player_id,
+          label: noCommas(playerLabel(p)),
+          detail: playerDetail(p),
+          owner_roster_id: altOwner,
+          owner_label: labelOfRoster(altOwner),
+        };
+      }),
     });
   }
   return out;
+}
+
+/** Where a player sits, said from the user's chair. */
+export function ownerPhrase(
+  ownerRosterId: number | null,
+  ownerLabel: string | null,
+  myRosterId: number | null,
+  leagueName: string | null,
+): string {
+  if (ownerRosterId === null) {
+    return leagueName ? `on no ${leagueName} roster` : "on no roster in this league";
+  }
+  if (myRosterId !== null && ownerRosterId === myRosterId) return "on your team";
+  return `on ${ownerLabel ?? "another roster"}`;
+}
+
+/**
+ * The one note an item carries on the confirm step, or null when it
+ * matched cleanly. `expectedRosterId` is the roster that should own the
+ * item: yours for what you send, the offering team's for what you
+ * receive (null when that team is unknown). Every note ends in the
+ * action to take.
+ */
+export function assetNote(
+  a: Pick<MatchedAsset, "kind" | "label" | "read_as" | "confidence" | "owner_roster_id" | "owner_label">,
+  ctx: {
+    side: "send" | "receive";
+    expectedRosterId: number | null;
+    myRosterId: number | null;
+    leagueName: string | null;
+  },
+): string | null {
+  const field = ctx.side === "send" ? "You send" : "You receive";
+  if (a.confidence === "unmatched") {
+    return a.kind === "pick"
+      ? `Could not read the year and round. Type the pick in ${field}, like "2027 1st".`
+      : `No player matches "${a.read_as}". Type the player you meant in ${field}.`;
+  }
+  if (a.confidence === "ambiguous") return "Pick the player the screenshot means.";
+  if (a.kind !== "player") return null;
+  const where = ownerPhrase(a.owner_roster_id, a.owner_label, ctx.myRosterId, ctx.leagueName);
+  const misplaced =
+    a.owner_roster_id === null ||
+    (ctx.expectedRosterId !== null && a.owner_roster_id !== ctx.expectedRosterId);
+  if (a.confidence === "likely") {
+    return misplaced
+      ? `Best guess for "${a.read_as}". ${a.label} is ${where}. If that's wrong, fix it in the form.`
+      : `Best guess for "${a.read_as}" (${where}). If that's wrong, fix it in the form.`;
+  }
+  if (misplaced) {
+    const expected = ctx.side === "send" ? "your team" : "the offering team";
+    return `${a.label} is ${where}, not ${expected}. Check the screenshot or swap sides.`;
+  }
+  return null;
+}
+
+/** One asset as the form receives it, after the user's look-alike picks. */
+export type FormSideInput = {
+  assets: Pick<MatchedAsset, "label" | "read_as" | "confidence" | "player_id" | "alternatives">[];
+  /** Chosen player_id per asset index (look-alike picks). */
+  chosen: (string | undefined)[];
+};
+
+export type LeftOutItem = { side: "send" | "receive"; read_as: string };
+
+/**
+ * Turn the confirmed read into form values. An item that matched no
+ * player (or a pick with no readable year and round) never enters the
+ * form as a normal chip: it comes back in `left_out` so the form can
+ * keep a note on screen saying what to type.
+ */
+export function formValuesFromRead(sides: { send: FormSideInput; receive: FormSideInput }): {
+  you_send: string[];
+  you_receive: string[];
+  left_out: LeftOutItem[];
+} {
+  const left_out: LeftOutItem[] = [];
+  const labels = (side: "send" | "receive") => {
+    const { assets, chosen } = sides[side];
+    const out: string[] = [];
+    assets.forEach((a, i) => {
+      if (a.confidence === "unmatched") {
+        left_out.push({ side, read_as: cleanReadText(a.read_as) });
+        return;
+      }
+      const pick = chosen[i];
+      out.push(
+        !pick || pick === a.player_id
+          ? a.label
+          : a.alternatives.find((c) => c.player_id === pick)?.label ?? a.label,
+      );
+    });
+    return out;
+  };
+  return { you_send: labels("send"), you_receive: labels("receive"), left_out };
+}
+
+/** "14 hours" / "9 minutes": a rate-limit wait people can read. */
+export function readableWait(ms: number): string | null {
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const minutes = Math.ceil(ms / 60_000);
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const hours = Math.round(minutes / 60);
+  return `${hours} hour${hours === 1 ? "" : "s"}`;
 }
 
 export function matchScreenshotTrade(args: {
@@ -342,6 +470,11 @@ export function matchScreenshotTrade(args: {
 
   const ownerByPlayerId = new Map<string, number>();
   for (const r of rosters) for (const id of r.player_ids) ownerByPlayerId.set(id, r.roster_id);
+  const labelOfRoster = (rid: number | null): string | null => {
+    if (rid === null) return null;
+    const r = rosters.find((x) => x.roster_id === rid);
+    return r ? r.label ?? r.manager_names[0] ?? `Roster ${rid}` : null;
+  };
 
   const parties = extracted.parties.filter((p) => p.receives.length > 0);
   if (parties.length !== 2) {
@@ -352,19 +485,25 @@ export function matchScreenshotTrade(args: {
     );
   }
 
-  const resolved = parties.map((p) => ({
-    manager: p.manager,
-    assets: resolveAssets(p.receives, pool, ownerByPlayerId, warnings),
-  }));
-
   const rosterOfManager = (name: string | null): number | null => {
     const h = normHandle(name);
     if (!h) return null;
     for (const r of rosters) {
       if (r.manager_names.some((m) => normHandle(m) === h)) return r.roster_id;
+      if (r.label && normHandle(r.label) === h) return r.roster_id;
     }
     return null;
   };
+  // A pick's printed origin ("jwatts0723") reads as that manager's label.
+  const ownerLabel = (printed: string): string =>
+    labelOfRoster(rosterOfManager(printed)) ?? printed;
+  const managerShown = (name: string | null): string =>
+    labelOfRoster(rosterOfManager(name)) ?? `@${(name ?? "").replace(/^@/, "")}`;
+
+  const resolved = parties.map((p) => ({
+    manager: p.manager,
+    assets: resolveAssets(p.receives, pool, ownerByPlayerId, labelOfRoster, ownerLabel),
+  }));
 
   // Which party IS the user. -1 = unknown.
   let me = -1;
@@ -376,7 +515,7 @@ export function matchScreenshotTrade(args: {
     const idx = resolved.findIndex((p) => rosterOfManager(p.manager) === myRosterId);
     if (idx >= 0) {
       me = idx;
-      reason = `Matched @${resolved[idx].manager?.replace(/^@/, "")} to your team.`;
+      reason = `You are ${managerShown(resolved[idx].manager)} in this screenshot.`;
     }
   }
 
@@ -387,7 +526,7 @@ export function matchScreenshotTrade(args: {
     );
     if (owns[0] !== owns[1]) {
       me = owns[0] > owns[1] ? 1 : 0;
-      reason = "Your roster owns the players on the other side.";
+      reason = "Your team owns the players in You send.";
     }
   }
 
@@ -397,14 +536,14 @@ export function matchScreenshotTrade(args: {
     const otherIdx = known.findIndex((rid) => rid !== null && rid !== myRosterId);
     if (otherIdx >= 0) {
       me = otherIdx === 0 ? 1 : 0;
-      reason = `@${resolved[otherIdx].manager?.replace(/^@/, "")} is the other manager.`;
+      reason = `${managerShown(resolved[otherIdx].manager)} is the other manager.`;
     }
   }
 
   if (me < 0) {
     me = 0;
     confident = false;
-    reason = "Could not tell which side is yours. Check the sides.";
+    reason = "Could not tell which side is yours.";
   }
 
   const mine = resolved[me];
@@ -417,7 +556,7 @@ export function matchScreenshotTrade(args: {
     mine.assets.some((a) => a.owner_roster_id === myRosterId)
   ) {
     confident = false;
-    reason = "Some players you would receive are already on your roster. Check the sides.";
+    reason = "Some players in You receive are already on your team.";
   }
 
   // The trade does not involve the user at all.
@@ -431,17 +570,21 @@ export function matchScreenshotTrade(args: {
         return rid !== null && rid !== myRosterId;
       });
     if (!myRosterInvolved && bothNamedOthers) {
-      warnings.push("Neither side of this trade is your team. The read assumes you are one side.");
+      warnings.push("Neither side of this trade is your team. Check the screenshot is from your league.");
       confident = false;
     }
   }
 
-  const otherManager = theirs.manager ? theirs.manager.replace(/^@/, "") : null;
+  const otherRosterId = rosterOfManager(theirs.manager);
+  const otherManager =
+    labelOfRoster(otherRosterId) ?? (theirs.manager ? theirs.manager.replace(/^@/, "") : null);
   return {
     // The user SENDS what the other party receives.
     you_send: theirs.assets,
     you_receive: mine.assets,
     other_manager: otherManager,
+    other_roster_id: otherRosterId !== myRosterId ? otherRosterId : null,
+    my_roster_id: myRosterId,
     side_confidence: confident ? "high" : "low",
     side_reason: reason,
     warnings,

@@ -178,6 +178,22 @@ export function TradeForm({
         />
       )}
       <form ref={formRef} onSubmit={onSubmit} className="grid gap-4">
+        {mode === "incoming" && shot && shot.left_out.length > 0 && (
+          <div
+            role="status"
+            className="rounded-md border border-warning/50 bg-warning/5 px-4 py-3 text-sm text-foreground"
+          >
+            <p className="font-medium">Not added from the screenshot:</p>
+            <ul className="mt-1 space-y-0.5 text-xs text-muted">
+              {shot.left_out.map((x, i) => (
+                <li key={i}>
+                  &ldquo;{x.read_as}&rdquo;: type the player or pick you meant in{" "}
+                  {x.side === "send" ? "You send" : "You receive"}.
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {mode === "incoming" ? (
           <IncomingFields
             fill={fill}
