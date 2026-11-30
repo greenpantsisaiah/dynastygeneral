@@ -42,9 +42,15 @@ Write the brief with this shape. Voice A, no em dashes, numbers with units, lead
 ## Kill or pause check
 <"None triggered" or which criterion is true and the evidence>
 
+## Funnel scorecard (week of <Monday>)
+| Stage | This week | Last week | Target | Owner | On track? |
+(the table in docs/team/FUNNEL.md, copied from the latest comment on the "Growth funnel (weekly)" issue: visits, real signups, weekly active share, week-2 return, email open and click, paid)
+Biggest drop this week: <stage to stage, with the rate>. Owner and fix: <seat, action>.
+Seats that skipped their Funnel line: <names or "none">.
+
 ## Scoreboard
 | Measure | This week | Last week | Target |
-(cost per signup that connects a league, week-2 return, Coach win rate, prediction calibration, unsupported claims live, spend MTD)
+(cost per signup that connects a league, Coach win rate, prediction calibration, unsupported claims live, spend MTD)
 
 ## What shipped
 <bullets with PR links; flag anything reverted>
@@ -63,7 +69,7 @@ Write the brief with this shape. Voice A, no em dashes, numbers with units, lead
 <this week's lesson about running an agent team, 2 to 4 sentences>
 ```
 
-Decisions go first because they are the only part that needs Isaiah. Give each one a recommendation and a default, so silence still moves work forward unless the step is red tier, in which case silence means wait.
+Decisions go first because they are the only part that needs Isaiah. The funnel scorecard comes right after the kill check: if the funnel issue has no comment for this week, run the `Funnel weekly` workflow before writing the brief, and if it still fails, say which stage is dark and why. Give each one a recommendation and a default, so silence still moves work forward unless the step is red tier, in which case silence means wait.
 
 ## Delivery
 
