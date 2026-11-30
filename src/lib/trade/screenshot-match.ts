@@ -244,12 +244,26 @@ function playerDetail(p: MatchPlayer): string {
   return [p.position, p.team ?? "FA"].filter(Boolean).join(" · ");
 }
 
+/**
+ * Text read from an image that did not resolve to a known player or a
+ * clean pick. It can reach the trade prompt, so strip control characters,
+ * collapse whitespace and keep it short.
+ */
+export function cleanReadText(s: string, max = 60): string {
+  return s
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
 function pickLabel(a: ExtractedAsset): { label: string; ok: boolean } {
   if (a.season && a.round) {
-    const via = a.original_owner ? ` (via ${a.original_owner.replace(/^@/, "")})` : "";
+    const owner = a.original_owner ? cleanReadText(a.original_owner.replace(/^@/, ""), 40) : "";
+    const via = owner ? ` (via ${owner})` : "";
     return { label: `${a.season} ${ordinal(a.round)}${via}`, ok: true };
   }
-  return { label: a.raw_text.trim(), ok: false };
+  return { label: cleanReadText(a.raw_text), ok: false };
 }
 
 function resolveAssets(
@@ -280,7 +294,7 @@ function resolveAssets(
       warnings.push(`No player match for "${a.raw_text}". Fix it before evaluating.`);
       out.push({
         kind: "player",
-        label: a.name ?? a.raw_text,
+        label: cleanReadText(a.name ?? a.raw_text),
         read_as: a.raw_text,
         confidence: "unmatched",
         player_id: null,
@@ -295,7 +309,7 @@ function resolveAssets(
     }
     if (hit.confidence === "ambiguous") {
       const names = [hit.player, ...hit.alternatives].map(playerLabel).join(" or ");
-      warnings.push(`"${a.raw_text}" could be ${names}. Pick the right one.`);
+      warnings.push(`"${a.raw_text}" matches more than one player (${names}). Pick the right one.`);
     }
     out.push({
       kind: "player",

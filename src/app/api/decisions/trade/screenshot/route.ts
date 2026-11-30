@@ -26,6 +26,7 @@ import {
   ALLOWED_IMAGE_TYPES,
   readTradeScreenshot,
 } from "@/lib/trade/screenshot-read";
+import { canonicalManagerLabel } from "@/lib/trade/manager-options";
 import {
   ScreenshotReadError,
   matchScreenshotTrade,
@@ -37,9 +38,28 @@ export const maxDuration = 45;
 
 const LEAGUE_ID_RE = /^[a-zA-Z0-9_-]{1,32}$/;
 const USERNAME_RE = /^[a-zA-Z0-9._-]{1,60}$/;
-// ~3.75 MB decoded. The client downscales to a 2000px long edge JPEG
-// (typically 200-500 KB) before upload, so this only stops abuse.
-const MAX_BASE64_CHARS = 5_000_000;
+// 3 MB decoded (under Vercel's ~4.5 MB body cap). The client downscales
+// to a 2000px long edge JPEG (typically 200-500 KB), so this only stops abuse.
+const MAX_BASE64_CHARS = 4_000_000;
+const MAX_BODY_BYTES = 4_200_000;
+
+// The bytes must be the image type the client claims.
+function magicMatches(base64: string, mediaType: string): boolean {
+  const head = Buffer.from(base64.slice(0, 16), "base64");
+  const hex = head.toString("hex");
+  switch (mediaType) {
+    case "image/jpeg":
+      return hex.startsWith("ffd8ff");
+    case "image/png":
+      return hex.startsWith("89504e470d0a1a0a");
+    case "image/gif":
+      return head.toString("ascii", 0, 4) === "GIF8";
+    case "image/webp":
+      return head.toString("ascii", 0, 4) === "RIFF" && head.toString("ascii", 8, 12) === "WEBP";
+    default:
+      return false;
+  }
+}
 
 const bodySchema = z.object({
   league_id: z.string().regex(LEAGUE_ID_RE),
@@ -49,7 +69,8 @@ const bodySchema = z.object({
     .string()
     .min(100)
     .max(MAX_BASE64_CHARS)
-    .regex(/^[A-Za-z0-9+/]+=*$/),
+    .regex(/^[A-Za-z0-9+/]+=*$/)
+    .refine((s) => s.length % 4 === 0),
 });
 
 export async function POST(req: Request) {
@@ -59,7 +80,18 @@ export async function POST(req: Request) {
   const guard = guardLlmEnforcement();
   if (guard) return guard;
 
-  const rate = await checkRateLimit("trade-screenshot", clientIpFrom(req));
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > MAX_BODY_BYTES) {
+    return Response.json(
+      { ok: false, error: "That screenshot is too large. Use a PNG or JPEG under 3 MB." },
+      { status: 413 },
+    );
+  }
+
+  const ipRate = await checkRateLimit("trade-screenshot", clientIpFrom(req));
+  const rate = ipRate.allowed
+    ? await checkRateLimit("trade-screenshot-user", `user:${gate.user.id}`)
+    : ipRate;
   if (!rate.allowed) {
     const wait = Math.ceil(rate.reset_ms / 1000);
     return Response.json(
@@ -92,6 +124,12 @@ export async function POST(req: Request) {
     );
   }
   const { league_id, sleeper_username, media_type, image_base64 } = parsed.data;
+  if (!magicMatches(image_base64, media_type)) {
+    return Response.json(
+      { ok: false, error: "That file isn't a supported screenshot. Use a PNG or JPEG under 3 MB." },
+      { status: 400 },
+    );
+  }
 
   try {
     // League data and the vision read run in parallel.
@@ -129,6 +167,8 @@ export async function POST(req: Request) {
       rosters: matchRosters,
       myRosterId: myRoster?.roster_id ?? null,
     });
+    // Fill "Who's offering" with the same "Team (handle)" the picker offers.
+    match.other_manager = canonicalManagerLabel(match.other_manager, rosters, users);
     if (!myRoster) {
       match.side_confidence = "low";
       match.warnings.unshift(

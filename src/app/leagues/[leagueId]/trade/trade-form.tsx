@@ -50,10 +50,13 @@ export function TradeForm({
   sleeperUsername,
   mode,
   prefill,
+  managers = [],
 }: {
   leagueId: string;
   sleeperUsername?: string;
   mode: EngineMode;
+  /** The league's other managers ("Team (handle)") for the "Who's offering" picker. */
+  managers?: string[];
   /** From a /home trade card: the opening offer to check (comma-separated). */
   prefill?: { send: string; receive: string; manager: string };
 }) {
@@ -178,6 +181,7 @@ export function TradeForm({
         {mode === "incoming" ? (
           <IncomingFields
             fill={fill}
+            managers={managers}
             onMounted={() => {
               if (submitAfterFill) {
                 setSubmitAfterFill(false);
@@ -268,9 +272,11 @@ function MetaWrap({
 
 function IncomingFields({
   fill,
+  managers,
   onMounted,
 }: {
   fill: { send: string; receive: string; manager: string; version: number } | null;
+  managers: string[];
   onMounted: () => void;
 }) {
   const v = fill?.version ?? 0;
@@ -300,14 +306,23 @@ function IncomingFields({
           placeholder="Type a player or pick. Add multiple. e.g. Malik Nabers, 2026 4th"
         />
       </Field>
-      <Field label="Who's offering (optional: team or manager name)">
+      <Field label="Who's offering (optional, powers the opponent read)">
         <input
           key={`manager-${v}`}
           name="other_manager"
+          list={managers.length > 0 ? "trade-managers" : undefined}
+          autoComplete="off"
           defaultValue={fill?.manager ?? ""}
-          placeholder="EO386 · TeamName"
+          placeholder={managers.length > 0 ? "Pick a manager or type a name" : "Their team or Sleeper name"}
           className={inputCls}
         />
+        {managers.length > 0 && (
+          <datalist id="trade-managers">
+            {managers.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+        )}
       </Field>
       <Field label="Context (optional: urgency, competing offers, history)">
         <textarea

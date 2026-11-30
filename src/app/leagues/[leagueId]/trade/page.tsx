@@ -8,6 +8,24 @@ export const metadata: Metadata = {
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { TradeForm } from "./trade-form";
+import { getLeagueUsers, getRosters, getUserByUsername } from "@/lib/sleeper/client";
+import { leagueManagerOptions } from "@/lib/trade/manager-options";
+
+/** Best effort: the form still works as free text if Sleeper is slow or down. */
+async function loadManagers(leagueId: string, username: string): Promise<string[]> {
+  try {
+    const [rosters, users, me] = await Promise.all([
+      getRosters(leagueId),
+      getLeagueUsers(leagueId),
+      username ? getUserByUsername(username) : Promise.resolve(null),
+    ]);
+    return leagueManagerOptions({ rosters, users, mySleeperUserId: me?.user_id ?? null });
+  } catch (err) {
+    const e = err as Error;
+    console.error("[trade:managers]", e.message, e.stack);
+    return [];
+  }
+}
 
 type PageProps = {
   params: Promise<{ leagueId: string }>;
@@ -21,6 +39,7 @@ export default async function TradePage({ params, searchParams }: PageProps) {
   const clip = (v: string) => v.slice(0, 300);
   const prefill = { send: clip(send), receive: clip(receive), manager: clip(manager) };
   const outbound = mode === "outbound";
+  const managers = outbound || !/^[a-zA-Z0-9_-]{1,32}$/.test(leagueId) ? [] : await loadManagers(leagueId, username);
 
   const back = `/leagues/${leagueId}${
     username || season
@@ -68,6 +87,7 @@ export default async function TradePage({ params, searchParams }: PageProps) {
             sleeperUsername={username}
             mode={outbound ? "outbound" : "incoming"}
             prefill={prefill}
+            managers={managers}
           />
         </div>
       </main>

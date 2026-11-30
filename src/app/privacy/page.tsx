@@ -17,7 +17,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 font-mono text-xs uppercase tracking-[0.18em] text-muted-2">
-            Last updated 2026-11-26
+            Last updated 2026-11-30
           </p>
 
           <div className="mt-8 space-y-6 text-sm leading-relaxed text-muted sm:text-base">
@@ -124,6 +124,14 @@ export default function PrivacyPage() {
                   to our AI provider as described below.
                 </li>
                 <li>
+                  Trade screenshots you upload to the trade evaluator. Your
+                  browser shrinks the image first, then we send it once to
+                  our AI provider to read the players and picks. We do not
+                  store the image or write it to our logs; it is discarded
+                  when the request ends. Only the trade it describes is
+                  shown back to you.
+                </li>
+                <li>
                   Pinned briefings (Pro tier) are stored server-side so
                   they persist across devices.
                 </li>
@@ -165,8 +173,8 @@ export default function PrivacyPage() {
               <ul className="mt-2 list-disc space-y-1 pl-5">
                 <li>
                   <strong>Anthropic (Claude API)</strong> processes your
-                  chat messages and league context to generate AI
-                  responses. Anthropic does not train its models on your
+                  chat messages, league context, and any trade screenshot
+                  you upload to generate AI responses. Anthropic does not train its models on your
                   inputs or outputs per their{" "}
                   <a
                     href="https://www.anthropic.com/legal/commercial-terms"
@@ -266,6 +274,7 @@ export default function PrivacyPage() {
                   launch, then deleted.
                 </li>
                 <li>League data: not retained server-side.</li>
+                <li>Trade screenshots: not retained server-side.</li>
                 <li>
                   Chat history (signed in) and pinned briefings: stored
                   server-side until you delete them via Account settings

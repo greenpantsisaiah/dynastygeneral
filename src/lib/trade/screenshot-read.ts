@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { isRealProduction } from "@/lib/ops/runtime";
 import { recordSpend } from "@/lib/budget";
 import {
   ScreenshotReadError,
@@ -48,24 +49,29 @@ manager: the handle without "@", or null if it is not visible.
 format: "chat_card", "offer_screen", "other" (a different trade layout), or "not_a_trade" (no trade in the image; then parties is empty).
 league_name: the league name if printed, else null.`;
 
+// Text read from an image is untrusted (a rival can post a crafted
+// screenshot). Clip every string so it cannot carry a long payload into
+// the form or the trade prompt; the matcher also sanitizes labels.
+const clipped = (max: number) => z.string().transform((s) => s.slice(0, max));
+
 const assetSchema = z.object({
   kind: z.enum(["player", "pick"]),
-  name: z.string().nullable(),
-  position: z.string().nullable(),
-  team: z.string().nullable(),
+  name: clipped(80).nullable(),
+  position: clipped(10).nullable(),
+  team: clipped(10).nullable(),
   season: z.number().int().nullable(),
   round: z.number().int().nullable(),
-  original_owner: z.string().nullable(),
-  raw_text: z.string(),
+  original_owner: clipped(60).nullable(),
+  raw_text: clipped(200),
 });
 
 const extractedSchema = z.object({
   format: z.enum(["chat_card", "offer_screen", "other", "not_a_trade"]),
-  league_name: z.string().nullable(),
+  league_name: clipped(120).nullable(),
   parties: z
     .array(
       z.object({
-        manager: z.string().nullable(),
+        manager: clipped(60).nullable(),
         receives: z.array(assetSchema).max(30),
       }),
     )
@@ -128,9 +134,10 @@ const EXTRACT_JSON_SCHEMA = {
 let client: Anthropic | null = null;
 function getClient(): Anthropic | null {
   if (!process.env.ANTHROPIC_API_KEY) return null;
-  // 40s per request (under the route's 45s maxDuration) so a slow call
-  // surfaces as a clean error instead of a hard function kill.
-  client ??= new Anthropic({ timeout: 40_000, maxRetries: 1 });
+  // 20s per attempt, one retry: 40s worst case, under the route's 45s
+  // maxDuration, so a slow call surfaces as a clean error instead of a
+  // hard function kill. A low-effort transcription finishes in ~5-12s.
+  client ??= new Anthropic({ timeout: 20_000, maxRetries: 1 });
   return client;
 }
 
@@ -160,13 +167,20 @@ export async function readTradeScreenshot(args: {
   mediaType: AllowedImageType;
 }): Promise<{ extracted: ExtractedTrade; mode: "live" | "stub" }> {
   const anthropic = getClient();
-  if (!anthropic) return { extracted: STUB, mode: "stub" };
+  if (!anthropic) {
+    // Never show a canned trade to a real user: a missing key in
+    // production is a fault (the route logs it and an incident opens).
+    if (isRealProduction()) throw new Error("ANTHROPIC_API_KEY missing in production");
+    return { extracted: STUB, mode: "stub" };
+  }
 
   let response: Anthropic.Message;
   try {
     response = await anthropic.messages.create({
       model: SCREENSHOT_MODEL,
-      max_tokens: 4000,
+      // Sized for 2 parties x ~15 assets x ~60 tokens; a typical trade
+      // is ~400. Overflow returns the "crop it" message below.
+      max_tokens: 2000,
       output_config: {
         effort: "low",
         format: { type: "json_schema", schema: EXTRACT_JSON_SCHEMA },
@@ -186,6 +200,8 @@ export async function readTradeScreenshot(args: {
     });
   } catch (err) {
     if (err instanceof Anthropic.APIConnectionTimeoutError) {
+      // Possibly billed but unrecorded spend: tag it so it is counted.
+      console.error("[trade-screenshot] timeout", err.message);
       throw new ScreenshotReadError("Reading the screenshot timed out. Try again.");
     }
     if (err instanceof Anthropic.BadRequestError) {
@@ -220,7 +236,11 @@ export async function readTradeScreenshot(args: {
   }
   const parsed = extractedSchema.safeParse(json);
   if (!parsed.success) {
-    console.error("[trade-screenshot] schema mismatch", parsed.error.message);
+    // Paths and issue codes only: never log text read from the image.
+    console.error(
+      "[trade-screenshot] schema mismatch",
+      parsed.error.issues.map((i) => `${i.path.join(".")}:${i.code}`).join(", "),
+    );
     throw new ScreenshotReadError("Could not read a trade from that image.");
   }
   if (parsed.data.format === "not_a_trade" || parsed.data.parties.length === 0) {

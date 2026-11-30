@@ -175,6 +175,9 @@ export function TradeScreenshotImport({
     ? [...send.map((a, i) => ({ a, k: sideKey("send", i) })), ...receive.map((a, i) => ({ a, k: sideKey("receive", i) }))]
         .filter(({ a, k }) => a.confidence === "ambiguous" && !choices[k]).length
     : 0;
+  // An asset the reader could not tie to a player or a clean pick never
+  // goes straight to the evaluator: the user fixes it in the form first.
+  const unmatched = [...send, ...receive].filter((a) => a.confidence === "unmatched").length;
 
   function labelsFor(assets: Asset[], side: "send" | "receive"): string[] {
     return assets.map((a, i) => {
@@ -301,7 +304,7 @@ export function TradeScreenshotImport({
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              disabled={unresolved > 0}
+              disabled={unresolved > 0 || unmatched > 0}
               onClick={() => apply(true)}
               className="inline-flex h-10 items-center justify-center rounded-md bg-accent px-5 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-50"
             >
@@ -315,11 +318,15 @@ export function TradeScreenshotImport({
             >
               Fill the form to edit
             </button>
-            {unresolved > 0 && (
+            {unresolved > 0 ? (
               <span className="text-xs text-muted">
                 Pick the player for {unresolved} name{unresolved === 1 ? "" : "s"} above.
               </span>
-            )}
+            ) : unmatched > 0 ? (
+              <span className="text-xs text-muted">
+                {unmatched} item{unmatched === 1 ? "" : "s"} not matched. Fill the form and fix {unmatched === 1 ? "it" : "them"} before evaluating.
+              </span>
+            ) : null}
           </div>
         </div>
       )}
