@@ -33,6 +33,46 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-11-29",
+    title: "A Sunday game-day email for your leagues",
+    summary:
+      "Sunday morning, one email covers every league with a game this week: the game that moves your season most, the lineup fixes to make before kickoff, and who to root for across all your games.",
+    changes: [
+      {
+        tag: "LINEUP FIXES",
+        text: "Starters who are out, on bye, or not on an NFL roster get flagged, with the best bench replacement when there is one. A Questionable starter whose backup plays first gets a swap call with the exact kickoff time.",
+      },
+      {
+        tag: "EVERY GAME",
+        text: "Each league gets one row: both records, your win chance, your playoff chance with a win or a loss, and both teams' points per game this season.",
+      },
+      {
+        tag: "ROOT FOR, ROOT AGAINST",
+        text: "Players in games that have not started yet, counted across all your lineups, so a player who starts for you in 3 leagues ranks higher.",
+      },
+    ],
+  },
+  {
+    version: "2026-11-26",
+    title: "A weekly brief for every league you're in",
+    summary:
+      "Leave an email and a Sleeper username and Dynasty General reads every league you're in each week of the season: playoff odds from 5,000 simulated seasons, the moves worth making, and three analysts arguing the call.",
+    changes: [
+      {
+        tag: "ONE-STEP SIGNUP",
+        text: "The homepage takes an email and a Sleeper username in one form. No confirm link; your leagues open right away and the first brief follows soon after.",
+      },
+      {
+        tag: "THREE ANALYSTS",
+        text: "The Moneyballer, The Strategist and The Gambler weigh in on every keep-or-sell call in the brief. When they disagree, you see each case and make the call.",
+      },
+      {
+        tag: "EVERY FORMAT",
+        text: "Dynasty, redraft, keeper and best ball each get read correctly. Best ball and leagues past their trade deadline get odds and the recap, never a trade you can't make.",
+      },
+    ],
+  },
+  {
     version: "2026-09-15",
     title: "Dropped draftees no longer haunt your roster",
     summary:

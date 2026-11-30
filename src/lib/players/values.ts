@@ -53,6 +53,7 @@ const fantasyCalcEntrySchema = z
   .passthrough();
 
 const fantasyCalcResponseSchema = z.array(fantasyCalcEntrySchema);
+export type FantasyCalcEntry = z.infer<typeof fantasyCalcEntrySchema>;
 
 export type PlayerValue = {
   player_id: string; // Sleeper player_id
@@ -74,6 +75,8 @@ type CacheEntry = {
   // Top-of-dataset value used to scale to 0-100. Surfaced so consumers
   // can re-anchor or debug if FantasyCalc shifts their internal scale.
   scale_max: number;
+  /** Future rookie picks on the same 0-100 scale (see `futurePickKey`). */
+  pickValues: Map<string, number>;
 };
 
 const cache = new Map<FormatKey, CacheEntry>();
@@ -146,10 +149,35 @@ async function fetchValues(
     }
   }
 
+  const { byPlayerId, byNamePosKey, scale_max, pickValues } = normalizeFantasyCalcValues(
+    parsed.data,
+    (key) => sleeperByNameKey.get(key) ?? null,
+  );
+  return { byPlayerId, byNamePosKey, fetchedAt: Date.now(), scale_max, pickValues };
+}
+
+/**
+ * Pure half of the FantasyCalc fetch: raw FantasyCalc entries -> the 0-100
+ * normalized PlayerValue maps every surface reads. Exported so the value
+ * sanity test (evals/value-sanity.test.ts) runs the exact production
+ * normalization against the committed real-league snapshot, offline.
+ * `fallbackSleeper` resolves a name+position key when FantasyCalc carries
+ * no sleeperId.
+ */
+export function normalizeFantasyCalcValues(
+  entries: FantasyCalcEntry[],
+  fallbackSleeper: (key: string) => { id: string; team: string | null } | null = () => null,
+): {
+  byPlayerId: Map<string, PlayerValue>;
+  byNamePosKey: Map<string, PlayerValue>;
+  scale_max: number;
+  pickValues: Map<string, number>;
+} {
+  const sleeperByNameKey = { get: fallbackSleeper };
   // Find the top value to normalize to 0-100. Use top-3 average so a
   // single outlier (rookie with anomalous early value) doesn't
   // compress everyone else.
-  const sorted = [...parsed.data].sort((a, b) => b.value - a.value);
+  const sorted = [...entries].sort((a, b) => b.value - a.value);
   const topThree = sorted.slice(0, 3);
   const scaleMax =
     topThree.length > 0
@@ -158,7 +186,18 @@ async function fetchValues(
 
   const byPlayerId = new Map<string, PlayerValue>();
   const byNamePosKey = new Map<string, PlayerValue>();
-  for (const entry of parsed.data) {
+  const pickValues = new Map<string, number>();
+  for (const entry of entries) {
+    if ((entry.player.position ?? "").toUpperCase() === "PICK") {
+      // "2027 1st" (slot unknown) and, for the next draft only,
+      // "2027 1st (Late)" etc. (slot by the original owner's finish).
+      const m = FANTASYCALC_PICK_NAME.exec(entry.player.name.trim());
+      if (m) {
+        const tier = m[3] ? (m[3].toLowerCase() as PickTier) : undefined;
+        pickValues.set(futurePickKey(m[1], Number(m[2]), tier), Math.max(0, Math.min(100, Math.round((entry.value / scaleMax) * 100))));
+      }
+      continue;
+    }
     const fcName = entry.player.name;
     const fcPos = entry.player.position ?? null;
     const fcTeam = entry.player.maybeTeam ?? null;
@@ -188,12 +227,41 @@ async function fetchValues(
     byNamePosKey.set(key, pv);
   }
 
-  return {
-    byPlayerId,
-    byNamePosKey,
-    fetchedAt: Date.now(),
-    scale_max: scaleMax,
-  };
+  return { byPlayerId, byNamePosKey, scale_max: scaleMax, pickValues };
+}
+
+/** FantasyCalc's future pick name, e.g. "2027 1st" or "2027 1st (Late)". */
+const FANTASYCALC_PICK_NAME = /^(\d{4}) (\d+)(?:st|nd|rd|th)(?: \((Early|Mid|Late)\))?$/;
+
+export type PickTier = "early" | "mid" | "late";
+
+/** Key for a future rookie pick in `pickValues`; tiered keys exist for the next draft only. */
+export function futurePickKey(season: string, round: number, tier?: PickTier): string {
+  return tier ? `${season}:${round}:${tier}` : `${season}:${round}`;
+}
+
+/**
+ * Market value of future rookie picks (season + round, slot unknown) on
+ * the same 0-100 scale as players: FantasyCalc prices picks in the same
+ * feed as players, so one normalization puts both on one scale. Keyed by
+ * `futurePickKey`. `marketById` is the players' market value from the SAME
+ * fetch, so a caller can align picks to the scoring seam
+ * (`alignPicksToScoring` in value-mode.ts). Empty maps when FantasyCalc is
+ * unreachable (callers then name no pick).
+ */
+export async function resolveFuturePickValues(args: {
+  isSuperflex: boolean;
+  isPpr: boolean;
+  isHalfPpr: boolean;
+}): Promise<{ picks: Map<string, number>; marketById: Map<string, number> }> {
+  const numQbs = args.isSuperflex ? 2 : 1;
+  const ppr = args.isPpr ? 1 : args.isHalfPpr ? 0.5 : 0;
+  try {
+    const entry = await getPlayerValues({ numQbs, ppr });
+    return { picks: entry.pickValues, marketById: new Map([...entry.byPlayerId].map(([id, v]) => [id, v.value])) };
+  } catch {
+    return { picks: new Map(), marketById: new Map() };
+  }
 }
 
 export async function getPlayerValues(args: {

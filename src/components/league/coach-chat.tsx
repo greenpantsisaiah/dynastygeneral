@@ -47,6 +47,7 @@ const QUICK_PROMPTS = [
   "Is my strategy still on track? What should I be doing differently?",
 ];
 
+
 // Build the active_plays payload for the Coach request, dropping any
 // malformed commitment and capping the count to match the server. The
 // server already salvages auxiliary context per-entry; this is the
@@ -178,13 +179,22 @@ export function CoachChat({
   displayName,
   variant = "page",
   context,
+  initialPrompt,
+  seasonPrompts = null,
 }: {
   leagueId: string;
   username: string;
   displayName: string;
   variant?: CoachVariant;
   context?: CoachContext;
+  /** Prefills the input when arriving from a card ("Talk it through"). A
+   * saved unsent draft wins, so the user's own words are never replaced. */
+  initialPrompt?: string;
+  /** In-season quick prompts (`seasonQuickPrompts`), replacing the draft
+   * ones. null keeps the draft prompts. */
+  seasonPrompts?: string[] | null;
 }) {
+  const quickPrompts = seasonPrompts ?? QUICK_PROMPTS;
   const history = useSyncExternalStore(
     subscribe,
     useCallback(() => getCachedHistory(leagueId), [leagueId]),
@@ -220,10 +230,12 @@ export function CoachChat({
     try {
       const saved = window.localStorage.getItem(draftKey(leagueId));
       if (saved && saved.length > 0) setDraft(saved);
+      else if (initialPrompt) setDraft(initialPrompt);
     } catch {
       // ignore (private mode, quota, etc.)
+      if (initialPrompt) setDraft(initialPrompt);
     }
-  }, [leagueId]);
+  }, [leagueId, initialPrompt]);
 
   // Save draft on change. setItem is cheap; debouncing isn't worth
   // the complexity for textarea-keystroke rates.
@@ -497,11 +509,13 @@ export function CoachChat({
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2">
               Try a quick prompt
             </div>
-            <p className="mt-1 text-xs text-muted">
-              Or tap any fork/characterization card to seed a question.
-            </p>
+            {!seasonPrompts && (
+              <p className="mt-1 text-xs text-muted">
+                Or tap any fork/characterization card to seed a question.
+              </p>
+            )}
             <div className="mt-3 space-y-2">
-              {QUICK_PROMPTS.map((p) => (
+              {quickPrompts.map((p) => (
                 <button
                   key={p}
                   type="button"
@@ -523,7 +537,7 @@ export function CoachChat({
               Skip the typing. Tap one to seed the conversation.
             </p>
             <div className="mt-3 grid gap-2 md:grid-cols-2">
-              {QUICK_PROMPTS.map((p) => (
+              {quickPrompts.map((p) => (
                 <button
                   key={p}
                   type="button"

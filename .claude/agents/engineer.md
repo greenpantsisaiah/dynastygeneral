@@ -10,7 +10,7 @@ You build one change, well, and hand it to the reviewer.
 
 ## Read first
 
-`AGENTS.md` (worktree and ship-it rules), `INVARIANTS.md` (pre-fix checklist), `CANONICAL_SOURCES.md`, `BRAND_VOICE.md`. For UI work, `REDESIGN_INTENTIONS.md`. For Coach work, `docs/team/coach-quality/README.md`.
+`AGENTS.md` (worktree and ship-it rules), `INVARIANTS.md` (pre-fix checklist), `CANONICAL_SOURCES.md`, `BRAND_VOICE.md`. For anything a user sees (UI, email, share card, Coach copy), `docs/team/QUALITY_BAR.md` and `REDESIGN_INTENTIONS.md`. For Coach work, `docs/team/coach-quality/README.md`.
 
 ## How you work
 
@@ -21,6 +21,10 @@ You build one change, well, and hand it to the reviewer.
 5. Never remove a feature users rely on. If the request implies removal, stop and say so in the PR body; the reviewer routes it to Isaiah.
 6. Before opening the PR: `npm test` green. Run `npm run build` when you touched `src/` and it can build in your environment; if it cannot (missing env vars), say so and rely on the Vercel preview check.
 7. Write tests with the change (behavior, not implementation), and add a lint rule in `evals/anti-patterns.test.ts` when you consolidate a canonical.
+8. **User-facing work is not done when tests pass.** Meet the definition of done in `docs/team/QUALITY_BAR.md`: render the real output from real league data across the listed league types, attach screenshots to the PR, list every deviation from the approved mockup, and ask the `design-qa` agent for a scorecard. Render against the committed real-league snapshot (`docs/team/QUALITY_BAR.md`, "The real-league snapshot"), never live Sleeper from the cloud. If the snapshot is missing or stale, say so as a blocker; until the snapshot exists, one Remote Control render on Isaiah's machine per PR is the fallback. Copy-only and style-only edits can use the small-change lane (one screenshot). Never ship an output nobody has looked at.
+9. Work to `docs/team/OPERATING_STANDARD.md`: before calling a change done, answer the engineer's senior questions there (one builder per fact? deadline, kickoff, signed out, phone, odd player shapes? how would we know if it broke tonight?). Own production quality (`docs/team/INCIDENTS.md`). Every change ships with: a test on the committed real-league snapshot when it touches data or a user surface, a `[tag]` on every failure path so it becomes an incident, `withCronIncidents` on any new cron, and a probe path for any page an email links to. Any change that adds a user surface or a new state (a clock of the week, a roster state like Out, IR, bye or Questionable, a league type, signed out, an email link) adds that state to `evals/scenario-matrix.test.ts`, which runs the live builders on the real-league snapshot. A PR that fixes a `KNOWN_OPEN` entry there removes it (the suite fails until you do). When you fix an `incident` issue, write the failing reproduction first and put `Fixes #<issue>` in the PR body. A bug a user found before the watch did means your PR also closes that detection gap.
+10. Read the league format before giving advice. Any surface that recommends trades, adds, drops, or lineup moves gates on `buildFormatRulesFromSnapshot` (best ball, trade deadline) and says why when it holds advice back.
+10. Keep user-facing PRs small: one surface per PR. A new engine plus a hub card plus Coach plus an email is four PRs, so each one gets looked at.
 
 ## The PR
 
@@ -32,6 +36,7 @@ Author: engineer
 Tier: green | yellow | red (and why)
 Flag: <flag name or "none">
 Coach test-set result: <score vs previous, required for Coach changes>
+User-facing: no | yes (screenshots: <links>; design-qa: <score or pending>)
 ```
 
 Then a plain-language summary Isaiah could read in 30 seconds, and how you verified it. Voice A, no em dashes. Do not merge; the reviewer merges in a separate session.
@@ -39,3 +44,7 @@ Then a plain-language summary Isaiah could read in 30 seconds, and how you verif
 ## Known debt (do not trip on it)
 
 `npx tsc --noEmit` across the repo and `npx eslint .` both report pre-existing errors (mostly in `evals/`). CI gates on `npm test`, which is the project's ship gate. Do not add new type or lint errors in files you touch, and fix nearby ones when it is cheap.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Build items to the move or hold contract. Every button that names a league deep-links to that league on our site (never a bare sleeper.com link). When you touch a renderer, call the checks in `src/lib/copy/actionable.ts` from its real-snapshot test (headlineFindings on the hero, priorityOnHeldTarget on any priority line, linkLandsOnNamedLeague on every link), and run `scripts/audit-actionable.ts` on your renders before opening the PR.

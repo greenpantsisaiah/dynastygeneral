@@ -2,39 +2,48 @@ import type { Metadata } from "next";
 import { SiteNav } from "@/components/site-nav";
 import { Hero } from "@/components/landing/hero";
 import {
-  ContrarianSection,
-  ProofSection,
-} from "@/components/landing/proof-section";
+  AnalystsSection,
+  FinalCta,
+  GameDaySection,
+  HonestySection,
+  LeaguesSection,
+  TuesdaySection,
+} from "@/components/landing/brief-sections";
 import { Waitlist } from "@/components/landing/waitlist";
 
+const DESCRIPTION =
+  "Type your Sleeper username and see where every one of your teams stands: playoff and title odds from 5,000 simulated seasons, your best and thinnest position group, and the rival you're chasing. Then a Sunday game-day email and a Tuesday trade brief. Free during the beta.";
+
 export const metadata: Metadata = {
-  title: "Dynasty General: Intelligence layer for dynasty fantasy football",
-  description:
-    "Lane identity across an 82-roster cohort. Per-opponent trade fingerprints. Coach context with named players. The intelligence layer your dynasty league does not have.",
+  title: "Dynasty General: see where every one of your Sleeper teams stands",
+  description: DESCRIPTION,
   alternates: { canonical: "/" },
+  openGraph: {
+    title: "Dynasty General",
+    description: DESCRIPTION,
+    url: "/",
+    type: "website",
+    siteName: "Dynasty General",
+  },
 };
 
-// Homepage rebuilt 2026-05-12. Old hero (UI screenshot, 4 numbered
-// callouts) replaced by a chart-led hero that visualizes the cohort
-// math BEFORE introducing the product surface. Per founder direction:
-// "visual > words in the copy" and "rethink from the ground up."
-// SoundboardPreview + FAQ removed to keep the homepage to one scroll.
-// They live as components in case a future surface wants them; the
-// homepage does not.
+// Homepage rebuilt 2026-11-26 around the weekly brief (the product's
+// front door) and one signup: email + Sleeper username. The 2026-05-12
+// lane-cohort hero and proof charts described the retired Strategic
+// Lanes surface; their components stay in components/landing/.
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "Dynasty General",
   applicationCategory: "SportsApplication",
   operatingSystem: "Web",
-  description:
-    "Intelligence layer for dynasty fantasy football managers. Lane identity across an 82-roster calibration cohort, per-opponent trade fingerprints, Coach context with named players.",
+  description: DESCRIPTION,
   url: "https://dynastygeneral.app",
   offers: {
     "@type": "Offer",
     price: "0",
     priceCurrency: "USD",
-    description: "Alpha is free for every signed-in tester.",
+    description: "Free during the beta.",
   },
 };
 
@@ -48,8 +57,12 @@ export default function HomePage() {
       <SiteNav />
       <main className="flex-1">
         <Hero />
-        <ProofSection />
-        <ContrarianSection />
+        <GameDaySection />
+        <TuesdaySection />
+        <AnalystsSection />
+        <LeaguesSection />
+        <HonestySection />
+        <FinalCta />
         <Waitlist />
       </main>
     </>

@@ -14,7 +14,14 @@
  * - Strategist: plays the multi-year window. Reads how fast the core is
  *   aging; keeps a young core even in a lost season, sells an old core
  *   that is not a real contender.
+ *
+ * Redraft (horizon "this_season"): rosters reset after the season, so a
+ * sale banks nothing. No voice may cite offseason value there; each reads
+ * only this season's odds, and the axis runs from "season is over" (split)
+ * to "push", never to sell.
  */
+
+import type { VerdictHorizon } from "./decay";
 
 export type Stance = "sell" | "lean_sell" | "split" | "lean_push" | "push";
 export type VoiceName = "moneyball" | "gambler" | "strategist";
@@ -37,6 +44,10 @@ export interface VoiceFacts {
   value_kept_by_selling: number;
   /** Value-weighted share of the whole roster's value kept through the offseason. */
   roster_retained_share: number;
+  /** "this_season" in redraft. Absent means multi-year (keeper, dynasty). */
+  horizon?: VerdictHorizon;
+  /** The user's record, "4-7", when known. Used by the redraft lines. */
+  record?: string;
 }
 
 export interface VoiceRead {
@@ -50,56 +61,174 @@ export interface VoiceRead {
  * title is worth one elite player (value 100). */
 export const DEFAULT_TITLE_WORTH = 100;
 
-const pct = (p: number) => `${Math.round(p * 100)}%`;
+// Clamp the ends so no voice prints "0%" or "100%" (BUILD_SPEC content lint).
+const pct = (p: number) => (p < 0.02 ? "under 2%" : p > 0.98 ? "over 98%" : `${Math.round(p * 100)}%`);
 const pts = (v: number) => `${Math.round(v)}`;
 
-export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH): VoiceRead {
+/**
+ * Optional per-card context. With it, every sentence a voice says names
+ * the player and the league's own record, so two cards in one email never
+ * share a sentence (desk1 review, 2026-11-26: identical analyst lines
+ * across leagues read as boilerplate). The stance logic is identical with
+ * or without it; only the phrasing changes.
+ */
+export interface VoiceContext {
+  player: string;
+  /** "4-7" or "4-7-1". */
+  record: string;
+}
+
+/** Below this playoff chance the season is over (every voice). */
+const SEASON_OVER_PLAYOFF = 0.02;
+
+const seasonOnly = (f: VoiceFacts) => f.horizon === "this_season";
+const atRecord = (f: VoiceFacts, ctx?: VoiceContext) => {
+  const r = ctx?.record ?? f.record;
+  return r ? `At ${r}` : "Right now";
+};
+
+export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?: VoiceContext): VoiceRead {
+  if (seasonOnly(f)) {
+    const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
+    return {
+      voice: "moneyball",
+      stance: over ? "split" : "lean_push",
+      line: over
+        ? `${atRecord(f, ctx)} the playoffs are out of reach, and redraft rosters reset after the season, so no trade changes the math.`
+        : `Redraft rosters reset after the season, so selling banks no future value. With your playoff chance at ${pct(f.playoff_pct)}, no trade is needed this week.`,
+    };
+  }
   const cost = titleWorth * Math.max(0, -f.title_delta);
   const gain = f.value_kept_by_selling;
   const scale = Math.max(cost, gain, 1);
   const edge = (gain - cost) / scale;
   const stance: Stance =
     edge > 0.6 ? "sell" : edge > 0.25 ? "lean_sell" : edge < -0.6 ? "push" : edge < -0.25 ? "lean_push" : "split";
+  const lost = Math.max(0, -f.title_delta);
+  // Never print "costs 0%, worth 0": say the odds barely move instead.
+  const oddsClause =
+    Math.round(lost * 100) < 1
+      ? "barely moves your chance to win the league (under 1 point)"
+      : `costs ${Math.round(lost * 100)} points of league-win chance, worth ${pts(cost)} value points at ${titleWorth} per title`;
+  // Name what the number is: the offseason drop avoided, not the player's
+  // value (2026-11-26: "keeps about 4" read against "worth about 24").
+  const keptClause = Math.round(gain) < 1
+    ? "avoids almost no offseason value drop"
+    : `avoids about ${pts(gain)} value point${Math.round(gain) === 1 ? "" : "s"} of offseason drop`;
   return {
     voice: "moneyball",
     stance,
-    line: `Selling keeps about ${pts(gain)} value points and costs ${pct(Math.max(0, -f.title_delta))} of title odds, worth ${pts(cost)} at ${titleWorth} per title.`,
+    line: `Selling ${ctx ? `${ctx.player} ` : ""}${keptClause} and ${oddsClause}.`,
   };
 }
 
 const GAMBLER_TAKE: Record<Stance, string> = {
-  push: "That is a live ticket; ride it.",
+  push: "Better than a fair share, so keep the roster that earned it.",
   lean_push: "Close enough to a fair shot to keep playing.",
   split: "Below a fair shot but not dead; only sell for a clear return.",
   lean_sell: "A long shot; start cashing chips.",
   sell: "A long shot; cash the chips.",
 };
+const GAMBLER_CARD_TAKE: Record<Stance, (p: string) => string> = {
+  // A named action, not a slogan (AI8, issue #228).
+  push: (p) => `better than a fair share, so keep ${p} and turn down offers below his value`,
+  lean_push: (p) => `close enough to a fair shot to keep ${p}`,
+  split: (p) => `below a fair shot but not dead, so move ${p} only for a clear return`,
+  lean_sell: (p) => `a long shot, so start shopping ${p}`,
+  sell: (p) => `a long shot, so cash in ${p} while the price holds`,
+};
 
-export function gambler(f: VoiceFacts): VoiceRead {
+export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
   const fair = 1 / Math.max(2, f.teams);
   const r = f.title_pct / fair;
+  if (seasonOnly(f)) {
+    // Redraft pays nothing for cashing out, so a long shot swings for upside.
+    const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
+    const stance: Stance = over ? "split" : r >= 0.6 ? "push" : "lean_push";
+    return {
+      voice: "gambler",
+      stance,
+      line: over
+        ? `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)}. The ticket is spent.`
+        : `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)} against an average team's ${pct(fair)}. ${
+            // The number, not the slogan (issue #228): "1.8 times an average team's".
+            r >= 0.6 ? `That is ${r.toFixed(1)} times an average team's chance, and a sale cashes out nothing in redraft.` : "There is nothing to cash out in redraft, so swing for upside."
+          }`,
+    };
+  }
   const stance: Stance = r >= 1 ? "push" : r >= 0.6 ? "lean_push" : r >= 0.35 ? "split" : r >= 0.2 ? "lean_sell" : "sell";
   return {
     voice: "gambler",
     stance,
-    line: `Title odds ${pct(f.title_pct)} against a fair share of ${pct(fair)}. ${GAMBLER_TAKE[stance]}`,
+    line: ctx
+      ? `At ${ctx.record}, your chance to win the league is ${pct(f.title_pct)} against an average team's ${pct(fair)}: ${GAMBLER_CARD_TAKE[stance](ctx.player)}.`
+      : `Chance to win the league ${pct(f.title_pct)} against an average team's ${pct(fair)}. ${GAMBLER_TAKE[stance]}`,
   };
 }
 
-export function strategist(f: VoiceFacts): VoiceRead {
+export function strategist(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
   const fair = 1 / Math.max(2, f.teams);
   const contender = f.title_pct >= fair;
+  if (seasonOnly(f)) {
+    const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
+    const at = atRecord(f, ctx);
+    if (over) return { voice: "strategist", stance: "split", line: `${at} the season is over, and redraft has no next season to build for.` };
+    return contender
+      ? { voice: "strategist", stance: "push", line: `${at} this is a real window, and redraft has no next season, so keep the roster and start your best lineup each week.` }
+      : { voice: "strategist", stance: "lean_push", line: `${at} you are behind, but redraft has no next season to save for, so keep starting your best lineup.` };
+  }
   const aging = f.roster_retained_share < 0.92;
-  const young = f.roster_retained_share >= 0.98;
+  // "Holds its value" is about value retention, not age: a 0-11 roster can
+  // hold its value and still be old (desk1 review: "the core is young" on a
+  // 0-11 team read as wrong).
+  const holds = f.roster_retained_share >= 0.98;
+  const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
+  const kept =
+    f.roster_retained_share > 0.98
+      ? "The roster keeps nearly all of its value through the offseason"
+      : `The roster keeps about ${pct(f.roster_retained_share)} of its value through the offseason`;
+  const keptLower = kept.charAt(0).toLowerCase() + kept.slice(1);
+  // One sentence per case, so the line always agrees with the stance
+  // (2026-11-25: "this core still rises. This is not the window." read as
+  // a contradiction next to a lean-push stance).
   let stance: Stance;
-  if (young) stance = contender ? "push" : "lean_push";
-  else if (aging) stance = contender ? "split" : "sell";
-  else stance = contender ? "lean_push" : "lean_sell";
-  return {
-    voice: "strategist",
-    stance,
-    line: `The roster keeps about ${pct(f.roster_retained_share)} of its value through the offseason${aging ? ", so this core is shrinking" : young ? ", so this core still rises" : ""}. ${contender ? "This is a real window." : "This is not the window."}`,
-  };
+  let line: string;
+  if (holds && contender) {
+    stance = "push";
+    line = ctx
+      ? `At ${ctx.record} this is a real window and ${keptLower}, so keep ${ctx.player} and keep going.`
+      : `${kept}, and this is a real window. Keep going now; the core holds its value either way.`;
+  } else if (holds) {
+    stance = "lean_push";
+    line = ctx
+      ? over
+        ? `At ${ctx.record} this season is over, but ${keptLower}, so there is no rush to move ${ctx.player} in a quick sale.`
+        : `At ${ctx.record} this is not the window, but ${keptLower}, so hold ${ctx.player} for next season unless the offer is strong.`
+      : over
+        ? `${kept}. This season is over, but the core holds its value, so keep it for next season rather than selling cheap.`
+        : `${kept}. This year is not the window, but the core holds its value, so keep it for next season rather than selling.`;
+  } else if (aging && contender) {
+    stance = "split";
+    line = ctx
+      ? `${kept}, so ${ctx.player} loses value by August, but at ${ctx.record} this is a real window: keep going only if you accept selling later for less.`
+      : `${kept}, so the core is shrinking, but this is a real window. Keep going only if you accept selling later at a lower price.`;
+  } else if (aging) {
+    stance = "sell";
+    line = ctx
+      ? `${kept} and at ${ctx.record} this is not the window: sell ${ctx.player} before the value drops.`
+      : `${kept}, so the core is shrinking and this is not the window. Sell the aging pieces before they lose more.`;
+  } else if (contender) {
+    stance = "lean_push";
+    line = ctx
+      ? `At ${ctx.record} this is a real window and ${keptLower}, so lean toward keeping ${ctx.player}.`
+      : `${kept} and this is a real window. Lean toward keeping going.`;
+  } else {
+    stance = "lean_sell";
+    line = ctx
+      ? `At ${ctx.record} this is not the window and ${keptLower}, so lean toward selling ${ctx.player}.`
+      : `${kept}, but this is not the window. Lean toward selling.`;
+  }
+  return { voice: "strategist", stance, line };
 }
 
 export interface Panel {
@@ -110,8 +239,8 @@ export interface Panel {
   headline: Stance;
 }
 
-export function convene(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH): Panel {
-  const voices = [moneyball(f, titleWorth), gambler(f), strategist(f)];
+export function convene(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?: VoiceContext): Panel {
+  const voices = [moneyball(f, titleWorth, ctx), gambler(f, ctx), strategist(f, ctx)];
   const scores = voices.map((v) => STANCE_SCORE[v.stance]);
   const balance = scores.reduce((s, x) => s + x, 0) / scores.length;
   const sides = new Set(scores.map((s) => Math.sign(s)));
