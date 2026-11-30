@@ -139,8 +139,10 @@ console.log("\n── buyers ──");
 const buyers = rankBuyers({
   position: "WR",
   sellerRosterId: 1,
+  // A real seller (2% against an average team's 25%): selling to contenders is the point.
+  seller: { title_pct: 0.02, teams: 4 },
   rosters: [
-    { roster_id: 1, label: "me", title_pct: 0.5, playoff_pct: 1, startable_at_pos: 0, starters_at_pos: 3 },
+    { roster_id: 1, label: "me", title_pct: 0.02, playoff_pct: 0.1, startable_at_pos: 0, starters_at_pos: 3 },
     { roster_id: 2, label: "deep contender", title_pct: 0.3, playoff_pct: 0.9, startable_at_pos: 6, starters_at_pos: 3 },
     { roster_id: 3, label: "thin contender", title_pct: 0.25, playoff_pct: 0.85, startable_at_pos: 2, starters_at_pos: 3 },
     { roster_id: 4, label: "thin rebuilder", title_pct: 0.01, playoff_pct: 0.05, startable_at_pos: 1, starters_at_pos: 3 },
@@ -149,6 +151,38 @@ const buyers = rankBuyers({
 check("seller excluded", buyers.every((x) => x.roster_id !== 1));
 check("thin contender ranks first", buyers[0].roster_id === 3, buyers.map((x) => x.label).join(", "));
 check("rebuilder ranks last", buyers[buyers.length - 1].roster_id === 4);
+
+console.log("\n── a contending seller never sells to its title rival (#274) ──");
+// The Final Countdown shape: the seller is 4th at 13.6% in a 12-team league
+// (average team 8.3%), behind 38.6%, 21.9% and 17.9%.
+const race = [
+  { roster_id: 3, label: "me", title_pct: 0.136, playoff_pct: 0.9, startable_at_pos: 2, starters_at_pos: 2 },
+  { roster_id: 10, label: "favorite", title_pct: 0.386, playoff_pct: 1, startable_at_pos: 1, starters_at_pos: 2 },
+  { roster_id: 12, label: "second", title_pct: 0.219, playoff_pct: 0.95, startable_at_pos: 1, starters_at_pos: 2 },
+  { roster_id: 9, label: "third", title_pct: 0.179, playoff_pct: 0.9, startable_at_pos: 1, starters_at_pos: 2 },
+  { roster_id: 6, label: "bubble", title_pct: 0.052, playoff_pct: 0.5, startable_at_pos: 1, starters_at_pos: 2 },
+  { roster_id: 5, label: "long shot", title_pct: 0.02, playoff_pct: 0.2, startable_at_pos: 0, starters_at_pos: 2 },
+];
+const contenderBuyers = rankBuyers({ position: "RB", sellerRosterId: 3, seller: { title_pct: 0.136, teams: 12 }, rosters: race });
+const ahead = new Set([10, 12, 9]);
+check("no team ahead of a contending seller is a buyer", contenderBuyers.every((b) => !ahead.has(b.roster_id)), contenderBuyers.map((b) => b.label).join(", "));
+check("teams behind it still are", contenderBuyers.map((b) => b.roster_id).join(",") === "6,5", contenderBuyers.map((b) => b.label).join(", "));
+const leaderBuyers = rankBuyers({
+  position: "RB",
+  sellerRosterId: 10,
+  seller: { title_pct: 0.386, teams: 12 },
+  rosters: race,
+});
+check("the league leader never sells to the team chasing it", leaderBuyers.every((b) => b.roster_id !== 12), leaderBuyers.map((b) => b.label).join(", "));
+const level = rankBuyers({
+  position: "RB",
+  sellerRosterId: 3,
+  seller: { title_pct: 0.152, teams: 12 },
+  rosters: [race[0], { ...race[4], label: "level", title_pct: 0.148 }, race[5]],
+});
+check("a team level on printed odds (15% vs 15%) is a rival", level.every((b) => b.label !== "level"), level.map((b) => b.label).join(", "));
+const sellerBuyers = rankBuyers({ position: "RB", sellerRosterId: 5, seller: { title_pct: 0.02, teams: 12 }, rosters: race });
+check("a real seller still sells to the favorite", sellerBuyers[0]?.roster_id === 10, sellerBuyers.map((b) => b.label).join(", "));
 
 console.log("\n── voices can disagree ──");
 const longshotOld = { teams: 12, title_pct: 0.02, playoff_pct: 0.2, title_delta: -0.005, value_kept_by_selling: 18, roster_retained_share: 0.85 };

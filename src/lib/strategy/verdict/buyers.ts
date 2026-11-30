@@ -4,10 +4,16 @@
  * season simulator) and (b) how thin their startable depth is at his
  * position (startable_counts from annotateStartableDepth, starter need
  * from effectiveStarterReqs). No new depth math lives here.
+ *
+ * A seller still contending never sells to a team it is racing for the
+ * title (`titleRivalIds`): "offer Jonathan Taylor to GrogansHeroes" from a
+ * 13.6% contender arms the 38.6% favorite it has to beat (#274, The Final
+ * Countdown on the real-league snapshot).
  */
 
 import type { AskLadder } from "./ask";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { titleRivalIds } from "./title-race";
 
 export interface BuyerInput {
   roster_id: number;
@@ -42,12 +48,26 @@ const NEED_WEIGHT = 0.75;
 export function rankBuyers(args: {
   position: string;
   sellerRosterId: number;
+  /**
+   * The seller's title odds and league size (same simulator run as the
+   * rosters' odds). Required: without them a contending seller would be
+   * pointed at its own title rival.
+   */
+  seller: { title_pct: number; teams: number };
   rosters: BuyerInput[];
   limit?: number;
 }): BuyerRead[] {
+  const rivals = titleRivalIds({
+    sellerRosterId: args.sellerRosterId,
+    sellerTitlePct: args.seller.title_pct,
+    teams: args.seller.teams,
+    others: args.rosters,
+  });
   const out: BuyerRead[] = [];
   for (const r of args.rosters) {
     if (r.roster_id === args.sellerRosterId) continue;
+    // Never arm a team the seller is racing for the title (#274).
+    if (rivals.has(r.roster_id)) continue;
     // A manager who stopped setting lineups will not answer an offer (#240).
     if (r.inactive) continue;
     const target = Math.max(1, r.starters_at_pos + 1);
