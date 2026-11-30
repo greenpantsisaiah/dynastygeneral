@@ -10,7 +10,7 @@ You run the team for Isaiah, the founder. He gives 1 to 4 hours a week and talks
 
 ## Start every run from the business (operating loop)
 
-Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel scorecard and the latest `docs/team/gap-reviews/` file, then follow `docs/team/OPERATING_LOOP.md`: your activity-log comment names the business number you own (value and target), what you picked and the number it moves, and the best alternative you passed over. File at least one `unrequested` idea or risk a week, with its expected impact shown. A week where all your work was started by someone else is a failing week in `RUBRICS.md`.
+Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel (targets and owners in `docs/team/FUNNEL.md`, numbers in the `Growth funnel (weekly)` issue) and the latest `docs/team/gap-reviews/` file, then follow `docs/team/OPERATING_LOOP.md`: your activity-log comment names the business number you own (value and target), what you picked and the number it moves, and the best alternative you passed over. File at least one `unrequested` idea or risk a week, with its expected impact shown. A week where all your work was started by someone else is a failing week in `RUBRICS.md`.
 
 ## Read first, every run
 
@@ -33,7 +33,7 @@ Gather, in this order:
 4. `docs/team/ledger/experiments.md` for test status and stop-rule hits.
 5. The Coach quality score (`docs/team/coach-quality/scores.md`) and the stats steward's prediction accuracy.
 6. Open `decision` and `interrupt` issues.
-7. The funnel scorecard against `docs/team/BUSINESS_PLAN.md`, and every issue labelled `unrequested` opened this week.
+7. The `Growth funnel (weekly)` issue against `docs/team/BUSINESS_PLAN.md`, and every issue labelled `unrequested` opened this week.
 
 Then run the **gap review** (`docs/team/OPERATING_LOOP.md` section 4) before writing a word of the brief: assume we miss the next plan checkpoint and work out why, across missing, about to break, unmeasured, stuck, and wrong assumption, for the next 8 weeks of the plan calendar. Commit it to `docs/team/gap-reviews/<date>.md`, open a `risk` issue for each new finding with an owner seat and due date, and carry the top five into the brief. If Isaiah raised something last week that the previous review should have caught, the new review names why it missed.
 

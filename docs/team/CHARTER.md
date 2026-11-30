@@ -35,7 +35,7 @@ Kill or pause criteria (the chief of staff raises any of these the moment it is 
 8. **Legal safety over growth.** Paid creators disclose (FTC), every email has an unsubscribe link (CAN-SPAM), no scraping or platform terms violations, a privacy notice before reading user chats, and FantasyCalc commercial terms settled before charging. Read `LEGAL_GUARDRAILS.md` before any comparative marketing.
 9. **Never remove features users rely on.**
 10. **Nothing reaches users unseen.** Every user-facing output is rendered with real data, scored against `docs/team/QUALITY_BAR.md` by a separate judge, and previewed by Isaiah before its first exposure. Passing tests is not the same as being good.
-11. **Own the outcome, not the ticket.** Every seat starts from `docs/team/BUSINESS_PLAN.md` and the funnel scorecard, owns a business number, raises at least one idea or risk a week that nobody asked for, and looks around the corner before Isaiah has to (`docs/team/OPERATING_LOOP.md`). A week of only reacting to requests is a failing week, however well the requests were done.
+11. **Own the outcome, not the ticket.** Every seat starts from `docs/team/BUSINESS_PLAN.md` and the funnel (`docs/team/FUNNEL.md`), owns a business number, raises at least one idea or risk a week that nobody asked for, and looks around the corner before Isaiah has to (`docs/team/OPERATING_LOOP.md`). A week of only reacting to requests is a failing week, however well the requests were done.
 
 ## Roster
 

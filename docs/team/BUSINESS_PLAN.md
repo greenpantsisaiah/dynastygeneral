@@ -74,7 +74,7 @@ Why these shapes: December and February are deliberately flat (the season ends, 
 
 ## Who owns which number
 
-Per-seat metric ownership lives in the funnel thread's scorecard (`docs/team/FUNNEL_SCORECARD.md` once merged). This plan only sets the targets; the scorecard shows the actuals and the owner of each row.
+Per-seat metric ownership lives in `docs/team/FUNNEL.md` ("Seat ownership"); the weekly actuals are posted to the `Growth funnel (weekly)` issue (label `funnel`) every Monday at 3 PM CT. This plan sets the targets; FUNNEL.md and that issue show the owner and the actual for each row.
 
 ## What would make us change this plan
 

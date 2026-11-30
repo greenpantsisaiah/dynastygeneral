@@ -44,11 +44,12 @@ Team principles (2026-11-28):
 
 ## Universal lines (every seat, every week)
 
-These apply to every seat above its own rubric. Line U1 is pass or fail: a fail is a failing week for the seat, whatever its other scores, and the brief says so by name.
+These apply to every seat above its own rubric. Lines U0 and U1 are pass or fail: a fail is a failing week for the seat, whatever its other scores, and the brief says so by name.
 
 | # | Line | Kind | Target | Traces to |
 |---|---|---|---|---|
 | U1 | **Not reactive.** At least one `unrequested` idea or risk filed this week with number moved, expected impact arithmetic, evidence and a by-when date; and not every piece of work was started by someone else | Pass or fail | Pass | B |
+| U0 | **Reports its number.** The seat's weekly activity-log comment carries the line `Funnel: <metric> <this week> (<last week>), target <n>` defined in `docs/team/FUNNEL.md`, "Seat ownership" (or names the instrumentation gap blocking it) | Pass or fail | Pass | B, T1 |
 | U2 | Activity-log comments that name the seat's business number (value and target), the pick and the number it moves, and the alternative passed over | Metric | 100% | B |
 | U3 | When the seat's number was off target two weeks running, a comment names the suspected cause and the next attempt | Metric | 100% | B, T2 |
 | U4 | The seat's unrequested items the product lead promoted to `ready` (quality of ideas, not volume) | Metric | Reported weekly; rising | B |

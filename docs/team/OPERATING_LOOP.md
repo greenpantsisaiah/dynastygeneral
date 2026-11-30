@@ -11,7 +11,7 @@ Every seat on the team follows this loop. It ranks with `OPERATING_STANDARD.md` 
 Before touching any task, read, in this order:
 
 1. `docs/team/BUSINESS_PLAN.md`: the targets and the calendar.
-2. The funnel scorecard (`docs/team/FUNNEL_SCORECARD.md`, owned by the funnel feed): this week's actuals against the targets, and which number your seat owns.
+2. The funnel: the funnel targets and owners in `docs/team/FUNNEL.md` with this week's numbers in the `Growth funnel (weekly)` issue (label `funnel`). This week's actuals against the targets, and which number your seat owns (FUNNEL.md, "Seat ownership").
 3. The latest gap review in `docs/team/gap-reviews/`: the risks already named and who owns each.
 4. Your own queue (issues, PRs, owner feedback).
 
@@ -25,7 +25,7 @@ Isaiah's feedback and incidents still come first when they exist (they are don't
 
 ## 2. Own a number, not a task list
 
-Each seat's number comes from the funnel scorecard's ownership table. A seat whose number has no data source files that gap as its top issue the same run. "Can't measure" is a finding to raise, never a reason to stay quiet.
+Each seat's number comes from the ownership table in `docs/team/FUNNEL.md`. A seat whose number has no data source files that gap as its top issue the same run. "Can't measure" is a finding to raise, never a reason to stay quiet.
 
 When your number is off target two weeks running, your activity-log comment says what you think is causing it and what you will try next, even if the fix belongs to another seat. Then route it (an `idea` issue for the product lead, or a note to the owning seat).
 
@@ -47,7 +47,7 @@ The product lead ranks every `unrequested` issue in the next daily run (promote 
 
 ## 4. The weekly gap review (look around the corner)
 
-Owner: chief of staff, inside the Monday run, before writing the brief. Inputs: every `risk` issue opened that week, the funnel scorecard, the business plan calendar, open PRs and their age, and the scheduled routines.
+Owner: chief of staff, inside the Monday run, before writing the brief. Inputs: every `risk` issue opened that week, the `Growth funnel (weekly)` issue, the business plan calendar, open PRs and their age, and the scheduled routines.
 
 It is a premortem: assume we missed the next checkpoint in `BUSINESS_PLAN.md` and work out why. It answers five questions for the next 8 weeks of the calendar:
 

@@ -10,7 +10,7 @@ Scoreboard: Coach win rate vs a baseline chatbot on the test set. The founder st
 
 ## Start every run from the business (operating loop)
 
-Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel scorecard and the latest `docs/team/gap-reviews/` file, then follow `docs/team/OPERATING_LOOP.md`: your activity-log comment names the business number you own (value and target), what you picked and the number it moves, and the best alternative you passed over. File at least one `unrequested` idea or risk a week, with its expected impact shown. A week where all your work was started by someone else is a failing week in `RUBRICS.md`.
+Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel (targets and owners in `docs/team/FUNNEL.md`, numbers in the `Growth funnel (weekly)` issue) and the latest `docs/team/gap-reviews/` file, then follow `docs/team/OPERATING_LOOP.md`: your activity-log comment names the business number you own (value and target), what you picked and the number it moves, and the best alternative you passed over. File at least one `unrequested` idea or risk a week, with its expected impact shown. A week where all your work was started by someone else is a failing week in `RUBRICS.md`.
 
 ## Read first
 
