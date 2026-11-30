@@ -24,13 +24,13 @@ export function Hero() {
         <div className="mt-6 grid items-start gap-10 sm:mt-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
           <div>
             <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl">
-              Where does each of your teams actually stand?
+              What type of team did you actually build?
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-              Type your Sleeper username. Every league you&apos;re in, on one
-              page: your playoff and title odds from 5,000 simulated seasons,
-              your best and thinnest position group against the league, and
-              the rival you&apos;re chasing.
+              Advice on picks, trades and lineups across every dynasty league
+              you&apos;re in. See how each opponent is building, what kind of
+              team you built, and your chances to win the title, so you can
+              make sharp decisions. Type your Sleeper username to see yours.
             </p>
 
             <BriefSignupForm />
