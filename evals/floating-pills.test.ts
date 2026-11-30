@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import {
   FLOATING_BAND_PX,
   FLOATING_PHONE_MAX_WIDTH,
+  FLOATING_STACKED_MAX_WIDTH,
   shouldHideFloatingPills,
 } from "../src/components/floating-pills";
 
@@ -59,10 +60,24 @@ check(
   "phone, nothing to avoid: shown",
   !shouldHideFloatingPills({ ...phone, textFieldFocused: false, avoidRects: [] }),
 );
+// design-qa on #276: below lg the Coach panel is still stacked inline, so
+// Send landed under Feedback on tablets (820x1180, 1023x768).
+check(
+  "tablet 820x1180, Coach input in the pill band: hidden",
+  shouldHideFloatingPills({ viewportWidth: 820, viewportHeight: 1180, textFieldFocused: false, avoidRects: [{ top: 990, bottom: 1180 }] }),
+);
+check(
+  "tablet 1023x768, Coach input in the pill band: hidden",
+  shouldHideFloatingPills({ viewportWidth: 1023, viewportHeight: 768, textFieldFocused: false, avoidRects: [{ top: 600, bottom: 760 }] }),
+);
+check(
+  "tablet 820x1180, focused but the input is clear of the band: shown (focus rule is phone-only)",
+  !shouldHideFloatingPills({ viewportWidth: 820, viewportHeight: 1180, textFieldFocused: true, avoidRects: [{ top: 500, bottom: 700 }] }),
+);
 check(
   "desktop width, even while typing over the band: shown",
   !shouldHideFloatingPills({
-    viewportWidth: FLOATING_PHONE_MAX_WIDTH,
+    viewportWidth: FLOATING_STACKED_MAX_WIDTH,
     viewportHeight: 900,
     textFieldFocused: true,
     avoidRects: [{ top: 800, bottom: 900 }],

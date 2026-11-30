@@ -8,9 +8,10 @@
  * What's new pill. With the keyboard open the pills ride up with the
  * viewport and cover the line being typed.
  *
- * Rule (one place, both pills read it): on phone widths, step the pills
- * aside while a text field has focus, or while any element marked with
- * `data-floating-avoid` overlaps the bottom band the pills occupy. They
+ * Rule (one place, both pills read it): below the lg breakpoint, step the
+ * pills aside while any element marked with `data-floating-avoid` overlaps
+ * the bottom band the pills occupy; on phone widths, also while a text
+ * field has focus (keyboard up). They
  * come back as soon as the field blurs or scrolls away, so neither
  * feature is removed.
  */
@@ -20,8 +21,16 @@ import { useEffect, useState } from "react";
 /** Mark an element (a chat input, a form footer) the pills must never cover. */
 export const FLOATING_AVOID_ATTR = "data-floating-avoid";
 
-/** Tailwind `sm` breakpoint. At and above it the layout leaves room. */
+/** Tailwind `sm` breakpoint. Below it a focused text field means the phone keyboard is up. */
 export const FLOATING_PHONE_MAX_WIDTH = 640;
+
+/**
+ * Tailwind `lg` breakpoint. Below it the Coach panel stacks inline with the
+ * page (it becomes a sticky side column only at lg), so its Send button can
+ * land under the Feedback pill on tablets too (820x1180, 1023x768). The
+ * avoid-band check runs below this width; the focus rule stays phone-only.
+ */
+export const FLOATING_STACKED_MAX_WIDTH = 1024;
 
 /**
  * Height of the bottom band the pills occupy: bottom-4 (16px) plus the
@@ -40,8 +49,8 @@ export interface FloatingPillsInput {
 
 /** Pure decision, so it is testable without a DOM. */
 export function shouldHideFloatingPills(i: FloatingPillsInput): boolean {
-  if (i.viewportWidth >= FLOATING_PHONE_MAX_WIDTH) return false;
-  if (i.textFieldFocused) return true;
+  if (i.viewportWidth >= FLOATING_STACKED_MAX_WIDTH) return false;
+  if (i.textFieldFocused && i.viewportWidth < FLOATING_PHONE_MAX_WIDTH) return true;
   const bandTop = i.viewportHeight - FLOATING_BAND_PX;
   return i.avoidRects.some((r) => r.bottom > bandTop && r.top < i.viewportHeight);
 }
