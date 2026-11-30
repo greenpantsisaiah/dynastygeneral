@@ -18,6 +18,7 @@
  * so the email and /home cannot word a decision two ways.
  */
 import type { AskLadder } from "@/lib/strategy/verdict/ask";
+import { decisionItemId, tradeItemId } from "./ids";
 
 import type { Stance, VoiceName } from "@/lib/strategy/verdict/voices";
 import { MIN_CARD_VALUE_KEPT, STANCE_LABEL, hasNamedAsk, isShortAt, playoffDelta, sellLeaningCount, type DeskLeague, type TradeCard, type TradeDeskModel } from "@/lib/email/trade-desk/model";
@@ -227,15 +228,7 @@ export interface LeagueCallItem extends BaseItem {
 
 export type DecisionItem = TradeItem | ShiftItem | SwingItem | LineupItem | RootForItem | WeekRowItem | LeagueCallItem;
 
-/** Stable item id; the email link and the home anchor both use it. */
-export function decisionItemId(kind: DecisionKind, season: string, week: number, leagueId: string | null, subject: string): string {
-  return `${kind}:${season}w${week}:${leagueId ?? "all"}:${subject}`;
-}
-
-/** Deep link from an email to the item on the home. */
-export function decisionItemHref(appUrl: string, id: string): string {
-  return `${appUrl.replace(/\/$/, "")}/home?item=${encodeURIComponent(id)}`;
-}
+export { decisionItemId, decisionItemHref, tradeItemId } from "./ids";
 
 /**
  * The hero and section lines, written once so the email and /home print
@@ -276,7 +269,7 @@ function tradeItem(c: TradeCard, i: number, m: TradeDeskModel, season: string): 
   const eff = sellEffect(c);
   const pkg = packageNote(v);
   return {
-    id: decisionItemId("trade", season, m.aheadWeek, c.leagueId, c.lead.player.player_id),
+    id: tradeItemId(season, m.aheadWeek, c.leagueId, c.lead.player.player_id),
     kind: "trade",
     season,
     week: m.aheadWeek,
