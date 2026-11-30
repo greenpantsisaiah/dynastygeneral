@@ -18,6 +18,7 @@ import { buildLeagueWeek, fmtPct, playoffRange, shiftAction } from "../src/lib/e
 import { buildAskLadder } from "../src/lib/strategy/verdict/ask";
 import { emailedTradeRows, overlayEmailedTrades } from "../src/lib/decisions/emailed";
 import type { TradeItem } from "../src/lib/decisions/items";
+import { decisionItemHref } from "../src/lib/decisions/ids";
 import { leagueHref } from "../src/lib/email/trade-desk/render";
 import { tradeBy } from "../src/lib/email/trade-desk/deadline";
 import { resolveMailingAddress } from "../src/lib/email/mailing-address";
@@ -341,6 +342,9 @@ const card0 = dated.items.find((i) => i.kind === "trade");
 const row0 = dated.items.find((i) => i.kind === "week_row" && i.league_id === card0?.league_id);
 check("card playoffs tile and the league row read one number", card0?.kind === "trade" && row0?.kind === "week_row" && row0.playoffs != null && card0.stats[0].sub!.startsWith(fmtPct(row0.playoffs)), `${card0?.kind === "trade" ? card0.stats[0].sub : ""} vs ${row0?.kind === "week_row" ? row0.playoffs : ""}`);
 check("the Moneyballer names the offseason drop, not a value", card0?.kind === "trade" && card0.voices.some((v) => v.voice === "moneyball" && /offseason drop/.test(v.line)) && !/keeps about \d+ value/.test(dated.text));
+const offerHref = card0 ? decisionItemHref("https://dynastygeneral.app", card0.id) : "";
+check("Open the offer links to the same item on /home", !!card0 && dated.text.includes(`Open the offer to`) && dated.text.includes(offerHref) && dated.html.includes(offerHref.replace(/&/g, "&amp;")), offerHref);
+check("the email no longer sends the offer to the league trade page", !dated.text.includes("/trade?username") && !dated.html.includes("/trade?username"));
 const oneClosed = compose([FIXTURES.past_deadline_only[0]]);
 check("one closed league reads singular", oneClosed.text.includes("Your 1 league is past the trade deadline") && !oneClosed.text.includes("All 1 league"));
 

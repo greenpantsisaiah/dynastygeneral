@@ -479,6 +479,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: pricing tokens inline, or recording spend from `input_tokens` alone once prompt caching is on (cache reads and writes are reported separately and would vanish from the budget).
 - **Bug class avoided**: 2026-11-24 cost review. The global counter could not answer "what does one user cost," and cached tokens were invisible to the budget.
 
+### League auto-sub policy (lineup advice)
+
+- **Canonical**: `readAutoSubPolicy(settings)` in `src/lib/sleeper/auto-sub.ts`
+- **Returns**: `AutoSubPolicy` = `{ best_ball, auto_sub, max_subs, sub_start_time_eligibility, sub_lock_if_starter_active }`. `auto_sub` is true only when `max_subs > 0` and the league is not best ball. The last two flags are surfaced as-is; their Sleeper semantics are unconfirmed, so copy must not explain them yet.
+- **Inputs**: raw Sleeper `league.settings`.
+- **Consumers**: game-day lineup (`email/game-day/lineup.ts`, `LeagueLineup.autoSub`).
+- **Anti-pattern**: reading `settings.max_subs` inline to decide whether a league auto-subs.
+- **Bug class avoided**: owner rule OR10 (2026-11-28): the gameday4 email told Isaiah to swap Tez Johnson in Dynasty Disasters, a league with 3 auto-subs a week. Locked by `evals/owner-rules.test.ts` on the real-league snapshot.
+
 ## Adding a new entry
 
 Use this template:

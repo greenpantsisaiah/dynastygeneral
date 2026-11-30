@@ -12,6 +12,7 @@ import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
 import { actionLeagues, actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
+import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { buildLineupLanding } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
@@ -247,6 +248,9 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       const h = panelHeadline({ week: 12, leagues: ls, skipped: [] });
       check(`headline (${name}) matches the rule`, re.test(h), h);
       check(`headline (${name}) passes every headline check`, problems(h, ls).length === 0, `${h} :: ${problems(h, ls).join("; ")}`);
+      // Reviewer block on #184 (2026-11-30): the OR5 send lint must never drop a quiet-Sunday user.
+      const banned = BANNED.filter(([r]) => r.test(h)).map(([, w]) => w);
+      check(`headline (${name}) passes the send lint (BANNED)`, banned.length === 0, `${h} :: ${banned.join("; ")}`);
     }
     {
       // Reviewer 2026-11-29: under a "1 decision" headline the first analyst must own that decision, not say "no change".
