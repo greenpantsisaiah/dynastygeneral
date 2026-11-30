@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   TradeIncomingResult,
   TradeOutboundResult,
@@ -17,6 +17,10 @@ import {
   type PaywallReason,
 } from "@/components/billing/paywall-modal";
 import { track } from "@/lib/analytics";
+import {
+  TradeScreenshotImport,
+  type ScreenshotTrade,
+} from "@/components/league/trade-screenshot-import";
 
 type ApiResponse =
   | {
@@ -46,10 +50,13 @@ export function TradeForm({
   sleeperUsername,
   mode,
   prefill,
+  managers = [],
 }: {
   leagueId: string;
   sleeperUsername?: string;
   mode: EngineMode;
+  /** The league's other managers ("Team (handle)") for the "Who's offering" picker. */
+  managers?: string[];
   /** From a /home trade card: the opening offer to check (comma-separated). */
   prefill?: { send: string; receive: string; manager: string };
 }) {
@@ -57,6 +64,30 @@ export function TradeForm({
   const [result, setResult] = useState<ApiResponse | null>(null);
   const [lastInput, setLastInput] = useState<Record<string, unknown> | null>(null);
   const [paywall, setPaywall] = useState<PaywallReason | null>(null);
+  // Screenshot import fills the incoming fields. `version` remounts the
+  // token inputs so they pick up the new initial values (still editable).
+  const [shot, setShot] = useState<(ScreenshotTrade & { version: number }) | null>(null);
+  const [submitAfterFill, setSubmitAfterFill] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  function onScreenshotApply(trade: ScreenshotTrade, evaluate: boolean) {
+    setShot((prev) => ({ ...trade, version: (prev?.version ?? 0) + 1 }));
+    setResult(null);
+    setSubmitAfterFill(evaluate);
+    track({ event: "trade_screenshot_imported", league_id: leagueId, evaluate });
+  }
+
+  // A screenshot import wins over the /home card prefill once it lands.
+  const fill = shot
+    ? {
+        send: shot.you_send.join(", "),
+        receive: shot.you_receive.join(", "),
+        manager: shot.other_manager ?? "",
+        version: shot.version,
+      }
+    : prefill
+      ? { ...prefill, version: 0 }
+      : null;
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -139,8 +170,60 @@ export function TradeForm({
   return (
     <div className="mt-10 space-y-8">
       <PaywallModal reason={paywall} onClose={() => setPaywall(null)} />
-      <form onSubmit={onSubmit} className="grid gap-4">
-        {mode === "incoming" ? <IncomingFields prefill={prefill} /> : <OutboundFields />}
+      {mode === "incoming" && (
+        <TradeScreenshotImport
+          leagueId={leagueId}
+          sleeperUsername={sleeperUsername}
+          onApply={onScreenshotApply}
+        />
+      )}
+      <form ref={formRef} onSubmit={onSubmit} className="grid gap-4">
+        {mode === "incoming" && shot && (shot.left_out.length > 0 || shot.checks.length > 0) && (
+          <div
+            role="status"
+            className="grid gap-2 rounded-md border border-warning/50 bg-warning/5 px-4 py-3 text-sm text-foreground"
+          >
+            {shot.left_out.length > 0 && (
+              <div>
+                <p className="font-medium">Not added from the screenshot:</p>
+                <ul className="mt-1 space-y-0.5 text-xs text-muted">
+                  {shot.left_out.map((x, i) => (
+                    <li key={i}>
+                      &ldquo;{x.read_as}&rdquo;: type the player or pick you meant in{" "}
+                      {x.side === "send" ? "You send" : "You receive"}.
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {shot.checks.length > 0 && (
+              <div>
+                <p className="font-medium">Check before evaluating:</p>
+                <ul className="mt-1 space-y-0.5 text-xs text-muted">
+                  {shot.checks.map((c, i) => (
+                    <li key={i}>
+                      {c.side === "send" ? "You send" : "You receive"}: {c.note}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+        {mode === "incoming" ? (
+          <IncomingFields
+            fill={fill}
+            managers={managers}
+            onMounted={() => {
+              if (submitAfterFill) {
+                setSubmitAfterFill(false);
+                formRef.current?.requestSubmit();
+              }
+            }}
+          />
+        ) : (
+          <OutboundFields />
+        )}
         <div>
           <button
             type="submit"
@@ -219,32 +302,59 @@ function MetaWrap({
   );
 }
 
-function IncomingFields({ prefill }: { prefill?: { send: string; receive: string; manager: string } }) {
+function IncomingFields({
+  fill,
+  managers,
+  onMounted,
+}: {
+  fill: { send: string; receive: string; manager: string; version: number } | null;
+  managers: string[];
+  onMounted: () => void;
+}) {
+  const v = fill?.version ?? 0;
+  // Fires after the remounted inputs hold the screenshot's values, so a
+  // "Looks right. Evaluate" submit reads the filled form.
+  useEffect(() => {
+    if (v > 0) onMounted();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v]);
   return (
     <>
       <Field label="You send (your assets going out)">
         <AssetTokenInput
+          key={`send-${v}`}
+          initialValue={fill?.send ?? ""}
           name="you_send"
           required
-          initialValue={prefill?.send}
           placeholder="Type a player or pick. Add multiple. e.g. Jalen Hurts, 2027 2nd"
         />
       </Field>
       <Field label="You receive (their assets coming to you)">
         <AssetTokenInput
+          key={`receive-${v}`}
+          initialValue={fill?.receive ?? ""}
           name="you_receive"
           required
-          initialValue={prefill?.receive}
           placeholder="Type a player or pick. Add multiple. e.g. Malik Nabers, 2026 4th"
         />
       </Field>
-      <Field label="Who's offering (optional: team or manager name)">
+      <Field label="Who's offering (optional, powers the opponent read)">
         <input
+          key={`manager-${v}`}
           name="other_manager"
-          defaultValue={prefill?.manager}
-          placeholder="EO386 · TeamName"
+          list={managers.length > 0 ? "trade-managers" : undefined}
+          autoComplete="off"
+          defaultValue={fill?.manager ?? ""}
+          placeholder={managers.length > 0 ? "Pick a manager or type a name" : "Their team or Sleeper name"}
           className={inputCls}
         />
+        {managers.length > 0 && (
+          <datalist id="trade-managers">
+            {managers.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+        )}
       </Field>
       <Field label="Context (optional: urgency, competing offers, history)">
         <textarea
