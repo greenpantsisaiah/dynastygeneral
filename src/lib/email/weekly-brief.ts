@@ -20,7 +20,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * value, so a new template always goes to the admin preview list first
  * and reaches users only after Isaiah approves that exact version.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-11-29.desk17";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-11-30.desk18";
 
 export type { BriefTier, DeskLeague };
 
@@ -75,18 +75,20 @@ export function composeWeeklyBrief(args: {
     seasonStartDate: args.seasonStartDate,
     now: args.sendDate,
   });
+  const sendDate = args.sendDate ?? new Date();
+  const season = args.season ?? String(sendDate.getUTCFullYear());
   const r = {
     model,
     appUrl: args.appUrl,
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
-    sendDate: args.sendDate ?? new Date(),
+    sendDate,
+    season,
   };
   const subject = deskSubject(model);
   let html = renderDeskHtml(r);
   let text = renderDeskText(r);
-  const sendDate = args.sendDate ?? new Date();
-  const { items, digest } = buildDecisionItems({ model, season: args.season ?? String(sendDate.getUTCFullYear()) });
+  const { items, digest } = buildDecisionItems({ model, season });
   const lint = [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
     model,
     html,
