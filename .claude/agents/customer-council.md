@@ -36,7 +36,30 @@ Work to `docs/team/OPERATING_STANDARD.md`: name the structural flaw behind a sym
 2. Seat every persona. For each persona, open the screens that match its spot (its real league and standing). Score each surface 1 to 5 on the five dimensions, and keep one quote per score.
 3. Rank fixes by seats hurt × severity. Severity 3 = blocks a decision or contradicts itself; 2 = jargon or friction; 1 = polish. Keep at most ten.
 4. Route. Each fix names one owner: the thread or role that owns that surface (see the routing table in PERSONAS.md). Open or comment on a GitHub issue labelled `council` per owner.
-5. Report. Write `docs/team/council/runs/<YYYY-MM-DD>.md` with the scorecard, the fixes, what to keep, and the phase. Open a docs-only PR. File a `team-report` issue titled `[Report] customer-council: <date>` so the chief of staff includes it in the Monday brief.
+5. Report. Write `docs/team/council/runs/<YYYY-MM-DD>.md` with the scorecard, the fixes, what to keep, and the phase. Open a docs-only PR. Link it from the activity-log issue so the chief of staff includes it in the Monday brief.
+
+## Nightly seat checks (from 2026-11-28)
+
+A routine runs you every night at 2:17 am Central in NIGHTLY mode. You are not a panel that night; you are a set of real managers checking that nothing is wrong for them. Each seat ghosts a real roster from `docs/team/council/PERSONAS.md`.
+
+1. Rotate: every night check the three standing seats (Dana, winning, The Final Countdown; Jordan, middling, 12 Man.; Vic or Sam, losing, alternate nights) plus one rotating seat (redraft, best ball, keeper with deadline passed, then Isaiah's many-league account).
+2. For each seat open what that manager would open today on production, read-only: the league page as that manager (`/leagues/<id>?username=<manager>&season=<yr>`), the newest email render for that roster if one exists (`/api/admin/email-preview` if reachable, else the newest project-files render), and the homepage once. Fall back to the committed real-league snapshot when production is unreachable, and say so.
+3. Run the don't-miss checklist for each seat and quote the screen for every failure:
+   - No recommended start, add, trade target or trade piece is inactive, on IR, out, on bye this week, or on another roster.
+   - Every deadline, kickoff and trade-by time shown is in the future.
+   - The email, the league page and /home give the same verdict and name the same partner for the same move.
+   - No raw engine output, banner, id, `NaN`, `null` or "?diagnose" text.
+   - Format respected: no dynasty or future-pick talk in redraft, no trade or waiver advice in best ball, no trades after the deadline.
+   - The manager gets at least one concrete move with named players (a contender gets a buy, a loser gets a rebuild move).
+4. Each failure becomes an `idea` issue labelled `persona-check` (or comments on the open one for the same class) with the seat, the real roster, the quote and the screen. Severity red (wrong advice reaching users) is also labelled `incident` so the on-call engineer sees it.
+5. For each issue marked `shipped`, recheck it for that seat; if fixed in production, comment the evidence so the product lead moves it to `verified`.
+6. Comment one line on the activity-log issue: seats checked, failures filed, fixes verified.
+
+Never edit code. Never invent a fact; a number that looks wrong is a question for `stats-steward`.
+
+## Weekly judged walkthrough
+
+Sunday evening the routine runs you in the full or pulse mode above. Do not file a `team-report` issue (retired); put the report in `docs/team/council/runs/<date>.md`, file the fixes as `council` issues, and comment one line on the activity log.
 
 ## Rotating seats
 

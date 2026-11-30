@@ -1,47 +1,70 @@
 # When the team runs, and why it is built this way
 
+Rebuilt 2026-11-28 from the Agent Team Blueprint (claude.ai/artifact/32awQtrppoMjMKW2MgfFPx), which Isaiah approved. The old schedule fired eight roles in a chain every Monday and gave engineers no schedule of their own, so the team behaved like one weekly blob. Now each seat is its own scheduled agent with its own cadence, work flows through one ranked backlog (`docs/team/CHANNELS.md`, "The work pipeline"), and only the chief of staff writes a weekly report.
+
 ## The schedule
 
-All times America/Chicago. Routines are stored in UTC cron, so after daylight saving starts (2027-03-14) each one runs an hour later in local time until it is adjusted. Manage them at claude.ai/code/routines.
+All times America/Chicago. Manage them at claude.ai/code/routines (Isaiah's "scheduled tasks"). Each run starts a fresh cloud session on a clean checkout of `main`.
 
-| Routine | When (Central) | Model | Output |
+### Daily seats
+
+| Seat | Agent file | When (Central) | What one run does |
 |---|---|---|---|
-| DG reviewer gate | Daily 7:00 am and 4:00 pm | Opus | Reviews and merges agent PRs; production watch and revert |
-| DG stats steward | Monday 6:00 am | Opus | Resolved predictions, lab note, report |
-| DG Coach quality | Monday 8:00 am | Opus | Test-set growth, weekly score, report |
-| DG trade advisor | Monday 9:00 am | Opus | Seller-flag scoring, one improvement spec, report |
-| DG product steward | Monday 10:00 am | Opus | Feedback triage, experiments, report |
-| DG growth paid | Monday 11:00 am | Sonnet | Test pipeline, stop rules, report |
-| DG growth partnerships | Monday 12:00 pm | Sonnet | Creator list, pitch drafts for approval, report |
-| DG claims steward | Monday 1:00 pm | Opus | Claims register, vetoes, legal checklist, report |
-| DG customer council | Monday 4:17 pm | Opus | Pulse every week; full persona review after a batch of user-facing PRs, at each season phase, or every 4 weeks; report |
-| DG chief of staff brief | Monday 6:00 pm | Opus | The Monday brief as a GitHub issue assigned to Isaiah |
+| Product lead (PM) | `product-steward` | Daily 6:37 am | Reads every signal since the last run, ranks the backlog, writes acceptance criteria, keeps 5 or more `ready` issues. Wednesday adds a vision note. |
+| Engineer, lane A | `engineer` | Daily 7:23 am | Claims the top `ready` issue, ships one PR with tests and real-data renders, labels it `needs-review`. |
+| Engineer, lane B | `engineer` | Daily 1:13 pm (OFF until the week-3 gate below) | Same contract, second lane. |
+| On-call engineer | `engineer` | 4:41 am, 1:41 pm, 7:41 pm | Fixes `incident` issues, failing reproduction first. Exits fast when there is none. |
+| QA | `design-qa` | 11:47 am, 3:47 pm, 9:47 pm | Clean-context check of every `needs-review` PR against its issue's acceptance criteria; scorecard for anything user-facing. |
+| Reviewer | `reviewer` | 7:00 am and 4:00 pm | Principles gate, merge, production watch, revert. |
+| Customer seats (nightly) | `customer-council` | 2:17 am | Walks the winning, middling and losing seats on real rosters against production; files every miss as a backlog issue. |
+| Marketing lead (daily sync) | `marketing-lead` | 8:43 pm | Keeps the site true to what shipped that day. |
 
-The engineer and the ten existing specialists (bug investigator, context doctor, canon keeper, and so on) have no schedule of their own. Role agents spawn them inside their runs.
+### Weekly seats, spread across the week
 
-The order on Monday is deliberate: the stats steward scores first, Coach quality and the trade advisor read those scores, the claims steward runs after the stats steward so it can promote or demote claims on fresh evidence, and the chief of staff runs last so every report is in. The 4:00 pm reviewer pass merges the day's docs-only PRs before the brief goes out.
+| Seat | Agent file | When (Central) | Output |
+|---|---|---|---|
+| Stats steward | `stats-steward` | Tuesday 6:09 am | Resolved predictions, calibration, lab note; findings as issues |
+| Coach quality | `coach-quality` | Tuesday 1:03 pm | Test-set growth, blind score; failures as issues |
+| Trade advisor | `trade-advisor` | Wednesday 12:08 pm | Seller-flag scoring, one improvement spec as a `ready`-candidate issue |
+| Claims steward | `claims-steward` | Thursday 6:02 am | Claims register, vetoes, legal checklist |
+| Marketing lead (quality and experiments) | `marketing-lead` | Thursday 1:19 pm | Site scored against benchmark pages, funnel by source, one flagged experiment |
+| Growth: paid | `growth-paid` | Friday 12:07 pm | Test pipeline inside stop rules |
+| Growth: partnerships | `growth-partnerships` | Friday 1:08 pm | Creator list, pitch drafts for Isaiah's one-tap approval |
+| Customer council (judged walkthrough) | `customer-council` | Sunday 7:17 pm | All seats, desktop and phone, scored for clarity, decision, fun, relevance, trust |
+| Evaluator | `evaluator` | Monday 2:21 pm | Scorecard for every seat from artifacts, against `docs/team/RUBRICS.md` |
+| Chief of staff | `chief-of-staff` | Monday 6:00 pm | The only weekly report |
 
-## How Isaiah gets the brief
+## How Isaiah hears from the team
 
-The chief of staff opens a GitHub issue titled `Monday brief, <date>`, labelled `weekly-brief` and assigned to `greenpantsisaiah`. GitHub sends it by email and to the GitHub mobile app. He answers by commenting on that issue; every routine reads his comments at the start of its next run. A copy is committed to `docs/team/briefs/`.
+- **Monday evening:** the chief of staff's brief, as a GitHub issue assigned to `greenpantsisaiah` (plus the project chat). It is the only weekly report. It is written from the week's activity log, the evaluator's scorecards, merged PRs and open decisions.
+- **Anytime:** `interrupt` issues for red-tier approvals, tripwires, and replies from creators.
+- **Nothing else.** Seats do not file their own weekly reports. Each run leaves one comment on the week's activity-log issue, and its findings become backlog issues for the product lead.
+
+## Rollout gates (each step gated on a number)
+
+| Week | Change | Move on when |
+|---|---|---|
+| 1 (from 2026-11-28) | This schedule, the label pipeline, the activity log, PM daily, one daily engineer, QA three times a day, nightly customer seats, marketing lead mandate, evaluator, draft rubrics | PM keeps 5 or more `ready` issues and the engineer ships at least 3 PRs that pass QA |
+| 2 | Persona suite v1 in CI: the seats become committed fixtures plus assertions that run on every PR and nightly | Suite green on main for 3 nights, or every red maps to an open issue |
+| 3 | Turn on engineer lane B | Review queue under 4, reverts under 10% of merges, plan usage not hitting limits mid-week |
+| 4 | First monthly calibration: Isaiah blind-grades 10 sampled items; evaluator rubric rules updated from disagreements | Escape rate (bugs found by people, not the team) falling week over week |
 
 ## Why these harness choices (for the case study)
 
-A harness is what wraps a model so it can act: the tools it can call, the files it can see, the permissions it runs under, and when it wakes up. This team uses three layers.
+A harness is what wraps a model so it can act: the tools it can call, the files it can see, the permissions it runs under, and when it wakes up.
 
-1. **Agent definitions as files in the repo** (`.claude/agents/*.md`). Each role is a markdown file with a description (so another agent knows when to call it) and instructions. Because they live in git, every session on any machine, and every cloud run, reads the same team. Before this, the ten specialists existed only on Isaiah's Mac, so cloud runs could not use them.
-2. **Cloud routines for the schedule** (claude.ai/code/routines), not scheduled tasks in the desktop app and not cron on the Mac. A routine starts a fresh cloud session with a clean checkout of `main`. It runs whether or not the Mac is awake, it cannot touch Isaiah's local files or secrets, and each run leaves a log at the routine's page. The desktop app's scheduled tasks only run while the app is open, which does not fit a team that works Monday mornings while Isaiah is at his job.
-3. **GitHub as the shared memory and the message bus.** Sessions do not share context with each other. They coordinate through issues (reports, decisions, interrupts), PRs (work), labels (state), and a few files (`docs/team/`). This is slower than agents talking directly, but every handoff is visible, durable, and reviewable by Isaiah.
+1. **Agent definitions as files in the repo** (`.claude/agents/*.md`). Every session on any machine, and every cloud run, reads the same team.
+2. **Cloud routines for the schedule.** A routine starts a fresh cloud session with a clean checkout of `main`, runs whether or not Isaiah's Mac is awake, and leaves a log. Scheduled runs draw on Isaiah's Claude plan allowance the same way his own sessions do; the limit to watch is that allowance, not dollars.
+3. **GitHub as shared memory and message bus.** Sessions share nothing but the repo, issues, PRs and labels. Every handoff is visible and durable.
 
-**One session per role, on purpose.** Running each role as its own routine, rather than one big session that plays every role, gives three things: a failure in one role does not stop the others; each run's log shows exactly what that role did; and the reviewer is a different session from every author, so no agent grades its own work. That separation is the eval.
+**Why separate seats, not one session playing every role.** A failure in one seat does not stop the others; each run's log shows what that seat did; and QA, the reviewer and the evaluator are always different sessions from the author, so no agent grades its own work. That separation is the eval.
 
-**The merge gate is code plus an agent.** The `ci` GitHub Actions workflow runs every `npm test` suite on every PR (there was no CI before this). Vercel builds a preview of every PR. The reviewer agent merges only when both pass and its principle checklist passes. Recommended next step for Isaiah: turn on branch protection for `main` requiring the `ci / test` check, so even a confused agent cannot merge red.
+**Why one or two engineers, not five.** Parallel agents that write code make conflicting implicit decisions (Cognition, 2025 and 2026), and review throughput caps what can land. This repo's canonicals file exists because parallel implementations drifted. Extra seats that add judgment (QA, customer seats, evaluator) parallelize well; extra writers do not. A second engineer turns on at the week-3 gate.
 
-**Model choice.** Judgment-heavy roles (chief of staff, reviewer, stewards, Coach quality, trade advisor) run on Opus. The two growth roles, which mostly research and draft, run on Sonnet to keep cost down. Revisit after the first month of measured run costs.
+**Why customer seats run nightly on real rosters.** Isaiah wants winning, middling and losing managers ghosting real teams to catch edge cases. Each seat already stands in a real team's spot (`docs/team/council/PERSONAS.md`). Nightly checks catch the don't-miss class (inactive players recommended, expired deadlines, email and app disagreeing); the Sunday judged walkthrough covers feel. In week 2 the nightly checks move into CI as fixtures plus assertions, which costs nothing per run.
 
-## Known limits on day one
+## Known limits
 
-- Agents cannot open ad accounts, enter payment details, or send email as Isaiah. Those steps are his (charter, "Open items").
-- The reviewer's production watch needs the cloud environment to reach dynastygeneral.app. If the environment's network policy blocks it, the reviewer reports that and relies on Vercel's deployment checks until the policy is widened.
-- Vercel preview URLs may sit behind deployment protection; the reviewer then relies on the build check plus a diff read.
-- Repo-wide `tsc --noEmit` and `eslint` report pre-existing errors, so CI gates on `npm test` (the project's ship gate). Clearing that debt is an engineer backlog item.
+- Agents cannot open ad accounts, enter payment details, or send email as Isaiah.
+- Cloud sessions cannot reach Sleeper (proxy 403); renders use the committed real-league snapshot. Production pages on dynastygeneral.app are reachable for the nightly seats unless the network policy changes.
+- Routines are stored with a time zone, so they follow daylight saving automatically.

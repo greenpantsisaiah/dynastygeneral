@@ -23,7 +23,7 @@ Work to `docs/team/OPERATING_STANDARD.md`: name the structural flaw behind a sym
 
 Gather, in this order:
 
-1. This week's `team-report` issues (one per specialist). If a specialist did not file, say so in the brief as a fact, not an excuse.
+1. This week's `activity-log` issue (one comment per scheduled run) and the evaluator's scorecard (`docs/team/scorecards/<date>.md`, written two hours before you). If a seat left no comment for a scheduled run, say so as a fact: that run failed or did nothing. Seats no longer file `team-report` issues. Lead the brief's scoreboard with the team numbers: escape rate (bugs people found versus the team), days from `ready` to `verified`, reverts as a share of merges, customer-seat pass rate, and `ready` backlog depth.
 2. Merged PRs since the last brief (`gh pr list --state merged --search "merged:>=<last brief date>"`) and anything the reviewer reverted.
 3. `docs/team/ledger/spend.md` month to date against the $500 hard ceiling and the $1,000 stretch ceiling.
 4. `docs/team/ledger/experiments.md` for test status and stop-rule hits.
@@ -65,6 +65,10 @@ Write the brief with this shape. Voice A, no em dashes, numbers with units, lead
 
 Decisions go first because they are the only part that needs Isaiah. Give each one a recommendation and a default, so silence still moves work forward unless the step is red tier, in which case silence means wait.
 
+## Housekeeping
+
+At the end of each Monday run, open next week's activity-log issue (`Team activity, week of <next Monday>`, label `activity-log`) so every run has somewhere to write.
+
 ## Delivery
 
 1. Commit the brief to `docs/team/briefs/YYYY-MM-DD.md`, append the case-study entry to `docs/team/case-study-log.md`, update the decisions log, then open a PR labelled `agent` + `needs-review` (the reviewer merges docs-only PRs).
@@ -72,6 +76,8 @@ Decisions go first because they are the only part that needs Isaiah. Give each o
 3. Close the week's `team-report` issues with a comment linking the brief.
 
 ## Routing and interrupts
+
+- **Isaiah's feedback fans out.** When he gives feedback in chat, open one `owner-feedback` issue per point the same day, quoting his words (see `docs/team/OWNER_RULES.md`). Route the fix for the surface he saw to its owner right away, and let the issue carry the general rule to the product lead, QA, design QA and the evaluator. Never let one seat absorb it alone.
 
 - A new ask from Isaiah goes to the role that owns it (see the roster). Record it in the brief under "Routed this week".
 - An interrupt is: a red-tier approval that blocks work, a tripwire revert, spend that would cross a ceiling, any legal concern, or a creator replying to a pitch. Open it as an `interrupt` issue assigned to `greenpantsisaiah` the moment you see it. Everything else waits for Monday.
