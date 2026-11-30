@@ -5,21 +5,28 @@
  */
 
 /**
- * OR5: a status word must name the action. "Lineup: Set" left Isaiah unsure
- * whether he was already set or had to set it (2026-11-28). Say "No changes
- * needed" or "Make 1 swap" instead.
+ * OR5: a status word must name the action. Isaiah, gameday4 and again on
+ * gameday5 (2026-11-28): a bare "Set" label reads as both an order and a
+ * conclusion. Banned: the label forms "Lineup: Set:", "Lineup: Not yet."
+ * and the bare sentence "Lineup set." Allowed: conclusions that say the
+ * lineup IS set ("every lineup is set", "Optimal lineup is set", "Already
+ * set") and the verb ("set a backup").
+ *
+ * This is the ONE definition. The email send lint (`BANNED` in
+ * `src/lib/email/trade-desk/lint.ts`) spreads AMBIGUOUS_STATUS_RULES, so the
+ * lint and this helper cannot disagree.
  */
-const AMBIGUOUS_STATUS = /(^|[:\n.]\s*)(Set|Not yet|OK|Okay|Good|Fine|Done|Ready|Locked)\s*[:.]/;
-
-// "Already set" and "Optimal lineup is set" are conclusions and pass;
-// a bare "Lineup set" reads as an order (Isaiah, gameday5, repeated).
-const AMBIGUOUS_PHRASE = /\b(?<!already\s)(?<!optimal\s)(lineup|roster|status)\s*(:|is)?\s*(set|ok|okay|good|fine|done|ready|locked)\b/i;
+export const AMBIGUOUS_STATUS_RULES: Array<[RegExp, string]> = [
+  [/(^|[:\n.]\s*)(Set|Not yet)\s*[:.]/, "an ambiguous status label (\"Set:\" or \"Not yet.\"); say \"Already optimal\" or \"Make 1 swap\""],
+  [/(^|[.:!?]\s+)lineup set\b/i, "the ambiguous sentence \"Lineup set\"; say \"Already optimal\" or \"No changes needed\""],
+];
 
 export function ambiguousStatus(text: string): string | null {
-  const m = text.match(AMBIGUOUS_STATUS);
-  if (m) return m[2];
-  const p = text.match(AMBIGUOUS_PHRASE);
-  return p ? p[0] : null;
+  for (const [re] of AMBIGUOUS_STATUS_RULES) {
+    const m = text.match(re);
+    if (m) return m[0].trim();
+  }
+  return null;
 }
 
 /**

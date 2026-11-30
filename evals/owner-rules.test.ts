@@ -93,7 +93,7 @@ check(
 // ---------- OR5 to OR7 helpers (renderers call these in their own tests) ----------
 // Examples are Isaiah's gameday4 comments, 2026-11-28 (#209).
 console.log("OR5: status words name the action");
-check("\"Lineup: Set: no bench player...\" is ambiguous", ambiguousStatus("Lineup: Set: no bench player clearly beats a starter.") === "Set");
+check("\"Lineup: Set: no bench player...\" is ambiguous", ambiguousStatus("Lineup: Set: no bench player clearly beats a starter.") !== null);
 check("\"Lineup: No changes needed\" is clear", ambiguousStatus("Lineup: No changes needed. Best matchup: Jakobi Meyers vs TEN.") === null);
 check("\"Lineup set.\" inside a headline is ambiguous", ambiguousStatus("55% with a loss. Lineup set. 1 fix below.") !== null);
 
@@ -149,6 +149,16 @@ function import_banned_check() {
   check("email lint bans \"Lineup set.\"", hits("55% with a loss. Lineup set. 1 fix below."));
   check("email lint bans \"Lineup: Not yet.\"", hits("Lineup: Not yet. Start DeMario Douglas."));
   check("email lint allows \"Lineup: Already optimal.\"", !hits("Lineup: Already optimal. Best matchup: Ladd McConkey vs NE."));
+  // Reviewer block on #184 (2026-11-30): live game-day copy must keep sending.
+  for (const live of [
+    "No decisions today: every lineup is set. 12 Man. is your big game, playoffs 95% with a win, 55% with a loss.",
+    "Optimal lineup is set.",
+    "Your lineup there is set, so the job is rooting.",
+    "Every starter in 12 Man. has kicked off for week 12, and Sleeper locks each player at his kickoff, so this lineup is set.",
+  ]) {
+    check(`email lint allows the conclusion "${live.slice(0, 40)}..."`, !hits(live));
+    check(`ambiguousStatus agrees on "${live.slice(0, 40)}..."`, ambiguousStatus(live) === null);
+  }
   check("email lint allows the verb in \"set a backup\"", !hits("Auto-sub is on: keep him in and set a backup on the bench."));
 }
 

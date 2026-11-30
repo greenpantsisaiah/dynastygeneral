@@ -17,6 +17,7 @@
  * Moneyballer swap, and a bench player is used at most once).
  */
 
+import { readAutoSubPolicy } from "@/lib/sleeper/auto-sub";
 import { playerPosition, type Position } from "@/lib/strategy/archetypes/schema";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { simulateSeason } from "@/lib/strategy/verdict/season-sim";
@@ -193,7 +194,7 @@ export interface LeagueLineup {
   bestMatchup?: { starter: LineupPlayer; def: DefenseRead } | null;
   /** Unlocked skill starters the Moneyballer compared and left alone. */
   checkedSlots: number;
-  /** Sleeper auto-sub is on (league.settings.max_subs > 0). */
+  /** Sleeper auto-sub is on (canonical: readAutoSubPolicy). */
   autoSub?: boolean;
   /** False when the NFL schedule did not load, so byes and kickoffs are unknown. */
   scheduleKnown?: boolean;
@@ -570,7 +571,7 @@ export function buildLeagueLineup(args: {
     scheduleKnown: args.schedule.byTeam.size > 0,
     missedSlots: missed,
     allKickedOff: args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; }),
-    autoSub: Number(settings.max_subs ?? 0) > 0,
+    autoSub: readAutoSubPolicy(settings).auto_sub,
     swing,
     game,
     lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),
