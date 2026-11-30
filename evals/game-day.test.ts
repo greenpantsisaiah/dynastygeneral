@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { actionLeagues, actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { actionLeagues, actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { buildLineupLanding } from "../src/lib/email/game-day/landing";
@@ -193,9 +193,9 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
     const cases: Array<[string, LeagueLineup[], RegExp]> = [
       ["zero moves, big game", [bigSet, quiet(1)], /^No decisions today: every lineup is set\. 12 Man\. is your big game, playoffs 95% with a win, 55% with a loss\.$/],
       ["zero moves, no big game", [quiet(1), quiet(2)], /^No decisions today: every lineup is already your best\.$/],
-      ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\. 12 Man\\. is your big game\\.$`)],
+      ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\.$`)],
       ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT, your big game\.$/],
-      ["many moves across leagues incl. the big game", [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^4 decisions today\. First: .+ Then .+\.$/],
+      ["many moves across leagues incl. the big game", [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^4 decisions today\. First: .+ by \d+:\d+ [AP]M CT(, your big game)?\.$/],
     ];
     {
       // 2026-11-29 /home (lincolnenglish): "0 decisions to make today: every lineup is already your best." sat above
@@ -228,7 +228,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
           const by = gt.inactives!.label.replace(/^at /, "");
           const hl = panelHeadline({ week: 12, leagues: [wl, quiet(1)], skipped: [] });
           check("pending check (inactives first): headline gives the if-then move at the inactives time", hl === `If ${gt.starter!.name} is ruled out at ${by} CT, start ${gt.replacement!.name} in Watson's Massage Parlor.`, hl);
-          check("pending check (inactives first): Strategist says the same move and the same inactives time", strat([wl]).includes(`Inactives come out ${gt.inactives!.label} CT`) && strat([wl]).includes(`the move is ${gt.replacement!.name}`), strat([wl]));
+          check("pending check (inactives first): Strategist says the same move and the same inactives time", strat([wl]).includes(`Inactives come out ${gt.inactives!.label} CT`) && strat([wl]).includes(`If ${gt.starter!.name} sits, start ${gt.replacement!.name} in Watson's Massage Parlor.`), strat([wl]));
           check("pending check (inactives first): callout uses the same time", agreeLine([wl]).includes(`Check ${gt.starter!.name}'s status by ${by} CT.`), agreeLine([wl]));
           check("pending check (inactives first): subject names the same deadline", gameDaySubject({ week: 12, leagues: [wl, quiet(1)], skipped: [] }).startsWith(`Decide on Higgins by ${by} CT.`));
         }
@@ -251,6 +251,34 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       // Reviewer block on #184 (2026-11-30): the OR5 send lint must never drop a quiet-Sunday user.
       const banned = BANNED.filter(([r]) => r.test(h)).map(([, w]) => w);
       check(`headline (${name}) passes the send lint (BANNED)`, banned.length === 0, `${h} :: ${banned.join("; ")}`);
+    }
+    {
+      // #243 (design-qa on #224, product lead 2026-11-30): the multi-league headline is the count plus the first move,
+      // at most 3 phone lines; the big game moves to the line below; one ordering rule for headline and order box.
+      const many = { week: 12, leagues: [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], skipped: [] };
+      const h = panelHeadline(many);
+      check("#243: headline fits 3 phone lines (HEADLINE_MAX_CHARS)", fitsHeadline(h), `${h.length}: ${h}`);
+      check("#243: headline never carries a bare 'Then N in ...'", !/\bThen\b/.test(h), h);
+      const hm = headlineMove(many)!;
+      const box = agreeLine(many.leagues);
+      check("#243: headline's first move is the order box's step 1", (h.includes(hm.clause) || h.includes(hm.short)) && box.toLowerCase().includes(` 1. ${hm.clause}`.toLowerCase()), `${h} || ${box}`);
+      // A move in a settled league that locks first is still listed first (lock time leads, stakes only break ties).
+      const settledEarly = { ...dd, leagueId: "s", leagueName: "Settled", swing: swing(0.5, 0.01, 0.01), swaps: [{ ...sw, lock: new Date(sw.lock.getTime() - 3 * 3600_000) }] } as LeagueLineup;
+      const bigLate = { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup;
+      const ord = { week: 12, leagues: [bigLate, settledEarly], skipped: [] };
+      check("#243: earliest lock first in the headline and the box", panelHeadline(ord).includes("in Settled") && / 1\. [^.]*in Settled/.test(agreeLine(ord.leagues)), `${panelHeadline(ord)} || ${agreeLine(ord.leagues)}`);
+      check("#243: big game sits on the line below when the headline does not name it", /12 Man\. is your big game: playoffs 95% with a win/.test(heroSubLine(ord)), heroSubLine(ord));
+      // A long move falls back to surnames instead of running a fourth line.
+      const longSw = { ...sw, bench: { ...sw.bench, name: "Amon-Ra St. Brown" }, starter: { ...sw.starter, name: "Marvin Harrison Jr." } };
+      const longL = { ...dd, leagueName: "Finders Keepers \u{1F3C8}\u{1F510}", swaps: [longSw, sw] } as LeagueLineup;
+      const hl = panelHeadline({ week: 12, leagues: [longL], skipped: [] });
+      check("#243: a long first move uses surnames to stay within 3 lines", fitsHeadline(hl) && /^2 decisions?(?: today)?\. First: start St\. Brown over Harrison Jr\. in Finders Keepers/.test(hl), `${hl.length}: ${hl}`);
+      // #239: an empty slot nobody can fill any more is stated; never "every lineup is set".
+      const missedL = { ...calm, leagueId: "m", leagueName: "777.", swing: null, missedSlots: ["K"] } as LeagueLineup;
+      const mp = { week: 12, leagues: [missedL, bigSet], skipped: [] };
+      check("#239: headline states the too-late hole", panelHeadline(mp) === "No decisions left today. 777. plays without a K: every bench fit has kicked off.", panelHeadline(mp));
+      check("#239: Strategist names the too-late hole, never 'every slot is filled'", /777\. plays without a K/.test(strategistRead(mp.leagues).lines.join(" ")) && !/every slot is filled/.test(strategistRead(mp.leagues).lines.join(" ")), strategistRead(mp.leagues).lines.join(" "));
+      check("#239: count line does not call the too-late league set", !/2 of 2 lineups need no changes/.test(heroSubLine(mp)) && /too late to fill/.test(heroSubLine(mp)), heroSubLine(mp));
     }
     {
       // Reviewer 2026-11-29: under a "1 decision" headline the first analyst must own that decision, not say "no change".
