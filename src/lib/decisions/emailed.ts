@@ -10,6 +10,7 @@
  */
 
 import type { DecisionDigest, DecisionItem, TradeItem } from "./items";
+import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 
 /** The rows to save at send time: trade items that carry a deadline. */
 export function emailedTradeRows(args: {
@@ -109,5 +110,87 @@ export function overlayEmailedTrades(args: {
       headline: by ? `${n} worth trying before ${by}.` : `${n} worth trying.`,
       subline: "Trades from your email stay here as emailed until their trade-by time.",
     },
+  };
+}
+
+/** One emailed trade, looked up by the id an email button carries. */
+export interface EmailedTradeLookup {
+  item: TradeItem;
+  userId: string;
+}
+
+type LookupDb = {
+  from: (t: string) => {
+    select: (cols: string) => {
+      eq: (c: string, v: string) => {
+        order: (c: string, o: { ascending: boolean }) => {
+          limit: (n: number) => PromiseLike<{ data: Array<{ item: unknown; user_id: string }> | null; error: { message: string } | null }>;
+        };
+      };
+    };
+  };
+};
+
+/**
+ * The newest saved copy of an emailed trade by its item id (deadline passed
+ * or not), so an email link can still be answered after sign-out or after
+ * the trade-by time. Best-effort: null on a missing row or a failed query.
+ */
+export async function loadEmailedTradeById(db: unknown, itemId: string): Promise<EmailedTradeLookup | null> {
+  if (!itemId.startsWith("trade:")) return null;
+  try {
+    const { data, error } = await (db as LookupDb)
+      .from("emailed_decision_items")
+      .select("item, user_id")
+      .eq("item_id", itemId)
+      .order("sent_at", { ascending: false })
+      .limit(1);
+    if (error) {
+      console.error("[emailed-items:lookup]", error.message);
+      return null;
+    }
+    const row = data?.[0];
+    const item = row?.item as TradeItem | undefined;
+    return row && item && item.kind === "trade" ? { item, userId: row.user_id } : null;
+  } catch (err) {
+    console.error("[emailed-items:lookup]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return null;
+  }
+}
+
+/** True while an emailed trade can still be acted on. */
+export function emailedTradeIsOpen(item: TradeItem, now: Date): boolean {
+  return !!item.deadline && new Date(item.deadline).getTime() > now.getTime();
+}
+
+/**
+ * What /home says when an email link points at a trade that is no longer on
+ * the page. Names the move, says it is off once, and gives the next step,
+ * per the actionable intelligence rule (no bare "expired"). `liveTrades` is
+ * the trade count the page shows right now, so the note never contradicts
+ * the hero above it.
+ */
+export function closedTradeNote(item: TradeItem | null, now: Date, liveTrades: number | null): { headline: string; line: string } {
+  const next = `The next brief, ${nextBriefDayLabel(now)}, reprices it.`;
+  const nowLine = liveTrades === null
+    ? ""
+    : liveTrades === 0
+    ? `Nothing${item ? " else" : ""} is worth trading this week; your league calls are below.`
+    : `The ${liveTrades === 1 ? "1 trade" : `${liveTrades} trades`} worth trying this week ${liveTrades === 1 ? "is" : "are"} below.`;
+  if (!item) {
+    return {
+      headline: "That trade from your email is not on this page.",
+      line: `The link does not match a trade saved for this account, so there is nothing to send from it. ${nowLine}`.trim(),
+    };
+  }
+  const league = item.league_name ?? "this league";
+  const when = item.deadline_label?.replace(/^Trade before /, "") ?? null;
+  const to = item.manager ? ` to ${item.manager}` : "";
+  const passed = !emailedTradeIsOpen(item, now);
+  return {
+    headline: `The ${league} trade from your email is off.`,
+    line: passed
+      ? `Its safe trade-by time${when ? `, ${when},` : ""} has passed, so don't send the offer${to}. ${next} ${nowLine}`.trim()
+      : `This week's read no longer recommends it, so don't send the offer${to}. ${next} ${nowLine}`.trim(),
   };
 }
