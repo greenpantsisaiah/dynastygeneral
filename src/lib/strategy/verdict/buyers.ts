@@ -18,6 +18,8 @@ export interface BuyerInput {
   startable_at_pos: number;
   /** Realistic starters at the position for this league. */
   starters_at_pos: number;
+  /** Scored 0.0 in each of the last 2 finished weeks (inactiveRosterIds): never named as a buyer. */
+  inactive?: boolean;
 }
 
 export interface BuyerRead extends BuyerInput {
@@ -46,6 +48,8 @@ export function rankBuyers(args: {
   const out: BuyerRead[] = [];
   for (const r of args.rosters) {
     if (r.roster_id === args.sellerRosterId) continue;
+    // A manager who stopped setting lineups will not answer an offer (#240).
+    if (r.inactive) continue;
     const target = Math.max(1, r.starters_at_pos + 1);
     const need = Math.min(1, Math.max(0, (target - r.startable_at_pos) / target));
     const score = r.title_pct * (1 - NEED_WEIGHT + NEED_WEIGHT * need);

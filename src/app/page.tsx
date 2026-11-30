@@ -3,17 +3,19 @@ import { SiteNav } from "@/components/site-nav";
 import { Hero } from "@/components/landing/hero";
 import {
   AnalystsSection,
+  FinalCta,
+  GameDaySection,
   HonestySection,
-  InboxSection,
   LeaguesSection,
+  TuesdaySection,
 } from "@/components/landing/brief-sections";
 import { Waitlist } from "@/components/landing/waitlist";
 
 const DESCRIPTION =
-  "A weekly brief for every Sleeper league you're in: trades worth trying, playoff odds from 5,000 simulated seasons, and three analysts who argue the call. Dynasty, redraft, keeper and best ball. Free during the beta.";
+  "Type your Sleeper username and see where every one of your teams stands: playoff and title odds from 5,000 simulated seasons, your best and thinnest position group, and the rival you're chasing. Then a Sunday game-day email and a Tuesday trade brief. Free during the beta.";
 
 export const metadata: Metadata = {
-  title: "Dynasty General: the trades worth trying in every league you're in",
+  title: "Dynasty General: see where every one of your Sleeper teams stands",
   description: DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: {
@@ -55,10 +57,12 @@ export default function HomePage() {
       <SiteNav />
       <main className="flex-1">
         <Hero />
-        <InboxSection />
+        <GameDaySection />
+        <TuesdaySection />
         <AnalystsSection />
         <LeaguesSection />
         <HonestySection />
+        <FinalCta />
         <Waitlist />
       </main>
     </>

@@ -73,7 +73,7 @@ const digest: DecisionDigest = {
 const hrefs = {
   offer: (i: { league_id: string | null }) => `/leagues/${i.league_id}?tab=trades`,
   coach: (i: { league_id: string | null }) => `/leagues/${i.league_id}?coach=1`,
-  sleeper: (i: { league_id: string | null }) => `https://sleeper.com/leagues/${i.league_id}/team`,
+  lineup: (id: string) => `/lineup/${id}?u=tester`,
   league: (id: string) => `/leagues/${id}`,
   item: (i: { id: string }) => `/home?item=${encodeURIComponent(i.id)}`,
   allLeagues: "/leagues",
@@ -142,7 +142,7 @@ const escH = digest.headline.replace(/'/g, "&#x27;");
 check("trade headline moves into the subline", lHtml.includes(escH));
 check("lineup card sits above the league calls", lHtml.indexOf('id="lineups"') > 0 && lHtml.indexOf('id="lineups"') < lHtml.indexOf("No trade move this week"));
 check("all three analysts read the lineups", (lHtml.match(/title="(Strategist|Moneyballer|Gambler): /g) ?? []).length >= 3 || ["Strategist", "Moneyballer", "Gambler"].every((n) => lHtml.includes(n)));
-check("each action opens the lineup in Sleeper", lHtml.includes('href="https://sleeper.com/leagues/rd/team"') && lHtml.includes("Fix 777. →"));
+check("each action opens that league's lineup page, never a raw Sleeper link (2026-11-29)", lHtml.includes('href="/lineup/rd?u=tester"') && lHtml.includes("Fix 777. →") && !/href="https:\/\/sleeper\.com/.test(lHtml));
 const tHtml = renderToStaticMarkup(<DecisionHome digest={digest} items={items} focusId={null} hrefs={hrefs} lineups={desk} />);
 check("with trade cards, the trade headline still leads", tHtml.includes(`>${escH}<`) && tHtml.indexOf(evansId) < tHtml.indexOf('id="lineups"'));
 const teams: TeamTile[] = [
@@ -155,7 +155,7 @@ const teams: TeamTile[] = [
     title: { pct: 0.01, label: "<2%" },
     best: { position: "QB", rank: 5, total: 12 },
     thinnest: { position: "RB", rank: 10, total: 12 },
-    rival: { manager: "Willfredson", record: "9-2", myRecord: "7-4", titleLabel: "35%", myTitleLabel: "<2%", titlePct: 0.35, myTitlePct: 0.01, gamesBack: 2, favorite: false },
+    rival: { manager: "Willfredson", record: "9-2", myRecord: "7-4", titleLabel: "35%", myTitleLabel: "<2%", titlePct: 0.35, myTitlePct: 0.01, gamesBack: 2, favorite: false, race: "trail" },
     order: 0.01,
   },
 ];
@@ -166,7 +166,8 @@ const many = Array.from({ length: 5 }, (_, i) => ({ ...teams[0], leagueId: `l${i
 const mHtml = renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={desk} teams={many} />);
 check("more than 3 teams: the rest fold under one tap, none dropped", mHtml.includes("Show 2 more teams") && mHtml.includes("League 4") && mHtml.indexOf("League 2") < mHtml.indexOf("Show 2 more teams"));
 check("rival bars share the odds meters' 0-100% scale", cHtml.includes("width:35%") && cHtml.includes("width:3%"));
-check("favorite label is about title odds, not record", renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={desk} teams={[{ ...teams[0], rival: { ...teams[0].rival!, favorite: true } }]} />).includes("Title favorite · top threat"));
+check("favorite label is about title odds, not record", renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={desk} teams={[{ ...teams[0], rival: { ...teams[0].rival!, favorite: true, race: "lead" } }]} />).includes("Title favorite · top threat"));
+check("level title race is not the favorite", (() => { const h = renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={desk} teams={[{ ...teams[0], rival: { ...teams[0].rival!, favorite: false, race: "level" } }]} />); return h.includes("level title race") && !h.includes("Title favorite"); })());
 check("tile leads with the odds numbers", cHtml.includes("70%") && cHtml.includes("Playoffs") && cHtml.includes("Win it all"));
 check("room meters: one dot per team, rank shown", cHtml.includes("5th/12") && cHtml.includes("10th/12") && (cHtml.match(/rounded-full bg-border-strong/g) ?? []).length >= 22);
 check("no em dash with lineups", !lHtml.includes("\u2014"));

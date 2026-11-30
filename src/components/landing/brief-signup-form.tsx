@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
@@ -11,6 +11,44 @@ type State =
   | { kind: "done"; username: string }
   | { kind: "error"; message: string };
 
+const VISIT_KEY = "dg_visit";
+
+/** Random per-tab visit id (no PII). Null when storage is blocked. */
+function visitId(): string | null {
+  try {
+    let id = window.sessionStorage.getItem(VISIT_KEY);
+    if (!id) {
+      id = crypto.randomUUID().replace(/-/g, "");
+      window.sessionStorage.setItem(VISIT_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+/** First-party funnel beacon (issue #231). Never throws, never awaited. */
+function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
+  try {
+    void fetch("/api/funnel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        event,
+        visit_id: visitId(),
+        source: signupSourceFromLanding({
+          search: window.location.search,
+          referrer: document.referrer,
+          ownHost: window.location.hostname,
+        }),
+      }),
+    }).catch(() => {});
+  } catch {
+    // Measurement must never reach the page.
+  }
+}
+
 /**
  * The one signup on the homepage: email + Sleeper username. Posts to
  * /api/brief-signup, which creates the account and stores the Sleeper
@@ -20,6 +58,17 @@ type State =
  */
 export function BriefSignupForm() {
   const [state, setState] = useState<State>({ kind: "idle" });
+  const started = useRef(false);
+
+  useEffect(() => {
+    beacon("landing_view");
+  }, []);
+
+  function onFormStart() {
+    if (started.current) return;
+    started.current = true;
+    beacon("signup_form_start");
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -27,6 +76,7 @@ export function BriefSignupForm() {
     const email = String(fd.get("email") ?? "").trim();
     const sleeper_username = String(fd.get("sleeper_username") ?? "").trim();
     setState({ kind: "submitting" });
+    beacon("signup_submit");
     try {
       const res = await fetch("/api/brief-signup", {
         method: "POST",
@@ -34,6 +84,7 @@ export function BriefSignupForm() {
         body: JSON.stringify({
           email,
           sleeper_username,
+          visit_id: visitId(),
           // Which channel sent this signup (utm tags on the landing URL,
           // or the referring site). Optional; never blocks the signup.
           source: signupSourceFromLanding({
@@ -57,6 +108,9 @@ export function BriefSignupForm() {
       }
       track({ event: "brief_signup" });
       setState({ kind: "done", username: json.username ?? sleeper_username });
+      // Straight to the payoff: the signup set a view-only /home preview
+      // of these leagues, so open it without a second click.
+      window.location.assign("/home");
     } catch {
       setState({ kind: "error", message: "Network error. Retry in a moment." });
     }
@@ -71,14 +125,14 @@ export function BriefSignupForm() {
           You&apos;re in
         </div>
         <p className="mt-2 text-base text-foreground">
-          Your leagues are ready to open now.
-          The brief arrives every Tuesday during the NFL season.
+          Opening your teams now. Your emails come Sunday before kickoff
+          and Tuesday during the season.
         </p>
         <Link
           href={href}
           className="mt-4 inline-flex h-11 items-center justify-center rounded-md bg-accent px-5 text-sm font-semibold text-black transition hover:brightness-110"
         >
-          Open my home →
+          Open my teams →
         </Link>
       </div>
     );
@@ -86,38 +140,36 @@ export function BriefSignupForm() {
 
   const submitting = state.kind === "submitting";
   return (
-    <form onSubmit={onSubmit} className="mt-6 max-w-xl sm:mt-8">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>
-          <span className="sr-only">Email</span>
-          <input
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
-            placeholder="Email"
-            className={inputCls}
-          />
-        </label>
-        <label>
-          <span className="sr-only">Sleeper username</span>
-          <input
-            name="sleeper_username"
-            required
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder="Sleeper username"
-            className={inputCls}
-          />
-        </label>
-      </div>
+    <form id="start" onSubmit={onSubmit} onFocus={onFormStart} className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
+      <label className="block">
+        <span className="sr-only">Sleeper username</span>
+        <input
+          name="sleeper_username"
+          required
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="Your Sleeper username"
+          className={`${inputCls} border-accent/60`}
+        />
+      </label>
+      <label className="mt-3 block">
+        <span className="sr-only">Email</span>
+        <input
+          name="email"
+          type="email"
+          required
+          autoComplete="email"
+          placeholder="Email (for the Sunday and Tuesday emails)"
+          className={inputCls}
+        />
+      </label>
       <button
         type="submit"
         disabled={submitting}
         className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-60"
       >
-        {submitting ? "Finding your leagues…" : "Start my weekly brief"}
+        {submitting ? "Finding your leagues…" : "Show me where my teams stand"}
       </button>
       {state.kind === "error" && (
         <p role="alert" className="mt-3 text-sm text-danger">
@@ -137,9 +189,9 @@ export function BriefSignupForm() {
         <a href="/privacy" className="text-accent hover:underline">
           Privacy Policy
         </a>
-        . Rather look first?{" "}
+        . No email?{" "}
         <Link href="/connect" className="text-accent hover:underline">
-          Open the app without an email
+          Look up your leagues without one
         </Link>
         .
       </p>

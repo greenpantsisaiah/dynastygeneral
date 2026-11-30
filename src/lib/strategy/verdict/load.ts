@@ -21,6 +21,7 @@ import { getRealisticStarterMax } from "@/lib/engine/roster-fit";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { tradeWindow } from "./trade-window";
 import { lastCompletedWeek } from "./weeks";
+import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import { normalizePosition, playerPosition, type Position } from "../archetypes/schema";
 import type { LeagueSnapshot } from "../league-state/snapshot";
 import { buildContendOrSellVerdict, type VerdictPlayer, type VerdictResult } from "./compose";
@@ -31,6 +32,7 @@ import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } fr
 import type { TeamOdds } from "./season-sim";
 import { futurePickKey, resolveFuturePickValues, type PickTier } from "@/lib/players/values";
 import { alignPicksToScoring } from "@/lib/players/value-mode";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 const SKILL: Position[] = ["QB", "RB", "WR", "TE"];
 /** Sleeper's default when a league does not set playoff_week_start. */
@@ -107,6 +109,9 @@ export async function loadContendOrSellVerdict(args: {
   // different trade partner (Warren: email ladovina11, app Revolver420).
   const resultsWeek = args.resultsWeek ?? lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
   const firstUnplayedWeek = resultsWeek + 1;
+  // Every roster's players: injury status feeds the known-absence correction
+  // for all teams, not just mine.
+  const playersMap = args.playersMap ?? (await resolvePlayers(args.snapshot.rosters.flatMap((r) => r.player_ids)));
   const sim = buildSimInputFromSleeper({
     rosterIds: args.snapshot.rosters.map((r) => r.roster_id),
     matchupsByWeek,
@@ -114,9 +119,9 @@ export async function loadContendOrSellVerdict(args: {
     playoffWeekStart,
     playoffTeams,
     medianGame,
+    players: playersMap,
   });
 
-  const playersMap = args.playersMap ?? (await resolvePlayers(me.player_ids));
   const meta = me.player_ids.map((id) => {
     const p = playersMap.get(id);
     return {
@@ -146,16 +151,18 @@ export async function loadContendOrSellVerdict(args: {
     });
   }
 
+  const inactive = inactiveRosterIds(matchupsByWeek, resultsWeek);
   const buyers = (position: string): BuyerInput[] => {
     const pos = normalizePosition(position);
     if (!pos) return [];
     return args.snapshot.rosters.map((r) => ({
       roster_id: r.roster_id,
-      label: r.owner_name ?? `Roster ${r.roster_id}`,
+      label: managerLabel(r),
       title_pct: 0,
       playoff_pct: 0,
       startable_at_pos: r.startable_counts?.[pos] ?? r.position_counts[pos] ?? 0,
       starters_at_pos: getRealisticStarterMax(args.snapshot, pos),
+      inactive: inactive.has(r.roster_id),
     }));
   };
 

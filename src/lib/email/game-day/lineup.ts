@@ -22,7 +22,10 @@ import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { simulateSeason } from "@/lib/strategy/verdict/season-sim";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
+import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import type { Kickoff, WeekSchedule } from "./schedule";
+import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead } from "./matchup";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
 
@@ -80,6 +83,12 @@ export interface LineupPlayer {
   pos: Position | null;
   team: string | null;
   injury: string | null;
+  /**
+   * Why he cannot play this week beyond injury_status: Sleeper status
+   * "Inactive" (practice squad, reserve lists, retired) or no NFL team
+   * (released). Null when he is on an active NFL roster.
+   */
+  offRoster: string | null;
   kickoff: Kickoff | null;
   /** True only when the team is a known NFL team with no game this week. */
   bye: boolean;
@@ -98,6 +107,13 @@ export interface StrategistFix {
   lock: Date | null;
   /** Game-time decisions: when the inactives come out (CT label). */
   inactives?: { at: Date; label: string };
+  /**
+   * Game-time only: the fallback plays before the inactives come out AND is
+   * the better bet (the starter is Doubtful, or the fallback's shrunk rate
+   * beats his). Red team 2026-11-28: never tell a user to keep a Questionable
+   * 4.6-a-game starter over a healthy 8.2-a-game fallback.
+   */
+  startFallback?: boolean;
 }
 
 export interface MoneyballSwap {
@@ -109,6 +125,20 @@ export interface MoneyballSwap {
   lock: Date;
 }
 
+/**
+ * A starter facing one of the stingiest defenses at his position (league
+ * scoring, this season). `alt` is a healthy bench fit who scores at least as
+ * much per game and faces a softer defense; null means no better play.
+ */
+export interface MatchupCall {
+  slot: string;
+  starter: LineupPlayer;
+  def: DefenseRead;
+  alt: LineupPlayer | null;
+  altDef: DefenseRead | null;
+  lock: Date | null;
+}
+
 export interface SwingGame {
   opponent: string;
   /** 0..1 */
@@ -118,16 +148,65 @@ export interface SwingGame {
   playoff_if_loss: number;
 }
 
+/** A starter in a game that has not kicked off, for root for / root against. */
+export interface RootPlayer {
+  id: string;
+  name: string;
+  team: string;
+  kickoff: Kickoff;
+}
+
+/** This week's head-to-head in one league, for the "your games" rows. */
+export interface WeekGame {
+  myTeam: string;
+  myRecord: string;
+  /** "Team name (handle)", never a roster number. */
+  opponent: string;
+  oppRecord: string;
+  /** Null when the simulator declined (too few scored weeks). */
+  win_pct: number | null;
+  playoff_now: number | null;
+  playoff_if_win: number | null;
+  playoff_if_loss: number | null;
+  /** Team points per game this season (weeks before this one); null with none scored. */
+  myPpg: number | null;
+  oppPpg: number | null;
+  /** The league also plays everyone against the weekly median. */
+  medianGame: boolean;
+  /** Earlier meetings this season (weeks before this one), oldest first. */
+  h2h: Array<{ week: number; mine: number; theirs: number }>;
+  /** Fantasy playoff game (bracket state), when this week is a playoff week. */
+  playoff?: { kind: "alive" | "consolation"; round: number; final: boolean; placement?: number | null } | null;
+  /** Unplayed starters on each side. */
+  mine: RootPlayer[];
+  theirs: RootPlayer[];
+}
+
 export interface LeagueLineup {
   leagueId: string;
   leagueName: string;
   fixes: StrategistFix[];
   swaps: MoneyballSwap[];
+  /** Starters facing a bottom-3 defense at their position (league scoring). */
+  matchups: MatchupCall[];
+  /** The kept starter with the softest matchup, when it sits in the generous half of the league. */
+  bestMatchup?: { starter: LineupPlayer; def: DefenseRead } | null;
   /** Unlocked skill starters the Moneyballer compared and left alone. */
   checkedSlots: number;
+  /** Sleeper auto-sub is on (league.settings.max_subs > 0). */
+  autoSub?: boolean;
+  /** False when the NFL schedule did not load, so byes and kickoffs are unknown. */
+  scheduleKnown?: boolean;
+  /** Empty slots whose bench fits have all kicked off: too late to fill. */
+  missedSlots?: string[];
+  /** Every starter's game has kicked off (or he has no game): Sleeper has locked the lineup. */
+  allKickedOff?: boolean;
   swing: SwingGame | null;
+  game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
   lock: Date | null;
+  /** Bracket state when this is a fantasy playoff week (null in the regular season). */
+  playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
   asOf: Date;
 }
@@ -135,8 +214,21 @@ export interface LeagueLineup {
 export interface LineupPanel {
   week: number;
   leagues: LeagueLineup[];
-  /** Leagues skipped, with why (best ball, no lineup found). */
-  skipped: Array<{ leagueName: string; reason: string }>;
+  /**
+   * Leagues skipped, with why (best ball, no lineup found). `settled` marks a
+   * league with nothing to set this week by design (best ball, a playoff bye,
+   * out of the playoffs, season won), as opposed to a read that failed.
+   */
+  skipped: Array<{ leagueName: string; reason: string; settled?: boolean }>;
+}
+
+/**
+ * True when no league has a lineup to read and every league is settled by
+ * design (best ball, bye, out, champion). Common by playoff week 16: the
+ * Game Day send skips this user cleanly instead of tripping the content lint.
+ */
+export function nothingToSet(p: LineupPanel): boolean {
+  return p.leagues.length === 0 && p.skipped.length > 0 && p.skipped.every((s) => s.settled);
 }
 
 // ---------- helpers ----------
@@ -225,13 +317,28 @@ export function buildLeagueLineup(args: {
   playoffTeams: number;
   medianGame: boolean;
   seed?: number;
-}): LeagueLineup | { skip: string } {
+  /**
+   * Bracket state in a fantasy playoff week (playoffStatus canonical). The
+   * lineup read runs for any roster with a game; the opponent comes from the
+   * bracket, never from the regular-season matchup ids.
+   */
+  playoff?: PlayoffStatus | null;
+}): LeagueLineup | { skip: string; settled?: boolean } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
-  if (settings.best_ball === 1) return { skip: "best ball sets itself" };
+  if (settings.best_ball === 1) return { skip: "best ball sets itself", settled: true };
   const mine = rosters.find((r) => isRosterOwnedBy(r, args.sleeperUserId));
   if (!mine) return { skip: "no roster of yours" };
-  if (args.week >= args.playoffWeekStart) return { skip: "regular season is over" };
+  const inPlayoffs = args.week >= args.playoffWeekStart;
+  if (inPlayoffs) {
+    const k = args.playoff?.kind;
+    if (k === "eliminated") return { skip: "out of the playoffs; nothing to set until next season", settled: true };
+    if (k === "champion") return { skip: "season won", settled: true };
+    if (k === "bye") {
+      const nx = args.playoff?.next;
+      return { skip: nx ? `playoff bye; your ${nx.final ? "title game" : `round ${nx.round} game`} is week ${nx.week}` : "playoff bye this week", settled: true };
+    }
+  }
   const row = (matchupsByWeek[args.week] ?? []).find((r) => r.roster_id === mine.roster_id);
   const starters = row?.starters ?? (mine.starters as string[] | undefined) ?? [];
   const slots = ((league.roster_positions ?? []) as string[]).filter((s) => s !== "BN" && s !== "TAXI" && s !== "IR");
@@ -249,9 +356,12 @@ export function buildLeagueLineup(args: {
     const kickoff = team ? args.schedule.byTeam.get(team) ?? null : null;
     const bye = !!team && !kickoff && NFL_TEAMS.has(team) && args.schedule.byTeam.size > 0;
     const s = seasonPpg(matchupsByWeek, mine.roster_id, id, args.week);
+    const status = typeof r.status === "string" ? r.status : null;
+    const offRoster = pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
     return {
       id, name, pos, team: team ?? null,
       injury: (r.injury_status as string | null | undefined) || null,
+      offRoster,
       kickoff, bye,
       locked: !!kickoff && kickoff.at.getTime() <= args.now.getTime(),
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
@@ -263,12 +373,14 @@ export function buildLeagueLineup(args: {
     .filter((id) => !starterSet.has(id) && !reserve.has(id))
     .map(read)
     .filter((p): p is LineupPlayer => !!p);
-  const healthy = (p: LineupPlayer) => !p.injury && !p.bye && !p.locked && !!p.kickoff;
+  const healthy = (p: LineupPlayer) => !p.injury && !p.offRoster && !p.bye && !p.locked && !!p.kickoff;
   const used = new Set<string>();
   const fits = (slot: string, p: LineupPlayer) => !!p.pos && (SLOT_ELIGIBLE[slot] ?? []).includes(p.pos);
-  const bestFor = (slot: string): LineupPlayer | null => {
+  /** Best healthy bench fit; with `after`, a fit whose game starts after that time comes first (red team 2026-11-28). */
+  const bestFor = (slot: string, after?: Date): LineupPlayer | null => {
     const c = bench.filter((p) => healthy(p) && !used.has(p.id) && fits(slot, p));
-    c.sort((a, b) => (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
+    const late = (p: LineupPlayer) => (after && p.kickoff!.at.getTime() >= after.getTime() ? 1 : 0);
+    c.sort((a, b) => late(b) - late(a) || (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
     return c[0] ?? null;
   };
   const minTime = (...ds: Array<Date | null | undefined>): Date | null => {
@@ -278,25 +390,31 @@ export function buildLeagueLineup(args: {
 
   // Strategist first: holes, then game-time decisions.
   const fixes: StrategistFix[] = [];
+  const missed: string[] = [];
   const owned = new Set<number>();
   const starterReads: Array<{ i: number; slot: string; p: LineupPlayer }> = [];
+  // A hole with no bench fit needs a free agent; the next kickoff is the clock, because after it every
+  // free agent in that game is locked too (design-qa on #244: a numbered move with no deadline).
+  const nextKick = [...args.schedule.byTeam.values()].map((k) => k.at).filter((d) => d.getTime() > args.now.getTime()).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
   slots.forEach((slot, i) => {
     const id = starters[i];
     if (isEmpty(id)) {
       owned.add(i);
       const rep = bestFor(slot);
       if (rep) used.add(rep.id);
-      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep?.kickoff?.at ?? null });
+      // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
+      if (!rep && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
+      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : nextKick });
       return;
     }
     const p = read(id);
     if (!p || p.locked) return;
-    const cant = p.injury && CANT_PLAY[p.injury];
+    const cant = (p.injury && CANT_PLAY[p.injury]) || p.offRoster;
     if (cant || p.bye) {
       owned.add(i);
       const rep = bestFor(slot);
       if (rep) used.add(rep.id);
-      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep?.kickoff?.at ?? null });
+      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : nextKick });
       return;
     }
     starterReads.push({ i, slot, p });
@@ -304,13 +422,16 @@ export function buildLeagueLineup(args: {
   for (const { i, slot, p } of starterReads) {
     if (!p.injury || !GAME_TIME.has(p.injury) || !p.kickoff) continue;
     owned.add(i);
-    const rep = bestFor(slot);
-    if (rep) used.add(rep.id);
     const at = new Date(p.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000);
+    const rep = bestFor(slot, at);
+    if (rep) used.add(rep.id);
     fixes.push({
       kind: "game_time", slot, starter: p, replacement: rep,
       lock: minTime(p.kickoff.at, rep?.kickoff?.at),
       inactives: { at, label: inactivesLabel(at, args.now) },
+      startFallback:
+        !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime() &&
+        (p.injury === "Doubtful" || (rep.ppg?.shrunk ?? -Infinity) > (p.ppg?.shrunk ?? Infinity)),
     });
   }
 
@@ -337,7 +458,36 @@ export function buildLeagueLineup(args: {
     });
   }
 
+  // Matchups: starters left alone who face one of the stingiest defenses at their position.
+  const defenses = buildDefenseTable({ matchupsByWeek, players: args.players, opponentsByWeek: args.schedule.opponentsByWeek, week: args.week });
+  const matchups: MatchupCall[] = [];
+  for (const o of open) {
+    if (taken.has(o.i) || !o.p.kickoff) continue;
+    const def = defenseFor(defenses, o.p.pos, o.p.kickoff.opponent);
+    if (!def || def.toughRank > TOUGH_RANK) continue;
+    let alt: LineupPlayer | null = null;
+    let altDef: DefenseRead | null = null;
+    for (const b of bench) {
+      if (used.has(b.id) || !healthy(b) || !fits(o.slot, b) || !b.ppg || !o.p.ppg || b.ppg.games < MIN_GAMES) continue;
+      if (b.ppg.raw < o.p.ppg.raw) continue;
+      const d = defenseFor(defenses, b.pos, b.kickoff?.opponent);
+      if (!d || d.toughRank < SOFT_RANK) continue;
+      if (!alt || b.ppg.shrunk > alt.ppg!.shrunk) { alt = b; altDef = d; }
+    }
+    if (alt) used.add(alt.id);
+    matchups.push({ slot: o.slot, starter: o.p, def, alt, altDef, lock: alt ? minTime(o.p.kickoff.at, alt.kickoff?.at) : null });
+  }
+
+  let bestMatchup: { starter: LineupPlayer; def: DefenseRead } | null = null;
+  for (const o of open) {
+    if (taken.has(o.i) || !o.p.kickoff || !healthy(o.p)) continue;
+    const def = defenseFor(defenses, o.p.pos, o.p.kickoff.opponent);
+    if (!def || def.toughRank <= def.of / 2) continue;
+    if (!bestMatchup || def.toughRank - def.of > bestMatchup.def.toughRank - bestMatchup.def.of) bestMatchup = { starter: o.p, def };
+  }
+
   // Gambler: this league's game this week, from the season simulator.
+  // Playoff weeks: no regular-season simulation (it does not model brackets).
   let swing: SwingGame | null = null;
   const sim = buildSimInputFromSleeper({
     rosterIds: rosters.map((r) => r.roster_id),
@@ -346,17 +496,66 @@ export function buildLeagueLineup(args: {
     playoffWeekStart: args.playoffWeekStart,
     playoffTeams: args.playoffTeams,
     medianGame: args.medianGame,
+    players: args.players,
   });
-  const res = simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed });
+  const res = inPlayoffs
+    ? ({ ok: false } as const)
+    : simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed });
   if (res.ok && res.week_one) {
-    const opp = rosters.find((r) => r.roster_id === res.week_one!.opponent_id);
-    const u = users.find((x) => x.user_id === opp?.owner_id);
     swing = {
-      opponent: u?.display_name ?? `Roster ${res.week_one.opponent_id}`,
+      opponent: teamLabel(rosters.find((r) => r.roster_id === res.week_one!.opponent_id), users) ?? "your opponent",
       win_pct: res.week_one.win_pct,
       playoff_now: res.odds[mine.roster_id]?.playoff_pct ?? 0,
       playoff_if_win: res.week_one.playoff_if_win,
       playoff_if_loss: res.week_one.playoff_if_loss,
+    };
+  }
+
+  // This week's game: the opponent from Sleeper's matchup pairing, odds from the same sim.
+  let game: WeekGame | null = null;
+  const weekRows = matchupsByWeek[args.week] ?? [];
+  const bracketOpp = inPlayoffs ? args.playoff?.opponentRosterId ?? null : null;
+  const oppRow = inPlayoffs
+    ? bracketOpp != null ? weekRows.find((r) => r.roster_id === bracketOpp) : undefined
+    : row?.matchup_id != null ? weekRows.find((r) => r.matchup_id === row.matchup_id && r.roster_id !== mine.roster_id) : undefined;
+  const oppRoster = oppRow ? rosters.find((r) => r.roster_id === oppRow.roster_id) : undefined;
+  if (oppRow && oppRoster) {
+    const live = (ids: string[] | undefined): RootPlayer[] =>
+      (ids ?? []).filter((id) => !isEmpty(id)).flatMap((id) => {
+        const p = read(id);
+        return p && p.team && p.kickoff && !p.locked && !p.bye && !p.offRoster && !(p.injury && (CANT_PLAY[p.injury] || p.injury === "Doubtful"))
+          ? [{ id, name: p.name, team: p.team, kickoff: p.kickoff }]
+          : [];
+      });
+    const ok = res.ok && res.week_one && res.week_one.opponent_id === oppRoster.roster_id;
+    game = {
+      myTeam: "You",
+      myRecord: recordOf(mine),
+      opponent: teamLabel(oppRoster, users) ?? "your opponent",
+      oppRecord: recordOf(oppRoster),
+      win_pct: ok ? res.week_one!.win_pct : null,
+      playoff_now: res.ok ? res.odds[mine.roster_id]?.playoff_pct ?? null : null,
+      playoff_if_win: ok ? res.week_one!.playoff_if_win : null,
+      playoff_if_loss: ok ? res.week_one!.playoff_if_loss : null,
+      myPpg: teamPpg(matchupsByWeek, mine.roster_id, args.week),
+      oppPpg: teamPpg(matchupsByWeek, oppRoster.roster_id, args.week),
+      medianGame: inPlayoffs ? false : args.medianGame,
+      playoff: inPlayoffs && (args.playoff?.kind === "alive" || args.playoff?.kind === "consolation")
+        ? { kind: args.playoff.kind, round: args.playoff.round, final: args.playoff.final, placement: args.playoff.placement ?? null }
+        : null,
+      h2h: Object.entries(matchupsByWeek)
+        .map(([wk, rows]) => ({ week: Number(wk), rows }))
+        .filter((x) => x.week < args.week)
+        .flatMap(({ week, rows }) => {
+          const a = rows.find((r) => r.roster_id === mine.roster_id);
+          const b = rows.find((r) => r.roster_id === oppRoster.roster_id);
+          return a && b && a.matchup_id != null && a.matchup_id === b.matchup_id && typeof a.points === "number" && typeof b.points === "number" && (a.points > 0 || b.points > 0)
+            ? [{ week, mine: a.points, theirs: b.points }]
+            : [];
+        })
+        .sort((x, y) => x.week - y.week),
+      mine: live(starters),
+      theirs: live(oppRow.starters as string[] | undefined),
     };
   }
 
@@ -365,11 +564,65 @@ export function buildLeagueLineup(args: {
     leagueName: league.name.trim(),
     fixes,
     swaps,
+    matchups,
+    bestMatchup,
     checkedSlots: open.length - swaps.length,
+    scheduleKnown: args.schedule.byTeam.size > 0,
+    missedSlots: missed,
+    allKickedOff: args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; }),
+    autoSub: Number(settings.max_subs ?? 0) > 0,
     swing,
-    lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock)),
+    game,
+    lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),
     asOf: args.now,
+    playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };
+}
+
+/** Sleeper's record for a roster, "6-5" or "6-5-1". */
+export function recordOf(r: SleeperRoster): string {
+  const s = (r.settings ?? {}) as Record<string, unknown>;
+  const n = (k: string) => (typeof s[k] === "number" ? (s[k] as number) : 0);
+  return `${n("wins")}-${n("losses")}${n("ties") ? `-${n("ties")}` : ""}`;
+}
+
+/**
+ * "Mud Crabs (KnewJack)": the team name standings show plus the handle trade
+ * offers show, so a manager never reads as two people (2026-11-28 Coach
+ * incident).
+ */
+export function teamLabel(r: SleeperRoster | undefined, users: SleeperLeagueUser[]): string | null {
+  if (!r) return null;
+  const u = users.find((x) => x.user_id === r.owner_id);
+  const handle = u?.display_name?.trim() || null;
+  const meta = (u as Record<string, unknown> | undefined)?.metadata as Record<string, unknown> | undefined;
+  const team = typeof meta?.team_name === "string" && meta.team_name.trim() ? meta.team_name.trim() : null;
+  if (!team && !handle) return null;
+  // One label per roster on every surface: the identity canonical (#187).
+  return managerLabel({ roster_id: r.roster_id, team_name: team, manager_name: handle });
+}
+
+/** A roster's average weekly points before `week`, over weeks it scored. */
+export function teamPpg(matchupsByWeek: Record<number, SleeperMatchup[]>, rosterId: number, week: number): number | null {
+  let t = 0;
+  let n = 0;
+  for (const [wk, rows] of Object.entries(matchupsByWeek)) {
+    if (Number(wk) >= week) continue;
+    const pts = rows.find((r) => r.roster_id === rosterId)?.points;
+    if (typeof pts === "number" && pts > 0) {
+      t += pts;
+      n++;
+    }
+  }
+  return n ? t / n : null;
+}
+
+/** Your own team: its team name when you set one, else "You" (never your own handle). */
+export function myTeamName(r: SleeperRoster, users: SleeperLeagueUser[]): string {
+  const u = users.find((x) => x.user_id === r.owner_id);
+  const meta = (u as Record<string, unknown> | undefined)?.metadata as Record<string, unknown> | undefined;
+  const team = typeof meta?.team_name === "string" ? meta.team_name.trim() : "";
+  return team || "You";
 }
 
 /** "1:55 PM" in Central time for an instant. */

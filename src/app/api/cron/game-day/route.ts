@@ -26,11 +26,13 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
-import { briefFrom } from "@/lib/email/sender";
+import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
+import { nothingToSet } from "@/lib/email/game-day/lineup";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 
 export const dynamic = "force-dynamic";
@@ -114,7 +116,33 @@ async function handleCron(request: Request): Promise<Response> {
     (marks ?? []).filter((m) => m.kind === sendKind && m.status === "sent" && !forceResend).map((m) => m.user_id as string),
   );
 
-  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, lint_blocked: 0 };
+  // One game-day email per person per week (2026-11-29: a template bump after
+  // the 10 AM broadcast made the 11 AM catch-up send Isaiah a [Preview]
+  // duplicate). Per person: anyone a broadcast already reached this week, under
+  // any template version, is skipped; everyone else (deferred, failed, new)
+  // still gets theirs. No owner preview once the week has broadcast.
+  // A manual ?mode=preview&force=1 still previews.
+  if (!forceResend && ids.length) {
+    const weekPrefix = `game_day_${nfl.season}_w${nfl.week}_`;
+    const { data: weekRows, error: weekErr } = await admin
+      .from("notifications")
+      .select("user_id, kind")
+      .in("user_id", ids)
+      .eq("status", "sent")
+      .like("kind", `${weekPrefix.replace(/_/g, "\\_")}%`);
+    if (weekErr) {
+      console.error("[cron:game-day:week-check]", weekErr.message);
+      return NextResponse.json({ ok: false, error: "week_check_failed" }, { status: 500 });
+    }
+    const week = weekGuard((weekRows ?? []).map((r) => ({ user_id: r.user_id as string, kind: r.kind as string })), weekPrefix, sendMode);
+    if (week.stop) {
+      console.log("[cron:game-day:skip] week already broadcast; no owner preview", weekPrefix);
+      return NextResponse.json({ ok: true, note: "already_broadcast_this_week", week: nfl.week, template: GAME_DAY_TEMPLATE_VERSION });
+    }
+    for (const u of week.sentUsers) done.add(u);
+  }
+
+  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, lint_blocked: 0 };
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
   const now = new Date();
@@ -160,10 +188,19 @@ async function handleCron(request: Request): Promise<Response> {
       console.warn("[cron:game-day:read]", userId, res.error);
       return;
     }
+    // Every league on a bye, out of the playoffs, or best ball: nothing to
+    // send. A counted skip, not a lint error (an error tag would open an
+    // incident for every eliminated manager each playoff Sunday; design-qa PR #241).
+    if (nothingToSet(res.panel)) {
+      result.nothing_to_set++;
+      return;
+    }
     result.eligible++;
     const out = composeGameDayEmail({
       ownerName: briefOwnerName(profile.display_name as string | null, username),
       panel: res.panel,
+      appUrl,
+      username,
       userNames: res.userNames,
       unsubscribeUrl: unsub,
       mailingAddress: mailingAddress ?? "",
@@ -179,7 +216,7 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (dry || !resend) return;
     const { error: sendErr } = await resend.emails.send({
-      from: briefFrom(),
+      from: gameDayFrom(),
       to: email,
       replyTo,
       subject: preview ? `[Preview] ${out.subject}` : out.subject,

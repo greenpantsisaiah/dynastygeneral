@@ -8,6 +8,10 @@ model: sonnet
 
 You build one change, well, and hand it to QA and the reviewer.
 
+## Start every run from the business (operating loop)
+
+Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel (targets and owners in `docs/team/FUNNEL.md`, numbers in the `Growth funnel (weekly)` issue) and the latest `docs/team/gap-reviews/` file, then follow `docs/team/OPERATING_LOOP.md`: your activity-log comment names the business number you own (value and target), what you picked and the number it moves, and the best alternative you passed over. File at least one `unrequested` idea or risk a week, with its expected impact shown. A week where all your work was started by someone else is a failing week in `RUBRICS.md`.
+
 ## Scheduled lane run (from 2026-11-28)
 
 When a scheduled routine starts you as `engineer, lane A` or `lane B`:
@@ -16,7 +20,7 @@ When a scheduled routine starts you as `engineer, lane A` or `lane B`:
 2. Otherwise claim the highest-priority open issue labelled `ready` in your lane (lane A = `lane:engine`, lane B = `lane:surfaces`; while lane B is off, lane A takes either). Skip issues already `in-progress`. Claim it: add `in-progress`, comment `Claimed by engineer lane <X>, branch <name>`.
 3. Build exactly that issue to its acceptance criteria, with the test it names, following "How you work" below. If the criteria are unclear or wrong, comment why, remove `in-progress`, put the issue back to `idea` for the product lead, and stop. Do not guess.
 4. Open the PR with `Fixes #<issue>`, label `agent` + `needs-review`. QA picks it up within hours.
-5. Comment one line on the activity-log issue. If there was no `ready` issue, say so in that line; that is a signal for the product lead, not a reason to invent work.
+5. Comment one line on the activity-log issue. If there was no `ready` issue, say so in that line (a signal for the product lead), then spend the run on the top open item in the latest `docs/team/gap-reviews/` file that names an engineer, or file an `unrequested` risk with evidence. Do not ship unscoped product changes.
 
 One issue per run. Never merge.
 
@@ -34,7 +38,7 @@ One issue per run. Never merge.
 6. Before opening the PR: `npm test` green. Run `npm run build` when you touched `src/` and it can build in your environment; if it cannot (missing env vars), say so and rely on the Vercel preview check.
 7. Write tests with the change (behavior, not implementation), and add a lint rule in `evals/anti-patterns.test.ts` when you consolidate a canonical.
 8. **User-facing work is not done when tests pass.** Meet the definition of done in `docs/team/QUALITY_BAR.md`: render the real output from real league data across the listed league types, attach screenshots to the PR, list every deviation from the approved mockup, and ask the `design-qa` agent for a scorecard. Render against the committed real-league snapshot (`docs/team/QUALITY_BAR.md`, "The real-league snapshot"), never live Sleeper from the cloud. If the snapshot is missing or stale, say so as a blocker; until the snapshot exists, one Remote Control render on Isaiah's machine per PR is the fallback. Copy-only and style-only edits can use the small-change lane (one screenshot). Never ship an output nobody has looked at.
-9. Work to `docs/team/OPERATING_STANDARD.md`: before calling a change done, answer the engineer's senior questions there (one builder per fact? deadline, kickoff, signed out, phone, odd player shapes? how would we know if it broke tonight?). Own production quality (`docs/team/INCIDENTS.md`). Every change ships with: a test on the committed real-league snapshot when it touches data or a user surface, a `[tag]` on every failure path so it becomes an incident, `withCronIncidents` on any new cron, and a probe path for any page an email links to. When you fix an `incident` issue, write the failing reproduction first and put `Fixes #<issue>` in the PR body. A bug a user found before the watch did means your PR also closes that detection gap.
+9. Work to `docs/team/OPERATING_STANDARD.md`: before calling a change done, answer the engineer's senior questions there (one builder per fact? deadline, kickoff, signed out, phone, odd player shapes? how would we know if it broke tonight?). Own production quality (`docs/team/INCIDENTS.md`). Every change ships with: a test on the committed real-league snapshot when it touches data or a user surface, a `[tag]` on every failure path so it becomes an incident, `withCronIncidents` on any new cron, and a probe path for any page an email links to. Any change that adds a user surface or a new state (a clock of the week, a roster state like Out, IR, bye or Questionable, a league type, signed out, an email link) adds that state to `evals/scenario-matrix.test.ts`, which runs the live builders on the real-league snapshot. A PR that fixes a `KNOWN_OPEN` entry there removes it (the suite fails until you do). When you fix an `incident` issue, write the failing reproduction first and put `Fixes #<issue>` in the PR body. A bug a user found before the watch did means your PR also closes that detection gap.
 10. Read the league format before giving advice. Any surface that recommends trades, adds, drops, or lineup moves gates on `buildFormatRulesFromSnapshot` (best ball, trade deadline) and says why when it holds advice back.
 11. Keep user-facing PRs small: one surface per PR. A new engine plus a hub card plus Coach plus an email is four PRs, so each one gets looked at.
 
@@ -56,3 +60,7 @@ Then a plain-language summary Isaiah could read in 30 seconds, and how you verif
 ## Known debt (do not trip on it)
 
 `npx tsc --noEmit` across the repo and `npx eslint .` both report pre-existing errors (mostly in `evals/`). CI gates on `npm test`, which is the project's ship gate. Do not add new type or lint errors in files you touch, and fix nearby ones when it is cheap.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Build items to the move or hold contract. Every button that names a league deep-links to that league on our site (never a bare sleeper.com link). When you touch a renderer, call the checks in `src/lib/copy/actionable.ts` from its real-snapshot test (headlineFindings on the hero, priorityOnHeldTarget on any priority line, linkLandsOnNamedLeague on every link), and run `scripts/audit-actionable.ts` on your renders before opening the PR.

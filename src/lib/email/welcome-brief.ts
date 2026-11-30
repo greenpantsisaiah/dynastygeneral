@@ -24,7 +24,7 @@ import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeIte
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 
 /** Bump on ANY change to the rendered email (see EMAIL_WELCOME_APPROVED_VERSION). */
-export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-28.welcome1";
+export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome6";
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -71,9 +71,12 @@ export function rivalSentence(t: TeamTile): string | null {
   if (!r) return null;
   const gb = r.gamesBack;
   const gap = gb === 0 ? "level on record" : gb > 0 ? `${fmtGames(gb)} back of them` : `${fmtGames(-gb)} up on them`;
-  const race = r.favorite
-    ? `you lead the title race ${r.myTitleLabel} to ${r.titleLabel}`
-    : `they lead the title race ${r.titleLabel} to your ${r.myTitleLabel}`;
+  const race =
+    r.race === "level"
+      ? `you are level in the title race at ${r.myTitleLabel} each`
+      : r.race === "lead"
+        ? `you lead the title race ${r.myTitleLabel} to ${r.titleLabel}`
+        : `they lead the title race ${r.titleLabel} to your ${r.myTitleLabel}`;
   return `Top rival: ${r.manager} (${r.record}). You are ${r.myRecord}, ${gap}; ${race}.`;
 }
 function fmtGames(g: number): string {
@@ -81,14 +84,58 @@ function fmtGames(g: number): string {
   return `${s} ${g === 1 ? "game" : "games"}`;
 }
 
+/**
+ * The subject leads with a named move (a trade to try) or, when there is
+ * none, the most interesting fact: your best title shot. Never a bare stance
+ * label ("Keep going" was the welcome4 subject; Isaiah's voice rule bans
+ * non-advice leads). `lintWelcomeBrief` fails a subject carrying a stance.
+ */
 export function welcomeSubject(tiles: TeamTile[], first: FirstCall | null, leagueCount: number): string {
   const n = Math.max(tiles.length, leagueCount);
   if (n === 0) return "Connect your Sleeper leagues to get your first read";
-  const teams = plural(n, "team");
-  if (first?.kind === "trade") return `Your ${teams}, read. First call: ${first.title.split(", ")[0].replace(/\.$/, "")}`;
-  if (first) return `Your ${teams}, read. First call in ${first.league_name}: ${first.stance_label}`;
-  return `Your ${teams}, read`;
+  const stand = whereYourTeamsStand(n);
+  if (first?.kind === "trade") {
+    // Clock and place up front so a phone shows them (design-qa #249 F3, #250):
+    // "First move by Thu 11:30 AM CT in Europa: offer Jaylen Warren to ladovina11".
+    const move = first.title.split(", ")[0].replace(/\.$/, "");
+    const clock = first.deadline_label?.startsWith("Trade before ")
+      ? ` by ${first.deadline_label.slice("Trade before ".length).replace(/^(\w{3}) \w{3} \d{1,2}, /, "$1 ")}`
+      : "";
+    const where = first.league_name ? ` in ${first.league_name}` : "";
+    return `First move${clock}${where}: ${move.charAt(0).toLowerCase()}${move.slice(1)}`;
+  }
+  const best = tiles.find((t) => t.title && t.title.pct >= 0.02);
+  if (best?.title) {
+    const record = best.rival?.myRecord ? `${best.rival.myRecord} and ` : "";
+    // Lead with the number; one team is not a "best" shot (design-qa #249).
+    // A league name that already ends a sentence ("777.") gets no extra period.
+    const end = /[.!?]$/.test(best.leagueName) ? "" : ".";
+    return `${n === 1 ? "" : "Your best shot: "}${record}${best.title.label} to win ${best.leagueName}${end} ${stand}`;
+  }
+  // No real title shot anywhere: the playoff chance is the next fact.
+  const alive = tiles.find((t) => t.playoff && t.playoff.pct >= 0.02);
+  if (alive?.playoff) {
+    const record = alive.rival?.myRecord ? `${alive.rival.myRecord} and ` : "";
+    const end = /[.!?]$/.test(alive.leagueName) ? "" : ".";
+    return `${n === 1 ? "" : "Your best shot: "}${record}${alive.playoff.label} to make the playoffs in ${alive.leagueName}${end} ${stand}`;
+  }
+  // Out of the race everywhere: the best room is still a fact worth leading with.
+  const room = tiles.find((t) => t.best);
+  if (room?.best) {
+    const r = room.best;
+    const at = r.rank === 1 ? `Best ${r.position} room` : `${ordinal(r.rank)} of ${r.total} at ${r.position}`;
+    return `${at} in ${room.leagueName}${/[.!?]$/.test(room.leagueName) ? "" : "."} ${stand}`;
+  }
+  return stand;
 }
+
+/** "Where your team stands" / "Where your 8 teams stand". */
+export function whereYourTeamsStand(n: number): string {
+  return n === 1 ? "Where your team stands" : `Where your ${n} teams stand`;
+}
+
+/** Stance labels are verdicts without a fact; they never lead a subject. */
+export const SUBJECT_BANNED_STANCES = ["Keep going", "Lean keep", "Lean sell", "Sell now", "Split", "Nothing to trade"];
 
 export interface WelcomeBriefArgs {
   ownerName: string;
@@ -133,7 +180,7 @@ function meter(label: string, o: { pct: number; label: string } | null, color: s
 }
 
 function tileHtml(t: TeamTile, first: boolean): string {
-  const rooms = [t.best ? `<b style="color:${C.ink};">Best room</b> ${esc(room(t.best))}` : null, t.thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(t.thinnest))}` : null]
+  const rooms = [t.best ? `<b style="color:${C.ink};">Strongest</b> ${esc(room(t.best))}` : null, t.thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(t.thinnest))}` : null]
     .filter(Boolean)
     .join(` <span style="color:${C.mute};">·</span> `);
   const rival = rivalSentence(t);
@@ -152,7 +199,7 @@ function callHtml(c: FirstCall, appUrl: string): string {
   const body =
     c.kind === "trade"
       ? `${kicker(`${esc(c.league_name ?? "")}${c.deadline_label ? ` · ${esc(c.deadline_label)}` : ""}`, C.amber)}${h(esc(c.title), 21, 8)}`
-      : `${kicker(`${esc(c.league_name ?? "")} · ${esc(c.context)}`, C.amber)}${h(esc(c.stance_label), 21, 8)}${p(esc(c.reason), 14)}`;
+      : `${kicker(`${esc(c.league_name ?? "")} · ${esc(c.context)}`, C.amber)}${h(esc(c.title), 21, 8)}${p(esc(c.reason), 14)}`;
   const verdict =
     c.kind === "trade"
       ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;background:${C.amberBg};border-radius:8px;"><tr><td style="padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};">${esc(c.verdict)}</td></tr></table>`
@@ -169,7 +216,10 @@ ${verdict}
 const METHOD =
   "Playoff and league-winning chances come from simulated seasons of each league built from this season's scores. They are model estimates with no graded track record yet. Rooms rank the total player value you hold at each position against every team in the league.";
 const WHY = "You get this because you signed up for the Dynasty General weekly brief at dynastygeneral.app.";
-const FOUNDER = "Which of these teams do you care about most? Hit reply and tell me. I read every reply myself.";
+const founderLine = (n: number) =>
+  n === 1
+    ? "What do you want to know about this team? Hit reply and tell me. I read every reply myself."
+    : "Which of these teams do you care about most? Hit reply and tell me. I read every reply myself.";
 
 export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const tiles = welcomeTiles(a.leagues);
@@ -181,11 +231,13 @@ export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
 
-  const headline = n === 0 ? "No Sleeper leagues found yet" : `Your ${plural(n, "team")}, read`;
+  const headline = n === 0 ? "No Sleeper leagues found yet" : whereYourTeamsStand(n);
   const sub =
     n === 0
       ? "Join or connect a Sleeper league and the first read lands on your home page."
-      : "Where each team stands right now, its best and thinnest rooms, and the rival to watch. Then the first call worth making. The full read, with every league and the three analysts, is on your home page.";
+      : n === 1
+        ? "Where your team stands right now, its best and thinnest rooms, and the rival to watch. Then the first call worth making. The full read, with the three analysts, is on your home page."
+        : "Where each team stands right now, its best and thinnest rooms, and the rival to watch. Then the first call worth making. The full read, with every league and the three analysts, is on your home page.";
 
   // ---------- HTML ----------
   const hero = card(`${kicker([a.ownerName, "Welcome"].filter(Boolean).map(esc).join(" · "))}
@@ -193,12 +245,12 @@ ${h(esc(headline), 27)}
 ${p(esc(sub), 15)}
 <div style="margin-top:14px;">${button(n === 0 ? "Connect Sleeper" : "Open your home", n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : home)}</div>`, C.gold);
   const teams = shown.length
-    ? card(`${kicker(`Your teams · best chance to win first`)}
+    ? card(`${kicker(shown.length === 1 ? "Your team" : "Your teams · best chance to win first")}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${shown.map((t, i) => tileHtml(t, i === 0)).join("")}</table>
 ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(tiles.slice(WELCOME_TEAMS_SHOWN).map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
     : "";
   const call = firstCall ? callHtml(firstCall, a.appUrl) : "";
-  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(FOUNDER)}</b>`, 15, C.ink2, 0)}${p("The weekly brief arrives every Tuesday during the season with the trades worth trying.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
+  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderLine(n))}</b>`, 15, C.ink2, 0)}${p("The weekly brief arrives every Tuesday during the season with the trades worth trying.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Welcome to Dynasty General</title></head>
 <body style="margin:0;padding:0;background:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(subject)}</div>
@@ -213,12 +265,12 @@ ${hero}${teams}${call}${founder}
   const out: string[] = ["DYNASTY GENERAL · YOUR FIRST READ (BETA)", ""];
   out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${n === 0 ? "Connect Sleeper" : "Open your home"}: ${n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : home}`, "");
   if (shown.length) {
-    out.push("YOUR TEAMS · BEST CHANCE TO WIN FIRST");
+    out.push(shown.length === 1 ? "YOUR TEAM" : "YOUR TEAMS · BEST CHANCE TO WIN FIRST");
     for (const t of shown) {
       out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
       if (t.note) out.push(`  ${t.note}`);
       out.push(`  Playoffs ${t.playoff?.label ?? "no odds yet"}. Win the league ${t.title?.label ?? "no odds yet"}.`);
-      const rooms = [t.best ? `Best room ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
+      const rooms = [t.best ? `Strongest ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
       if (rooms) out.push(`  ${rooms}.`);
       const rival = rivalSentence(t);
       if (rival) out.push(`  ${rival}`);
@@ -232,13 +284,13 @@ ${hero}${teams}${call}${founder}
     if (firstCall.kind === "trade") {
       out.push(`${firstCall.league_name ?? ""}${firstCall.deadline_label ? ` · ${firstCall.deadline_label}` : ""}`, firstCall.title);
     } else {
-      out.push(`${firstCall.league_name ?? ""} · ${firstCall.context}`, firstCall.stance_label, firstCall.reason);
+      out.push(`${firstCall.league_name ?? ""} · ${firstCall.context}`, firstCall.title, firstCall.reason);
     }
     for (const v of firstCall.voices) out.push(`  ${VOICE_NAME[v.voice]} · ${v.stance_label}. ${v.line}`);
     if (firstCall.kind === "trade") out.push(firstCall.verdict);
     out.push(`Open it on your home: ${decisionItemHref(a.appUrl, firstCall.id)}`, "");
   }
-  out.push(FOUNDER, "The weekly brief arrives every Tuesday during the season with the trades worth trying.", "Isaiah, founder", "");
+  out.push(founderLine(n), "The weekly brief arrives every Tuesday during the season with the trades worth trying.", "Isaiah, founder", "");
   out.push(METHOD, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
 
@@ -268,5 +320,17 @@ export function lintWelcomeBrief(a: {
   // Every league is named somewhere (a row, or the "no read yet" line); nothing silently dropped.
   for (const l of a.leagues) if (!a.text.includes(l.leagueName)) out.push(`league not named: ${l.leagueName}`);
   if (/undefined|NaN|\[object/.test(visible)) out.push("rendered a missing value");
+  // Only the generated words: league names and the trade title (player and
+  // manager names) are user text, and "Split Happens" must not block a send.
+  // A trade subject is all user text after "First move" (league, players, managers, clock).
+  let generated = a.subject.replace(/^First move\b.*$/, "First move");
+  for (const l of a.leagues) generated = generated.split(l.leagueName).join("");
+  for (const st of SUBJECT_BANNED_STANCES) if (new RegExp(`\\b${st}\\b`).test(generated)) out.push(`subject leads with a stance label: ${st}`);
+  // A tie told as a lead: "you lead the title race 15% to 15%" (welcome4, 2026-11-29).
+  const tie = visible.match(/leads? the title race (\S+%) to (?:your )?(\S+%)/g)?.find((m) => {
+    const [, a1, b1] = m.match(/race (\S+%) to (?:your )?(\S+%)/)!;
+    return a1 === b1;
+  });
+  if (tie) out.push(`tie told as a lead: ${tie}`);
   return out;
 }

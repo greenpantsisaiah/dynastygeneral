@@ -32,7 +32,7 @@ All times America/Chicago. Manage them at claude.ai/code/routines (Isaiah's "sch
 | Growth: partnerships | `growth-partnerships` | Friday 1:08 pm | Creator list, pitch drafts for Isaiah's one-tap approval |
 | Customer council (judged walkthrough) | `customer-council` | Sunday 7:17 pm | All seats, desktop and phone, scored for clarity, decision, fun, relevance, trust |
 | Evaluator | `evaluator` | Monday 2:21 pm | Scorecard for every seat from artifacts, against `docs/team/RUBRICS.md` |
-| Chief of staff | `chief-of-staff` | Monday 6:00 pm | The only weekly report |
+| Chief of staff | `chief-of-staff` | Monday 6:00 pm | The gap review (`docs/team/gap-reviews/`), then the only weekly report |
 
 ## How Isaiah hears from the team
 

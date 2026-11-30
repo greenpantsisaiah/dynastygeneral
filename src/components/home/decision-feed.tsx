@@ -522,14 +522,14 @@ export function RootForList({ items }: { items: RootForItem[] }) {
 /**
  * This week's lineups: the Game Day panel (three analysts on every lineup),
  * the same copy the Sunday email prints, with a button per league that
- * opens the lineup in Sleeper. Lineups are the decision that comes back
+ * opens that league's lineup call on Dynasty General, then Sleeper. Lineups are the decision that comes back
  * every week, so on a week with no trade worth trying this leads the page.
  */
-export function LineupDeskCard({ desk, sleeperHref }: { desk: LineupDesk; sleeperHref: (leagueId: string) => string }) {
+export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupHref: (leagueId: string) => string }) {
   return (
     <section id="lineups" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-strong bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Kicker>Week {desk.week} lineups · the three analysts</Kicker>
+        <Kicker>Week {desk.week} lineups · {desk.reads.length === 3 ? "the three analysts" : desk.reads.length === 2 ? "your two analysts" : "your analyst"}</Kicker>
         {desk.hasFix && <Chip tone="deadline">Fix before kickoff</Chip>}
       </div>
       <ul className="flex flex-col">
@@ -554,11 +554,11 @@ export function LineupDeskCard({ desk, sleeperHref }: { desk: LineupDesk; sleepe
       <p className="rounded-lg bg-accent/10 px-3 py-2 text-sm text-foreground">{desk.agree}</p>
       {desk.actions.length > 0 && (
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Open each lineup in Sleeper, in kickoff order</p>
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Open each lineup, in kickoff order</p>
           <div className="mt-2 flex flex-wrap gap-3">
             {desk.actions.map((a) => (
               <div key={a.leagueId} className="flex flex-col gap-1">
-                <Button href={sleeperHref(a.leagueId)} primary={a.verb === "Fix"}>
+                <Button href={lineupHref(a.leagueId)} primary={a.verb === "Fix"}>
                   {a.verb} {a.leagueName} →
                 </Button>
                 <span className="text-xs text-muted-2">{a.when}</span>
@@ -568,7 +568,7 @@ export function LineupDeskCard({ desk, sleeperHref }: { desk: LineupDesk; sleepe
         </div>
       )}
       {desk.skipped && <p className="text-xs text-muted-2">{desk.skipped}</p>}
-      <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you; each button opens that lineup.</p>
+      <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you. Each button opens that league&apos;s call, then Sleeper.</p>
     </section>
   );
 }
@@ -679,7 +679,7 @@ function RivalRow({ r }: { r: NonNullable<TeamTile["rival"]> }) {
     <div className="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-          {r.favorite ? "Title favorite · top threat" : "Top rival · title race"}
+          {r.race === "lead" ? "Title favorite · top threat" : r.race === "level" ? "Top rival · level title race" : "Top rival · title race"}
         </span>
         <span className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums ${badge.cls}`}>{badge.text}</span>
       </div>
@@ -696,14 +696,19 @@ const TEAMS_SHOWN = 3;
 
 function TeamTileCard({ t, href }: { t: TeamTile; href: string }) {
   return (
-    <li className="rounded-xl border border-border-soft bg-surface p-4">
+    <li className="min-w-0 rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <a href={href} className="min-w-0 font-semibold text-foreground hover:text-accent">
           {t.leagueName}
         </a>
         {t.chip && <span className="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">{t.chip}</span>}
       </div>
-      {t.note && <p className="mt-1 text-xs text-muted">{t.note}</p>}
+      {t.note && <p className="mt-1 text-sm text-muted">{t.note}</p>}
+      {t.move && (
+        <p className="mt-1.5 text-sm text-foreground">
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent">First move</span> {t.move}
+        </p>
+      )}
       {(t.playoff || t.title) && (
         <div className="mt-3 grid grid-cols-2 gap-4">
           {t.playoff && <OddsMeter label="Playoffs" value={t.playoff} tone="success" />}
@@ -732,7 +737,7 @@ export function YourTeams({ teams, leagueHref }: { teams: TeamTile[]; leagueHref
   return (
     <section id="your-teams" className="flex flex-col gap-2">
       <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Your teams · who they are, who they chase</h2>
-      <ul className="grid gap-2">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {teams.slice(0, TEAMS_SHOWN).map((t) => (
           <TeamTileCard key={t.leagueId} t={t} href={leagueHref(t.leagueId)} />
         ))}
@@ -772,7 +777,8 @@ export function DecisionHome({
   hrefs: {
     offer: (item: TradeItem) => string;
     coach: (item: TradeItem) => string;
-    sleeper: (item: LineupItem) => string;
+    /** Our per-league lineup page (see lib/email/game-day/links.ts): never a raw sleeper.com link. */
+    lineup: (leagueId: string) => string;
     league: (leagueId: string) => string;
     item: (item: DecisionItem) => string;
     allLeagues: string;
@@ -795,7 +801,7 @@ export function DecisionHome({
   const lineupsLead = !!lineups && feed.length === 0;
   const headline = lineupsLead ? lineups!.headline : digest.headline;
   const subline = lineupsLead ? `${lineups!.sub} ${digest.headline}` : digest.subline;
-  const lineupCard = lineups ? <LineupDeskCard desk={lineups} sleeperHref={(id) => `https://sleeper.com/leagues/${encodeURIComponent(id)}/team`} /> : null;
+  const lineupCard = lineups ? <LineupDeskCard desk={lineups} lineupHref={hrefs.lineup} /> : null;
   const firstTrade = feed.find((i) => i.kind === "trade")?.id ?? null;
   const openTrade = focused?.kind === "trade" ? focused.id : firstTrade;
 
@@ -830,7 +836,7 @@ export function DecisionHome({
               coachHref={hrefs.coach(i)}
             />
           ) : (
-            <LineupCard key={i.id} item={i} focused={i.id === focusId} sleeperHref={hrefs.sleeper(i)} />
+            <LineupCard key={i.id} item={i} focused={i.id === focusId} sleeperHref={hrefs.lineup(i.league_id ?? "")} />
           ),
         )}
 

@@ -83,6 +83,7 @@ Do not wait for symptoms. Before and after shipping, ask how each surface could 
 
 - Practice: the **pre-mortem** in every spec and user-facing PR: walk the matrix of league type (dynasty, redraft, best ball, deadline passed, no leagues, many leagues), season stage, signed in and signed out, phone and desktop, entry point (email link, home, direct). Name the likely failure for each and the check that covers it.
 - Practice: the **frustration review**, weekly: read Coach chats, email replies and in-app feedback for signs a user was confused, contradicted, or let down ("that's wrong", "already did", "what does this mean", repeated questions, abandoned chats). Each one becomes an `incident` issue labelled `frustration` with the quote, routed by flaw.
+- Automation (shipped 2026-11-29): `evals/scenario-matrix.test.ts` runs the pre-mortem matrix as code in CI. It runs the live /home, Game Day and weekly brief builders on the real-league snapshot across clocks of the week, injured / IR / bye / Questionable starters, best ball, the first playoff week, a failed league and an abandoned roster, and checks headline vs body, nobody unavailable recommended, no past deadlines, links to the named league, and injuries moving the odds. `KNOWN_OPEN` lists failures whose fix is in an open PR and fails the suite when one starts passing. Postmortem: `docs/team/postmortems/2026-11-29-scenario-misses.md`.
 - Automation (next): the frustration review as a step in the product steward's Monday run, reading `chat_history`, reply mail and `feedback`; the customer council already scores clarity, trust and decision quality and now tags each fix with its flaw.
 - Owner: product steward (frustration review), customer council (walkthrough), stats steward (validity).
 
@@ -102,3 +103,7 @@ Each role asks these before calling its work done. They are also in each agent f
 
 1. Shipping: PR #160 (principle 4 machinery, the Travis Hunter fix, the guidance).
 2. Next, in this order: item-contract and vocabulary lints (1), the clock test (3), the email/app/Coach parity test (2), the frustration review step and `user-found` reporting (5, 6). Each is a separate PR through the normal gate.
+
+## Actionable intelligence (added 2026-11-29)
+
+Principle 1 has a product-wide guideline: `docs/team/ACTIONABLE_INTELLIGENCE.md`. Every item is a move (who, what, where, by when, why) or a hold (no change, why, what we watch), never both, never neither. Its machine-checkable parts live in `src/lib/copy/actionable.ts`; the hard rules are in `QUALITY_BAR.md`.

@@ -30,6 +30,7 @@ import type {
 import type { PickDensityKind } from "@/lib/strategy/league-state/snapshot";
 import type { BuildTrajectory } from "@/lib/engine/build-trajectory";
 import { laneDefinitionsForFormat } from "@/lib/engine/build-trajectory";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 export type RecentPickForContinuity = {
   pick_no: number;
@@ -823,7 +824,7 @@ function OpponentBetweenPicksBar({
       <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
         Opponent between picks ·{" "}
         <span className="text-foreground">
-          {primary.owner_name ?? `Roster ${primary.roster_id}`}
+          {managerLabel(primary)}
         </span>{" "}
         · {pickCountLabel}
       </div>

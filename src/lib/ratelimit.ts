@@ -39,7 +39,11 @@ type BucketName =
   | "plays"
   | "client-error"
   | "home-preview"
-  | "home-preview-daily";
+  | "home-preview-daily"
+  | "signin-link"
+  | "signin-link-daily"
+  | "funnel"
+  | "lineup-page";
 
 type LimitSpec = {
   // Requests allowed
@@ -132,6 +136,18 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   // running simulations all day. Repeat views also hit the preview cache.
   "home-preview": { requests: 10, window: "10 m" },
   "home-preview-daily": { requests: 40, window: "1 d" },
+  // Sign-in link emails (resend from the /home preview), keyed per IP and per address.
+  "signin-link": { requests: 3, window: "10 m" },
+  // Per address (hashed), on top of the per-IP cap: bounds mail to one inbox.
+  "signin-link-daily": { requests: 5, window: "1 d" },
+  // First-party funnel beacon (/api/funnel): a visitor sends ~3 events per
+  // page load. 30/min covers shared networks without letting one IP flood
+  // the table.
+  funnel: { requests: 30, window: "1 m" },
+  // /lineup/{id}?u= is public and fans out to several Sleeper calls per view
+  // (league, rosters, matchups for every week). A real user opens a handful
+  // on game day; the hourly incident watch probes each league once.
+  "lineup-page": { requests: 30, window: "10 m" },
 };
 
 let redis: Redis | null = null;

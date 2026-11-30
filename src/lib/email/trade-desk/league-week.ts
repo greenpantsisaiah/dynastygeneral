@@ -9,6 +9,7 @@
  * No storage, no new model (CANONICAL_SOURCES "Season simulator").
  */
 
+import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { simulateSeason, type TeamOdds } from "@/lib/strategy/verdict/season-sim";
@@ -138,6 +139,8 @@ export function buildLeagueWeek(args: {
         playoffWeekStart: args.playoffWeekStart,
         playoffTeams: args.playoffTeams,
         medianGame: args.medianGame,
+        // Today's injuries in both runs, so the week-over-week change is the result, not the news.
+        players: args.players,
       }),
       { seed: args.seed },
     );
@@ -193,6 +196,7 @@ export function buildLeagueWeek(args: {
   const oddsBefore: Record<number, TeamOdds> | null = before.ok ? before.odds : null;
 
   const shifts: LeagueShift[] = [];
+  const inactive = inactiveRosterIds(args.matchupsByWeek, args.resultsWeek);
   if (me && oddsNow) {
     const myNow = oddsNow[me.roster_id]?.playoff_pct ?? 0;
     const iContend = myNow >= 0.5;
@@ -222,7 +226,8 @@ export function buildLeagueWeek(args: {
       ].filter(Boolean).join("; ");
       const alive = RANGE_ORDER.indexOf(to) >= RANGE_ORDER.indexOf("bubble");
       const intoHunt = up && (to === "favorite" || to === "in_the_hunt");
-      const role: ShiftRole | null = args.tradeOpen === false
+      // A manager who set no lineup (scored 0.0) will not answer an offer (#240).
+      const role: ShiftRole | null = args.tradeOpen === false || inactive.has(r.roster_id)
         ? null
         : to === "long_shot" || to === "no_chance"
           ? "seller"
@@ -300,6 +305,17 @@ export function shiftAction(a: {
   // no line (Isaiah, 2026-11-27). A trade card in this league can still
   // name what they could pay (render.ts forYou).
   return null;
+}
+
+/**
+ * The probability the reader sees, as a number: fmtPct's rounding (steps of
+ * 5, floors at <2% / >98%). Labels gated on odds read this, so two teams
+ * that both print "15%" get the same label (design-qa #249 F2).
+ */
+export function printedPct(p: number): number {
+  if (p < 0.02) return 0;
+  if (p > 0.98) return 1;
+  return Math.min(95, Math.max(5, Math.round((p * 100) / 5) * 5)) / 100;
 }
 
 /** Probabilities as printed in the brief: rounded to 5, clamped to "<2%" / ">98%". */

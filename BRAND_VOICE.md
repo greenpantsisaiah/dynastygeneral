@@ -103,6 +103,19 @@ These are non-negotiable across both registers.
 7. **Acknowledge what is unknown by name.** "We do not have
    2026 NFL Draft landing spots yet" beats "uncertain at this stage."
 
+8. **Every tagline carries a fact (locked 2026-11-29).** A line that
+   characterizes a team, a league, or a user (the /home tile note, the
+   welcome email tile, the homepage sample) names at least one fact:
+   a room rank, a record, an odds number, a named rival, a named move.
+   "Deep WR room (3rd of 10), weakest QB room in the league: a 7-4
+   title threat, neck and neck with yardmaster9000" is the shape.
+   "This season is the whole story" is the anti-shape: it was true of
+   every redraft team, so it said nothing. When there is a named move,
+   show it ("First move: Start X over Y by 12:00 PM CT"). When there is
+   no fact, show no line. Enforced by `evals/tagline-lint.test.ts`
+   (banned phrases live in `src/lib/voice/tagline-rules.ts`; add one
+   there the day it is flagged, not only in memory).
+
 ## Scaling down: microcopy
 
 The voice scales down to button labels, error messages, empty states.
