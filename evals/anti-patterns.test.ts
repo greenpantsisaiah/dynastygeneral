@@ -211,6 +211,21 @@ const RULES: Rule[] = [
       join(SRC, "lib", "sleeper", "roster-identity.ts"),
     ],
   },
+  // One manager label per roster on every surface (#187). Coach named
+  // "Mud Crabs (KnewJack)" while the email, /home and the trade card
+  // printed `owner_name ?? \`Roster N\`` (team name only), so one manager
+  // read as two people. The display lives in managerLabel
+  // (coach/league-identity.ts).
+  {
+    name: "no inline manager label fallback (use managerLabel)",
+    why: "A manager's display label must come from managerLabel (coach/league-identity.ts): team name plus handle when they differ. Inline `owner_name ?? `Roster N`` drops the handle and drifts from Coach. Per CANONICAL_SOURCES.md.",
+    pattern: /owner_name\s*\?\?\s*`[Rr]oster/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "coach", "league-identity.ts"),
+    ],
+  },
   // Player position must normalize through normalizePosition, which
   // merges DEF -> DST. An inline `position.toUpperCase() === "DEF"`
   // normalizer is the duplicate shape that drifts (code checking
@@ -642,6 +657,14 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       field: "priorDrivenById",
       derivedFrom: "pricedPool.priorDrivenById",
       note: "the prior-driven honesty flag is the canonical priced-pool field, not a Coach-local re-derivation",
+    },
+    {
+      // Contend-or-sell verdict (title odds, sell package, buyers, three
+      // voices). The hub card and Coach must read the same loader so chat
+      // never cites different odds than the board.
+      field: "contend_or_sell",
+      derivedFrom: "loadContendOrSellVerdict",
+      note: "the contend-or-sell verdict is the canonical loader's object, not a Coach-local simulation",
     },
   ];
   console.log("\n── coach mirrors the canonical engine outputs (object-parity) ──");

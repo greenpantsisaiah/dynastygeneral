@@ -11,7 +11,10 @@
  *   2. Spend accounting prices cache reads at 0.1x and cache writes at
  *      1.25x the input rate, so the budget cap and the per-user cost
  *      readout stay honest once caching is on.
- *   3. Cap windows: free caps bucket by Monday-start UTC week, Pro by
+ *   3. Per-request data (the [IDENTITY CHECK] fetchedAt timestamp)
+ *      rides in the uncached user message, so two requests with the
+ *      same league state send byte-identical cached system blocks.
+ *   4. Cap windows: free caps bucket by Monday-start UTC week, Pro by
  *      UTC day, and the reset copy matches the window.
  */
 
@@ -19,6 +22,8 @@ import { buildCoachTurn, renderStatePointer } from "../src/lib/coach/turn";
 import { costUsd } from "../src/lib/budget";
 import { capWindowFor, windowBucket } from "../src/lib/consumption/track";
 import { capWindowCopy } from "../src/lib/consumption/window-copy";
+import { buildIdentityCheck, managerIdentities } from "../src/lib/coach/league-identity";
+import { readFileSync } from "node:fs";
 
 let passed = 0;
 let failed = 0;
@@ -86,6 +91,55 @@ check("1M cache read = $0.30", Math.abs(read - 0.3) < 1e-9, read.toFixed(4));
 check("1M cache write = $3.75", Math.abs(write - 3.75) < 1e-9, write.toFixed(4));
 const search = costUsd({ model: "claude-sonnet-4-6", input_tokens: 0, output_tokens: 0, web_search_requests: 3 });
 check("3 web searches = $0.03", Math.abs(search - 0.03) < 1e-9);
+
+console.log("Cached prefix is stable across requests");
+{
+  const identities = managerIdentities([
+    { roster_id: 1, owner_name: "izzy", manager_name: "izzy", team_name: null, is_me: true },
+    { roster_id: 2, owner_name: "KnewJack", manager_name: "KnewJack", team_name: "Mud Crabs", is_me: false },
+  ]);
+  const players = [{ player_id: "100", name: "Darren Waller", roster_id: 2 }];
+  const msg = "KnewJack offered me Darren Waller. Take it?";
+  const statePayload = { draft: { my_next_pick_label: "9.12" }, roster: ["a", "b"] };
+  const build = (fetchedAt: string) => {
+    const idBlock = buildIdentityCheck({ message: msg, identities, players, fetchedAt });
+    return {
+      idBlock,
+      turn: buildCoachTurn({
+        system: "SYSTEM",
+        contextPayload: statePayload,
+        history: [],
+        guards: idBlock ? `\n\n${idBlock}\n` : "",
+        message: msg,
+        nextPickLabel: "9.12",
+      }),
+    };
+  };
+  const a = build("2026-11-30T15:00:00.000Z");
+  const b = build("2026-11-30T15:04:59.000Z");
+  check("identity block fires for the named manager", !!a.idBlock && a.idBlock.includes("[IDENTITY CHECK]"));
+  check(
+    "cached system blocks byte-identical when only fetchedAt differs",
+    JSON.stringify(a.turn.system) === JSON.stringify(b.turn.system),
+  );
+  check("fetchedAt is not in any system block", !JSON.stringify(a.turn.system).includes("2026-11-30T15:00"));
+  const lastA = a.turn.messages[a.turn.messages.length - 1];
+  check(
+    "fetchedAt rides in the uncached user message",
+    typeof lastA.content === "string" && lastA.content.includes("2026-11-30T15:00:00.000Z"),
+  );
+  // Route wiring: the identity block joins the guards (uncached) and the
+  // cached contextPayload never reads the per-request timestamp.
+  const route = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
+  check("route passes identityBlock through guards", /const guards = `[^`]*\$\{identityBlock\}`/.test(route));
+  const payloadStart = route.indexOf("const contextPayload = {");
+  const payloadEnd = route.indexOf("\n  };", payloadStart);
+  const payloadSrc = route.slice(payloadStart, payloadEnd);
+  check(
+    "contextPayload carries no per-request timestamp",
+    payloadStart > 0 && !/rostersFetchedAt|fetchedAt|new Date\(|Date\.now\(/.test(payloadSrc),
+  );
+}
 
 console.log("Cap windows");
 check("free is weekly", capWindowFor("free") === "week");

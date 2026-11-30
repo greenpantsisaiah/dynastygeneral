@@ -26,6 +26,7 @@ import {
   type SleeperLeague,
 } from "@/lib/sleeper";
 import { resolveDraftState, type DraftStatus } from "@/lib/sleeper/draft-state";
+import { userFacingIntegrityNotes } from "@/lib/players/integrity";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import { buildLeagueContext } from "@/lib/engine/league-context";
@@ -65,7 +66,19 @@ import {
 } from "@/lib/strategy/player-suggestions/enrich";
 import { enrichArchetypeWithTargets } from "@/lib/strategy/player-suggestions/play-targets";
 import { ContenderOutlookCard } from "@/components/league/contender-outlook-card";
+import { ContendOrSellCard } from "@/components/league/contend-or-sell-card";
+import { SeasonStrip } from "@/components/league/season-strip";
+import { SeasonStandings, type SeasonStandingsRow } from "@/components/league/season-standings";
+import { loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
+import { forLeaguePage, leagueDecision } from "@/lib/decisions/league-decision";
+import { loadEmailedTrades } from "@/lib/decisions/emailed";
+import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
+import { leagueKind } from "@/lib/email/build-brief";
+import { TradeCard as WeekTradeCard, LeagueCallCard } from "@/components/home/decision-feed";
+import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
+import { flagOn } from "@/lib/flags/server";
 import { computeContenderForecast } from "@/lib/strategy/contender-outlook/forecast";
+import { managerLabel } from "@/lib/coach/league-identity";
 import { synthesizeContenderOutlook } from "@/lib/strategy/contender-outlook/synthesize";
 import type { ContenderOutlook } from "@/lib/strategy/contender-outlook/types";
 import { getMyRoster } from "@/lib/strategy/league-state/snapshot";
@@ -128,7 +141,7 @@ import {
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
-import { classifyRosterPosture } from "@/lib/strategy/posture/detect";
+import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import type { RosterPosture } from "@/lib/strategy/posture/types";
 import { DraftPositionBanner } from "@/components/league/draft-position-banner";
@@ -917,6 +930,20 @@ export default async function LeagueHubPage({
               "[hub:integrity]",
               summarizeIntegrityReport(integrityReport),
             );
+            // Each severe issue becomes (or bumps) one incident per kind,
+            // which the hourly incident watch turns into a fix ticket.
+            // position_unknown is a warning (no banner for users) but is
+            // still a data-shape fault we must hear about, so it records too.
+            const { recordIncidentSoon } = await import("@/lib/ops/incidents");
+            for (const it of integrityReport.issues) {
+              if (it.severity !== "severe" && it.kind !== "position_unknown") continue;
+              recordIncidentSoon({
+                source: "integrity",
+                key: it.kind,
+                message: it.headline,
+                context: { league_id: leagueId, evidence: it.evidence },
+              });
+            }
             if (issues) {
               for (const it of integrityReport.issues.slice(0, 16)) {
                 issues.push({
@@ -1218,20 +1245,11 @@ export default async function LeagueHubPage({
           // here so posture always has a tier to read.
           let valueRank = draftProgress?.league_rank.numeric_value ?? null;
           if (valueRank == null) {
-            const totalsByRoster = new Map<number, number>();
-            for (const r of leagueSnapshot.rosters) {
-              let sum = 0;
-              for (const id of r.player_ids ?? []) {
-                const v = lrValueMap.get(id);
-                if (v && typeof v.value === "number") sum += v.value;
-              }
-              totalsByRoster.set(r.roster_id, sum);
-            }
-            const ranked = [...totalsByRoster.entries()].sort(
-              (a, b) => b[1] - a[1],
-            );
-            const idx = ranked.findIndex(([rid]) => rid === myRoster.roster_id);
-            if (idx >= 0) valueRank = idx + 1;
+            valueRank = rosterValueRank({
+              snap: leagueSnapshot,
+              rosterId: myRoster.roster_id,
+              valueOf: (id) => lrValueMap.get(id)?.value,
+            });
           }
 
           let championHistory = null;
@@ -1973,7 +1991,18 @@ export default async function LeagueHubPage({
   if (leagueSnapshot) {
     try {
       const meSnap = getMyRoster(leagueSnapshot);
-      const years = await computeContenderForecast(leagueSnapshot, meSnap);
+      const allYears = await computeContenderForecast(leagueSnapshot, meSnap);
+      // In-season the current year is answered by this season's results
+      // (the strip and the keep-or-sell odds), not by a roster-value
+      // projection, so the outlook starts at next season.
+      const seasonUnderway =
+        !draftActive &&
+        (draftState?.status === "complete" ||
+          nflState?.season_type === "regular" ||
+          nflState?.season_type === "post");
+      const years = seasonUnderway
+        ? allYears.filter((y) => y.season !== leagueSnapshot!.season)
+        : allYears;
       contenderOutlook = synthesizeContenderOutlook({
         years,
         snap: leagueSnapshot,
@@ -1981,6 +2010,66 @@ export default async function LeagueHubPage({
       });
     } catch (err) {
       console.error("[hub:contender-outlook]", err);
+    }
+  }
+
+  // Contend-or-sell verdict (in-season, flag contend_or_sell_verdict,
+  // dark). One canonical object; Coach reads the same loader. Uses the
+  // snapshot + scoring values buildLeagueContext already produced.
+  // The verdict loads for every in-season hub: its odds feed the season
+  // strip (the same playoff / league-win chances /home and the weekly
+  // email already show everyone). Only the full card stays behind the
+  // contend_or_sell_card flag (Coach keeps contend_or_sell_verdict).
+  let contendOrSell: ContendOrSellVerdict | null = null;
+  let contendResultsWeek: number | null = null;
+  // Redraft leagues read the verdict's "this_season" horizon (PR #143):
+  // no offseason decay, no sell package.
+  const showContendOrSellCard = flagOn(
+    "contend_or_sell_card",
+    sleeperUser?.username ?? null,
+  );
+  if (leagueSnapshot && !draftActive) {
+    try {
+      const res = await loadContendOrSellVerdict({
+        league,
+        snapshot: leagueSnapshot,
+        nflWeek: nflState?.week ?? null,
+        seasonType: nflState?.season_type ?? null,
+        playerValuesById: playerValuesByIdJson,
+      });
+      if (res.ok) {
+        contendOrSell = res.verdict;
+        contendResultsWeek = res.resultsWeek;
+      }
+    } catch (err) {
+      captureError(issues, "hub:contend-or-sell", err);
+    }
+  }
+
+  // This week's call: the same decision item /home and the weekly email
+  // build for this league (one builder), so the three never disagree.
+  const liveWeekCall =
+    contendOrSell && nflState?.week
+      ? leagueDecision({
+          league,
+          verdict: contendOrSell,
+          season: nflState.season,
+          resultsWeek: contendResultsWeek ?? Math.max(0, nflState.week - 1),
+          tier: authUser?.tier ?? "free",
+          seasonStartDate: nflState.season_start_date ?? null,
+        })
+      : null;
+  // A trade the email sent for this league stays as emailed until its
+  // trade-by time, so the page, /home and the email name the same buyer.
+  let weekCall = liveWeekCall;
+  if (authUser) {
+    try {
+      const emailed = (await loadEmailedTrades(await createClient(), authUser.id, new Date())).find(
+        (t) => t.league_id === leagueId,
+      );
+      if (emailed) weekCall = forLeaguePage(emailed);
+    } catch (err) {
+      captureError(issues, "hub:emailed-trade", err);
     }
   }
 
@@ -2036,6 +2125,15 @@ export default async function LeagueHubPage({
   // workflows the hub doesn't cover inline; they get small header
   // buttons. The coach used to be a third card; now it's the always-
   // visible right column on desktop.
+  // No roster matched this viewer (signed out, no ?username, or a name
+  // not in this league). That is a missing identity, not a data fault:
+  // show a sign-in prompt instead of the red integrity banner (Isaiah,
+  // 2026-11-26, from an email link while signed out).
+  const noRosterIdentified = !!leagueSnapshot && !leagueSnapshot.rosters.some((r) => r.is_me);
+  const bannerSevere = integrityReport.issues.filter(
+    (i) => i.severity === "severe" && !(noRosterIdentified && i.kind === "roster_not_found"),
+  );
+
   const tradeIncomingHref = `/leagues/${leagueId}/trade${qs({ username: cleanedUsername, season })}`;
   const tradeOutboundHref = `/leagues/${leagueId}/trade?mode=outbound${qsTail({
     username: cleanedUsername,
@@ -2056,6 +2154,116 @@ export default async function LeagueHubPage({
   const betaOpen = isBetaOpenMode();
   const draftLive = isNflDraftWindowActive();
 
+  // In-season layout (2026-11-26, "Rethink the app for in-season play").
+  // The season is the activity once this year's draft is done OR the NFL
+  // regular season / playoffs are running. The second clause matters for
+  // dynasty leagues whose next rookie draft already exists as pre_draft:
+  // without it the hub fell back to the pre-draft layout mid-season.
+  const nflInSeason =
+    nflState?.season_type === "regular" || nflState?.season_type === "post";
+  const inSeasonLayout =
+    !draftActive && (draftState?.status === "complete" || nflInSeason);
+  // Redraft and best ball reset after the season: a multi-year posture
+  // (rebuilder, patient build, future capital) does not apply there.
+  const thisSeasonOnly = ["redraft", "best_ball"].includes(leagueKind(league));
+  const seasonStripShown = inSeasonLayout && !noRosterIdentified && standing != null;
+  const ownerNameByRoster = new Map(
+    (leagueSnapshot?.rosters ?? []).map((r) => [r.roster_id, managerLabel(r)] as const),
+  );
+  const seasonStandingsRows: SeasonStandingsRow[] = inSeasonLayout
+    ? sortedStandings(rosters).map((r) => ({
+        ...r,
+        name: ownerNameByRoster.get(r.roster_id) ?? `Team ${r.roster_id}`,
+        is_me: r.roster_id === myRoster?.roster_id,
+      }))
+    : [];
+  const seasonGamesPlayed = seasonStandingsRows.some((r) => r.wins + r.losses + r.ties > 0);
+  const medianGames =
+    ((league.settings ?? {}) as Record<string, unknown>).league_average_match === 1;
+
+  // Draft bank section. Leads during and right after a draft; in-season it
+  // is reference ("Your draft"), collapsed and rendered last.
+  const draftSection =
+    draftActive || draftState?.status === "complete" ? (
+                <DashboardSection
+                  label={inSeasonLayout ? "Your draft" : "How you're doing"}
+                  title={
+                    inSeasonLayout
+                      ? "How this year's draft is aging"
+                      : "Your bank, your fits, your sharp positioning"
+                  }
+                  tagline="Per-pick value-vs-ADP breakdown + position fits + sharp positioning. Tap inside the section to compare to your league."
+                  defaultOpen={!inSeasonLayout}
+                  hasChanges={
+                    lastVisitPicksMadeTotal > 0 ||
+                    (lastVisitEvBankDelta != null &&
+                      Math.abs(lastVisitEvBankDelta) >= 0.5)
+                  }
+                  changeHint={(() => {
+                    const parts: string[] = [];
+                    if (lastVisitPicksMadeTotal > 0) {
+                      parts.push(
+                        `${lastVisitPicksMadeTotal} new pick${lastVisitPicksMadeTotal === 1 ? "" : "s"}`,
+                      );
+                    }
+                    if (
+                      lastVisitEvBankDelta != null &&
+                      Math.abs(lastVisitEvBankDelta) >= 0.5
+                    ) {
+                      const sign = lastVisitEvBankDelta >= 0 ? "+" : "";
+                      parts.push(
+                        `vsADP ${sign}${lastVisitEvBankDelta.toFixed(1)}`,
+                      );
+                    }
+                    return parts.join(" · ") || undefined;
+                  })()}
+                >
+                  {inSeasonLayout && draftState?.status === "complete" && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-soft bg-surface px-4 py-3 text-sm">
+                      <span className="text-muted">
+                        Your After-Action Report: draft breakdown, grade and playbook.
+                      </span>
+                      <Link
+                        href={`/leagues/${leagueId}/aar${
+                          username ? `?username=${encodeURIComponent(username)}` : ""
+                        }`}
+                        className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent hover:underline"
+                      >
+                        Read your report →
+                      </Link>
+                    </div>
+                  )}
+                  {draftProgress && (
+                    <DraftProgressPanel
+                      data={draftProgress}
+                      leagueBank={leagueEvBank}
+                      evBankDelta={lastVisitEvBankDelta}
+                      positionCountDeltas={lastVisitPositionCountDeltas}
+                      leagueRankDelta={lastVisitLeagueRankDelta}
+                      leagueName={league?.name ?? null}
+                    />
+                  )}
+                  {/* Draft Position lives here during an active draft:
+                      slot schedule + traded picks are reference the user
+                      consults occasionally, not the headline they scroll
+                      past every refresh (founder, 2026-05-23). Pre-draft
+                      keeps it as the lead hero at the top of the hub. */}
+                  {draftActive && upcomingDraft && (
+                    <DraftPositionBanner
+                      summary={upcomingDraft}
+                      ownerNameByRosterId={
+                        new Map(
+                          leagueSnapshot?.rosters.map((r) => [
+                            r.roster_id,
+                            managerLabel(r),
+                          ]) ?? [],
+                        )
+                      }
+                    />
+                  )}
+                </DashboardSection>
+    ) : null;
+
   return (
     <>
       <SiteNav />
@@ -2070,7 +2278,7 @@ export default async function LeagueHubPage({
       <main className="flex-1 bg-grid">
         <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-12">
           <Ticker
-            label={`League · ${league.season}${nflState?.week ? ` · Week ${nflState.week}` : ""}${draftLive ? " · 🔴 NFL Draft live · refresh between picks" : ""}${betaOpen ? " · Beta · everything open" : ""}`}
+            label={`League · ${league.season}${nflState?.week ? ` · Week ${nflState.week}` : ""}${draftLive ? " · 🔴 NFL Draft live · refresh between picks" : ""}${betaOpen ? " · Beta · all features free" : ""}`}
           />
 
           <LastVisitDigest
@@ -2078,14 +2286,21 @@ export default async function LeagueHubPage({
             disruptionAcknowledgment={lastVisitDisruptionAck}
           />
 
-          <CompanionCheckIn
-            beats={companionBeats}
-            leagueId={leagueId}
-            latestPick={companionLatestPick}
-            snipes={companionSnipes}
-          />
-
-          {rosterPosture && <PostureBanner posture={rosterPosture} />}
+          {/* Draft-time and pre-season: the companion and posture lead.
+              In-season they move below the season strip and this
+              week's call (prod review of #142, 2026-11-26: Week 12 still
+              opened on "Value vs ADP 9th of 10" and "Mid-pack"). */}
+          {!inSeasonLayout && (
+            <>
+              <CompanionCheckIn
+                beats={companionBeats}
+                leagueId={leagueId}
+                latestPick={companionLatestPick}
+                snipes={companionSnipes}
+              />
+              {rosterPosture && <PostureBanner posture={rosterPosture} />}
+            </>
+          )}
 
           {/* Pre-draft only: the Draft Position banner is the intended
               lead hero before the clock starts (no Call yet). Once the
@@ -2097,14 +2312,14 @@ export default async function LeagueHubPage({
               was the duplicate and is retired (one EV bank glance, not
               two). The deep per-pick EV bank stays in "How you're
               doing". */}
-          {draftState?.status === "pre_draft" && upcomingDraft && (
+          {draftState?.status === "pre_draft" && upcomingDraft && !inSeasonLayout && (
             <DraftPositionBanner
               summary={upcomingDraft}
               ownerNameByRosterId={
                 new Map(
                   leagueSnapshot?.rosters.map((r) => [
                     r.roster_id,
-                    r.owner_name ?? `roster #${r.roster_id}`,
+                    managerLabel(r),
                   ]) ?? [],
                 )
               }
@@ -2153,7 +2368,9 @@ export default async function LeagueHubPage({
                   {league.name}
                 </h1>
               )}
-              {doctrineLine && (
+              {/* Doctrine dials tune draft rankings; in-season the header
+                  carries the season instead (Rankings stays in the top bar). */}
+              {doctrineLine && !inSeasonLayout && (
                 <div className="mt-2 flex flex-wrap items-baseline gap-2 text-xs">
                   <span className="font-mono uppercase tracking-[0.14em] text-muted-2">
                     Doctrine ·
@@ -2183,7 +2400,8 @@ export default async function LeagueHubPage({
                 </div>
               )}
               <div className="mt-2 text-sm text-muted">
-                {String(teamName)}
+                {/* No matched roster: name the league size, not "Your team". */}
+                {myRoster ? String(teamName) : `${totalRosters} teams`}
                 {standing && (
                   <>
                     <span className="text-muted-2"> · </span>
@@ -2218,25 +2436,65 @@ export default async function LeagueHubPage({
               {tierState.user && <RefreshButton leagueId={leagueId} />}
               {!cleanedUsername ? (
                 <UsernamePrompt leagueId={leagueId} season={season} />
+              ) : contendOrSell && !contendOrSell.trade_window.open ? (
+                // Best ball or past the deadline: no trades to check or find.
+                null
               ) : (
                 <>
                   <Link
                     href={tradeIncomingHref}
                     className="rounded-md border border-border-strong bg-surface px-3 py-2 font-mono text-xs uppercase tracking-[0.14em] text-foreground transition hover:border-accent/60 hover:text-accent"
                   >
-                    Incoming trade
+                    Check an offer
                   </Link>
                   <Link
                     href={tradeOutboundHref}
                     className="rounded-md border border-border-strong bg-surface px-3 py-2 font-mono text-xs uppercase tracking-[0.14em] text-foreground transition hover:border-accent/60 hover:text-accent"
                   >
-                    Attack a trade
+                    Find a trade
                   </Link>
                 </>
               )}
             </div>
           </div>
 
+          {/* In-season lead: the season strip sits right under the
+              header, above any banner, so it is the first read on a phone. */}
+          {noRosterIdentified && (
+            <section className="mt-6 rounded-lg border border-border-soft bg-surface px-4 py-4 sm:px-5">
+              <p className="text-base font-semibold text-foreground">
+                {cleanedUsername
+                  ? `No team for ${cleanedUsername} in ${league.name}.`
+                  : "Sign in or enter your Sleeper name to see your team."}
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                {cleanedUsername
+                  ? "Check the Sleeper name, or sign in to use the one saved on your account."
+                  : "Your record, playoff chances and this week's call show once the page knows which team is yours. The league below is visible to everyone."}
+              </p>
+              {!authUser && (
+                <Link
+                  href={`/login?next=${encodeURIComponent(`/leagues/${leagueId}`)}`}
+                  className="mt-3 inline-flex min-h-10 items-center rounded-md border border-border-strong px-4 text-sm font-semibold text-foreground hover:border-accent"
+                >
+                  Sign in
+                </Link>
+              )}
+            </section>
+          )}
+          {inSeasonLayout && !noRosterIdentified && (
+            <SeasonStrip
+              week={nflState?.week ?? null}
+              standing={standing}
+              totalTeams={totalRosters}
+              verdict={contendOrSell}
+              call={
+                weekCall?.kind === "league_call" && showContendOrSellCard
+                  ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
+                  : null
+              }
+            />
+          )}
           {/* Briefing panel (?diagnose=1 only). Shows the digested
               per-position room health so the founder can verify
               SWOT and Decision are reading the same numbers. Renders
@@ -2328,56 +2586,57 @@ export default async function LeagueHubPage({
             </div>
           )}
 
-          {/* Engine integrity banner. Renders ALWAYS (not gated by
-              diagnose=1) when the integrity suite finds severe issues.
-              The full check list lives in players/integrity.ts and
-              covers pool completeness, drafted-in-pool, roster
-              identification, position normalization, format
-              detection, cache freshness, starter-reqs drift,
-              availability coherence, and cross-source position. Better
-              to scare the user with a visible alarm than to silently
-              mislead. */}
-          {integrityReport.severity === "severe" && (
+          {/* Engine integrity notice. Renders ALWAYS (not gated by
+              diagnose=1) when the integrity suite finds severe issues, so
+              a partial answer is never served silently (INVARIANTS "pool
+              completeness" layer 3). Users see one plain line per issue
+              saying what on the page is affected; the engine vocabulary,
+              evidence, and the ?diagnose=1 hint render only in diagnose
+              mode. Every severe issue is also recorded as an incident
+              (lib/ops/incidents.ts) that the hourly incident watch turns
+              into a fix ticket, so nobody has to notice the banner for
+              it to get fixed. */}
+          {bannerSevere.length > 0 && !diagnose && (
+            <section className="mt-6 rounded-md border border-warning/50 bg-warning/5 px-4 py-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-warning">
+                Data note
+              </div>
+              <ul className="mt-1.5 space-y-1 text-sm leading-relaxed text-foreground">
+                {userFacingIntegrityNotes(bannerSevere).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[11px] text-muted-2">
+                Logged automatically for a fix.
+              </p>
+            </section>
+          )}
+          {bannerSevere.length > 0 && diagnose && (
             <section className="mt-6 rounded-md border-2 border-danger/60 bg-danger/10 px-4 py-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-danger">
-                ⚠ Engine integrity issue · {integrityReport.severe_count} severe
+                Engine integrity issue · {bannerSevere.length} severe
                 {integrityReport.warning_count > 0
                   ? ` + ${integrityReport.warning_count} warning${integrityReport.warning_count === 1 ? "" : "s"}`
                   : ""}
               </div>
-              <p className="mt-1.5 text-sm text-foreground leading-relaxed">
-                The engine detected one or more data-correctness issues
-                that may make recommendations on this page incomplete
-                or wrong. We surface this banner instead of silently
-                serving you a partial answer.
-              </p>
               <ul className="mt-2 space-y-1 text-xs text-muted">
-                {integrityReport.issues
-                  .filter((i) => i.severity === "severe")
-                  .slice(0, 6)
-                  .map((it, idx) => (
-                    <li key={`${it.kind}-${idx}`}>
-                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-danger">
-                        {it.kind.replace(/_/g, " ")}
-                      </span>
-                      <span className="ml-2 text-foreground">{it.headline}</span>
-                    </li>
-                  ))}
-                {integrityReport.severe_count > 6 && (
-                  <li className="text-muted-2">
-                    + {integrityReport.severe_count - 6} more severe
+                {bannerSevere.map((it, idx) => (
+                  <li key={`${it.kind}-${idx}`}>
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-danger">
+                      {it.kind.replace(/_/g, " ")}
+                    </span>
+                    <span className="ml-2 text-foreground">{it.headline}</span>
+                    <div className="text-[11px] text-muted-2 break-words">{it.evidence}</div>
                   </li>
-                )}
+                ))}
               </ul>
-              <p className="mt-2 text-[11px] text-muted-2">
-                Append <code className="font-mono">?diagnose=1</code> to
-                the URL for full evidence. A server-log alarm fires too,
-                so regressions show up in production logs.
-              </p>
             </section>
           )}
 
-          {driftSummary && (
+          {/* Doctrine drift reads the last N draft picks against the
+              Horizon dial: a draft-time signal. In-season it returns with
+              the next draft instead of leading the page. */}
+          {driftSummary && !inSeasonLayout && (
             <div className="mt-6 rounded-md border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-foreground">
               <div className="flex flex-wrap items-baseline justify-between gap-3">
                 <div>
@@ -2401,6 +2660,58 @@ export default async function LeagueHubPage({
             <div className="min-w-0">
               {draftActive && draftState && (
                 <DraftBanner state={draftState} />
+              )}
+
+              {/* In-season lead: the season strip (week, record, playoff
+                  and league-win chances, trade window), then the
+                  keep-or-sell call with the three analysts. Both read the
+                  contend-or-sell verdict; neither computes anything. */}
+              {/* This week's call. A trade gets its own card; otherwise
+                  the call is one line in the season strip and the
+                  keep-or-sell card below carries the reason and the
+                  analysts, so nothing is said twice. */}
+              {inSeasonLayout && weekCall && (weekCall.kind === "trade" || !showContendOrSellCard) && (
+                <section aria-label="This week's call" className="mt-6">
+                  <h2 className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
+                    This week&apos;s call
+                  </h2>
+                  {weekCall.kind === "trade" ? (
+                    <WeekTradeCard
+                      item={weekCall}
+                      open={false}
+                      focused={false}
+                      offerHref={tradeIncomingHref}
+                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: `Talk me through this call: ${weekCall.title}` })}`}
+                    />
+                  ) : (
+                    <LeagueCallCard item={weekCall} focused={false} leagueHref={null} />
+                  )}
+                </section>
+              )}
+
+              {inSeasonLayout && contendOrSell && showContendOrSellCard && (
+                <div className="mt-6">
+                  <ContendOrSellCard verdict={contendOrSell} />
+                </div>
+              )}
+
+              {inSeasonLayout && (
+                <>
+                  {/* The season strip already states the record and
+                      place, so the record beat would repeat it (and its
+                      top-third "in the hunt" read can contradict the
+                      simulated odds beside it). */}
+                  <CompanionCheckIn
+                    beats={companionBeats.filter(
+                      (b) =>
+                        b.source.signal !== "analyzeLeagueEvBank" &&
+                        !(b.source.signal === "calcStanding" && seasonStripShown),
+                    )}
+                    leagueId={leagueId}
+                    latestPick={companionLatestPick}
+                    snipes={companionSnipes}
+                  />
+                </>
               )}
 
               {/* AAR pre-launch banner. Surfaces at 75 percent draft
@@ -2448,7 +2759,9 @@ export default async function LeagueHubPage({
                   );
                 })()}
 
-              {draftState?.status === "complete" && (
+              {/* In-season the After-Action Report link lives inside the
+                  collapsed "Your draft" section, not above the season. */}
+              {draftState?.status === "complete" && !inSeasonLayout && (
                 <div className="mt-6 rounded-lg border-2 border-accent/60 bg-accent/10 px-5 py-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -2631,7 +2944,10 @@ export default async function LeagueHubPage({
                   frame for trade leverage and belongs near the decision,
                   not buried in Your team. Renders whenever the roster has
                   lane memberships (all stages), not just active draft. */}
-              {rosterLaneMemberships.length > 0 && (
+              {/* In-season it moves under "Your team" (dynasty and
+                  keeper only: the benchmark is 82 dynasty rosters, so it
+                  says nothing about a redraft or best ball team). */}
+              {rosterLaneMemberships.length > 0 && !inSeasonLayout && (
                 <div className="mb-8">
                   <LaneCohortDistribution memberships={rosterLaneMemberships} />
                 </div>
@@ -2700,15 +3016,36 @@ export default async function LeagueHubPage({
                   started, the most-actionable thing is preparing the
                   build, not making a pick. Surfaces Team Identity
                   preview + Library articles for prep. */}
-              {!draftActive && draftState?.status !== "complete" && (
+              {!draftActive &&
+                draftState?.status !== "complete" &&
+                (!inSeasonLayout || draftState?.status === "pre_draft") && (
                 <DashboardSection
-                  label="Pre-draft prep"
+                  label={inSeasonLayout ? "Next rookie draft" : "Pre-draft prep"}
                   title="Plan the build before the clock starts"
                   tagline="Keepers, comparator, expected build, prep articles."
-                  defaultOpen={true}
-                  emphasize={true}
+                  defaultOpen={!inSeasonLayout}
+                  emphasize={!inSeasonLayout}
                 >
-                  {teamIdentity && <TeamIdentityPanel data={teamIdentity} />}
+                  {inSeasonLayout && draftState?.status === "pre_draft" && upcomingDraft && (
+                    <DraftPositionBanner
+                      summary={upcomingDraft}
+                      ownerNameByRosterId={
+                        new Map(
+                          leagueSnapshot?.rosters.map((r) => [
+                            r.roster_id,
+                            managerLabel(r),
+                          ]) ?? [],
+                        )
+                      }
+                    />
+                  )}
+                  {teamIdentity && (
+                      <TeamIdentityPanel
+                        data={teamIdentity}
+                        inSeason={inSeasonLayout}
+                        movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
+                      />
+                    )}
                   <LibraryTeaser
                     contextTags={(() => {
                       const tags: string[] = ["ADP", "rookies"];
@@ -2736,66 +3073,7 @@ export default async function LeagueHubPage({
                   the same widget. Founder feedback 2026-05-08:
                   "showing me mine and then expanding to theirs would
                   be the obvious thing to do." */}
-              {(draftActive || draftState?.status === "complete") && (
-                <DashboardSection
-                  label="How you're doing"
-                  title="Your bank, your fits, your sharp positioning"
-                  tagline="Per-pick value-vs-ADP breakdown + position fits + sharp positioning. Tap inside the section to compare to your league."
-                  defaultOpen={true}
-                  hasChanges={
-                    lastVisitPicksMadeTotal > 0 ||
-                    (lastVisitEvBankDelta != null &&
-                      Math.abs(lastVisitEvBankDelta) >= 0.5)
-                  }
-                  changeHint={(() => {
-                    const parts: string[] = [];
-                    if (lastVisitPicksMadeTotal > 0) {
-                      parts.push(
-                        `${lastVisitPicksMadeTotal} new pick${lastVisitPicksMadeTotal === 1 ? "" : "s"}`,
-                      );
-                    }
-                    if (
-                      lastVisitEvBankDelta != null &&
-                      Math.abs(lastVisitEvBankDelta) >= 0.5
-                    ) {
-                      const sign = lastVisitEvBankDelta >= 0 ? "+" : "";
-                      parts.push(
-                        `vsADP ${sign}${lastVisitEvBankDelta.toFixed(1)}`,
-                      );
-                    }
-                    return parts.join(" · ") || undefined;
-                  })()}
-                >
-                  {draftProgress && (
-                    <DraftProgressPanel
-                      data={draftProgress}
-                      leagueBank={leagueEvBank}
-                      evBankDelta={lastVisitEvBankDelta}
-                      positionCountDeltas={lastVisitPositionCountDeltas}
-                      leagueRankDelta={lastVisitLeagueRankDelta}
-                      leagueName={league?.name ?? null}
-                    />
-                  )}
-                  {/* Draft Position lives here during an active draft:
-                      slot schedule + traded picks are reference the user
-                      consults occasionally, not the headline they scroll
-                      past every refresh (founder, 2026-05-23). Pre-draft
-                      keeps it as the lead hero at the top of the hub. */}
-                  {draftActive && upcomingDraft && (
-                    <DraftPositionBanner
-                      summary={upcomingDraft}
-                      ownerNameByRosterId={
-                        new Map(
-                          leagueSnapshot?.rosters.map((r) => [
-                            r.roster_id,
-                            r.owner_name ?? `roster #${r.roster_id}`,
-                          ]) ?? [],
-                        )
-                      }
-                    />
-                  )}
-                </DashboardSection>
-              )}
+              {!inSeasonLayout && draftSection}
 
               {/* "Your team" and "The league" are siblings. For in-
                   season leagues (no active draft AND draft already
@@ -2804,8 +3082,6 @@ export default async function LeagueHubPage({
                   draft we keep Your Team first. Per founder feedback
                   2026-05-15: surface standings higher in-season. */}
               {(() => {
-                const inSeasonLayout =
-                  !draftActive && draftState?.status === "complete";
                 const yourTeamSection = (
                   <DashboardSection
                     key="your-team"
@@ -2820,8 +3096,25 @@ export default async function LeagueHubPage({
                         : undefined
                     }
                   >
-                    {teamIdentity && <TeamIdentityPanel data={teamIdentity} />}
+                    {/* In-season the weekly call leads the page; the
+                        multi-year posture is a long-term read, so it sits
+                        here under the team, and only in leagues that
+                        carry rosters into next year. */}
+                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && (
+                      <PostureBanner posture={rosterPosture} longTerm />
+                    )}
+                    {teamIdentity && (
+                      <TeamIdentityPanel
+                        data={teamIdentity}
+                        inSeason={inSeasonLayout}
+                        movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
+                      />
+                    )}
+                    {inSeasonLayout && !thisSeasonOnly && rosterLaneMemberships.length > 0 && (
+                      <LaneCohortDistribution memberships={rosterLaneMemberships} />
+                    )}
                     {rosterPosture &&
+                      !(inSeasonLayout && thisSeasonOnly) &&
                       Object.keys(rosterPosture.future_capital.by_season)
                         .length > 0 && (
                         <FuturePickCabinet
@@ -2834,12 +3127,23 @@ export default async function LeagueHubPage({
                         rubricByPlayerId={rubricByPlayerId}
                       />
                     )}
-                    {contenderOutlook && (
+                    {contendOrSell && showContendOrSellCard && !inSeasonLayout && (
+                      <ContendOrSellCard verdict={contendOrSell} />
+                    )}
+                    {/* A 5-year contender forecast is dynasty and keeper
+                        framing; redraft and best ball rosters reset. */}
+                    {/* In-season, one multi-year read: the long-term
+                        build banner above. The year-by-year outlook is a
+                        second model that can disagree with it (a 0-11
+                        rebuilder read as a 2027 contender), so it shows
+                        before and after the season only. */}
+                    {contenderOutlook && !inSeasonLayout && (
                       <ContenderOutlookCard outlook={contenderOutlook} />
                     )}
                   </DashboardSection>
                 );
                 const theLeagueSection =
+                  (inSeasonLayout && seasonGamesPlayed) ||
                   leagueRead ||
                   leagueOutlook ||
                   opponentCharacterizations.length > 0 ||
@@ -2849,12 +3153,12 @@ export default async function LeagueHubPage({
                       label="The league"
                       title={
                         inSeasonLayout
-                          ? "Who is the team to beat?"
+                          ? "Standings and opponents"
                           : "Trade leverage and opponent reads"
                       }
                       tagline={
                         inSeasonLayout
-                          ? "League standings, trade leverage, opponent reads."
+                          ? "Where every team stands and what each one needs."
                           : "Where the soft spots are, who needs what, what to send."
                       }
                       defaultOpen={!draftActive}
@@ -2872,28 +3176,77 @@ export default async function LeagueHubPage({
                     >
                       {/* In-season: lead with standings so the table to
                           beat is the first thing the user sees. */}
-                      {inSeasonLayout && leagueOutlook && leagueSnapshot && (
-                        <>
-                          <LeagueDivergence outlook={leagueOutlook} />
-                          <LeagueTable outlook={leagueOutlook} />
-                        </>
+                      {inSeasonLayout && seasonGamesPlayed && (
+                        <SeasonStandings
+                          rows={seasonStandingsRows}
+                          odds={contendOrSell?.league_odds ?? null}
+                          sims={contendOrSell?.provenance.sims ?? null}
+                          medianGames={medianGames}
+                          showSellers={(contendOrSell?.trade_window.open ?? false) && !thisSeasonOnly}
+                        />
                       )}
-                      {leagueRead && draftState?.status !== "pre_draft" && (
+                      {leagueRead && (inSeasonLayout || draftState?.status !== "pre_draft") && (
                         <TradeStrategyPanel data={leagueRead} />
                       )}
-                      {opponentCharacterizations.length > 0 &&
-                        draftState?.status !== "pre_draft" && (
-                          <OpponentCharacterizations
-                            items={opponentCharacterizations}
-                            leagueId={leagueId}
-                            notesByRoster={opponentNotesByRoster}
-                            tradeHistoryByRoster={opponentTradeHistoryByRoster}
-                            canWriteNotes={authUser != null}
-                          />
-                        )}
-                      {pathCompetition && draftState?.status !== "pre_draft" && (
-                        <SamePathThreatsCard competition={pathCompetition} />
-                      )}
+                      {(() => {
+                        const opponentReads = (
+                          <>
+                            {opponentCharacterizations.length > 0 &&
+                              (inSeasonLayout || draftState?.status !== "pre_draft") && (
+                                <OpponentCharacterizations
+                                  items={opponentCharacterizations}
+                                  leagueId={leagueId}
+                                  notesByRoster={opponentNotesByRoster}
+                                  tradeHistoryByRoster={opponentTradeHistoryByRoster}
+                                  canWriteNotes={authUser != null}
+                                />
+                              )}
+                            {pathCompetition && (inSeasonLayout || draftState?.status !== "pre_draft") && (
+                              <SamePathThreatsCard competition={pathCompetition} />
+                            )}
+                          </>
+                        );
+                        // In-season these reads describe how each roster
+                        // was drafted, not how its season is going (the
+                        // standings above carry that), so they sit one
+                        // tap down instead of leading the section.
+                        if (!inSeasonLayout) return opponentReads;
+                        const rosterValue = leagueOutlook && leagueSnapshot ? (
+                          <>
+                            <LeagueDivergence outlook={leagueOutlook} />
+                            <LeagueTable outlook={leagueOutlook} />
+                          </>
+                        ) : null;
+                        // The SWOT plays are trade and draft moves written
+                        // for the preseason (future picks included); none
+                        // apply once trades close or in a redraft or best
+                        // ball league.
+                        const preseasonSwot =
+                          leagueOutlook &&
+                          leagueSnapshot &&
+                          !thisSeasonOnly &&
+                          (contendOrSell?.trade_window.open ?? true) ? (
+                            <SwotCard swot={computeSwot(leagueSnapshot, leagueOutlook)} />
+                          ) : null;
+                        if (!rosterValue && !preseasonSwot && opponentCharacterizations.length === 0 && !pathCompetition) {
+                          return null;
+                        }
+                        return (
+                          <details className="rounded-lg border border-border-soft bg-surface px-4 py-3 sm:px-5">
+                            <summary className="cursor-pointer text-sm text-foreground">
+                              Roster value and preseason reads
+                              <span className="ml-2 text-xs text-muted-2">
+                                ranked by player value, not this season&apos;s results; written at the draft
+                              </span>
+                            </summary>
+                            <div className="mt-4 space-y-6">
+                              {rosterValue}
+                              {opponentReads}
+                              {preseasonSwot}
+                            </div>
+                          </details>
+                        );
+                      })()}
                       {/* Off-season / non-in-season layout retains the
                           original section order (SWOT > divergence >
                           table) under the trade-leverage framing.
@@ -2916,14 +3269,8 @@ export default async function LeagueHubPage({
                             <LeagueTable outlook={leagueOutlook} />
                           </>
                         )}
-                      {inSeasonLayout &&
-                        leagueOutlook &&
-                        leagueSnapshot && (
-                          <SwotCard
-                            swot={computeSwot(leagueSnapshot, leagueOutlook)}
-                          />
-                        )}
-                      {draftState?.status === "pre_draft" && (
+
+                      {draftState?.status === "pre_draft" && !inSeasonLayout && (
                         <div className="rounded-md border border-border-soft bg-surface px-4 py-3 text-xs leading-relaxed text-muted">
                           League-shape surfaces (SWOT, standings,
                           opponent reads) start firing once the rookie
@@ -2938,6 +3285,7 @@ export default async function LeagueHubPage({
                   <>
                     {theLeagueSection}
                     {yourTeamSection}
+                    {draftSection}
                   </>
                 ) : (
                   <>
@@ -3022,6 +3370,14 @@ export default async function LeagueHubPage({
                     username={cleanedUsername}
                     displayName={String(teamName)}
                     variant="panel"
+                    seasonPrompts={
+                      inSeasonLayout
+                        ? seasonQuickPrompts({
+                            kind: leagueKind(league),
+                            tradeOpen: contendOrSell?.trade_window.open ?? true,
+                          })
+                        : null
+                    }
                     context={{
                       leagueName: league.name,
                       myPickLabel: pickApproach?.my_pick_label ?? null,
@@ -3147,13 +3503,23 @@ function UsernamePrompt({
   );
 }
 
-function calcStanding(
+type StandingRow = {
+  roster_id: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  fpts: number;
+};
+
+/** Sleeper's own record and points for, sorted the way Sleeper ranks a
+ * league (wins, then ties, then points for). One sort for the strip's
+ * place and the standings table. */
+function sortedStandings(
   rosters: Array<{
     roster_id: number;
     settings?: Record<string, unknown> | null;
   }>,
-  myRosterId: number,
-) {
+): StandingRow[] {
   const scored = rosters.map((r) => {
     const s = (r.settings ?? {}) as Record<string, unknown>;
     const wins = num(s.wins);
@@ -3166,6 +3532,17 @@ function calcStanding(
     (a, b) =>
       b.wins - a.wins || b.ties - a.ties || b.fpts - a.fpts || a.losses - b.losses,
   );
+  return scored;
+}
+
+function calcStanding(
+  rosters: Array<{
+    roster_id: number;
+    settings?: Record<string, unknown> | null;
+  }>,
+  myRosterId: number,
+) {
+  const scored = sortedStandings(rosters);
   const rank = scored.findIndex((x) => x.roster_id === myRosterId) + 1;
   const me = scored.find((x) => x.roster_id === myRosterId);
   if (!me || rank === 0) return null;
@@ -3184,7 +3561,17 @@ function toSwitcherItem(l: SleeperLeague): LeagueSwitcherItem {
     total_rosters: l.total_rosters ?? null,
     status: l.status ?? null,
     is_dynasty: isDynastyLeague(l),
+    kind_label: leagueKindLabel(l),
   };
+}
+
+/** Plain league kind for the switcher: Best ball, Keeper, Redraft; null for dynasty. */
+function leagueKindLabel(l: SleeperLeague): string | null {
+  const settings = (l.settings ?? {}) as Record<string, unknown>;
+  if (Number(settings.best_ball) === 1) return "Best ball";
+  if (isDynastyLeague(l)) return null;
+  if (Number(settings.type) === 1) return "Keeper";
+  return "Redraft";
 }
 
 function qs(params: Record<string, string>): string {

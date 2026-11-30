@@ -80,11 +80,41 @@ export const PREDICTION_TYPES: PredictionType[] = [
         "Over at least 600 resolved team-seasons across two seasons, Brier skill score vs baseline >= 0.05 with 95% CI excluding zero, AND reliability: every decile bin with n >= 30 within 10 percentage points of observed frequency.",
     },
     logging: ["shadow_weekly", "surfaced_advice"],
-    status: "hypothesis",
+    status: "retired",
     bar_registered: "2026-11-23",
+    status_evidence: "Superseded by playoff_odds@v2 on 2026-11-29 (PR #232, known-absence correction). No row was ever logged under v1: the prediction_log ledger did not exist yet.",
+    notes:
+      "Computed by simulateSeason (src/lib/strategy/verdict/season-sim.ts), registered in CANONICAL_SOURCES.md 'Season simulator'. Roster strength is this season's shrunk weekly average; a projection-based mean is a later version.",
+  },
+  {
+    id: "playoff_odds@v2",
+    title: "P(playoffs): probability a team makes its league's playoffs this season",
+    theory:
+      "Season outcomes are points-for driven with large weekly variance. Simulating the remaining schedule from each roster's projected weekly points (mean and spread) should beat a standings-only read, because standings early in the season are mostly noise while roster strength is persistent.",
+    sources: [
+      "Brier 1950 (strictly proper scoring rule)",
+      "DRatings, Log Loss vs. Brier Score",
+      "FiveThirtyEight, How Well Did Our Sports Predictions Hold Up (public Brier benchmark range)",
+    ],
+    metric:
+      "Probability in [0, 1] that the team holds a playoff seed at regular-season end, per league settings (playoff_teams, tiebreak by points-for).",
+    resolution_rule:
+      "Resolves the day after the league's final regular-season week (Sleeper settings.playoff_week_start - 1). Outcome 1 if the roster is seeded into the winners bracket, else 0.",
+    baseline:
+      "Standings-proportional: current win% rank mapped to playoff_teams / total_teams, with ties broken by points-for. Before week 1, the base rate playoff_teams / total_teams.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 resolved team-seasons from at least 20 leagues, Brier lower than baseline with the paired bootstrap 90% CI of the difference excluding zero.",
+      validated:
+        "Over at least 600 resolved team-seasons across two seasons, Brier skill score vs baseline >= 0.05 with 95% CI excluding zero, AND reliability: every decile bin with n >= 30 within 10 percentage points of observed frequency.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-11-29",
     status_evidence: "",
     notes:
-      "No canonical computes this yet. Needs a weekly-points projection per roster and a schedule simulator; register the simulator in CANONICAL_SOURCES.md when built.",
+      "Model change from v1: before simulating, each starter Sleeper lists as Out, IR, PUP or suspended comes off his roster's weekly mean for the weeks he will miss (computeKnownAbsences in src/lib/strategy/verdict/from-sleeper.ts: start share x (started ppg minus the next healthy non-starter at his position)). Absence lengths are NFL rule floors (IR/PUP 4 games minus games already missed, Out and suspended 1) until a measured table ships as v3. Same metric, baseline and bars as v1, re-registered 2026-11-29 before any row was scored. Computed by simulateSeason (src/lib/strategy/verdict/season-sim.ts), registered in CANONICAL_SOURCES.md 'Season simulator'. Roster strength is this season's shrunk weekly average; a projection-based mean is a later version.",
   },
   {
     id: "title_odds@v1",
@@ -105,10 +135,34 @@ export const PREDICTION_TYPES: PredictionType[] = [
         "Over at least 600 resolved team-seasons across two seasons, log-loss skill vs baseline >= 0.03 with 95% CI excluding zero, and the summed predicted titles per league within 0.05 of 1.0 on every logged snapshot.",
     },
     logging: ["shadow_weekly", "surfaced_advice"],
-    status: "hypothesis",
+    status: "retired",
     bar_registered: "2026-11-23",
-    status_evidence: "",
+    status_evidence: "Superseded by title_odds@v2 on 2026-11-29 (PR #232, known-absence correction). No row was ever logged under v1: the prediction_log ledger did not exist yet.",
     notes: "Rare-event outcome (1 per league per season): expect wide intervals; do not surface as a headline number before provisional.",
+  },
+  {
+    id: "title_odds@v2",
+    title: "P(title): probability a team wins its league championship this season",
+    theory:
+      "Same simulator as playoff_odds, run through the playoff bracket. Title odds are concentrated in the top of the points distribution, so a roster-strength model should separate favorites better than standings.",
+    sources: ["Brier 1950", "DRatings, Log Loss vs. Brier Score"],
+    metric: "Probability in [0, 1] that the team wins the winners-bracket final.",
+    resolution_rule:
+      "Resolves the day after the league's championship week. Outcome 1 for the champion roster, else 0.",
+    baseline:
+      "Uniform over current playoff-position teams: 1 / playoff_teams for teams currently in a playoff seat, 0 otherwise. Before week 1, 1 / total_teams.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 resolved team-seasons from at least 20 leagues, log loss lower than baseline with the paired bootstrap 90% CI of the difference excluding zero.",
+      validated:
+        "Over at least 600 resolved team-seasons across two seasons, log-loss skill vs baseline >= 0.03 with 95% CI excluding zero, and the summed predicted titles per league within 0.05 of 1.0 on every logged snapshot.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-11-29",
+    status_evidence: "",
+    notes: "Model change from v1: before simulating, each starter Sleeper lists as Out, IR, PUP or suspended comes off his roster's weekly mean for the weeks he will miss (computeKnownAbsences in src/lib/strategy/verdict/from-sleeper.ts: start share x (started ppg minus the next healthy non-starter at his position)). Absence lengths are NFL rule floors (IR/PUP 4 games minus games already missed, Out and suspended 1) until a measured table ships as v3. Same metric, baseline and bars as v1, re-registered 2026-11-29 before any row was scored. Rare-event outcome (1 per league per season): expect wide intervals; do not surface as a headline number before provisional.",
   },
   {
     id: "title_odds_delta@v1",
@@ -129,10 +183,34 @@ export const PREDICTION_TYPES: PredictionType[] = [
         "title_odds@v1 validated AND, over at least 100 acted moves with predicted delta >= +3 points, realized title rate of acting teams exceeds matched non-acting teams with 90% CI excluding zero.",
     },
     logging: ["surfaced_advice", "cohort"],
-    status: "hypothesis",
+    status: "retired",
     bar_registered: "2026-11-23",
-    status_evidence: "",
+    status_evidence: "Superseded by title_odds_delta@v2 on 2026-11-29 (PR #232, known-absence correction). No row was ever logged under v1: the prediction_log ledger did not exist yet.",
     notes: "Gated on title_odds@v1. Never show a delta without the two underlying probabilities on tap.",
+  },
+  {
+    id: "title_odds_delta@v2",
+    title: "Delta title odds: change in P(title) a proposed move (trade, add, lineup) causes",
+    theory:
+      "Contend-or-sell advice is a claim that a move shifts title odds. The delta is the title_odds simulator run on the roster with and without the move.",
+    sources: ["Brier 1950"],
+    metric:
+      "Signed difference in percentage points: P(title | move) minus P(title | no move), at the moment of advice.",
+    resolution_rule:
+      "Not directly observable (the counterfactual roster never plays). Scored as a cohort: each surfaced delta logs both P(title) values; when the season resolves, the ACTED branch is scored as a title_odds row, and cohorts of moves with predicted delta above +X are compared to matched non-acting teams.",
+    baseline: "Zero: the move does not change title odds.",
+    scoring: ["brier"],
+    success_bar: {
+      provisional:
+        "title_odds@v2 has reached provisional (the delta is only as good as the simulator).",
+      validated:
+        "title_odds@v2 validated AND, over at least 100 acted moves with predicted delta >= +3 points, realized title rate of acting teams exceeds matched non-acting teams with 90% CI excluding zero.",
+    },
+    logging: ["surfaced_advice", "cohort"],
+    status: "hypothesis",
+    bar_registered: "2026-11-29",
+    status_evidence: "",
+    notes: "Gated on title_odds@v2 (v1 gated on title_odds@v1, superseded 2026-11-29). Never show a delta without the two underlying probabilities on tap.",
   },
   {
     id: "value_decay@v1",
@@ -162,6 +240,34 @@ export const PREDICTION_TYPES: PredictionType[] = [
     status_evidence: "",
     notes:
       "Expect this to be hard: every Phase B ranking signal failed to beat the market (MODEL_LIVE_PLAN value-pipe deviation). Logging it is still cheap and the honest outcome either way.",
+  },
+  {
+    id: "offseason_value_decay@v1",
+    title: "Offseason value decay: share of a player's market value gone by the August keeper deadline if held",
+    theory:
+      "Selling before the offseason is only right if held value actually shrinks. The canonical age curve (ageRetention, src/lib/players/age-curve.ts) predicts the retained share as ageRetention(age + 0.75) / ageRetention(age). The market already prices age, so this may double count; that is the hypothesis under test.",
+    sources: [
+      "RESEARCH_CORPUS.md age-curve section (Apex peak-age series, Northwestern 2020 RB)",
+      "negative-results.md (prior signals failed to beat the market)",
+    ],
+    metric:
+      "Predicted ratio in (0, 1.5) of FantasyCalc normalized value on August 20 of next year to value on the log date, for every rostered player with value >= 10.",
+    resolution_rule:
+      "Resolves on the FantasyCalc snapshot nearest August 20 following the log date (within 5 days, else voided). Players who retire or are cut score as ratio 0.",
+    baseline: "No change: predicted ratio 1.0 for every player.",
+    scoring: ["rmse", "spearman"],
+    success_bar: {
+      provisional:
+        "Over at least 1,000 resolved player rows from at least 2 weekly cohorts, RMSE lower than no-change with paired bootstrap 90% CI excluding zero.",
+      validated:
+        "Over two offseasons, RMSE reduction >= 5% vs no-change with 95% CI excluding zero, and Spearman(predicted, realized) > 0.2.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-11-24",
+    status_evidence: "",
+    notes:
+      "Computed by offseasonValueDecay (src/lib/strategy/verdict/decay.ts). Drives the 'value kept by selling' side of the contend-or-sell rule; until provisional, copy must say 'expected by the age curve', not 'will lose'.",
   },
   {
     id: "contender_premium@v1",

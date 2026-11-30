@@ -36,7 +36,7 @@ const env = process.env;
 const PROD_URL = (env.PROD_URL || "https://dynastygeneral.app").replace(/\/$/, "");
 const TARGET_SHA = env.TARGET_SHA || "";
 const PREVIOUS_SHA = env.PREVIOUS_SHA || "";
-const HEALTH_TOKEN = env.HEALTH_TOKEN || "";
+const HEALTH_TOKEN = (env.HEALTH_TOKEN || "").trim();
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== "" && v != null ? Number(v) : d);
 const WAIT_LIVE_MINUTES = num(env.WAIT_LIVE_MINUTES, 20);
 const WATCH_MINUTES = num(env.WATCH_MINUTES, 10);
@@ -121,6 +121,22 @@ async function main() {
     baseline = typeof h?.server_errors === "number" ? h.server_errors : null;
   }
   console.log(`live. baseline errors: ${baseline ?? "n/a"}`);
+
+  // Say plainly why error counts are or are not available, so a missing
+  // token (GitHub secret vs Vercel env) or a missing Upstash store is
+  // diagnosable from this log alone.
+  if (HEALTH_TOKEN) {
+    const probe = await health(TARGET_SHA);
+    if (!probe) {
+      console.log("error counts: /api/health did not answer.");
+    } else if (!("server_errors" in probe)) {
+      console.log("error counts: token REJECTED by production. Check that Vercel HEALTH_TOKEN (Production) matches the GitHub secret and that production was redeployed after setting it.");
+    } else if (probe.server_errors == null) {
+      console.log("error counts: token accepted, but the error store is unavailable (Upstash env vars missing in production).");
+    } else {
+      console.log(`error counts: token accepted, store live (${probe.server_errors} errors in window).`);
+    }
+  }
 
   // 2. Watch.
   const rounds = Math.max(1, Math.round((WATCH_MINUTES * 60_000) / INTERVAL_MS));

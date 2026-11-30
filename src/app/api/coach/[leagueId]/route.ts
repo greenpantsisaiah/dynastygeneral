@@ -38,11 +38,14 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import {
   getLeague,
+  getNflState,
   getLeagueUsers,
   getRosters,
   getUserByUsername,
 } from "@/lib/sleeper";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
+import { loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
+import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import {
   buildOpponentReadout,
@@ -61,7 +64,7 @@ import {
 import { buildPickApproach } from "@/lib/strategy/pick-approach/predict";
 import { resolveStandingDecision } from "@/lib/strategy/decision-synthesis/decision-bundle";
 import { dialsForSynthesisFrom } from "@/lib/strategy/decision-synthesis/types";
-import { classifyRosterPosture } from "@/lib/strategy/posture/detect";
+import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import {
   getSeasonStats,
@@ -79,6 +82,13 @@ import {
 import { DIAL_SPECS, isAtDefault } from "@/lib/lab/dial-types";
 import { loadEffectiveDials } from "@/lib/lab/league-doctrine";
 import { parseCoachRequest } from "@/lib/coach/request";
+import {
+  buildIdentityCheck,
+  findOwnershipContradictions,
+  managerIdentities,
+  managerLabel,
+  type RosteredPlayer,
+} from "@/lib/coach/league-identity";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -90,6 +100,39 @@ export const maxDuration = 60;
 // whole turn. Founder report 2026-05-24: Coach failed instantly on
 // mobile only, because a malformed stored play failed strict whole-body
 // validation while the desktop's localStorage was clean.
+
+// Contend-or-sell prompt section. Appended ONLY when the
+// contend_or_sell_verdict flag is on, so Coach with the flag off is
+// identical to main (charter Coach gate: turning the flag on needs a
+// Coach test-set run).
+const CONTEND_OR_SELL_PROMPT = `
+
+### Keep going or sell (cite the verdict, never your own odds)
+
+\`<current_state>.contend_or_sell\` is the contend-or-sell verdict the
+board renders: simulated \`title_pct\` and \`playoff_pct\`,
+\`rank_by_title_odds\` of \`teams\`, the sell candidates (value lost by
+August per the age curve, weekly points lost, \`title_delta\` if sold,
+ranked \`buyers\` with reasons), and three \`voices\` (the Moneyballer,
+the Gambler, the Strategist; call them by these names) with a \`headline\` and \`consensus\` flag. When the
+user asks whether to keep pushing, sell, or who to trade with, present the
+voices as a debate, name where they agree or split, and cite the numbers
+exactly. Never give a bare verdict without the reasoning. These are
+registered hypotheses (\`prediction_types\`), not validated results; say
+"the simulation gives you" not "you will." When \`horizon\` is
+"this_season" (a redraft league) rosters reset after the season: there
+are no sell candidates and no offseason value, so never tell the user to
+sell for future value or cite value lost by August; judge any trade on
+this season's weekly points. \`contender_premium\` is unknown
+and priced at 0: never tell the user a contender should pay above market.
+When \`contend_or_sell\` is null, do not state title or playoff odds as
+numbers; reason qualitatively from the standings and roster.
+When \`contend_or_sell.trade_window.open\` is false (best ball league, or
+the trade deadline has passed), the user CANNOT trade: never recommend
+selling, buying, or a trade partner in this league. Cite the odds, state
+\`trade_window.label\`, and in best ball do not suggest waiver or lineup
+moves either (there are none).
+`;
 
 // Coach voice extension. Layered onto SYSTEM_PROMPT so the existing
 // "no em dash, sharp dynasty coach" identity is preserved.
@@ -461,6 +504,27 @@ yet. When the user asks about a rookie:
   - Availability check follows the rule above: top_available
     presence = on the board; absence + picks_made hit = drafted;
     absence from both = outside the realistic pool.
+
+## Who owns whom: one manager, several names
+
+A manager answers to more than one name. \`opponents[i].also_known_as\`
+(and \`me.also_known_as\`) lists every one: the Sleeper team name
+("Mud Crabs") and the manager's handle ("KnewJack"), plus co-managers.
+Trade offers and the draft board show the handle; standings show the
+team name. They are the SAME team. Never tell the user a player is on
+"X, not Y" when X and Y are two names for one roster, and never ask the
+user to check who "really" sent an offer because the name differs from
+the team name.
+
+Ownership claims come ONLY from \`me.players\`, \`opponents[i].roster\`,
+or an \`[IDENTITY CHECK]\` block (resolved from Sleeper rosters fetched
+this turn). Web search, prior chat turns, and draft history do not
+establish who rosters a player today. When the user names a player and
+the \`[IDENTITY CHECK]\` block says where he is, state it that way. When
+a player the user names is not on any roster in context, say Sleeper
+shows him unrostered in this league as of this read; do not guess an
+owner. When identifying an opponent in a reply, use "Team (handle)" on
+first mention, e.g. "Mud Crabs (KnewJack)".
 
 ## Opponent rosters are KNOWN. Name specific players.
 
@@ -1019,6 +1083,11 @@ export async function POST(
     mySleeperUserId: sleeperUser?.user_id ?? null,
   });
   const { snapshot, ranked, windows } = leagueContext;
+  // Rosters are fetched no-store above, so this is the moment the
+  // ownership facts Coach cites were read from Sleeper.
+  const rostersFetchedAt = new Date().toISOString();
+  const identities = managerIdentities(snapshot.rosters);
+  const identityByRoster = new Map(identities.map((i) => [i.roster_id, i]));
   const opponents = buildOpponentReadout(snapshot);
 
   // Counterparty-stated-plans: persistent notes the user logs about
@@ -1055,6 +1124,27 @@ export async function POST(
   // divergence: Coach priced only me + available here.
   const pricedPool = leagueContext.pricedPool;
   const available = pricedPool.available;
+  // Contend-or-sell verdict: the SAME loader and inputs the hub card
+  // reads (snapshot + pricedPool.playerValuesById), so chat and board
+  // cite identical title odds, sell package, buyers and voices. Flagged
+  // dark (contend_or_sell_verdict); null when off or not computable.
+  let contendOrSell: ContendOrSellVerdict | null = null;
+  const contendOrSellOn = flagOn("contend_or_sell_verdict", sleeperUser?.username ?? null);
+  if (contendOrSellOn) {
+    try {
+      const nflState = await getNflState();
+      const res = await loadContendOrSellVerdict({
+        league,
+        snapshot,
+        nflWeek: nflState?.week ?? null,
+        seasonType: nflState?.season_type ?? null,
+        playerValuesById: pricedPool.playerValuesById,
+      });
+      if (res.ok) contendOrSell = res.verdict;
+    } catch (err) {
+      console.error("[coach:contend-or-sell]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
   const pickApproach = buildPickApproach(snapshot, ranked, available);
   const coachPlayerValues: Record<string, number> | undefined =
     pricedPool.playerValuesById;
@@ -1474,20 +1564,11 @@ export async function POST(
   // active-startup suppression (rounds > 6 mid-draft is degenerate).
   let coachPosture: ReturnType<typeof classifyRosterPosture> | null = null;
   if (me) {
-    const totalsByRoster = new Map<number, number>();
-    for (const r of snapshot.rosters) {
-      let sum = 0;
-      for (const id of r.player_ids ?? []) {
-        const v = playerValueMap.get(id);
-        if (v && typeof v.value === "number") sum += v.value;
-      }
-      totalsByRoster.set(r.roster_id, sum);
-    }
-    const rankedByValue = [...totalsByRoster.entries()].sort(
-      (a, b) => b[1] - a[1],
-    );
-    const myIdx = rankedByValue.findIndex(([rid]) => rid === me.roster_id);
-    const valueRank = myIdx >= 0 ? myIdx + 1 : null;
+    const valueRank = rosterValueRank({
+      snap: snapshot,
+      rosterId: me.roster_id,
+      valueOf: (id) => playerValueMap.get(id)?.value,
+    });
 
     let coachChampionHistory: Awaited<
       ReturnType<typeof readChampionHistory>
@@ -1542,6 +1623,7 @@ export async function POST(
     me: me
       ? {
           owner: me.owner_name,
+          also_known_as: identityByRoster.get(me.roster_id)?.labels ?? [],
           position_counts: me.position_counts,
           // Per-position deficit between starter requirement and
           // current count. Use this for "do I need another QB" /
@@ -1756,7 +1838,13 @@ export async function POST(
         snapshot.draft.picks_made.filter((p) => p.roster_id === r.roster_id)
           .length;
       return {
-        owner: r.owner_name ?? t?.owner_name ?? `Roster ${r.roster_id}`,
+        owner: managerLabel(r),
+        // Every name this manager answers to. The user may say the
+        // handle (trade offers, draft board) or the team name
+        // (standings); both mean this roster. See league-identity.ts.
+        team_name: identityByRoster.get(r.roster_id)?.team_name ?? null,
+        manager: identityByRoster.get(r.roster_id)?.manager ?? null,
+        also_known_as: identityByRoster.get(r.roster_id)?.labels ?? [],
         roster_id: r.roster_id,
         picks: picksCount,
         position_counts: r.position_counts ?? null,
@@ -1891,6 +1979,40 @@ export async function POST(
           })(),
         }
       : null,
+    // Contend-or-sell verdict, mirrored from loadContendOrSellVerdict
+    // (the hub card's object). Coach cites these numbers; never its own.
+    // Only present when the flag is on, so the flag-off payload matches main.
+    ...(contendOrSellOn
+      ? {
+        contend_or_sell: contendOrSell
+          ? {
+              title_pct: contendOrSell.odds.title_pct,
+              playoff_pct: contendOrSell.odds.playoff_pct,
+              rank_by_title_odds: contendOrSell.league.rank_by_title_odds,
+              teams: contendOrSell.league.teams,
+              fair_title_share: contendOrSell.league.fair_title_share,
+              horizon: contendOrSell.horizon,
+              headline: contendOrSell.panel.headline,
+              consensus: contendOrSell.panel.consensus,
+              voices: contendOrSell.panel.voices,
+              sell_candidates: contendOrSell.candidates.map((c) => ({
+                name: c.player.name,
+                position: c.player.position,
+                age: c.player.age,
+                value: c.player.value,
+                value_lost_by_august: c.decay.value_lost,
+                weekly_points_lost: c.weekly_points_lost,
+                title_delta: c.title_delta,
+                buyers: c.buyers.map((x) => ({ team: x.label, title_pct: x.title_pct, need: x.need, reason: x.reason })),
+              })),
+              package: contendOrSell.package,
+              title_worth: contendOrSell.title_worth,
+              contender_premium: contendOrSell.contender_premium,
+              prediction_types: contendOrSell.provenance.prediction_types,
+            }
+          : null,
+        }
+      : {}),
     nfl_draft_live: isNflDraftWindowActive(),
   };
 
@@ -1902,7 +2024,7 @@ export async function POST(
   const draftLiveContext = isNflDraftWindowActive()
     ? `\n\n## NFL Draft is LIVE\n\nThe NFL Draft is happening right now. The available pool contains a mix of pre-draft rookies (team: null) and post-draft rookies (team assigned). Treat each rookie individually based on their current team field. Picks are landing every few minutes; the user's snapshot may already be 30-60s stale by the time you reply. If the user asks "where did X get drafted," check the team field in top_available; only reach for web_search if the rookie isn't in the snapshot or their team field looks ambiguous.`
     : "";
-  const system = `${SYSTEM_PROMPT}${COACH_CONTRACT}${draftLiveContext}`;
+  const system = `${SYSTEM_PROMPT}${COACH_CONTRACT}${contendOrSellOn ? CONTEND_OR_SELL_PROMPT : ""}${draftLiveContext}`;
 
   // Trade-question classifier. When the user asks about trades and we
   // have NO pricing context to anchor against, structurally inject a
@@ -1977,13 +2099,38 @@ export async function POST(
     history.length > COACH_HISTORY_LIMIT
       ? history.slice(-COACH_HISTORY_LIMIT)
       : history;
+  // Ownership + identity facts for the managers and players the user
+  // named, resolved from the live rosters before the model runs. Bug
+  // 2026-11-28: "KnewJack offered me Waller" and Coach answered that
+  // Waller was on Mud Crabs "not KnewJack, per the snapshot". KnewJack
+  // is Mud Crabs. Coach now gets the join as a fact, not a puzzle.
+  const rosteredPlayers: RosteredPlayer[] = [];
+  if (me) {
+    for (const pid of me.player_ids) {
+      const p = myRosterResolved.get(pid);
+      if (p) rosteredPlayers.push({ player_id: pid, name: humanize(p).name, roster_id: me.roster_id });
+    }
+  }
+  for (const [rid, list] of opponentRostersByRosterId) {
+    for (const p of list) rosteredPlayers.push({ player_id: p.player_id, name: p.name, roster_id: rid });
+  }
+  const identityCheck = buildIdentityCheck({
+    message,
+    identities,
+    players: rosteredPlayers,
+    fetchedAt: rostersFetchedAt,
+  });
+  const identityBlock = identityCheck ? `\n\n${identityCheck}\n` : "";
   // Prompt-cache layout (flag `coach_state_cache`). "on" moves the
   // <current_state> snapshot into a cached system block so follow-up
   // turns read it at about a tenth of the input rate; the final user
   // message carries a short [STATE] recency pointer instead. "off" is
   // the original layout (snapshot inside the last user message). See
   // src/lib/coach/turn.ts for the cost math and the recency guard.
-  const guards = `${tradeGuard}${taxiGuard}${unreadSurfaceGuard}`;
+  // The identity block carries a per-request fetchedAt timestamp, so it
+  // rides with the guards in the uncached user message. Nothing that
+  // changes per request may enter contextPayload (the cached block).
+  const guards = `${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${identityBlock}`;
   const cacheState = flagOn("coach_state_cache", gate.user.id);
   const legacyTurnContent = `${renderCurrentState(contextPayload)}${guards}\n\n${message}`;
   const turn = cacheState
@@ -2058,11 +2205,31 @@ export async function POST(
     );
   }
 
-  const text = response.content
+  const rawText = response.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
     .map((b) => b.text)
     .join("\n")
     .trim();
+
+  // Post-model ownership check against the same live rosters. A reply
+  // that pins a player on the wrong team, or splits one manager into
+  // two, gets a correction appended and opens an incident.
+  const ownershipIssues = findOwnershipContradictions(
+    rawText,
+    identities,
+    rosteredPlayers,
+  );
+  if (ownershipIssues.length > 0) {
+    console.error(
+      "[coach:ownership]",
+      JSON.stringify({ leagueId, issues: ownershipIssues.map((i) => i.kind) }),
+    );
+  }
+  const text = ownershipIssues.length
+    ? `${rawText}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
+        .map((i) => i.detail)
+        .join(" ")}`
+    : rawText;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is

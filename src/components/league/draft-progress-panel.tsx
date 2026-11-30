@@ -28,6 +28,7 @@ import type {
   LeagueEvBankReadout,
 } from "@/lib/strategy/ev-bank";
 import { EvTrajectoryChart } from "@/components/league/dashboard/ev-trajectory-chart";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 const TIER_BANNER_BORDER: Record<ProgressTier, string> = {
   strong: "border-success/60",
@@ -500,7 +501,7 @@ function LeagueComparisonExpander({
                 >
                   {r.is_me
                     ? "You"
-                    : r.owner_name ?? `Roster ${r.roster_id}`}
+                    : managerLabel(r)}
                 </span>
                 <div className="relative h-2 rounded-full bg-border-soft/30">
                   <div

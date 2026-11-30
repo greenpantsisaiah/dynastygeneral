@@ -20,6 +20,60 @@
 import type { FlagDefinition } from "./evaluate";
 
 export const FLAGS = {
+  weekly_brief_email: {
+    description:
+      "Tuesday brief email to every account: contend-or-sell verdict per league; Pro adds who to sell to. Bulk send is red tier: Isaiah approves the first send.",
+    owner: "growth",
+    created: "2026-11-24",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
+  aar_ready_email: {
+    description:
+      "Post-draft \"AAR ready\" email from /api/cron/aar-notifications. The cron never sent (wrong profiles columns) until #117; once it works it would email every user with any completed draft, a bulk send. Dark until Isaiah approves; needs unsubscribe + postal address before it goes on.",
+    owner: "growth",
+    created: "2026-11-24",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [0],
+  },
+  multi_league_home: {
+    description:
+      "Logged-in /home: one decisions feed across all leagues, built from the same DecisionItem builder as the weekly email so every email button lands on its matching item. On for everyone (Isaiah 2026-11-26: \"just ship\"); set FLAG_OVERRIDES=multi_league_home=off to send users back to /leagues.",
+    owner: "product steward",
+    created: "2026-11-26",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
+  contend_or_sell_verdict: {
+    description:
+      "Coach mirror of the contend-or-sell verdict (prompt section + context field). Dark until a Coach test-set run clears it. The hub card moved to contend_or_sell_card.",
+    owner: "trade advisor",
+    created: "2026-11-24",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [0],
+  },
+  contend_or_sell_card: {
+    description:
+      "The keep-or-sell card on the in-season league hub (playoff and league-win chances, sell package, buyers, three voices). On for everyone: /home and the weekly email already show the same calls (coordinator, 2026-11-26, under Isaiah's \"just ship\"). Split from contend_or_sell_verdict, which still gates the Coach prompt section until a Coach test-set run.",
+    owner: "product steward",
+    created: "2026-11-26",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
+  brief_pro_split: {
+    description:
+      "Free vs Pro split in the weekly brief (locked offer panel, /pricing links, blurred for-you labels). Off = beta: every account gets the full brief, matching the site's \"Free during the beta\". Turn on only after Isaiah makes the free/Pro call and billing is live.",
+    owner: "product steward",
+    created: "2026-11-26",
+    expires: "2027-06-30",
+    variants: ["off", "on"],
+    rollout: [0],
+  },
   coach_state_cache: {
     description:
       "Coach prompt-cache layout: the <current_state> snapshot rides in a cached system block, with a [STATE] recency pointer in the user turn. Cuts repeat-turn input cost. Off = original layout.",
@@ -27,9 +81,12 @@ export const FLAGS = {
     created: "2026-11-24",
     expires: "2027-03-31",
     variants: ["off", "on"],
-    // Dark first. Verify on a preview with FLAG_OVERRIDES=coach_state_cache=on
-    // (check the [coach:usage] log shows cache_read > 0 on a follow-up turn
-    // and the answer still cites the live pick label), then raise to 100.
+    // Dark first. Raise only when BOTH hold: (1) a Coach test-set run by
+    // the coach-quality agent scores the "on" layout at or above the
+    // previous score (recency: answers still cite the live pick label and
+    // standing call), and (2) a production [coach:usage] log line with
+    // FLAG_OVERRIDES=coach_state_cache=on shows cache_read > 0 on a
+    // follow-up turn. Then raise rollout to 100.
     rollout: [0],
   },
   // example_experiment: {

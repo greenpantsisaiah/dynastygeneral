@@ -30,6 +30,7 @@ import {
   pickAdpFromVariants,
   type AdpFormatKey,
 } from "@/lib/players/projections";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 export type TeamLean =
   | "punted_season"
@@ -192,7 +193,7 @@ export function characterizeOpponent(
   if (tradeSignal.punted) {
     return {
       roster_id: roster.roster_id,
-      owner_name: roster.owner_name ?? `Roster ${roster.roster_id}`,
+      owner_name: managerLabel(roster),
       picks_made: picksCount,
       lean: "punted_season",
       confidence: 0.95,
@@ -211,7 +212,7 @@ export function characterizeOpponent(
     }
     return {
       roster_id: roster.roster_id,
-      owner_name: roster.owner_name ?? `Roster ${roster.roster_id}`,
+      owner_name: managerLabel(roster),
       picks_made: picksCount,
       lean: "win_now",
       confidence: 0.9,
@@ -241,7 +242,7 @@ export function characterizeOpponent(
       const lean = bucketFromAge(rosterAvgAge);
       return {
         roster_id: roster.roster_id,
-        owner_name: roster.owner_name ?? `Roster ${roster.roster_id}`,
+        owner_name: managerLabel(roster),
         picks_made: picksCount,
         lean,
         confidence: 0.45,
@@ -253,7 +254,7 @@ export function characterizeOpponent(
     }
     return {
       roster_id: roster.roster_id,
-      owner_name: roster.owner_name ?? `Roster ${roster.roster_id}`,
+      owner_name: managerLabel(roster),
       picks_made: picksCount,
       lean: "balanced",
       confidence: 0.15,
@@ -300,7 +301,7 @@ export function characterizeOpponent(
 
   return {
     roster_id: roster.roster_id,
-    owner_name: roster.owner_name ?? `Roster ${roster.roster_id}`,
+    owner_name: managerLabel(roster),
     picks_made: picksCount,
     lean,
     confidence: conf,
