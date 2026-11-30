@@ -38,7 +38,7 @@ export function FeedbackWidget({
   const [open, setOpen] = useState(false);
   // On the homepage and /login the pill overlaps the form on phones.
   const path = usePathname();
-  const onHome = path === "/" || path === "/login";
+  const onHome = path === "/" || path === "/login" || path.startsWith("/lineup/");
   const [rating, setRating] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");

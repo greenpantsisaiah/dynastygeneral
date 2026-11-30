@@ -21,6 +21,7 @@ import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import type { Panel, Stance, VoiceName } from "@/lib/strategy/verdict/voices";
 import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import type { LeagueWeek } from "./league-week";
+import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeBy, type TradeBy } from "./deadline";
 
 export type LeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
@@ -36,6 +37,21 @@ export interface DeskLeague {
   note?: string;
   /** Who this team is (posture, rooms, top rival). App only; the email does not read it. */
   character?: LeagueCharacter | null;
+  /**
+   * Fantasy playoffs (the week ahead is a bracket week): where this team
+   * stands and, after a played round, its result. Replaces the season odds
+   * and trade shifts for this league (#238, design-qa PR #241).
+   */
+  playoff?: DeskPlayoff | null;
+}
+
+export interface DeskPlayoff {
+  /** Bracket state for the week ahead. */
+  status: PlayoffStatus;
+  /** playoffStatusLine for the week ahead. */
+  line: string;
+  /** The playoff game played in the results week, when there was one. */
+  result: PlayoffResult | null;
 }
 
 export const MAX_CARDS = 3;
@@ -182,6 +198,13 @@ export function buildTradeDeskModel(args: {
   let rose = 0;
   let fell = 0;
   for (const l of args.leagues) {
+    const pr = l.playoff?.result;
+    if (pr) {
+      if (pr.won === true) record.wins++;
+      else if (pr.won === false) record.losses++;
+      else record.ties++;
+      continue;
+    }
     const r = l.week?.result;
     if (r?.kind === "h2h") {
       if (r.won === true) record.wins++;

@@ -8,7 +8,7 @@
  * contender premium (contender_premium@v1) is 0 and labelled unknown.
  *
  * Every number here maps to a registered prediction type:
- *   playoff_odds@v1, title_odds@v1, title_odds_delta@v1,
+ *   playoff_odds@v2, title_odds@v2, title_odds_delta@v2,
  *   offseason_value_decay@v1, contender_premium@v1 (0, unknown).
  */
 
@@ -227,11 +227,11 @@ export function buildContendOrSellVerdict(args: {
         seed: base.seed,
         ...base.model,
         prediction_types: seasonOnly
-          ? ["playoff_odds@v1", "title_odds@v1"]
+          ? ["playoff_odds@v2", "title_odds@v2"]
           : [
-              "playoff_odds@v1",
-              "title_odds@v1",
-              "title_odds_delta@v1",
+              "playoff_odds@v2",
+              "title_odds@v2",
+              "title_odds_delta@v2",
               "offseason_value_decay@v1",
               "contender_premium@v1",
             ],

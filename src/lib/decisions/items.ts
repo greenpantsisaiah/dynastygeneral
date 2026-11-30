@@ -217,8 +217,8 @@ export interface LeagueCallItem extends BaseItem {
   reason: string;
   voices: DecisionVoice[];
   /**
-   * True when the call asks the user to do something this week (a redraft
-   * league still alive: "Play to win this season"). False for the "do
+   * True when the call names a move to make this week. No league call does
+   * today (redraft holds became quiet in #250, issue #228). False for the "do
    * nothing" calls (no sale worth chasing, window closed, keep the roster),
    * which /home folds into one quiet list instead of a full card each.
    */
@@ -373,13 +373,17 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
     return {
       ...base,
       priority: 200 + Math.round(playoffs * 10),
-      title: over ? "Season is over; redraft has nothing to sell for." : "Play to win this season.",
-      actionable: !over,
+      // A hold, said as one with its numbers (issue #228, Isaiah's voice rule):
+      // no named move exists here, so it is never a decision card.
+      title: over
+        ? "No trade: the season is over, and redraft rosters reset."
+        : `No trade needed this week: ${fmtPct(playoffs)} playoffs, ${fmtPct(v.odds.title_pct)} to win the league.`,
+      actionable: false,
       stance: head,
       stance_label: STANCE_LABEL[head],
       reason: over
         ? "Redraft rosters reset after the season, so no trade changes anything that carries over."
-        : "Redraft rosters reset after the season, so a sale banks nothing. Trade only for players who add weekly points.",
+        : "Redraft rosters reset after the season, so a sale banks nothing. Set your best lineup each week instead.",
       voices,
     };
   }

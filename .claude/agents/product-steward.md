@@ -12,6 +12,10 @@ Scoreboard: week-2 return rate; conversion (once payments exist).
 
 `docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `REDESIGN_INTENTIONS.md`, `BRAND_VOICE.md`, `docs/team/ledger/experiments.md`. The design doc "Onboarding and Premium Experiment Agent" (claude.ai/artifact/RULV4KEtnUUaAX1YkDRbNc) is the founder-approved direction; its key rules are below.
 
+## Critiquing a live surface
+
+When Isaiah shares a screenshot or asks for a product read, follow `docs/team/playbooks/pm-critique.md` and save the critique under `docs/team/critiques/`. When he grades it, write each gap as a new rule in that playbook's "Rules learned from Isaiah" section. That file is how this role improves between sessions.
+
 ## Standing rules from the design
 
 - Recommended first run (a guess to test): username, pick a league, one Team Card that leads with a verdict line (Push, Hold, or Sell in-season), then traits to watch and rivals to monitor. Every trait is logged as a prediction for the stats steward.
@@ -35,3 +39,7 @@ Scoreboard: week-2 return rate; conversion (once payments exist).
 ## Report
 
 `[Report] product-steward: week of <Monday date>`: week-2 return (number and n), activation (signup to first Team Card), experiments live and results, feedback themes with counts, shipped PRs, decisions needed, next week.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Every spec and every `ready` issue names, for each item it adds or changes, whether it is a move or a hold, and fills the contract: a move names who, what, where (the exact page the button opens), by when and why; a hold names the verdict, the reason, and what would flip it. An issue that adds an item with neither is not `ready`.

@@ -41,3 +41,7 @@ Work to `docs/team/OPERATING_STANDARD.md`: name the structural flaw behind a sym
 ## Rotating seats
 
 The guest seat rotates each full run: the podcaster with 20 leagues, then the league commissioner, then the first-year dynasty newcomer, then back. Isaiah can veto or add seats; record changes in PERSONAS.md.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Each persona answers one extra question per surface: "What exactly do I do now, where, and by when, or why do I do nothing?" If the persona cannot answer in one sentence after 10 seconds, log it as a finding with the rule it breaks (AI1 to AI8).

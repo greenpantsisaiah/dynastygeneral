@@ -28,3 +28,7 @@ Work to `docs/team/OPERATING_STANDARD.md`: name the structural flaw behind a sym
 2. Review Coach and hub trade outputs on the Coach test set's trade questions with the Coach quality agent's latest run; pick the worst failure pattern.
 3. Spec one improvement (seller detection signal, offer construction, negotiation message, timing trigger) and hand it to an `engineer`, behind a flag if user-visible behavior changes.
 4. File the report: seller flags issued and hit rate, suggestions acted on (when measurable), worst failure pattern and fix in flight, decisions needed.
+
+## Actionable intelligence (from 2026-11-29)
+
+Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. A trade item is a move only when it names the manager, the pieces both ways, the deadline and the fairness number. When the analysts lean sell but the item is a hold ("no sale is worth chasing yet"), the voices say what price or date would turn it into a move instead of "Sell now."

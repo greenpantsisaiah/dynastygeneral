@@ -1,4 +1,5 @@
 import { YourTeams, type TeamTile } from "@/components/home/decision-feed";
+import { teamTile, type LeagueCharacter } from "@/lib/decisions/character";
 
 /**
  * Homepage sample of the "Your teams" tiles on /home (2026-11-29).
@@ -7,67 +8,54 @@ import { YourTeams, type TeamTile } from "@/components/home/decision-feed";
  * cannot drift from the real tile. League and manager names are made up
  * (never a real league-mate's username); numbers are illustrative and use
  * the app's own formats: odds rounded to 5 points by `fmtPct`, posture
- * headlines from `classifyRosterPosture`, one dot per team in the group
- * strip.
+ * headlines from `classifyRosterPosture`, the fact sentence from
+ * `characterSentence`, one dot per team in the group strip.
  */
-const SAMPLE_TILES: TeamTile[] = [
+const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; move?: string }> = [
   {
-    leagueId: "sample-1",
-    leagueName: "Couch GMs Dynasty",
-    chip: "Contender",
-    note: "Your window is open now. Defend it.",
-    playoff: { pct: 0.9, label: "90%" },
-    title: { pct: 0.25, label: "25%" },
-    best: { position: "WR", rank: 1, total: 12 },
-    thinnest: { position: "TE", rank: 10, total: 12 },
-    rival: {
-      manager: "Taco Tuesday",
-      record: "9-3",
-      myRecord: "8-4",
-      titleLabel: "30%",
-      myTitleLabel: "25%",
-      titlePct: 0.3,
-      myTitlePct: 0.25,
-      gamesBack: 1,
-      favorite: false,
+    id: "sample-1",
+    name: "Couch GMs Dynasty",
+    c: {
+      kind: "dynasty",
+      posture: { category: "contender", headline: "1st of 12 in roster value, 4th in future picks: a 2026 contender that keeps its picks." },
+      strongest: { position: "WR", rank: 1, total: 12 },
+      weakest: { position: "TE", rank: 10, total: 12 },
+      me: { wins: 8, losses: 4, ties: 0, playoff_pct: 0.9, title_pct: 0.25 },
+      rival: { manager: "Taco Tuesday", wins: 9, losses: 3, ties: 0, title_pct: 0.3 },
     },
-    order: 0.25,
+    move: "Offer Jaylen Warren to Taco Tuesday, who is short a starting RB.",
   },
   {
-    leagueId: "sample-2",
-    leagueName: "Bar League Dynasty",
-    chip: "Win-now",
-    note: "Close to contention. Peak projects 2027.",
-    playoff: { pct: 0.55, label: "55%" },
-    title: { pct: 0.15, label: "15%" },
-    best: { position: "RB", rank: 3, total: 10 },
-    thinnest: { position: "QB", rank: 8, total: 10 },
-    rival: {
-      manager: "Dad Bod Squad",
-      record: "6-6",
-      myRecord: "7-5",
-      titleLabel: "10%",
-      myTitleLabel: "15%",
-      titlePct: 0.1,
-      myTitlePct: 0.15,
-      gamesBack: -1,
-      favorite: true,
+    id: "sample-2",
+    name: "Bar League Dynasty",
+    c: {
+      kind: "dynasty",
+      posture: { category: "win_now", headline: "4th of 10 in roster value, 3rd-best RB room: one QB away from contending in 2027." },
+      strongest: { position: "RB", rank: 3, total: 10 },
+      weakest: { position: "QB", rank: 10, total: 10 },
+      me: { wins: 7, losses: 5, ties: 0, playoff_pct: 0.55, title_pct: 0.15 },
+      rival: { manager: "Dad Bod Squad", wins: 6, losses: 6, ties: 0, title_pct: 0.1 },
     },
-    order: 0.15,
   },
   {
-    leagueId: "sample-3",
-    leagueName: "Superflex Startup",
-    chip: "Rebuilder",
-    note: "Patient build. War year projects 2028.",
-    playoff: { pct: 0.05, label: "5%" },
-    title: { pct: 0.01, label: "<2%" },
-    best: { position: "QB", rank: 2, total: 12 },
-    thinnest: { position: "RB", rank: 12, total: 12 },
-    rival: null,
-    order: 0.01,
+    id: "sample-3",
+    name: "Superflex Startup",
+    c: {
+      kind: "dynasty",
+      posture: { category: "rebuilder", headline: "Patient build: 11th of 12 in roster value, 4 future firsts through 2030. Title window opens 2028." },
+      strongest: { position: "QB", rank: 2, total: 12 },
+      weakest: { position: "RB", rank: 12, total: 12 },
+      me: { wins: 3, losses: 9, ties: 0, playoff_pct: 0.05, title_pct: 0.01 },
+      rival: null,
+    },
   },
 ];
+
+/** Built by the app's own `teamTile`, so the sample copy follows the real tile rules. */
+export const SAMPLE_TILES: TeamTile[] = SAMPLE_CHARACTERS.flatMap(({ id, name, c, move }) => {
+  const t = teamTile(id, name, c);
+  return t ? [{ ...t, move: move ?? null }] : [];
+});
 
 export function SampleTeams() {
   return (

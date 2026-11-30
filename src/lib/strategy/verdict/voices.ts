@@ -95,7 +95,7 @@ export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?:
       stance: over ? "split" : "lean_push",
       line: over
         ? `${atRecord(f, ctx)} the playoffs are out of reach, and redraft rosters reset after the season, so no trade changes the math.`
-        : `Redraft rosters reset after the season, so selling banks no future value. Trade only for players who add weekly points; your playoff chance is ${pct(f.playoff_pct)}.`,
+        : `Redraft rosters reset after the season, so selling banks no future value. With your playoff chance at ${pct(f.playoff_pct)}, no trade is needed this week.`,
     };
   }
   const cost = titleWorth * Math.max(0, -f.title_delta);
@@ -123,14 +123,15 @@ export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?:
 }
 
 const GAMBLER_TAKE: Record<Stance, string> = {
-  push: "That is a live ticket; ride it.",
+  push: "Better than a fair share, so keep the roster that earned it.",
   lean_push: "Close enough to a fair shot to keep playing.",
   split: "Below a fair shot but not dead; only sell for a clear return.",
   lean_sell: "A long shot; start cashing chips.",
   sell: "A long shot; cash the chips.",
 };
 const GAMBLER_CARD_TAKE: Record<Stance, (p: string) => string> = {
-  push: (p) => `a live ticket, so ride ${p}`,
+  // A named action, not a slogan (AI8, issue #228).
+  push: (p) => `better than a fair share, so keep ${p} and turn down offers below his value`,
   lean_push: (p) => `close enough to a fair shot to keep ${p}`,
   split: (p) => `below a fair shot but not dead, so move ${p} only for a clear return`,
   lean_sell: (p) => `a long shot, so start shopping ${p}`,
@@ -150,7 +151,8 @@ export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
       line: over
         ? `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)}. The ticket is spent.`
         : `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)} against an average team's ${pct(fair)}. ${
-            r >= 0.6 ? "That is a live ticket; ride it." : "There is nothing to cash out in redraft, so swing for upside."
+            // The number, not the slogan (issue #228): "1.8 times an average team's".
+            r >= 0.6 ? `That is ${r.toFixed(1)} times an average team's chance, and a sale cashes out nothing in redraft.` : "There is nothing to cash out in redraft, so swing for upside."
           }`,
     };
   }
@@ -172,7 +174,7 @@ export function strategist(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
     const at = atRecord(f, ctx);
     if (over) return { voice: "strategist", stance: "split", line: `${at} the season is over, and redraft has no next season to build for.` };
     return contender
-      ? { voice: "strategist", stance: "push", line: `${at} this is a real window, and redraft has no next season, so play to win now.` }
+      ? { voice: "strategist", stance: "push", line: `${at} this is a real window, and redraft has no next season, so keep the roster and start your best lineup each week.` }
       : { voice: "strategist", stance: "lean_push", line: `${at} you are behind, but redraft has no next season to save for, so keep starting your best lineup.` };
   }
   const aging = f.roster_retained_share < 0.92;

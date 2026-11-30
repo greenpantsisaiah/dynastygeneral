@@ -5,7 +5,8 @@
  * Run: npm run test:league-call
  */
 
-import { buildTradeDeskModel, type DeskLeague } from "../src/lib/email/trade-desk/model";
+import { buildTradeDeskModel, STANCE_LABEL, type DeskLeague } from "../src/lib/email/trade-desk/model";
+import { factlessLine } from "../src/lib/copy/actionable";
 import { buildDecisionItems, type LeagueCallItem } from "../src/lib/decisions/items";
 import type { Stance } from "../src/lib/strategy/verdict/voices";
 
@@ -99,10 +100,21 @@ const rd = (head: Stance, stances: Stance[]) => {
   return call(l);
 };
 const rLive = rd("lean_push", ["lean_push", "push", "push"]);
-check("redraft live team: play to win this season", rLive?.title === "Play to win this season.", rLive?.title);
+check("redraft live team: a hold with its numbers, never a slogan", !!rLive && /^No trade needed this week: (\d+%|>98%|<2%) playoffs, (\d+%|>98%|<2%) to win the league\.$/.test(rLive.title), rLive?.title);
+check("redraft live team: a hold is not a decision card", rLive?.actionable === false);
 check("redraft reason says a sale banks nothing, no offseason copy", !!rLive?.reason.includes("a sale banks nothing") && !/offseason|August|value point/.test(rLive?.reason ?? ""), rLive?.reason);
 const rDead = rd("split", ["split", "split", "split"]);
-check("redraft lost season says so", !!rDead?.title.startsWith("Season is over"), rDead?.title);
+check("redraft lost season says so", rDead?.title === "No trade: the season is over, and redraft rosters reset.", rDead?.title);
+// Lint (issue #228, Isaiah's voice rule): every league call either names a move
+// or says "no change, because X"; never "Play to win" or a bare stance as the title.
+{
+  const all: Array<LeagueCallItem | undefined> = [rLive, rDead, rd("push", ["push", "push", "push"]), rd("lean_push", ["lean_push", "lean_push", "split"])];
+  for (const head of ["sell", "lean_sell", "split", "lean_push", "push"] as Stance[]) all.push(call(league(head, [head, head, head], [])));
+  for (const c of all.filter((x): x is LeagueCallItem => !!x)) {
+    check(`call title has a fact, move or hold: "${c.title}"`, factlessLine(c.title) === null && !/play to win|ride it/i.test(`${c.title} ${c.reason}`) && !Object.values(STANCE_LABEL).includes(c.title.replace(/\.$/, "")), c.title);
+    check(`call is a hold, not a decision card: "${c.title}"`, c.actionable !== true);
+  }
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

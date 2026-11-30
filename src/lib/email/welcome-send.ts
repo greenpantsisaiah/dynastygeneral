@@ -57,20 +57,42 @@ export async function buildWelcomeBrief(args: {
     now,
     withCharacter: true,
   });
+  return composeWelcomeFromLeagues({ ...args, leagues, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now });
+}
+
+/**
+ * The welcome from already-built leagues (the second half of
+ * `buildWelcomeBrief`). The eval composes one-league accounts from a real
+ * multi-league snapshot through here, the same path a signup takes.
+ */
+export function composeWelcomeFromLeagues(args: {
+  username: string;
+  displayName?: string | null;
+  tier: BriefTier;
+  appUrl: string;
+  unsubscribeUrl: string;
+  mailingAddress: string;
+  preview?: boolean;
+  leagues: Awaited<ReturnType<typeof buildBriefLeagues>>["leagues"];
+  resultsWeek: number;
+  season: string;
+  seasonStartDate?: string | null;
+  now: Date;
+}): ComposedWelcome {
   const ownerName = briefOwnerName(args.displayName, args.username);
   const model = buildTradeDeskModel({
     ownerName,
     sleeperUsername: args.username,
     tier: args.tier,
-    resultsWeek,
-    leagues,
-    seasonStartDate: nfl.season_start_date,
-    now,
+    resultsWeek: args.resultsWeek,
+    leagues: args.leagues,
+    seasonStartDate: args.seasonStartDate ?? undefined,
+    now: args.now,
   });
-  const { items } = buildDecisionItems({ model, season: nfl.season });
+  const { items } = buildDecisionItems({ model, season: args.season });
   return composeWelcomeBrief({
     ownerName,
-    leagues,
+    leagues: args.leagues,
     items,
     appUrl: args.appUrl,
     unsubscribeUrl: args.unsubscribeUrl,
