@@ -95,29 +95,59 @@ function lensFor(category: PostureCategory): RecommendedLens {
   }
 }
 
-function headlineFor(
+const ordinal = (n: number) => {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return `${n}${s}`;
+};
+
+/** Where a 1-indexed rank sits in the league, by thirds. */
+export function rankBand(rank: number | null, n: number): "near the top" | "mid-pack" | "near the bottom" | "unranked" {
+  if (rank == null || n <= 0) return "unranked";
+  if (rank <= n / 3) return "near the top";
+  if (rank > (2 * n) / 3) return "near the bottom";
+  return "mid-pack";
+}
+
+/** "mid-pack now and later" / "mid-pack now, near the bottom in picks". */
+export function axesRead(valueRank: number | null, futureRank: number | null, n: number): string {
+  const now = rankBand(valueRank, n);
+  const later = rankBand(futureRank, n);
+  return now === later ? `${now} now and later` : `${now} now, ${later} in picks`;
+}
+
+/**
+ * The banner headline, built from the facts the classifier read (Isaiah
+ * 2026-11-29, BRAND_VOICE hard rule 8: every tagline carries a fact). The
+ * old yearless lines (the contender "defend it" line, the balanced "pick a direction" line)
+ * were true of any roster in the
+ * category, so they said nothing.
+ */
+export function headlineFor(
   category: PostureCategory,
   window: ContenderWindow,
+  facts: { valueRank: number | null; futureRank: number | null; totalTeams: number; firstRounders: number; lastTitle: string | null; throughSeason?: string | null },
 ): string {
+  const { valueRank: v, futureRank: f, totalTeams: n, firstRounders: r1, lastTitle } = facts;
+  const value = v != null ? `${ordinal(v)} of ${n} in roster value` : `roster value unranked in a ${n}-team league`;
+  const future = f != null ? `${ordinal(f)} in future picks` : "future picks unranked";
+  const firsts = `${r1} future first${r1 === 1 ? "" : "s"}${facts.throughSeason ? ` through ${facts.throughSeason}` : ""}`;
+  const year = window.peak_year;
   switch (category) {
     case "contender":
-      return "Your window is open now. Defend it.";
+      return `${value}, ${future}: ${year ? `a ${year}` : "a"} contender that keeps its picks.`;
     case "win_now":
-      return window.peak_year
-        ? `Close to contention. Peak projects ${window.peak_year}.`
-        : "Close to contention. Complete the roster.";
+      return `${value} but ${future}: ${year ? `the title push is ${year}` : "the title push is this season"}.`;
     case "balanced":
-      return "Mid-pack. Two playable lenses; pick a direction.";
+      // The classifier's mixed-signal fallback also lands here (e.g. 5th
+      // now, 11th in picks), so each axis is described on its own
+      // (reviewer, #227: one "mid-pack" read was false for those).
+      return `${value}, ${future}: ${axesRead(v, f, n)}.`;
     case "rebuilder":
-      return window.peak_year
-        ? `Patient build. War year projects ${window.peak_year}.`
-        : "Patient build. Accumulate young assets and picks.";
+      return year ? `Patient build: ${value}, ${firsts}. Title window opens ${year}.` : `Patient build: ${value}, ${firsts}.`;
     case "teardown":
-      return window.peak_year
-        ? `Active teardown. Your war is in ${window.peak_year}.`
-        : "Active teardown. Recent champion in sell-off; future capital banked.";
+      return `Active teardown: ${firsts} banked${lastTitle ? ` after the ${lastTitle} title` : ""}.${year ? ` Title window opens ${year}.` : ""}`;
     case "tank":
-      return "Bottom of the league. Decide whether to commit to teardown.";
+      return `${value}, ${future}: no window in view yet.`;
   }
 }
 
@@ -217,27 +247,22 @@ export function classifyRosterPosture(args: {
   let confidence: number;
   const signals: string[] = [];
 
+  // Signals explain WHY the category, not the ranks themselves: the
+  // headline already states both ranks (design-qa #227: the bullet
+  // repeated the headline word for word).
+  const bottomThird = (r: number | null) => r != null && r > (2 * totalTeams) / 3;
   if (currentTier === "top_3" && (futureTier === "top_3" || futureTier === "top_half")) {
     category = "contender";
     confidence = 0.85;
-    signals.push(`Rostered value ranks ${myCurrentValueRank} of ${totalTeams}.`);
-    signals.push("Future capital intact; the window stays open.");
+    signals.push("Top 3 in roster value with future picks in the top half: built to win now without spending the future.");
   } else if (currentTier === "top_3" && (futureTier === "bottom_half" || futureTier === "bottom_3")) {
     category = "win_now";
     confidence = 0.8;
-    signals.push(`Rostered value ranks ${myCurrentValueRank} of ${totalTeams}.`);
-    signals.push("Future capital sold off; contender window is now.");
+    signals.push("Top 3 in roster value, but future picks sit in the bottom half: the title push is this season.");
   } else if (currentTier === "top_half" && futureTier !== "bottom_3") {
     category = "balanced";
     confidence = 0.6;
-    signals.push(
-      `Rostered value ranks ${myCurrentValueRank} of ${totalTeams}; mid-pack.`,
-    );
-    if (myFutureRank) {
-      signals.push(
-        `Future capital ranks ${myFutureRank} of ${totalTeams}; balanced both ways.`,
-      );
-    }
+    signals.push("Top half in roster value, outside the top 3: not yet a favorite, not a rebuild.");
   } else if (
     (currentTier === "bottom_half" || currentTier === "bottom_3") &&
     (futureTier === "top_3" || futureTier === "top_half") &&
@@ -245,46 +270,36 @@ export function classifyRosterPosture(args: {
   ) {
     category = "teardown";
     confidence = 0.9;
-    signals.push(
-      `Rostered value ranks ${myCurrentValueRank} of ${totalTeams}.`,
-    );
-    if (myFutureRank) {
-      signals.push(
-        `Future capital ranks ${myFutureRank} of ${totalTeams}; ${futureCapital.total_first_rounders} future R1s banked.`,
-      );
-    }
     const lastWin = championHistory?.seasons.find((s) => s.was_me);
-    if (lastWin) {
-      signals.push(
-        `Won the league in ${lastWin.season}; this looks like a deliberate sell-off.`,
-      );
-    }
+    signals.push(
+      lastWin
+        ? `Won the league in ${lastWin.season} and now holds top-half future picks: a deliberate sell-off.`
+        : "Recent title and top-half future picks: a deliberate sell-off.",
+    );
   } else if (
     (currentTier === "bottom_half" || currentTier === "bottom_3") &&
     (futureTier === "top_3" || futureTier === "top_half")
   ) {
     category = "rebuilder";
     confidence = 0.8;
-    signals.push(
-      `Rostered value ranks ${myCurrentValueRank} of ${totalTeams}.`,
-    );
-    if (myFutureRank) {
-      signals.push(
-        `Future capital ranks ${myFutureRank} of ${totalTeams}; ${futureCapital.total_first_rounders} future R1s banked.`,
-      );
-    }
-  } else if (currentTier === "bottom_3" && (futureTier === "bottom_half" || futureTier === "bottom_3")) {
+    signals.push("Bottom half in roster value with top-half future picks: the picks are the plan.");
+  } else if (
+    (currentTier === "bottom_3" && (futureTier === "bottom_half" || futureTier === "bottom_3")) ||
+    (bottomThird(myCurrentValueRank) && bottomThird(myFutureRank))
+  ) {
+    // Bottom third on both axes reads as no window, not "balanced"
+    // (design-qa #227: Europa, 7th of 10 and 9th in picks, wore BALANCED
+    // over a lens that said "contend now").
     category = "tank";
-    confidence = 0.75;
-    signals.push(
-      `Rostered value ranks ${myCurrentValueRank} of ${totalTeams}.`,
-    );
-    signals.push("Light future capital; no obvious window in view yet.");
+    confidence = currentTier === "bottom_3" ? 0.75 : 0.6;
+    signals.push("Roster value and future picks both sit in the bottom third: no title window in view yet.");
   } else {
     category = "balanced";
     confidence = 0.5;
     signals.push(
-      `Mixed signals; the model could not cleanly classify the posture.`,
+      currentTier === "top_half"
+        ? "Top half in roster value but bottom 3 in future picks: competitive now, thin later."
+        : "Bottom half in roster value without top-half future picks: neither a contender nor a stocked rebuild.",
     );
   }
 
@@ -329,6 +344,37 @@ export function classifyRosterPosture(args: {
     future_capital: futureCapital,
     signals,
     recommended_lens: lensFor(category),
-    headline: headlineFor(category, window),
+    headline: headlineFor(category, window, {
+      valueRank: myCurrentValueRank,
+      futureRank: myFutureRank,
+      totalTeams,
+      firstRounders: futureCapital.total_first_rounders,
+      lastTitle: championHistory?.seasons.find((s) => s.was_me)?.season ?? null,
+      throughSeason: Object.keys(futureCapital.by_season).sort().at(-1) ?? null,
+    }),
   };
+}
+
+/**
+ * 1-indexed rank of a roster by total rostered player value (the value the
+ * posture classifier reads as "current-year roster value rank"). One
+ * helper so the league page, Coach and /home rank the same way. Null when
+ * the roster is not in the snapshot.
+ */
+export function rosterValueRank(args: {
+  snap: LeagueSnapshot;
+  rosterId: number;
+  valueOf: (playerId: string) => number | undefined;
+}): number | null {
+  const totals = args.snap.rosters.map((r) => {
+    let sum = 0;
+    for (const id of r.player_ids ?? []) {
+      const v = args.valueOf(id);
+      if (typeof v === "number") sum += v;
+    }
+    return { rid: r.roster_id, sum };
+  });
+  totals.sort((a, b) => b.sum - a.sum);
+  const idx = totals.findIndex((t) => t.rid === args.rosterId);
+  return idx >= 0 ? idx + 1 : null;
 }

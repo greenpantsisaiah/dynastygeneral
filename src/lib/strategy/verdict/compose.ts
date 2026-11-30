@@ -8,13 +8,14 @@
  * contender premium (contender_premium@v1) is 0 and labelled unknown.
  *
  * Every number here maps to a registered prediction type:
- *   playoff_odds@v1, title_odds@v1, title_odds_delta@v1,
+ *   playoff_odds@v2, title_odds@v2, title_odds_delta@v2,
  *   offseason_value_decay@v1, contender_premium@v1 (0, unknown).
  */
 
-import { offseasonValueDecay, type DecayRead } from "./decay";
+import { decayYearsFor, offseasonValueDecay, verdictHorizon, type DecayRead, type LeagueType, type VerdictHorizon } from "./decay";
 import { rankBuyers, type BuyerInput, type BuyerRead } from "./buyers";
 import { simulateSeason, type SimInput, type TeamOdds } from "./season-sim";
+import type { TradeWindow } from "./trade-window";
 import { convene, DEFAULT_TITLE_WORTH, type Panel, type VoiceFacts } from "./voices";
 
 export interface VerdictPlayer {
@@ -40,11 +41,20 @@ export interface SellCandidate {
   title_delta: number;
   playoff_delta: number;
   buyers: BuyerRead[];
+  /**
+   * The three voices on selling THIS player alone (his decay, his odds
+   * change), phrased with his name and the league record. The email trade
+   * card names one player, so it reads this panel; the hub reads the
+   * package panel below.
+   */
+  panel: Panel;
 }
 
 export interface ContendOrSellVerdict {
   roster_id: number;
   odds: TeamOdds;
+  /** Every team's odds from the same simulator run (standings table). */
+  league_odds: Record<number, TeamOdds>;
   league: { teams: number; fair_title_share: number; rank_by_title_odds: number };
   candidates: SellCandidate[];
   package: {
@@ -54,6 +64,18 @@ export interface ContendOrSellVerdict {
     value_kept_by_selling: number;
   };
   roster_retained_share: number;
+  /**
+   * Whether the user can still trade (tradeWindow canonical). When closed
+   * (best ball, past the deadline) there are no sell candidates, and every
+   * surface shows the odds plus `trade_window.label` instead of the voices.
+   */
+  trade_window: TradeWindow;
+  /**
+   * "this_season" in redraft: no offseason decay, no sell candidates (a
+   * sale banks nothing that carries over), and the voices reason only on
+   * this season's odds. "next_season" in keeper and dynasty leagues.
+   */
+  horizon: VerdictHorizon;
   panel: Panel;
   title_worth: number;
   contender_premium: { value: 0; status: "unknown" };
@@ -79,17 +101,26 @@ export function buildContendOrSellVerdict(args: {
   players: VerdictPlayer[];
   buyers: BuyerInput[] | ((position: string) => BuyerInput[]);
   titleWorth?: number;
+  /** Defaults to open; loadContendOrSellVerdict passes the league's real window. */
+  tradeWindow?: TradeWindow;
   packageSize?: number;
+  /** snapshot.league_type. Defaults to dynasty (multi-year) when absent. */
+  leagueType?: LeagueType | null;
   sims?: number;
   seed?: number;
 }): VerdictResult {
   const titleWorth = args.titleWorth ?? DEFAULT_TITLE_WORTH;
+  const window: TradeWindow = args.tradeWindow ?? { open: true, deadline_week: null };
+  const horizon = verdictHorizon(args.leagueType);
+  const seasonOnly = horizon === "this_season";
   const base = simulateSeason(args.sim, { sims: args.sims, seed: args.seed });
   if (!base.ok) return base;
   const mine = base.odds[args.rosterId];
   if (!mine) return { ok: false, reason: "roster not in this league's schedule" };
 
   const teams = args.sim.teams.length;
+  const me = args.sim.teams.find((t) => t.roster_id === args.rosterId);
+  const record = me ? `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ""}` : "";
   const ranked = Object.values(base.odds).sort((a, b) => b.title_pct - a.title_pct);
   const rank = ranked.findIndex((o) => o.roster_id === args.rosterId) + 1;
 
@@ -97,7 +128,7 @@ export function buildContendOrSellVerdict(args: {
   let keptValue = 0;
   const decays = new Map<string, DecayRead>();
   for (const p of args.players) {
-    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age });
+    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon) });
     decays.set(p.player_id, d);
     totalValue += d.value_now;
     keptValue += d.value_later;
@@ -110,7 +141,9 @@ export function buildContendOrSellVerdict(args: {
   const pool = args.players
     .filter((p) => (decays.get(p.player_id)?.value_lost ?? 0) > 0)
     .sort((a, b) => decays.get(b.player_id)!.value_lost - decays.get(a.player_id)!.value_lost)
-    .slice(0, args.packageSize ?? 2);
+    // No sell package when the user cannot trade, or in redraft (decay is
+    // 0 there, so this filter is already empty; the guard says it out loud).
+    .slice(0, window.open && !seasonOnly ? (args.packageSize ?? 2) : 0);
 
   const candidates: SellCandidate[] = pool.map((p) => {
     const lost = shiftFor(p);
@@ -134,6 +167,19 @@ export function buildContendOrSellVerdict(args: {
       title_delta: after.title_pct - mine.title_pct,
       playoff_delta: after.playoff_pct - mine.playoff_pct,
       buyers: rankBuyers({ position: p.position, sellerRosterId: args.rosterId, rosters: withOdds }),
+      panel: convene(
+        {
+          teams,
+          title_pct: mine.title_pct,
+          playoff_pct: mine.playoff_pct,
+          title_delta: after.title_pct - mine.title_pct,
+          value_kept_by_selling: decays.get(p.player_id)!.value_lost,
+          roster_retained_share: retained,
+          horizon,
+        },
+        titleWorth,
+        record ? { player: p.name, record } : undefined,
+      ),
     };
   });
 
@@ -152,6 +198,8 @@ export function buildContendOrSellVerdict(args: {
     title_delta: pkgOdds.title_pct - mine.title_pct,
     value_kept_by_selling: valueKept,
     roster_retained_share: retained,
+    horizon,
+    record: record || undefined,
   };
 
   return {
@@ -159,6 +207,7 @@ export function buildContendOrSellVerdict(args: {
     verdict: {
       roster_id: args.rosterId,
       odds: mine,
+      league_odds: base.odds,
       league: { teams, fair_title_share: 1 / teams, rank_by_title_odds: rank },
       candidates,
       package: {
@@ -168,6 +217,8 @@ export function buildContendOrSellVerdict(args: {
         value_kept_by_selling: valueKept,
       },
       roster_retained_share: retained,
+      trade_window: window,
+      horizon,
       panel: convene(facts, titleWorth),
       title_worth: titleWorth,
       contender_premium: { value: 0, status: "unknown" },
@@ -175,13 +226,15 @@ export function buildContendOrSellVerdict(args: {
         sims: base.sims,
         seed: base.seed,
         ...base.model,
-        prediction_types: [
-          "playoff_odds@v1",
-          "title_odds@v1",
-          "title_odds_delta@v1",
-          "offseason_value_decay@v1",
-          "contender_premium@v1",
-        ],
+        prediction_types: seasonOnly
+          ? ["playoff_odds@v2", "title_odds@v2"]
+          : [
+              "playoff_odds@v2",
+              "title_odds@v2",
+              "title_odds_delta@v2",
+              "offseason_value_decay@v1",
+              "contender_premium@v1",
+            ],
       },
     },
   };

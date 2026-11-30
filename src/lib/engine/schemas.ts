@@ -113,25 +113,21 @@ export const counterOfferSchema = z.object({
 });
 export type CounterOffer = z.infer<typeof counterOfferSchema>;
 
-// Competing voices on an incoming trade (product principle 2026-11-23:
-// never a bare verdict). Same three policies as the contend-or-sell
-// verdict panel, each reading the SAME context (pricing block, format
-// rules, roster, posture). They may disagree; `recommendation` is the
-// synthesis. nullish so verdicts shared before voices existed still parse.
-export const tradeVoiceSchema = z.object({
-  voice: z.enum(["moneyball", "gambler", "strategist"]),
-  stance: z.enum(["take", "lean_take", "split", "lean_pass", "pass"]),
-  line: z
-    .string()
-    .min(4)
-    .describe(
-      "One or two sentences in this voice. Cite only numbers present in the context (pricing values, ranks, ages).",
-    ),
+/** One analyst's take on an incoming offer (the three can disagree). */
+export const analystTakeSchema = z.object({
+  voice: z.enum(["strategist", "moneyball", "gambler"]),
+  stance: tradeActionSchema,
+  line: z.string().min(4),
 });
-export type TradeVoice = z.infer<typeof tradeVoiceSchema>;
+export type AnalystTake = z.infer<typeof analystTakeSchema>;
 
 export const tradeIncomingOutputSchema = z.object({
   action: tradeActionSchema,
+  /**
+   * The three analysts, each with their own call and one sentence citing a
+   * number from the context. Nullish so an older shared verdict still parses.
+   */
+  analysts: z.array(analystTakeSchema).max(3).nullish(),
   recommendation: z
     .string()
     .min(4)
@@ -169,7 +165,6 @@ export const tradeIncomingOutputSchema = z.object({
       "Copy-ready Sleeper chat message if sending a counter or decline. " +
         "No emojis. Natural, not corporate. 1-3 sentences.",
     ),
-  voices: z.array(tradeVoiceSchema).max(3).nullish(),
   confidence,
 });
 export type TradeIncomingOutput = z.infer<typeof tradeIncomingOutputSchema>;
@@ -336,6 +331,7 @@ export const tradeIncomingOutputJsonSchema = {
   type: "object",
   required: [
     "action",
+    "analysts",
     "recommendation",
     "reasoning",
     "strategy_fit",
@@ -343,11 +339,26 @@ export const tradeIncomingOutputJsonSchema = {
     "opponent_read",
     "leverage",
     "walk_away_floor",
-    "voices",
     "confidence",
   ],
   properties: {
     action: { type: "string", enum: ["accept", "counter", "decline", "wait"] },
+    analysts: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      description:
+        "The three analysts in this order: moneyball, strategist, gambler. Each gives its own stance and one sentence citing a number from the context.",
+      items: {
+        type: "object",
+        required: ["voice", "stance", "line"],
+        properties: {
+          voice: { type: "string", enum: ["moneyball", "strategist", "gambler"] },
+          stance: { type: "string", enum: ["accept", "counter", "decline", "wait"] },
+          line: { type: "string" },
+        },
+      },
+    },
     recommendation: { type: "string" },
     reasoning: {
       type: "array",
@@ -388,25 +399,6 @@ export const tradeIncomingOutputJsonSchema = {
         "REQUIRED. The minimum package below which the user should walk.",
     },
     negotiation_message: { type: ["string", "null"] },
-    voices: {
-      type: "array",
-      minItems: 3,
-      maxItems: 3,
-      description:
-        "Three competing reads of THIS offer, one per voice, from the same context. moneyball: value math only (pricing block, fairness band). gambler: does it raise this season's title odds (posture, starters). strategist: multi-year window (ages, core, picks). They may disagree; do not force consensus. Cite only numbers present in the context.",
-      items: {
-        type: "object",
-        required: ["voice", "stance", "line"],
-        properties: {
-          voice: { type: "string", enum: ["moneyball", "gambler", "strategist"] },
-          stance: {
-            type: "string",
-            enum: ["take", "lean_take", "split", "lean_pass", "pass"],
-          },
-          line: { type: "string" },
-        },
-      },
-    },
     confidence: { type: "number", minimum: 0, maximum: 1 },
   },
 } as const;

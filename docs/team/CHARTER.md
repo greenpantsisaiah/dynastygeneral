@@ -34,6 +34,8 @@ Kill or pause criteria (the chief of staff raises any of these the moment it is 
 7. **The weekly email stays free.**
 8. **Legal safety over growth.** Paid creators disclose (FTC), every email has an unsubscribe link (CAN-SPAM), no scraping or platform terms violations, a privacy notice before reading user chats, and FantasyCalc commercial terms settled before charging. Read `LEGAL_GUARDRAILS.md` before any comparative marketing.
 9. **Never remove features users rely on.**
+10. **Nothing reaches users unseen.** Every user-facing output is rendered with real data, scored against `docs/team/QUALITY_BAR.md` by a separate judge, and previewed by Isaiah before its first exposure. Passing tests is not the same as being good.
+11. **Own the outcome, not the ticket.** Every seat starts from `docs/team/BUSINESS_PLAN.md` and the funnel (`docs/team/FUNNEL.md`), owns a business number, raises at least one idea or risk a week that nobody asked for, and looks around the corner before Isaiah has to (`docs/team/OPERATING_LOOP.md`). A week of only reacting to requests is a failing week, however well the requests were done.
 
 ## Roster
 
@@ -42,12 +44,16 @@ Kill or pause criteria (the chief of staff raises any of these the moment it is 
 | Chief of staff | `chief-of-staff` | Single point of contact, Monday brief, routing, budget tracking, case-study log, enforcing principles | Decisions turned around within a week; budget never exceeded |
 | Growth: Paid | `growth-paid` | Ad tests, landing pages, stop rules | Cost per signup that connects a league; later CAC vs LTV |
 | Growth: Partnerships | `growth-partnerships` | Podcaster and creator outreach in Isaiah's voice, affiliate codes, barter, AI-answer visibility content | Creators who use it weekly; signups per creator |
-| Product steward | `product-steward` | Free vs Pro map, first-run Team Card, experiments, user feedback | Week-2 return rate; conversion |
+| Product lead (product steward) | `product-steward` | Daily: the one ranked backlog with acceptance criteria; Free vs Pro map, first-run Team Card, experiments, user feedback | Week-2 return rate; conversion |
 | Coach quality | `coach-quality` | Coach test set, blind comparison vs plain chatbots, what users ask | Coach win rate vs baseline chatbot |
 | Trade advisor | `trade-advisor` | Trade advice, rival-seller detection, drafted messages | Trade suggestions acted on; seller-prediction hit rate |
 | Stats steward | `stats-steward` | Prediction registry and ledger, scoring calls, keeping characterizations accurate | Calibration and accuracy of logged predictions |
 | Claims steward (veto) | `claims-steward` | Every public claim traced to evidence; growth may only say approved claims | Zero unsupported claims live |
-| Engineers | `engineer` | Build changes, many in parallel | Shipped changes that pass review |
+| Engineers | `engineer` | Daily lane runs pull one `ready` issue each; on-call fixes incidents; a second lane turns on at the week-3 gate in SCHEDULE.md | Shipped changes that pass review |
+| Design QA (block) | `design-qa` | Renders and scores every user-facing output against the quality bar before review | Zero outputs Isaiah later calls low quality |
+| Customer council | `customer-council` | Ten synthetic managers (winning, middle, losing × fun, analytical, money, plus Isaiah and a guest) review the live product by season phase; routes fixes | Council mean score per surface rising; fixes closed |
+| Marketing lead | `marketing-lead` | Public site true to the product, site quality against the best B2C pages, visit-to-signup funnel, one flagged landing-page experiment a week | Visit to connected-signup rate; zero site-to-product mismatches |
+| Evaluator | `evaluator` | Grades every seat weekly from artifacts against `docs/team/RUBRICS.md`; calibrated monthly against Isaiah's blind grades | Agreement with Isaiah's grades, 8 of 10 or higher |
 | Reviewer (veto) | `reviewer` | Gate to production: tests, principles, no feature removal | Zero reverted regressions reaching users unflagged |
 
 Isaiah talks to the chief of staff about 80% of the time. Claims steward and Reviewer can veto; any other tie goes to Isaiah.
@@ -81,7 +87,7 @@ Tiered by how reversible an action is, not how important it feels.
 |---|---|
 | Green: just do it | Research, drafts, analysis, code changes, tests, merging to production through the gate below, launching or pausing ads within budget and stop rules, writing to the case-study log |
 | Yellow: do it, then tell Isaiah in the weekly brief | Pausing a losing test early, posting from an agent-run brand account, replying to user feedback and support, giving creators free Pro or an affiliate code |
-| Red: ask first | Anything sent under Isaiah's name (one-tap approval until trust is earned), any single deal or test over $300, spend past the monthly ceiling, price changes, legal matters (terms, privacy, contracts), bulk messages to users, new public statistical claims, database migrations that touch production |
+| Red: ask first | Anything sent under Isaiah's name (one-tap approval until trust is earned), any single deal or test over $300, spend past the monthly ceiling, price changes, legal matters (terms, privacy, contracts), bulk messages to users (approval means Isaiah saw the rendered preview of that exact version, not a mockup), new public statistical claims, database migrations that touch production |
 | Never | Remove features users rely on; message other league managers directly; buy followers or fake reviews; pose as an ordinary fan |
 
 Agents cannot open accounts, enter payment details, or type passwords. Those steps go to Isaiah as a `decision` issue.
@@ -95,7 +101,8 @@ Agents merge to production without asking Isaiah, only through this gate:
 3. The reviewer checked the change against the principles: no feature removal, no unsupported claims, Voice A, emotional ROI intact.
 4. Any Coach prompt, model, or data change beats the previous version on the Coach test set (`evals/coach-quality/`).
 5. Experiments ship behind an on/off flag so a bad test turns off in one step.
-6. Tripwire: an error spike or a broken core page after a release is reverted (revert PR through the same gate, merged immediately) and Isaiah is told the same day with an `interrupt` issue.
+6. User-facing changes meet the definition of done in `docs/team/QUALITY_BAR.md`: real-data renders across league types, screenshots in the PR, a passing `design-qa` scorecard. A deadline never shortens this gate.
+7. Tripwire: an error spike or a broken core page after a release is reverted (revert PR through the same gate, merged immediately) and Isaiah is told the same day with an `interrupt` issue.
 
 Merges follow the repo's ship-it flow in `AGENTS.md`: squash-merge a PR into `main`, never push to `main` directly, never force-push.
 
@@ -106,7 +113,9 @@ The week centers on a Monday-evening brief (America/Chicago) that takes about 10
 | When | What happens | Who |
 |---|---|---|
 | Daily | Reviewer gate and production watch; agents work their queues; spend checked against stop rules before every ad change | Reviewer, all agents |
-| Monday morning to afternoon | Each specialist files its weekly report as a `team-report` issue | Specialists |
+| Daily and across the week | Each seat runs on its own cadence (SCHEDULE.md) and leaves one line on the week's activity-log issue; findings become backlog issues | All seats |
+| Monday afternoon | Evaluator scores every seat against RUBRICS.md | Evaluator |
+| Monday, before the brief | Gap review (premortem against the business plan calendar), committed to `docs/team/gap-reviews/` | Chief of staff |
 | Monday evening | Brief: what shipped, spend vs budget, experiment results, Coach quality score, prediction accuracy, decisions for Isaiah | Chief of staff |
 | Within 1 day of the brief | Isaiah answers decisions; work resumes | Isaiah |
 | Anytime | Red-tier approvals, tripwires (revert, overspend, legal concern), a podcaster replying to a pitch | Any agent, as an `interrupt` issue |

@@ -18,17 +18,63 @@ import { getMatchups } from "@/lib/sleeper/client";
 import type { SleeperLeague, SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { resolvePlayers } from "@/lib/players/cache";
 import { getRealisticStarterMax } from "@/lib/engine/roster-fit";
-import { normalizePosition, type Position } from "../archetypes/schema";
+import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import { tradeWindow } from "./trade-window";
+import { lastCompletedWeek } from "./weeks";
+import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
+import { normalizePosition, playerPosition, type Position } from "../archetypes/schema";
 import type { LeagueSnapshot } from "../league-state/snapshot";
 import { buildContendOrSellVerdict, type VerdictPlayer, type VerdictResult } from "./compose";
 import { buildSimInputFromSleeper, replacementPpg, startedPoints } from "./from-sleeper";
-import type { BuyerInput } from "./buyers";
+import type { BuyerInput, BuyerRead } from "./buyers";
+import { buildAskLadder, type AskRung } from "./ask";
+import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
+import type { TeamOdds } from "./season-sim";
+import { futurePickKey, resolveFuturePickValues, type PickTier } from "@/lib/players/values";
+import { alignPicksToScoring } from "@/lib/players/value-mode";
+import { managerLabel } from "@/lib/coach/league-identity";
 
 const SKILL: Position[] = ["QB", "RB", "WR", "TE"];
 /** Sleeper's default when a league does not set playoff_week_start. */
 const DEFAULT_PLAYOFF_WEEK_START = 15;
 /** Sleeper's default playoff field. */
 const DEFAULT_PLAYOFF_TEAMS = 6;
+
+export function playoffSettings(league: SleeperLeague): {
+  playoffWeekStart: number;
+  playoffTeams: number;
+  medianGame: boolean;
+} {
+  const settings = (league.settings ?? {}) as Record<string, unknown>;
+  return {
+    // Sleeper league_average_match: a second weekly game against the league median.
+    medianGame: settings.league_average_match === 1,
+    playoffWeekStart:
+      typeof settings.playoff_week_start === "number" && settings.playoff_week_start > 1
+        ? settings.playoff_week_start
+        : DEFAULT_PLAYOFF_WEEK_START,
+    playoffTeams:
+      typeof settings.playoff_teams === "number" && settings.playoff_teams > 0
+        ? settings.playoff_teams
+        : DEFAULT_PLAYOFF_TEAMS,
+  };
+}
+
+/** Every regular-season week's matchups, one fetch per week. */
+export async function fetchSeasonMatchups(league: SleeperLeague): Promise<Record<number, SleeperMatchup[]>> {
+  const { playoffWeekStart } = playoffSettings(league);
+  const weeks = Array.from({ length: playoffWeekStart - 1 }, (_, i) => i + 1);
+  const out: Record<number, SleeperMatchup[]> = {};
+  await Promise.all(
+    weeks.map(async (w) => {
+      out[w] = await getMatchups(league.league_id, w);
+    }),
+  );
+  return out;
+}
+
+/** A verdict plus the results week it was built on, so every surface labels the same week. */
+export type LoadedVerdict = (VerdictResult & { ok: false }) | (VerdictResult & { ok: true; resultsWeek: number });
 
 export async function loadContendOrSellVerdict(args: {
   league: SleeperLeague;
@@ -38,47 +84,50 @@ export async function loadContendOrSellVerdict(args: {
   playerValuesById: Record<string, number>;
   playersMap?: Map<string, SleeperPlayer>;
   titleWorth?: number;
-}): Promise<VerdictResult> {
+  /** Pre-fetched season matchups (fetchSeasonMatchups); fetched here when absent. */
+  matchupsByWeek?: Record<number, SleeperMatchup[]>;
+  /** Latest week with final scores. Defaults to lastCompletedWeek over the matchups. */
+  resultsWeek?: number;
+  /** Clock for lastCompletedWeek when resultsWeek is absent. Defaults to now. */
+  now?: Date;
+}): Promise<LoadedVerdict> {
   if (args.seasonType !== "regular" || !args.nflWeek || args.nflWeek < 2) {
     return { ok: false, reason: "needs at least one finished regular-season week" };
   }
-  const settings = (args.league.settings ?? {}) as Record<string, unknown>;
-  const playoffWeekStart =
-    typeof settings.playoff_week_start === "number" && settings.playoff_week_start > 1
-      ? settings.playoff_week_start
-      : DEFAULT_PLAYOFF_WEEK_START;
-  const playoffTeams =
-    typeof settings.playoff_teams === "number" && settings.playoff_teams > 0
-      ? settings.playoff_teams
-      : DEFAULT_PLAYOFF_TEAMS;
+  const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(args.league);
   if (args.nflWeek >= playoffWeekStart) {
     return { ok: false, reason: "regular season is over; playoff brackets are not simulated mid-bracket yet" };
   }
   const me = args.snapshot.rosters.find((r) => r.is_me);
   if (!me) return { ok: false, reason: "your roster was not identified in this league" };
 
-  const weeks = Array.from({ length: playoffWeekStart - 1 }, (_, i) => i + 1);
-  const matchupsByWeek: Record<number, SleeperMatchup[]> = {};
-  await Promise.all(
-    weeks.map(async (w) => {
-      matchupsByWeek[w] = await getMatchups(args.league.league_id, w);
-    }),
-  );
+  const matchupsByWeek = args.matchupsByWeek ?? (await fetchSeasonMatchups(args.league));
+  // One rule for "which week just finished", shared with the email
+  // (buildBriefLeagues), the league page and Coach. Before 2026-11-27 the page
+  // and Coach used nflWeek - 1 while the email used lastCompletedWeek, so on a
+  // Tuesday or Wednesday the sim started a week apart and could name a
+  // different trade partner (Warren: email ladovina11, app Revolver420).
+  const resultsWeek = args.resultsWeek ?? lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
+  const firstUnplayedWeek = resultsWeek + 1;
+  // Every roster's players: injury status feeds the known-absence correction
+  // for all teams, not just mine.
+  const playersMap = args.playersMap ?? (await resolvePlayers(args.snapshot.rosters.flatMap((r) => r.player_ids)));
   const sim = buildSimInputFromSleeper({
     rosterIds: args.snapshot.rosters.map((r) => r.roster_id),
     matchupsByWeek,
-    firstUnplayedWeek: args.nflWeek,
+    firstUnplayedWeek,
     playoffWeekStart,
     playoffTeams,
+    medianGame,
+    players: playersMap,
   });
 
-  const playersMap = args.playersMap ?? (await resolvePlayers(me.player_ids));
   const meta = me.player_ids.map((id) => {
     const p = playersMap.get(id);
     return {
       id,
       name: p?.full_name || [p?.first_name, p?.last_name].filter(Boolean).join(" ") || id,
-      position: normalizePosition(p?.position ?? null),
+      position: playerPosition(p),
       age: typeof p?.age === "number" ? p.age : null,
     };
   });
@@ -87,9 +136,9 @@ export async function loadContendOrSellVerdict(args: {
     if (!m.position || !SKILL.includes(m.position)) continue;
     const value = args.playerValuesById[m.id];
     if (typeof value !== "number" || value <= 0) continue;
-    const started = startedPoints(matchupsByWeek, me.roster_id, m.id, args.nflWeek);
+    const started = startedPoints(matchupsByWeek, me.roster_id, m.id, firstUnplayedWeek);
     const others = meta.filter((o) => o.id !== m.id && o.position === m.position).map((o) => o.id);
-    const repl = replacementPpg(matchupsByWeek, me.roster_id, others, args.nflWeek);
+    const repl = replacementPpg(matchupsByWeek, me.roster_id, others, firstUnplayedWeek);
     players.push({
       player_id: m.id,
       name: m.name,
@@ -102,24 +151,135 @@ export async function loadContendOrSellVerdict(args: {
     });
   }
 
+  const inactive = inactiveRosterIds(matchupsByWeek, resultsWeek);
   const buyers = (position: string): BuyerInput[] => {
     const pos = normalizePosition(position);
     if (!pos) return [];
     return args.snapshot.rosters.map((r) => ({
       roster_id: r.roster_id,
-      label: r.owner_name ?? `Roster ${r.roster_id}`,
+      label: managerLabel(r),
       title_pct: 0,
       playoff_pct: 0,
       startable_at_pos: r.startable_counts?.[pos] ?? r.position_counts[pos] ?? 0,
       starters_at_pos: getRealisticStarterMax(args.snapshot, pos),
+      inactive: inactive.has(r.roster_id),
     }));
   };
 
-  return buildContendOrSellVerdict({
+  const result = buildContendOrSellVerdict({
     sim,
     rosterId: me.roster_id,
     players,
     buyers,
     titleWorth: args.titleWorth,
+    leagueType: args.snapshot.league_type,
+    tradeWindow: tradeWindow(buildFormatRulesFromSnapshot(args.snapshot), args.nflWeek),
   });
+  if (result.ok && result.verdict.candidates.length > 0) {
+    // Last finished week's lineups: a contender's starters are not on the table.
+    const lastRows = matchupsByWeek[firstUnplayedWeek - 1] ?? [];
+    const starters = new Set(lastRows.flatMap((m) => m.starters ?? []));
+    await attachAskLadders(result.verdict.candidates, args.snapshot, args.playerValuesById, playersMap, starters, result.verdict.league_odds);
+  }
+  return result.ok ? { ...result, resultsWeek } : result;
+}
+
+/**
+ * Puts an acceptable-to-great ask on every ranked buyer: real players from
+ * that buyer's roster, priced on the same scoring values as the player sold.
+ */
+async function attachAskLadders(
+  candidates: { player: VerdictPlayer; buyers: BuyerRead[] }[],
+  snapshot: LeagueSnapshot,
+  values: Record<string, number>,
+  known: Map<string, SleeperPlayer>,
+  starters: Set<string>,
+  leagueOdds: Record<number, TeamOdds>,
+): Promise<void> {
+  const buyerIds = new Set(candidates.flatMap((c) => c.buyers.map((b) => b.roster_id)));
+  const rosters = snapshot.rosters.filter((r) => buyerIds.has(r.roster_id));
+  const ids = rosters.flatMap((r) => r.player_ids).filter((id) => !known.has(id));
+  const fetched = ids.length > 0 ? await resolvePlayers(ids) : new Map<string, SleeperPlayer>();
+  const meta = (id: string) => known.get(id) ?? fetched.get(id);
+  // The buyer's own future rookie picks are a return too (Isaiah,
+  // 2026-11-27: "what would I trade Warren for?"). Redraft leagues have none.
+  // Priced on the same scoring scale as the players (alignPicksToScoring),
+  // so "about even" means the same thing for a pick as for a player.
+  const market =
+    snapshot.league_type === "redraft"
+      ? null
+      : await resolveFuturePickValues({
+          isSuperflex: snapshot.format === "superflex" || snapshot.format === "2qb",
+          isPpr: snapshot.scoring.includes("PPR"),
+          isHalfPpr: snapshot.scoring.includes("half-PPR"),
+        });
+  const pickValues = market ? alignPicksToScoring({ ...market, scoredById: values }) : new Map<string, number>();
+  const rosterIds = snapshot.rosters.map((r) => r.roster_id);
+  const rounds = resolveRookieRounds(snapshot.draft.rounds);
+  // The next draft's slot follows the ORIGINAL owner's finish, so a
+  // contender's 1st is priced as a late 1st (design QA 2026-11-27: a 9-2
+  // team's generic "2027 1st" overstated the return). Projected finish is
+  // the simulator's mean wins; thirds map to FantasyCalc's Late / Mid /
+  // Early. INTERNAL_HEURISTIC: equal thirds, not the league's real lottery.
+  const nextSeason = String(Number(snapshot.season) + 1);
+  const finish = Object.values(leagueOdds).sort((a, b) => b.mean_wins - a.mean_wins || b.title_pct - a.title_pct || a.roster_id - b.roster_id);
+  const tierOf = (rid: number): PickTier | undefined => {
+    const i = finish.findIndex((o) => o.roster_id === rid);
+    if (i < 0 || finish.length < 3) return undefined;
+    return i < finish.length / 3 ? "late" : i >= (2 * finish.length) / 3 ? "early" : "mid";
+  };
+  const picksFor = (rosterId: number): AskRung[] => {
+    if (pickValues.size === 0) return [];
+    const out: AskRung[] = [];
+    const push = (season: string, round: number, tier: PickTier | undefined, n: number) => {
+      const value = (tier ? pickValues.get(futurePickKey(season, round, tier)) : undefined) ?? pickValues.get(futurePickKey(season, round));
+      if (typeof value !== "number" || value <= 0) return;
+      const priced = tier && pickValues.has(futurePickKey(season, round, tier)) ? tier : undefined;
+      out.push({
+        player_id: `pick:${season}:${round}:${n}`,
+        kind: "pick",
+        // Rendered "their late 2027 1st" / "Revolver420's 2028 2nd" (render.ts).
+        name: `${priced ? `${priced} ` : ""}${season} ${ordinal(round)}`,
+        position: "PICK",
+        value,
+        age: null,
+        starter: false,
+      });
+    };
+    ownedPicksWithOrigin({ rosterId, rosterIds, tradedPicks: snapshot.draft.traded_picks, season: nextSeason, rounds }).forEach((p, n) =>
+      push(p.season, p.round, tierOf(p.original_owner), n),
+    );
+    for (const o of computeOwnedFuturePicks({ rosterId, rosterIds, tradedPicks: snapshot.draft.traded_picks, leagueSeason: snapshot.season, rounds })) {
+      if (o.season === nextSeason) continue;
+      for (let n = 0; n < o.count; n++) push(o.season, o.round, undefined, n);
+    }
+    return out;
+  };
+  const offersFor = (rosterId: number): AskRung[] => {
+    const r = rosters.find((x) => x.roster_id === rosterId);
+    if (!r) return [];
+    const out: AskRung[] = [];
+    for (const id of r.player_ids) {
+      const p = meta(id);
+      const position = playerPosition(p);
+      const value = values[id];
+      if (!p || !position || typeof value !== "number") continue;
+      // Never ask a seller to take back a hurt player (design QA, 2026-11-26).
+      if (p.injury_status) continue;
+      const name = p.full_name || [p.first_name, p.last_name].filter(Boolean).join(" ");
+      if (!name) continue;
+      out.push({ player_id: id, name, position, value, age: typeof p.age === "number" ? p.age : null, starter: starters.has(id) });
+    }
+    return [...out, ...picksFor(rosterId)];
+  };
+  for (const c of candidates) {
+    for (const b of c.buyers) {
+      b.ask = buildAskLadder({ targetValue: c.player.value, offers: offersFor(b.roster_id), excludePosition: c.player.position, soldAge: c.player.age });
+    }
+  }
+}
+
+function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${s}`;
 }

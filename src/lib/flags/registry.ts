@@ -27,7 +27,7 @@ export const FLAGS = {
     created: "2026-11-24",
     expires: "2027-03-31",
     variants: ["off", "on"],
-    rollout: [0],
+    rollout: [100],
   },
   aar_ready_email: {
     description:
@@ -38,12 +38,39 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [0],
   },
+  multi_league_home: {
+    description:
+      "Logged-in /home: one decisions feed across all leagues, built from the same DecisionItem builder as the weekly email so every email button lands on its matching item. On for everyone (Isaiah 2026-11-26: \"just ship\"); set FLAG_OVERRIDES=multi_league_home=off to send users back to /leagues.",
+    owner: "product steward",
+    created: "2026-11-26",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   contend_or_sell_verdict: {
     description:
-      "In-season contend-or-sell card on the hub (title odds, sell package, buyers, three voices) mirrored to Coach. Dark until the ledger logs it.",
+      "Coach mirror of the contend-or-sell verdict (prompt section + context field). Dark until a Coach test-set run clears it. The hub card moved to contend_or_sell_card.",
     owner: "trade advisor",
     created: "2026-11-24",
     expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [0],
+  },
+  contend_or_sell_card: {
+    description:
+      "The keep-or-sell card on the in-season league hub (playoff and league-win chances, sell package, buyers, three voices). On for everyone: /home and the weekly email already show the same calls (coordinator, 2026-11-26, under Isaiah's \"just ship\"). Split from contend_or_sell_verdict, which still gates the Coach prompt section until a Coach test-set run.",
+    owner: "product steward",
+    created: "2026-11-26",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
+  brief_pro_split: {
+    description:
+      "Free vs Pro split in the weekly brief (locked offer panel, /pricing links, blurred for-you labels). Off = beta: every account gets the full brief, matching the site's \"Free during the beta\". Turn on only after Isaiah makes the free/Pro call and billing is live.",
+    owner: "product steward",
+    created: "2026-11-26",
+    expires: "2027-06-30",
     variants: ["off", "on"],
     rollout: [0],
   },

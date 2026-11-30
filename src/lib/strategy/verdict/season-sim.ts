@@ -1,7 +1,7 @@
 /**
  * Season simulator: P(playoffs) and P(title) for every roster in a league,
- * from this season's weekly scores. Canonical for playoff_odds@v1 and
- * title_odds@v1 (src/lib/predictions/registry.ts). Pure, seeded, no IO.
+ * from this season's weekly scores. Canonical for playoff_odds@v2 and
+ * title_odds@v2 (src/lib/predictions/registry.ts). Pure, seeded, no IO.
  *
  * Model (stated so the stats steward can attack it):
  * - Each roster's weekly score is Normal(mean_i, sd). mean_i is the
@@ -11,6 +11,10 @@
  *   measures week-to-week luck, not the spread between teams.
  * - Remaining regular-season weeks are played on the real Sleeper
  *   schedule. Seeding: wins (ties count half), then points for.
+ * - Leagues with a weekly game against the median (Sleeper
+ *   league_average_match) play it in every simulated week too: the top
+ *   half of that week's draws gets a second win, so those leagues have
+ *   two decisions per week, the same as Sleeper's standings.
  * - Playoffs: fixed single-elimination bracket of `playoffTeams`, byes to
  *   the top seeds when the bracket is not a power of two (Sleeper's
  *   default 6-team shape gives seeds 1 and 2 a bye). One week per round.
@@ -18,7 +22,14 @@
  *   Baseline and move runs share a seed (common random numbers), so the
  *   delta is not swamped by simulation noise.
  *
- * Known gaps, logged not hidden: no injuries or bye weeks, no
+ * - Known absences: a starter Sleeper lists as Out, IR, PUP or suspended
+ *   today is taken out of his roster's mean for the weeks he is expected to
+ *   miss (`weeklyShift`, built by computeKnownAbsences in from-sleeper.ts).
+ *   Without it a team whose best RB just went on IR kept full credit for
+ *   his 20-point weeks.
+ *
+ * Known gaps, logged not hidden: no FUTURE injury luck (a thin roster and a
+ * deep one with equal scores still carry equal risk), no bye weeks, no
  * two-week playoff rounds, no lineup mistakes, a constant sd for every
  * roster. The prediction ledger is how we learn whether any of that
  * matters (Brier vs the standings baseline in the registry).
@@ -49,6 +60,42 @@ export interface SimInput {
   /** Remaining regular-season weeks, each a list of [roster_id, roster_id] games. */
   remaining: Array<Array<[number, number]>>;
   playoffTeams: number;
+  /**
+   * The league also plays the median each week (Sleeper
+   * league_average_match). Each simulated week then awards one extra win to
+   * every roster in the top half of that week's scores and a loss to the
+   * bottom half, on top of the head-to-head game. `teams[].wins` must
+   * already include the median games played (buildSimInputFromSleeper does).
+   */
+  medianGame?: boolean;
+  /**
+   * Points a roster is expected to be missing in each upcoming week, by
+   * roster_id (negative = weaker). Index 0 is the first remaining regular
+   * week; indexes past the regular season continue into playoff rounds.
+   * Missing entries are 0. Built from today's injury designations.
+   */
+  weeklyShift?: Record<number, number[]>;
+  /** The absences behind weeklyShift, for provenance ("how we got this"). */
+  absences?: KnownAbsence[];
+}
+
+/** A starter who is out right now, and what that costs his roster per week. */
+export interface KnownAbsence {
+  roster_id: number;
+  player_id: string;
+  position: string;
+  status: string;
+  /** Upcoming weeks he is assumed to miss. */
+  weeks_out: number;
+  /** His average in weeks this roster started him. */
+  ppg_started: number;
+  /** Who fills the slot (null = league bench level at the position). */
+  replacement_id: string | null;
+  replacement_ppg: number;
+  /** Share of this roster's scored weeks he started: how much of him the team mean holds. */
+  start_share: number;
+  /** Weekly points taken off the roster mean while he is out. */
+  weekly_loss: number;
 }
 
 export interface SimOptions {
@@ -56,6 +103,22 @@ export interface SimOptions {
   seed?: number;
   /** Points added to a roster's weekly mean (negative = weaker), by roster_id. */
   meanShift?: Record<number, number>;
+  /**
+   * Record one roster's head-to-head result in the FIRST remaining week and
+   * its playoff chance split by that result (the Sunday swing game). Reads
+   * the same draws, so it never changes any other output.
+   */
+  trackWeekOne?: number;
+}
+
+/** The tracked roster's next game, from the same simulated seasons. */
+export interface WeekOneSplit {
+  roster_id: number;
+  opponent_id: number;
+  /** Share of simulated seasons in which the roster won that game (ties count half). */
+  win_pct: number;
+  playoff_if_win: number;
+  playoff_if_loss: number;
 }
 
 export interface TeamOdds {
@@ -78,7 +141,10 @@ export type SimResult =
         shrink_games: number;
         weeks_remaining: number;
         playoff_teams: number;
+        median_game: boolean;
       };
+      /** Present when SimOptions.trackWeekOne named a roster with a game in week one. */
+      week_one?: WeekOneSplit;
     }
   | { ok: false; reason: string };
 
@@ -167,7 +233,9 @@ export function simulateSeason(input: SimInput, opts: SimOptions = {}): SimResul
   const sd = model.weekly_sd;
   const u = rng(seed);
   const z = normalSampler(u);
-  const draw = (i: number) => mean[i] + sd * z();
+  const shift = ids.map((id) => input.weeklyShift?.[id] ?? null);
+  // w = upcoming week index (regular weeks, then playoff rounds).
+  const draw = (i: number, w: number) => mean[i] + (shift[i]?.[w] ?? 0) + sd * z();
 
   const playoffHits = new Array(ids.length).fill(0);
   const titleHits = new Array(ids.length).fill(0);
@@ -184,16 +252,30 @@ export function simulateSeason(input: SimInput, opts: SimOptions = {}): SimResul
   const wins = new Float64Array(ids.length);
   const pf = new Float64Array(ids.length);
   const seedOrder = ids.map((_, i) => i);
+  const median = input.medianGame === true;
+  const weekPts = new Float64Array(ids.length * 2);
+  const weekIdx = new Int32Array(ids.length * 2);
+  const tracked = opts.trackWeekOne != null ? idx.get(opts.trackWeekOne) : undefined;
+  const trackedGame = tracked == null ? undefined : games[0]?.find(([a, b]) => a === tracked || b === tracked);
+  let trackWins = 0, playoffWin = 0, playoffLoss = 0, nWin = 0, nLoss = 0;
 
   for (let s = 0; s < sims; s++) {
     for (let i = 0; i < ids.length; i++) {
       wins[i] = teams[i].wins + teams[i].ties * 0.5;
       pf[i] = teams[i].points_for;
     }
-    for (const wk of games) {
+    let trackedResult = 0;
+    for (let w = 0; w < games.length; w++) {
+      const wk = games[w];
+      let n = 0;
       for (const [a, b] of wk) {
-        const pa = draw(a);
-        const pb = draw(b);
+        const pa = draw(a, w);
+        const pb = draw(b, w);
+        if (w === 0 && trackedGame && a === trackedGame[0] && b === trackedGame[1]) {
+          const mine = a === tracked ? pa : pb;
+          const theirs = a === tracked ? pb : pa;
+          trackedResult = mine > theirs ? 1 : mine < theirs ? -1 : 0;
+        }
         pf[a] += pa;
         pf[b] += pb;
         if (pa > pb) wins[a] += 1;
@@ -202,14 +284,35 @@ export function simulateSeason(input: SimInput, opts: SimOptions = {}): SimResul
           wins[a] += 0.5;
           wins[b] += 0.5;
         }
+        if (median) {
+          weekIdx[n] = a;
+          weekPts[n++] = pa;
+          weekIdx[n] = b;
+          weekPts[n++] = pb;
+        }
+      }
+      if (median && n >= 2) {
+        // Top half of this week's scores beats the median. Ties at the
+        // median are measure-zero with continuous draws, so ignore them.
+        const order = Array.from({ length: n }, (_, k) => k).sort((x, y) => weekPts[y] - weekPts[x]);
+        const half = Math.floor(n / 2);
+        for (let k = 0; k < half; k++) wins[weekIdx[order[k]]] += 1;
+        if (n % 2 === 1) wins[weekIdx[order[half]]] += 0.5;
       }
     }
     seedOrder.sort((x, y) => wins[y] - wins[x] || pf[y] - pf[x] || x - y);
     for (let i = 0; i < ids.length; i++) winSum[i] += wins[i] - (teams[i].wins + teams[i].ties * 0.5);
     for (let k = 0; k < playoffTeams; k++) playoffHits[seedOrder[k]]++;
+    if (trackedGame && tracked != null) {
+      const made = seedOrder.indexOf(tracked) < playoffTeams ? 1 : 0;
+      trackWins += trackedResult > 0 ? 1 : trackedResult === 0 ? 0.5 : 0;
+      if (trackedResult > 0) { nWin++; playoffWin += made; }
+      else if (trackedResult < 0) { nLoss++; playoffLoss += made; }
+    }
 
     // Bracket: slots hold team index or -1 for a bye.
     let field = order.map((seedNo) => (seedNo <= playoffTeams ? seedOrder[seedNo - 1] : -1));
+    let round = games.length;
     while (field.length > 1) {
       const next: number[] = [];
       for (let k = 0; k < field.length; k += 2) {
@@ -217,9 +320,10 @@ export function simulateSeason(input: SimInput, opts: SimOptions = {}): SimResul
         const b = field[k + 1];
         if (a < 0) next.push(b);
         else if (b < 0) next.push(a);
-        else next.push(draw(a) >= draw(b) ? a : b);
+        else next.push(draw(a, round) >= draw(b, round) ? a : b);
       }
       field = next;
+      round++;
     }
     if (field[0] >= 0) titleHits[field[0]]++;
   }
@@ -245,6 +349,18 @@ export function simulateSeason(input: SimInput, opts: SimOptions = {}): SimResul
       shrink_games: SHRINK_GAMES,
       weeks_remaining: games.length,
       playoff_teams: playoffTeams,
+      median_game: median,
     },
+    ...(trackedGame && tracked != null && nWin > 0 && nLoss > 0
+      ? {
+          week_one: {
+            roster_id: ids[tracked],
+            opponent_id: ids[trackedGame[0] === tracked ? trackedGame[1] : trackedGame[0]],
+            win_pct: trackWins / sims,
+            playoff_if_win: playoffWin / nWin,
+            playoff_if_loss: playoffLoss / nLoss,
+          },
+        }
+      : {}),
   };
 }

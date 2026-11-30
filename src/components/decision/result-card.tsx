@@ -1,8 +1,9 @@
+import { ANALYST } from "@/lib/decisions/analysts";
 import type {
+  AnalystTake,
   PickOutput,
   StrategyClarifyOutput,
   TradeIncomingOutput,
-  TradeVoice,
   TradeOutboundOutput,
 } from "@/lib/engine/schemas";
 import { ClientCopy } from "./client-copy";
@@ -158,6 +159,11 @@ export function TradeIncomingResult({
       <div className="px-5 pb-5 pt-3 text-xl font-semibold leading-tight text-foreground">
         {result.recommendation}
       </div>
+      {result.analysts && result.analysts.length > 0 && (
+        <Row label="The three analysts">
+          <AnalystTakes takes={result.analysts} />
+        </Row>
+      )}
       <Row label="Why">
         <ul className="space-y-1.5">
           {result.reasoning.map((r, i) => (
@@ -165,11 +171,6 @@ export function TradeIncomingResult({
           ))}
         </ul>
       </Row>
-      {result.voices && result.voices.length > 0 && (
-        <Row label="Three voices">
-          <TradeVoices voices={result.voices} />
-        </Row>
-      )}
       <Row label="Opponent read">{result.opponent_read}</Row>
       <Row label="Opportunity cost">{result.opportunity_cost}</Row>
       {result.action === "counter" && result.counter_offer && (
@@ -187,6 +188,50 @@ export function TradeIncomingResult({
         </Row>
       )}
       <CalibrationFooter />
+    </div>
+  );
+}
+
+// The three analysts' takes on an incoming offer. They can disagree; the
+// count line says how they split so the user weighs it rather than obeys.
+const TAKE_LABEL: Record<AnalystTake["stance"], string> = {
+  accept: "Take it",
+  counter: "Counter",
+  decline: "Pass",
+  wait: "Wait",
+};
+function AnalystTakes({ takes }: { takes: AnalystTake[] }) {
+  const counts = new Map<string, number>();
+  for (const t of takes) counts.set(t.stance, (counts.get(t.stance) ?? 0) + 1);
+  const split = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([s, n]) => `${n} ${TAKE_LABEL[s as AnalystTake["stance"]].toLowerCase()}`)
+    .join(", ");
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs text-muted-2">{counts.size === 1 ? `All three say ${TAKE_LABEL[takes[0].stance].toLowerCase()}.` : `They split: ${split}.`}</p>
+      <ul className="space-y-2">
+        {takes.map((t) => {
+          const a = ANALYST[t.voice];
+          return (
+            <li key={t.voice} className="flex gap-2.5">
+              <span
+                className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                style={{ background: a.color }}
+                aria-hidden
+              >
+                {a.letter}
+              </span>
+              <span>
+                <b style={{ color: a.color }}>
+                  {a.name} · {TAKE_LABEL[t.stance]}.
+                </b>{" "}
+                <span className="text-muted">{t.line}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -511,49 +556,4 @@ function formatOutboundVerdict(r: TradeOutboundOutput): string {
     `Engine v0 backtest and methodology: dynastygeneral.app/scoreboard`,
   );
   return lines.join("\n");
-}
-
-const VOICE_LABEL: Record<TradeVoice["voice"], string> = {
-  moneyball: "Moneyball",
-  gambler: "Gambler",
-  strategist: "Strategist",
-};
-
-const STANCE_LABEL: Record<TradeVoice["stance"], { text: string; cls: string }> = {
-  take: { text: "Take it", cls: "text-success" },
-  lean_take: { text: "Lean take", cls: "text-success" },
-  split: { text: "Split", cls: "text-muted" },
-  lean_pass: { text: "Lean pass", cls: "text-danger" },
-  pass: { text: "Pass", cls: "text-danger" },
-};
-
-/**
- * Competing reads of one offer (Moneyball value math, Gambler title
- * odds, Strategist window). Shown so the user weighs the call instead of
- * receiving a bare verdict; a consensus line appears only when all three
- * agree on a direction.
- */
-function TradeVoices({ voices }: { voices: TradeVoice[] }) {
-  const dir = (s: TradeVoice["stance"]) =>
-    s === "take" || s === "lean_take" ? 1 : s === "pass" || s === "lean_pass" ? -1 : 0;
-  const dirs = voices.map((v) => dir(v.stance));
-  const consensus = dirs.length === 3 && dirs[0] !== 0 && dirs.every((d) => d === dirs[0]);
-  return (
-    <div className="space-y-2">
-      <div className="text-xs text-muted">
-        {consensus ? "All three voices agree." : "The voices split. Weigh them against your plan."}
-      </div>
-      <ul className="space-y-2">
-        {voices.map((v) => (
-          <li key={v.voice}>
-            <span className="font-semibold text-foreground">{VOICE_LABEL[v.voice]}</span>{" "}
-            <span className={`font-mono text-[10px] uppercase tracking-[0.16em] ${STANCE_LABEL[v.stance].cls}`}>
-              {STANCE_LABEL[v.stance].text}
-            </span>
-            <div className="text-muted">{v.line}</div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }

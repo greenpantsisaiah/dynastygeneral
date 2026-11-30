@@ -49,10 +49,13 @@ export function TradeForm({
   leagueId,
   sleeperUsername,
   mode,
+  prefill,
 }: {
   leagueId: string;
   sleeperUsername?: string;
   mode: EngineMode;
+  /** From a /home trade card: the opening offer to check (comma-separated). */
+  prefill?: { send: string; receive: string; manager: string };
 }) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ApiResponse | null>(null);
@@ -60,16 +63,28 @@ export function TradeForm({
   const [paywall, setPaywall] = useState<PaywallReason | null>(null);
   // Screenshot import fills the incoming fields. `version` remounts the
   // token inputs so they pick up the new initial values (still editable).
-  const [prefill, setPrefill] = useState<(ScreenshotTrade & { version: number }) | null>(null);
+  const [shot, setShot] = useState<(ScreenshotTrade & { version: number }) | null>(null);
   const [submitAfterFill, setSubmitAfterFill] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   function onScreenshotApply(trade: ScreenshotTrade, evaluate: boolean) {
-    setPrefill((prev) => ({ ...trade, version: (prev?.version ?? 0) + 1 }));
+    setShot((prev) => ({ ...trade, version: (prev?.version ?? 0) + 1 }));
     setResult(null);
     setSubmitAfterFill(evaluate);
     track({ event: "trade_screenshot_imported", league_id: leagueId, evaluate });
   }
+
+  // A screenshot import wins over the /home card prefill once it lands.
+  const fill = shot
+    ? {
+        send: shot.you_send.join(", "),
+        receive: shot.you_receive.join(", "),
+        manager: shot.other_manager ?? "",
+        version: shot.version,
+      }
+    : prefill
+      ? { ...prefill, version: 0 }
+      : null;
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -162,7 +177,7 @@ export function TradeForm({
       <form ref={formRef} onSubmit={onSubmit} className="grid gap-4">
         {mode === "incoming" ? (
           <IncomingFields
-            prefill={prefill}
+            fill={fill}
             onMounted={() => {
               if (submitAfterFill) {
                 setSubmitAfterFill(false);
@@ -252,13 +267,13 @@ function MetaWrap({
 }
 
 function IncomingFields({
-  prefill,
+  fill,
   onMounted,
 }: {
-  prefill: (ScreenshotTrade & { version: number }) | null;
+  fill: { send: string; receive: string; manager: string; version: number } | null;
   onMounted: () => void;
 }) {
-  const v = prefill?.version ?? 0;
+  const v = fill?.version ?? 0;
   // Fires after the remounted inputs hold the screenshot's values, so a
   // "Looks right. Evaluate" submit reads the filled form.
   useEffect(() => {
@@ -270,7 +285,7 @@ function IncomingFields({
       <Field label="You send (your assets going out)">
         <AssetTokenInput
           key={`send-${v}`}
-          initialValue={prefill?.you_send.join(", ") ?? ""}
+          initialValue={fill?.send ?? ""}
           name="you_send"
           required
           placeholder="Type a player or pick. Add multiple. e.g. Jalen Hurts, 2027 2nd"
@@ -279,7 +294,7 @@ function IncomingFields({
       <Field label="You receive (their assets coming to you)">
         <AssetTokenInput
           key={`receive-${v}`}
-          initialValue={prefill?.you_receive.join(", ") ?? ""}
+          initialValue={fill?.receive ?? ""}
           name="you_receive"
           required
           placeholder="Type a player or pick. Add multiple. e.g. Malik Nabers, 2026 4th"
@@ -289,7 +304,7 @@ function IncomingFields({
         <input
           key={`manager-${v}`}
           name="other_manager"
-          defaultValue={prefill?.other_manager ?? ""}
+          defaultValue={fill?.manager ?? ""}
           placeholder="EO386 · TeamName"
           className={inputCls}
         />

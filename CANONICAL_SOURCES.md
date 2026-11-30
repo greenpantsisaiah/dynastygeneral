@@ -31,6 +31,20 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: an inline `position.toUpperCase() === "DEF"` normalizer, or a hand-rolled `normPos` closure that maps DEF -> DST. Lint rule "no inline DEF->DST position normalizer (use normalizePosition)" bans the `.toUpperCase() === "DEF"` shape outside `schema.ts`.
 - **Bug class avoided**: 2026-05-23 architecture audit found 4 near-identical DEF -> DST normalizers (two byte-identical `normPos` closures in the hub and Coach route, plus `forecast.toPosition` and a scout inline). Code checking `=== "DST"` without the merge silently misses `DEF` and vice versa.
 
+### Player position (two-way players)
+
+- **Canonical**: `playerPosition(p)` in `src/lib/strategy/archetypes/schema.ts`
+- **Returns**: `Position | null`. `position` through `normalizePosition`, else the first fantasy-relevant entry of `fantasy_positions`, else null.
+- **Consumers**: snapshot per-roster counts + named players (`league-state/snapshot.ts`), the priced pool depth lookup, contender-outlook forecast, contend-or-sell verdict loader, scout scoring, game-day lineup.
+- **Anti-pattern**: `normalizePosition(p.position)` on a raw Sleeper player record. It drops two-way players from every count.
+- **Bug class avoided**: 2026-11-26 Europa hub "POSITION UNKNOWN" banner. Travis Hunter is Sleeper `position: "DB"`, `fantasy_positions: ["DB", "WR"]`; a rostered WR counted as no position. Locked by `evals/real-league-integrity.test.ts` (live pipeline on every real-league fixture) and `evals/incidents.test.ts`.
+
+### Production incident log
+
+- **Canonical**: `recordIncident` / `recordIncidentSoon` / `withCronIncidents` in `src/lib/ops/incidents.ts`; read by `/api/ops/incidents` and the hourly incident watch. Contract: `docs/team/INCIDENTS.md`.
+- **Rule**: production faults are recorded here, deduped by fingerprint. Tagged `console.error("[stage]", ...)` lines are captured automatically; crons are wrapped; severe integrity issues record per kind.
+- **Anti-pattern**: a surface-specific alert path, an unwrapped cron, an untagged silent catch, or showing raw engine diagnostics to users instead of recording them.
+
 ### Roster identity (is this my roster, co-owner-aware)
 
 - **Canonical**: `isRosterOwnedBy(roster, sleeperUserId)` in `src/lib/sleeper/roster-identity.ts`
@@ -39,6 +53,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: the snapshot `is_me` (`snapshot.ts`), and every "find my roster" resolution (`leagues/[leagueId]/page.tsx`, `scout/[username]/page.tsx`, `engine/context.ts`, `sleeper/draft-state.ts`, `sleeper/history.ts`, `rankings/league-context.ts`, `posture/champion-history.ts`).
 - **Anti-pattern**: `roster.owner_id === userId` inline for identity resolution (skips `co_owners`). Lint rule "no raw owner_id identity resolution (use isRosterOwnedBy)" bans `.owner_id ===` outside the canonical.
 - **Bug class avoided**: 2026-05-23 architecture audit found 5 identity resolutions with 3 different co-owner behaviors; the snapshot's own `is_me` omitted `co_owners` despite INVARIANTS.md flagging co-ownership as a trust-breaking class (a co-owner viewing their hub got `is_me: false` on their own team, cascading wrong identity to the Decision card, Coach context, and position counts).
+
+### Manager identity + player ownership for Coach (one manager, several names)
+
+- **Canonical**: `managerIdentities(rosters)`, `buildIdentityCheck({ message, identities, players, fetchedAt })`, and `findOwnershipContradictions(reply, identities, players)` in `src/lib/coach/league-identity.ts`. Source fields: `team_name`, `manager_name`, `co_manager_names` on `RosterSnapshot` (`league-state/snapshot.ts`); `owner_name` stays the display label every other surface reads.
+- **Returns**: per roster every label it answers to (team name, handle, co-managers) plus a "Team (handle)" display; a pre-model `[IDENTITY CHECK]` block placing each manager and player the user named on a live roster; post-model `wrong_owner` / `alias_split` issues.
+- **Display label (every surface)**: `managerLabel(roster)` in the same file is THE one string a surface prints for a manager: "Team (handle)" when the team name and the handle differ, the one name otherwise, "Roster N" only when Sleeper has no name. It equals `managerIdentities(...).display`. Consumers: the trade buyer label (`verdict/load.ts`), the email week (`email/build-brief.ts`), the /home rival (`decisions/character.ts`), the league page standings and draft banners, opponent characterizations / observations, trade opportunities, pick approach, the game-day `teamLabel`, and the Coach opponent `owner`. Lint "no inline manager label fallback (use managerLabel)" bans `owner_name ?? \`Roster` outside the canonical; `evals/surface-parity.test.ts` checks every manager name on the email, /home and page paths is a roster's identity display (issue #187).
+- **Use**: the Coach route ships `also_known_as` / `team_name` / `manager` per opponent, injects the identity block into the user turn, and appends a correction plus logs `[coach:ownership]` (opens an incident) when a reply contradicts the rosters.
+- **Anti-pattern**: shipping a manager to an LLM under one name only, or letting the model state "X rosters Y" from web search, chat history, or draft history instead of the live rosters.
+- **Bug class avoided**: 2026-11-28 founder report (The Final Countdown). "KnewJack offered me Waller"; Coach said Waller was on "Mud Crabs, not KnewJack, per the snapshot". KnewJack is Mud Crabs. Locked by `evals/coach-league-identity.test.ts` (real-league snapshot).
 
 ### Roster ownership (which players a roster owns right now, draft-status-gated)
 
@@ -157,6 +180,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Returns**: `OpportunityProfile` = `{ snap_share, targets_per_game, adot, drop_rate, rz_targets_per_game, targets }`, every field nullable (graceful when a season carries no usage row)
 - **Inputs**: one `PlayerSeasonStats` (or `undefined`) from the free Sleeper `/stats` feed. Pure, no fetch. Clamps `snap_share` to 0-1 and guards a zero-snap denominator.
 - **Use**: the per-player earned-role read anywhere it surfaces (inflection opportunity signal, Coach `my_roster.players[].opportunity`, Stage 2 candidate / player cards). Per the dynasty-canon-keeper grounding (2026-05-25, ARCHITECTURE_UNIFICATION_PLAN.md "data right" addendum): opportunity (target / weighted-opportunity share, sticky ~0.70 YoY, ~0.95 corr with PPR) is the research-defensible usage signal. It informs a PROJECTION read, never a value-scale multiplier.
+- **Denominator rule (2026-11-28)**: `snap_share` is over the team's WHOLE season (`team_season_off_snaps`, the largest `tm_off_snp` on that team, filled by `attachTeamSeasonSnaps`), because Sleeper's `tm_off_snp` counts only the games the player played. `snap_share_basis` says which denominator was used (`season`, or `games_played` when the team join is missing); `snap_share_in_games_played` + `games_played` carry the in-games view as context. Bug: Coach told Isaiah Shedeur Sanders "ran a 60% snap share" in 2025 (376 of 625 snaps in his 8 games); over Cleveland's 1,031 snaps it was 36%.
 - **Anti-pattern**: dividing player snaps by `team_off_snaps` inline (re-derives snap share without the clamp / zero-guard), or re-computing aDOT / drop rate / RZ-per-game in a surface. Lint rule "no inline snap-share derivation (use buildOpportunityProfile)" bans the `/ ...team_off_snaps` signature outside the canonical.
 - **Bug class avoided**: the value-scale trap. A rookie / proven multiplier on FantasyCalc value is indefensible (Brill-Wyner 2024; same lesson as the data-disproven TE down-multiplier). The defensible lever is age-adjusted opportunity wired as a projection prior, position-conditioned. Locked by `evals/opportunity-profile.test.ts`.
 
@@ -396,7 +420,8 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Canonical**: `simulateSeason(input, opts)` in `src/lib/strategy/verdict/season-sim.ts`, fed by `buildSimInputFromSleeper(args)` in `src/lib/strategy/verdict/from-sleeper.ts`
 - **Returns**: `SimResult`: per roster `{ playoff_pct, title_pct, mean_wins, weekly_mean }` plus the model provenance (league mean, weekly sd, shrink games, sims, seed). `{ ok: false, reason }` when there are too few scored weeks to estimate weekly variance (it declines; it never guesses).
 - **Inputs**: this season's scored weeks and remaining schedule from Sleeper matchups (`getMatchups`), `playoff_week_start`, `playoff_teams`. Optional `meanShift` for a what-if move; baseline and move runs share a seed (common random numbers) so the delta is not simulation noise.
-- **Prediction types**: `playoff_odds@v1`, `title_odds@v1`, `title_odds_delta@v1` in `src/lib/predictions/registry.ts`. Every number it produces is a registered hypothesis until the ledger moves it.
+- **Known absences**: `buildSimInputFromSleeper({ ..., players })` runs `computeKnownAbsences` (`verdict/from-sleeper.ts`): a starter Sleeper lists as Out / IR / PUP / suspended today comes off his roster's mean for the weeks he will miss (`SimInput.weeklyShift`, provenance in `SimInput.absences`). Loss per week = his start share x (started ppg minus the next healthy non-starter at his position, else league bench level). Absence lengths are rule floors (`KNOWN_ABSENCE_WEEKS`: IR/PUP 4 games minus games already missed, Out/suspended 1) pending a measured table. Every caller passes the players map; omitting it is the 2026-11-29 bug (injured starters kept full credit). Locked by `evals/known-absences.test.ts`.
+- **Prediction types**: `playoff_odds@v2`, `title_odds@v2`, `title_odds_delta@v2` (v1 retired 2026-11-29 when the known-absence correction landed) in `src/lib/predictions/registry.ts`. Every number it produces is a registered hypothesis until the ledger moves it.
 - **Anti-pattern**: estimating "you are a contender" from standings, record, or roster age in a surface; a second Monte Carlo; or a hardcoded odds band in copy. Read the simulator.
 - **Bug class avoided**: the mid-season keep-going-or-sell decision answered by vibes or by the draft-time win-now score, which never saw a single game result.
 
@@ -404,9 +429,38 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 - **Canonical**: `buildContendOrSellVerdict(args)` in `src/lib/strategy/verdict/compose.ts`, composed from `offseasonValueDecay` (`verdict/decay.ts`, reads `ageRetention`), `rankBuyers` (`verdict/buyers.ts`, reads `startable_counts` + realistic starter need) and `convene` (`verdict/voices.ts`).
 - **Returns**: `ContendOrSellVerdict`: my odds, title rank, sell candidates (decay, weekly points lost, title odds if sold, ranked buyers with reasons), the package delta, roster retained share, the voice panel (Moneyball, Gambler, Strategist; consensus flag; headline), `contender_premium: 0 / unknown`, provenance listing the prediction types it cites.
-- **Rule**: one verdict object feeds the hub card, Coach, and the weekly email. Voices are policies over the same registered facts; they may not cite a number that is not in `VoiceFacts`. Copy never implies a contender should overpay (`contender_premium@v1` is unknown).
+- **Rule**: one verdict object feeds the hub card, Coach, and the weekly email. The results week (which week just finished) is `lastCompletedWeek`, resolved inside `loadContendOrSellVerdict` and returned as `resultsWeek`; surfaces label the call with that value, never `nflWeek - 1`. Locked by `evals/surface-parity.test.ts`. Voices are policies over the same registered facts; they may not cite a number that is not in `VoiceFacts`. Copy never implies a contender should overpay (`contender_premium@v1` is unknown).
 - **Anti-pattern**: a surface that re-runs the simulator with its own inputs, re-derives decay from age, or writes its own sell / push call. Consume the verdict.
 - **Bug class avoided**: board, Coach and email giving three different contend-or-sell answers for one roster.
+
+### Future rookie pick market value (trade asks)
+
+- **Canonical**: `resolveFuturePickValues({ isSuperflex, isPpr, isHalfPpr })` in `src/lib/players/values.ts`, keyed by `futurePickKey(season, round)`
+- **Returns**: `Map<"season:round", number>` on the SAME 0-100 scale as player values: FantasyCalc prices picks in its player feed, so `normalizeFantasyCalcValues` runs one normalization (top-3 average) over both. Only the slot-unknown entry ("2027 1st") is read; the Early/Mid/Late variants need a draft slot we do not know.
+- **Inputs**: league format. Ownership comes from `computeOwnedFuturePicks` (traded_picks aware).
+- **Scoring alignment**: players are priced through the `VALUE_MODE` blend, picks have no rubric, so `alignPicksToScoring` (value-mode.ts) shifts each pick by the median scoring-minus-market of players with a market value within 15% of it. In market mode the shift is 0. Without it a pick would read slightly rich next to a player of equal market value in the "about even" band.
+- **Emailed trades**: the weekly brief saves each emailed trade item (`emailedTradeRows` / `saveEmailedTrades`, table `emailed_decision_items`, migration 0019); `/home` and the league page show it as emailed until its trade-by time (`loadEmailedTrades` + `overlayEmailedTrades` in `src/lib/decisions/emailed.ts`). Anti-pattern: re-deriving an emailed trade live in the app before its deadline.
+- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?").
+- **Distinct (NOT this canonical)**: `startupPickValue` (startup draft slots) and `valueForFuturePick` (the scout's 180-point roster-strength scale). Neither composes with player values in a trade ask.
+- **Anti-pattern**: pricing a future pick for a trade ask from the scout scale or a hand-written round table.
+- **Bug class avoided**: a trade card that names a buyer but no return, or tells the user to "ask for their draft picks" with no pick named.
+
+### Signup source attribution (which channel sent a signup)
+
+- **Canonical**: `parseSignupSource(input)` and `signupSourceFromLanding({ search, referrer, ownHost })` in `src/lib/growth/signup-source.ts`
+- **Returns**: `SignupSource | null` (lowercased `utm_source` / `utm_medium` / `utm_campaign` / `utm_content` / `ref` / `referrer_host`, each `[a-z0-9_.-]`, max 64 chars; null when nothing usable)
+- **Inputs**: the landing URL query string + `document.referrer` (client), or the untrusted `source` body field (server). Stored on the account as `user_metadata.signup_utm` by `/api/brief-signup`.
+- **Rule**: attribution never blocks a signup; parse per field (same salvage discipline as `parseCoachRequest`).
+- **Anti-pattern**: reading `utm_*` params inline in another signup surface, or putting `source` inside the strict body schema so a bad tag 400s the signup.
+- **Bug class avoided**: 2026-11-26 traffic plan had no way to count signups per channel (league chats, Reddit, podcasters, paid tests). Locked by `evals/signup-source.test.ts`.
+
+### Signup funnel events (visits to accounts, per channel)
+
+- **Canonical**: `src/lib/growth/funnel.ts` (`outcomeForBranch`, `buildFunnelRow`, `parseClientFunnelEvent`, `recordFunnelEvent`, `summarizeFunnel`), table `funnel_events` (migration 0020), client beacon `POST /api/funnel`, server `signup_result` written inside `/api/brief-signup`, read at `/admin/growth`.
+- **Returns**: per UTC day and channel (utm_source, else referrer_host, else direct): distinct visits, form starts, submits, results by outcome (ok / existing / bad_username / invalid / rate_limited / sleeper_down / server_error), and accounts (auth users with `signup_source: landing_brief`, grouped by `signup_utm`).
+- **Rule**: writes are fire-and-forget and never throw; a failed insert is logged (message + stack) and dropped, so measurement can never fail a signup. Source fields reuse `signup-source.ts`. No email, IP or Sleeper username is stored; service role only (RLS on, no policies).
+- **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.
+- **Bug class avoided**: 2026-11-29 nobody on the team could read GTM/GA, so channel conversion was unmeasurable before any ad spend (issue #231). Locked by `evals/funnel.test.ts`.
 
 ### Feature flags and experiments
 

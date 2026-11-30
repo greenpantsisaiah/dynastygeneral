@@ -1,0 +1,99 @@
+/**
+ * /home "Your teams" lines (src/lib/decisions/character.ts): posture only
+ * in dynasty and keeper, redraft framed as this season only, the rival is
+ * the other team with the best chance to win the league, games back counts
+ * ties as half, the favorite case reads as the favorite, and copy carries
+ * no em dash. Plus the shared rosterValueRank helper.
+ * Run: npm run test:league-character
+ */
+import { titleRace, attachFirstMove, characterChip, characterLine, characterSentence, rivalLine, teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
+import { rosterValueRank } from "../src/lib/strategy/posture/detect";
+import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
+
+let passed = 0;
+let failed = 0;
+function check(name: string, cond: boolean, detail?: string) {
+  if (cond) { passed++; console.log(`  ✓ ${name}`); } else { failed++; console.log(`  ✗ ${name}${detail ? ` (${detail})` : ""}`); }
+}
+
+const dyn: LeagueCharacter = {
+  kind: "dynasty",
+  posture: { category: "rebuilder", headline: "Patient build: 9th of 12 in roster value, 3 future firsts through 2030. Title window opens 2028." },
+  strongest: { position: "QB", rank: 5, total: 12 },
+  weakest: { position: "RB", rank: 10, total: 12 },
+  me: { wins: 7, losses: 4, ties: 0, title_pct: 0.01, playoff_pct: 0.7 },
+  rival: { manager: "Willfredson", wins: 9, losses: 2, ties: 0, title_pct: 0.35 },
+};
+console.log("\n1. Character line");
+check("dynasty: posture chip", characterChip(dyn) === "Rebuilder");
+check("dynasty: posture headline then the fact sentence", characterLine(dyn) === "Title window opens 2028. QB is the strongest room at 5th of 12, thin at RB (10th of 12): a 7-4 playoff team, 2 games back of Willfredson.", characterLine(dyn) ?? "");
+const red: LeagueCharacter = { ...dyn, kind: "redraft", posture: null, me: { ...dyn.me!, playoff_pct: 0.9 } };
+check("redraft: no war year, facts only", characterLine(red) === "QB is the strongest room at 5th of 12, thin at RB (10th of 12): a 7-4 playoff team, 2 games back of Willfredson." && !characterLine(red)!.includes("War year"), characterLine(red) ?? "");
+const yard: LeagueCharacter = {
+  kind: "redraft", posture: null,
+  strongest: { position: "WR", rank: 4, total: 10 }, weakest: { position: "QB", rank: 10, total: 10 },
+  me: { wins: 7, losses: 4, ties: 0, title_pct: 0.25, playoff_pct: 0.9 },
+  rival: { manager: "yardmaster9000", wins: 7, losses: 4, ties: 0, title_pct: 0.3 },
+};
+check("redraft tile: the Imaginary Football case reads as a characterization", teamTile("i", "Imaginary Football", yard)!.note === "WR is the strongest room at 4th of 10, weakest QB room in the league: a 7-4 title threat, neck and neck with yardmaster9000.", teamTile("i", "I", yard)!.note ?? "");
+check("same record, odds 15 points apart: level on record, not neck and neck", characterSentence({ ...yard, me: { ...yard.me!, title_pct: 0.15 }, rival: { ...yard.rival!, title_pct: 0.4 } }) === "WR is the strongest room at 4th of 10, weakest QB room in the league: a 7-4 title threat, level on record with yardmaster9000 (15% vs 40% to win it all).", characterSentence({ ...yard, me: { ...yard.me!, title_pct: 0.15 }, rival: { ...yard.rival!, title_pct: 0.4 } }) ?? "");
+check("favorite: names the closest chaser", characterSentence({ ...yard, me: { ...yard.me!, title_pct: 0.4 } }) === "WR is the strongest room at 4th of 10, weakest QB room in the league: the 7-4 title favorite, yardmaster9000 closest at 30%.");
+check("first move: lineup move wins over a trade", attachFirstMove(teamTile("i", "I", yard)!, { lineupMove: "Start A over B by 12:00 PM CT.", items: [{ kind: "trade", league_id: "i", title: "Offer X to Y.", priority: 9 }] }).move === "Start A over B by 12:00 PM CT.");
+check("first move: top trade for this league only", attachFirstMove(teamTile("i", "I", yard)!, { items: [{ kind: "trade", league_id: "other", title: "No.", priority: 99 }, { kind: "trade", league_id: "i", title: "Offer X to Y.", priority: 9 }, { kind: "league_call", league_id: "i", title: "Play to win this season.", priority: 999 }] }).move === "Offer X to Y.");
+check("redraft: chip is the playoff odds", /^Playoffs \S+%$/.test(characterChip(red) ?? ""), characterChip(red) ?? "");
+
+check("article: an 11-11, an 8-3, a 7-4", characterSentence({ ...yard, me: { ...yard.me!, wins: 11, losses: 11, title_pct: 0.01, playoff_pct: 0.3 } })!.includes("an 11-11 bubble team") && characterSentence({ ...yard, me: { ...yard.me!, wins: 8, losses: 3 } })!.includes("an 8-3 title threat") && characterSentence(yard)!.includes("a 7-4"));
+
+console.log("\n2. Rival line");
+check("behind: names rival, record, odds, games back", rivalLine(dyn) === "Top rival: Willfredson, 9-2, 35% to win the league. You are 2 games back at 7-4, <2% to win it.", rivalLine(dyn) ?? "");
+const fav: LeagueCharacter = { ...dyn, me: { ...dyn.me!, title_pct: 0.4 } };
+check("favorite: says so and names the next team", rivalLine(fav) === "You are the favorite to win the league at 40%. Next: Willfredson, 9-2, 35%.", rivalLine(fav) ?? "");
+const tie: LeagueCharacter = { ...dyn, me: { ...dyn.me!, wins: 8, losses: 2, ties: 1 }, rival: { ...dyn.rival!, wins: 9, losses: 2 } };
+check("a tie counts as half a game", rivalLine(tie)!.includes("0.5 games back at 8-2-1"), rivalLine(tie) ?? "");
+check("no rival line without odds", rivalLine({ ...dyn, me: null }) === null);
+for (const c of [dyn, red, fav, tie]) check("no em dash", !`${characterLine(c)} ${rivalLine(c)}`.includes("—"));
+
+console.log("\n3. rosterValueRank");
+const snap = { rosters: [
+  { roster_id: 1, player_ids: ["a", "b"] },
+  { roster_id: 2, player_ids: ["c"] },
+  { roster_id: 3, player_ids: [] },
+] } as unknown as LeagueSnapshot;
+const v: Record<string, number> = { a: 10, b: 5, c: 30 };
+check("ranks by summed value", rosterValueRank({ snap, rosterId: 1, valueOf: (id) => v[id] }) === 2);
+check("top roster is 1", rosterValueRank({ snap, rosterId: 2, valueOf: (id) => v[id] }) === 1);
+check("unknown roster is null", rosterValueRank({ snap, rosterId: 9, valueOf: (id) => v[id] }) === null);
+
+const tile = teamTile("12m", "12 Man", dyn)!;
+check("tile: posture chip, year headline, then facts", tile.chip === "Rebuilder" && tile.note!.startsWith("Title window opens 2028. QB is the strongest room"), tile.note ?? "");
+check("tile: games back from records", tile.rival?.gamesBack === 2 && tile.rival?.favorite === false && tile.rival?.myRecord === "7-4");
+check("tile: rooms carried as rank meters", tile.best?.rank === 5 && tile.thinnest?.rank === 10);
+const bal = teamTile("b", "B", { ...dyn, posture: { category: "balanced", headline: "5th of 12 in roster value, 6th in future picks: mid-pack now and later." } })!;
+check("tile: balanced drops the filler headline", bal.chip === "Balanced" && !bal.note!.includes("mid-pack now and later") && bal.note!.startsWith("QB is the strongest room"), bal.note ?? "");
+check("tile: redraft chip is the league kind", teamTile("r", "R", red)!.chip === "Redraft");
+
+console.log("\n5. Title race ties (welcome4, 2026-11-29: \"you lead 15% to 15%\", \"the 6-5 title favorite\" at 15%)");
+check("same printed odds are level", titleRace(0.152, 0.148) === "level" && titleRace(0.148, 0.152) === "level");
+check("printed lead is a lead", titleRace(0.2, 0.15) === "lead" && titleRace(0.15, 0.2) === "trail");
+for (const [my, their] of [[0.152, 0.148], [0.15, 0.15], [0.148, 0.152], [0.01, 0.012]] as const) {
+  for (const gb of [-1, 0, 1]) {
+    const c: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: my, playoff_pct: 0.99 }, rival: { manager: "Shhhh777", wins: 6 + gb, losses: 5 - gb, ties: 0, title_pct: their } };
+    const s = characterSentence(c) ?? "";
+    const l = rivalLine(c) ?? "";
+    const t = teamTile("x", "X", c)!;
+    check(`tie ${my}/${their} ${gb} GB: sentence never "favorite"`, !/favorite/.test(s) && /level|neck and neck/.test(s), s);
+    check(`tie ${my}/${their} ${gb} GB: rival line level`, !/favorite/.test(l) && l.includes("level at"), l);
+    check(`tie ${my}/${their} ${gb} GB: tile race level`, t.rival?.race === "level" && t.rival.favorite === false);
+  }
+}
+// Same printed odds, same label, whichever side you are on (design-qa #249 F2).
+const label = (c: LeagueCharacter) => (characterSentence(c) ?? "").match(/an? \d+-\d+ (title threat|playoff team|bubble team|long shot)/)?.[1];
+for (const [a, b, pa, pb] of [[0.152, 0.148, 0.99, 0.99], [0.11, 0.09, 0.6, 0.6], [0.03, 0.02, 0.51, 0.49], [0.03, 0.02, 0.152, 0.148]] as const) {
+  const x: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: a, playoff_pct: pa }, rival: { manager: "R", wins: 6, losses: 5, ties: 0, title_pct: b } };
+  const y: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: b, playoff_pct: pb }, rival: { manager: "R", wins: 6, losses: 5, ties: 0, title_pct: a } };
+  check(`same printed odds (${a}/${b}, playoffs ${pa}/${pb}): same label both sides`, !!label(x) && label(x) === label(y), `${label(x)} vs ${label(y)}`);
+}
+check("777 case reads as a tie", characterSentence({ ...red, strongest: { position: "QB", rank: 1, total: 12 }, weakest: { position: "WR", rank: 9, total: 12 }, me: { wins: 6, losses: 5, ties: 0, title_pct: 0.152, playoff_pct: 0.99 }, rival: { manager: "Shhhh777", wins: 7, losses: 4, ties: 0, title_pct: 0.148 } }) === "Best QB room in the league, thin at WR (9th of 12): a 6-5 title threat, 1 game back of Shhhh777, level at 15% each to win it all.");
+
+console.log(`\n${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);

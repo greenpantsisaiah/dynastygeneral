@@ -6,6 +6,9 @@
  * from effectiveStarterReqs). No new depth math lives here.
  */
 
+import type { AskLadder } from "./ask";
+import { fmtPct } from "@/lib/email/trade-desk/league-week";
+
 export interface BuyerInput {
   roster_id: number;
   label: string;
@@ -15,9 +18,17 @@ export interface BuyerInput {
   startable_at_pos: number;
   /** Realistic starters at the position for this league. */
   starters_at_pos: number;
+  /** Scored 0.0 in each of the last 2 finished weeks (inactiveRosterIds): never named as a buyer. */
+  inactive?: boolean;
 }
 
 export interface BuyerRead extends BuyerInput {
+  /**
+   * What to ask this buyer for (acceptable to great, from their roster).
+   * Attached by the loader, which has every roster's values; absent in
+   * pure compose runs.
+   */
+  ask?: AskLadder | null;
   /** 0 (deep) to 1 (no startable player at the position). */
   need: number;
   score: number;
@@ -37,6 +48,8 @@ export function rankBuyers(args: {
   const out: BuyerRead[] = [];
   for (const r of args.rosters) {
     if (r.roster_id === args.sellerRosterId) continue;
+    // A manager who stopped setting lineups will not answer an offer (#240).
+    if (r.inactive) continue;
     const target = Math.max(1, r.starters_at_pos + 1);
     const need = Math.min(1, Math.max(0, (target - r.startable_at_pos) / target));
     const score = r.title_pct * (1 - NEED_WEIGHT + NEED_WEIGHT * need);
@@ -45,7 +58,7 @@ export function rankBuyers(args: {
       ...r,
       need,
       score,
-      reason: `${Math.round(r.title_pct * 100)}% title odds, ${depth}`,
+      reason: `${fmtPct(r.title_pct)} to win the league, ${depth}`,
     });
   }
   out.sort((a, b) => b.score - a.score || a.roster_id - b.roster_id);

@@ -196,6 +196,34 @@ function run() {
     );
   }
 
+  // Injury year (PR #182 review): 8 games at 70% of snaps (340 of 485),
+  // season share over the team's 1,031 snaps is 33%. Missed games are
+  // availability, not role: still an established starter, never a taxi stash.
+  {
+    const r = assessTaxiAdvisable({
+      taxiEligible: true,
+      prevOpportunity: prof({
+        snap_share: 340 / 1031,
+        snap_share_basis: "season",
+        snap_share_in_games_played: 340 / 485,
+        games_played: 8,
+        targets_per_game: 2,
+      }),
+      prevPrevOpportunity: null,
+      redraftAdp: 170,
+    });
+    check(
+      "injury-year starter (70% in 8 games, 33% of season) is NOT taxi_advisable",
+      r.advisable === false,
+      r.reason,
+    );
+    check(
+      "reason cites the in-games role share",
+      /70% snaps in games played/.test(r.reason),
+      r.reason,
+    );
+  }
+
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed > 0) process.exit(1);
 }
