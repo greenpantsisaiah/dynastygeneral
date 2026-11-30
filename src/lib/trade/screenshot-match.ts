@@ -410,27 +410,39 @@ export function assetNote(
 
 /** One asset as the form receives it, after the user's look-alike picks. */
 export type FormSideInput = {
-  assets: Pick<MatchedAsset, "label" | "read_as" | "confidence" | "player_id" | "alternatives">[];
+  assets: Pick<
+    MatchedAsset,
+    "kind" | "label" | "read_as" | "confidence" | "player_id" | "owner_roster_id" | "owner_label" | "alternatives"
+  >[];
   /** Chosen player_id per asset index (look-alike picks). */
   chosen: (string | undefined)[];
+  /** Note context for this side; without it no doubt notes are carried. */
+  ctx?: Parameters<typeof assetNote>[1];
 };
 
 export type LeftOutItem = { side: "send" | "receive"; read_as: string };
+/** A doubt that must survive into the form (best guess, wrong roster). */
+export type CarriedCheck = { side: "send" | "receive"; note: string };
 
 /**
  * Turn the confirmed read into form values. An item that matched no
  * player (or a pick with no readable year and round) never enters the
  * form as a normal chip: it comes back in `left_out` so the form can
- * keep a note on screen saying what to type.
+ * keep a note on screen saying what to type. An item that did enter
+ * but is still in doubt (a best guess, or a player on a roster other
+ * than the expected one, including a chosen look-alike) comes back in
+ * `checks` with its note, so the doubt outlives the confirm card.
  */
 export function formValuesFromRead(sides: { send: FormSideInput; receive: FormSideInput }): {
   you_send: string[];
   you_receive: string[];
   left_out: LeftOutItem[];
+  checks: CarriedCheck[];
 } {
   const left_out: LeftOutItem[] = [];
+  const checks: CarriedCheck[] = [];
   const labels = (side: "send" | "receive") => {
-    const { assets, chosen } = sides[side];
+    const { assets, chosen, ctx } = sides[side];
     const out: string[] = [];
     assets.forEach((a, i) => {
       if (a.confidence === "unmatched") {
@@ -438,15 +450,20 @@ export function formValuesFromRead(sides: { send: FormSideInput; receive: FormSi
         return;
       }
       const pick = chosen[i];
-      out.push(
-        !pick || pick === a.player_id
-          ? a.label
-          : a.alternatives.find((c) => c.player_id === pick)?.label ?? a.label,
-      );
+      const alt = pick && pick !== a.player_id ? a.alternatives.find((c) => c.player_id === pick) : undefined;
+      // A chosen look-alike is now a known player: judge where it sits.
+      const resolved = alt
+        ? { ...a, label: alt.label, owner_roster_id: alt.owner_roster_id, owner_label: alt.owner_label, confidence: "exact" as const }
+        : a.confidence === "ambiguous"
+          ? { ...a, confidence: "exact" as const }
+          : a;
+      out.push(resolved.label);
+      const note = ctx ? assetNote(resolved, ctx) : null;
+      if (note) checks.push({ side, note });
     });
     return out;
   };
-  return { you_send: labels("send"), you_receive: labels("receive"), left_out };
+  return { you_send: labels("send"), you_receive: labels("receive"), left_out, checks };
 }
 
 /** "14 hours" / "9 minutes": a rate-limit wait people can read. */

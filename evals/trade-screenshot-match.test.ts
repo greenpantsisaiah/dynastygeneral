@@ -140,6 +140,11 @@ console.log("\n── look-alike names (two B. Robinson RBs on ATL) ──");
   check("no item warning in the shared list", m.warnings.length === 0, m.warnings.join(" | "));
   check("the item itself asks the user to pick", assetNote(a!, { side: "send", expectedRosterId: 1, myRosterId: 1, leagueName: "Dynasty Disasters" }) === "Pick the player the screenshot means.");
   check("look-alike options name their roster", a?.owner_label === "Green Pants (izzydabomb)" && a.alternatives[0].owner_label === "Mud Crabs (watticusgg)");
+  const chosenAlt = formValuesFromRead({
+    send: { assets: m.you_send, chosen: [a!.alternatives[0].player_id], ctx: { side: "send", expectedRosterId: 1, myRosterId: 1, leagueName: "Dynasty Disasters" } },
+    receive: { assets: m.you_receive, chosen: [] },
+  });
+  check("a chosen look-alike on another roster keeps a doubt in the form", chosenAlt.you_send[0] === "Brian Robinson Jr." && chosenAlt.checks.length === 1 && chosenAlt.checks[0].note.includes("not your team"), JSON.stringify(chosenAlt.checks));
 
   const full = matchScreenshotTrade({
     extracted: { ...extracted, parties: [{ manager: "jwatts0723", receives: [player("Bijan Robinson", "RB", "ATL")] }, extracted.parties[1]] },
@@ -175,6 +180,13 @@ console.log("\n── best-guess owner notes ──");
   check("no bare Confirm.", !/Confirm\./.test(ridleyNote), ridleyNote);
   const robNote = assetNote(m.you_receive[1], ctx) ?? "";
   check("player on a third roster names it", robNote.includes("on Mud Crabs (watticusgg), not the offering team"), robNote);
+  // Design QA 2026-11-30 follow-up: the doubt survives "Fill the form to edit".
+  const carried = formValuesFromRead({
+    send: { assets: m.you_send, chosen: [], ctx: { ...ctx, side: "send", expectedRosterId: 1 } },
+    receive: { assets: m.you_receive, chosen: [], ctx },
+  });
+  check("best guess and wrong-roster doubts carry into the form", carried.checks.length === 2 && carried.checks.some((c) => c.note.includes("on no Dynasty Disasters roster")) && carried.checks.some((c) => c.note.includes("Mud Crabs (watticusgg)")), JSON.stringify(carried.checks));
+  check("clean items carry no doubt", !carried.checks.some((c) => c.note.includes("Stroud")));
 }
 
 console.log("\n── readable waits ──");

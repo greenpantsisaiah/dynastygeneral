@@ -178,20 +178,36 @@ export function TradeForm({
         />
       )}
       <form ref={formRef} onSubmit={onSubmit} className="grid gap-4">
-        {mode === "incoming" && shot && shot.left_out.length > 0 && (
+        {mode === "incoming" && shot && (shot.left_out.length > 0 || shot.checks.length > 0) && (
           <div
             role="status"
-            className="rounded-md border border-warning/50 bg-warning/5 px-4 py-3 text-sm text-foreground"
+            className="grid gap-2 rounded-md border border-warning/50 bg-warning/5 px-4 py-3 text-sm text-foreground"
           >
-            <p className="font-medium">Not added from the screenshot:</p>
-            <ul className="mt-1 space-y-0.5 text-xs text-muted">
-              {shot.left_out.map((x, i) => (
-                <li key={i}>
-                  &ldquo;{x.read_as}&rdquo;: type the player or pick you meant in{" "}
-                  {x.side === "send" ? "You send" : "You receive"}.
-                </li>
-              ))}
-            </ul>
+            {shot.left_out.length > 0 && (
+              <div>
+                <p className="font-medium">Not added from the screenshot:</p>
+                <ul className="mt-1 space-y-0.5 text-xs text-muted">
+                  {shot.left_out.map((x, i) => (
+                    <li key={i}>
+                      &ldquo;{x.read_as}&rdquo;: type the player or pick you meant in{" "}
+                      {x.side === "send" ? "You send" : "You receive"}.
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {shot.checks.length > 0 && (
+              <div>
+                <p className="font-medium">Check before evaluating:</p>
+                <ul className="mt-1 space-y-0.5 text-xs text-muted">
+                  {shot.checks.map((c, i) => (
+                    <li key={i}>
+                      {c.side === "send" ? "You send" : "You receive"}: {c.note}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
         {mode === "incoming" ? (

@@ -26,6 +26,7 @@ import {
   assetNote,
   formValuesFromRead,
   ownerPhrase,
+  type CarriedCheck,
   type LeftOutItem,
 } from "@/lib/trade/screenshot-match";
 
@@ -72,6 +73,8 @@ export type ScreenshotTrade = {
   other_manager: string | null;
   /** Items that matched nothing; the form keeps a note saying what to type. */
   left_out: LeftOutItem[];
+  /** Doubts on items that did go in; the form keeps them on screen. */
+  checks: CarriedCheck[];
 };
 
 const MAX_EDGE = 2000;
@@ -194,8 +197,8 @@ export function TradeScreenshotImport({
   function apply(evaluate: boolean) {
     if (!read) return;
     const values = formValuesFromRead({
-      send: { assets: send, chosen: send.map((_, i) => choices[sideKey("send", i)]) },
-      receive: { assets: receive, chosen: receive.map((_, i) => choices[sideKey("receive", i)]) },
+      send: { assets: send, chosen: send.map((_, i) => choices[sideKey("send", i)]), ctx: noteCtx("send")! },
+      receive: { assets: receive, chosen: receive.map((_, i) => choices[sideKey("receive", i)]), ctx: noteCtx("receive")! },
     });
     onApply(
       {
