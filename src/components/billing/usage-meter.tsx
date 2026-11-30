@@ -190,9 +190,8 @@ export function UsageDetail() {
           <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-danger">
             Monthly free limit reached ·
           </span>{" "}
-          This account used its free model allowance for the month. Every
-          metered feature resumes {nextMonthResetLabel()} at midnight
-          UTC.
+          Free use for this month is used up. Everything below resumes{" "}
+          {nextMonthResetLabel()} at midnight UTC.
         </div>
       )}
 
@@ -212,14 +211,18 @@ export function UsageDetail() {
               <span className="text-foreground">{LABELS[f.feature]}</span>
               <span
                 className={
-                  f.remaining === 0
+                  data.monthly_limit_reached && !data.day_pass_active
+                    ? "text-muted"
+                    : f.remaining === 0
                     ? "text-danger"
                     : f.near_cap
                       ? "text-warning"
                       : "text-muted"
                 }
               >
-                {f.used} of {f.cap} ({f.remaining} left)
+                {data.monthly_limit_reached && !data.day_pass_active
+                  ? `${f.used} of ${f.cap} · paused`
+                  : `${f.used} of ${f.cap} (${f.remaining} left)`}
               </span>
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-surface-2">

@@ -280,7 +280,7 @@ export async function checkCap(
 
 /**
  * True when a free user's month-to-date model spend has reached the
- * free ceiling. The usage meter reads this so it never shows a green
+ * free ceiling AND enforcement is on (false during beta). The usage meter reads this so it never shows a green
  * "4/15 this week" while the spend backstop is what blocks the user.
  * Pro has no spend ceiling, so it is always false there.
  */
@@ -289,6 +289,9 @@ export async function monthlySpendLimitReached(
   tier: Tier,
 ): Promise<boolean> {
   if (tier !== "free") return false;
+  // During beta nothing is enforced, so the meter must not tell a user
+  // they are paused while Coach still answers them.
+  if (isBetaOpenMode()) return false;
   try {
     return (await getUserMonthSpend(userId)) >= freeMonthlyUsdCeiling();
   } catch (err) {

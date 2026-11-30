@@ -157,7 +157,8 @@ console.log("Cap-hit copy");
 {
   const countHit = capHitCopy({ featureLabel: "Coach", window: "week", reason: "count", used: 15, cap: 15 });
   check("count hit label names the window", countHit.label === "Weekly cap reached", countHit.label);
-  check("count hit message carries count and reset", countHit.message === "Weekly Coach cap reached (15/15). Resets Monday at midnight UTC.");
+  check("count hit message carries count and reset", countHit.message === "Coach: 15 of 15 used this week. Resets Monday at midnight UTC.", countHit.message);
+  check("count hit message does not repeat its label", !countHit.message.includes("cap reached"));
   const now = new Date("2026-11-30T03:00:00Z");
   const spendHit = capHitCopy({ featureLabel: "Coach", window: "week", reason: "spend", used: 4, cap: 15, now });
   check("spend hit never says cap reached", !/cap reached/i.test(spendHit.label + spendHit.message), spendHit.message);

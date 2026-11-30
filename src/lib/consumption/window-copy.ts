@@ -60,12 +60,12 @@ export function capHitCopy(args: {
   if (args.reason === "spend") {
     return {
       label: "Monthly free limit reached",
-      message: `This account used its free model allowance for the month. ${args.featureLabel} resumes ${nextMonthResetLabel(args.now)} at midnight UTC.`,
+      message: `Free use for this month is used up. ${args.featureLabel} resumes ${nextMonthResetLabel(args.now)} at midnight UTC.`,
     };
   }
   const w = capWindowCopy(args.window);
   return {
     label: `${w.adjective} cap reached`,
-    message: `${w.adjective} ${args.featureLabel} cap reached (${args.used}/${args.cap}). ${w.reset}`,
+    message: `${args.featureLabel}: ${args.used} of ${args.cap} used ${w.period}. ${w.reset}`,
   };
 }
