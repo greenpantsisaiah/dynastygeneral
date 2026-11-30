@@ -111,3 +111,77 @@ export function overlayEmailedTrades(args: {
     },
   };
 }
+
+/** One emailed trade, looked up by the id an email button carries. */
+export interface EmailedTradeLookup {
+  item: TradeItem;
+  userId: string;
+}
+
+type LookupDb = {
+  from: (t: string) => {
+    select: (cols: string) => {
+      eq: (c: string, v: string) => {
+        order: (c: string, o: { ascending: boolean }) => {
+          limit: (n: number) => PromiseLike<{ data: Array<{ item: unknown; user_id: string }> | null; error: { message: string } | null }>;
+        };
+      };
+    };
+  };
+};
+
+/**
+ * The newest saved copy of an emailed trade by its item id (deadline passed
+ * or not), so an email link can still be answered after sign-out or after
+ * the trade-by time. Best-effort: null on a missing row or a failed query.
+ */
+export async function loadEmailedTradeById(db: unknown, itemId: string): Promise<EmailedTradeLookup | null> {
+  if (!itemId.startsWith("trade:")) return null;
+  try {
+    const { data, error } = await (db as LookupDb)
+      .from("emailed_decision_items")
+      .select("item, user_id")
+      .eq("item_id", itemId)
+      .order("sent_at", { ascending: false })
+      .limit(1);
+    if (error) {
+      console.error("[emailed-items:lookup]", error.message);
+      return null;
+    }
+    const row = data?.[0];
+    const item = row?.item as TradeItem | undefined;
+    return row && item && item.kind === "trade" ? { item, userId: row.user_id } : null;
+  } catch (err) {
+    console.error("[emailed-items:lookup]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return null;
+  }
+}
+
+/** True while an emailed trade can still be acted on. */
+export function emailedTradeIsOpen(item: TradeItem, now: Date): boolean {
+  return !!item.deadline && new Date(item.deadline).getTime() > now.getTime();
+}
+
+/**
+ * What /home says when an email link points at a trade that is no longer on
+ * the page: the trade-by time passed (or this week's read dropped it). Names
+ * the move, says it is off, and gives the next step, per the actionable
+ * intelligence rule (no bare "expired").
+ */
+export function closedTradeNote(item: TradeItem | null, now: Date): { headline: string; line: string } {
+  if (!item) {
+    return {
+      headline: "That trade from your email is no longer on the board.",
+      line: "This week's read no longer recommends it, so there is no offer to send. The leagues below show what is worth doing now.",
+    };
+  }
+  const league = item.league_name ?? "this league";
+  const when = item.deadline_label?.replace(/^Trade before /, "") ?? null;
+  const passed = !emailedTradeIsOpen(item, now);
+  return {
+    headline: `The ${league} trade from your email is off.`,
+    line: passed
+      ? `Its safe trade-by time${when ? `, ${when},` : ""} has passed, so "${item.title}" is off. No move needed in ${league} now; the next weekly brief reprices it.`
+      : `This week's read no longer recommends "${item.title}", so there is no offer to send. No move needed in ${league} now; the next weekly brief reprices it.`,
+  };
+}

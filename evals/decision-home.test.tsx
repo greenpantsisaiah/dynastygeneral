@@ -9,7 +9,8 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TeamTile } from "../src/lib/decisions/character";
-import { DecisionHome, TradeCard } from "../src/components/home/decision-feed";
+import { ClosedNote, DecisionHome, TradeCard } from "../src/components/home/decision-feed";
+import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById } from "../src/lib/decisions/emailed";
 import { decisionItemId, type DecisionDigest, type DecisionItem, type TradeItem } from "../src/lib/decisions/items";
 
 let passed = 0;
@@ -196,5 +197,46 @@ check("no exclamation points in copy", !/>[^<]*![^<]*</.test(html));
   check("trade card shows the message to send with a copy button", h.includes("Message to gridirongoat") && h.includes("Would you do Jaylen Wright for Mike Evans?") && h.includes("Copy message"));
   check("trade card explains the reply step", h.includes("change it to their counter"));
 }
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+
+console.log("\n6. Email links that no longer match a card (follow-ups to #271)");
+{
+  const t = items[0] as TradeItem;
+  const now = new Date("2026-11-27T12:00:00Z");
+  const past = { ...t, deadline: "2026-11-26T17:30:00Z", deadline_label: "Trade before Thu Nov 26, 11:30 AM CT" };
+  const future = { ...t, deadline: "2026-12-03T17:30:00Z", deadline_label: "Trade before Thu Dec 3, 11:30 AM CT" };
+  check("open vs closed follows the trade-by time", !emailedTradeIsOpen(past, now) && emailedTradeIsOpen(future, now) && !emailedTradeIsOpen({ ...t, deadline: null }, now));
+  const n = closedTradeNote(past, now);
+  check("closed note names the league, the time and the move", n.headline === "The Europa trade from your email is off." && n.line.includes("Thu Nov 26, 11:30 AM CT") && n.line.includes(t.title) && n.line.includes("next weekly brief"));
+  const dropped = closedTradeNote(future, now);
+  check("a trade this week's read dropped says so, not 'passed'", !dropped.line.includes("has passed") && dropped.line.includes("no longer recommends"));
+  const unknown = closedTradeNote(null, now);
+  check("an unknown link still gives the next step", unknown.line.includes("below show what is worth doing now"));
+  for (const x of [n, dropped, unknown]) check(`closed note voice: ${x.headline.slice(0, 30)}`, !/[!\u2014]|\bpush\b|title odds/i.test(x.headline + x.line));
+  const withNote = renderToStaticMarkup(<DecisionHome digest={digest} items={items} focusId="trade:2026w12:eu:gone" closedNote={n} hrefs={hrefs} />);
+  check("/home renders the closed note when the linked trade is gone", withNote.includes('id="email-trade-closed"') && withNote.includes(n.headline));
+  check("no closed note when the link matches a card", !html.includes("email-trade-closed"));
+  check("closed note component renders headline and line", renderToStaticMarkup(<ClosedNote note={n} />).includes(n.line.replace(/"/g, "&quot;")));
+}
+
+void (async () => {
+  const rows = [{ item: items[0], user_id: "u1" }];
+  let seen: Record<string, string> = {};
+  const db = {
+    from: () => ({
+      select: () => ({
+        eq: (c: string, v: string) => {
+          seen = { [c]: v };
+          return { order: () => ({ limit: async () => ({ data: v === evansId ? rows : [], error: null }) }) };
+        },
+      }),
+    }),
+  };
+  const hit = await loadEmailedTradeById(db, evansId);
+  check("lookup by item id returns the saved card and its owner", hit?.item.id === evansId && hit.userId === "u1" && seen.item_id === evansId);
+  check("lookup misses return null", (await loadEmailedTradeById(db, "trade:2026w12:eu:none")) === null);
+  check("non-trade ids are never looked up", (await loadEmailedTradeById(db, "lineup:2026w12:eu:x")) === null);
+  const broken = { from: () => { throw new Error("no table"); } };
+  check("a failed query is null, not a crash", (await loadEmailedTradeById(broken, evansId)) === null);
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+})();

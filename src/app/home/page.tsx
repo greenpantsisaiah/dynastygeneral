@@ -22,7 +22,10 @@ import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
 import { buildTradeDeskModel } from "@/lib/email/trade-desk/model";
 import { buildDecisionItems, type TradeItem } from "@/lib/decisions/items";
-import { loadEmailedTrades, overlayEmailedTrades } from "@/lib/decisions/emailed";
+import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById, loadEmailedTrades, overlayEmailedTrades, type EmailedTradeLookup } from "@/lib/decisions/emailed";
+import { getAdminClient } from "@/lib/supabase/admin";
+import { ClosedNote, TradeCard } from "@/components/home/decision-feed";
+import { FocusScroll } from "@/components/home/focus-scroll";
 import { DecisionHome } from "@/components/home/decision-feed";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { lineupPagePath } from "@/lib/email/game-day/links";
@@ -52,7 +55,25 @@ export default async function HomePage({
   // Sleeper username's public leagues (no session, no account data).
   const previewUsername = user ? null : readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now());
   const hasSignupEmail = !user && readSignupEmail((await cookies()).get(SIGNUP_EMAIL_COOKIE)?.value, Date.now()) !== null;
-  if (!user && !previewUsername) redirect(loginHref);
+  if (!user && !previewUsername) {
+    // An email button (/home?item=trade:...) still opens its card without a
+    // sign-in: the saved copy of that one emailed trade, view-only. The old
+    // league trade link opened signed out; the /home link must too.
+    if (item?.startsWith("trade:")) {
+      const ip = clientIpFromHeaders(await headers());
+      const [burst, daily] = await Promise.all([
+        checkRateLimit("home-preview", ip),
+        checkRateLimit("home-preview-daily", ip),
+      ]);
+      if (burst.allowed && daily.allowed) {
+        const found = await lookupEmailedTrade(item);
+        if (found) return <EmailedTradeView found={found} loginHref={loginHref} now={new Date()} />;
+      } else {
+        console.warn("[home:emailed-link-limited]", JSON.stringify({ ip_limited: true }));
+      }
+    }
+    redirect(loginHref);
+  }
   if (user && !flagOn("multi_league_home", user.id) && !isAdminEmail(user.email)) redirect("/leagues");
 
   const supabase = await createClient();
@@ -142,6 +163,14 @@ export default async function HomePage({
     now,
   });
 
+  // An email link whose trade is no longer on the page (trade-by time
+  // passed, or this week's read dropped it): say it is off and what to do.
+  const missing = !!item && item.startsWith("trade:") && !items.some((i) => i.id === item);
+  const emailedCopy = missing ? await lookupEmailedTrade(item!) : null;
+  const closedNote = missing
+    ? closedTradeNote(emailedCopy && (!user || emailedCopy.userId === user.id) ? emailedCopy.item : null, now)
+    : null;
+
   const q = new URLSearchParams({ username, season: nfl.season }).toString();
   return (
     <>
@@ -152,6 +181,7 @@ export default async function HomePage({
           digest={digest}
           items={items}
           focusId={item ?? null}
+          closedNote={closedNote}
           lineups={lineups}
           teams={leagues.flatMap((l) => {
             const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
@@ -175,6 +205,68 @@ export default async function HomePage({
 function tradeCheckParams(t: TradeItem): string {
   if (!t.offer) return "";
   return `&${new URLSearchParams({ send: t.offer.send.join(", "), receive: t.offer.receive.join(", "), manager: t.manager }).toString()}`;
+}
+
+/** The saved emailed trade for an item id (service role: the reader may be signed out). */
+async function lookupEmailedTrade(itemId: string): Promise<EmailedTradeLookup | null> {
+  try {
+    return await loadEmailedTradeById(getAdminClient(), itemId);
+  } catch (err) {
+    console.error("[home:emailed-link]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return null;
+  }
+}
+
+/** The Sleeper username behind an emailed trade, for the public trade page link. */
+async function sleeperUsernameFor(userId: string): Promise<string | null> {
+  try {
+    const { data } = await getAdminClient().from("profiles").select("sleeper_username").eq("id", userId).maybeSingle();
+    return (data?.sleeper_username as string | null) ?? null;
+  } catch (err) {
+    console.error("[home:emailed-link]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return null;
+  }
+}
+
+/**
+ * Signed-out view of one emailed trade: the card exactly as the email sent
+ * it (open trade) or the closed note (trade-by time passed), plus sign-in.
+ * Shows only what the email already carried; no other league or account data.
+ */
+async function EmailedTradeView({ found, loginHref, now }: { found: EmailedTradeLookup; loginHref: string; now: Date }) {
+  const t = found.item;
+  const open = emailedTradeIsOpen(t, now);
+  const username = open ? await sleeperUsernameFor(found.userId) : null;
+  const offerHref = username && t.league_id
+    ? `/leagues/${t.league_id}/trade?${new URLSearchParams({ username, season: t.season }).toString()}${tradeCheckParams(t)}`
+    : loginHref;
+  return (
+    <>
+      <SiteNav />
+      <main className="flex-1 bg-background">
+        <div className="border-b border-accent/30 bg-accent/10">
+          <div className="mx-auto flex max-w-3xl flex-col gap-2 px-6 py-3 text-sm">
+            <p className="text-foreground">
+              {open ? "This trade as your email sent it." : "This trade came from your email."} Sign in to see every league, open Coach and draft the offer.
+            </p>
+            <Link href={loginHref} className="font-semibold text-accent underline">
+              Sign in
+            </Link>
+          </div>
+        </div>
+        <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-7 sm:px-6">
+          {open ? (
+            <>
+              <TradeCard item={t} open focused offerHref={offerHref} coachHref={loginHref} />
+              <FocusScroll id={t.id} />
+            </>
+          ) : (
+            <ClosedNote note={closedTradeNote(t, now)} />
+          )}
+        </div>
+      </main>
+    </>
+  );
 }
 
 /** Most time /home waits on the lineup panel before rendering without it. */

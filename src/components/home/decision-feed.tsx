@@ -11,6 +11,7 @@
 
 import type { ReactNode } from "react";
 import { ClientCopy } from "@/components/decision/client-copy";
+import { FocusScroll } from "@/components/home/focus-scroll";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import type {
   DecisionDigest,
@@ -766,6 +767,7 @@ export function DecisionHome({
   hrefs,
   lineups = null,
   teams = [],
+  closedNote = null,
 }: {
   digest: DecisionDigest;
   items: DecisionItem[];
@@ -774,6 +776,8 @@ export function DecisionHome({
   lineups?: LineupDesk | null;
   /** Each team's character line and top rival, shown before the decisions. */
   teams?: TeamTile[];
+  /** Set when an email link points at a trade that is no longer on the page (closedTradeNote). */
+  closedNote?: { headline: string; line: string } | null;
   hrefs: {
     offer: (item: TradeItem) => string;
     coach: (item: TradeItem) => string;
@@ -813,6 +817,9 @@ export function DecisionHome({
           <h1 className="mt-2 font-serif text-3xl font-semibold leading-tight sm:text-[42px]">{headline}</h1>
           <p className="mt-3 max-w-2xl text-base text-muted">{subline}</p>
         </section>
+
+        {closedNote && <ClosedNote note={closedNote} />}
+        <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : null} />
 
         <YourTeams teams={teams} leagueHref={hrefs.league} />
 
@@ -881,6 +888,19 @@ export function DecisionHome({
         <ShiftList shifts={shifts} summary={digest.shifts_summary} />
       </aside>
     </div>
+  );
+}
+
+const CLOSED_NOTE_ID = "email-trade-closed";
+
+/** An email link whose trade is off: says so, names the next step. */
+export function ClosedNote({ note }: { note: { headline: string; line: string } }) {
+  return (
+    <section id={CLOSED_NOTE_ID} className="scroll-mt-4 rounded-xl border-2 border-border-strong bg-surface p-5">
+      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">From your email</p>
+      <h2 className="mt-2 text-lg font-semibold text-foreground">{note.headline}</h2>
+      <p className="mt-2 text-sm text-muted">{note.line}</p>
+    </section>
   );
 }
 
