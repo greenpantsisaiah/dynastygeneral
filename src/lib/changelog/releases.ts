@@ -33,6 +33,26 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-11-30",
+    title: "Odds that account for injured starters, and team tiles built on facts",
+    summary:
+      "Playoff and title odds now take injured starters off their team, every team tile says something you can check against your league, and lineup buttons on a phone open the league they name.",
+    changes: [
+      {
+        tag: "INJURED STARTERS",
+        text: "A starter Sleeper lists as Out, on IR, on PUP or suspended now comes off his team's strength for the games he will miss, so a team that just lost its best RB no longer keeps full credit for him. Questionable and Doubtful players stay in.",
+      },
+      {
+        tag: "TEAM TILES",
+        text: "Each team on your home page gets a line built from its strongest and weakest position groups with their league rank, its record, and its closest rival. When there is a lineup move to make this week, the tile names it first.",
+      },
+      {
+        tag: "LINEUP BUTTONS",
+        text: "Sleeper's app opens the last league you viewed, so lineup buttons now open a page for the league they name, with the matchup and the lineup call, then hand off to Sleeper with how to switch leagues.",
+      },
+    ],
+  },
+  {
     version: "2026-11-29",
     title: "A Sunday game-day email for your leagues",
     summary:
