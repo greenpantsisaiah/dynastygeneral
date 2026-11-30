@@ -220,6 +220,8 @@ export function TradeScreenshotImport({
             side === "send" ? read.my_roster_id : swapped ? null : read.other_roster_id,
           myRosterId: read.my_roster_id,
           leagueName: read.league_name,
+          otherRosterId: swapped ? null : read.other_roster_id,
+          otherLabel: swapped ? null : read.other_manager,
         }
       : null;
 

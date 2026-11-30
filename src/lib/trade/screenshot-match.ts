@@ -382,6 +382,9 @@ export function assetNote(
     expectedRosterId: number | null;
     myRosterId: number | null;
     leagueName: string | null;
+    /** The offering party's roster and "Team (handle)", when known. */
+    otherRosterId?: number | null;
+    otherLabel?: string | null;
   },
 ): string | null {
   const field = ctx.side === "send" ? "You send" : "You receive";
@@ -402,8 +405,16 @@ export function assetNote(
       : `Best guess for "${a.read_as}" (${where}). If that's wrong, fix it in the form.`;
   }
   if (misplaced) {
-    const expected = ctx.side === "send" ? "your team" : "the offering team";
-    return `${a.label} is ${where}, not ${expected}. Check the screenshot or swap sides.`;
+    const expected = ctx.side === "send" ? "your team" : ctx.otherLabel ?? "the offering team";
+    // Swapping sides only helps when the player sits on the OTHER party's
+    // roster (yours for what you receive, theirs for what you send). A
+    // player on a third team's roster needs a different player instead.
+    const otherParty = ctx.side === "send" ? ctx.otherRosterId ?? null : ctx.myRosterId;
+    const fix =
+      otherParty !== null && a.owner_roster_id === otherParty
+        ? "Check the screenshot or swap sides."
+        : "Check the screenshot or pick a different player.";
+    return `${a.label} is ${where}, not ${expected}. ${fix}`;
   }
   return null;
 }

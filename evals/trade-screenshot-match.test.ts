@@ -180,6 +180,10 @@ console.log("\n── best-guess owner notes ──");
   check("no bare Confirm.", !/Confirm\./.test(ridleyNote), ridleyNote);
   const robNote = assetNote(m.you_receive[1], ctx) ?? "";
   check("player on a third roster names it", robNote.includes("on Mud Crabs (watticusgg), not the offering team"), robNote);
+  const named = assetNote(m.you_receive[1], { ...ctx, otherRosterId: m.other_roster_id, otherLabel: m.other_manager }) ?? "";
+  check("third-roster note names the offerer and drops swap", named === "Brian Robinson Jr. is on Mud Crabs (watticusgg), not Watts, Up (jwatts0723). Check the screenshot or pick a different player.", named);
+  const ownSide = assetNote({ ...m.you_receive[1], owner_roster_id: 1, owner_label: "Green Pants (izzydabomb)" }, ctx) ?? "";
+  check("a player on your own roster still suggests swapping", ownSide.endsWith("swap sides.") && ownSide.includes("on your team"), ownSide);
   // Design QA 2026-11-30 follow-up: the doubt survives "Fill the form to edit".
   const carried = formValuesFromRead({
     send: { assets: m.you_send, chosen: [], ctx: { ...ctx, side: "send", expectedRosterId: 1 } },
