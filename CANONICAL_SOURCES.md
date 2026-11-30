@@ -429,6 +429,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 - **Canonical**: `buildContendOrSellVerdict(args)` in `src/lib/strategy/verdict/compose.ts`, composed from `offseasonValueDecay` (`verdict/decay.ts`, reads `ageRetention`), `rankBuyers` (`verdict/buyers.ts`, reads `startable_counts` + realistic starter need) and `convene` (`verdict/voices.ts`).
 - **Returns**: `ContendOrSellVerdict`: my odds, title rank, sell candidates (decay, weekly points lost, title odds if sold, ranked buyers with reasons), the package delta, roster retained share, the voice panel (Moneyball, Gambler, Strategist; consensus flag; headline), `contender_premium: 0 / unknown`, provenance listing the prediction types it cites.
+- **Title rivals**: `titleRivalIds` / `isContending` / `titleRace` in `src/lib/strategy/verdict/title-race.ts`. A seller at or above an average team's title share (1 in N, the voices' line) never gets a buyer that is level with or ahead of it on printed odds, or the best-odds other team (`rankBuyers` takes the seller's odds, required). `decisions/character.ts` re-exports `titleRace`. Bug: #274, The Final Countdown (13.6%, 4th) was told to sell Jonathan Taylor to the 38.6%, 21.9% and 17.9% teams ahead of it. Locked by `evals/scenario-matrix.test.ts` on the real-league snapshot and `evals/contend-or-sell.test.ts`.
 - **Rule**: one verdict object feeds the hub card, Coach, and the weekly email. The results week (which week just finished) is `lastCompletedWeek`, resolved inside `loadContendOrSellVerdict` and returned as `resultsWeek`; surfaces label the call with that value, never `nflWeek - 1`. Locked by `evals/surface-parity.test.ts`. Voices are policies over the same registered facts; they may not cite a number that is not in `VoiceFacts`. Copy never implies a contender should overpay (`contender_premium@v1` is unknown).
 - **Anti-pattern**: a surface that re-runs the simulator with its own inputs, re-derives decay from age, or writes its own sell / push call. Consume the verdict.
 - **Bug class avoided**: board, Coach and email giving three different contend-or-sell answers for one roster.
@@ -462,6 +463,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.
 - **Bug class avoided**: 2026-11-29 nobody on the team could read GTM/GA, so channel conversion was unmeasurable before any ad spend (issue #231). Locked by `evals/funnel.test.ts`.
 
+### Weekly brief send time (next brief day)
+
+- **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)
+- **Returns**: the next Tuesday 13:00 UTC send, and its Central-time label ("Tue Dec 1").
+- **Use**: any copy that says when the next brief reprices something (the /home closed-trade note).
+- **Anti-pattern**: hardcoding "Tuesday" or a date in copy. `evals/decision-home.test.tsx` fails if `BRIEF_CRON` drifts from the `vercel.json` cron.
+
 ### Feature flags and experiments
 
 - **Canonical**: the registry `FLAGS` in `src/lib/flags/registry.ts`, evaluated by `variantFor` / `isEnabled` in `src/lib/flags/evaluate.ts`, read server-side via `flagVariant(key, unitId)` / `flagOn(key, unitId)` in `src/lib/flags/server.ts`.
@@ -470,6 +478,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rules**: control first and equal to current behavior (a flag never hides a feature users rely on by default); deterministic FNV-1a bucketing salted by flag key; every flag carries `owner` + `expires`, and `evals/flags.test.ts` fails CI on an expired flag.
 - **Anti-pattern**: an ad-hoc `process.env.SOMETHING_ENABLED` toggle, a `Math.random()` split, or a client-only experiment assignment that can flicker between renders. Register the flag instead.
 - **Bug class avoided**: experiments that cannot be turned off without a revert, users flipping between arms, and stale experiments piling up.
+
+### Model spend accounting (cost per call, per user)
+
+- **Canonical**: `costUsd(args)` and `recordSpend(args)` in `src/lib/budget.ts`; per-user month total via `getUserMonthSpend(userId)`.
+- **Returns**: USD for one Anthropic response: uncached input at the model rate, cache reads at 0.1x, cache writes at 1.25x, output at the output rate, plus web-search fees. `recordSpend` adds it to the daily global budget and, when `userId` is passed, to the user's UTC-month total.
+- **Consumers**: every Anthropic call site (`coach` route, `engine/anthropic.ts`, `scout/verdict.ts`); the free-tier spend ceiling in `consumption/track.ts` (`checkCap`).
+- **Anti-pattern**: pricing tokens inline, or recording spend from `input_tokens` alone once prompt caching is on (cache reads and writes are reported separately and would vanish from the budget).
+- **Bug class avoided**: 2026-11-24 cost review. The global counter could not answer "what does one user cost," and cached tokens were invisible to the budget.
 
 ### League auto-sub policy (lineup advice)
 

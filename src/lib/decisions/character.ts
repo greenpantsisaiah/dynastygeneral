@@ -21,6 +21,7 @@ import { analyzeTeamIdentity } from "@/lib/strategy/team-identity/analyze";
 import { fmtPct, printedPct } from "@/lib/email/trade-desk/league-week";
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
 import { managerLabel } from "@/lib/coach/league-identity";
+import { titleRace, type TitleRace } from "@/lib/strategy/verdict/title-race";
 
 export interface RoomRead {
   position: string;
@@ -178,18 +179,8 @@ const TITLE_THREAT_PCT = 0.15;
 /** Under this playoff chance a team is a long shot, not on the bubble. */
 const LONG_SHOT_PCT = 0.15;
 
-/**
- * Who leads the title race between you and your top rival, as the reader
- * sees it. Odds that print the same (both "15%") are level: "you lead 15% to
- * 15%" and "the title favorite at 15%" were both on the welcome email
- * (2026-11-29). Lead only when your printed odds are higher, which, since the
- * rival is the other team with the best odds, means the league's best.
- */
-export type TitleRace = "lead" | "level" | "trail";
-export function titleRace(myPct: number, theirPct: number): TitleRace {
-  if (fmtPct(myPct) === fmtPct(theirPct)) return "level";
-  return myPct > theirPct ? "lead" : "trail";
-}
+// The title race read lives with the verdict (buyers.ts reads it too).
+export { titleRace, type TitleRace } from "@/lib/strategy/verdict/title-race";
 
 /** Title-odds gap (10 points) past which a same-record rival is "level on record", not "neck and neck". */
 const LEVEL_ODDS_GAP = 0.1;

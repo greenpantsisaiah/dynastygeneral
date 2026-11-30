@@ -166,7 +166,7 @@ export function buildContendOrSellVerdict(args: {
       title_pct_if_sold: after.title_pct,
       title_delta: after.title_pct - mine.title_pct,
       playoff_delta: after.playoff_pct - mine.playoff_pct,
-      buyers: rankBuyers({ position: p.position, sellerRosterId: args.rosterId, rosters: withOdds }),
+      buyers: rankBuyers({ position: p.position, sellerRosterId: args.rosterId, seller: { title_pct: mine.title_pct, teams }, rosters: withOdds }),
       panel: convene(
         {
           teams,

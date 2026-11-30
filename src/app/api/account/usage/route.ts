@@ -15,7 +15,11 @@
 
 import { NextResponse } from "next/server";
 import { getOptionalUser } from "@/lib/auth/session";
-import { getUsageSummary, hasActiveDayPass } from "@/lib/consumption/track";
+import {
+  getUsageSummary,
+  hasActiveDayPass,
+  monthlySpendLimitReached,
+} from "@/lib/consumption/track";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,16 +32,21 @@ export async function GET() {
       tier: "free",
       features: [],
       day_pass_active: false,
+      monthly_limit_reached: false,
     });
   }
-  const [features, dayPass] = await Promise.all([
+  const [features, dayPass, monthlyLimit] = await Promise.all([
     getUsageSummary(user.id, user.tier),
     hasActiveDayPass(user.id),
+    monthlySpendLimitReached(user.id, user.tier),
   ]);
   return NextResponse.json({
     authenticated: true,
     tier: user.tier,
     features,
     day_pass_active: dayPass,
+    // The free spend ceiling can block while every count is under cap;
+    // the meter must say so instead of showing green.
+    monthly_limit_reached: monthlyLimit,
   });
 }

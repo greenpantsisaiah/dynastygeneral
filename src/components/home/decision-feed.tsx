@@ -11,6 +11,7 @@
 
 import type { ReactNode } from "react";
 import { ClientCopy } from "@/components/decision/client-copy";
+import { FocusScroll } from "@/components/home/focus-scroll";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import type {
   DecisionDigest,
@@ -149,12 +150,18 @@ export function TradeCard({
   focused,
   offerHref,
   coachHref,
+  emailOnly = false,
+  offerLabel,
 }: {
   item: TradeItem;
   open: boolean;
   focused: boolean;
   offerHref: string;
   coachHref: string;
+  /** Signed-out email-link view: only what the email carried (no message, Coach or package note). */
+  emailOnly?: boolean;
+  /** Replaces the CTA label when the button lands on sign-in instead of the offer. */
+  offerLabel?: string;
 }) {
   return (
     <details
@@ -209,9 +216,9 @@ export function TradeCard({
           <p className="mt-1.5 text-sm text-muted">
             <b className="text-foreground">If it doesn&apos;t land:</b> {item.if_it_doesnt_land}
           </p>
-          {item.package_note && <p className="mt-1.5 text-sm text-muted-2">{item.package_note}</p>}
+          {item.package_note && !emailOnly && <p className="mt-1.5 text-sm text-muted-2">{item.package_note}</p>}
         </div>
-        {item.offer && (
+        {item.offer && !emailOnly && (
           <div className="rounded-lg border border-accent/30 bg-accent/5 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Message to {item.manager}</p>
@@ -222,12 +229,14 @@ export function TradeCard({
         )}
         <div className="flex flex-wrap gap-2.5">
           <Button href={offerHref} primary>
-            {item.cta_label}
+            {offerLabel ?? item.cta_label}
           </Button>
-          <Button href={coachHref}>Talk it through with Coach</Button>
+          {!emailOnly && <Button href={coachHref}>Talk it through with Coach</Button>}
         </div>
         <p className="text-xs text-muted-2">
-          {item.offer
+          {offerLabel
+            ? "Sign in first; the offer opens after. "
+            : item.offer && !emailOnly
             ? `Opens this deal in the trade check. When ${item.manager} answers, change it to their counter and check it again: you get take it, counter or pass, and a reply to send. `
             : "Opens this league's trade view. "}
           You send the offer in Sleeper; Dynasty General can&apos;t send trades for you.
@@ -766,6 +775,7 @@ export function DecisionHome({
   hrefs,
   lineups = null,
   teams = [],
+  closedNote = null,
 }: {
   digest: DecisionDigest;
   items: DecisionItem[];
@@ -774,6 +784,8 @@ export function DecisionHome({
   lineups?: LineupDesk | null;
   /** Each team's character line and top rival, shown before the decisions. */
   teams?: TeamTile[];
+  /** Set when an email link points at a trade that is no longer on the page (closedTradeNote). */
+  closedNote?: { headline: string; line: string } | null;
   hrefs: {
     offer: (item: TradeItem) => string;
     coach: (item: TradeItem) => string;
@@ -813,6 +825,9 @@ export function DecisionHome({
           <h1 className="mt-2 font-serif text-3xl font-semibold leading-tight sm:text-[42px]">{headline}</h1>
           <p className="mt-3 max-w-2xl text-base text-muted">{subline}</p>
         </section>
+
+        {closedNote && <ClosedNote note={closedNote} />}
+        <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : null} />
 
         <YourTeams teams={teams} leagueHref={hrefs.league} />
 
@@ -881,6 +896,19 @@ export function DecisionHome({
         <ShiftList shifts={shifts} summary={digest.shifts_summary} />
       </aside>
     </div>
+  );
+}
+
+const CLOSED_NOTE_ID = "email-trade-closed";
+
+/** An email link whose trade is off: says so, names the next step. */
+export function ClosedNote({ note }: { note: { headline: string; line: string } }) {
+  return (
+    <section id={CLOSED_NOTE_ID} className="scroll-mt-4 rounded-xl border-2 border-border-strong bg-surface p-5">
+      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">From your email</p>
+      <h2 className="mt-2 text-lg font-semibold text-foreground">{note.headline}</h2>
+      <p className="mt-2 text-sm text-muted">{note.line}</p>
+    </section>
   );
 }
 

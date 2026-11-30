@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { BANNED_PATTERNS, BANNED_PHRASES, taglineProblem } from "../src/lib/voice/tagline-rules";
 import { teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
 import { POSTURE_LABEL } from "../src/lib/decisions/character";
-import { SAMPLE_TILES } from "../src/components/landing/sample-teams";
+import { SAMPLE_CHARACTERS, SAMPLE_TILES } from "../src/components/landing/sample-teams";
 import type { PostureCategory } from "../src/lib/strategy/posture/types";
 import { headlineFor } from "../src/lib/strategy/posture/detect";
 
@@ -112,6 +112,15 @@ for (const n of [8, 10, 12, 14])
 
 console.log("\n3. Homepage sample tiles");
 for (const t of SAMPLE_TILES) check(`sample ${t.leagueName}: note carries a fact`, !!t.note && taglineProblem(t.note) === null, t.note ?? "null");
+// A sample first move never strengthens the team's own title rival, and a
+// team still going for it is never told to sell (reviewer, 2026-11-30).
+for (const s of SAMPLE_CHARACTERS) {
+  if (!s.move) continue;
+  const rival = s.c.rival?.manager;
+  check(`sample ${s.name}: first move does not name its title rival`, !rival || !s.move.includes(rival), s.move);
+  const going = s.c.posture?.category === "contender" || s.c.posture?.category === "win_now";
+  check(`sample ${s.name}: a contender's first move is not a sell offer`, !going || !/^offer\b/i.test(s.move), s.move);
+}
 
 console.log("\n4. The rule catches what it should");
 check("flags the templated teams-read headline", taglineProblem("Your 8 teams, read") !== null);
