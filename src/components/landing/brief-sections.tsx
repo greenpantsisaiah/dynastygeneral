@@ -103,14 +103,13 @@ export function AnalystsSection() {
       <div className="mx-auto max-w-6xl px-6 py-16">
         <div className="grid gap-10 lg:grid-cols-[1fr_1.4fr]">
           <div>
-            <Kicker>Three analysts, one decision</Kicker>
+            <Kicker>Every keep-or-sell call</Kicker>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              You see the argument, not just the verdict.
+              Keep him or sell him: 3 analysts each pick a side, on the same numbers.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              Sometimes all three agree. When they don&apos;t, that is
-              the useful part: you weigh the case the way you would with a
-              front office, then make the call.
+              When all 3 agree, the call is easy. When they split, you read
+              each case and make the call yourself.
             </p>
           </div>
           <ul className="grid gap-3">
