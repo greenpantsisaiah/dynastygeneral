@@ -22,9 +22,13 @@ const DAY_MS = 86_400_000;
 
 /**
  * Accounts that are the team, an agent, or a test, never a customer:
- * reserved test domains, plus-address logins (agents sign in as
- * name+tag@...), and an explicit list (ADMIN_EMAILS + FUNNEL_EXCLUDE_EMAILS).
+ * reserved test domains, known agent logins, and an explicit list
+ * (ADMIN_EMAILS + FUNNEL_EXCLUDE_EMAILS). A "+" alone never excludes: real
+ * customers use plus addresses. A plus address is excluded only when its
+ * base address is on the list (the team's own aliases) or its tag is an
+ * agent/test tag.
  */
+const AGENT_TAG = /^(dg|dgtest|dg-?test|test|qa|reviewer|agent|e2e)([-_.]|\d|$)/;
 const TEST_DOMAINS = ["example.com", "example.org", "example.net", "resend.dev", "test", "invalid", "localhost"];
 
 export function isInternalAccount(email: string | null | undefined, extra: ReadonlySet<string> = new Set()): boolean {
@@ -35,7 +39,11 @@ export function isInternalAccount(email: string | null | undefined, extra: Reado
   if (at < 1) return true;
   const local = e.slice(0, at);
   const domain = e.slice(at + 1);
-  if (local.includes("+")) return true;
+  const plus = local.indexOf("+");
+  if (plus > 0) {
+    if (extra.has(`${local.slice(0, plus)}@${domain}`)) return true;
+    if (AGENT_TAG.test(local.slice(plus + 1))) return true;
+  }
   if (/^dg-?(reviewer|test|agent)/.test(local)) return true;
   return TEST_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
 }

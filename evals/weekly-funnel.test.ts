@@ -35,7 +35,11 @@ console.log("weekly-funnel");
 const excluded = excludedEmailsFromEnv({ ADMIN_EMAILS: "Founder@Real.com", FUNNEL_EXCLUDE_EMAILS: "alt@real.com" });
 check("example.com is test", isInternalAccount("dg-reviewer-test-1@example.com"));
 check("resend.dev is test", isInternalAccount("delivered+dgtest@resend.dev"));
-check("plus-address is test", isInternalAccount("isaiah+qa@gmail.com"));
+check("agent-tagged plus address is test", isInternalAccount("someone+qa@gmail.com"));
+check("dg-tagged plus address is test", isInternalAccount("someone+dgtest1@gmail.com"));
+check("real customer plus address counts", !isInternalAccount("fan+fantasy@gmail.com", excluded));
+check("real customer plus address with 'testing'-like word counts", !isInternalAccount("fan+testimonial@gmail.com", excluded));
+check("team alias (base on list) excluded", isInternalAccount("founder+anything@real.com", excluded));
 check("admin email excluded (case-insensitive)", isInternalAccount("founder@real.com", excluded));
 check("FUNNEL_EXCLUDE_EMAILS excluded", isInternalAccount("alt@real.com", excluded));
 check("null email excluded", isInternalAccount(null));
@@ -158,8 +162,36 @@ check("report has no em dash", !md.includes("—"));
 check("report names last full week", md.includes("week of 2026-11-23"));
 check("opens shown as a rate", md.includes("opened 67%"), md);
 
+// --- activity tracker is fail-safe: a misconfigured Redis never throws into a page
+async function activityFailSafe() {
+  process.env.UPSTASH_REDIS_REST_URL = "not a url";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "x";
+  const origErr = console.error;
+  const logged: string[] = [];
+  console.error = (...a: unknown[]) => void logged.push(String(a[0]));
+  try {
+    const { recordActiveUser, recordActivePreview, readActiveDays } = await import("../src/lib/growth/activity");
+    let threw = false;
+    try {
+      recordActiveUser("u1");
+      recordActivePreview("someone");
+      await readActiveDays("u", ["2026-11-30"]);
+      await new Promise((r) => setTimeout(r, 50));
+    } catch {
+      threw = true;
+    }
+    check("misconfigured Redis: tracking never throws", !threw);
+    check("misconfigured Redis: failure is logged with a tag", logged.every((l) => l === "[growth:activity]"), logged);
+  } finally {
+    console.error = origErr;
+  }
+}
+
+void activityFailSafe().then(() => {
+
 if (failed > 0) {
   console.error(`\n${failed} weekly-funnel check(s) failed`);
   process.exit(1);
 }
 console.log("\nweekly-funnel: all checks passed");
+});

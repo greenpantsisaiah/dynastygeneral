@@ -14,7 +14,7 @@ Set 2026-11-30 by Isaiah: "the team should be counting users, because these are 
 
 Weeks run Monday 00:00 to Sunday 23:59 America/Chicago.
 
-**Counts only.** The report never contains an email, id, username, or league. Test, agent, and team accounts are excluded everywhere: reserved test domains (`example.com`, `resend.dev`, `.test`), plus-address logins (`name+tag@`), `dg-reviewer`/`dg-test`/`dg-agent` logins, `ADMIN_EMAILS`, and anything in the optional `FUNNEL_EXCLUDE_EMAILS` Vercel env var. Canonical: `isInternalAccount` in `src/lib/growth/weekly-funnel.ts`.
+**Counts only.** The report never contains an email, id, username, or league. Test, agent, and team accounts are excluded everywhere: reserved test domains (`example.com`, `resend.dev`, `.test`), `dg-reviewer`/`dg-test`/`dg-agent` logins, plus addresses with an agent tag (`+dg`, `+dgtest`, `+test`, `+qa`, `+reviewer`, `+agent`, `+e2e`) or whose base address is on the list, `ADMIN_EMAILS`, and anything in the optional `FUNNEL_EXCLUDE_EMAILS` Vercel env var. Any other plus address is a real customer and counts. Canonical: `isInternalAccount` in `src/lib/growth/weekly-funnel.ts`.
 
 ## How agents read it (no database key)
 

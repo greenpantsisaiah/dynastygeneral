@@ -18,11 +18,25 @@ export const ACTIVE_TTL_DAYS = 120;
 const seen = new Set<string>();
 let redis: Redis | null | undefined;
 
+function logErr(err: unknown): void {
+  try {
+    console.error("[growth:activity]", err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
+  } catch {
+    // logging must never throw either
+  }
+}
+
+/** Null when unconfigured or misconfigured (a bad URL throws in the constructor). Never throws. */
 function client(): Redis | null {
   if (redis !== undefined) return redis;
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  redis = url && token ? new Redis({ url, token }) : null;
+  try {
+    const url = process.env.UPSTASH_REDIS_REST_URL;
+    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+    redis = url && token ? new Redis({ url, token }) : null;
+  } catch (err) {
+    logErr(err);
+    redis = null;
+  }
   return redis;
 }
 
@@ -35,22 +49,27 @@ export function previewHash(username: string): string {
 }
 
 function record(kind: "u" | "p", member: string): void {
-  const day = centralDay(Date.now());
-  const memo = `${kind}:${day}:${member}`;
-  if (seen.has(memo)) return;
-  const r = client();
-  if (!r) return;
-  seen.add(memo);
-  if (seen.size > 50_000) seen.clear();
-  const key = activeKey(kind, day);
-  r.pipeline()
-    .sadd(key, member)
-    .expire(key, ACTIVE_TTL_DAYS * 86_400)
-    .exec()
-    .catch((err: unknown) => {
-      seen.delete(memo);
-      console.error("[growth:activity]", err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
-    });
+  // Tracking must never break a page: every step, sync or async, is caught.
+  let memo = "";
+  try {
+    const day = centralDay(Date.now());
+    memo = `${kind}:${day}:${member}`;
+    if (seen.has(memo)) return;
+    const r = client();
+    if (!r) return;
+    seen.add(memo);
+    if (seen.size > 50_000) seen.clear();
+    const key = activeKey(kind, day);
+    Promise.resolve()
+      .then(() => r.pipeline().sadd(key, member).expire(key, ACTIVE_TTL_DAYS * 86_400).exec())
+      .catch((err: unknown) => {
+        seen.delete(memo);
+        logErr(err);
+      });
+  } catch (err) {
+    if (memo) seen.delete(memo);
+    logErr(err);
+  }
 }
 
 /** A signed-in account loaded a page today. */
@@ -60,7 +79,11 @@ export function recordActiveUser(userId: string): void {
 
 /** A signed-out preview (homepage signup cookie) loaded /home today. */
 export function recordActivePreview(username: string): void {
-  if (username) record("p", previewHash(username));
+  try {
+    if (username) record("p", previewHash(username));
+  } catch (err) {
+    logErr(err);
+  }
 }
 
 /** Members per day for the given Central days. Days with no key are absent. */
@@ -70,13 +93,18 @@ export async function readActiveDays(
 ): Promise<Map<string, string[]> | null> {
   const r = client();
   if (!r) return null;
-  const p = r.pipeline();
-  for (const d of days) p.smembers(activeKey(kind, d));
-  const res = (await p.exec()) as unknown[];
-  const out = new Map<string, string[]>();
-  days.forEach((d, i) => {
-    const members = res[i];
-    if (Array.isArray(members) && members.length > 0) out.set(d, members.map(String));
-  });
-  return out;
+  try {
+    const p = r.pipeline();
+    for (const d of days) p.smembers(activeKey(kind, d));
+    const res = (await p.exec()) as unknown[];
+    const out = new Map<string, string[]>();
+    days.forEach((d, i) => {
+      const members = res[i];
+      if (Array.isArray(members) && members.length > 0) out.set(d, members.map(String));
+    });
+    return out;
+  } catch (err) {
+    logErr(err);
+    return null;
+  }
 }
