@@ -217,13 +217,13 @@ console.log("\n6. Email links that no longer match a card (follow-ups to #271)")
   check("a trade this week's read dropped says so, not 'passed'", !dropped.line.includes("has passed") && dropped.line.includes("no longer recommends it"));
   const unknown = closedTradeNote(null, now, 1);
   check("an unknown link does not claim the read dropped it, and matches the live count", !unknown.line.includes("no longer recommends") && !unknown.line.includes("no offer to send") && unknown.line.includes("The 1 trade worth trying this week is below."));
-  check("an unknown link with no live trades", closedTradeNote(null, now, 0).line.includes("Nothing else is worth trading this week"));
+  check("an unknown link with no live trades", closedTradeNote(null, now, 0).line.includes("Nothing is worth trading this week"));
   for (const x of [n, dropped, unknown]) check(`closed note voice: ${x.headline.slice(0, 30)}`, !/[!\u2014]|\bpush\b|title odds/i.test(x.headline + x.line));
   check("next brief is the next Tuesday 7 AM CT", nextBriefSend(new Date("2026-11-27T12:00:00Z")).toISOString() === "2026-12-01T13:00:00.000Z" && nextBriefSend(new Date("2026-12-01T12:59:00Z")).toISOString() === "2026-12-01T13:00:00.000Z" && nextBriefSend(new Date("2026-12-01T13:00:00Z")).toISOString() === "2026-12-08T13:00:00.000Z");
   const cron = (JSON.parse(readFileSync("vercel.json", "utf8")).crons as Array<{ path: string; schedule: string }>).find((c) => c.path === "/api/cron/weekly-brief")!.schedule.split(" ");
   check("brief schedule matches vercel.json", Number(cron[1].split("-")[0]) === BRIEF_CRON.hourUtc && Number(cron[4]) === BRIEF_CRON.weekdayUtc, cron.join(" "));
   const relabeled = renderToStaticMarkup(<TradeCard item={t} open focused emailOnly offerHref="/login" offerLabel="Sign in to open the offer" coachHref="/login" />);
-  check("a button that lands on sign-in says so", relabeled.includes("Sign in to open the offer") && !relabeled.includes(t.cta_label));
+  check("a button that lands on sign-in says so", relabeled.includes("Sign in to open the offer") && !relabeled.includes(t.cta_label) && !relabeled.includes("Opens this"));
   const withNote = renderToStaticMarkup(<DecisionHome digest={digest} items={items} focusId="trade:2026w12:eu:gone" closedNote={n} hrefs={hrefs} />);
   check("/home renders the closed note when the linked trade is gone", withNote.includes('id="email-trade-closed"') && withNote.includes(n.headline));
   check("no closed note when the link matches a card", !html.includes("email-trade-closed"));

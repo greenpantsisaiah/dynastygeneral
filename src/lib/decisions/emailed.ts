@@ -175,7 +175,7 @@ export function closedTradeNote(item: TradeItem | null, now: Date, liveTrades: n
   const nowLine = liveTrades === null
     ? ""
     : liveTrades === 0
-    ? "Nothing else is worth trading this week; your league calls are below."
+    ? `Nothing${item ? " else" : ""} is worth trading this week; your league calls are below.`
     : `The ${liveTrades === 1 ? "1 trade" : `${liveTrades} trades`} worth trying this week ${liveTrades === 1 ? "is" : "are"} below.`;
   if (!item) {
     return {

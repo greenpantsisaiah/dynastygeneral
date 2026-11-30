@@ -234,7 +234,9 @@ export function TradeCard({
           {!emailOnly && <Button href={coachHref}>Talk it through with Coach</Button>}
         </div>
         <p className="text-xs text-muted-2">
-          {item.offer && !emailOnly
+          {offerLabel
+            ? "Sign in first; the offer opens after. "
+            : item.offer && !emailOnly
             ? `Opens this deal in the trade check. When ${item.manager} answers, change it to their counter and check it again: you get take it, counter or pass, and a reply to send. `
             : "Opens this league's trade view. "}
           You send the offer in Sleeper; Dynasty General can&apos;t send trades for you.
