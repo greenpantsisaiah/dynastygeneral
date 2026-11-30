@@ -30,10 +30,10 @@ const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; m
     name: "Bar League Dynasty",
     c: {
       kind: "dynasty",
-      posture: { category: "win_now", headline: "4th of 10 in roster value, 3rd-best RB room: one QB away from contending in 2027." },
+      posture: { category: "win_now", headline: "3rd of 10 in roster value but 9th in future picks: the title push is 2026." },
       strongest: { position: "RB", rank: 3, total: 10 },
       weakest: { position: "QB", rank: 10, total: 10 },
-      me: { wins: 7, losses: 5, ties: 0, playoff_pct: 0.55, title_pct: 0.15 },
+      me: { wins: 7, losses: 5, ties: 0, playoff_pct: 0.8, title_pct: 0.15 },
       rival: { manager: "Dad Bod Squad", wins: 6, losses: 6, ties: 0, title_pct: 0.1 },
     },
   },
