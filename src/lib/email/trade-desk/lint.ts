@@ -7,6 +7,7 @@
  */
 
 import { cardTitle, deskSubject } from "./render";
+import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
 import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
@@ -20,6 +21,8 @@ export const BANNED: Array<[RegExp, string]> = [
   [/title odds/i, "the phrase \"title odds\""],
   [/\bEV\b/, "bare \"EV\""],
   [/receipts/i, "the word \"receipts\""],
+  // Owner rule OR5: one definition, shared with src/lib/copy/owner-rules.ts.
+  ...AMBIGUOUS_STATUS_RULES,
 ];
 
 export function visibleText(html: string): string {
