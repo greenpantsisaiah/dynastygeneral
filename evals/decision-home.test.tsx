@@ -196,5 +196,17 @@ check("no exclamation points in copy", !/>[^<]*![^<]*</.test(html));
   check("trade card shows the message to send with a copy button", h.includes("Message to gridirongoat") && h.includes("Would you do Jaylen Wright for Mike Evans?") && h.includes("Copy message"));
   check("trade card explains the reply step", h.includes("change it to their counter"));
 }
+console.log("\n6. Email links that land on /home");
+{
+  check("a matching ?item= link scrolls its card into view, after every card", html.includes("scrollIntoView") && html.lastIndexOf("<script") > html.lastIndexOf(`id="${henryId}"`));
+  check("a matching ?item= link shows no 'closed' notice", !html.includes('data-testid="focus-missing"'));
+  check("no ?item= link: no scroll script, no notice", !plain.includes("scrollIntoView") && !plain.includes('data-testid="focus-missing"'));
+  const gone = renderToStaticMarkup(<DecisionHome digest={digest} items={items} focusId={"trade:2026:11:old:expired"} hrefs={hrefs} />);
+  check("an expired or unknown ?item= link says the card closed", gone.includes('data-testid="focus-missing"') && gone.includes("trade-by time passed"));
+  check("an expired link still opens the first trade and does not scroll", !gone.includes("scrollIntoView") && (gone.match(/<details[^>]*>/g) ?? []).some((t) => t.includes(`id="${evansId}"`) && t.includes(" open")));
+  const evil = renderToStaticMarkup(<DecisionHome digest={digest} items={[{ ...items[0], id: "x</script><script>alert(1)" } as DecisionItem, ...items.slice(1)]} focusId={"x</script><script>alert(1)"} hrefs={hrefs} />);
+  check("the scroll script cannot be broken out of by the item id", !evil.includes("</script><script>alert"));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

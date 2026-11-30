@@ -759,6 +759,21 @@ export function YourTeams({ teams, leagueHref }: { teams: TeamTile[]; leagueHref
   );
 }
 
+/** Shown when an emailed ?item= link no longer matches a card on /home. */
+export const MISSING_FOCUS_LINE =
+  "The card from that link has closed: its trade-by time passed or this week's read changed. This is the current read for every league.";
+
+/**
+ * Scrolls the ?item= card into view once the page paints. A server render
+ * cannot scroll, and the browser's own #hash jump does not apply to a query
+ * string, so a tiny inline script does it. The id goes through JSON.stringify
+ * so it can never break out of the string.
+ */
+function ScrollToFocus({ id }: { id: string }) {
+  const js = `(function(){var el=document.getElementById(${JSON.stringify(id).replace(/</g, "\\u003c")});if(el&&el.scrollIntoView){el.scrollIntoView({block:"start"});}})();`;
+  return <script dangerouslySetInnerHTML={{ __html: js }} />;
+}
+
 export function DecisionHome({
   digest,
   items,
@@ -812,6 +827,11 @@ export function DecisionHome({
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">{digest.kicker}</p>
           <h1 className="mt-2 font-serif text-3xl font-semibold leading-tight sm:text-[42px]">{headline}</h1>
           <p className="mt-3 max-w-2xl text-base text-muted">{subline}</p>
+          {focusId && !focused && (
+            <p data-testid="focus-missing" className="mt-3 max-w-2xl rounded-md border border-border-soft bg-surface px-3 py-2 text-sm text-muted">
+              {MISSING_FOCUS_LINE}
+            </p>
+          )}
         </section>
 
         <YourTeams teams={teams} leagueHref={hrefs.league} />
@@ -880,6 +900,8 @@ export function DecisionHome({
         )}
         <ShiftList shifts={shifts} summary={digest.shifts_summary} />
       </aside>
+      {/* Last in the page so every card it may target is already parsed. */}
+      {focused && <ScrollToFocus id={focused.id} />}
     </div>
   );
 }
