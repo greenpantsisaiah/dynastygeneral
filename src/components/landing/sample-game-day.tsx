@@ -95,7 +95,7 @@ export function SampleGameDay() {
         <div className="mt-2 border-l-4 pl-2 text-[13px] font-bold" style={{ borderColor: C.win, color: C.win }}>Root for</div>
         <ul className="mt-1 flex flex-col gap-1 text-sm" style={{ color: C.ink }}>
           <li className="flex items-center justify-between gap-2"><span>Ja&apos;Marr Chase <span style={{ color: C.mute }}>· CIN · 12:00 PM CT · For you in 3 leagues</span></span><Dots n={3} color={C.win} /></li>
-          <li className="flex items-center justify-between gap-2"><span>Jalen Hurts <span style={{ color: C.mute }}>· PHI · 4:25 PM CT · For you in 2 leagues</span></span><Dots n={2} color={C.win} /></li>
+          <li className="flex items-center justify-between gap-2"><span>Jalen Hurts <span style={{ color: C.mute }}>· PHI · 3:25 PM CT · For you in 2 leagues</span></span><Dots n={2} color={C.win} /></li>
         </ul>
         <div className="mt-3 border-l-4 pl-2 text-[13px] font-bold" style={{ borderColor: C.loss, color: C.loss }}>Root against</div>
         <ul className="mt-1 flex flex-col gap-1 text-sm" style={{ color: C.ink }}>
