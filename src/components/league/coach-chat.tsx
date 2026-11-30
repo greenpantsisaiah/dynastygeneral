@@ -668,6 +668,9 @@ export function CoachChat({
 
       {/* Input form. Sticky at bottom of panel; below content on page. */}
       <form
+        // Phones: the floating What's new / Feedback pills step aside
+        // while this input is in their band (floating-pills.ts).
+        data-floating-avoid=""
         className={
           isPanel
             ? "border-t border-border-soft px-3 py-3"
