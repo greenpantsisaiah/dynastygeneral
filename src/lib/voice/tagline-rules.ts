@@ -21,6 +21,8 @@ export const BANNED_PHRASES: ReadonlyArray<{ phrase: string; why: string }> = [
   { phrase: "teams, read", why: "2026-11-28 voice rule: \"Your 8 teams, read\" headline" },
   { phrase: "best room:", why: "2026-11-28 voice rule: \"Best room\" label reads as AI" },
   { phrase: "war year", why: "2026-11-29 design-qa: product jargon; say \"Title window opens YEAR\"" },
+  { phrase: "analysts, one decision", why: "2026-11-30 design-qa (AI6): slogan with no fact; say what the analysts do" },
+  { phrase: "the argument, not just the verdict", why: "2026-11-30 design-qa (AI6): AI-coded contrast line with no fact" },
 ];
 
 /**
