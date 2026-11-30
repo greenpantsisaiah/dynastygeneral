@@ -26,15 +26,15 @@ Code: `src/lib/growth/weekly-funnel.ts` (pure counting + the report), `src/app/a
 
 ## Seat ownership and targets
 
-Targets are provisional. They come from the approved December traffic plan (60 Sleeper-verified signups in 2 weeks) and common consumer benchmarks; the owning seat proposes a revised target in the brief on **2026-12-14**, after two weeks of real data, and Isaiah approves it.
+Targets come from `docs/team/BUSINESS_PLAN.md` ("Targets by checkpoint"), the one source for funnel targets; this file names the owner and the metric, and the table below shows the first checkpoint for reference. When the plan changes, the plan wins. Until the plan file is on main, seats use the first-checkpoint numbers below and say they are draft.
 
 | Stage | Owner | Metric the seat reports | Target (provisional) |
 |---|---|---|---|
-| 1 Visits | marketing lead (with growth-paid for paid channels) | unique visits; visit to form-start rate | 300 visits/week once traffic starts; form start 25% of visits |
-| 2 Signups | marketing lead (with growth-partnerships for creator and community channels) | real signups; submit to account rate | 30 real signups/week; 80% of submits become accounts |
-| 3 Usage | product steward | weekly active share of accounts; week-2 return | 50% weekly active; 40% week-2 return |
-| 4 Email | marketing lead (lifecycle email) | open rate and click rate on sends to real accounts; failed sends | 50% opens, 15% clicks, 0 failed |
-| 5 Paid | product steward (Free vs Pro map) | paying + trialing; billing status | billing live for the 2027 rookie draft (early April); trial to paid target set at launch |
+| 1 Visits | marketing lead (with growth-paid for paid channels) | unique visits; visit to form-start rate | 250 visits/week; visit to signup 10% |
+| 2 Signups | marketing lead (with growth-partnerships for creator and community channels) | real signups; submit to account rate | 25 real signups/week (with Sleeper); 80% of submits become accounts |
+| 3 Usage | product steward | weekly active share of accounts; week-2 return | 50 weekly active accounts; 40% week-2 return; 60% activation in 7 days |
+| 4 Email | marketing lead (lifecycle email) | open rate and click rate on sends to real accounts; failed sends | 50% brief opens, 0 failed sends |
+| 5 Paid | product steward (Free vs Pro map) | paying + trialing; billing status | 0 by design until launch; plan targets from April (Day Passes, Pro subscribers, revenue) |
 | Data integrity | stats steward | the funnel counts match a manual spot check; exclusions hold | 0 test accounts in counts |
 | Scorecard | chief of staff | the scorecard in the Monday brief | every row filled every week |
 
@@ -62,12 +62,12 @@ The brief opens its Scoreboard with this table, copied from the funnel issue:
 ## Funnel scorecard (week of <Monday>)
 | Stage | This week | Last week | Target | Owner | On track? |
 |---|---|---|---|---|---|
-| 1 Visits | | | 300 | marketing lead | |
-| 2 Signups (real) | | | 30 | marketing lead | |
-| 3 Weekly active share | | | 50% | product steward | |
+| 1 Visits | | | 250 | marketing lead | |
+| 2 Signups (real) | | | 25 | marketing lead | |
+| 3 Weekly active accounts | | | 50 | product steward | |
 | 3 Week-2 return | | | 40% | product steward | |
-| 4 Email open / click | | | 50% / 15% | marketing lead | |
-| 5 Paid | | | launch Apr 2027 | product steward | |
+| 4 Email open rate | | | 50% | marketing lead | |
+| 5 Paid | | | per BUSINESS_PLAN.md | product steward | |
 Biggest drop this week: <stage to stage, with the rate>. Owner and fix: <seat, action>.
 ```
 
