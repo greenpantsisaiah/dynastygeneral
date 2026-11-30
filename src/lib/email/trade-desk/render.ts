@@ -7,6 +7,7 @@
 
 import { placementName } from "@/lib/sleeper/playoff-status";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
+import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -28,12 +29,19 @@ export function leagueHref(appUrl: string, m: TradeDeskModel, leagueId: string, 
   return m.sleeperUsername ? `${base}?username=${encodeURIComponent(m.sleeperUsername)}` : base;
 }
 
+/** The trade card's item on /home, the same id buildDecisionItems gives it. */
+export function tradeHref(appUrl: string, m: TradeDeskModel, c: TradeCard, season: string): string {
+  return decisionItemHref(appUrl, tradeItemId(season, m.aheadWeek, c.leagueId, c.lead.player.player_id));
+}
+
 export interface DeskRenderArgs {
   model: TradeDeskModel;
   appUrl: string;
   unsubscribeUrl: string;
   mailingAddress: string;
   sendDate: Date;
+  /** nfl_state.season, for the item ids the buttons deep-link to on /home. */
+  season: string;
 }
 
 const C = {
@@ -465,7 +473,7 @@ export function playoffHeadline(m: TradeDeskModel): string | null {
 }
 
 // ---------- HTML ----------
-function tradeCardHtml(c: TradeCard, i: number, m: TradeDeskModel, appUrl: string): string {
+function tradeCardHtml(c: TradeCard, i: number, m: TradeDeskModel, appUrl: string, season: string): string {
   const v = c.verdict;
   const eff = sellEffect(c);
   const tile = (a: string, b: string, d: string, col = C.ink) =>
@@ -477,7 +485,9 @@ function tradeCardHtml(c: TradeCard, i: number, m: TradeDeskModel, appUrl: strin
   const voices = c.panel.voices
     .map((x) => `<tr><td valign="top" width="26" style="padding:8px 10px 8px 0;"><div style="width:22px;height:22px;border-radius:11px;background:${VOICE_COLOR[x.voice]};color:#fff;font:700 10px/22px ${SANS};text-align:center;">${VOICE_NAME[x.voice][0]}</div></td><td style="padding:8px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;line-height:1.5;color:${C.ink2};"><b style="color:${C.ink};">${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}.</b> ${esc(x.line)}</td></tr>`)
     .join("");
-  const offerUrl = leagueHref(appUrl, m, c.leagueId, "/trade");
+  // The email teases, the app is home: the button opens this trade on /home,
+  // which carries the same offer button (Isaiah, 2026-11-25).
+  const offerUrl = tradeHref(appUrl, m, c, season);
   const action =
     m.tier === "pro"
       ? `<div style="margin-top:14px;">${button(`Open the offer to ${esc(c.buyer.label)}`, offerUrl)}</div>`
@@ -609,7 +619,7 @@ export function renderDeskHtml(a: DeskRenderArgs): string {
   const hero = card(`${kicker([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).map(esc).join(" · "))}
 ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
-  const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl)).join("");
+  const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
   const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
   const body = hero + cards + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
@@ -639,7 +649,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
     out.push(`Playoffs: ${RANGE_LABEL[playoffRange(c.playoffPct)]} (${fmtPct(c.playoffPct)}, ${ordinal(v.league.rank_by_title_odds)} of ${v.league.teams} by odds). Win the league ${fmtPct(v.odds.title_pct)} (${avgTeamLine(v)}). ${sellingLabel(c)}: ${eff.big.replace("&minus;", "-").replace("&lt;", "<")}, ${eff.sub}.`);
     for (const x of c.panel.voices) out.push(`  ${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}. ${x.line}`);
     out.push(verdictLine(c), `If it doesn't land: ${fallbackLine(c)}`);
-    out.push(m.tier === "pro" ? `Open the offer to ${c.buyer.label}: ${leagueHref(a.appUrl, m, c.leagueId, "/trade")}` : `Pro: the ready-to-send offer and message. ${a.appUrl}/pricing`, "");
+    out.push(m.tier === "pro" ? `Open the offer to ${c.buyer.label}: ${tradeHref(a.appUrl, m, c, a.season)}` : `Pro: the ready-to-send offer and message. ${a.appUrl}/pricing`, "");
   });
   if (m.leagues.length) out.push(`WEEK ${m.resultsWeek} ACROSS YOUR ${plural(m.leagues.length, "LEAGUE").toUpperCase()}`);
   const wh = playoffHeadline(m) ?? weekHeadline(m);
