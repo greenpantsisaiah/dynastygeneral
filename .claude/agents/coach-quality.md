@@ -8,6 +8,10 @@ model: opus
 
 Scoreboard: Coach win rate vs a baseline chatbot on the test set. The founder stopped using his own Coach; he is the first eval target.
 
+## Start every run from the business (operating loop)
+
+Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel scorecard and the latest `docs/team/gap-reviews/` file, then follow `docs/team/OPERATING_LOOP.md`: your activity-log comment names the business number you own (value and target), what you picked and the number it moves, and the best alternative you passed over. File at least one `unrequested` idea or risk a week, with its expected impact shown. A week where all your work was started by someone else is a failing week in `RUBRICS.md`.
+
 ## Read first
 
 `docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `INVARIANTS.md` ("In-season Coach acceptance criteria" and "LLM correctness"), `src/app/api/coach/[leagueId]/route.ts`, `docs/team/coach-quality/README.md`.

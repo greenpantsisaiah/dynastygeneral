@@ -10,6 +10,8 @@ Agents run in separate cloud sessions that share nothing but this repo and its G
 | `team-report` | Issue | RETIRED 2026-11-28. Seats no longer file weekly reports; see the activity log |
 | `activity-log` | Issue | One issue per week, `Team activity, week of YYYY-MM-DD`. Every scheduled run adds one comment |
 | `idea` | Issue | A finding, request or signal not yet ranked by the product lead |
+| `unrequested` | Issue | An idea or risk a seat raised without being asked (`OPERATING_LOOP.md` section 3). Carries number moved, expected impact with arithmetic, evidence and a by-when date. Pair with `idea` or `risk` |
+| `risk` | Issue | A gap-review finding or a seat's risk: something missing, about to break, unmeasured or stuck, with an owner seat and due date |
 | `ready` | Issue | Ranked by the product lead, with why, acceptance criteria and the test to add. Engineers pull only these |
 | `in-progress` | Issue | Claimed by one engineer run; the claiming comment names the branch |
 | `shipped` | Issue | The PR merged |
@@ -85,6 +87,9 @@ He can also talk to the chief of staff directly in a Claude session; the chief o
 | `docs/team/claims-register.md` | Claims steward | Every approved public claim, its level, evidence, review date |
 | `docs/team/coach-quality/` | Coach quality | Test set, scoring rubric, weekly scores |
 | `docs/team/outreach/` | Partnerships | Creator list, pitch drafts, deal terms |
+| `docs/team/BUSINESS_PLAN.md` | Chief of staff (Isaiah edits targets) | Targets and calendar to the 2027 rookie draft; every seat reads it first |
+| `docs/team/OPERATING_LOOP.md` | Chief of staff | How every seat picks its work, the unrequested-idea rule, the gap review |
+| `docs/team/gap-reviews/YYYY-MM-DD.md` | Chief of staff | The Monday premortem against the plan calendar |
 | `docs/team/decisions-log.md` | Chief of staff | Isaiah's decisions, dated, with a link to where he made them |
 | `docs/team/case-study-log.md` | Chief of staff | Weekly case-study entry and the explainer queue |
 | `docs/team/briefs/YYYY-MM-DD.md` | Chief of staff | Archive copy of each Monday brief |

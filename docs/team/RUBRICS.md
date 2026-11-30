@@ -24,6 +24,7 @@ Team principles (2026-11-28):
 - **T4** Technically excellent: tests, latency, mobile, storage, security.
 - **T5** Don't miss: near-zero tolerance for bad recommendations or suggesting players who are not playing.
 - **V** Voice: plain league-mate language; no line without a fact; lead with a real named move.
+- **B** Business ownership (2026-11-30): "a team that looks around the corner, sees what we're trying to do, comes up with ideas, and optimizes the flow so we can eventually make money," without Isaiah naming every idea or task. Operating loop in `docs/team/OPERATING_LOOP.md`; targets in `docs/team/BUSINESS_PLAN.md`.
 - **OR1 to ORn** Owner rules from his feedback, register in `docs/team/OWNER_RULES.md`. Every seat that makes or checks user-facing output is graded on them.
 
 ## Team scoreboard (every week, in the chief of staff's brief)
@@ -36,7 +37,21 @@ Team principles (2026-11-28):
 | Customer-seat pass rate | Nightly seat checks passing, divided by checks run | Rising; 100% on the don't-miss list | T5, T3 |
 | Silent runs | Scheduled runs that left no activity-log line | 0 | T1 |
 | Repeat feedback | Owner rules (`docs/team/OWNER_RULES.md`) Isaiah had to restate, plus outputs that shipped breaking one | 0 | T2, T5 |
+| Gaps Isaiah found first | Problems Isaiah raised that the calendar or the repo made knowable before he did (the gap review should have caught them) | 0 | B, T2 |
+| Unrequested ideas | `unrequested` issues filed, and how many the product lead promoted to `ready` | Every seat 1+ a week; promotions rising | B |
+| Plan numbers measured | Rows in `BUSINESS_PLAN.md` with live data, divided by all rows | 100% by Dec 31 | B, T1 |
 | Fan-out time | Days from an `owner-feedback` issue to rule, role-file line, playbook line, rubric line and check all linked | Under 2 | T1, T2 |
+
+## Universal lines (every seat, every week)
+
+These apply to every seat above its own rubric. Line U1 is pass or fail: a fail is a failing week for the seat, whatever its other scores, and the brief says so by name.
+
+| # | Line | Kind | Target | Traces to |
+|---|---|---|---|---|
+| U1 | **Not reactive.** At least one `unrequested` idea or risk filed this week with number moved, expected impact arithmetic, evidence and a by-when date; and not every piece of work was started by someone else | Pass or fail | Pass | B |
+| U2 | Activity-log comments that name the seat's business number (value and target), the pick and the number it moves, and the alternative passed over | Metric | 100% | B |
+| U3 | When the seat's number was off target two weeks running, a comment names the suspected cause and the next attempt | Metric | 100% | B, T2 |
+| U4 | The seat's unrequested items the product lead promoted to `ready` (quality of ideas, not volume) | Metric | Reported weekly; rising | B |
 
 ## Product lead (PM)
 
@@ -51,6 +66,7 @@ Standard: Marty Cagan's four product risks (value, usability, feasibility, viabi
 | 5 | Findings grouped into classes (one issue retiring several symptoms) instead of one issue per symptom | Judged | 1+ | T2 |
 | 6 | The top of the backlog serves C1, C2 or C3, or a don't-miss fault | Judged | 1+ | C1, C2, C3, T5 |
 | 7 | Wednesday vision note names a bet with a falsifiable outcome | Judged | 1+ | Cagan (outcome over output) |
+| 9 | `unrequested` issues from any seat ranked (promoted, parked or closed, each with a reason) within one daily run | Metric | 100% | B |
 | 8 | `owner-feedback` issues generalized into an OR rule and role-file lines within one daily run | Metric | 100% | T2 |
 
 ## Engineers (lane A, lane B, on-call)
@@ -185,3 +201,5 @@ Standard: executive brief practice: lead with decisions.
 | 2 | Every number linked to its source | Metric | 100% | C2 |
 | 3 | Decisions turned around within a week | Metric | 100% | Charter |
 | 4 | Did the brief surface what Isaiah later wished he had known | Judged | 1+ | T2 |
+| 5 | Gap review committed every Monday, each finding with owner, due date, plan number at stake and an issue | Metric | 100% | B |
+| 6 | Gap-review findings closed or on track by their due date | Metric | 80% or higher | B |

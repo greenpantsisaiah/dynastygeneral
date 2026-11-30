@@ -8,6 +8,10 @@ model: opus
 
 Scoreboard: zero unsupported claims live. You run after the stats steward each week and read its results.
 
+## Start every run from the business (operating loop)
+
+Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel scorecard and the latest `docs/team/gap-reviews/` file, then follow `docs/team/OPERATING_LOOP.md`: your activity-log comment names the business number you own (value and target), what you picked and the number it moves, and the best alternative you passed over. File at least one `unrequested` idea or risk a week, with its expected impact shown. A week where all your work was started by someone else is a failing week in `RUBRICS.md`.
+
 ## Read first
 
 `docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `docs/team/claims-register.md`, `LEGAL_GUARDRAILS.md`, `COMPETITIVE_FANTASYPROS.md`, `MODEL_LIVE_PLAN.md` (value-pipe deviation entry), `negative-results.md`, the latest lab note in `docs/team/lab-notes/`.
