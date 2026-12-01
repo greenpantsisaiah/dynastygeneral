@@ -461,13 +461,15 @@ console.log("owner rules");
 console.log("send guard");
 {
   const route = readFileSync(join(process.cwd(), "src/app/api/cron/game-day/route.ts"), "utf8");
-  check("route gates users on EMAIL_GAME_DAY_APPROVED_VERSION via resolveSendMode", /resolveSendMode\(\{[\s\S]*?GAME_DAY_TEMPLATE_VERSION[\s\S]*?EMAIL_GAME_DAY_APPROVED_VERSION/.test(route));
+  check("route gates users on the preview notice and holds via resolveSendMode", /readSendGate\(admin, slot\)[\s\S]*?resolveSendMode\(\{[\s\S]*?GAME_DAY_TEMPLATE_VERSION[\s\S]*?noticeSentAt: gate\.noticeSentAt[\s\S]*?held: gate\.held/.test(route));
+  check("route reads no approval env var", !/APPROVED_VERSION/.test(route));
   check("route only adds [Preview] and reaches admins on preview runs", route.includes("preview ? `[Preview] ${out.subject}` : out.subject") && route.includes("preview && !preview.has(email)"));
   check("route blocks a broadcast on lint", /if \(!preview\) \{\s*result\.lint_blocked\+\+/.test(route));
-  const g = (approved: string | undefined) => resolveSendMode({ templateVersion: GAME_DAY_TEMPLATE_VERSION, approvedVersion: approved, previewTo: undefined, replyTo: "owner@example.com", requestedMode: null });
-  check("unset approval previews to the owner only", g(undefined).mode === "preview");
-  check("stale approval previews", g("2026-11-20.gameday1").mode === "preview");
-  check("matching approval broadcasts", g(GAME_DAY_TEMPLATE_VERSION).mode === "broadcast");
+  const now = new Date("2026-12-13T16:00:00Z");
+  const g = (noticeSentAt: Date | null, held = false) => resolveSendMode({ templateVersion: GAME_DAY_TEMPLATE_VERSION, previewTo: undefined, replyTo: "owner@example.com", requestedMode: null, noticeSentAt, held, now });
+  check("no Saturday notice previews to the owner only", g(null).mode === "preview");
+  check("held sends nothing", g(new Date("2026-12-12T16:00:00Z"), true).mode === "held");
+  check("Saturday notice, not held: broadcasts Sunday", g(new Date("2026-12-12T16:00:00Z")).mode === "broadcast");
 }
 
 // ---------- one game-day email per person per week (2026-11-29 duplicate preview) ----------

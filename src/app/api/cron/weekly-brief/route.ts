@@ -12,16 +12,17 @@
  * - RESEND_API_KEY, EMAIL_MAILING_ADDRESS (CAN-SPAM postal address) and an
  *   unsubscribe signing secret are configured,
  * - the user has not opted out, and has not been sent this week's brief,
- * - the send guard (src/lib/email/send-guard.ts): users get the email only
- *   when EMAIL_BRIEF_APPROVED_VERSION equals the deployed
- *   WEEKLY_BRIEF_TEMPLATE_VERSION. Otherwise the run sends a "[Preview]"
- *   copy to the admin list only (EMAIL_PREVIEW_TO, else EMAIL_REPLY_TO),
- *   once per week and template version, and nobody else.
+ * - the send guard (src/lib/email/send-guard.ts, auto-send unless held,
+ *   2026-12-01): users get the deployed WEEKLY_BRIEF_TEMPLATE_VERSION when
+ *   its preview notice went to the admin list at least HOLD_LEAD_HOURS
+ *   earlier and nobody tapped Hold. Held: nothing is sent. No notice: a
+ *   "[Preview]" copy goes to the admin list only and an incident opens.
  *
- * `?mode=preview` forces a preview run; add `&force=1` to resend a preview
- * (ignored on broadcasts). A broadcast is idempotent per week AND template
- * version, so the only way to re-send a week to users is a newly approved
- * version.
+ * `/notice` (or `?notice=1`) is the Monday run (vercel.json): the preview
+ * notice with the Hold button, one per admin per send and version.
+ * `?mode=preview` forces a plain preview run; add `&force=1` to resend a
+ * preview (ignored on broadcasts). A broadcast is idempotent per week AND
+ * template version.
  * `?dry=1` renders and counts without sending or writing (preview use).
  * Runs hourly on Tuesday (vercel.json) with a time budget, so a run that
  * cannot finish leaves the rest to the next hour; idempotent per week.
@@ -37,7 +38,9 @@ import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { briefFrom } from "@/lib/email/sender";
 import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
-import { briefSendKind, honorForce, resolveSendMode, staleApprovalWarning } from "@/lib/email/send-guard";
+import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { holdUrl, noticeKind, readSendGate, sendLabel, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { emailedTradeRows, saveEmailedTrades } from "@/lib/decisions/emailed";
 import { briefItemRows } from "@/lib/decisions/emailed-calls";
@@ -88,24 +91,34 @@ async function handleCron(request: Request): Promise<Response> {
     console.warn("[cron:weekly-brief:exit] unsubscribe_secret_unconfigured");
     return NextResponse.json({ ok: false, error: "unsubscribe_secret_unconfigured" }, { status: 503 });
   }
+  const notice = url.searchParams.get("notice") === "1" || url.pathname.endsWith("/notice");
+  const requestedMode = notice ? "preview" : url.searchParams.get("mode");
+  const now = new Date();
+  const slot: SendSlot = { email: "weekly-brief", version: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slotDate(BRIEF_CRON, now) };
+  const admin = getAdminClient();
+  let gate;
+  try {
+    gate = await readSendGate(admin, slot);
+  } catch (err) {
+    console.error("[cron:weekly-brief:gate]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ ok: false, error: "send_gate_unreadable" }, { status: 503 });
+  }
   const guard = resolveSendMode({
     templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION,
-    approvedVersion: process.env.EMAIL_BRIEF_APPROVED_VERSION,
     previewTo: process.env.EMAIL_PREVIEW_TO,
     replyTo,
-    requestedMode: url.searchParams.get("mode"),
+    requestedMode,
+    noticeSentAt: gate.noticeSentAt,
+    held: gate.held,
+    now,
   });
-  console.log("[cron:weekly-brief:guard]", JSON.stringify({ ...guard, template: WEEKLY_BRIEF_TEMPLATE_VERSION }));
-  const staleApproval = staleApprovalWarning({
-    email: "weekly-brief",
-    templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION,
-    approvedVersion: process.env.EMAIL_BRIEF_APPROVED_VERSION,
-    requestedMode: url.searchParams.get("mode"),
-    mode: guard.mode,
-  });
-  if (staleApproval && !dry) console.error("[email:approval-stale]", staleApproval);
-  // Every unrequested preview-only run is counted, so the Monday report can say how many weeks went dark (#290 review).
-  if (guard.mode === "preview" && url.searchParams.get("mode") !== "preview" && !dry) console.warn("[email:preview-only]", "weekly-brief", guard.reason);
+  console.log("[cron:weekly-brief:guard]", JSON.stringify({ ...guard, template: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slot.slot }));
+  if (guard.mode === "held") {
+    console.info("[email:held]", "weekly-brief", slot.version, slot.slot);
+    return NextResponse.json({ ok: true, mode: "held", template: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slot.slot });
+  }
+  // A scheduled run that cannot broadcast is an incident: users get nothing this week.
+  if (guard.mode === "preview" && requestedMode !== "preview" && !dry) console.error("[email:preview-only]", "weekly-brief", guard.reason);
   if (guard.mode === "refuse" && !dry) {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
@@ -121,10 +134,10 @@ async function handleCron(request: Request): Promise<Response> {
   const weekKind = `${WEEKLY_BRIEF_LIST}_${nfl.season}_w${nfl.week}`;
   // Previews log under their own kind so they never mark the real send done.
   const sendMode = preview ? "preview" : "broadcast";
-  const sendKind = briefSendKind(weekKind, WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode);
+  // The notice run logs under the notice kind: that row is what lets Tuesday broadcast.
+  const sendKind = notice ? noticeKind(slot) : briefSendKind(weekKind, WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode);
   const forceResend = honorForce(force, sendMode);
 
-  const admin = getAdminClient();
   const { data: profiles, error } = await admin
     .from("profiles")
     .select("id, sleeper_username, display_name");
@@ -234,13 +247,17 @@ async function handleCron(request: Request): Promise<Response> {
       return;
     }
     if (dry || !resend) return;
+    const hold = notice ? holdUrl(appUrl, userId, slot) : null;
+    const body = hold
+      ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, note: "Monday night's game and the odds refresh when it sends." })
+      : { html: brief.html, text: brief.text };
     const { error: sendErr } = await resend.emails.send({
       from,
       to: email,
       replyTo,
       subject: preview ? `[Preview] ${brief.subject}` : brief.subject,
-      html: brief.html,
-      text: brief.text,
+      html: body.html,
+      text: body.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
     await admin.from("notifications").upsert(

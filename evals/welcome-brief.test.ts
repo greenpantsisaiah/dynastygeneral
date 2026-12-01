@@ -5,6 +5,8 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/welcome-brief.test.ts
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { loadRealLeagueSnapshot, listRealLeagueSnapshots } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
@@ -103,13 +105,13 @@ async function main() {
   console.log("send guard");
   const env = { ...process.env };
   Object.assign(process.env, { RESEND_API_KEY: "k", EMAIL_MAILING_ADDRESS: "1 St", EMAIL_REPLY_TO: "owner@example.com", EMAIL_UNSUBSCRIBE_SECRET: "s" });
-  delete process.env.EMAIL_WELCOME_APPROVED_VERSION;
   console.info = () => {};
-  check("held with no approved version (nothing sent)", (await sendWelcomeBriefIfDue("user-1")) === "held_unapproved");
-  process.env.EMAIL_WELCOME_APPROVED_VERSION = "old.version";
-  check("held on a version mismatch", (await sendWelcomeBriefIfDue("user-1")) === "held_unapproved");
-  delete process.env.RESEND_API_KEY;
   console.error = () => {};
+  // No database here: the send gate cannot be read, so nothing sends.
+  check("unreadable send gate never sends", (await sendWelcomeBriefIfDue("user-1")) === "failed");
+  const welcomeSrc = readFileSync(join(process.cwd(), "src/lib/email/welcome-send.ts"), "utf8");
+  check("welcome is gated on its preview notice and holds, no approval env var", /readSendGate\(admin, WELCOME_SEND_SLOT\)[\s\S]*?noticeSentAt: gate\.noticeSentAt/.test(welcomeSrc) && !/APPROVED_VERSION/.test(welcomeSrc));
+  delete process.env.RESEND_API_KEY;
   check("unconfigured refuses", (await sendWelcomeBriefIfDue("user-1")) === "unconfigured");
   console.error = origError;
   console.info = origInfo;

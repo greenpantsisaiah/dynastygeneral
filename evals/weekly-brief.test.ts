@@ -31,8 +31,9 @@ import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
-import { briefSendKind, emailApprovalStatus, honorForce, resolveSendMode, staleApprovalWarning, versionDate } from "../src/lib/email/send-guard";
-import { GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
+import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS } from "../src/lib/email/send-guard";
+import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
+import { gateFromRows, holdKind, holdUrl, noticeKind, sendLabel, slotDate, verifyHold, withHoldBanner } from "../src/lib/email/holds";
 
 let passed = 0;
 let failed = 0;
@@ -371,21 +372,58 @@ check("token fails for another user", !verifyUnsubscribeToken("11111111-2222-333
 check("token fails under another key", !verifyUnsubscribeToken(uid, tok, "weekly_brief", "k2"));
 check("no key, no token", unsubscribeToken(uid, "weekly_brief", null) === null);
 
-console.log("\n── send guard (no broadcast without an approved template) ──");
+console.log("\n── send guard (auto-send unless held, 2026-12-01) ──");
 const V = WEEKLY_BRIEF_TEMPLATE_VERSION;
+const NOW = new Date("2026-12-08T13:00:00Z");
+const DAY_BEFORE = new Date("2026-12-07T13:05:00Z");
 const g = (o: Partial<Parameters<typeof resolveSendMode>[0]>) =>
-  resolveSendMode({ templateVersion: V, approvedVersion: undefined, previewTo: undefined, replyTo: "owner@dg.app", requestedMode: null, ...o });
-check("approved version matching the deploy broadcasts", g({ approvedVersion: V }).mode === "broadcast");
-const noApproval = g({});
-check("no approval previews to the reply-to inbox only", noApproval.mode === "preview" && noApproval.to.join() === "owner@dg.app");
-const stale = g({ approvedVersion: "2020-01-01.old" });
-check("stale approval never broadcasts", stale.mode === "preview" && stale.reason.includes("mismatch"));
-check("explicit preview list wins over reply-to", (() => { const r = g({ previewTo: "A@x.com, b@y.com" }); return r.mode === "preview" && r.to.join() === "a@x.com,b@y.com"; })());
-check("?mode=preview forces preview even when approved", g({ approvedVersion: V, requestedMode: "preview" }).mode === "preview");
-check("no approval and no admin address refuses", g({ replyTo: undefined }).mode === "refuse");
+  resolveSendMode({ templateVersion: V, previewTo: undefined, replyTo: "owner@dg.app", requestedMode: null, noticeSentAt: DAY_BEFORE, held: false, now: NOW, ...o });
+check("notice went out a day ahead and nobody held: broadcast", g({}).mode === "broadcast");
+check("held: nothing sends", g({ held: true }).mode === "held");
+const noNotice = g({ noticeSentAt: null });
+check("no preview notice: preview to the reply-to inbox only, never a broadcast", noNotice.mode === "preview" && noNotice.to.join() === "owner@dg.app" && noNotice.reason.startsWith("no_preview_notice"));
+const tooSoon = g({ noticeSentAt: new Date(NOW.getTime() - (HOLD_LEAD_HOURS - 1) * 3_600_000) });
+check(`notice under ${HOLD_LEAD_HOURS}h old: no broadcast yet`, tooSoon.mode === "preview" && tooSoon.reason.startsWith("preview_too_recent"));
+check(`notice exactly ${HOLD_LEAD_HOURS}h old: broadcast`, g({ noticeSentAt: new Date(NOW.getTime() - HOLD_LEAD_HOURS * 3_600_000) }).mode === "broadcast");
+check("explicit preview list wins over reply-to", (() => { const r = g({ noticeSentAt: null, previewTo: "A@x.com, b@y.com" }); return r.mode === "preview" && r.to.join() === "a@x.com,b@y.com"; })());
+check("?mode=preview forces preview even when clear to send", g({ requestedMode: "preview" }).mode === "preview");
+check("no notice and no admin address refuses", g({ noticeSentAt: null, replyTo: undefined }).mode === "refuse");
+check("the guard reads no approval env var", !/APPROVED_VERSION/.test(readFileSync(join(process.cwd(), "src/lib/email/send-guard.ts"), "utf8")));
 check("force is ignored on broadcasts", !honorForce(true, "broadcast") && honorForce(true, "preview"));
-check("a new approved version gets a new broadcast key (deliberate resend)", briefSendKind("wb_w12", "v1", "broadcast") !== briefSendKind("wb_w12", "v2", "broadcast"));
+check("a new version gets a new broadcast key (deliberate resend)", briefSendKind("wb_w12", "v1", "broadcast") !== briefSendKind("wb_w12", "v2", "broadcast"));
 check("preview key never equals the broadcast key", briefSendKind("wb_w12", "v1", "preview") !== briefSendKind("wb_w12", "v1", "broadcast"));
+
+console.log("\n── hold links and send slots ──");
+{
+  const prev = process.env.EMAIL_UNSUBSCRIBE_SECRET;
+  process.env.EMAIL_UNSUBSCRIBE_SECRET = "hold-test-secret";
+  const s = { email: "weekly-brief" as const, version: V, slot: "2026-12-08" };
+  const link = holdUrl("https://dynastygeneral.app", uid, s)!;
+  const t = new URL(link).searchParams.get("t")!;
+  check("hold link points at the hold page", link.startsWith("https://dynastygeneral.app/api/email/hold?"));
+  check("hold token verifies for its send", verifyHold(uid, s, t));
+  check("hold token fails for another send date", !verifyHold(uid, { ...s, slot: "2026-12-15" }, t));
+  check("hold token fails for another version", !verifyHold(uid, { ...s, version: "2026-12-07.desk19" }, t));
+  check("hold token fails for another email", !verifyHold(uid, { ...s, email: "game-day" }, t));
+  check("hold token is not the unsubscribe token", t !== unsubscribeToken(uid, "weekly_brief"));
+  process.env.EMAIL_UNSUBSCRIBE_SECRET = prev;
+  check("Monday preview and Tuesday send name the same brief slot", slotDate(BRIEF_CRON, new Date("2026-12-07T13:00:00Z")) === "2026-12-08" && slotDate(BRIEF_CRON, new Date("2026-12-08T20:00:00Z")) === "2026-12-08");
+  check("Saturday preview and Sunday send name the same game-day slot", slotDate(GAME_DAY_CRON, new Date("2026-12-12T16:00:00Z")) === "2026-12-13" && slotDate(GAME_DAY_CRON, new Date("2026-12-13T17:00:00Z")) === "2026-12-13");
+  const gate = gateFromRows(s, [
+    { kind: noticeKind(s), status: "sent", sent_at: "2026-12-07T13:02:00Z" },
+    { kind: noticeKind(s), status: "failed", sent_at: "2026-12-07T13:01:00Z" },
+    { kind: noticeKind({ ...s, version: "old" }), status: "sent", sent_at: "2026-12-01T13:00:00Z" },
+  ]);
+  check("gate counts only sent notices for this version", gate.noticeSentAt?.toISOString() === "2026-12-07T13:02:00.000Z" && !gate.held);
+  check("any hold row holds", gateFromRows(s, [{ kind: holdKind(s), status: "sent", sent_at: "2026-12-07T15:00:00Z" }]).held);
+  check("send label reads in Central time", sendLabel("2026-12-08", 13) === "Tue Dec 8, 7:00 AM CT", sendLabel("2026-12-08", 13));
+  const wrapped = withHoldBanner("<!doctype html><html><body style=\"x\"><p>hi</p></body></html>", "hi", { email: "weekly-brief", version: V, when: "Tue Dec 8, 7:00 AM CT", holdUrl: link });
+  check("banner sits at the top of the body with the Hold button", /<body style="x">\s*<table[\s\S]*Hold this send[\s\S]*<p>hi<\/p>/.test(wrapped.html));
+  check("text part carries the hold link first", wrapped.text.startsWith("PREVIEW.") && wrapped.text.includes(link));
+  check("banner has no em dash", !wrapped.html.includes("\u2014") && !wrapped.text.includes("\u2014"));
+  const page = readFileSync(join(process.cwd(), "src/app/api/email/hold/route.ts"), "utf8");
+  check("hold page only writes on POST (mail scanners open links)", /export async function GET[\s\S]*?\n\}/.exec(page)?.[0].includes("setHold") === false && /export async function POST[\s\S]*setHold/.test(page));
+}
 
 console.log("\n── sender display name ──");
 check("default From carries the brand name", briefFrom(undefined) === "Dynasty General <brief@dynastygeneral.app>", briefFrom(undefined));
@@ -422,39 +460,36 @@ console.log("\n── buyer rows say something concrete or drop ──");
   check("no row says 'likely to pay for help'", !/likely to pay for help/.test(compose(FIXTURES.trades).text + compose(FIXTURES.many_leagues).text));
 }
 
-console.log("\n── stale approval opens an incident (issue #281) ──");
+console.log("\n── missing preview notice opens an incident ──");
 {
-  const w = (approved: string | undefined, mode: "broadcast" | "preview" = "preview", requestedMode: string | null = null) =>
-    staleApprovalWarning({ email: "weekly-brief", templateVersion: "2026-11-30.desk18", approvedVersion: approved, requestedMode, mode });
   check("version date parses", versionDate("2026-11-30.desk18")?.toISOString().startsWith("2026-11-30") === true);
-  check("approved version: no warning", w("2026-11-30.desk18", "broadcast") === null);
-  check("approval 7 days behind: inside the window, no warning", w("2026-11-23.desk11") === null);
-  check("approval 8 days behind: warning names both versions", /2026-11-22\.desk10.*8 days.*2026-11-30\.desk18/.test(w("2026-11-22.desk10") ?? ""), w("2026-11-22.desk10") ?? "null");
-  check("nothing ever approved: warning", /approved none/.test(w(undefined) ?? ""));
-  check("a requested preview never warns", w(undefined, "preview", "preview") === null);
-  const routes = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
-  check("both crons log a stale approval under the [email:approval-stale] tag", routes.every((r) => /staleApprovalWarning\([\s\S]*?console\.error\("\[email:approval-stale\]"/.test(r)));
-}
-
-console.log("\n── pre-send approval check (#281 follow-up) ──");
-{
-  const mon = new Date("2026-11-30T18:00:00Z"); // Monday noon CT, 19h before the Tuesday brief
-  const rows = (approved: string | undefined, nextSend: Date | null) =>
-    emailApprovalStatus({ now: mon, rows: [{ email: "weekly-brief", env: "EMAIL_BRIEF_APPROVED_VERSION", deployed: "2026-11-30.desk18", approved, nextSend }] })[0];
-  const tue = new Date("2026-12-01T13:00:00Z");
-  check("one version behind, send in 19h: alert (the desk17 to desk18 case)", rows("2026-11-29.desk17", tue).alert === true);
-  check("approved: no alert", rows("2026-11-30.desk18", tue).alert === false);
-  check("unapproved but the send is 5 days out: no alert yet", rows("2026-11-29.desk17", new Date("2026-12-05T13:00:00Z")).alert === false);
-  check("welcome (sends on signup) alerts whenever unapproved", rows(undefined, null).alert === true);
+  const sun = new Date("2026-12-06T18:00:00Z"); // Sunday noon CT, 43h before the Tuesday brief
+  const mon = new Date("2026-12-07T18:00:00Z"); // Monday noon CT, 19h before
+  const tue = new Date("2026-12-08T13:00:00Z");
+  const row = (now: Date, noticeSentAt: Date | null, held = false, nextSend: Date | null = tue, deployed = "2026-12-06.desk19") =>
+    emailSendStatus({ now, rows: [{ email: "weekly-brief", deployed, slot: "2026-12-08", nextSend, noticeSentAt, held }] })[0];
+  check("no notice by Monday noon: alert", row(mon, null).alert === true);
+  check("notice sent: no alert", row(mon, new Date("2026-12-07T13:01:00Z")).alert === false);
+  check("held: no alert (Isaiah chose it)", row(mon, null, true).alert === false);
+  check("Sunday, before the notice is due: no alert", row(sun, null).alert === false);
+  check("welcome version 3 days old with no notice: alert", row(new Date("2026-12-09T12:00:00Z"), null, false, null).alert === true);
+  check("welcome version deployed today: no alert yet", row(new Date("2026-12-06T20:00:00Z"), null, false, null).alert === false);
   const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: Array<{ path: string; schedule: string }> };
   const gd = vercel.crons.find((c) => c.path === "/api/cron/game-day")?.schedule ?? "";
   const [, hours, , , dow] = gd.split(" ");
   check("GAME_DAY_CRON matches the earliest vercel.json game-day hour", Number(hours.split(",")[0]) === GAME_DAY_CRON.hourUtc && Number(dow) === GAME_DAY_CRON.weekdayUtc, gd);
-  check("next game-day send from Monday is Sunday 16:00 UTC", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-06T16:00:00.000Z");
+  check("next game-day send from Monday is Sunday 16:00 UTC", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-13T16:00:00.000Z");
+  const notice = (p: string) => vercel.crons.find((c) => c.path === p)?.schedule;
+  check("brief notice runs Monday at the brief hour, a day ahead", notice("/api/cron/weekly-brief/notice") === `0 ${BRIEF_CRON.hourUtc} * * ${(BRIEF_CRON.weekdayUtc + 6) % 7}`);
+  check("game-day notice runs Saturday at the game-day hour, a day ahead", notice("/api/cron/game-day/notice") === `0 ${GAME_DAY_CRON.hourUtc} * * ${(GAME_DAY_CRON.weekdayUtc + 6) % 7}`);
+  check("welcome notice runs daily", notice("/api/cron/welcome-notice") === "0 15 * * *");
+  check("no cron path uses a query string", vercel.crons.every((c) => !c.path.includes("?")));
   const watch = readFileSync(join(process.cwd(), "scripts/ops/incident-watch.mjs"), "utf8");
   check("the incident watch reads /api/ops/email-approvals and files alerts as red", /\/api\/ops\/email-approvals/.test(watch) && /email_approval"\) return "red"/.test(watch));
   const routes = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
-  check("both crons count every preview-only run", routes.every((r) => r.includes('console.warn("[email:preview-only]"')));
+  check("both crons log an unrequested preview-only run as an incident", routes.every((r) => r.includes('console.error("[email:preview-only]"')));
+  check("both crons stop on a hold", routes.every((r) => /guard\.mode === "held"[\s\S]*?return NextResponse\.json/.test(r)));
+  check("both crons put the Hold banner on notice runs", routes.every((r) => /withHoldBanner\(/.test(r) && /noticeKind\(slot\)/.test(r)));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

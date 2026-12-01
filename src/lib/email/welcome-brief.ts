@@ -23,7 +23,7 @@ import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 
-/** Bump on ANY change to the rendered email (see EMAIL_WELCOME_APPROVED_VERSION). */
+/** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome6";
 
 /** Team rows shown before "and N more on your home". */

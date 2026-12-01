@@ -26,7 +26,7 @@ All faults land in one deduped incident log (`src/lib/ops/incidents.ts`, Upstash
 
 Deduping: one fingerprint per source + key + normalized message (ids and numbers stripped), with a running count.
 
-**The hourly incident watch** (`.github/workflows/incident-watch.yml`, `scripts/ops/incident-watch.mjs`) reads `/api/ops/incidents`, runs the probes, checks cron heartbeats (a cron that stops running is an incident too), and keeps exactly one GitHub issue per fingerprint, labelled `incident` plus `severity:red` or `severity:amber`. It updates counts on an open issue and reopens a closed one when the fault recurs after the fix. It also reads `/api/ops/email-approvals` and opens a red issue when an email's deployed template version is not the approved one within 48 hours of its send (welcome: any time); see `docs/team/email/APPROVAL_CADENCE.md`.
+**The hourly incident watch** (`.github/workflows/incident-watch.yml`, `scripts/ops/incident-watch.mjs`) reads `/api/ops/incidents`, runs the probes, checks cron heartbeats (a cron that stops running is an incident too), and keeps exactly one GitHub issue per fingerprint, labelled `incident` plus `severity:red` or `severity:amber`. It updates counts on an open issue and reopens a closed one when the fault recurs after the fix. It also reads `/api/ops/email-approvals` and opens a red issue when a send's preview notice (the email with the Hold button) has not gone out by 20 hours before it (welcome: 2 days after a new version); see `docs/team/email/APPROVAL_CADENCE.md`.
 
 ## 3. Resolve
 

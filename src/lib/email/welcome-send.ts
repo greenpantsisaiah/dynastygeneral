@@ -5,10 +5,11 @@
  * Gates, all required or nothing is sent:
  * - RESEND_API_KEY, the mailing address, EMAIL_REPLY_TO and an unsubscribe
  *   secret are configured,
- * - the send guard: users get the email only when EMAIL_WELCOME_APPROVED_VERSION
- *   equals WELCOME_BRIEF_TEMPLATE_VERSION. Until Isaiah approves a version the
- *   welcome is HELD (logged, nothing sent); previews go to the admin list
- *   through /api/admin/welcome-preview?send=1, never to the signup,
+ * - the send guard (auto-send unless held, 2026-12-01): signups get the
+ *   deployed WELCOME_BRIEF_TEMPLATE_VERSION once its preview notice (Hold
+ *   button, sent by the daily /api/cron/welcome-notice run) went to the
+ *   admin list at least HOLD_LEAD_HOURS earlier and nobody tapped Hold.
+ *   Until then the welcome is held (logged, nothing sent),
  * - the account has not opted out and was never sent a welcome,
  * - the content lint is clean.
  *
@@ -23,7 +24,8 @@ import { buildTradeDeskModel, type BriefTier } from "@/lib/email/trade-desk/mode
 import { buildDecisionItems } from "@/lib/decisions/items";
 import { WELCOME_BRIEF_TEMPLATE_VERSION, composeWelcomeBrief, type ComposedWelcome } from "@/lib/email/welcome-brief";
 import { briefRenderTier } from "@/lib/email/weekly-brief";
-import { resolveSendMode } from "@/lib/email/send-guard";
+import { parseEmailList, resolveSendMode } from "@/lib/email/send-guard";
+import { WELCOME_SLOT, holdUrl, readSendGate, recordNotice, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { briefFrom } from "@/lib/email/sender";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -101,6 +103,8 @@ export function composeWelcomeFromLeagues(args: {
   });
 }
 
+export const WELCOME_SEND_SLOT: SendSlot = { email: "welcome", version: WELCOME_BRIEF_TEMPLATE_VERSION, slot: WELCOME_SLOT };
+
 export type WelcomeOutcome =
   | "sent"
   | "held_unapproved"
@@ -123,20 +127,23 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
       console.error("[welcome-brief:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, unsubscribe: !unsub }));
       return "unconfigured";
     }
+    const admin = getAdminClient();
+    const gate = await readSendGate(admin, WELCOME_SEND_SLOT);
     const guard = resolveSendMode({
       templateVersion: WELCOME_BRIEF_TEMPLATE_VERSION,
-      approvedVersion: process.env.EMAIL_WELCOME_APPROVED_VERSION,
       previewTo: process.env.EMAIL_PREVIEW_TO,
       replyTo,
       requestedMode: null,
+      noticeSentAt: gate.noticeSentAt,
+      held: gate.held,
+      now: new Date(),
     });
     if (guard.mode !== "broadcast") {
-      // Expected until Isaiah approves a version: not an incident.
+      // Expected in the 12 hours after a new version's preview, or while held: not an incident.
       console.info("[welcome-brief:held]", userId, guard.reason, WELCOME_BRIEF_TEMPLATE_VERSION);
       return "held_unapproved";
     }
 
-    const admin = getAdminClient();
     const [{ data: profile }, { data: marks }, { data: sub }] = await Promise.all([
       admin.from("profiles").select("sleeper_username, display_name").eq("id", userId).maybeSingle(),
       admin
@@ -211,4 +218,63 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     console.error("[welcome-brief:error]", userId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return "failed";
   }
+}
+
+/**
+ * The welcome preview notice (daily cron): when the deployed welcome version
+ * has no notice yet, render it for each admin-list account that has a
+ * Sleeper username and send it with the Hold banner. The notice row starts
+ * the HOLD_LEAD_HOURS clock after which signups get this version.
+ */
+export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; sent: number }> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const mailingAddress = resolveMailingAddress()?.value;
+  const replyTo = process.env.EMAIL_REPLY_TO?.trim();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const list = new Set(parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(replyTo));
+  if (!apiKey || !mailingAddress || !replyTo || list.size === 0) {
+    console.error("[welcome-notice:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, preview_list: list.size === 0 }));
+    return { ok: false, note: "email_unconfigured", sent: 0 };
+  }
+  const admin = getAdminClient();
+  const gate = await readSendGate(admin, WELCOME_SEND_SLOT);
+  if (gate.noticeSentAt || gate.held) return { ok: true, note: gate.held ? "held" : "notice_already_sent", sent: 0 };
+  const { data: profiles, error } = await admin.from("profiles").select("id, sleeper_username, display_name").not("sleeper_username", "is", null);
+  if (error) {
+    console.error("[welcome-notice:profiles]", error.message);
+    return { ok: false, note: "profiles_query_failed", sent: 0 };
+  }
+  const { Resend } = await import("resend");
+  const resend = new Resend(apiKey);
+  let sent = 0;
+  for (const p of profiles ?? []) {
+    const userId = p.id as string;
+    const { data } = await admin.auth.admin.getUserById(userId);
+    const email = data?.user?.email?.toLowerCase();
+    if (!email || !list.has(email)) continue;
+    const unsub = unsubscribeUrl(appUrl, userId);
+    const hold = holdUrl(appUrl, userId, WELCOME_SEND_SLOT);
+    if (!unsub || !hold) continue;
+    const brief = await buildWelcomeBrief({
+      username: p.sleeper_username as string,
+      displayName: (p.display_name as string | null) ?? null,
+      tier: "pro",
+      appUrl,
+      unsubscribeUrl: unsub,
+      mailingAddress,
+      logTag: "welcome-notice",
+      preview: true,
+    });
+    if ("error" in brief) {
+      console.error("[welcome-notice:nfl]", userId, brief.error);
+      continue;
+    }
+    const body = withHoldBanner(brief.html, brief.text, { email: "welcome", version: WELCOME_BRIEF_TEMPLATE_VERSION, when: "every new signup", holdUrl: hold });
+    const { error: sendErr } = await resend.emails.send({ from: briefFrom(), to: email, replyTo, subject: `[Preview] ${brief.subject}`, html: body.html, text: body.text });
+    await recordNotice(admin, userId, WELCOME_SEND_SLOT, sendErr?.message ?? null);
+    if (sendErr) console.error("[welcome-notice:send]", userId, sendErr.name ?? "", sendErr.message);
+    else sent++;
+  }
+  if (sent === 0) console.error("[welcome-notice:none]", "no admin-list account with a Sleeper username got the welcome preview", WELCOME_BRIEF_TEMPLATE_VERSION);
+  return { ok: sent > 0, note: "notice_sent", sent };
 }

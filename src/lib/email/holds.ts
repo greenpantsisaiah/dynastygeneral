@@ -1,0 +1,139 @@
+/**
+ * Auto-send unless Isaiah vetoes (2026-12-01, replaces the
+ * EMAIL_*_APPROVED_VERSION env vars). A template version on main has passed
+ * QA and the reviewer, so it sends on schedule. A day ahead, a preview
+ * "notice" goes to the admin list as the rendered email with a Hold button;
+ * one tap on the Hold page stops that send.
+ *
+ * Both facts live in the existing `notifications` table (no migration):
+ * - notice: one row per preview recipient, kind `email_notice:{email}:{version}:{slot}`,
+ *   written when the preview went out. No notice, no broadcast.
+ * - hold: one row, kind `email_hold:{email}:{version}:{slot}`, written by the
+ *   Hold page for the signed-in-by-link recipient. Any hold row stops the send.
+ *
+ * `slot` is the scheduled send date (YYYY-MM-DD, UTC) for the weekly emails,
+ * or "live" for the welcome email, which sends on every signup.
+ */
+
+import { unsubscribeToken, verifyUnsubscribeToken, OPT_OUT } from "@/lib/email/unsubscribe";
+
+export type GuardedEmail = "weekly-brief" | "game-day" | "welcome";
+export const GUARDED_EMAILS: readonly GuardedEmail[] = ["weekly-brief", "game-day", "welcome"];
+export const isGuardedEmail = (s: string | null): s is GuardedEmail => !!s && (GUARDED_EMAILS as readonly string[]).includes(s);
+
+export const WELCOME_SLOT = "live";
+export const EMAIL_LABEL: Record<GuardedEmail, string> = { "weekly-brief": "weekly brief", "game-day": "game-day email", welcome: "welcome email" };
+
+export interface SendSlot {
+  email: GuardedEmail;
+  version: string;
+  slot: string;
+}
+
+const SLOT_RE = /^(\d{4}-\d{2}-\d{2}|live)$/;
+export const isSlot = (s: string | null): s is string => !!s && SLOT_RE.test(s);
+
+export const noticeKind = (s: SendSlot) => `email_notice:${s.email}:${s.version}:${s.slot}`;
+export const holdKind = (s: SendSlot) => `email_hold:${s.email}:${s.version}:${s.slot}`;
+
+/**
+ * The date of a weekly send slot for a run at `now`: the slot weekday on or
+ * after today (UTC), so a Monday preview and every Tuesday run of the brief
+ * name the same send.
+ */
+export function slotDate(slot: { weekdayUtc: number }, now: Date): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() + ((slot.weekdayUtc - d.getUTCDay() + 7) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** The signed Hold page link for one preview recipient. */
+export function holdUrl(appUrl: string, userId: string, s: SendSlot): string | null {
+  const t = unsubscribeToken(userId, holdKind(s));
+  if (!t) return null;
+  const q = new URLSearchParams({ u: userId, e: s.email, v: s.version, s: s.slot, t });
+  return `${appUrl.replace(/\/$/, "")}/api/email/hold?${q.toString()}`;
+}
+
+export function verifyHold(userId: string, s: SendSlot, token: string): boolean {
+  return verifyUnsubscribeToken(userId, token, holdKind(s));
+}
+
+export interface SendGate {
+  /** When the first preview notice went out, or null if none did. */
+  noticeSentAt: Date | null;
+  held: boolean;
+}
+
+export function gateFromRows(s: SendSlot, rows: Array<{ kind: string; status: string; sent_at: string }>): SendGate {
+  const notices = rows.filter((r) => r.kind === noticeKind(s) && r.status === "sent").map((r) => Date.parse(r.sent_at)).filter(Number.isFinite);
+  return {
+    noticeSentAt: notices.length ? new Date(Math.min(...notices)) : null,
+    held: rows.some((r) => r.kind === holdKind(s)),
+  };
+}
+
+// Minimal structural type of the Supabase admin client calls used here.
+type Db = {
+  from: (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+};
+
+/** Reads the notice and hold rows for one send. Throws on a query error (the caller logs and refuses). */
+export async function readSendGate(db: Db, s: SendSlot): Promise<SendGate> {
+  const { data, error } = await db
+    .from("notifications")
+    .select("kind, status, sent_at")
+    .eq("league_id", OPT_OUT.league_id)
+    .in("kind", [noticeKind(s), holdKind(s)]);
+  if (error) throw new Error(`send gate read failed: ${error.message}`);
+  return gateFromRows(s, data ?? []);
+}
+
+export async function recordNotice(db: Db, userId: string, s: SendSlot, error: string | null): Promise<void> {
+  const { error: e } = await db.from("notifications").upsert(
+    { user_id: userId, league_id: OPT_OUT.league_id, kind: noticeKind(s), status: error ? "failed" : "sent", error_message: error, sent_at: new Date().toISOString() },
+    { onConflict: "user_id,league_id,kind" },
+  );
+  if (e) console.error("[email:notice-record]", noticeKind(s), e.message);
+}
+
+export async function setHold(db: Db, userId: string, s: SendSlot, held: boolean): Promise<boolean> {
+  const q = held
+    ? db.from("notifications").upsert(
+        { user_id: userId, league_id: OPT_OUT.league_id, kind: holdKind(s), status: "sent", error_message: null, sent_at: new Date().toISOString() },
+        { onConflict: "user_id,league_id,kind" },
+      )
+    : db.from("notifications").delete().eq("league_id", OPT_OUT.league_id).eq("kind", holdKind(s));
+  const { error } = await q;
+  if (error) {
+    console.error("[email:hold]", held ? "set" : "release", holdKind(s), error.message);
+    return false;
+  }
+  return true;
+}
+
+/** "Tue Dec 8, 7:00 AM CT" for a slot date and UTC hour. */
+export function sendLabel(slot: string, hourUtc: number): string {
+  if (slot === WELCOME_SLOT) return "every new signup";
+  const d = new Date(`${slot}T${String(hourUtc).padStart(2, "0")}:00:00Z`);
+  const f = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).formatToParts(d);
+  const g = (t: string) => f.find((x) => x.type === t)?.value ?? "";
+  return `${g("weekday")} ${g("month")} ${g("day")}, ${g("hour")}:${g("minute")} ${g("dayPeriod")} CT`;
+}
+
+/**
+ * Puts the hold banner on top of a rendered preview (HTML after `<body>`,
+ * text on the first lines). Same banner for all three emails.
+ */
+export function withHoldBanner(html: string, text: string, n: { email: GuardedEmail; version: string; when: string; holdUrl: string; note?: string }): { html: string; text: string } {
+  const what = n.email === "welcome" ? `This ${EMAIL_LABEL[n.email]} starts going to ${n.when} 12 hours after this preview` : `This ${EMAIL_LABEL[n.email]} goes to everyone ${n.when}`;
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const banner = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#15181D;"><tr><td align="center" style="padding:14px 12px;"><table role="presentation" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;"><tr><td style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#FFFFFF;">
+<b style="color:#F2A93B;">Preview.</b> ${esc(what)} (version ${esc(n.version)}). Nothing to do if it looks right.${n.note ? ` ${esc(n.note)}` : ""}
+<div style="margin-top:10px;"><a href="${esc(n.holdUrl)}" style="display:inline-block;padding:9px 14px;border-radius:6px;background:#F2A93B;color:#15181D;font-weight:700;text-decoration:none;">Hold this send</a></div></td></tr></table></td></tr></table>`;
+  const out = /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (b) => `${b}\n${banner}`) : banner + html;
+  return {
+    html: out,
+    text: `PREVIEW. ${what} (version ${n.version}). Nothing to do if it looks right.${n.note ? ` ${n.note}` : ""}\nHold this send: ${n.holdUrl}\n\n${text}`,
+  };
+}
