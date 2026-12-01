@@ -497,6 +497,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: reading `settings.max_subs` inline to decide whether a league auto-subs.
 - **Bug class avoided**: owner rule OR10 (2026-11-28): the gameday4 email told Isaiah to swap Tez Johnson in Dynasty Disasters, a league with 3 auto-subs a week. Locked by `evals/owner-rules.test.ts` on the real-league snapshot.
 
+### Emailed claims on /home (one claim set per week)
+
+- **Canonical**: `claimItems(model, season)` in `src/lib/decisions/items.ts` (the email's "Worth claiming" copy as `ClaimItem`s), saved by `briefItemRows` (`decision_kind: "claim"`, deadline = `nextBriefSend`), read back by `loadEmailedClaims` / `emailedClaimsFromRows` and applied by `pinEmailedClaims` in `src/lib/decisions/emailed-claims.ts`.
+- **Rule**: once a brief names claims, /home shows those claims (headline and cards) until the next brief, each only while it can still be made (`claimStillOpen`: the add is on no roster, every drop is still the user's). No live claim replaces one until the next brief.
+- **Anti-pattern**: /home rebuilding claims live and showing a different add than the email, or a headline that counts claims the page never shows.
+- **Bug class avoided**: 2026-12-01 Isaiah: the email said add Dulcich and Shedeur Sanders, /home later named Sam Roush and Anthony Richardson Sr., and /home's headline counted claims it never rendered. Locked by `evals/emailed-claims.test.ts` (real-league snapshot) and `evals/decision-home.test.tsx` 2e.
+
 ### Roster room + drop candidates (add/drop advice)
 
 - **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)` and `dropCandidates(args)` in `src/lib/roster/roster-room.ts` (with `isOut`)

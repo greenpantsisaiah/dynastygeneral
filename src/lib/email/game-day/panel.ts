@@ -655,6 +655,12 @@ export interface LineupDesk {
   /** True when a hole or a swap is on the table (not just a swing game to watch). */
   hasFix: boolean;
   skipped: string | null;
+  /** Named lineup moves this week (the "N decisions today" count), for the /home short headline. */
+  count: number;
+  /** The first move as a sentence ("Put X in your empty K in 777. by 12:00 PM CT."), or null. */
+  first: string | null;
+  /** One row per league that needs a look, in kickoff order: the short verdict beside its button (/home). */
+  rows: Array<{ leagueId: string; leagueName: string; verb: "Fix" | "Check"; when: string; verdict: string }>;
 }
 
 /**
@@ -693,11 +699,35 @@ function oddsLine(p: LineupPanel): string {
   return `${plural(games.length, "matchup")} this week: you're ${andList(parts)}.`;
 }
 
+/**
+ * One short line per league for the /home lineup list: the move, or what it
+ * waits on. The matchup notes stay in the analysts' read (Isaiah, 2026-12-01:
+ * the per-league paragraphs read as a wall of text).
+ */
+export function rowLine(l: LeagueLineup): string {
+  const moves = lineupMoves(l);
+  const watch = l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).map((f) => f.starter!.name);
+  if (moves.length) return tidy(`Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${watch.length ? ` Check the inactives for ${andList(watch)}.` : ""}`);
+  if (watch.length) return tidy(`Waits on news: check the inactives for ${andList(watch)}.`);
+  return lineupVerdict(l, true);
+}
+
 export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   if (p.leagues.length === 0) return null;
   const rs = reads(p);
+  const moves = collectMoves(p);
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   return {
     week: p.week,
+    count: moves.length,
+    first: moves[0] ? tidy(`${cap(moves[0].clause)}.`) : null,
+    rows: actionLeagues(p).map((l) => ({
+      leagueId: l.leagueId,
+      leagueName: l.leagueName,
+      verb: actionVerb(l) as "Fix" | "Check",
+      when: l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff",
+      verdict: rowLine(l),
+    })),
     headline: panelHeadline(p),
     sub: heroSubLine(p),
     reads: voiceOrder(p).map((v, i) => ({ ...rs[i], voice: v.key, name: v.name, letter: v.letter })),

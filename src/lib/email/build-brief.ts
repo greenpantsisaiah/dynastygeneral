@@ -239,6 +239,8 @@ export async function buildBriefLeagues(args: {
         playoff,
         lookBack,
         waivers,
+        rosteredIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids),
+        myPlayerIds: ((m) => (m ? [...m.player_ids, ...(m.reserve_player_ids ?? []), ...(m.taxi_player_ids ?? [])] : undefined))(ctx.snapshot.rosters.find((r) => r.is_me)),
       });
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

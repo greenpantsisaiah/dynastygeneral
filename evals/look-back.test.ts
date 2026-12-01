@@ -239,6 +239,8 @@ async function main() {
     check("look-back names Sunday's game-day email, never Saturday", !/Saturday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /Grading starts with Sunday's game-day email/.test(brief.text)));
     check("look-back copy never says 'we' for the model", !/\b(we|We|us|our|ours)\b/.test(lb(brief.text)), (lb(brief.text).match(/[^.]*\b(we|We|us|our|ours)\b[^.]*\./) ?? [""])[0]);
     check("the lineup button says where it goes", brief.html.includes("Set this week's lineups") && !brief.html.includes("See every lineup"));
+    // Isaiah 2026-12-01: the button dropped him at the top of /home. It lands on the lineup list itself.
+    check("the lineup button lands on the lineup list (/home#lineups)", /href="[^"]*\/home#lineups"[^>]*>Set this week's lineups/.test(brief.html));
     const hindHead = brief.html.slice(brief.html.indexOf("Lineups in hindsight"));
     const headRow = hindHead.slice(hindHead.indexOf("<table"), hindHead.indexOf("</tr>"));
     check("lineups in hindsight fits a phone: 2 short columns, swap on its own full-width line", (headRow.match(/<td/g) ?? []).length === 2 && hindHead.includes("Biggest swap:") && /colspan="2"/.test(hindHead), String((headRow.match(/<td/g) ?? []).length));

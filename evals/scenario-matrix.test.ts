@@ -462,6 +462,13 @@ async function main() {
           panel, appUrl: "https://dynastygeneral.app", username: USERNAME, userNames: res.userNames,
           unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street (eval)", sendDate: now, preview: true,
         });
+        // /home lineup list (Isaiah 2026-12-01: a wall of text, every button orange): one short line per league,
+        // matchup notes left to the analysts' read, and the count headline matches the moves.
+        if (desk) {
+          check(`${sc.name}: /home lineup rows are one short line each`, desk.rows.every((r) => !/Best matchup|Tough matchup/.test(r.verdict) && r.verdict.length <= 260), desk.rows.map((r) => r.verdict.length).join(","));
+          check(`${sc.name}: /home lineup rows cover every action league`, desk.rows.length === desk.actions.length);
+          check(`${sc.name}: a lineup move count comes with its first move`, desk.count === 0 || !!desk.first);
+        }
         if (effect.failLeague) {
           const name = snap.leagues.find((l) => l.league.league_id === effect.failLeague)!.league.name.trim();
           check(`${sc.name}: the failed league is named as not read`, panel.skipped.some((x) => x.leagueName === name) && /Not read/.test(desk?.skipped ?? ""), desk?.skipped ?? "no skipped line");

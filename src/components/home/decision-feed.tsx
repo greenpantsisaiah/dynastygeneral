@@ -14,6 +14,7 @@ import { ClientCopy } from "@/components/decision/client-copy";
 import { FocusScroll } from "@/components/home/focus-scroll";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import type {
+  ClaimItem,
   DecisionDigest,
   DecisionItem,
   DecisionVoice,
@@ -535,49 +536,85 @@ export function RootForList({ items }: { items: RootForItem[] }) {
  * every week, so on a week with no trade worth trying this leads the page.
  */
 export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupHref: (leagueId: string) => string }) {
+  // One row per league that needs a look, one line each (Isaiah, 2026-12-01: the analyst paragraphs read as a
+  // wall of text and every button was orange). Only the first fix is the filled button; the analysts' full
+  // read is one tap away, unchanged.
+  const firstFix = desk.rows.find((r) => r.verb === "Fix")?.leagueId ?? null;
+  const voices = desk.reads.length === 3 ? "the three analysts" : desk.reads.length === 2 ? "your two analysts" : "your analyst";
   return (
     <section id="lineups" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-strong bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Kicker>Week {desk.week} lineups · {desk.reads.length === 3 ? "the three analysts" : desk.reads.length === 2 ? "your two analysts" : "your analyst"}</Kicker>
+        <Kicker>Week {desk.week} lineups · in kickoff order</Kicker>
         {desk.hasFix && <Chip tone="deadline">Fix before kickoff</Chip>}
       </div>
-      <ul className="flex flex-col">
-        {desk.reads.map((r) => (
-          <li key={r.voice} className="flex gap-3 border-t border-border-soft py-3 first:border-t-0 first:pt-0">
-            <AnalystDot voice={r.voice} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-foreground">
-                {ANALYST[r.voice].name} <span className="font-normal text-muted-2">·</span>{" "}
-                <span style={{ color: ANALYST[r.voice].color }}>{r.title}</span>
-              </p>
-              {r.lines.map((t, i) => (
-                <p key={i} className="mt-1 text-sm text-muted">
-                  {t}
-                </p>
-              ))}
-              <p className="mt-1 text-xs text-muted-2">{r.source}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="rounded-lg bg-accent/10 px-3 py-2 text-sm text-foreground">{desk.agree}</p>
-      {desk.actions.length > 0 && (
-        <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Open each lineup, in kickoff order</p>
-          <div className="mt-2 flex flex-wrap gap-3">
-            {desk.actions.map((a) => (
-              <div key={a.leagueId} className="flex flex-col gap-1">
-                <Button href={lineupHref(a.leagueId)} primary={a.verb === "Fix"}>
-                  {a.verb} {a.leagueName} →
-                </Button>
-                <span className="text-xs text-muted-2">{a.when}</span>
+      {desk.rows.length > 0 ? (
+        <ul className="flex flex-col">
+          {desk.rows.map((r) => (
+            <li key={r.leagueId} className="flex flex-col gap-2 border-t border-border-soft py-3 first:border-t-0 first:pt-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="font-semibold text-foreground">{r.leagueName}</span>
+                <span className="text-xs text-muted-2">{r.when}</span>
               </div>
-            ))}
-          </div>
-        </div>
+              <p className="text-sm text-muted">{r.verdict}</p>
+              <div>
+                <Button href={lineupHref(r.leagueId)} primary={r.leagueId === firstFix}>
+                  {r.verb} {r.leagueName} →
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">{desk.agree}</p>
       )}
+      <details className="group rounded-lg border border-border-soft px-3 py-2">
+        <summary className="cursor-pointer text-sm text-accent">Why: {voices} on this week</summary>
+        <ul className="mt-2 flex flex-col">
+          {desk.reads.map((r) => (
+            <li key={r.voice} className="flex gap-3 border-t border-border-soft py-3 first:border-t-0 first:pt-1">
+              <AnalystDot voice={r.voice} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-foreground">
+                  {ANALYST[r.voice].name} <span className="font-normal text-muted-2">·</span>{" "}
+                  <span style={{ color: ANALYST[r.voice].color }}>{r.title}</span>
+                </p>
+                {r.lines.map((t, i) => (
+                  <p key={i} className="mt-1 text-sm text-muted">
+                    {t}
+                  </p>
+                ))}
+                <p className="mt-1 text-xs text-muted-2">{r.source}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {desk.rows.length > 0 && <p className="mt-1 rounded-lg bg-accent/10 px-3 py-2 text-sm text-foreground">{desk.agree}</p>}
+      </details>
       {desk.skipped && <p className="text-xs text-muted-2">{desk.skipped}</p>}
       <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you. Each button opens that league&apos;s call, then Sleeper.</p>
+    </section>
+  );
+}
+
+/** The brief's "Worth claiming" card, same copy as the email (claimItems in items.ts). */
+export function ClaimCard({ item, focused, coachHref }: { item: ClaimItem; focused: boolean; coachHref: string }) {
+  return (
+    <section id={item.id} className={`scroll-mt-4 flex flex-col gap-2 rounded-xl border bg-surface p-5 ${focused ? "border-accent ring-2 ring-accent/40" : "border-border-strong"}`}>
+      <Kicker>{item.kicker}</Kicker>
+      {(item.runs_label || item.faab) && (
+        <div className="flex flex-wrap gap-2">
+          {item.runs_label && <Chip>{item.runs_label}</Chip>}
+          {item.faab && <Chip>Bid: your call</Chip>}
+        </div>
+      )}
+      <h3 className="font-serif text-2xl font-semibold leading-snug text-foreground">{item.title}</h3>
+      <p className="text-base text-foreground">{item.reason}</p>
+      <p className="text-sm text-muted">{item.value_line}</p>
+      {item.drop_line && <p className="text-sm text-muted">{item.drop_line}</p>}
+      <div className="mt-2">
+        <Button href={coachHref}>{item.coach_label} →</Button>
+      </div>
+      {item.note && <p className="text-xs text-muted-2">{item.note}</p>}
     </section>
   );
 }
@@ -788,7 +825,7 @@ export function DecisionHome({
   closedNote?: { headline: string; line: string } | null;
   hrefs: {
     offer: (item: TradeItem) => string;
-    coach: (item: TradeItem) => string;
+    coach: (item: TradeItem | ClaimItem) => string;
     /** Our per-league lineup page (see lib/email/game-day/links.ts): never a raw sleeper.com link. */
     lineup: (leagueId: string) => string;
     league: (leagueId: string) => string;
@@ -802,6 +839,7 @@ export function DecisionHome({
   const rows = items.filter((i): i is WeekRowItem => i.kind === "week_row");
   const shifts = items.filter((i): i is ShiftItem => i.kind === "shift");
   const roots = items.filter((i): i is RootForItem => i.kind === "rootfor");
+  const claims = items.filter((i): i is ClaimItem => i.kind === "claim").sort((a, b) => b.priority - a.priority);
   const calls = items
     .filter((i): i is LeagueCallItem => i.kind === "league_call")
     .sort((a, b) => b.priority - a.priority);
@@ -811,8 +849,15 @@ export function DecisionHome({
   // With no trade card, the week's lineups are the decision: they lead the
   // page and own the headline. The digest's trade headline moves under it.
   const lineupsLead = !!lineups && feed.length === 0;
-  const headline = lineupsLead ? lineups!.headline : digest.headline;
-  const subline = lineupsLead ? `${lineups!.sub} ${digest.headline}` : digest.subline;
+  // A short headline with the count, the first move under it (Isaiah, 2026-12-01: an 8-line headline was
+  // overwhelming). The email keeps its own long subject line; the facts are the same.
+  const shortLead = lineupsLead && lineups!.count > 0 && !!lineups!.first;
+  const headline = shortLead
+    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} today.`
+    : lineupsLead
+      ? lineups!.headline
+      : digest.headline;
+  const subline = shortLead ? `First: ${lineups!.first}` : lineupsLead ? lineups!.sub : digest.subline;
   const lineupCard = lineups ? <LineupDeskCard desk={lineups} lineupHref={hrefs.lineup} /> : null;
   const firstTrade = feed.find((i) => i.kind === "trade")?.id ?? null;
   const openTrade = focused?.kind === "trade" ? focused.id : firstTrade;
@@ -855,7 +900,12 @@ export function DecisionHome({
           ),
         )}
 
+        {claims.map((c) => (
+          <ClaimCard key={c.id} item={c} focused={c.id === focusId} coachHref={hrefs.coach(c)} />
+        ))}
+
         {!lineupsLead && lineupCard}
+
 
         <QuietList items={quiet} hrefFor={hrefs.item} />
 
