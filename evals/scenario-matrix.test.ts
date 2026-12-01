@@ -196,6 +196,7 @@ async function main() {
   const { buildDecisionItems } = await import("../src/lib/decisions/items");
   const { DecisionHome } = await import("../src/components/home/decision-feed");
   const { teamTile } = await import("../src/lib/decisions/character");
+  const { titleRivalIds, isContending } = await import("../src/lib/strategy/verdict/title-race");
   const { resolvePlayers } = await import("../src/lib/players/cache");
 
   const ns = base.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
@@ -660,6 +661,22 @@ async function main() {
           }
           check(`${sc.name}: week ${effect.expectResultsWeek} counts as final on Tuesday`, resultsWeek === effect.expectResultsWeek, `resultsWeek ${resultsWeek}`);
         }
+        // A contending seller is never told to sell a starter to a team it is
+        // racing for the title (#274: The Final Countdown, 13.6% and 4th, was
+        // pointed at the 38.6%, 21.9% and 17.9% teams ahead of it).
+        let contendingSellers = 0;
+        const armedRivals: string[] = [];
+        for (const l of leagues) {
+          const v = l.verdict;
+          if (!v || v.candidates.length === 0) continue;
+          const odds = Object.values(v.league_odds);
+          if (!isContending(v.odds.title_pct, odds.length)) continue;
+          contendingSellers++;
+          const rivals = titleRivalIds({ sellerRosterId: v.roster_id, sellerTitlePct: v.odds.title_pct, teams: odds.length, others: odds });
+          for (const c of v.candidates) for (const b of c.buyers) if (rivals.has(b.roster_id)) armedRivals.push(`${l.leagueName}: ${c.player.name} to ${b.label}`);
+        }
+        if (sc.name === "sunday_send") check(`${sc.name}: the fixture has a contending seller with sell candidates`, contendingSellers > 0, `${contendingSellers}`);
+        check(`${sc.name}: a contending seller is never told to sell to its title rival`, armedRivals.length === 0, armedRivals.slice(0, 3).join(" | "));
         const model = buildTradeDeskModel({ ownerName: "izzy", tier: "pro", resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
         const { items, digest } = buildDecisionItems({ model, season: ns.season });
         const tiles = leagues.flatMap((l) => {

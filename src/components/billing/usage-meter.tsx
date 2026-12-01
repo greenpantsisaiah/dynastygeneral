@@ -17,11 +17,13 @@
  */
 
 import { useEffect, useState } from "react";
+import { capWindowCopy, nextMonthResetLabel } from "@/lib/consumption/window-copy";
 
 type Feature = "coach" | "briefing" | "multi_pick" | "verdict";
 
 type FeatureUsage = {
   feature: Feature;
+  window?: "day" | "week";
   used: number;
   cap: number;
   remaining: number;
@@ -34,6 +36,8 @@ type UsageResponse = {
   tier: "free" | "pro";
   features: FeatureUsage[];
   day_pass_active: boolean;
+  /** Free monthly spend ceiling reached (blocks even when counts are under cap). */
+  monthly_limit_reached?: boolean;
 };
 
 const LABELS: Record<Feature, string> = {
@@ -65,6 +69,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
   const [usage, setUsage] = useState<FeatureUsage | null>(null);
   const [authed, setAuthed] = useState(true);
   const [dayPass, setDayPass] = useState(false);
+  const [monthlyLimit, setMonthlyLimit] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +78,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
       if (cancelled || !data) return;
       setAuthed(data.authenticated);
       setDayPass(data.day_pass_active);
+      setMonthlyLimit(Boolean(data.monthly_limit_reached));
       const f = data.features.find((x) => x.feature === feature);
       if (f) setUsage(f);
     }
@@ -102,6 +108,18 @@ export function UsageChip({ feature }: { feature: Feature }) {
     );
   }
 
+  if (monthlyLimit) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-sm border border-danger/60 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-danger"
+        title={`Free monthly limit reached. Resumes ${nextMonthResetLabel()} at midnight UTC.`}
+      >
+        <span className="inline-block h-1 w-1 rounded-full bg-danger" />
+        Monthly limit reached
+      </span>
+    );
+  }
+
   const tone = usage.remaining === 0
     ? "border-danger/60 text-danger"
     : usage.near_cap
@@ -111,7 +129,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] ${tone}`}
-      title={`${usage.used} of ${usage.cap} ${LABELS[feature].toLowerCase()} today. Resets at midnight UTC.`}
+      title={`${usage.used} of ${usage.cap} ${LABELS[feature].toLowerCase()} ${capWindowCopy(usage.window ?? "day").period}. ${capWindowCopy(usage.window ?? "day").reset}`}
     >
       <span
         className={`inline-block h-1 w-1 rounded-full ${
@@ -122,7 +140,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
               : "bg-success"
         }`}
       />
-      {usage.used}/{usage.cap} today
+      {usage.used}/{usage.cap} {capWindowCopy(usage.window ?? "day").period}
     </span>
   );
 }
@@ -149,21 +167,33 @@ export function UsageDetail() {
   }, []);
 
   if (!data || !data.authenticated) return null;
+  const windowCopy = capWindowCopy(data.features[0]?.window ?? "day");
 
   return (
     <div className="mt-8 rounded-lg border border-border-strong bg-surface px-5 py-5">
       <div className="flex items-baseline justify-between gap-2">
         <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
-          Today's usage
+          {windowCopy.adjective} usage
         </div>
         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-          Resets midnight UTC · tier: {data.tier}
+          {windowCopy.resetShort} · tier: {data.tier}
         </span>
       </div>
-      <p className="mt-2 text-xs text-muted">
-        Generous daily caps so beta is meaningful for everyone. Hit a
-        cap and want to keep going? Pro removes them.
-      </p>
+      {data.tier === "free" && (
+        <p className="mt-2 text-xs text-muted">
+          The weekly email is never counted. Hit a cap and want to keep
+          going? Pro raises them.
+        </p>
+      )}
+      {data.monthly_limit_reached && !data.day_pass_active && (
+        <div className="mt-3 rounded-md border border-danger/50 bg-danger/10 px-3 py-2 text-xs text-foreground">
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-danger">
+            Monthly free limit reached ·
+          </span>{" "}
+          Free use for this month is used up. Everything below resumes{" "}
+          {nextMonthResetLabel()} at midnight UTC.
+        </div>
+      )}
 
       {data.day_pass_active && (
         <div className="mt-3 rounded-md border border-accent/50 bg-accent/10 px-3 py-2 text-xs text-foreground">
@@ -181,14 +211,18 @@ export function UsageDetail() {
               <span className="text-foreground">{LABELS[f.feature]}</span>
               <span
                 className={
-                  f.remaining === 0
+                  data.monthly_limit_reached && !data.day_pass_active
+                    ? "text-muted"
+                    : f.remaining === 0
                     ? "text-danger"
                     : f.near_cap
                       ? "text-warning"
                       : "text-muted"
                 }
               >
-                {f.used} of {f.cap} ({f.remaining} left)
+                {data.monthly_limit_reached && !data.day_pass_active
+                  ? `${f.used} of ${f.cap} · paused`
+                  : `${f.used} of ${f.cap} (${f.remaining} left)`}
               </span>
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-surface-2">

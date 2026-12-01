@@ -11,7 +11,7 @@ import { teamTile, type LeagueCharacter } from "@/lib/decisions/character";
  * headlines from `classifyRosterPosture`, the fact sentence from
  * `characterSentence`, one dot per team in the group strip.
  */
-const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; move?: string }> = [
+export const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; move?: string }> = [
   {
     id: "sample-1",
     name: "Couch GMs Dynasty",
@@ -23,17 +23,20 @@ const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; m
       me: { wins: 8, losses: 4, ties: 0, playoff_pct: 0.9, title_pct: 0.25 },
       rival: { manager: "Taco Tuesday", wins: 9, losses: 3, ties: 0, title_pct: 0.3 },
     },
-    move: "Offer Jaylen Warren to Taco Tuesday, who is short a starting RB.",
+    // A contender's first move is a lineup call in the app's own shape
+    // (`firstLineupMove`). Never a sell offer, and never to its own title
+    // rival (reviewer, 2026-11-30: the sample offered Warren to Taco Tuesday).
+    move: "Start Jaylen Warren over Rachaad White by 12:00 PM CT.",
   },
   {
     id: "sample-2",
-    name: "Work League",
+    name: "Bar League Dynasty",
     c: {
-      kind: "redraft",
-      posture: null,
+      kind: "dynasty",
+      posture: { category: "win_now", headline: "3rd of 10 in roster value but 9th in future picks: the title push is 2026." },
       strongest: { position: "RB", rank: 3, total: 10 },
       weakest: { position: "QB", rank: 10, total: 10 },
-      me: { wins: 7, losses: 5, ties: 0, playoff_pct: 0.55, title_pct: 0.15 },
+      me: { wins: 7, losses: 5, ties: 0, playoff_pct: 0.8, title_pct: 0.15 },
       rival: { manager: "Dad Bod Squad", wins: 6, losses: 6, ties: 0, title_pct: 0.1 },
     },
   },

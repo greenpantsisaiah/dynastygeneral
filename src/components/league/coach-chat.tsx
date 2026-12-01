@@ -214,6 +214,7 @@ export function CoachChat({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [capHit, setCapHit] = useState<{
+    label: string;
     message: string;
     used: number;
     cap: number;
@@ -382,6 +383,7 @@ export function CoachChat({
             const body = await res.json().catch(() => null);
             if (body?.error === "daily_cap_reached") {
               setCapHit({
+                label: typeof body.cap_label === "string" ? body.cap_label : "Cap reached",
                 message: body.message,
                 used: body.cap_used,
                 cap: body.cap_max,
@@ -630,7 +632,7 @@ export function CoachChat({
           }
         >
           <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-warning">
-            Daily cap reached
+            {capHit.label}
           </div>
           <p className="mt-1">{capHit.message}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -668,6 +670,9 @@ export function CoachChat({
 
       {/* Input form. Sticky at bottom of panel; below content on page. */}
       <form
+        // Phones: the floating What's new / Feedback pills step aside
+        // while this input is in their band (floating-pills.ts).
+        data-floating-avoid=""
         className={
           isPanel
             ? "border-t border-border-soft px-3 py-3"

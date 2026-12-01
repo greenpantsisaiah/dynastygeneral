@@ -17,6 +17,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useFloatingPillsHidden } from "@/components/floating-pills";
 import { LATEST_RELEASE } from "@/lib/changelog/releases";
 
 const LATEST_VERSION = LATEST_RELEASE.version;
@@ -32,6 +33,9 @@ export function WhatsNewRibbon() {
   // Hidden where a fixed overlay would cover a signup or sign-in form.
   const path = usePathname();
   const onHome = path === "/" || path === "/login" || path.startsWith("/lineup/");
+  // Phones: step aside while typing or while the Coach input sits under
+  // the pill row (floating-pills.ts). An expanded note stays put.
+  const pillsHidden = useFloatingPillsHidden();
 
   useEffect(() => {
     try {
@@ -51,7 +55,7 @@ export function WhatsNewRibbon() {
     setVisible(false);
   }
 
-  if (!visible || onHome) return null;
+  if (!visible || onHome || (pillsHidden && !expanded)) return null;
 
   return (
     <div
