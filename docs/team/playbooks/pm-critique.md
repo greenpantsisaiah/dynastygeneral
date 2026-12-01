@@ -64,3 +64,4 @@ Record each gap between Isaiah's critique and ours here: what he caught that we 
 
 - (first graded critique is the trade evaluator, 2026-11-28, `docs/team/critiques/2026-11-28-trade-evaluator.md`)
 - 2026-12-01 (OR11, #293): when a surface says nothing needs doing ("Already optimal", "No changes", "Hold"), check what the rule behind it actually tested and look for the nearest alternative it rejected. If a reader could find a bench player with a better season average, or a better offer, in one glance, the verdict overclaims. The week 12 game-day email missed Monangai over Allen this way.
+- 2026-12-01 (OR13, OR14): for every league, ask what the user cannot field this week and whether the email says how to fix it. Both 12 Man. TEs were Out and no TE pickup showed because two upgrade claims used the cap. And a line that names a player without a reason, an offer and who he replaces is not a move.

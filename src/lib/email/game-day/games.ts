@@ -145,7 +145,7 @@ function rootLine(r: RootRow, mine: boolean, asOf: Date): string {
 // ---------- render ----------
 
 const kicker = (t: string) => `<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${esc(t)}</div>`;
-const card = (inner: string) => `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;"><tr><td style="padding:20px 22px;">${inner}</td></tr></table></td></tr>`;
+const card = (inner: string) => `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;"><tr><td style="padding:20px 22px;">${inner}</td></tr></table></td></tr>`;
 
 export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagueId: string) => string }): string {
   const gl = gameLeagues(a.leagues);
@@ -156,7 +156,7 @@ export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagu
       const verdict = lineupVerdict(l, true);
       const label = rangeLabel(g);
       const verb = actionVerb(l);
-      const btn = `<a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${verb === "Fix" ? C.loss : C.ink};padding:7px 10px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb === "Fix" ? "Fix" : "Open"} ${esc(tidy(l.leagueName))} lineup &rarr;</a>`;
+      const btn = `<a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background-color:${verb === "Fix" ? C.loss : C.ink};padding:7px 10px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb === "Fix" ? "Fix" : "Open"} ${esc(tidy(l.leagueName))} lineup &rarr;</a>`;
       const lc = LEAGUE_COLORS[a.leagues.indexOf(l) % LEAGUE_COLORS.length];
       return `<tr><td style="padding:12px 0 12px 12px;border-top:1px solid ${C.rule};border-left:4px solid ${lc};">
 <div style="font:700 11px ${SANS};letter-spacing:.04em;color:${C.mute};text-transform:uppercase;"><span style="color:${lc};">${esc(tidy(l.leagueName))}</span>${label ? ` · ${esc(label)}` : ""}</div>
@@ -185,12 +185,12 @@ function andNames(xs: string[]): string {
 
 function rootRowHtml(r: RootRow, mine: boolean, asOf: Date): string {
   const p = r.player;
-  const dot = (c: string) => `<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:${c};margin-left:3px;"></span>`;
+  const dot = (c: string) => `<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background-color:${c};margin-left:3px;"></span>`;
   const dots = r.forYou.map(() => dot(C.win)).join("") + r.against.map(() => dot(C.loss)).join("");
   const leagues = (xs: string[]) => (xs.length === 1 ? tidy(xs[0]) : `${xs.length} leagues`);
   const detail = `${mine ? "For you" : "Against you"} in ${leagues(mine ? r.forYou : r.against)}${(mine ? r.against : r.forYou).length ? ` · ${mine ? "against" : "for"} you in ${leagues(mine ? r.against : r.forYou)}` : ""}`;
   const clash = r.clash?.length ? `<div style="font:600 12px/1.4 ${SANS};color:${C.loss};">Mixed: your ${esc(andNames(r.clash))} ${r.clash.length === 1 ? "plays" : "play"} against them.</div>` : "";
-  return `<tr><td width="44" valign="middle" style="padding:7px 10px 7px 0;"><div style="width:42px;height:26px;border-radius:6px;background:${TEAM_COLOR[p.team] ?? C.ink};color:#fff;font:700 11px/26px ${SANS};text-align:center;">${esc(p.team)}</div></td>
+  return `<tr><td width="44" valign="middle" style="padding:7px 10px 7px 0;"><div style="width:42px;height:26px;border-radius:6px;background-color:${TEAM_COLOR[p.team] ?? C.ink};color:#fff;font:700 11px/26px ${SANS};text-align:center;">${esc(p.team)}</div></td>
 <td valign="middle" style="padding:7px 0;"><div style="font:700 14px/1.3 ${SANS};color:${C.ink};">${esc(p.name)}</div><div style="font:12px/1.4 ${SANS};color:${C.mute};">${esc(ctWhen(p.kickoff.at, asOf))} CT · ${esc(detail)}</div>${clash}</td>
 <td valign="middle" align="right" style="padding:7px 0 7px 8px;white-space:nowrap;">${dots}</td></tr>`;
 }
@@ -206,7 +206,7 @@ export function renderRootHtml(leagues: LeagueLineup[]): string {
           .map((r) => rootRowHtml(r, mine, asOf))
           .join("")}</table>${rs.length > MAX_ROOT ? `<div style="margin-top:2px;font:12px ${SANS};color:${C.mute};">and ${rs.length - MAX_ROOT} more</div>` : ""}`
       : "";
-  const key = `<span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:${C.win};"></span> starts for you <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:${C.loss};margin-left:8px;"></span> starts against you, one dot per league`;
+  const key = `<span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:${C.win};"></span> starts for you <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:${C.loss};margin-left:8px;"></span> starts against you, one dot per league`;
   return card(
     `${kicker("Root for, root against")}<div style="margin-top:6px;font:12px/1.5 ${SANS};color:${C.mute};">Games not yet started, across all your lineups. ${key}</div>${block("Root for", C.win, forYou, true)}${block("Root against", C.loss, against, false)}`,
   );
@@ -253,7 +253,7 @@ export function renderForecastHtml(leagues: LeagueLineup[]): string {
   const expected = rows.reduce((n, r) => n + r.pct / 100, 0);
   const body = rows
     .map(({ l, g, pct, color }) => `<tr><td style="padding:5px 8px 5px 0;font:600 13px/1.3 ${SANS};color:${color};white-space:nowrap;">${esc(tidy(l.leagueName))}<div style="font:12px/1.3 ${SANS};color:${C.mute};">vs ${esc(g.opponent)}</div></td>
-<td width="45%" style="padding:5px 0;"><div style="background:#EEE9DF;border-radius:4px;height:12px;width:100%;"><div style="background:${pct >= 60 ? C.win : pct <= 40 ? C.loss : "#C08A1E"};border-radius:4px;height:12px;width:${Math.max(4, pct)}%;"></div></div></td>
+<td width="45%" style="padding:5px 0;"><div style="background-color:#EEE9DF;border-radius:4px;height:12px;width:100%;"><div style="background-color:${pct >= 60 ? C.win : pct <= 40 ? C.loss : "#C08A1E"};border-radius:4px;height:12px;width:${Math.max(4, pct)}%;"></div></div></td>
 <td align="right" style="padding:5px 0 5px 8px;font:700 14px ${SANS};color:${C.ink};white-space:nowrap;">${pct}%</td></tr>`)
     .join("");
   return card(`${kicker("Weekend forecast · chance to win")}<div style="margin-top:6px;font:14px/1.5 ${SANS};color:${C.ink2};">Each bar is the share of ${SIMS_LABEL} simulated seasons in which you win that game. Added up, that is about <b style="color:${C.ink};">${expected.toFixed(1)} expected wins</b> from your ${rows.length} games this weekend.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${body}</table>`);

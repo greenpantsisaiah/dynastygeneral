@@ -42,7 +42,7 @@ import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-gua
 import { holdUrl, noticeKind, readSendGate, sendLabel, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
-import { emailedTradeRows, saveEmailedTrades } from "@/lib/decisions/emailed";
+import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
 import { briefItemRows } from "@/lib/decisions/emailed-calls";
 
 export const dynamic = "force-dynamic";
@@ -215,7 +215,9 @@ async function handleCron(request: Request): Promise<Response> {
     let resultsWeek = nfl.week - 1;
     if (username) {
       try {
-        ({ leagues, resultsWeek } = await buildBriefLeagues({ username, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, logTag: "cron:weekly-brief" }));
+        const lastCalls = await loadPreviousEmailedTrades(admin, userId, new Date());
+        const lastGameDayCalls = await loadPreviousGameDayCalls(admin, userId, new Date());
+        ({ leagues, resultsWeek } = await buildBriefLeagues({ username, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, logTag: "cron:weekly-brief", lastCalls, lastGameDayCalls }));
       } catch (err) {
         console.error("[cron:weekly-brief:sleeper]", userId, err instanceof Error ? err.message : err);
       }

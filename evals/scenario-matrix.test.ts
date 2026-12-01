@@ -704,6 +704,17 @@ async function main() {
         });
         dumpRender(`${sc.name}-brief`, brief.html, `${brief.subject}\n\n${brief.text}`);
         check(`${sc.name}: weekly brief passes its own send lint`, brief.lint.length === 0, brief.lint.slice(0, 3).join(" | "));
+        // design-qa #317 round 2, in every scenario (playoff weeks included): Sunday not Saturday, a 3-column
+        // hindsight table on phones, the lineup button named for where it goes, and no model 'we' in the look-back.
+        check(`${sc.name}: look-back never points at a Saturday game-day email`, !/Saturday's game-day/.test(brief.text));
+        if (brief.html.includes("Lineups in hindsight")) {
+          const hh = brief.html.slice(brief.html.indexOf("Lineups in hindsight"));
+          const hr = hh.slice(hh.indexOf("<table"), hh.indexOf("</tr>"));
+          check(`${sc.name}: hindsight table is 2 short columns, swap full width`, (hr.match(/<td/g) ?? []).length === 2 && /colspan="2"/.test(hh));
+          check(`${sc.name}: lineup button says where it goes`, brief.html.includes("Set this week's lineups"));
+        }
+        const lbText = brief.text.includes("CHECKED") ? brief.text.slice(brief.text.indexOf("CHECKED"), brief.text.includes("WORTH CLAIMING") ? brief.text.indexOf("WORTH CLAIMING") : undefined) : "";
+        check(`${sc.name}: look-back copy never says 'we' for the model`, !/\b(we|We|us|our|ours)\b/.test(lbText), (lbText.match(/[^.]*\b(we|We|us|our|ours)\b[^.]*/) ?? [""])[0]);
         if (effect.playoffs) {
           // The RENDERED brief, not just the data (design-qa, PR #241).
           const enc = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#39;");
@@ -748,7 +759,7 @@ async function main() {
           check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
           check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);
           check(`${sc.name}: no "no result, no odds yet" after a played playoff round`, !/no result, no odds yet/.test(brief.text));
-          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
+          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             if (!pc.result) continue;
             const name = leagues.find((x) => x.leagueId === lid)?.leagueName ?? lid;

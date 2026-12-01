@@ -88,6 +88,10 @@ These come from Isaiah's own feedback. The examples are illustrative, not real s
 - **OR8. Keep the fun hook.** Good, and Isaiah liked it: "Revenge game: they beat you 162.0 to 87.3 in week 1." One per card, always with the real score.
 - **OR9. Leagues look different.** Bad: seven league blocks told apart only by a gray caps label. Good: each league carries the same color or badge in email and app.
 - **OR10. Auto-sub aware.** Bad: "Swap him out before 3:05 PM" in a league that auto-subs. Good: "Auto-sub is on here (3 a week): keep him in and keep a backup on the bench, or swap now if you want certainty."
+- **OR12. Every button reads in Gmail.** Bad: white text on a `background:` shorthand Gmail strips, so the button is blank. Good: each button carries its own `background-color` at 4.5:1 or better.
+- **OR13. An empty starting slot always gets a pickup.** Bad: both TEs Out and no TE named. Good: "No healthy TE to start: A (Out), B (IR). Add C, drop D (lowest value on your bench, 3). Close call: E (4)." plus a Coach link.
+- **OR14. A seller line is an offer or it is cut.** Bad: "Could sell you Jonathan Taylor." Good: "At <2% to make the playoffs, Taylor is worth more to them as a trade chip. Offer X (41) for Taylor (44): he would start over your Y (30)."
+- **OR15. Rows of facts read as one column at 390px.** Bad: a three-column header table. Good: name and league, move, why, then the line for you.
 
 ## Who does what
 

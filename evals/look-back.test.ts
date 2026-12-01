@@ -1,0 +1,281 @@
+/**
+ * The weekly brief's look-back (Isaiah, 2026-12-01: "some reflection on the
+ * last week"): lineups in hindsight and last week's trade calls, checked.
+ * Unit checks on the lineup solver, then the live build path on the
+ * committed real-league snapshot.
+ *
+ *   npx tsx --tsconfig tsconfig.json evals/look-back.test.ts
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { bestLineup, callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, tradeItemPlayerId } from "../src/lib/email/trade-desk/look-back";
+import { topClaims, waiverClaims, waiverRuns, type WaiverClaim } from "../src/lib/email/trade-desk/waivers";
+
+let passed = 0;
+let failed = 0;
+function check(name: string, ok: boolean, detail?: string) {
+  if (ok) passed++;
+  else failed++;
+  console.log(`  ${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
+}
+
+async function main() {
+  console.log("lineup solver");
+  const P = (id: string, pts: number, pos: string[]) => ({ id, pts, pos });
+  check("a -1 defense still starts over an empty slot", bestLineup(["DEF"], [P("d", -1, ["DEF"])]).ids.join() === "d");
+  check("an ineligible player never fills a slot", bestLineup(["TE"], [P("w", 30, ["WR"])]).ids.length === 0);
+  const flex = bestLineup(["RB", "WR", "FLEX"], [P("r1", 10, ["RB"]), P("r2", 9, ["RB"]), P("w1", 4, ["WR"]), P("w2", 3, ["WR"])]);
+  check("FLEX takes the best leftover RB/WR/TE", flex.total === 23 && flex.ids.includes("r2"), String(flex.total));
+  const sf = bestLineup(["QB", "SUPER_FLEX"], [P("q1", 20, ["QB"]), P("q2", 15, ["QB"]), P("w", 14, ["WR"])]);
+  check("SUPER_FLEX starts a second QB", sf.total === 35, String(sf.total));
+  const swap = bestLineup(["WR", "TE"], [P("a", 12, ["WR", "TE"]), P("b", 11, ["WR"]), P("c", 2, ["TE"])]);
+  check("a two-position player goes where the total is highest", swap.total === 23, String(swap.total));
+  check("trade item id yields the player id", tradeItemPlayerId("trade:2026w12:123:4866") === "4866" && tradeItemPlayerId("league_call:x") === null);
+
+  console.log("best ball and missing data");
+  const row = { roster_id: 1, matchup_id: 1, points: 10, starters: ["a"], players: ["a", "b"], players_points: { a: 10, b: 20 } };
+  const players = new Map([["a", { position: "WR" }], ["b", { position: "WR" }]]) as never;
+  const base = { rosterPositions: ["WR", "BN"], rows: [row as never, { roster_id: 2, matchup_id: 1, points: 15 } as never], myRosterId: 1, players, nameOf: (id: string) => id.toUpperCase() };
+  check("best ball is skipped", lineupLookBack({ ...base, bestBall: true }) === null);
+  const lb = lineupLookBack({ ...base, bestBall: false })!;
+  check("bench scorer over the starter: 10 pts left, flips a 10-15 loss", lb.left === 10 && lb.won === false && lb.flipped === true);
+  check("swap names both players", lb.swaps.length === 1 && lb.swaps[0].sat.name === "B" && lb.swaps[0].started?.name === "A");
+  check("no players_points, no read", lineupLookBack({ ...base, rows: [{ ...row, players_points: null } as never], bestBall: false }) === null);
+  const item = { id: "trade:2026w11:L1:b", league_id: "L1", manager: "Buyer", week: 11 } as never;
+  const kept = callReceipt({ item, leagueName: "Lg", myPlayerIds: ["a", "b"], myRow: row as never, nameOf: (id) => id.toUpperCase() })!;
+  check("kept call carries his points and bench status", kept.outcome === "kept" && kept.points === 20 && kept.started === false);
+  const gone = callReceipt({ item, leagueName: "Lg", myPlayerIds: ["a"], myRow: row as never, nameOf: (id) => id })!;
+  check("traded or dropped: gone, no points", gone.outcome === "gone" && gone.points === null && gone.started === null);
+
+  console.log("averages skip bye weeks");
+  const hist = [
+    { roster_id: 1, players: ["a", "b"], players_points: { a: 8, b: 0 } },
+    { roster_id: 1, players: ["a", "b"], players_points: { a: 12, b: 6 } },
+  ] as never;
+  const lbAvg = lineupLookBack({ ...base, bestBall: false, history: hist } as never)!;
+  check("a 0-point week is a bye, not a zero", lbAvg.swaps[0]?.satAvg === 6 && lbAvg.swaps[0]?.startedAvg === 10, JSON.stringify(lbAvg.swaps[0]));
+
+  console.log("game-day calls, graded (#316 rules)");
+  const gdRow = { roster_id: 1, matchup_id: 1, points: 30, starters: ["s1", "b2"], players: ["s1", "s2", "b1", "b2"], players_points: { s1: 10, s2: 3, b1: 14, b2: 9 } } as never;
+  const it = (kind: string, item: Record<string, unknown>) => ({ item_id: `gd:2026:13:L1:${kind}`, kind, item: { league_id: "L1", week: 13, ...item } });
+  const rows = [
+    it("lineup_verdict", { status: "swaps", starters: [{ id: "s1" }, { id: "s2" }, { id: "k1" }] }),
+    it("lineup_swap", { bench: { id: "b1", name: "Bench One" }, starter: { id: "s1", name: "Start One" } }),
+    it("lineup_swap", { bench: { id: "b2", name: "Bench Two" }, starter: { id: "s2", name: "Start Two" } }),
+    it("lineup_swap", { bench: { id: "k1", name: "Kicker" }, starter: { id: "k0", name: "Old Kicker" } }),
+    it("lineup_fallback", { replacement: { id: "x", name: "Henry" }, starter: { id: "y", name: "Hall" }, start_fallback: true }),
+    { item_id: "gd:other", kind: "lineup_swap", item: { league_id: "L2", week: 13, bench: { id: "z", name: "Z" }, starter: { id: "q", name: "Q" } } },
+  ];
+  const g = gradeGameDayCalls({ rows, week: 13, leagueId: "L1", leagueName: "Lg", myRow: gdRow, lineup: null });
+  const by = (q: string) => g.checked.find((c) => c.quote.includes(q));
+  check("only this league's calls are graded", g.checked.length === 3, String(g.checked.length));
+  check("ignored call that would have won is Right with points left", by("Bench One")?.grade === "right" && by("Bench One")?.did.startsWith("You kept") === true && by("Bench One")?.sub === "4 pts left");
+  check("followed call is graded on final scores", by("Bench Two")?.grade === "right" && by("Bench Two")?.sub === "+6 pts", by("Bench Two")?.sub);
+  check("a call you had already made is stale, no credit", by("Kicker")?.grade === "stale" && by("Kicker")?.sub === "no credit");
+  check("fallbacks are listed as not graded", g.notGraded.length === 1 && g.notGraded[0] === '"start Henry if Hall sits"', g.notGraded.join());
+  const opt = gradeGameDayCalls({
+    rows: [it("lineup_verdict", { status: "optimal", starters: [] })], week: 13, leagueId: "L1", leagueName: "Lg", myRow: gdRow,
+    lineup: { swaps: [{ sat: { id: "b1", name: "B", pts: 14 }, started: { id: "s1", name: "S", pts: 10 }, satAvg: 9, startedAvg: 7, visible: true }], flipped: false } as never,
+  });
+  check("'already optimal' is Wrong when a visible swap lost points", opt.checked.length === 1 && opt.checked[0].grade === "wrong" && opt.checked[0].sub === "-4 pts");
+  const optOk = gradeGameDayCalls({
+    rows: [it("lineup_verdict", { status: "optimal", starters: [] })], week: 13, leagueId: "L1", leagueName: "Lg", myRow: gdRow,
+    lineup: { swaps: [{ sat: { id: "b1", name: "B", pts: 14 }, started: { id: "s1", name: "S", pts: 10 }, satAvg: 5, startedAvg: 7, visible: false }], flipped: false } as never,
+  });
+  check("'already optimal' is not graded on a swap nobody could see", optOk.checked.length === 0);
+  check("a kept trade call reads 'You passed', graded Jan", checkedTradeCall(kept).did === "You passed on it." && checkedTradeCall(kept).grade === "jan");
+  check("a traded player is 'gone', graded Jan", checkedTradeCall(gone).grade === "gone" && checkedTradeCall(gone).sub === "graded Jan");
+
+  console.log("waiver claims");
+  check("Sleeper waiver day counts from Monday (2 = Wed)", waiverRuns({ waiver_day_of_week: 2 }).label === "Waivers run Wed");
+  check("daily waivers and FAAB read", waiverRuns({ daily_waivers: 1, waiver_type: 2 }).label === "Waivers run daily" && waiverRuns({ waiver_type: 2 }).faab);
+  const F = (id: string, name: string, position: string, injury: string | null = null, team: string | null = "BUF") => ({ id, name, position: position as never, team, injury });
+  const facts = new Map([F("q1", "Star QB", "QB", "IR"), F("q2", "Backup QB", "QB"), F("w1", "WR1", "WR"), F("fa1", "Hurt FA", "QB", "Out"), F("fa2", "No Team", "QB", null, null), F("fa3", "Good FA", "QB")].map((f) => [f.id, f]));
+  const vals: Record<string, number> = { q1: 60, q2: 5, w1: 40, fa1: 30, fa2: 25, fa3: 12 };
+  const claims = waiverClaims({
+    leagueId: "L1", leagueName: "Lg", settings: { waiver_day_of_week: 2 }, myPlayerIds: ["q1", "q2", "w1"], reserveIds: [], taxiIds: [],
+    starterReqs: { QB: 1, WR: 1 }, startable: { QB: 1, WR: 1 }, available: [facts.get("fa1")!, facts.get("fa2")!, facts.get("fa3")!],
+    facts: (id) => facts.get(id), valueOf: (id) => vals[id],
+  });
+  check("an injured starter fires a claim for a healthy, rostered-on-a-team FA", claims.length === 1 && claims[0].add.name === "Good FA" && claims[0].reasonKind === "stash", JSON.stringify(claims[0]?.add));
+  check("the drop is the lowest-value bench player there", claims[0]?.drop?.name === "Backup QB" && claims[0]?.gain === 7);
+  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB (IR) is out, but Backup QB starts at QB either way, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
+  const none = waiverClaims({
+    leagueId: "L1", leagueName: "Lg", settings: {}, myPlayerIds: ["q2", "w1"], reserveIds: [], taxiIds: [], starterReqs: { QB: 1 }, startable: { QB: 1 },
+    available: [facts.get("fa3")!], facts: (id) => facts.get(id), valueOf: (id) => vals[id],
+  });
+  check("no need at a position, no claim", none.length === 0);
+  const mk = (n: string, kind: WaiverClaim["reasonKind"], gain: number) => ({ add: { name: n }, reasonKind: kind, gain }) as WaiverClaim;
+  const top = topClaims([mk("a", "thin", 30), mk("b", "stash", 5), mk("c", "stash", 9)]);
+  check("email shows at most 2 claims, injured starters first", top.map((c) => c.add.name).join() === "c,b");
+
+  // Isaiah, 2026-12-01: in 12 Man. both TEs were Out and the email said nothing about TE.
+  const tf = new Map([F("t1", "Brock Bowers", "TE", "Out"), F("t2", "Backup TE", "TE", "IR"), F("r1", "RB1", "RB"), F("r2", "Bench RB", "RB"), F("r3", "Deep RB", "RB"), F("w2", "WR2", "WR"), F("fte", "Waiver TE", "TE")].map((f) => [f.id, f]));
+  const tv: Record<string, number> = { t1: 70, t2: 20, r1: 50, r2: 9, r3: 8, w2: 30, fte: 4 };
+  const te = waiverClaims({
+    leagueId: "L2", leagueName: "12 Man.", settings: { waiver_day_of_week: 2 }, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
+    starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => tv[id],
+  });
+  check("no healthy TE fires an empty-slot claim, even for a low-value TE", te.length === 1 && te[0].reasonKind === "empty_slot" && te[0].add.name === "Waiver TE", JSON.stringify(te[0]));
+  check("the empty-slot reason names both hurt TEs", te[0]?.reason === "No healthy TE to start: Brock Bowers (Out) and Backup TE (IR) are out.", te[0]?.reason);
+  check("the drop comes from the bench at any position, never the hurt TE", te[0]?.drop?.name === "Deep RB", te[0]?.drop?.name);
+  check("the drop says why, and names the close second", /lowest-value player on your bench/.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
+  const open = waiverClaims({
+    leagueId: "L2", leagueName: "12 Man.", settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
+    starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => tv[id], rosterSpots: 10,
+  });
+  // Coordinator, 2026-12-01: 12 Man. was 1 over the limit; one add needed two drops and the email named one.
+  const over = waiverClaims({
+    leagueId: "L2", leagueName: "12 Man.", settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
+    starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => tv[id], rosterSpots: 5,
+  });
+  check("1 over the roster limit: the add names two drops", over[0]?.overLimit === 1 && over[0]?.drop?.name === "Deep RB" && over[0]?.extraDrops?.map((d) => d.name).join() === "Bench RB", JSON.stringify([over[0]?.drop, over[0]?.extraDrops]));
+  check("the over-limit drop line says why there are two", /1 over the roster limit, so this add needs 2 drops: Deep RB .* and Bench RB/.test(over[0]?.dropWhy ?? ""), over[0]?.dropWhy ?? "");
+  // Two empty slots in a league 1 over: the overage is paid once (2 drops, then 1), not twice.
+  const tf2 = new Map([...tf, ...[F("k1", "Hurt WR", "WR", "Out"), F("fwr", "Waiver WR", "WR"), F("r4", "Spare RB", "RB")].map((f) => [f.id, f] as const)]);
+  const tv2: Record<string, number> = { ...tv, k1: 35, fwr: 6, r4: 7 };
+  const two = waiverClaims({
+    leagueId: "L2", leagueName: "12 Man.", settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "r4", "k1"], reserveIds: [], taxiIds: [],
+    starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf2.get("fte")!, tf2.get("fwr")!], facts: (id) => tf2.get(id), valueOf: (id) => tv2[id], rosterSpots: 6,
+  });
+  const dropCount = two.map((c) => (c.drop ? 1 : 0) + (c.extraDrops?.length ?? 0));
+  check("two empty slots, 1 over: the overage is paid once (2 drops, then 1)", two.length === 2 && dropCount.join() === "2,1", JSON.stringify(two.map((c) => [c.position, c.drop?.name, c.extraDrops?.map((d) => d.name)])));
+  check("at the limit, one drop and no extras", te[0]?.extraDrops?.length === 0 && te[0]?.overLimit === 0);
+  check("an open roster spot needs no drop", open[0]?.drop === null && /open roster spot/.test(open[0]?.dropWhy ?? ""));
+  const capped = topClaims([mk("a", "thin", 30), mk("b", "stash", 5), mk("e1", "empty_slot", 1), mk("e2", "empty_slot", 2), mk("e3", "empty_slot", 1)]);
+  check("every empty slot makes the email, past the 2-claim cap", capped.filter((c) => c.reasonKind === "empty_slot").length === 3 && capped.length === 3, capped.map((c) => c.add.name).join());
+
+  console.log("buttons");
+  const { buttonContrast } = await import("../src/lib/email/trade-desk/lint");
+  check("the shorthand background is flagged (Gmail strips it)", buttonContrast(`<td style="background:#15181D"><a href="x" style="color:#ffffff;">Go</a></td>`).length > 0);
+  check("white text with no fill of its own is flagged", buttonContrast(`<td style="background-color:#15181D"><a href="x" style="color:#fff;">Go</a></td>`).some((x) => /no background-color/.test(x)));
+  check("low contrast is flagged", buttonContrast(`<a href="x" style="color:#ffffff;background-color:#F2C46B;">Go</a>`).some((x) => /contrast/.test(x)));
+  check("an empty button is flagged", buttonContrast(`<a href="x" style="color:#ffffff;background-color:#15181D;"> </a>`).some((x) => /no visible label/.test(x)));
+  check("a dark filled button passes", buttonContrast(`<td bgcolor="#15181D" style="background-color:#15181D"><a href="x" style="color:#ffffff;background-color:#15181D;">Open 777. &rarr;</a></td>`).length === 0);
+
+  console.log("real leagues");
+  const origWarn = console.warn;
+  const origLog = console.log;
+  const origError = console.error;
+  const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
+  const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
+  const { lookBackHeadline, lookBackRows } = await import("../src/lib/email/trade-desk/render");
+  type TradeItem = import("../src/lib/decisions/items").TradeItem;
+  for (const username of listRealLeagueSnapshots()) {
+    // izzydabomb reads the Dec 1 capture, where week 12 is final in every league
+    // (the shared fixture was pulled while Dynasty Disasters was still live).
+    const snap = username === "izzydabomb" ? (JSON.parse(readFileSync(join(__dirname, "fixtures/look-back/izzydabomb-week12-final.json"), "utf8")) as ReturnType<typeof loadRealLeagueSnapshot>) : loadRealLeagueSnapshot(username, { allowStale: true });
+    const restore = installSnapshotFetch(snap);
+    const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
+    const now = new Date(snap.captured_at);
+    const errors: string[] = [];
+    console.warn = () => {};
+    console.log = () => {};
+    console.error = (...a: unknown[]) => void errors.push(a.map(String).join(" "));
+    const args = { username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "eval", now };
+    const first = await buildBriefLeagues(args);
+    const compose = (leagues: typeof first.leagues) =>
+      composeWeeklyBrief({
+        ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
+        sleeperUsername: snap.user.username,
+        tier: "pro", leagues, resultsWeek: first.resultsWeek, nflWeek: ns.week, seasonStartDate: ns.season_start_date, season: ns.season,
+        appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street (eval)",
+        sendDate: now, preview: true,
+      });
+    const lastCalls = compose(first.leagues).items.filter((i) => i.kind === "trade") as TradeItem[];
+    const { leagues } = await buildBriefLeagues({ ...args, lastCalls });
+    const brief = compose(leagues);
+    console.warn = origWarn;
+    console.log = origLog;
+    console.error = origError;
+    restore();
+    console.log(`\n${username}`);
+    check("no look-back errors logged", !errors.some((e) => e.includes("[eval:look-back]")), errors.find((e) => e.includes("[eval:look-back]")));
+    const read = leagues.filter((l) => l.lookBack?.lineup);
+    check("lineups read for the head-to-head leagues", read.length >= 1, String(read.length));
+    for (const l of leagues) {
+      const x = l.lookBack?.lineup;
+      if (l.kind === "best_ball") check(`${l.leagueName}: best ball has no lineup read`, !x);
+      if (!x) continue;
+      check(`${l.leagueName}: best >= started, left = best - started`, x.best + 0.05 >= x.actual && Math.abs(x.left - Math.max(0, Math.round((x.best - x.actual) * 10) / 10)) < 0.11, `${x.actual} / ${x.best} / ${x.left}`);
+      check(`${l.leagueName}: every swap names players, not ids`, x.swaps.every((s) => !/^\d+$/.test(s.sat.name) && (!s.started || !/^\d+$/.test(s.started.name))));
+      check(`${l.leagueName}: no swap benches a scorer for a lower one`, x.swaps.every((s) => s.sat.pts > (s.started?.pts ?? 0)));
+      if (x.flipped) check(`${l.leagueName}: a flip is a loss the best lineup clears`, x.won === false && x.opp != null && x.actual + x.left > x.opp);
+    }
+    if (username === "izzydabomb") {
+      // Week 12 final (Isaiah, 2026-12-01: "Dynasty Disasters should've been final"): L 103.74-134.78.
+      const dd = leagues.find((l) => l.leagueName.startsWith("Dynasty Disasters"))?.lookBack?.lineup;
+      check("Dynasty Disasters: week 12 final, 103.7-134.8, 5.7 left, no flip", dd?.actual === 103.7 && dd.opp === 134.8 && dd.left === 5.7 && dd.flipped === false, JSON.stringify(dd && { a: dd.actual, o: dd.opp, l: dd.left, f: dd.flipped }));
+      check("Dynasty Disasters: Matt Hibner over Xavier Hutchinson leads the swaps", dd?.swaps[0]?.sat.name === "Matt Hibner" && dd.swaps[0].started?.name === "Xavier Hutchinson", dd?.swaps[0] && `${dd.swaps[0].sat.name} / ${dd.swaps[0].started?.name}`);
+      const calls = leagues.flatMap((l) => l.lookBack?.calls ?? []);
+      check("every emailed trade comes back as a checked call", calls.length === lastCalls.length, `${calls.length} of ${lastCalls.length}`);
+      check("a kept call reads his results-week points", calls.every((c) => c.outcome === "gone" || c.points != null));
+      const checked = leagues.flatMap((l) => l.lookBack?.checked ?? []);
+      check("trade calls show up in 'Week N, checked'", checked.filter((c) => c.source === "Weekly brief").length === calls.length);
+    }
+    const m = { leagues, resultsWeek: first.resultsWeek } as never;
+    const head = lookBackHeadline(m);
+    const wk = first.resultsWeek;
+    check("both approved look-back sections render in HTML and text", brief.html.includes(`Week ${wk}, checked`) && brief.html.includes("Lineups in hindsight") && brief.text.includes(`WEEK ${wk}, CHECKED`) && brief.text.includes("LINEUPS IN HINDSIGHT"));
+    check("headline leads with the points left", head != null && (lookBackRows(m).length === 0 || /^\d+(\.\d)? points? sat on your benches/.test(head)), head ?? "null");
+    check("brief lint stays clean with the look-back", brief.lint.length === 0, brief.lint.join(" | "));
+    check("every button is legible in Gmail (own fill, 4.5:1, a label)", buttonContrast(brief.html).length === 0, buttonContrast(brief.html).join(" | "));
+    const sellers = leagues.flatMap((l) => l.week?.shifts ?? []).filter((x) => x.role === "seller" && x.action);
+    check("a seller line names a player to get, one to give, and who he replaces", sellers.every((x) => /^(At [<>]?\d+% to make the playoffs, .+ is worth more to them as a trade chip\. )?Offer .+ \(\d+\) for .+ \(\d+\): he would start over your .+ \(\d+\)\.$/.test(x.action!)), sellers.map((x) => x.action).join(" | "));
+    const { approvedSections } = await import("../src/lib/email/trade-desk/lint");
+    const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
+    const dm = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: first.resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
+    const stripped = brief.html.replace(/Lineups in hindsight/gi, "").replace(/Worth claiming/gi, "");
+    check("QA fails a preview that drops an approved section", approvedSections(dm, brief.html).length === 0 && approvedSections(dm, stripped).length > 0, approvedSections(dm, stripped).join(" | "));
+    check("lineups card ends in an action or an explicit no-action", /No lineup habit to change\.|Recheck \S+ vs \S+ before Sunday\./.test(brief.text));
+    const claims = (leagues.flatMap((l) => l.waivers ?? []));
+    if (claims.length) check("waiver claims render as 'Worth claiming' with add and drop", brief.html.includes("Worth claiming") && topClaims(claims).every((c) => brief.text.includes(`Add ${c.add.name}`)));
+
+    // design-qa round 2 on #317.
+    const lb = (t: string) => t.slice(t.indexOf(`WEEK ${wk}, CHECKED`), t.indexOf("WORTH CLAIMING") > 0 ? t.indexOf("WORTH CLAIMING") : undefined);
+    check("look-back names Sunday's game-day email, never Saturday", !/Saturday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /Grading starts with Sunday's game-day email/.test(brief.text)));
+    check("look-back copy never says 'we' for the model", !/\b(we|We|us|our|ours)\b/.test(lb(brief.text)), (lb(brief.text).match(/[^.]*\b(we|We|us|our|ours)\b[^.]*\./) ?? [""])[0]);
+    check("the lineup button says where it goes", brief.html.includes("Set this week's lineups") && !brief.html.includes("See every lineup"));
+    const hindHead = brief.html.slice(brief.html.indexOf("Lineups in hindsight"));
+    const headRow = hindHead.slice(hindHead.indexOf("<table"), hindHead.indexOf("</tr>"));
+    check("lineups in hindsight fits a phone: 2 short columns, swap on its own full-width line", (headRow.match(/<td/g) ?? []).length === 2 && hindHead.includes("Biggest swap:") && /colspan="2"/.test(hindHead), String((headRow.match(/<td/g) ?? []).length));
+    const graded = dm.leagues.some((l) => (l.lookBack?.checked ?? []).length > 0);
+    check("the grading key shows only when a graded call renders", graded === brief.text.includes("How calls are graded"));
+    const claimLine = dm.claims?.length ? `${dm.claims.length === 1 ? "1 claim" : `${dm.claims.length} claims`} worth making: add ${dm.claims[0].add.name}` : null;
+    if (claimLine && dm.cards.length === 0) check("the hero names the first claim, like the subject", brief.text.includes(claimLine) && brief.subject.includes(dm.claims![0].add.name), brief.subject);
+    for (const c of dm.claims ?? []) {
+      if (c.reasonKind === "stash") check(`${c.leagueName}: an out starter with healthy cover is a stash, not a hole`, /either way, so .+ is a value stash, not a lineup fix\.$/.test(c.reason), c.reason);
+      const needed = c.drop ? 1 + (c.overLimit ?? 0) : 0;
+      check(`${c.leagueName}: the claim names every drop the roster limit needs`, (c.drop ? 1 : 0) + (c.extraDrops?.length ?? 0) === needed, `${c.drop?.name} + ${c.extraDrops?.map((d) => d.name).join()}`);
+    }
+
+    // Edge cases the matrix asked for: no leagues, best ball only, and a week with real game-day calls.
+    const empty = compose([]);
+    check("no leagues: the brief passes lint with no look-back or claims", empty.lint.length === 0 && !empty.html.includes("Lineups in hindsight") && !empty.html.includes("Worth claiming"), empty.lint.join(" | "));
+    const bbOnly = leagues.filter((l) => l.kind === "best_ball");
+    if (bbOnly.length) {
+      const bbb = compose(bbOnly);
+      check("best ball only: no hindsight table, lint clean", bbb.lint.length === 0 && !bbb.html.includes("Lineups in hindsight"), bbb.lint.join(" | "));
+    }
+    const h2h = leagues.find((l) => l.lookBack?.lineup);
+    if (h2h && h2h.lookBack) {
+      const calls = [
+        { leagueId: h2h.leagueId, leagueName: h2h.leagueName, source: "Game-day email", quote: "Start A Bench over B Starter.", did: "You started A Bench.", grade: "right" as const, sub: "+4.1", why: "A Bench scored 14.1, B Starter scored 10." },
+        { leagueId: h2h.leagueId, leagueName: h2h.leagueName, source: "Game-day email", quote: "Start C Bench over D Starter.", did: "You kept D Starter in.", grade: "wrong" as const, sub: "2 pts saved", why: "C Bench scored 8, D Starter scored 10." },
+      ];
+      const withCalls = leagues.map((l) => (l === h2h ? { ...l, lookBack: { ...h2h.lookBack!, checked: calls } } : l));
+      const gb = compose(withCalls);
+      check("real game-day calls: graded rows, the key, and a plain headline", gb.lint.length === 0 && gb.text.includes("Last week's emails made 2 real calls. 1 right, 1 wrong.") && gb.text.includes("How calls are graded"), gb.lint.join(" | "));
+    }
+  }
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
