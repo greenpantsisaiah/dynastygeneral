@@ -9,6 +9,7 @@
  *   lineup_swap        "start X over Y" (a rate swap or a matchup swap)
  *   lineup_fallback    a named fix or "if X sits, start Z"
  *   matchup_forecast   the week's game and the win % the email showed
+ *   pickup             a free-agent claim the weekly brief named (player, drop, values)
  *
  * Every reader of the table filters kind === "trade" (emailed.ts), so these
  * rows never reach /home. Grading is a later PR. Saving goes through
@@ -17,6 +18,7 @@
 
 import type { DecisionItem } from "./items";
 import type { EmailedRow } from "./emailed";
+import type { PickupClaim } from "./pickups";
 import type { LeagueLineup, LineupPanel, LineupPlayer } from "@/lib/email/game-day/lineup";
 import { lineupMoves, lineupVerdict } from "@/lib/email/game-day/panel";
 
@@ -40,6 +42,27 @@ export function briefItemRows(args: Common & { items: DecisionItem[] }): Emailed
         sent_at: args.sentAt.toISOString(),
       };
     });
+}
+
+/**
+ * Weekly brief: every free-agent claim the email named, with the drop and both
+ * values at send time, so a later look-back can say whether the claim held up.
+ * Ids are `pickup:{season}w{week}:{league}:{playerId}`. App-only surfaces
+ * (/home, the league page) do not read them yet.
+ */
+export function pickupRows(args: Common & { pickups: PickupClaim[]; season: string; week: number }): EmailedRow[] {
+  const sent = args.sentAt.toISOString();
+  return args.pickups.map((c) => ({
+    user_id: args.userId,
+    item_id: `pickup:${args.season}w${args.week}:${c.leagueId}:${c.claim.id}`,
+    kind: "pickup",
+    league_id: c.leagueId,
+    deadline: null,
+    item: { kind: "pickup", season: args.season, week: args.week, league_id: c.leagueId, league_name: c.leagueName, claim: c.claim, drop: c.drop, move: c.move, gain: c.gain, line: c.line, emailed_at: sent },
+    template_version: args.templateVersion,
+    send_mode: args.sendMode,
+    sent_at: sent,
+  }));
 }
 
 const brief = (p: LineupPlayer | null) => (p ? { id: p.id, name: p.name, pos: p.pos, team: p.team, injury: p.injury } : null);

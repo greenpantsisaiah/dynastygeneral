@@ -21,6 +21,10 @@ import type { DeskLeague, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { managerLabel } from "@/lib/coach/league-identity";
+import { buildLeaguePickups, type LeaguePickups } from "@/lib/decisions/pickups";
+import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import { humanize } from "@/lib/players/cache";
 
 export function leagueKind(lg: SleeperLeague): LeagueKind {
   const s = (lg.settings ?? {}) as Record<string, unknown>;
@@ -123,6 +127,30 @@ export async function buildBriefLeagues(args: {
           console.error(`[${args.logTag}:character]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         }
       }
+      // Free-agent pickups lead the brief (issue #307). A failure here leaves
+      // the rest of the league intact and opens an incident via the tag.
+      let pickups: LeaguePickups | null = null;
+      try {
+        const mine = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
+        pickups = buildLeaguePickups({
+          leagueId: lg.league_id,
+          leagueName: base.leagueName,
+          kind: base.kind,
+          snapshot: ctx.snapshot,
+          available: ctx.pricedPool.available,
+          valuesById: ctx.pricedPool.playerValuesById,
+          roster: { starterIds: (mine?.starters ?? []) as string[] },
+          rosterPositions: lg.roster_positions ?? [],
+          playerOf: (id) => {
+            const p = players.get(id);
+            if (!p) return null;
+            const h = humanize(p);
+            return { name: h.name, position: playerPosition(p), team: h.team, age: h.age };
+          },
+        });
+      } catch (err) {
+        console.error(`[${args.logTag}:pickups]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
       // Fantasy playoffs: when the week ahead is a bracket week, say where this
       // team stands in the bracket (and how its last playoff game went) in
       // place of the season odds (#238; design-qa PR #241).
@@ -153,6 +181,7 @@ export async function buildBriefLeagues(args: {
         note,
         character,
         playoff,
+        pickups,
       });
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

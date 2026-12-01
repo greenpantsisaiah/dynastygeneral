@@ -633,6 +633,29 @@ async function main() {
           const l = leagues.find((x) => x.leagueId === effect.failLeague);
           check(`${sc.name}: brief keeps the failed league with a reason, never drops it`, !!l && !!l.note, l ? String(l.note) : `${name} missing`);
         }
+        // Free-agent pickups lead the brief (#307): every league that built says
+        // a claim or what was checked, never a rostered player, never a starter,
+        // IR or taxi player as the drop, whatever the clock or injury state.
+        {
+          const raw = (id: string) => snap.leagues.find((l) => l.league.league_id === id)!;
+          const bad: string[] = [];
+          const silent: string[] = [];
+          for (const l of leagues) {
+            if (l.note?.startsWith("Could not load")) continue;
+            if (!l.pickups || (l.pickups.claims.length === 0 && !l.pickups.checked.trim())) silent.push(l.leagueName);
+            const e = raw(l.leagueId);
+            const mine = (e.rosters as Array<Record<string, unknown>>).find((r) => r.owner_id === snap.user.user_id) as Record<string, unknown> | undefined;
+            const rostered = new Set((e.rosters as Array<Record<string, unknown>>).flatMap((r) => [...((r.players as string[]) ?? []), ...((r.taxi as string[]) ?? []), ...((r.reserve as string[]) ?? [])]));
+            const keep = new Set([...((mine?.starters as string[]) ?? []), ...((mine?.taxi as string[]) ?? []), ...((mine?.reserve as string[]) ?? [])]);
+            for (const c of l.pickups?.claims ?? []) {
+              if (rostered.has(c.claim.id)) bad.push(`${l.leagueName}: ${c.claim.name} is rostered`);
+              if (c.drop && keep.has(c.drop.id)) bad.push(`${l.leagueName}: drop ${c.drop.name} is a starter, IR or taxi player`);
+              if (c.drop && c.claim.value <= c.drop.value) bad.push(`${l.leagueName}: ${c.claim.name} does not beat ${c.drop.name}`);
+            }
+          }
+          check(`${sc.name}: every league names a pickup or what was checked`, silent.length === 0, silent.join(", "));
+          check(`${sc.name}: pickups are unrostered, beat the drop, and never drop a starter, IR or taxi player`, bad.length === 0, bad.slice(0, 2).join(" | "));
+        }
         if (effect.playoffs) {
           const notes = leagues.map((l) => l.note ?? "").join(" | ");
           check(`${sc.name}: brief says where each team stands in the bracket, not an engine note`, !/No read this week|not simulated/i.test(notes), notes.slice(0, 200));

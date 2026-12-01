@@ -8,6 +8,7 @@
 import { placementName } from "@/lib/sleeper/playoff-status";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
+import { MAX_PICKUPS } from "@/lib/decisions/pickups";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -224,7 +225,22 @@ export function deadlineChip(c: TradeCard): string {
 function firstTradeBy(m: TradeDeskModel): TradeCard["tradeBy"] {
   return m.cards.map((c) => c.tradeBy).filter((t): t is NonNullable<typeof t> => t != null).sort((a, b) => a.day.getTime() - b.day.getTime())[0] ?? null;
 }
+/**
+ * Free agents lead the brief (issue #307; Isaiah, 2026-12-01: "include
+ * available players first"). The count and the best claim, said once.
+ */
+export function pickupLead(m: TradeDeskModel): string | null {
+  const best = m.pickups[0];
+  if (!best) return null;
+  const n = m.pickups.length;
+  return `${n === 1 ? "1 free agent" : `${n} free agents`} worth claiming, led by ${best.claim.name} (${best.claim.position}) in ${best.leagueName}.`;
+}
 export function heroHeadline(m: TradeDeskModel): string {
+  const lead = pickupLead(m);
+  const base = tradeHeadline(m);
+  return lead ? `${lead} ${base}` : base;
+}
+function tradeHeadline(m: TradeDeskModel): string {
   if (m.leagues.length === 0) return "Connect a Sleeper league and this brief fills in.";
   const k = m.cards.length;
   if (k === 0) {
@@ -261,7 +277,8 @@ export function heroSub(m: TradeDeskModel): string {
     ? " Trade-by times are the first kickoff of each league's deadline week, the safe time to finish a deal."
     : "";
   if (k > 0) {
-    const rest = n - new Set(m.cards.map((c) => c.leagueId)).size;
+    // A league with a pickup to make is not "nothing from you".
+    const rest = n - new Set([...m.cards.map((c) => c.leagueId), ...m.pickups.map((c) => c.leagueId)]).size;
     return `${rest > 0 ? `Your other ${plural(rest, "league")} need${rest === 1 ? "s" : ""} nothing from you this week. ` : ""}${sims}${safe}`.trim();
   }
   // Only claim "no sale worth trying" where a read exists (desk1 review).
@@ -369,6 +386,15 @@ const METHOD = (m: TradeDeskModel) =>
 export function deskSubject(m: TradeDeskModel): string {
   const c = m.cards[0];
   if (m.leagues.length === 0) return "Connect your Sleeper leagues for next Tuesday's brief";
+  const pk = m.pickups[0];
+  if (pk) {
+    const n = m.pickups.length;
+    const free = `${n} free ${n === 1 ? "agent" : "agents"} worth claiming`;
+    if (!c) return `${free}: ${pk.claim.name} in ${pk.leagueName}`;
+    const k = m.cards.length;
+    const by = c.tradeBy ? ` before ${c.tradeBy.label.split(",")[0]}` : "";
+    return `${free}, ${k} ${k === 1 ? "trade" : "trades"} worth trying${by}: ${pk.claim.name} in ${pk.leagueName}`;
+  }
   if (!c) {
     const results = m.leagues.some((l) => l.week?.result || l.playoff?.result);
     const po = m.leagues.filter((l) => l.playoff);
@@ -527,6 +553,43 @@ function locked(appUrl: string): string {
   const r = rows.map(([a, w]) => `<tr><td style="padding:7px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;color:${C.ink2};">${a}</td><td align="right" style="padding:7px 0;border-top:1px solid ${C.rule};"><span style="display:inline-block;width:${w}px;height:10px;border-radius:5px;background:#E2DCCF;"></span></td></tr>`).join("");
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;background:#F7F4EE;border:1px dashed #CFC6B4;border-radius:8px;"><tr><td style="padding:14px 16px;">${kicker("Pro · The offer", C.amber)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;">${r}</table><p style="margin:10px 0 0;font-family:${SANS};font-size:13px;"><a href="${esc(appUrl)}/pricing" style="color:${C.amber};font-weight:600;text-decoration:none;">Get the offer and the message &rarr;</a></p></td></tr></table>`;
 }
+// ---------- free agents (lead the brief) ----------
+/** What the pickup numbers are, said once under the card. */
+export const PICKUP_METHOD = "Value points are the engine's 0 to 100 trade values for your league's format, the same scale as the trades below. A claim must beat the player you drop, or need no drop.";
+function pickupsHeadline(m: TradeDeskModel): string {
+  const n = m.pickups.length;
+  return n > 0 ? `${n === 1 ? "1 free agent" : `${n} free agents`} worth claiming.` : "No free agent is worth claiming this week.";
+}
+/** Leagues with no claim to show: what was checked, one plain line each. */
+export function pickupCheckedLines(m: TradeDeskModel): string[] {
+  const shown = new Set(m.pickups.map((c) => c.leagueId));
+  return m.leagues
+    .filter((l) => l.pickups && !shown.has(l.leagueId) && l.pickups.status !== "claims")
+    .map((l) => l.pickups!.checked);
+}
+/** Claims found but cut by the cap, so no league goes silent. */
+export function pickupOverflow(m: TradeDeskModel): string | null {
+  const cut = m.pickupsFound - m.pickups.length;
+  if (cut <= 0) return null;
+  const shown = new Set(m.pickups.map((c) => c.claim.id + c.leagueId));
+  const names = m.leagues.filter((l) => (l.pickups?.claims ?? []).some((c) => !shown.has(c.claim.id + c.leagueId))).map((l) => l.leagueName);
+  return `${cut === 1 ? "1 more claim" : `${cut} more claims`} found${names.length ? ` in ${names.join(", ")}` : ""}; the email shows the ${MAX_PICKUPS} with the biggest gain.`;
+}
+function pickupsHtml(m: TradeDeskModel, appUrl: string): string {
+  if (!m.leagues.some((l) => l.pickups)) return "";
+  const rows = m.pickups
+    .map((c) => `<tr><td style="padding:10px 0;border-top:1px solid ${C.rule};">${kicker(esc(c.leagueName), C.amber)}<div style="margin-top:4px;font:600 15px/1.45 ${SANS};color:${C.ink};">${esc(c.line)}</div><div style="margin-top:6px;font:13px ${SANS};"><a href="${esc(leagueHref(appUrl, m, c.leagueId))}" style="color:${C.amber};font-weight:600;text-decoration:none;">Open ${esc(c.leagueName)} &rarr;</a></div></td></tr>`)
+    .join("");
+  const checked = pickupCheckedLines(m);
+  const over = pickupOverflow(m);
+  const notes = [...(over ? [over] : []), ...checked];
+  return card(`${kicker("Free agents · first look", C.amber)}
+${h(esc(pickupsHeadline(m)), 21, 8)}
+${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;">${rows}</table>` : ""}
+${notes.length ? `<div style="margin-top:12px;border-top:1px solid ${C.rule};padding-top:6px;">${notes.map((t) => p(esc(t), 12, C.mute, 6)).join("")}</div>` : ""}
+${p(PICKUP_METHOD, 11, C.mute, 10)}`, C.amber);
+}
+
 function resultCell(l: DeskLeague): string {
   const pr = l.playoff?.result;
   if (pr) {
@@ -619,9 +682,10 @@ export function renderDeskHtml(a: DeskRenderArgs): string {
   const hero = card(`${kicker([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).map(esc).join(" · "))}
 ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
+  const free = pickupsHtml(m, a.appUrl);
   const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
   const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
-  const body = hero + cards + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
+  const body = hero + free + cards + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -641,6 +705,14 @@ export function renderDeskText(a: DeskRenderArgs): string {
   out.push([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).join(" · "));
   out.push(heroHeadline(m), heroSub(m), "");
   if (m.leagues.length === 0) out.push(`Connect Sleeper: ${a.appUrl}/connect`, "");
+  if (m.leagues.some((l) => l.pickups)) {
+    out.push("FREE AGENTS · FIRST LOOK", pickupsHeadline(m));
+    for (const c of m.pickups) out.push(`  ${c.leagueName}: ${c.line} ${leagueHref(a.appUrl, m, c.leagueId)}`);
+    const over = pickupOverflow(m);
+    if (over) out.push(over);
+    for (const t of pickupCheckedLines(m)) out.push(t);
+    out.push(PICKUP_METHOD, "");
+  }
   m.cards.forEach((c, i) => {
     const v = c.verdict;
     const eff = sellEffect(c);

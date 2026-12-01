@@ -23,6 +23,7 @@ import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeBy, type TradeBy } from "./deadline";
+import { topPickups, type LeaguePickups, type PickupClaim } from "@/lib/decisions/pickups";
 
 export type LeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 export type BriefTier = "free" | "pro";
@@ -43,6 +44,11 @@ export interface DeskLeague {
    * and trade shifts for this league (#238, design-qa PR #241).
    */
   playoff?: DeskPlayoff | null;
+  /**
+   * Free-agent pickups for this roster (issue #307). They lead the email,
+   * ahead of trades. Null when the read failed (the league still builds).
+   */
+  pickups?: LeaguePickups | null;
 }
 
 export interface DeskPlayoff {
@@ -148,6 +154,10 @@ export interface TradeDeskModel {
   /** Simulated seasons per league, read from the simulator constant. */
   sims: number;
   cards: TradeCard[];
+  /** The pickups the email carries, best first, capped (MAX_PICKUPS). */
+  pickups: PickupClaim[];
+  /** Every claim found before the cap. */
+  pickupsFound: number;
   leagues: DeskLeague[];
   recsByLeague: Record<string, number>;
   record: { wins: number; losses: number; ties: number };
@@ -223,6 +233,8 @@ export function buildTradeDeskModel(args: {
     aheadWeek: args.resultsWeek + 1,
     sims: DEFAULT_SIMS,
     cards,
+    pickups: topPickups(args.leagues),
+    pickupsFound: args.leagues.reduce((n, l) => n + (l.pickups?.claims.length ?? 0), 0),
     leagues: args.leagues,
     recsByLeague,
     record,

@@ -12,6 +12,7 @@
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
 import { deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
 import { lintDecisionItems, lintTradeDesk, userSuppliedNames } from "@/lib/email/trade-desk/lint";
+import type { PickupClaim } from "@/lib/decisions/pickups";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
 
 /**
@@ -20,7 +21,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * value, so a new template always goes to the admin preview list first
  * and reaches users only after Isaiah approves that exact version.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-11-30.desk18";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-01.desk19";
 
 export type { BriefTier, DeskLeague };
 
@@ -43,6 +44,8 @@ export interface ComposedBrief {
   /** The shared decision items and digest the email was written from (/home reads the same). */
   items: DecisionItem[];
   digest: DecisionDigest;
+  /** The free-agent claims the email carried (saved at send time, emailed-calls.ts). */
+  pickups: PickupClaim[];
 }
 
 export function composeWeeklyBrief(args: {
@@ -104,5 +107,5 @@ export function composeWeeklyBrief(args: {
     html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
     text = `PREVIEW ONLY. The content lint would block this broadcast:\n${lint.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
   }
-  return { subject, html, text, lint, items, digest };
+  return { subject, html, text, lint, items, digest, pickups: model.pickups };
 }

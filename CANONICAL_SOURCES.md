@@ -158,6 +158,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a local function that re-counts `traded_picks` and returns a signature literal. Lint "no local pick-trade signature derivation (use buildOpponentTradeHistory)" bans a `tradeSignature*` function or a `return "pick_seller|hoarder|flipper"` outside the canonical.
 - **Bug class avoided**: 2026-11-23 `detect.ts` carried a private `tradeSignatureFor` fork (no self-owned skip, single volume >= 4 gate, no flipper net band), so the Trade Opportunities panel labeled an opponent (for example sent 3 / received 0: quiet vs seller) differently from Coach and the hub. Locked by `evals/opponent-trade-history.test.ts` and the lint.
 
+### Free-agent pickup read (which unrostered players to claim, and who to drop)
+
+- **Canonical**: `buildLeaguePickups(args)` in `src/lib/decisions/pickups.ts` (with `topPickups`, `pickupLine`, `PICKUP_MIN_GAIN`, `MAX_PICKUPS`). Built per league in `buildBriefLeagues` (`email/build-brief.ts`), read by the weekly brief (`DeskLeague.pickups`, `TradeDeskModel.pickups`).
+- **Returns**: `LeaguePickups` = `{ status: "claims" | "none" | "not_read", claims, checked }`. A claim names the player (position, team, value points), the move (`taxi` for a rookie with an open taxi slot, `open_spot` for an open bench spot, else `drop`) and the named drop with its value. A league with no claim says what was checked (owner rule OR11); redraft, best ball and a live draft say why they are not read.
+- **Inputs**: nothing is fetched. The pool is `pricedPool.available` (unrostered players, K and DST only where the league rosters them), values are `pricedPool.playerValuesById` (the value seam, 0 to 100 value points, TE premium in it), format is `buildFormatRulesFromSnapshot`, roster and taxi / IR come from the snapshot, starters from the raw roster.
+- **Rules**: the drop is the user's lowest-value active non-starter (never IR, taxi, starter, K or DST; equal value drops the older player). A claim must beat the drop by `PICKUP_MIN_GAIN` value points (`// FIXME: hardcoded, no canonical yet`, same size as the trade card floor) or need no drop. At most 2 per league, 4 per email. Dynasty and keeper only: the values are dynasty trade values.
+- **Anti-pattern**: a surface that lists "available players" from its own fetch, prices them outside the value seam, or names a drop without checking starters / IR / taxi.
+- **Bug class avoided**: 2026-12-01 Isaiah: the Tuesday brief said "No trades worth trying" and never looked at unrostered players (issue #307). Locked by `evals/pickups.test.ts` and the pickups checks in `evals/scenario-matrix.test.ts`.
+
 ### Roster-fit math (position room health, starter need scoring)
 
 - **Canonical**: `src/lib/engine/roster-fit.ts` (`buildPositionRoomHealth`, `flexShareForPosition`, `getRealisticStarterMax`, etc.)
