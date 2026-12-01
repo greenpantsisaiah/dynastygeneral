@@ -7,7 +7,7 @@
  * Run: npm run test:weekly-brief
  */
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SleeperMatchup } from "../src/lib/sleeper/schemas";
 import { buildContendOrSellVerdict, type ContendOrSellVerdict } from "../src/lib/strategy/verdict/compose";
@@ -31,7 +31,8 @@ import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
-import { briefSendKind, honorForce, resolveSendMode } from "../src/lib/email/send-guard";
+import { briefSendKind, emailApprovalStatus, honorForce, resolveSendMode, staleApprovalWarning, versionDate } from "../src/lib/email/send-guard";
+import { GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
 
 let passed = 0;
 let failed = 0;
@@ -419,6 +420,41 @@ console.log("\n── buyer rows say something concrete or drop ──");
   const vague = shiftAction({ role: "buyer", roster: r2, me: r1, sim: simT, hurt: null });
   check("a contending buyer with no named need has no 'for you' line", vague === null);
   check("no row says 'likely to pay for help'", !/likely to pay for help/.test(compose(FIXTURES.trades).text + compose(FIXTURES.many_leagues).text));
+}
+
+console.log("\n── stale approval opens an incident (issue #281) ──");
+{
+  const w = (approved: string | undefined, mode: "broadcast" | "preview" = "preview", requestedMode: string | null = null) =>
+    staleApprovalWarning({ email: "weekly-brief", templateVersion: "2026-11-30.desk18", approvedVersion: approved, requestedMode, mode });
+  check("version date parses", versionDate("2026-11-30.desk18")?.toISOString().startsWith("2026-11-30") === true);
+  check("approved version: no warning", w("2026-11-30.desk18", "broadcast") === null);
+  check("approval 7 days behind: inside the window, no warning", w("2026-11-23.desk11") === null);
+  check("approval 8 days behind: warning names both versions", /2026-11-22\.desk10.*8 days.*2026-11-30\.desk18/.test(w("2026-11-22.desk10") ?? ""), w("2026-11-22.desk10") ?? "null");
+  check("nothing ever approved: warning", /approved none/.test(w(undefined) ?? ""));
+  check("a requested preview never warns", w(undefined, "preview", "preview") === null);
+  const routes = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
+  check("both crons log a stale approval under the [email:approval-stale] tag", routes.every((r) => /staleApprovalWarning\([\s\S]*?console\.error\("\[email:approval-stale\]"/.test(r)));
+}
+
+console.log("\n── pre-send approval check (#281 follow-up) ──");
+{
+  const mon = new Date("2026-11-30T18:00:00Z"); // Monday noon CT, 19h before the Tuesday brief
+  const rows = (approved: string | undefined, nextSend: Date | null) =>
+    emailApprovalStatus({ now: mon, rows: [{ email: "weekly-brief", env: "EMAIL_BRIEF_APPROVED_VERSION", deployed: "2026-11-30.desk18", approved, nextSend }] })[0];
+  const tue = new Date("2026-12-01T13:00:00Z");
+  check("one version behind, send in 19h: alert (the desk17 to desk18 case)", rows("2026-11-29.desk17", tue).alert === true);
+  check("approved: no alert", rows("2026-11-30.desk18", tue).alert === false);
+  check("unapproved but the send is 5 days out: no alert yet", rows("2026-11-29.desk17", new Date("2026-12-05T13:00:00Z")).alert === false);
+  check("welcome (sends on signup) alerts whenever unapproved", rows(undefined, null).alert === true);
+  const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: Array<{ path: string; schedule: string }> };
+  const gd = vercel.crons.find((c) => c.path === "/api/cron/game-day")?.schedule ?? "";
+  const [, hours, , , dow] = gd.split(" ");
+  check("GAME_DAY_CRON matches the earliest vercel.json game-day hour", Number(hours.split(",")[0]) === GAME_DAY_CRON.hourUtc && Number(dow) === GAME_DAY_CRON.weekdayUtc, gd);
+  check("next game-day send from Monday is Sunday 16:00 UTC", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-06T16:00:00.000Z");
+  const watch = readFileSync(join(process.cwd(), "scripts/ops/incident-watch.mjs"), "utf8");
+  check("the incident watch reads /api/ops/email-approvals and files alerts as red", /\/api\/ops\/email-approvals/.test(watch) && /email_approval"\) return "red"/.test(watch));
+  const routes = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
+  check("both crons count every preview-only run", routes.every((r) => r.includes('console.warn("[email:preview-only]"')));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

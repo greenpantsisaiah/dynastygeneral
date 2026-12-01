@@ -206,6 +206,8 @@ export interface LeagueLineup {
   game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
   lock: Date | null;
+  /** The starting lineup as read at send time, slot by slot (null id = empty slot). Saved with the emailed calls. */
+  startersAtSend?: Array<{ slot: string; id: string | null; name: string | null }>;
   /** Bracket state when this is a fantasy playoff week (null in the regular season). */
   playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
@@ -576,6 +578,10 @@ export function buildLeagueLineup(args: {
     game,
     lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),
     asOf: args.now,
+    startersAtSend: slots.map((slot, i) => {
+      const id = starters[i];
+      return isEmpty(id) ? { slot, id: null, name: null } : { slot, id, name: read(id)?.name ?? null };
+    }),
     playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };
 }

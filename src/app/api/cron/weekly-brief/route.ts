@@ -37,9 +37,10 @@ import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { briefFrom } from "@/lib/email/sender";
 import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
-import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { briefSendKind, honorForce, resolveSendMode, staleApprovalWarning } from "@/lib/email/send-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { emailedTradeRows, saveEmailedTrades } from "@/lib/decisions/emailed";
+import { briefItemRows } from "@/lib/decisions/emailed-calls";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -95,6 +96,16 @@ async function handleCron(request: Request): Promise<Response> {
     requestedMode: url.searchParams.get("mode"),
   });
   console.log("[cron:weekly-brief:guard]", JSON.stringify({ ...guard, template: WEEKLY_BRIEF_TEMPLATE_VERSION }));
+  const staleApproval = staleApprovalWarning({
+    email: "weekly-brief",
+    templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION,
+    approvedVersion: process.env.EMAIL_BRIEF_APPROVED_VERSION,
+    requestedMode: url.searchParams.get("mode"),
+    mode: guard.mode,
+  });
+  if (staleApproval && !dry) console.error("[email:approval-stale]", staleApproval);
+  // Every unrequested preview-only run is counted, so the Monday report can say how many weeks went dark (#290 review).
+  if (guard.mode === "preview" && url.searchParams.get("mode") !== "preview" && !dry) console.warn("[email:preview-only]", "weekly-brief", guard.reason);
   if (guard.mode === "refuse" && !dry) {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
@@ -246,10 +257,10 @@ async function handleCron(request: Request): Promise<Response> {
     // The app shows these trades exactly as emailed until their trade-by
     // time (decisions/emailed.ts). Best-effort; never fails the send.
     if (!sendErr) {
-      await saveEmailedTrades(
-        admin,
-        emailedTradeRows({ userId, items: brief.items, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt }),
-      );
+      await saveEmailedTrades(admin, [
+        ...emailedTradeRows({ userId, items: brief.items, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt }),
+        ...briefItemRows({ userId, items: brief.items, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt }),
+      ]);
     }
     if (sendErr) {
       result.failed++;

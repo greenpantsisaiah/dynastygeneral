@@ -27,12 +27,14 @@ import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
-import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { briefSendKind, honorForce, resolveSendMode, staleApprovalWarning } from "@/lib/email/send-guard";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { nothingToSet } from "@/lib/email/game-day/lineup";
+import { saveEmailedTrades } from "@/lib/decisions/emailed";
+import { gameDayRows } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +84,16 @@ async function handleCron(request: Request): Promise<Response> {
     requestedMode: url.searchParams.get("mode"),
   });
   console.log("[cron:game-day:guard]", JSON.stringify({ ...guard, template: GAME_DAY_TEMPLATE_VERSION }));
+  const staleApproval = staleApprovalWarning({
+    email: "game-day",
+    templateVersion: GAME_DAY_TEMPLATE_VERSION,
+    approvedVersion: process.env.EMAIL_GAME_DAY_APPROVED_VERSION,
+    requestedMode: url.searchParams.get("mode"),
+    mode: guard.mode,
+  });
+  if (staleApproval && !dry) console.error("[email:approval-stale]", staleApproval);
+  // Every unrequested preview-only run is counted, so the Monday report can say how many weeks went dark (#290 review).
+  if (guard.mode === "preview" && url.searchParams.get("mode") !== "preview" && !dry) console.warn("[email:preview-only]", "game-day", guard.reason);
   if (guard.mode === "refuse") {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
@@ -235,6 +247,10 @@ async function handleCron(request: Request): Promise<Response> {
       },
       { onConflict: "user_id,league_id,kind" },
     );
+    // The calls this email made, saved for the look-back. Best-effort; never fails the send.
+    if (!sendErr) {
+      await saveEmailedTrades(admin, gameDayRows({ userId, panel: res.panel, season: nfl.season, templateVersion: GAME_DAY_TEMPLATE_VERSION, sendMode, sentAt: now }));
+    }
     if (sendErr) {
       result.failed++;
       console.error("[cron:game-day:send]", userId, sendErr.name ?? "", sendErr.message);

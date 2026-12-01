@@ -191,7 +191,7 @@ function toughList(ms: MatchupCall[]): string {
  * "already your best" with the facts that were checked.
  */
 /** The named lineup moves for one league, lowercase, in the order they lock. */
-function lineupMoves(l: LeagueLineup): string[] {
+export function lineupMoves(l: LeagueLineup): string[] {
   const moves: string[] = [];
   for (const f of l.fixes) {
     if (f.kind === "game_time" && !f.startFallback) continue;

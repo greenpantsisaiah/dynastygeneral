@@ -270,6 +270,31 @@ export const PREDICTION_TYPES: PredictionType[] = [
       "Computed by offseasonValueDecay (src/lib/strategy/verdict/decay.ts). Drives the 'value kept by selling' side of the contend-or-sell rule; until provisional, copy must say 'expected by the age curve', not 'will lose'.",
   },
   {
+    id: "matchup_win_odds@v1",
+    title: "P(win this week): probability a team wins its head-to-head game this week",
+    theory:
+      "Weekly fantasy scores are a team-strength mean plus large game-to-game noise. A shrunk season average with the pooled within-team spread should separate favorites better than a coin flip and better than records, which mix strength with schedule luck. Printed to users today as the Game Day Gambler line ('55% to win').",
+    sources: ["Brier 1950 (strictly proper scoring rule)", "DRatings, Log Loss vs. Brier Score"],
+    metric:
+      "Probability in [0, 1] that the roster outscores its scheduled opponent in the given regular-season week (ties count half). Computed by simulateSeason week_one.win_pct (src/lib/strategy/verdict/season-sim.ts), known absences included.",
+    resolution_rule:
+      "Resolves the day after the week's Monday games, once Sleeper matchup points are final. Outcome 1 for a win, 0 for a loss, 0.5 for a tie.",
+    baseline: "Coin flip: 0.5 for every game. Secondary: Log5 on smoothed win% to date ((W + 1) / (G + 2)).",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 400 prospectively logged games from at least 8 leagues, Brier lower than the coin flip with the paired bootstrap 90% CI of the difference excluding zero, AND favorite-side bins with n >= 50 within 8 percentage points of observed frequency.",
+      validated:
+        "Over at least 1,500 prospectively logged games across two seasons, Brier skill vs coin flip >= 0.03 with 95% CI excluding zero, and every favorite-side decile bin with n >= 50 within 5 percentage points.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-12-01",
+    status_evidence: "",
+    notes:
+      "Registered 2026-12-01 AFTER a walk-forward look at weeks 4 to 11 on the real-league snapshot (lab note 2026-12-01: Brier 0.243 vs coin 0.250, 90% CI of the difference [-0.020, +0.006], overconfident in the 60-70% bin). That look is why the bar includes calibration, and it does not count toward any bar: only rows logged before kickoff from week 13 on are scored. Until provisional, copy should not present the number as more than a lean.",
+  },
+  {
     id: "contender_premium@v1",
     title: "Contender premium: extra value a contending team should pay for present points",
     theory:
