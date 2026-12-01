@@ -37,6 +37,15 @@ import {
 } from "@/lib/engine/llm-contract";
 import { createClient } from "@/lib/supabase/server";
 import {
+  activeRosterSpots,
+  dropCandidates,
+  rosterRoom,
+  type DropCandidate,
+  type RosterRoom,
+} from "@/lib/roster/roster-room";
+import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import {
   getLeague,
   getNflState,
   getLeagueUsers,
@@ -150,6 +159,22 @@ a player whose name appears in the current turn's
 \`<current_state>.system_decision.recommendation.name\`. The
 recommendation is your standing position even if you have not typed
 the name yet in chat.
+
+## Adds and drops (roster room is computed, never guessed)
+
+Before naming any drop, read \`<current_state>.me.roster_room\`:
+\`drops_for_one_add\` is how many players must go for ONE add (it
+already counts \`over_by\`, players over the limit today). Name exactly
+that many drops; never one when it says two. Pick drops ONLY from
+\`me.drop_candidates\` (lineup-safe, cheapest first by the same value
+the weekly brief uses). The first entries are the brief's pick. You may
+argue for a different entry from that list (an aging veteran with a
+falling role, a player with no snaps), but say that you are departing
+from the cheapest-first order and why, in one sentence with a number.
+Never invent a drop outside the list, and never re-decide the add the
+user brought from the brief unless a fact in \`<current_state>\` breaks it.
+Name why a player is out using his real status (Out, IR, bye week N);
+never write a generic "bye/injury week".
 
 ## Truth source per turn
 
@@ -1565,6 +1590,42 @@ export async function POST(
     });
   }
 
+  // Roster room + lineup-safe drop candidates: the SAME canonical the
+  // weekly brief's "Worth claiming" card reads (roster-room.ts), on the
+  // same scoring values (pricedPool.playerValuesById). Without it Coach
+  // only knew the roster limit when the user typed it, and re-derived
+  // the drop from scratch (2026-12-01, 12 Man.: email said drop
+  // McMillan, Coach said McMillan + Rudolph, then Sutton + McMillan).
+  let coachRosterRoom: RosterRoom | null = null;
+  let coachDropCandidates: DropCandidate[] = [];
+  if (me) {
+    try {
+      const reserveIds = me.reserve_player_ids ?? [];
+      const taxiIds = me.taxi_player_ids ?? [];
+      coachRosterRoom = rosterRoom({
+        myPlayerIds: me.player_ids,
+        reserveIds,
+        taxiIds,
+        spots: activeRosterSpots(league.roster_positions as string[] | undefined),
+      });
+      coachDropCandidates = dropCandidates({
+        myPlayerIds: me.player_ids,
+        reserveIds,
+        taxiIds,
+        starterReqs: getHardStarterReqs(snapshot),
+        facts: (id) => {
+          const p = myRosterResolved.get(id);
+          if (!p) return undefined;
+          const name = p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id);
+          return { id, name, position: playerPosition(p), injury: p.injury_status ?? null };
+        },
+        valueOf: (id) => pricedPool.playerValuesById[id],
+      }).candidates.slice(0, 8);
+    } catch (err) {
+      console.error("[coach:roster-room]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
+
   // Roster posture. The hub renders this as the PostureBanner; Coach
   // must read the SAME computed posture, not infer it. The system
   // prompt's "Read posture BEFORE every recommendation" block binds on
@@ -1653,6 +1714,16 @@ export async function POST(
           // "How you read opportunity" rule. Built via the
           // buildMyRosterForCoach canonical (already value-enriched).
           players: myPlayersResolved,
+          // Roster limit math and the lineup-safe drop list, cheapest
+          // first (the brief's "Worth claiming" card reads the same
+          // canonical). See the "Adds and drops" system-prompt rule.
+          roster_room: coachRosterRoom,
+          drop_candidates: coachDropCandidates.map((c) => ({
+            name: c.name,
+            pos: c.position,
+            value: Math.round(c.value * 10) / 10,
+            out_this_week: c.out,
+          })),
         }
       : null,
     // Trade pricing context (single source of truth via

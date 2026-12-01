@@ -497,6 +497,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: reading `settings.max_subs` inline to decide whether a league auto-subs.
 - **Bug class avoided**: owner rule OR10 (2026-11-28): the gameday4 email told Isaiah to swap Tez Johnson in Dynasty Disasters, a league with 3 auto-subs a week. Locked by `evals/owner-rules.test.ts` on the real-league snapshot.
 
+### Roster room + drop candidates (add/drop advice)
+
+- **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)` and `dropCandidates(args)` in `src/lib/roster/roster-room.ts` (with `isOut`)
+- **Returns**: `RosterRoom` = `{ active, spots, over_by, open, drops_for_one_add }` (unknown spots assume a full roster: 1 drop); `dropCandidates` returns the lineup-safe drops cheapest first by the scoring value (never this week's needed starters, IR / reserve, taxi, or K / DST), each flagged `out` when injured.
+- **Inputs**: the user's rostered, reserve and taxi ids, `league.roster_positions`, realistic starter needs (`getHardStarterReqs`), a facts lookup, and `pricedPool.playerValuesById`.
+- **Consumers**: Coach `me.roster_room` + `me.drop_candidates` (system-prompt rule "Adds and drops", lint-mirrored in `REQUIRED_IN_COACH`). The brief's `waiverClaims` (`email/trade-desk/waivers.ts`) moves onto it after PR #317 merges.
+- **Anti-pattern**: deciding a drop count from a boolean "open spot or not", or letting Coach infer the roster limit from what the user typed. Cheapest-first is the Moneyballer's order; another analyst may argue for a different entry, but only from this list.
+- **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: 1 over the limit, the brief named one drop (McMillan) and Coach re-derived two different pairs. Locked by `evals/roster-room.test.ts` on the real-league fixture.
+
 ## Adding a new entry
 
 Use this template:
