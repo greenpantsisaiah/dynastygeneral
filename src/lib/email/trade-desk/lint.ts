@@ -136,6 +136,7 @@ export function lintTradeDesk(args: {
   }
 
   f.push(...approvedSections(m, body));
+  f.push(...buttonContrast(args.html));
 
   for (const c of m.cards) {
     if (!c.verdict.trade_window.open) f.push(`trade card in ${c.leagueName}, whose trade window is closed`);
@@ -241,4 +242,39 @@ export function approvedSections(m: TradeDeskModel, body: string): string[] {
   const playoffLead = m.cards.length === 0 && m.leagues.some((l) => l.playoff);
   if ((m.claims ?? []).length && !playoffLead && !/claim/i.test(heroHeadline(m))) f.push("hero does not count the waiver claims");
   return [...new Set(f)];
+}
+
+/**
+ * Button legibility (Isaiah, 2026-12-01: "styling issue on the buttons causes
+ * them to be illegible"). Gmail dropped the `background:` shorthand, so the
+ * dark button fill vanished and white text sat on a white card. Every link
+ * with light text must carry its own `background-color` (Gmail keeps the
+ * longhand), the shorthand is banned, and the text must clear WCAG AA (4.5:1)
+ * against that fill. Also fails a button with no visible label.
+ */
+export function buttonContrast(html: string): string[] {
+  const f: string[] = [];
+  if (/[;"\s]background:/i.test(html)) f.push("uses the background: shorthand, which Gmail strips (use background-color)");
+  const re = /<a\b[^>]*style="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
+  for (let x = re.exec(html); x; x = re.exec(html)) {
+    const style = x[1];
+    const fg = /(?:^|;)\s*color:\s*(#[0-9a-f]{3,6})/i.exec(style)?.[1];
+    const bg = /background-color:\s*(#[0-9a-f]{3,6})/i.exec(style)?.[1];
+    if (!fg || luminance(fg) < 0.5) continue; // dark text reads on the white card
+    const label = x[2].replace(/<[^>]+>/g, "").replace(/&[a-z]+;/gi, "x").trim();
+    if (!label) f.push("a button has no visible label");
+    if (!bg) f.push(`button "${label.slice(0, 40)}" has light text but no background-color of its own`);
+    else if (contrast(fg, bg) < 4.5) f.push(`button "${label.slice(0, 40)}" text contrast ${contrast(fg, bg).toFixed(1)}:1 is under 4.5:1`);
+  }
+  return [...new Set(f)];
+}
+function luminance(hex: string): number {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const ch = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
 }

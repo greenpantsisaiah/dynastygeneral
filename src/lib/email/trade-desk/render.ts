@@ -48,7 +48,7 @@ export interface DeskRenderArgs {
 
 const C = {
   bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4",
-  amber: "#B8730B", amberBg: "#FFF3DB", green: "#1D7447", greenBg: "#E3F2E8", red: "#AE3823", redBg: "#FBE8E3",
+  amber: "#B8730B", amberDeep: "#9A6200", amberBg: "#FFF3DB", green: "#1D7447", greenBg: "#E3F2E8", red: "#AE3823", redBg: "#FBE8E3",
   blue: "#2A5BA3", blueBg: "#E5EDF8", night: "#15181D", gold: "#F2A93B",
 };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -76,16 +76,16 @@ const kicker = (t: string, color = C.mute) =>
   `<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${color};">${t}</div>`;
 function chip(t: string, tone: Tone = "amber"): string {
   const [fg, bg] = ({ amber: [C.amber, C.amberBg], green: [C.green, C.greenBg], red: [C.red, C.redBg], blue: [C.blue, C.blueBg], grey: [C.ink2, "#EEEBE5"], dark: ["#FFFFFF", C.ink] } as const)[tone];
-  return `<span style="display:inline-block;font-family:${SANS};font-size:11px;font-weight:600;line-height:1;padding:5px 8px;border-radius:999px;color:${fg};background:${bg};white-space:nowrap;">${t}</span>`;
+  return `<span style="display:inline-block;font-family:${SANS};font-size:11px;font-weight:600;line-height:1;padding:5px 8px;border-radius:999px;color:${fg};background-color:${bg};white-space:nowrap;">${t}</span>`;
 }
 const h = (t: string, size = 22, mt = 8) =>
   `<h2 style="margin:${mt}px 0 0;font-family:${SERIF};font-size:${size}px;line-height:1.25;font-weight:700;color:${C.ink};">${t}</h2>`;
 const p = (t: string, size = 14, color = C.ink2, mt = 8) =>
   `<p style="margin:${mt}px 0 0;font-family:${SANS};font-size:${size}px;line-height:1.55;color:${color};">${t}</p>`;
 const card = (inner: string, border?: string) =>
-  `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;${border ? `border-top:4px solid ${border};` : ""}"><tr><td style="padding:20px 18px;">${inner}</td></tr></table></td></tr>`;
+  `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;${border ? `border-top:4px solid ${border};` : ""}"><tr><td style="padding:20px 18px;">${inner}</td></tr></table></td></tr>`;
 const button = (t: string, href: string) =>
-  `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${C.ink};border:1px solid ${C.ink};border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 16px;font-family:${SANS};font-size:13px;font-weight:600;color:#fff;text-decoration:none;">${t}</a></td></tr></table>`;
+  `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${C.ink}" style="background-color:${C.ink};border:1px solid ${C.ink};border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 16px;font-family:${SANS};font-size:13px;font-weight:600;color:#ffffff;background-color:${C.ink};border-radius:6px;text-decoration:none;">${t}</a></td></tr></table>`;
 
 /**
  * Analyst scale v2 (BUILD_SPEC, after Isaiah's phone review 2026-11-26):
@@ -104,11 +104,11 @@ function scale(card: TradeCard): string {
     const on = here.length > 0;
     const d = here.length >= 3 ? 18 : 24;
     const cells = here
-      .map((v) => `<td style="padding:0 1px;"><div style="width:${d}px;height:${d}px;border-radius:${d / 2}px;background:${VOICE_COLOR[v.voice]};color:#fff;font-family:${SANS};font-size:${d < 24 ? 10 : 11}px;font-weight:700;line-height:${d}px;text-align:center;">${VOICE_NAME[v.voice][0]}</div></td>`)
+      .map((v) => `<td style="padding:0 1px;"><div style="width:${d}px;height:${d}px;border-radius:${d / 2}px;background-color:${VOICE_COLOR[v.voice]};color:#fff;font-family:${SANS};font-size:${d < 24 ? 10 : 11}px;font-weight:700;line-height:${d}px;text-align:center;">${VOICE_NAME[v.voice][0]}</div></td>`)
       .join("");
     const inner = on ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>${cells}</tr></table>` : "&nbsp;";
     dots += `<td width="20%" valign="bottom" align="center" style="height:24px;padding:0 0 6px;">${inner}</td>`;
-    bars += `<td width="20%" style="padding:0 2px;"><div style="height:${on ? 6 : 4}px;border-radius:3px;background:${rail[i]};${on ? "" : "opacity:.55;"}font-size:0;line-height:0;">&nbsp;</div></td>`;
+    bars += `<td width="20%" style="padding:0 2px;"><div style="height:${on ? 6 : 4}px;border-radius:3px;background-color:${rail[i]};${on ? "" : "opacity:.55;"}font-size:0;line-height:0;">&nbsp;</div></td>`;
     labels += `<td width="20%" align="center" valign="top" style="padding-top:6px;font-family:${SANS};font-size:10px;line-height:1.2;white-space:nowrap;color:${on ? C.ink : C.mute};font-weight:${on ? 600 : 400};">${s}</td>`;
   });
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>${dots}</tr><tr>${bars}</tr><tr>${labels}</tr></table>`;
@@ -492,7 +492,7 @@ function tradeCardHtml(c: TradeCard, i: number, m: TradeDeskModel, appUrl: strin
     tile("Win the league", fmtPct(v.odds.title_pct), avgTeamLine(v)) +
     tile(esc(sellingLabel(c)), eff.big, eff.sub.replace("&minus;", "-"), eff.tone);
   const voices = c.panel.voices
-    .map((x) => `<tr><td valign="top" width="26" style="padding:8px 10px 8px 0;"><div style="width:22px;height:22px;border-radius:11px;background:${VOICE_COLOR[x.voice]};color:#fff;font:700 10px/22px ${SANS};text-align:center;">${VOICE_NAME[x.voice][0]}</div></td><td style="padding:8px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;line-height:1.5;color:${C.ink2};"><b style="color:${C.ink};">${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}.</b> ${esc(x.line)}</td></tr>`)
+    .map((x) => `<tr><td valign="top" width="26" style="padding:8px 10px 8px 0;"><div style="width:22px;height:22px;border-radius:11px;background-color:${VOICE_COLOR[x.voice]};color:#fff;font:700 10px/22px ${SANS};text-align:center;">${VOICE_NAME[x.voice][0]}</div></td><td style="padding:8px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;line-height:1.5;color:${C.ink2};"><b style="color:${C.ink};">${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}.</b> ${esc(x.line)}</td></tr>`)
     .join("");
   // The email teases, the app is home: the button opens this trade on /home,
   // which carries the same offer button (Isaiah, 2026-11-25).
@@ -507,7 +507,7 @@ ${h(esc(cardTitle(c)), 21, 10)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr>${tiles}</tr></table>
 <div style="margin-top:18px;">${kicker("Where the three analysts land")}</div><div style="margin-top:10px;">${scale(c)}</div>
 <div style="margin-top:10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${voices}</table></div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;background:${C.amberBg};border-radius:8px;"><tr><td style="padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(verdictHead(c))}</b> ${askRowsHtml(c) ?? esc(verdictLine(c).slice(verdictHead(c).length + 1))}<div style="margin-top:8px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">If it doesn't land:</b> ${esc(fallbackLine(c))}</div></td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;background-color:${C.amberBg};border-radius:8px;"><tr><td style="padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(verdictHead(c))}</b> ${askRowsHtml(c) ?? esc(verdictLine(c).slice(verdictHead(c).length + 1))}<div style="margin-top:8px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">If it doesn't land:</b> ${esc(fallbackLine(c))}</div></td></tr></table>
 ${action}`,
     C.amber,
   );
@@ -533,8 +533,8 @@ function askRowsHtml(c: TradeCard): string | null {
 }
 function locked(appUrl: string): string {
   const rows = [["A message ready to paste", 130], ["Fallback ask if they say no", 90]] as const;
-  const r = rows.map(([a, w]) => `<tr><td style="padding:7px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;color:${C.ink2};">${a}</td><td align="right" style="padding:7px 0;border-top:1px solid ${C.rule};"><span style="display:inline-block;width:${w}px;height:10px;border-radius:5px;background:#E2DCCF;"></span></td></tr>`).join("");
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;background:#F7F4EE;border:1px dashed #CFC6B4;border-radius:8px;"><tr><td style="padding:14px 16px;">${kicker("Pro · The offer", C.amber)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;">${r}</table><p style="margin:10px 0 0;font-family:${SANS};font-size:13px;"><a href="${esc(appUrl)}/pricing" style="color:${C.amber};font-weight:600;text-decoration:none;">Get the offer and the message &rarr;</a></p></td></tr></table>`;
+  const r = rows.map(([a, w]) => `<tr><td style="padding:7px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;color:${C.ink2};">${a}</td><td align="right" style="padding:7px 0;border-top:1px solid ${C.rule};"><span style="display:inline-block;width:${w}px;height:10px;border-radius:5px;background-color:#E2DCCF;"></span></td></tr>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;background-color:#F7F4EE;border:1px dashed #CFC6B4;border-radius:8px;"><tr><td style="padding:14px 16px;">${kicker("Pro · The offer", C.amber)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;">${r}</table><p style="margin:10px 0 0;font-family:${SANS};font-size:13px;"><a href="${esc(appUrl)}/pricing" style="color:${C.amber};font-weight:600;text-decoration:none;">Get the offer and the message &rarr;</a></p></td></tr></table>`;
 }
 function resultCell(l: DeskLeague): string {
   const pr = l.playoff?.result;
@@ -567,13 +567,13 @@ function playoffCell(l: DeskLeague): string {
   const arrow = d === 0
     ? ""
     : big
-      ? ` <span style="display:inline-block;font:700 12px/1 ${SANS};color:#fff;background:${tone};padding:4px 7px;border-radius:999px;white-space:nowrap;">${d > 0 ? "+" : "&minus;"}${Math.abs(d)}</span>`
+      ? ` <span style="display:inline-block;font:700 12px/1 ${SANS};color:#fff;background-color:${tone};padding:4px 7px;border-radius:999px;white-space:nowrap;">${d > 0 ? "+" : "&minus;"}${Math.abs(d)}</span>`
       : ` <span style="font:600 11px ${SANS};color:${tone};white-space:nowrap;">${d > 0 ? "+" : "&minus;"}${Math.abs(d)}</span>`;
   return `<span style="font:700 ${big ? 17 : 15}px ${SANS};color:${C.ink};">${fmtPct(w.playoff_now)}</span>${arrow}`;
 }
 function recsCell(n: number, href: string): string {
   if (n === 0) return "";
-  return `<a href="${esc(href)}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${C.amber};padding:6px 10px;border-radius:999px;text-decoration:none;white-space:nowrap;">${n} ${n > 1 ? "trades" : "trade"} &rarr;</a>`;
+  return `<a href="${esc(href)}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background-color:${C.amberDeep};padding:6px 10px;border-radius:999px;text-decoration:none;white-space:nowrap;">${n} ${n > 1 ? "trades" : "trade"} &rarr;</a>`;
 }
 /** Leagues that need you first, then the biggest playoff swings, then quiet ones. */
 export function weekOrder(m: TradeDeskModel): DeskLeague[] {
@@ -602,25 +602,27 @@ ${swing ? p(esc(swing), 13, C.mute, 10) : ""}${notes.length ? p(notes.join("<br>
 function shiftsHtml(m: TradeDeskModel, appUrl: string): string {
   const rows = allShifts(m);
   if (rows.length === 0) return "";
+  // One column (Isaiah, 2026-12-01: "layout looks kind of ugly"): the name,
+  // league and range move on one line, the why under it, and the "for you"
+  // move full width under that, so nothing sits in a half-empty column.
+  const rangeText = (r: PlayoffRange) => `<span style="font:600 12px ${SANS};color:${({ green: C.green, amber: C.amber, red: C.red, blue: C.blue, grey: C.ink2, dark: C.ink } as const)[RANGE_TONE[r]]};">${RANGE_LABEL[r]}</span>`;
   const body = rows
-    .map((s) => {
+    .map((s, i) => {
       const mv = s.from && s.to
-        ? `${chip(RANGE_LABEL[s.from], RANGE_TONE[s.from])}<span style="color:${C.mute};font:12px ${SANS};padding:0 3px;">&rarr;</span>${chip(RANGE_LABEL[s.to], RANGE_TONE[s.to])}`
-        : chip("Key injury", "red");
+        ? `${rangeText(s.from)}<span style="color:${C.mute};font:12px ${SANS};"> &rarr; </span>${rangeText(s.to)}`
+        : `<span style="font:600 12px ${SANS};color:${C.red};">Key injury</span>`;
       const fy = forYou(s, m);
       const role = fy == null ? "" : m.tier === "pro"
-        ? `<span style="font:600 12px/1.35 ${SANS};color:${ROLE_TONE[fy.role]};">${esc(fy.text)}</span>`
-        : `<span style="display:inline-block;width:80px;height:10px;border-radius:5px;background:#E2DCCF;"></span>`;
-      // Two columns, the range and the why stacked under the manager, so a
-      // 390px phone never wraps the why to one word a line (design QA 2026-11-27).
-      return `<tr><td valign="top" style="padding:8px 10px 8px 0;border-top:1px solid ${C.rule};"><div style="font:600 13px/1.3 ${SANS};color:${C.ink};">${esc(s.manager)} <span style="font:400 11px ${SANS};color:${C.mute};">${esc(s.league)}</span></div><div style="line-height:2;">${mv}</div><div style="font:12px/1.4 ${SANS};color:${C.ink2};">${esc(s.why)}</div></td><td valign="top" align="right" width="38%" style="padding:8px 0;border-top:1px solid ${C.rule};">${role}</td></tr>`;
+        ? `<div style="margin-top:6px;padding:6px 0 6px 10px;border-left:3px solid ${ROLE_TONE[fy.role]};font:600 12px/1.4 ${SANS};color:${C.ink};">${esc(fy.text)}</div>`
+        : `<div style="margin-top:6px;width:120px;height:10px;border-radius:5px;background-color:#E2DCCF;"></div>`;
+      return `<tr><td style="padding:10px 0;${i ? `border-top:1px solid ${C.rule};` : ""}"><div style="font:600 13px/1.4 ${SANS};color:${C.ink};">${esc(s.manager)} <span style="font:400 12px ${SANS};color:${C.mute};">${esc(s.league)}</span> <span style="color:${C.rule};">|</span> ${mv}</div><div style="margin-top:2px;font:12px/1.45 ${SANS};color:${C.ink2};">${esc(s.why)}</div>${role}</td></tr>`;
     })
     .join("");
   const freeLink = m.tier === "free" ? `<p style="margin:10px 0 0;font:13px ${SANS};"><a href="${esc(appUrl)}/pricing" style="color:${C.amber};font-weight:600;text-decoration:none;">See who could buy or sell to you &rarr;</a></p>` : "";
   return card(`${kicker("League shifts since last week")}
 ${h(esc(shiftsHeadline(rows, m)), 20, 8)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding-bottom:6px;">${kicker("Manager, range and why")}</td><td align="right" style="padding-bottom:6px;">${kicker("For you")}</td></tr>${body}</table>
-${p(RANGES_LEGEND, 11, C.mute, 10)}${freeLink}`);
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${body}</table>
+${p(RANGES_LEGEND, 11, C.mute, 6)}${freeLink}`);
 }
 
 // ---------- look-back (Isaiah, 2026-12-01: "some reflection on the last week") ----------
@@ -714,7 +716,7 @@ export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string 
 const CALLS_ACTION = "No action this week. Every call above is settled or locked. This week's calls are at the top of this email.";
 const HOW_WE_GRADE = "How we grade: a call is Right when following it scored more than the alternative we named, Wrong when the alternative scored more or the call was based on a stale read, You vs us when you passed on a call about value we can only check later. \"Left on bench\" is your best legal lineup minus your score, from final Sleeper points. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded.";
 const actionBox = (lead: string, rest: string) =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td style="background:${C.amberBg};border-radius:8px;padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(lead)}</b> ${esc(rest)}</td></tr></table>`;
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td style="background-color:${C.amberBg};border-radius:8px;padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(lead)}</b> ${esc(rest)}</td></tr></table>`;
 function callsCardHtml(m: TradeDeskModel): string {
   const cs = checkedCalls(m);
   const ng = notGradedAll(m);
@@ -778,7 +780,20 @@ function lookBackText(m: TradeDeskModel): string[] {
 // ---------- worth claiming (waivers.ts) ----------
 const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${c.drop.name}.` : `Add ${c.add.name}.`);
 const claimValue = (c: WaiverClaim) =>
-  c.drop ? `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale to ${c.drop.name}'s ${c.drop.value}.` : `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale.`;
+  c.reasonKind === "empty_slot"
+    ? `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the best healthy ${c.position} on waivers, ${valuePts(c.add.value)} on the 0-100 value scale.`
+    : c.drop ? `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale to ${c.drop.name}'s ${c.drop.value}.` : `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale.`;
+/** Why this drop, and the close second when there is one (Isaiah, 2026-12-01: "which player to drop is agonizing"). */
+const claimDrop = (c: WaiverClaim) =>
+  [c.dropWhy, c.dropAlt ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null].filter(Boolean).join(" ");
+const claimAsk = (c: WaiverClaim) =>
+  c.drop
+    ? `Should I add ${c.add.name} and drop ${c.drop.name}${c.dropAlt ? ` or ${c.dropAlt.name}` : ""}? ${c.reason}`
+    : `Should I add ${c.add.name}? ${c.reason}`;
+export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim): string {
+  const base = leagueHref(appUrl, m, c.leagueId, "/coach");
+  return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(claimAsk(c))}`;
+}
 export const CLAIM_NOTE = "No points projection and no bid amount: we name a bid once we can grade bids.";
 function claimsHtml(m: TradeDeskModel, appUrl: string): string {
   const cs = m.claims ?? [];
@@ -788,19 +803,22 @@ function claimsHtml(m: TradeDeskModel, appUrl: string): string {
       card(`${kicker(`Worth claiming${cs.length > 1 ? ` · ${i + 1} of ${cs.length}` : ""} · ${esc(c.leagueName)}`, C.green)}
 ${h(esc(claimTitle(c)), 22, 8)}
 <div style="margin-top:8px;line-height:2;">${c.runsLabel ? chip(esc(c.runsLabel), "green") : ""}${c.faab ? ` ${chip("Bid: your call", "grey")}` : ""}</div>
-${p(esc(c.reason), 15, C.ink, 6)}${p(esc(claimValue(c)), 13, C.ink2, 6)}
-<div style="margin-top:14px;">${button(`Open ${esc(c.leagueName)} &rarr;`, leagueHref(appUrl, m, c.leagueId))}</div>
+${p(esc(c.reason), 15, C.ink, 6)}${p(esc(claimValue(c)), 13, C.ink2, 6)}${claimDrop(c) ? p(esc(claimDrop(c)), 13, C.ink2, 6) : ""}
+<div style="margin-top:14px;">${button(c.drop ? "Talk the drop through with Coach &rarr;" : "Ask Coach about this claim &rarr;", claimCoachHref(appUrl, m, c))}</div>
+${p(`<a href="${esc(leagueHref(appUrl, m, c.leagueId))}" style="color:${C.ink2};">Open ${esc(c.leagueName)}</a>`, 12, C.ink2, 8)}
 ${i === cs.length - 1 ? p(CLAIM_NOTE, 11, C.mute, 10) : ""}`, C.green),
     )
     .join("");
 }
-function claimsText(m: TradeDeskModel): string[] {
+function claimsText(m: TradeDeskModel, appUrl: string): string[] {
   const cs = m.claims ?? [];
   return cs.flatMap((c, i) => [
     `WORTH CLAIMING${cs.length > 1 ? ` ${i + 1} OF ${cs.length}` : ""} · ${c.leagueName}${c.runsLabel ? ` · ${c.runsLabel}` : ""}${c.faab ? " · Bid: your call" : ""}`,
     claimTitle(c),
     c.reason,
     claimValue(c),
+    ...(claimDrop(c) ? [claimDrop(c)] : []),
+    `Talk it through with Coach: ${claimCoachHref(appUrl, m, c)}`,
     ...(i === cs.length - 1 ? [CLAIM_NOTE] : []),
     "",
   ]);
@@ -812,14 +830,14 @@ export function renderDeskHtml(a: DeskRenderArgs): string {
 ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
   const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
-  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
+  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
   const body = hero + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? weekHtml(m, a.appUrl) + lookBackHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
-<body style="margin:0;padding:0;background:${C.bg};">
+<body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};"><tr><td align="center" style="padding:20px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.bg};"><tr><td align="center" style="padding:20px 8px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
-<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.night};border-radius:10px;"><tr><td style="padding:14px 8px 14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· WEEKLY BRIEF · BETA</span></td><td align="right" style="padding:14px 16px 14px 8px;font-family:${MONO};font-size:11px;color:#AEB6C2;">${headerRight(m, a.sendDate)}</td></tr></table></td></tr>
+<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 8px 14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· WEEKLY BRIEF · BETA</span></td><td align="right" style="padding:14px 16px 14px 8px;font-family:${MONO};font-size:11px;color:#AEB6C2;">${headerRight(m, a.sendDate)}</td></tr></table></td></tr>
 ${body}
 <tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(METHOD(m))}<br>You get this because you have a Dynasty General account. <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
@@ -843,7 +861,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
     out.push(verdictLine(c), `If it doesn't land: ${fallbackLine(c)}`);
     out.push(m.tier === "pro" ? `Open the offer to ${c.buyer.label}: ${tradeHref(a.appUrl, m, c, a.season)}` : `Pro: the ready-to-send offer and message. ${a.appUrl}/pricing`, "");
   });
-  out.push(...claimsText(m));
+  out.push(...claimsText(m, a.appUrl));
   if (m.leagues.length) out.push(`WEEK ${m.resultsWeek} ACROSS YOUR ${plural(m.leagues.length, "LEAGUE").toUpperCase()}`);
   const wh = playoffHeadline(m) ?? weekHeadline(m);
   if (m.leagues.length && wh) out.push(wh);

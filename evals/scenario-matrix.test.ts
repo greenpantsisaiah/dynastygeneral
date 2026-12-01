@@ -748,7 +748,7 @@ async function main() {
           check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
           check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);
           check(`${sc.name}: no "no result, no odds yet" after a played playoff round`, !/no result, no odds yet/.test(brief.text));
-          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
+          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             if (!pc.result) continue;
             const name = leagues.find((x) => x.leagueId === lid)?.leagueName ?? lid;

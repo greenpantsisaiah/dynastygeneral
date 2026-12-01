@@ -173,6 +173,7 @@ export async function buildBriefLeagues(args: {
             available: pool.map((p) => fact(p.id)).filter((f): f is WaiverPlayerFact => !!f),
             facts: fact,
             valueOf,
+            rosterSpots: Array.isArray(lg.roster_positions) ? lg.roster_positions.length : null,
           });
         }
       } catch (err) {

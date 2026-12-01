@@ -70,7 +70,7 @@ export interface LeagueShift {
   /**
    * What this manager means for you, said concretely (Isaiah, 2026-11-26:
    * "I genuinely don't understand what buyer/seller is telling me").
-   * "Could sell you Ja'Marr Chase or Kyren Williams", "Rival: 1 game back
+   * "Offer X (40) for Ja'Marr Chase (42): he would start over your Y", "Rival: 1 game back
    * of you", "Needs a RB with Bijan Robinson out". null with no role.
    * The email may replace a buyer's action with the trade card it ties to.
    */
@@ -236,7 +236,7 @@ export function buildLeagueWeek(args: {
             : alive && (hurt || intoHunt)
               ? "buyer"
               : null;
-      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById }) : null;
+      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b }) : null;
       shifts.push({
         roster_id: r.roster_id,
         manager: r.manager,
@@ -263,6 +263,8 @@ export function buildLeagueWeek(args: {
 }
 
 const SKILL = new Set(["QB", "RB", "WR", "TE"]);
+/** The trade fairness band (INVARIANTS: offers inside +/-15% of value). */
+export const FAIR_BAND = 0.15;
 const playerName = (p: SleeperPlayer | undefined) =>
   p ? p.full_name || [p.first_name, p.last_name].filter(Boolean).join(" ") : "";
 
@@ -275,6 +277,8 @@ export function shiftAction(a: {
   hurt: { name: string; position: string | null } | null;
   players?: Map<string, SleeperPlayer>;
   valueById?: Record<string, number>;
+  /** This manager's playoff chance now (0-1), the reason a seller sells. */
+  playoffPct?: number | null;
 }): { text: string; players: string[] } | null {
   if (a.role === "rival") {
     const t = a.sim.teams.find((x) => x.roster_id === a.roster.roster_id);
@@ -286,15 +290,43 @@ export function shiftAction(a: {
     return { text: gap === 0 ? "Rival: now tied with you" : gap > 0 ? `Rival: now ${games} back of you` : `Rival: now ${games} ahead of you`, players: [] };
   }
   if (a.role === "seller") {
-    const top = a.roster.player_ids
-      .map((id) => ({ id, v: a.valueById?.[id] ?? 0, p: a.players?.get(id) }))
-      .filter((x) => x.v > 0 && x.p && SKILL.has((x.p.position ?? "").toUpperCase()))
-      .sort((x, y) => y.v - x.v || x.id.localeCompare(y.id))
-      .slice(0, 2)
-      .map((x) => playerName(x.p))
-      .filter(Boolean);
-    if (top.length === 0) return null;
-    return { text: `Could sell you ${top.join(" or ")}`, players: top };
+    // Isaiah, 2026-12-01: "Could sell you Jonathan Taylor or Parker Washington"
+    // said nothing he could act on. A seller line now names one player who
+    // would start for you this week over your weakest healthy starter at his
+    // position, and a bench player of yours inside the fairness band (value
+    // within FAIR_BAND) to offer for him. No such pair, no line.
+    const pos = (p: SleeperPlayer | undefined) => (p?.position ?? "").toUpperCase();
+    const v = (id: string) => a.valueById?.[id] ?? 0;
+    const fit = (id: string) => !OUT_STATUSES.has(a.players?.get(id)?.injury_status ?? "");
+    const myStarters = new Set(a.me.starters);
+    const worstAt = (p: string) =>
+      a.me.starters
+        .filter((id) => pos(a.players?.get(id)) === p && fit(id))
+        .sort((x, y) => v(x) - v(y))[0];
+    const targets = a.roster.player_ids
+      .map((id) => ({ id, p: a.players?.get(id) }))
+      .filter((x) => x.p && SKILL.has(pos(x.p)) && fit(x.id) && v(x.id) > 0)
+      .sort((x, y) => v(y.id) - v(x.id) || x.id.localeCompare(y.id));
+    for (const t of targets) {
+      const worst = worstAt(pos(t.p));
+      if (!worst || Math.round(v(t.id)) <= Math.round(v(worst))) continue;
+      const give = a.me.player_ids
+        .filter((id) => !myStarters.has(id) && SKILL.has(pos(a.players?.get(id))) && v(id) > 0 && Math.abs(v(id) - v(t.id)) <= v(t.id) * FAIR_BAND)
+        .sort((x, y) => Math.abs(v(x) - v(t.id)) - Math.abs(v(y) - v(t.id)) || x.localeCompare(y))[0];
+      if (!give) continue;
+      const [get, mine, out] = [playerName(t.p), playerName(a.players?.get(give)), playerName(a.players?.get(worst))];
+      // The reason they sell, tied to the named player so two sellers in one
+      // league never print the same sentence (the brief lint bans repeats).
+      // Odds go through fmtPct, the rounding every other line uses.
+      const why = a.playoffPct != null && a.playoffPct < 0.5
+        ? `At ${fmtPct(a.playoffPct)} to make the playoffs, ${get} is worth more to them as a trade chip. `
+        : "";
+      return {
+        text: `${why}Offer ${mine} (${Math.round(v(give))}) for ${get} (${Math.round(v(t.id))}): he would start over your ${out} (${Math.round(v(worst))}).`,
+        players: [get, mine, out],
+      };
+    }
+    return null;
   }
   // Buyer.
   if (a.hurt) {

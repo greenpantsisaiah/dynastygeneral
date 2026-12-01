@@ -112,6 +112,33 @@ async function main() {
   const top = topClaims([mk("a", "thin", 30), mk("b", "starter_out", 5), mk("c", "starter_out", 9)]);
   check("email shows at most 2 claims, injured starters first", top.map((c) => c.add.name).join() === "c,b");
 
+  // Isaiah, 2026-12-01: in 12 Man. both TEs were Out and the email said nothing about TE.
+  const tf = new Map([F("t1", "Brock Bowers", "TE", "Out"), F("t2", "Backup TE", "TE", "IR"), F("r1", "RB1", "RB"), F("r2", "Bench RB", "RB"), F("r3", "Deep RB", "RB"), F("w2", "WR2", "WR"), F("fte", "Waiver TE", "TE")].map((f) => [f.id, f]));
+  const tv: Record<string, number> = { t1: 70, t2: 20, r1: 50, r2: 9, r3: 8, w2: 30, fte: 4 };
+  const te = waiverClaims({
+    leagueId: "L2", leagueName: "12 Man.", settings: { waiver_day_of_week: 2 }, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
+    starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => tv[id],
+  });
+  check("no healthy TE fires an empty-slot claim, even for a low-value TE", te.length === 1 && te[0].reasonKind === "empty_slot" && te[0].add.name === "Waiver TE", JSON.stringify(te[0]));
+  check("the empty-slot reason names both hurt TEs", te[0]?.reason === "No healthy TE to start: Brock Bowers (Out) and Backup TE (IR) are out.", te[0]?.reason);
+  check("the drop comes from the bench at any position, never the hurt TE", te[0]?.drop?.name === "Deep RB", te[0]?.drop?.name);
+  check("the drop says why, and names the close second", /lowest-value player on your bench/.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
+  const open = waiverClaims({
+    leagueId: "L2", leagueName: "12 Man.", settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
+    starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => tv[id], rosterSpots: 10,
+  });
+  check("an open roster spot needs no drop", open[0]?.drop === null && /open roster spot/.test(open[0]?.dropWhy ?? ""));
+  const capped = topClaims([mk("a", "thin", 30), mk("b", "starter_out", 5), mk("e1", "empty_slot", 1), mk("e2", "empty_slot", 2), mk("e3", "empty_slot", 1)]);
+  check("every empty slot makes the email, past the 2-claim cap", capped.filter((c) => c.reasonKind === "empty_slot").length === 3 && capped.length === 3, capped.map((c) => c.add.name).join());
+
+  console.log("buttons");
+  const { buttonContrast } = await import("../src/lib/email/trade-desk/lint");
+  check("the shorthand background is flagged (Gmail strips it)", buttonContrast(`<td style="background:#15181D"><a href="x" style="color:#ffffff;">Go</a></td>`).length > 0);
+  check("white text with no fill of its own is flagged", buttonContrast(`<td style="background-color:#15181D"><a href="x" style="color:#fff;">Go</a></td>`).some((x) => /no background-color/.test(x)));
+  check("low contrast is flagged", buttonContrast(`<a href="x" style="color:#ffffff;background-color:#F2C46B;">Go</a>`).some((x) => /contrast/.test(x)));
+  check("an empty button is flagged", buttonContrast(`<a href="x" style="color:#ffffff;background-color:#15181D;"> </a>`).some((x) => /no visible label/.test(x)));
+  check("a dark filled button passes", buttonContrast(`<td bgcolor="#15181D" style="background-color:#15181D"><a href="x" style="color:#ffffff;background-color:#15181D;">Open 777. &rarr;</a></td>`).length === 0);
+
   console.log("real leagues");
   const origWarn = console.warn;
   const origLog = console.log;
@@ -178,6 +205,9 @@ async function main() {
     check("both approved look-back sections render in HTML and text", brief.html.includes(`Week ${wk}, checked`) && brief.html.includes("Lineups in hindsight") && brief.text.includes(`WEEK ${wk}, CHECKED`) && brief.text.includes("LINEUPS IN HINDSIGHT"));
     check("headline leads with the points left", head != null && (lookBackRows(m).length === 0 || /^\d+(\.\d)? points? sat on your benches/.test(head)), head ?? "null");
     check("brief lint stays clean with the look-back", brief.lint.length === 0, brief.lint.join(" | "));
+    check("every button is legible in Gmail (own fill, 4.5:1, a label)", buttonContrast(brief.html).length === 0, buttonContrast(brief.html).join(" | "));
+    const sellers = leagues.flatMap((l) => l.week?.shifts ?? []).filter((x) => x.role === "seller" && x.action);
+    check("a seller line names a player to get, one to give, and who he replaces", sellers.every((x) => /^(At [<>]?\d+% to make the playoffs, .+ is worth more to them as a trade chip\. )?Offer .+ \(\d+\) for .+ \(\d+\): he would start over your .+ \(\d+\)\.$/.test(x.action!)), sellers.map((x) => x.action).join(" | "));
     const { approvedSections } = await import("../src/lib/email/trade-desk/lint");
     const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
     const dm = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: first.resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });

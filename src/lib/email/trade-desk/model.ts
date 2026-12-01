@@ -47,7 +47,7 @@ export interface DeskLeague {
   playoff?: DeskPlayoff | null;
   /** The results week in hindsight: lineup points left, last brief's calls checked (look-back.ts). */
   lookBack?: DeskLookBack | null;
-  /** "Worth claiming": waiver pickups for this league (waivers.ts), at most one. */
+  /** "Worth claiming": waiver pickups for this league (waivers.ts): every empty starting slot, else the best upgrade. */
   waivers?: WaiverClaim[];
 }
 
@@ -174,7 +174,7 @@ export interface TradeDeskModel {
    * this so its reason names the closed window instead of a later gate.
    */
   tradeByPassed?: Record<string, string>;
-  /** "Worth claiming": the email's waiver pickups across leagues (max 2, waivers.ts topClaims). */
+  /** "Worth claiming": the email's waiver pickups across leagues (empty slots first, waivers.ts topClaims). */
   claims?: WaiverClaim[];
 }
 
