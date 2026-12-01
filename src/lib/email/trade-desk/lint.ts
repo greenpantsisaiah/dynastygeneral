@@ -6,7 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
-import { cardTitle, deskSubject } from "./render";
+import { cardTitle, deskSubject, hasLookBack, heroHeadline, lookBackHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
@@ -61,6 +61,20 @@ export function userSuppliedNames(m: TradeDeskModel): string[] {
       add(sh.manager);
       add(sh.injury?.player);
       for (const n of sh.action_players ?? []) add(n);
+    }
+    for (const s of l.lookBack?.lineup?.swaps ?? []) {
+      add(s.sat.name);
+      add(s.started?.name);
+    }
+    for (const c of l.lookBack?.checked ?? []) add(c.leagueName);
+    for (const w of l.waivers ?? []) {
+      add(w.add.name);
+      add(w.drop?.name);
+    }
+    for (const c of l.lookBack?.calls ?? []) {
+      add(c.player);
+      add(c.buyer);
+      add(c.leagueName);
     }
     for (const c of l.verdict?.candidates ?? []) {
       add(c.player.name);
@@ -120,6 +134,8 @@ export function lintTradeDesk(args: {
   if (m.resultsWeek !== args.nflWeek && m.resultsWeek !== args.nflWeek - 1) {
     f.push(`results week ${m.resultsWeek} disagrees with nfl_state week ${args.nflWeek}`);
   }
+
+  f.push(...approvedSections(m, body));
 
   for (const c of m.cards) {
     if (!c.verdict.trade_window.open) f.push(`trade card in ${c.leagueName}, whose trade window is closed`);
@@ -199,5 +215,30 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
   }
   const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x));
   if (dup) f.push(`item sentence repeated: "${dup.slice(0, 80)}"`);
+  return [...new Set(f)];
+}
+
+/**
+ * Approved-section check (Isaiah, 2026-12-01: "I just got sent what looks
+ * like the pre-feedback version"). Each section he signed off on must be in
+ * the rendered body whenever its data exists, so a preview or a send that
+ * drops one fails here instead of in his inbox.
+ */
+export function approvedSections(m: TradeDeskModel, body: string): string[] {
+  const f: string[] = [];
+  const has = (t: string) => body.toLowerCase().includes(t.toLowerCase());
+  // A built look-back that the render drops (the "pre-feedback version" miss, 2026-12-01).
+  // That a look-back gets built at all is checked on the real snapshot in evals/look-back.test.ts.
+  if (hasLookBack(m)) {
+    if (!has(`Week ${m.resultsWeek}, checked`)) f.push(`approved section missing: "Week ${m.resultsWeek}, checked"`);
+    if (lookBackHeadline(m) && !has("Lineups in hindsight")) f.push(`approved section missing: "Lineups in hindsight"`);
+  }
+  for (const c of m.claims ?? []) {
+    if (!has("Worth claiming")) f.push(`approved section missing: "Worth claiming"`);
+    else if (!has(`Add ${c.add.name}`)) f.push(`waiver claim for ${c.add.name} is in the model but not in the email`);
+  }
+  // Playoff weeks lead with the bracket (design-qa PR #241); the claims still render below.
+  const playoffLead = m.cards.length === 0 && m.leagues.some((l) => l.playoff);
+  if ((m.claims ?? []).length && !playoffLead && !/claim/i.test(heroHeadline(m))) f.push("hero does not count the waiver claims");
   return [...new Set(f)];
 }

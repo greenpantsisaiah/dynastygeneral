@@ -20,6 +20,14 @@ import type { DeskLeague, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { managerLabel } from "@/lib/coach/league-identity";
+import type { TradeItem } from "@/lib/decisions/items";
+import { callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, type GameDayCallRow } from "@/lib/email/trade-desk/look-back";
+import type { DeskLookBack } from "@/lib/email/trade-desk/model";
+import { resolvePlayers } from "@/lib/players/cache";
+import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import { waiverClaims, WAIVER_POSITIONS, type WaiverClaim, type WaiverPlayerFact } from "@/lib/email/trade-desk/waivers";
+import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 
 export function leagueKind(lg: SleeperLeague): LeagueKind {
   const s = (lg.settings ?? {}) as Record<string, unknown>;
@@ -43,6 +51,10 @@ export async function buildBriefLeagues(args: {
   now?: Date;
   /** Also read each team's character (posture, rooms, top rival) for /home. Off for the email. */
   withCharacter?: boolean;
+  /** Trades the previous brief emailed this user, checked in the look-back (loadPreviousEmailedTrades). */
+  lastCalls?: TradeItem[];
+  /** Game-day calls emailed last week (loadPreviousGameDayCalls), graded in the look-back. */
+  lastGameDayCalls?: GameDayCallRow[];
 }): Promise<BriefBuild> {
   const leagues: DeskLeague[] = [];
   let resultsWeek = args.nflWeek - 1;
@@ -97,6 +109,75 @@ export async function buildBriefLeagues(args: {
               valueById: ctx.pricedPool.playerValuesById,
             })
           : null;
+      let lookBack: DeskLookBack | null = null;
+      try {
+        const me = ctx.snapshot.rosters.find((r) => r.is_me);
+        if (me && resultRows.length) {
+          // Its own map: the results week can name a player dropped since. The
+          // shared map stays roster-only so the odds match the page (surface parity).
+          const lbPlayers = await resolvePlayers([...new Set([...ctx.snapshot.rosters.flatMap((r) => r.player_ids), ...resultRows.flatMap((m) => m.players ?? [])])]);
+          const nameOf = (id: string) => {
+            const p = lbPlayers.get(id) as { full_name?: string; first_name?: string; last_name?: string } | undefined;
+            return p?.full_name ?? ([p?.first_name, p?.last_name].filter(Boolean).join(" ") || id);
+          };
+          const lineup = lineupLookBack({
+            rosterPositions: lg.roster_positions,
+            rows: resultRows,
+            myRosterId: me.roster_id,
+            players: lbPlayers,
+            bestBall: base.kind === "best_ball",
+            nameOf,
+            history: Object.entries(matchupsByWeek)
+              .filter(([w]) => Number(w) < resultsWeek)
+              .flatMap(([, rows]) => (rows ?? []).filter((r) => r.roster_id === me.roster_id)),
+          });
+          const myRow = resultRows.find((m) => m.roster_id === me.roster_id);
+          const calls = (args.lastCalls ?? [])
+            .filter((i) => i.league_id === lg.league_id)
+            .map((item) => callReceipt({ item, leagueName: base.leagueName, myPlayerIds: me.player_ids, myRow, nameOf }))
+            .filter((c): c is NonNullable<typeof c> => c != null);
+          const gd = gradeGameDayCalls({ rows: args.lastGameDayCalls ?? [], week: resultsWeek, leagueId: lg.league_id, leagueName: base.leagueName, myRow, lineup });
+          lookBack = { lineup, calls, checked: [...gd.checked, ...calls.map(checkedTradeCall)], notGraded: gd.notGraded };
+        }
+      } catch (err) {
+        console.error(`[${args.logTag}:look-back]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
+      // Waiver pickups ("Worth claiming"): best ball sets itself, and a
+      // finished season has no waivers worth naming.
+      let waivers: WaiverClaim[] = [];
+      try {
+        const me = ctx.snapshot.rosters.find((r) => r.is_me);
+        const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
+        if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
+          const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
+          const pool = ctx.pricedPool.available
+            .filter((p) => WAIVER_POSITIONS.includes((p.position ?? "").toUpperCase() as never))
+            .sort((a, b) => (valueOf(b.id) ?? 0) - (valueOf(a.id) ?? 0))
+            .slice(0, 120);
+          const wPlayers = await resolvePlayers([...new Set([...me.player_ids, ...pool.map((p) => p.id)])]);
+          const fact = (id: string): WaiverPlayerFact | undefined => {
+            const p = wPlayers.get(id) as SleeperPlayer | undefined;
+            if (!p) return undefined;
+            const name = p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id);
+            return { id, name, position: playerPosition(p), team: p.team ?? null, injury: p.injury_status ?? null, status: (p as { status?: string | null }).status ?? null };
+          };
+          waivers = waiverClaims({
+            leagueId: lg.league_id,
+            leagueName: base.leagueName,
+            settings: lg.settings as Record<string, unknown> | undefined,
+            myPlayerIds: me.player_ids,
+            reserveIds: me.reserve_player_ids ?? [],
+            taxiIds: me.taxi_player_ids ?? [],
+            starterReqs: getHardStarterReqs(ctx.snapshot),
+            startable: me.startable_counts,
+            available: pool.map((p) => fact(p.id)).filter((f): f is WaiverPlayerFact => !!f),
+            facts: fact,
+            valueOf,
+          });
+        }
+      } catch (err) {
+        console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
       let character: LeagueCharacter | null = null;
       if (args.withCharacter) {
         try {
@@ -155,6 +236,8 @@ export async function buildBriefLeagues(args: {
         note,
         character,
         playoff,
+        lookBack,
+        waivers,
       });
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
