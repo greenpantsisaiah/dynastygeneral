@@ -55,3 +55,4 @@ Apply Isaiah's voice rule (2026-11-28) to every visible line: no AI-sounding phr
 Record each gap between Isaiah's critique and ours here: what he caught that we missed, or what we flagged that he did not care about, and the rule that would have caught it. Date every entry.
 
 - (none yet; first graded critique is the trade evaluator, 2026-11-28, `docs/team/critiques/2026-11-28-trade-evaluator.md`)
+- 2026-12-01 (OR12, OR15): look at the email in Gmail itself, not only the HTML file. Gmail strips the CSS `background:` shorthand, so every dark button went blank in the Tuesday brief while the browser render looked fine. Also judge layout at 390px: a three-column table of managers read as clutter.

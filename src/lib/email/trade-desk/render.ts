@@ -22,6 +22,8 @@ import {
   type TradeDeskModel,
   isShortAt,
 } from "./model";
+import type { CallGrade, CallReceipt, CheckedCall, LineupSwap } from "./look-back";
+import type { WaiverClaim } from "./waivers";
 
 /** A league page link that identifies the reader's roster even when signed out. */
 export function leagueHref(appUrl: string, m: TradeDeskModel, leagueId: string, sub = ""): string {
@@ -46,7 +48,7 @@ export interface DeskRenderArgs {
 
 const C = {
   bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4",
-  amber: "#B8730B", amberBg: "#FFF3DB", green: "#1D7447", greenBg: "#E3F2E8", red: "#AE3823", redBg: "#FBE8E3",
+  amber: "#B8730B", amberDeep: "#9A6200", amberBg: "#FFF3DB", green: "#1D7447", greenBg: "#E3F2E8", red: "#AE3823", redBg: "#FBE8E3",
   blue: "#2A5BA3", blueBg: "#E5EDF8", night: "#15181D", gold: "#F2A93B",
 };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -74,16 +76,16 @@ const kicker = (t: string, color = C.mute) =>
   `<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${color};">${t}</div>`;
 function chip(t: string, tone: Tone = "amber"): string {
   const [fg, bg] = ({ amber: [C.amber, C.amberBg], green: [C.green, C.greenBg], red: [C.red, C.redBg], blue: [C.blue, C.blueBg], grey: [C.ink2, "#EEEBE5"], dark: ["#FFFFFF", C.ink] } as const)[tone];
-  return `<span style="display:inline-block;font-family:${SANS};font-size:11px;font-weight:600;line-height:1;padding:5px 8px;border-radius:999px;color:${fg};background:${bg};white-space:nowrap;">${t}</span>`;
+  return `<span style="display:inline-block;font-family:${SANS};font-size:11px;font-weight:600;line-height:1;padding:5px 8px;border-radius:999px;color:${fg};background-color:${bg};white-space:nowrap;">${t}</span>`;
 }
 const h = (t: string, size = 22, mt = 8) =>
   `<h2 style="margin:${mt}px 0 0;font-family:${SERIF};font-size:${size}px;line-height:1.25;font-weight:700;color:${C.ink};">${t}</h2>`;
 const p = (t: string, size = 14, color = C.ink2, mt = 8) =>
   `<p style="margin:${mt}px 0 0;font-family:${SANS};font-size:${size}px;line-height:1.55;color:${color};">${t}</p>`;
 const card = (inner: string, border?: string) =>
-  `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;${border ? `border-top:4px solid ${border};` : ""}"><tr><td style="padding:20px 18px;">${inner}</td></tr></table></td></tr>`;
+  `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;${border ? `border-top:4px solid ${border};` : ""}"><tr><td style="padding:20px 18px;">${inner}</td></tr></table></td></tr>`;
 const button = (t: string, href: string) =>
-  `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${C.ink};border:1px solid ${C.ink};border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 16px;font-family:${SANS};font-size:13px;font-weight:600;color:#fff;text-decoration:none;">${t}</a></td></tr></table>`;
+  `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${C.ink}" style="background-color:${C.ink};border:1px solid ${C.ink};border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 16px;font-family:${SANS};font-size:13px;font-weight:600;color:#ffffff;background-color:${C.ink};border-radius:6px;text-decoration:none;">${t}</a></td></tr></table>`;
 
 /**
  * Analyst scale v2 (BUILD_SPEC, after Isaiah's phone review 2026-11-26):
@@ -102,11 +104,11 @@ function scale(card: TradeCard): string {
     const on = here.length > 0;
     const d = here.length >= 3 ? 18 : 24;
     const cells = here
-      .map((v) => `<td style="padding:0 1px;"><div style="width:${d}px;height:${d}px;border-radius:${d / 2}px;background:${VOICE_COLOR[v.voice]};color:#fff;font-family:${SANS};font-size:${d < 24 ? 10 : 11}px;font-weight:700;line-height:${d}px;text-align:center;">${VOICE_NAME[v.voice][0]}</div></td>`)
+      .map((v) => `<td style="padding:0 1px;"><div style="width:${d}px;height:${d}px;border-radius:${d / 2}px;background-color:${VOICE_COLOR[v.voice]};color:#fff;font-family:${SANS};font-size:${d < 24 ? 10 : 11}px;font-weight:700;line-height:${d}px;text-align:center;">${VOICE_NAME[v.voice][0]}</div></td>`)
       .join("");
     const inner = on ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>${cells}</tr></table>` : "&nbsp;";
     dots += `<td width="20%" valign="bottom" align="center" style="height:24px;padding:0 0 6px;">${inner}</td>`;
-    bars += `<td width="20%" style="padding:0 2px;"><div style="height:${on ? 6 : 4}px;border-radius:3px;background:${rail[i]};${on ? "" : "opacity:.55;"}font-size:0;line-height:0;">&nbsp;</div></td>`;
+    bars += `<td width="20%" style="padding:0 2px;"><div style="height:${on ? 6 : 4}px;border-radius:3px;background-color:${rail[i]};${on ? "" : "opacity:.55;"}font-size:0;line-height:0;">&nbsp;</div></td>`;
     labels += `<td width="20%" align="center" valign="top" style="padding-top:6px;font-family:${SANS};font-size:10px;line-height:1.2;white-space:nowrap;color:${on ? C.ink : C.mute};font-weight:${on ? 600 : 400};">${s}</td>`;
   });
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>${dots}</tr><tr>${bars}</tr><tr>${labels}</tr></table>`;
@@ -239,9 +241,16 @@ export function heroHeadline(m: TradeDeskModel): string {
       const cons = ps.filter((l) => kindOf(l) === "consolation").length;
       return cons ? `No title on the line: ${plural(cons, consolationNoun(m))} in Week ${m.aheadWeek}.` : `Your title runs are over in all ${plural(ps.length, "playoff league")}.`;
     }
+    const cl = (m.claims ?? []).length;
+    // Name the move, as the subject does (design-qa #317).
+    if (cl) {
+      const adds = (m.claims ?? []).map((c, i) => `${i === 0 ? "add " : ""}${c.add.name} in ${c.leagueName.trim()}`);
+      return `${plural(cl, "claim")} worth making: ${adds.length <= 2 ? adds.join(", ") : `${adds.slice(0, -1).join(", ")} and ${adds[adds.length - 1]}`}`.replace(/\.?$/, ".");
+    }
     return "No trades worth trying this week.";
   }
-  const n = k === 1 ? "1 trade" : `${k} trades`;
+  const cl = (m.claims ?? []).length;
+  const n = `${k === 1 ? "1 trade" : `${k} trades`}${cl ? ` and ${plural(cl, "claim")}` : ""}`;
   const first = firstTradeBy(m);
   if (!first) {
     const dls = new Set(m.cards.map((c) => c.deadlineWeek));
@@ -264,6 +273,8 @@ export function heroSub(m: TradeDeskModel): string {
     const rest = n - new Set(m.cards.map((c) => c.leagueId)).size;
     return `${rest > 0 ? `Your other ${plural(rest, "league")} need${rest === 1 ? "s" : ""} nothing from you this week. ` : ""}${sims}${safe}`.trim();
   }
+  // Waiver claims lead in the hero, so say plainly no trade made it (Isaiah, 2026-12-01).
+  const noTrade = (m.claims ?? []).length && !m.leagues.some((l) => l.playoff) ? "No trade worth trying this week. " : "";
   // Only claim "no sale worth trying" where a read exists (desk1 review).
   const po = m.leagues.filter((l) => l.playoff);
   const rest = m.leagues.filter((l) => !l.playoff);
@@ -279,7 +290,7 @@ export function heroSub(m: TradeDeskModel): string {
   if (closed > 0) parts.push(closed === n ? `${n === 1 ? "Your 1 league is" : `All ${n} leagues are`} past the trade deadline or best ball.` : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
   if (read > 0) parts.push(read === n ? `In all ${plural(n, "league")} the analysts see no sale worth trying.` : `In the ${read === 1 ? "1 league" : `${read} leagues`} with a read, the analysts see no sale worth trying.`);
   if (noRead > 0) parts.push(noRead === n ? `No league has a read yet this week; the table says why.` : `${plural(noRead, "league")} had no read this week; the table says why.`);
-  return `${parts.join(" ")}${read + closed > 0 && sims ? ` ${sims}` : ""}`;
+  return `${noTrade}${parts.join(" ")}${read + closed > 0 && sims ? ` ${sims}` : ""}`;
 }
 /** null when no league has a result: never a "0-0 last week" recap. */
 export function weekHeadline(m: TradeDeskModel): string | null {
@@ -377,6 +388,8 @@ export function deskSubject(m: TradeDeskModel): string {
       return `Week ${m.aheadWeek} playoffs: alive in ${alive} of your ${plural(m.leagues.length, "league")}`;
     }
     if (m.leagues.some((l) => l.playoff?.result)) return `Week ${m.resultsWeek} is in: ${m.record.wins}-${m.record.losses} in your playoff games`;
+    const cl = m.claims?.[0];
+    if (cl) return `${plural((m.claims ?? []).length, "claim")} worth making: add ${cl.add.name} in ${cl.leagueName.trim()}`;
     return `Week ${m.resultsWeek} is in: ${m.record.wins}-${m.record.losses} across your ${plural(m.leagues.length, "league")}`;
   }
   // Subject rule (Isaiah, 2026-11-26): lead with the decision, never with
@@ -483,7 +496,7 @@ function tradeCardHtml(c: TradeCard, i: number, m: TradeDeskModel, appUrl: strin
     tile("Win the league", fmtPct(v.odds.title_pct), avgTeamLine(v)) +
     tile(esc(sellingLabel(c)), eff.big, eff.sub.replace("&minus;", "-"), eff.tone);
   const voices = c.panel.voices
-    .map((x) => `<tr><td valign="top" width="26" style="padding:8px 10px 8px 0;"><div style="width:22px;height:22px;border-radius:11px;background:${VOICE_COLOR[x.voice]};color:#fff;font:700 10px/22px ${SANS};text-align:center;">${VOICE_NAME[x.voice][0]}</div></td><td style="padding:8px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;line-height:1.5;color:${C.ink2};"><b style="color:${C.ink};">${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}.</b> ${esc(x.line)}</td></tr>`)
+    .map((x) => `<tr><td valign="top" width="26" style="padding:8px 10px 8px 0;"><div style="width:22px;height:22px;border-radius:11px;background-color:${VOICE_COLOR[x.voice]};color:#fff;font:700 10px/22px ${SANS};text-align:center;">${VOICE_NAME[x.voice][0]}</div></td><td style="padding:8px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;line-height:1.5;color:${C.ink2};"><b style="color:${C.ink};">${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}.</b> ${esc(x.line)}</td></tr>`)
     .join("");
   // The email teases, the app is home: the button opens this trade on /home,
   // which carries the same offer button (Isaiah, 2026-11-25).
@@ -498,7 +511,7 @@ ${h(esc(cardTitle(c)), 21, 10)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr>${tiles}</tr></table>
 <div style="margin-top:18px;">${kicker("Where the three analysts land")}</div><div style="margin-top:10px;">${scale(c)}</div>
 <div style="margin-top:10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${voices}</table></div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;background:${C.amberBg};border-radius:8px;"><tr><td style="padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(verdictHead(c))}</b> ${askRowsHtml(c) ?? esc(verdictLine(c).slice(verdictHead(c).length + 1))}<div style="margin-top:8px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">If it doesn't land:</b> ${esc(fallbackLine(c))}</div></td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;background-color:${C.amberBg};border-radius:8px;"><tr><td style="padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(verdictHead(c))}</b> ${askRowsHtml(c) ?? esc(verdictLine(c).slice(verdictHead(c).length + 1))}<div style="margin-top:8px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">If it doesn't land:</b> ${esc(fallbackLine(c))}</div></td></tr></table>
 ${action}`,
     C.amber,
   );
@@ -524,8 +537,8 @@ function askRowsHtml(c: TradeCard): string | null {
 }
 function locked(appUrl: string): string {
   const rows = [["A message ready to paste", 130], ["Fallback ask if they say no", 90]] as const;
-  const r = rows.map(([a, w]) => `<tr><td style="padding:7px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;color:${C.ink2};">${a}</td><td align="right" style="padding:7px 0;border-top:1px solid ${C.rule};"><span style="display:inline-block;width:${w}px;height:10px;border-radius:5px;background:#E2DCCF;"></span></td></tr>`).join("");
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;background:#F7F4EE;border:1px dashed #CFC6B4;border-radius:8px;"><tr><td style="padding:14px 16px;">${kicker("Pro · The offer", C.amber)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;">${r}</table><p style="margin:10px 0 0;font-family:${SANS};font-size:13px;"><a href="${esc(appUrl)}/pricing" style="color:${C.amber};font-weight:600;text-decoration:none;">Get the offer and the message &rarr;</a></p></td></tr></table>`;
+  const r = rows.map(([a, w]) => `<tr><td style="padding:7px 0;border-top:1px solid ${C.rule};font-family:${SANS};font-size:13px;color:${C.ink2};">${a}</td><td align="right" style="padding:7px 0;border-top:1px solid ${C.rule};"><span style="display:inline-block;width:${w}px;height:10px;border-radius:5px;background-color:#E2DCCF;"></span></td></tr>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;background-color:#F7F4EE;border:1px dashed #CFC6B4;border-radius:8px;"><tr><td style="padding:14px 16px;">${kicker("Pro · The offer", C.amber)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;">${r}</table><p style="margin:10px 0 0;font-family:${SANS};font-size:13px;"><a href="${esc(appUrl)}/pricing" style="color:${C.amber};font-weight:600;text-decoration:none;">Get the offer and the message &rarr;</a></p></td></tr></table>`;
 }
 function resultCell(l: DeskLeague): string {
   const pr = l.playoff?.result;
@@ -558,13 +571,13 @@ function playoffCell(l: DeskLeague): string {
   const arrow = d === 0
     ? ""
     : big
-      ? ` <span style="display:inline-block;font:700 12px/1 ${SANS};color:#fff;background:${tone};padding:4px 7px;border-radius:999px;white-space:nowrap;">${d > 0 ? "+" : "&minus;"}${Math.abs(d)}</span>`
+      ? ` <span style="display:inline-block;font:700 12px/1 ${SANS};color:#fff;background-color:${tone};padding:4px 7px;border-radius:999px;white-space:nowrap;">${d > 0 ? "+" : "&minus;"}${Math.abs(d)}</span>`
       : ` <span style="font:600 11px ${SANS};color:${tone};white-space:nowrap;">${d > 0 ? "+" : "&minus;"}${Math.abs(d)}</span>`;
   return `<span style="font:700 ${big ? 17 : 15}px ${SANS};color:${C.ink};">${fmtPct(w.playoff_now)}</span>${arrow}`;
 }
 function recsCell(n: number, href: string): string {
   if (n === 0) return "";
-  return `<a href="${esc(href)}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${C.amber};padding:6px 10px;border-radius:999px;text-decoration:none;white-space:nowrap;">${n} ${n > 1 ? "trades" : "trade"} &rarr;</a>`;
+  return `<a href="${esc(href)}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background-color:${C.amberDeep};padding:6px 10px;border-radius:999px;text-decoration:none;white-space:nowrap;">${n} ${n > 1 ? "trades" : "trade"} &rarr;</a>`;
 }
 /** Leagues that need you first, then the biggest playoff swings, then quiet ones. */
 export function weekOrder(m: TradeDeskModel): DeskLeague[] {
@@ -593,25 +606,246 @@ ${swing ? p(esc(swing), 13, C.mute, 10) : ""}${notes.length ? p(notes.join("<br>
 function shiftsHtml(m: TradeDeskModel, appUrl: string): string {
   const rows = allShifts(m);
   if (rows.length === 0) return "";
+  // One column (Isaiah, 2026-12-01: "layout looks kind of ugly"): the name,
+  // league and range move on one line, the why under it, and the "for you"
+  // move full width under that, so nothing sits in a half-empty column.
+  const rangeText = (r: PlayoffRange) => `<span style="font:600 12px ${SANS};color:${({ green: C.green, amber: C.amber, red: C.red, blue: C.blue, grey: C.ink2, dark: C.ink } as const)[RANGE_TONE[r]]};">${RANGE_LABEL[r]}</span>`;
   const body = rows
-    .map((s) => {
+    .map((s, i) => {
       const mv = s.from && s.to
-        ? `${chip(RANGE_LABEL[s.from], RANGE_TONE[s.from])}<span style="color:${C.mute};font:12px ${SANS};padding:0 3px;">&rarr;</span>${chip(RANGE_LABEL[s.to], RANGE_TONE[s.to])}`
-        : chip("Key injury", "red");
+        ? `${rangeText(s.from)}<span style="color:${C.mute};font:12px ${SANS};"> &rarr; </span>${rangeText(s.to)}`
+        : `<span style="font:600 12px ${SANS};color:${C.red};">Key injury</span>`;
       const fy = forYou(s, m);
       const role = fy == null ? "" : m.tier === "pro"
-        ? `<span style="font:600 12px/1.35 ${SANS};color:${ROLE_TONE[fy.role]};">${esc(fy.text)}</span>`
-        : `<span style="display:inline-block;width:80px;height:10px;border-radius:5px;background:#E2DCCF;"></span>`;
-      // Two columns, the range and the why stacked under the manager, so a
-      // 390px phone never wraps the why to one word a line (design QA 2026-11-27).
-      return `<tr><td valign="top" style="padding:8px 10px 8px 0;border-top:1px solid ${C.rule};"><div style="font:600 13px/1.3 ${SANS};color:${C.ink};">${esc(s.manager)} <span style="font:400 11px ${SANS};color:${C.mute};">${esc(s.league)}</span></div><div style="line-height:2;">${mv}</div><div style="font:12px/1.4 ${SANS};color:${C.ink2};">${esc(s.why)}</div></td><td valign="top" align="right" width="38%" style="padding:8px 0;border-top:1px solid ${C.rule};">${role}</td></tr>`;
+        ? `<div style="margin-top:6px;padding:6px 0 6px 10px;border-left:3px solid ${ROLE_TONE[fy.role]};font:600 12px/1.4 ${SANS};color:${C.ink};">${esc(fy.text)}</div>`
+        : `<div style="margin-top:6px;width:120px;height:10px;border-radius:5px;background-color:#E2DCCF;"></div>`;
+      return `<tr><td style="padding:10px 0;${i ? `border-top:1px solid ${C.rule};` : ""}"><div style="font:600 13px/1.4 ${SANS};color:${C.ink};">${esc(s.manager)} <span style="font:400 12px ${SANS};color:${C.mute};">${esc(s.league)}</span> <span style="color:${C.rule};">|</span> ${mv}</div><div style="margin-top:2px;font:12px/1.45 ${SANS};color:${C.ink2};">${esc(s.why)}</div>${role}</td></tr>`;
     })
     .join("");
   const freeLink = m.tier === "free" ? `<p style="margin:10px 0 0;font:13px ${SANS};"><a href="${esc(appUrl)}/pricing" style="color:${C.amber};font-weight:600;text-decoration:none;">See who could buy or sell to you &rarr;</a></p>` : "";
   return card(`${kicker("League shifts since last week")}
 ${h(esc(shiftsHeadline(rows, m)), 20, 8)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding-bottom:6px;">${kicker("Manager, range and why")}</td><td align="right" style="padding-bottom:6px;">${kicker("For you")}</td></tr>${body}</table>
-${p(RANGES_LEGEND, 11, C.mute, 10)}${freeLink}`);
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${body}</table>
+${p(RANGES_LEGEND, 11, C.mute, 6)}${freeLink}`);
+}
+
+// ---------- look-back (Isaiah, 2026-12-01: "some reflection on the last week") ----------
+// Two cards in the layout he approved (look-back/email_680.png): "Week N,
+// checked" grades every call the emails made, then "Lineups in hindsight"
+// puts each league's best possible lineup next to yours.
+const fmtPts = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, "");
+export interface LookBackRow { leagueId: string; league: string; lb: NonNullable<NonNullable<DeskLeague["lookBack"]>["lineup"]> }
+/** Leagues with a readable lineup, the ones a better lineup would have flipped first, then the most points left. */
+export function lookBackRows(m: TradeDeskModel): LookBackRow[] {
+  return m.leagues
+    .flatMap((l) => (l.lookBack?.lineup ? [{ leagueId: l.leagueId, league: l.leagueName, lb: l.lookBack.lineup }] : []))
+    .sort((a, b) => Number(b.lb.flipped) - Number(a.lb.flipped) || b.lb.left - a.lb.left);
+}
+export function lookBackCalls(m: TradeDeskModel): CallReceipt[] {
+  return m.leagues.flatMap((l) => l.lookBack?.calls ?? []);
+}
+export function checkedCalls(m: TradeDeskModel): CheckedCall[] {
+  const order: Record<CallGrade, number> = { wrong: 0, stale: 0, right: 1, jan: 2, gone: 2 };
+  return m.leagues.flatMap((l) => l.lookBack?.checked ?? []).sort((a, b) => order[a.grade] - order[b.grade]);
+}
+const notGradedAll = (m: TradeDeskModel) => m.leagues.flatMap((l) => l.lookBack?.notGraded ?? []);
+/** The look-back renders whenever a league has a result to look back on. */
+export function hasLookBack(m: TradeDeskModel): boolean {
+  return m.leagues.some((l) => l.lookBack);
+}
+const GRADE: Record<CallGrade, { label: string; tone: Tone }> = {
+  right: { label: "Right", tone: "green" },
+  wrong: { label: "Wrong", tone: "red" },
+  stale: { label: "Wrong", tone: "red" },
+  jan: { label: "Open", tone: "amber" },
+  gone: { label: "Traded", tone: "grey" },
+};
+export function callsHeadline(m: TradeDeskModel): string {
+  const cs = checkedCalls(m);
+  // Game day sends Sunday (vercel.json "0 16,17 * * 0"); Saturday is only the Hold notice (design-qa #317).
+  if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. Grading starts with Sunday's game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and shows here the Tuesday after.`;
+  const right = cs.filter((c) => c.grade === "right").length;
+  const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
+  const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;
+  const graded = right + wrong;
+  const parts = [`Last week's emails made ${plural(cs.length, "real call")}.`];
+  if (graded) parts.push(wrong === 0 ? `${right === 1 ? "It was" : `All ${right} were`} right.` : right === 0 ? `${wrong === 1 ? "It was" : `${graded === wrong && graded > 1 ? "All " : ""}${wrong} were`} wrong.` : `${right} right, ${wrong} wrong.`);
+  if (later) parts.push(later === cs.length ? (later === 1 ? "It is a sell call January decides." : "Each is a sell call January decides.") : `${later === 1 ? "The other is a sell call" : `${later} are sell calls`} January decides.`);
+  return parts.join(" ");
+}
+const callChips = (cs: CheckedCall[]) => {
+  const right = cs.filter((c) => c.grade === "right").length;
+  const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
+  const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;
+  return [right || wrong ? chip(`${right} right`, "green") : "", wrong ? chip(`${wrong} wrong`, "red") : "", later ? chip(`${later} open till Jan`, "amber") : ""].filter(Boolean).join(" ");
+};
+export function lookBackHeadline(m: TradeDeskModel): string | null {
+  const rows = lookBackRows(m);
+  if (rows.length === 0) return null;
+  const left = rows.filter((r) => r.lb.left >= 0.1);
+  if (left.length === 0) return `Every lineup you set in Week ${m.resultsWeek} was the best one you could have started.`;
+  const total = left.reduce((s, r) => s + r.lb.left, 0);
+  const flipped = left.filter((r) => r.lb.flipped);
+  const tail = flipped.length === 0
+    ? "Not one swap would have flipped a game."
+    : flipped.length === 1
+      ? `The best lineup would have won in ${flipped[0].league}.`
+      : `The best lineups would have won in ${plural(flipped.length, "league")}.`;
+  return `${fmtPts(total)} points sat on your benches. ${tail}`;
+}
+export function swapLine(s: LineupSwap): string {
+  return s.started ? `${s.sat.name} ${fmtPts(s.sat.pts)} for ${s.started.name} ${fmtPts(s.started.pts)}` : `${s.sat.name} ${fmtPts(s.sat.pts)} for an empty slot`;
+}
+/** "Barkley avg 9.0, Hill 3.8: not visible", the pre-kickoff read on the swap. */
+export function swapAvgLine(s: LineupSwap): string | null {
+  if (s.satAvg == null || !s.started || s.startedAvg == null) return null;
+  return `${lastName(s.started.name)} avg ${s.startedAvg.toFixed(1)}, ${lastName(s.sat.name)} ${s.satAvg.toFixed(1)}: ${s.visible ? "arguable" : "not visible"}`;
+}
+export function lookBackResult(lb: LookBackRow["lb"]): string {
+  if (lb.opp == null || lb.won == null) return `${fmtScore(lb.actual)} pts`;
+  return `${lb.won ? "W" : "L"} ${fmtScore(lb.actual)}-${fmtScore(lb.opp)}`;
+}
+const leftSub = (lb: LookBackRow["lb"]) =>
+  lb.won == null || lb.opp == null ? "" : lb.won ? "already won" : lb.flipped ? "would have won" : `lost by ${fmtPts(lb.opp - lb.actual)}: no flip`;
+export function callLine(c: CallReceipt): string {
+  return `${c.leagueName}: ${checkedTradeCallText(c)}`;
+}
+const checkedTradeCallText = (c: CallReceipt) => (c.outcome === "gone" ? `${c.player} is off your roster now.` : `you passed on selling ${c.player}.`);
+/** The look-back's action line: always an action or an explicit "No action, because". */
+export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string } {
+  const arguable = lookBackRows(m).flatMap((r) => r.lb.swaps.filter((s) => s.visible && s.started).slice(0, 1).map((s) => ({ r, s })));
+  if (arguable.length === 0) return { lead: "No lineup habit to change.", rest: "None of the big misses was visible before kickoff: each bench player had averaged less than the starter he sat behind." };
+  const { r, s } = arguable[0];
+  // A named move with units, not a generic rule (design-qa #317: "start the bench player" on 12.5 vs 9.9 with no units).
+  return {
+    lead: `Recheck ${lastName(s.sat.name)} vs ${lastName(s.started!.name)} before Sunday.`,
+    rest: `In ${r.league}, ${s.sat.name} averaged ${s.satAvg!.toFixed(1)} pts per game to ${s.started!.name}'s ${(s.startedAvg ?? 0).toFixed(1)} going into Week ${m.resultsWeek}, and ${lastName(s.started!.name)} stayed in. If those averages still lead by that much, start ${lastName(s.sat.name)}.`,
+  };
+}
+const CALLS_ACTION = "No action this week. Every call above is settled or locked. This week's calls are at the top of this email.";
+const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more or the call was based on a stale read. Open marks a sell call you did not take; its value is checked in January. \"Left on bench\" is your best legal lineup minus your score, from final Sleeper points. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded.";
+const actionBox = (lead: string, rest: string) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td style="background-color:${C.amberBg};border-radius:8px;padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(lead)}</b> ${esc(rest)}</td></tr></table>`;
+function callsCardHtml(m: TradeDeskModel): string {
+  const cs = checkedCalls(m);
+  const ng = notGradedAll(m);
+  const rows = cs
+    .map((c) => {
+      const g = GRADE[c.grade];
+      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div><div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div></td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}<div style="margin-top:6px;font:11px ${SANS};color:${C.mute};white-space:nowrap;">${esc(c.sub)}</div></td></tr>`;
+    })
+    .join("");
+  return card(`${kicker(`Week ${m.resultsWeek}, checked · the calls that could have changed something`)}
+${cs.length ? h(esc(callsHeadline(m)), 20, 8) : p(esc(callsHeadline(m)), 15, C.ink2, 8)}${cs.length ? `<div style="margin-top:10px;line-height:2;">${callChips(cs)}</div>` : ""}
+${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;">${rows}</table>` : ""}${ng.length ? p(esc(`Not graded: ${ng.join(" and ")}. You'd have done ${ng.length === 1 ? "it" : "them"} anyway, so ${ng.length === 1 ? "it proves" : "they prove"} nothing.`), 12, C.mute, 10) : ""}${cs.length ? actionBox("No action this week.", CALLS_ACTION.replace(/^No action this week\. /, "")) : ""}`, C.gold);
+}
+function lineupsCardHtml(m: TradeDeskModel, appUrl: string): string {
+  const head = lookBackHeadline(m);
+  if (!head) return "";
+  const td = (x: string, extra = "") => `<td valign="top" style="padding:10px 8px 10px 0;border-top:1px solid ${C.rule};${extra}">${x}</td>`;
+  // Two short columns, then the swap on its own full-width line, so no column squeezes prose at 390px
+  // (design-qa #317 round 2, OR15).
+  const rows = lookBackRows(m)
+    .map((r) => {
+      const res = lookBackResult(r.lb);
+      const tone = r.lb.won == null ? C.ink2 : r.lb.won ? C.green : C.red;
+      const s = r.lb.swaps[0];
+      const avg = s ? swapAvgLine(s) : null;
+      const resHtml = r.lb.won == null ? `<span style="font:12px ${SANS};color:${C.ink2};">${esc(res)}</span>` : `<span style="font:700 12px ${SANS};color:${tone};">${esc(res.slice(0, 1))}</span> <span style="font:12px ${SANS};color:${C.ink2};">${esc(res.slice(2))}</span>`;
+      return `<tr>${td(`<div style="font:13px/1.3 ${SANS};color:${C.ink};">${esc(r.league)}</div><div style="margin-top:2px;white-space:nowrap;">${resHtml}</div>`, "")}${td(`<div style="font:700 17px ${SANS};color:${r.lb.flipped ? C.red : C.ink};">${fmtPts(r.lb.left)}</div><div style="font:11px/1.3 ${SANS};color:${C.mute};white-space:nowrap;">${esc(leftSub(r.lb))}</div>`, "width:120px;padding-right:0;")}</tr><tr><td colspan="2" style="padding:0 0 10px 0;">${s ? `<div style="font:13px/1.4 ${SANS};color:${C.ink};"><span style="color:${C.mute};">Biggest swap:</span> ${esc(swapLine(s))}</div>${avg ? `<div style="font:11px/1.35 ${SANS};color:${C.mute};">${esc(avg)}</div>` : ""}` : `<span style="font:12px ${SANS};color:${C.mute};">Best lineup started</span>`}</td></tr>`;
+    })
+    .join("");
+  const act = lookBackAction(m);
+  const bb = bestBallSkipped(m);
+  return card(`${kicker("Lineups in hindsight · best possible lineup vs yours")}
+${h(esc(head), 20, 8)}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding:0 8px 6px 0;">${kicker("League")}</td><td style="padding:0 0 6px 0;">${kicker("Left on bench")}</td></tr>${rows}</table>
+${bb ? p(esc(bb), 12, C.mute, 8) : ""}${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("Set this week's lineups &rarr;", `${appUrl}/home`)}</div>
+${checkedCalls(m).length ? p(esc(HOW_WE_GRADE), 11, C.mute, 14) : ""}`, C.gold);
+}
+/** Best ball sets its own lineup, so it has no hindsight row; say so instead of leaving it out silently. */
+export function bestBallSkipped(m: TradeDeskModel): string | null {
+  const bb = m.leagues.filter((l) => l.kind === "best_ball" && !l.lookBack?.lineup).map((l) => l.leagueName.trim());
+  if (!bb.length) return null;
+  return `Not here: ${bb.join(" and ")}. Best ball picks your lineup for you, so there is no bench call to check.`;
+}
+function lookBackHtml(m: TradeDeskModel, appUrl: string): string {
+  if (!hasLookBack(m)) return "";
+  return callsCardHtml(m) + lineupsCardHtml(m, appUrl);
+}
+function lookBackText(m: TradeDeskModel): string[] {
+  if (!hasLookBack(m)) return [];
+  const out = ["", `WEEK ${m.resultsWeek}, CHECKED`, callsHeadline(m)];
+  for (const c of checkedCalls(m)) {
+    out.push(`  - ${c.leagueName} · ${c.source}: "${c.quote}" ${GRADE[c.grade].label} (${c.sub}).`, `    ${c.did} ${c.why}`);
+  }
+  const ng = notGradedAll(m);
+  if (ng.length) out.push(`Not graded: ${ng.join(" and ")}.`);
+  if (checkedCalls(m).length) out.push(CALLS_ACTION);
+  const head = lookBackHeadline(m);
+  if (head) {
+    out.push("", "LINEUPS IN HINDSIGHT", head);
+    for (const r of lookBackRows(m)) {
+      const s = r.lb.swaps[0];
+      const sub = leftSub(r.lb);
+      out.push(`  - ${r.league}, ${lookBackResult(r.lb)}: ${fmtPts(r.lb.left)} pts left${sub ? `, ${sub}` : ""}.${s ? ` ${swapLine(s)}${swapAvgLine(s) ? ` (${swapAvgLine(s)})` : ""}.` : ""}`);
+    }
+    const bb = bestBallSkipped(m);
+    if (bb) out.push(bb);
+    const act = lookBackAction(m);
+    out.push(`${act.lead} ${act.rest}`);
+    if (checkedCalls(m).length) out.push(HOW_WE_GRADE);
+  }
+  return out;
+}
+
+// ---------- worth claiming (waivers.ts) ----------
+/** Every player the add needs cut: one drop, plus more when the roster is over its limit. */
+const dropNames = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => d != null).map((d) => d.name).join(" and ");
+const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${dropNames(c)}.` : `Add ${c.add.name}.`);
+const claimValue = (c: WaiverClaim) =>
+  c.reasonKind === "empty_slot"
+    ? `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the best healthy ${c.position} on waivers, ${valuePts(c.add.value)} on the 0-100 value scale.`
+    : c.drop ? `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale to ${c.drop.name}'s ${c.drop.value}.` : `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale.`;
+/** Why this drop, and the close second when there is one (Isaiah, 2026-12-01: "which player to drop is agonizing"). */
+const claimDrop = (c: WaiverClaim) =>
+  [c.dropWhy, c.dropAlt ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null].filter(Boolean).join(" ");
+const claimAsk = (c: WaiverClaim) =>
+  c.drop
+    ? `Should I add ${c.add.name} and drop ${dropNames(c)}${c.dropAlt ? ` or ${c.dropAlt.name}` : ""}?${c.overLimit ? ` I'm ${c.overLimit} over the roster limit.` : ""} ${c.reason}`
+    : `Should I add ${c.add.name}? ${c.reason}`;
+export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim): string {
+  const base = leagueHref(appUrl, m, c.leagueId, "/coach");
+  return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(claimAsk(c))}`;
+}
+export const CLAIM_NOTE = "No points projection and no bid amount: the brief names a bid once bids can be graded.";
+function claimsHtml(m: TradeDeskModel, appUrl: string): string {
+  const cs = m.claims ?? [];
+  if (!cs.length) return "";
+  return cs
+    .map((c, i) =>
+      card(`${kicker(`Worth claiming${cs.length > 1 ? ` · ${i + 1} of ${cs.length}` : ""} · ${esc(c.leagueName)}`, C.green)}
+${h(esc(claimTitle(c)), 22, 8)}
+<div style="margin-top:8px;line-height:2;">${c.runsLabel ? chip(esc(c.runsLabel), "green") : ""}${c.faab ? ` ${chip("Bid: your call", "grey")}` : ""}</div>
+${p(esc(c.reason), 15, C.ink, 6)}${p(esc(claimValue(c)), 13, C.ink2, 6)}${claimDrop(c) ? p(esc(claimDrop(c)), 13, C.ink2, 6) : ""}
+<div style="margin-top:14px;">${button(c.drop ? "Talk the drop through with Coach &rarr;" : "Ask Coach about this claim &rarr;", claimCoachHref(appUrl, m, c))}</div>
+${p(`<a href="${esc(leagueHref(appUrl, m, c.leagueId))}" style="color:${C.ink2};">Open ${esc(c.leagueName)}</a>`, 12, C.ink2, 8)}
+${i === cs.length - 1 ? p(CLAIM_NOTE, 11, C.mute, 10) : ""}`, C.green),
+    )
+    .join("");
+}
+function claimsText(m: TradeDeskModel, appUrl: string): string[] {
+  const cs = m.claims ?? [];
+  return cs.flatMap((c, i) => [
+    `WORTH CLAIMING${cs.length > 1 ? ` ${i + 1} OF ${cs.length}` : ""} · ${c.leagueName}${c.runsLabel ? ` · ${c.runsLabel}` : ""}${c.faab ? " · Bid: your call" : ""}`,
+    claimTitle(c),
+    c.reason,
+    claimValue(c),
+    ...(claimDrop(c) ? [claimDrop(c)] : []),
+    `Talk it through with Coach: ${claimCoachHref(appUrl, m, c)}`,
+    ...(i === cs.length - 1 ? [CLAIM_NOTE] : []),
+    "",
+  ]);
 }
 
 export function renderDeskHtml(a: DeskRenderArgs): string {
@@ -620,14 +854,14 @@ export function renderDeskHtml(a: DeskRenderArgs): string {
 ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
   const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
-  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
-  const body = hero + cards + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
+  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
+  const body = hero + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? weekHtml(m, a.appUrl) + lookBackHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
-<body style="margin:0;padding:0;background:${C.bg};">
+<body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};"><tr><td align="center" style="padding:20px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.bg};"><tr><td align="center" style="padding:20px 8px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
-<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.night};border-radius:10px;"><tr><td style="padding:14px 8px 14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· WEEKLY BRIEF · BETA</span></td><td align="right" style="padding:14px 16px 14px 8px;font-family:${MONO};font-size:11px;color:#AEB6C2;">${headerRight(m, a.sendDate)}</td></tr></table></td></tr>
+<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 8px 14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· WEEKLY BRIEF · BETA</span></td><td align="right" style="padding:14px 16px 14px 8px;font-family:${MONO};font-size:11px;color:#AEB6C2;">${headerRight(m, a.sendDate)}</td></tr></table></td></tr>
 ${body}
 <tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(METHOD(m))}<br>You get this because you have a Dynasty General account. <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
@@ -651,6 +885,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
     out.push(verdictLine(c), `If it doesn't land: ${fallbackLine(c)}`);
     out.push(m.tier === "pro" ? `Open the offer to ${c.buyer.label}: ${tradeHref(a.appUrl, m, c, a.season)}` : `Pro: the ready-to-send offer and message. ${a.appUrl}/pricing`, "");
   });
+  out.push(...claimsText(m, a.appUrl));
   if (m.leagues.length) out.push(`WEEK ${m.resultsWeek} ACROSS YOUR ${plural(m.leagues.length, "LEAGUE").toUpperCase()}`);
   const wh = playoffHeadline(m) ?? weekHeadline(m);
   if (m.leagues.length && wh) out.push(wh);
@@ -671,6 +906,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
   }
   const swing = biggestSwing(m);
   if (swing) out.push(swing);
+  if (m.leagues.length) out.push(...lookBackText(m));
   const shifts = allShifts(m);
   if (shifts.length) {
     out.push("", "LEAGUE SHIFTS SINCE LAST WEEK", shiftsHeadline(shifts, m));

@@ -132,7 +132,7 @@ function renderHtml(
   return `
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"></head>
-<body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#0a0a0a;color:#e5e5e5;">
+<body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:24px;background-color:#0a0a0a;color:#e5e5e5;">
   <div style="border-left:3px solid #f5a524;padding-left:12px;margin-bottom:24px;">
     <div style="font-family:monospace;text-transform:uppercase;letter-spacing:0.18em;font-size:10px;color:#f5a524;">New feedback</div>
     <div style="font-size:12px;color:#888;margin-top:4px;">${escapeHtml(args.createdAtIso)}</div>
@@ -143,11 +143,11 @@ function renderHtml(
     ${contactLine}
     ${pageLine}
   </div>
-  <div style="background:#111;border:1px solid #222;border-radius:6px;padding:16px;font-size:14px;line-height:1.6;color:#e5e5e5;">
+  <div style="background-color:#111;border:1px solid #222;border-radius:6px;padding:16px;font-size:14px;line-height:1.6;color:#e5e5e5;">
     ${escapedMessage}
   </div>
   <p style="margin:24px 0;">
-    <a href="${escapeAttr(queueUrl)}" style="display:inline-block;padding:10px 18px;background:#f5a524;color:#0a0a0a;text-decoration:none;font-family:monospace;text-transform:uppercase;letter-spacing:0.14em;font-size:12px;font-weight:600;">Open review queue</a>
+    <a href="${escapeAttr(queueUrl)}" style="display:inline-block;padding:10px 18px;background-color:#f5a524;color:#0a0a0a;text-decoration:none;font-family:monospace;text-transform:uppercase;letter-spacing:0.14em;font-size:12px;font-weight:600;">Open review queue</a>
   </p>
 </body></html>
   `.trim();

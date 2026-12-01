@@ -6,7 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
-import { cardTitle, deskSubject } from "./render";
+import { cardTitle, deskSubject, hasLookBack, heroHeadline, lookBackHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
@@ -61,6 +61,20 @@ export function userSuppliedNames(m: TradeDeskModel): string[] {
       add(sh.manager);
       add(sh.injury?.player);
       for (const n of sh.action_players ?? []) add(n);
+    }
+    for (const s of l.lookBack?.lineup?.swaps ?? []) {
+      add(s.sat.name);
+      add(s.started?.name);
+    }
+    for (const c of l.lookBack?.checked ?? []) add(c.leagueName);
+    for (const w of l.waivers ?? []) {
+      add(w.add.name);
+      add(w.drop?.name);
+    }
+    for (const c of l.lookBack?.calls ?? []) {
+      add(c.player);
+      add(c.buyer);
+      add(c.leagueName);
     }
     for (const c of l.verdict?.candidates ?? []) {
       add(c.player.name);
@@ -120,6 +134,9 @@ export function lintTradeDesk(args: {
   if (m.resultsWeek !== args.nflWeek && m.resultsWeek !== args.nflWeek - 1) {
     f.push(`results week ${m.resultsWeek} disagrees with nfl_state week ${args.nflWeek}`);
   }
+
+  f.push(...approvedSections(m, body));
+  f.push(...buttonContrast(args.html));
 
   for (const c of m.cards) {
     if (!c.verdict.trade_window.open) f.push(`trade card in ${c.leagueName}, whose trade window is closed`);
@@ -200,4 +217,64 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
   const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x));
   if (dup) f.push(`item sentence repeated: "${dup.slice(0, 80)}"`);
   return [...new Set(f)];
+}
+
+/**
+ * Approved-section check (Isaiah, 2026-12-01: "I just got sent what looks
+ * like the pre-feedback version"). Each section he signed off on must be in
+ * the rendered body whenever its data exists, so a preview or a send that
+ * drops one fails here instead of in his inbox.
+ */
+export function approvedSections(m: TradeDeskModel, body: string): string[] {
+  const f: string[] = [];
+  const has = (t: string) => body.toLowerCase().includes(t.toLowerCase());
+  // A built look-back that the render drops (the "pre-feedback version" miss, 2026-12-01).
+  // That a look-back gets built at all is checked on the real snapshot in evals/look-back.test.ts.
+  if (hasLookBack(m)) {
+    if (!has(`Week ${m.resultsWeek}, checked`)) f.push(`approved section missing: "Week ${m.resultsWeek}, checked"`);
+    if (lookBackHeadline(m) && !has("Lineups in hindsight")) f.push(`approved section missing: "Lineups in hindsight"`);
+  }
+  for (const c of m.claims ?? []) {
+    if (!has("Worth claiming")) f.push(`approved section missing: "Worth claiming"`);
+    else if (!has(`Add ${c.add.name}`)) f.push(`waiver claim for ${c.add.name} is in the model but not in the email`);
+  }
+  // Playoff weeks lead with the bracket (design-qa PR #241); the claims still render below.
+  const playoffLead = m.cards.length === 0 && m.leagues.some((l) => l.playoff);
+  if ((m.claims ?? []).length && !playoffLead && !/claim/i.test(heroHeadline(m))) f.push("hero does not count the waiver claims");
+  return [...new Set(f)];
+}
+
+/**
+ * Button legibility (Isaiah, 2026-12-01: "styling issue on the buttons causes
+ * them to be illegible"). Gmail dropped the `background:` shorthand, so the
+ * dark button fill vanished and white text sat on a white card. Every link
+ * with light text must carry its own `background-color` (Gmail keeps the
+ * longhand), the shorthand is banned, and the text must clear WCAG AA (4.5:1)
+ * against that fill. Also fails a button with no visible label.
+ */
+export function buttonContrast(html: string): string[] {
+  const f: string[] = [];
+  if (/[;"\s]background:/i.test(html)) f.push("uses the background: shorthand, which Gmail strips (use background-color)");
+  const re = /<a\b[^>]*style="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
+  for (let x = re.exec(html); x; x = re.exec(html)) {
+    const style = x[1];
+    const fg = /(?:^|;)\s*color:\s*(#[0-9a-f]{3,6})/i.exec(style)?.[1];
+    const bg = /background-color:\s*(#[0-9a-f]{3,6})/i.exec(style)?.[1];
+    if (!fg || luminance(fg) < 0.5) continue; // dark text reads on the white card
+    const label = x[2].replace(/<[^>]+>/g, "").replace(/&[a-z]+;/gi, "x").trim();
+    if (!label) f.push("a button has no visible label");
+    if (!bg) f.push(`button "${label.slice(0, 40)}" has light text but no background-color of its own`);
+    else if (contrast(fg, bg) < 4.5) f.push(`button "${label.slice(0, 40)}" text contrast ${contrast(fg, bg).toFixed(1)}:1 is under 4.5:1`);
+  }
+  return [...new Set(f)];
+}
+function luminance(hex: string): number {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const ch = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
 }
