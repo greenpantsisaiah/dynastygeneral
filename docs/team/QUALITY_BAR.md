@@ -10,7 +10,7 @@ Why it exists: the first weekly brief email (week 11, 2026-11-25) went to all 13
 2. **Rendered across league types.** At minimum: dynasty, redraft, best ball, trade deadline passed, an account with no leagues, and an account with many leagues (7 or more). An output that is wrong for one league type is wrong.
 3. **Screenshots in the PR.** The PR body links or attaches a screenshot of each rendered case (desktop and phone width for pages and emails). No screenshots, no review.
 4. **Critiqued against the rubric below,** by someone other than the author: the `design-qa` agent, scored, with the score in the PR body.
-5. **Owner preview before first exposure.** The first time a new surface or a new version of an email reaches users, Isaiah has seen that exact rendered output first and said yes to it. Approving a mockup is approving a direction, not a send. For email this is enforced in code by the send guard (`src/lib/email/send-guard.ts`): users get only the template version Isaiah approved.
+5. **Owner preview before first exposure.** The first time a new surface or a new version of an email reaches users, Isaiah has seen that exact rendered output first and said yes to it. Approving a mockup is approving a direction, not a send. For email this is enforced in code by the send guard (`src/lib/email/send-guard.ts`): users get only the template version Isaiah approved. Email changes batch into one version per email per week, and the preview goes to his inbox as the rendered email body, never as an attachment (`docs/team/email/APPROVAL_CADENCE.md`).
 
 If any of the five is missing, the reviewer blocks with `reviewer-blocked` and names the missing item.
 

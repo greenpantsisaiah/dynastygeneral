@@ -27,7 +27,7 @@ import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
-import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { briefSendKind, honorForce, resolveSendMode, staleApprovalWarning } from "@/lib/email/send-guard";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
@@ -82,6 +82,14 @@ async function handleCron(request: Request): Promise<Response> {
     requestedMode: url.searchParams.get("mode"),
   });
   console.log("[cron:game-day:guard]", JSON.stringify({ ...guard, template: GAME_DAY_TEMPLATE_VERSION }));
+  const staleApproval = staleApprovalWarning({
+    email: "game-day",
+    templateVersion: GAME_DAY_TEMPLATE_VERSION,
+    approvedVersion: process.env.EMAIL_GAME_DAY_APPROVED_VERSION,
+    requestedMode: url.searchParams.get("mode"),
+    mode: guard.mode,
+  });
+  if (staleApproval && !dry) console.error("[email:approval-stale]", staleApproval);
   if (guard.mode === "refuse") {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }

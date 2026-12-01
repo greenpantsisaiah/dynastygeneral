@@ -64,3 +64,44 @@ export function briefSendKind(weekKind: string, templateVersion: string, mode: "
 export function honorForce(force: boolean, mode: "broadcast" | "preview"): boolean {
   return force && mode === "preview";
 }
+
+/** The date prefix of a template version ("2026-11-30.desk18" -> Date), or null. */
+export function versionDate(version: string | undefined): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})\./.exec(version?.trim() ?? "");
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Days after which an unapproved deployed version is an incident (issue #281). */
+export const APPROVAL_STALE_DAYS = 7;
+
+/**
+ * Issue #281: a scheduled send that falls back to preview because the
+ * approved version is behind main means users got nothing this week. When
+ * the approval has lagged the deployed template by more than
+ * APPROVAL_STALE_DAYS (or nothing was ever approved), return a message the
+ * cron logs under a tag so the incident watch opens an amber incident
+ * instead of the send going quietly preview-only. Null when the run is a
+ * broadcast, a requested preview, or the lag is still inside the window
+ * (a version merged this week is waiting on the Monday approval ask).
+ */
+export function staleApprovalWarning(args: {
+  email: string;
+  templateVersion: string;
+  approvedVersion: string | undefined;
+  requestedMode: string | null;
+  mode: SendMode["mode"];
+}): string | null {
+  if (args.mode === "broadcast" || args.requestedMode === "preview") return null;
+  const approved = args.approvedVersion?.trim();
+  if (approved === args.templateVersion) return null;
+  const deployed = versionDate(args.templateVersion);
+  const approvedAt = versionDate(approved);
+  const lagDays =
+    deployed && approvedAt ? Math.round((deployed.getTime() - approvedAt.getTime()) / 86_400_000) : null;
+  if (approved && lagDays !== null && lagDays <= APPROVAL_STALE_DAYS) return null;
+  return `${args.email}: users got a preview-only send; approved ${approved ?? "none"} is ${
+    lagDays === null ? "unknown days" : `${lagDays} days`
+  } behind deployed ${args.templateVersion}. Put the approval ask in the next owner brief.`;
+}

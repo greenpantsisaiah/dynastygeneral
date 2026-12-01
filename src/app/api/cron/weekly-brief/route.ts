@@ -37,7 +37,7 @@ import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { briefFrom } from "@/lib/email/sender";
 import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
-import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { briefSendKind, honorForce, resolveSendMode, staleApprovalWarning } from "@/lib/email/send-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { emailedTradeRows, saveEmailedTrades } from "@/lib/decisions/emailed";
 
@@ -95,6 +95,14 @@ async function handleCron(request: Request): Promise<Response> {
     requestedMode: url.searchParams.get("mode"),
   });
   console.log("[cron:weekly-brief:guard]", JSON.stringify({ ...guard, template: WEEKLY_BRIEF_TEMPLATE_VERSION }));
+  const staleApproval = staleApprovalWarning({
+    email: "weekly-brief",
+    templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION,
+    approvedVersion: process.env.EMAIL_BRIEF_APPROVED_VERSION,
+    requestedMode: url.searchParams.get("mode"),
+    mode: guard.mode,
+  });
+  if (staleApproval && !dry) console.error("[email:approval-stale]", staleApproval);
   if (guard.mode === "refuse" && !dry) {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
