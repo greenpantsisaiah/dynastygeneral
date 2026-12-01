@@ -9,8 +9,8 @@
  *                              nobody else
  *
  * Admin-only: ADMIN_EMAILS session or the CRON_SECRET bearer. This is how a
- * new welcome template reaches Isaiah before EMAIL_WELCOME_APPROVED_VERSION
- * lets it reach signups (email broadcast rule, 2026-11-25).
+ * welcome can be checked by hand; the automatic preview with the Hold
+ * button is the daily /api/cron/welcome-notice run.
  */
 
 import { NextResponse } from "next/server";

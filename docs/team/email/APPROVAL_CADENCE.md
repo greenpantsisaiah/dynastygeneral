@@ -1,29 +1,33 @@
-# Email approval cadence (one approval per email per week)
+# Email sending: auto-send unless Isaiah holds it
 
-Decided by Isaiah on 2026-12-01 (issue #281). Applies to every email that has a send guard: the weekly brief, game day and welcome.
+Decided by Isaiah on 2026-12-01. This replaces the env-var approvals from issue #281: Isaiah never sets a Vercel variable for an email again. It applies to every guarded email: the weekly brief, game day and welcome.
 
 ## Why
 
-Users only get the template version Isaiah approved in Vercel (`src/lib/email/send-guard.ts`). Each merge that changes an email bumps its version. When email PRs merge on different days, the version Isaiah approved falls behind main. Then the scheduled send goes to him alone as a preview, and nobody else gets the email. That happened on 2026-11-30, when #271 bumped desk17 to desk18 while desk17 was still waiting for approval.
+Before this, users only got the template version Isaiah had approved in a Vercel env var, followed by a redeploy. Each merge bumped the version, so the approval kept falling behind main. When it did, the scheduled send went to Isaiah alone as a preview (desk17 to desk18, 2026-11-30). He was setting a variable for every email.
 
 ## The rule
 
-1. **Batch.** The merge thread holds email-touching PRs and lands them as one template version per email per week.
-   - Weekly brief (sends Tuesday 7 AM CT): the last merge is Sunday 6 PM CT.
-   - Game day (sends Sunday): the last merge is Thursday 6 PM CT.
-   - Anything merged after the cutoff waits for the next week's version, unless it fixes wrong data. A data fix ships at once and gets its own approval ask.
-2. **One ask.** After the cutoff, the chief of staff sends one approval ask per email: the version name, the preview, and what changed in plain words. The brief's ask goes in the Monday report. Game day's ask goes out Thursday evening.
-3. **The preview is the email itself.** Send it to Isaiah's inbox as the rendered HTML body, exactly as subscribers will see it. A short note at the top says what changed and which env var to set. Never send it as an attachment, because Gmail shows an .html attachment as raw code. Never leave it as a draft only, because a draft looks like one Isaiah wrote himself. Post 390px and 680px screenshots in the thread too.
-4. **Before the send.** Every hour the incident watch reads `/api/ops/email-approvals`. When an email's deployed version is not the approved one and its next send is within 48 hours, it opens a red incident issue naming the env var to set. The welcome email sends on every signup, so it alerts as soon as there is a mismatch. This catches a one-day lag like desk17 to desk18 before Tuesday, not after.
-5. **After the send.** Every scheduled run that goes preview-only logs `[email:preview-only]` so the Monday report can count weeks that went dark.
-6. **Detection.** When a scheduled send falls back to preview-only and the approved version is more than 7 days behind the deployed one (or nothing is approved), the cron logs `[email:approval-stale]`. That opens an amber incident, so the stale approval does not go unnoticed.
+1. **Passing review is the approval.** A template version on main has passed design QA and the reviewer, so it sends on schedule. The merge thread still batches email PRs into one version per email per week:
+   - weekly brief: the last merge is Sunday 6 PM CT
+   - game day: the last merge is Thursday 6 PM CT
+   - data fixes are exempt
+2. **A day ahead, Isaiah gets the email itself with a Hold button.** The preview notice is the rendered email in his inbox (never an attachment, never a draft only), with a dark banner on top that says when it sends and which version.
+   - Weekly brief: `/api/cron/weekly-brief/notice`, Monday 7 AM CT.
+   - Game day: `/api/cron/game-day/notice`, Saturday 10 AM CT.
+   - Welcome: `/api/cron/welcome-notice`, daily 9 AM CT. It runs once per new version.
+3. **One tap holds.** The button opens a signed page (`/api/email/hold`) with one Hold button. Only that button writes, because mail scanners open links. The hold covers one email, one version and one send. The same page can release it.
+4. **What the send does** (`resolveSendMode`):
+   - held: nothing sends
+   - no preview notice for this version and send: a preview goes to Isaiah only, and `[email:preview-only]` opens an incident
+   - notice younger than 12 hours (`HOLD_LEAD_HOURS`): no broadcast yet; for welcome, signups wait
+   - otherwise: broadcast
+   
+   A version merged after its preview has no notice, so it cannot reach users unseen. The cron preflight checks are unchanged: Resend key, mailing address, reply-to, unsubscribe secret, content lint.
+5. **Detection.** Every hour the incident watch reads `/api/ops/email-approvals`. When a weekly send is within 20 hours and its notice has not gone out, or a welcome version is 2+ days old with no notice, it opens a red issue. The fix is for the team to re-run the notice path. Isaiah does nothing.
 
-## Approving
+## Where it lives
 
-In Vercel, set the env var to the exact version string, then redeploy, because env changes only take effect on the next deploy:
-
-| Email | Env var | Version constant |
-|---|---|---|
-| Weekly brief | `EMAIL_BRIEF_APPROVED_VERSION` | `WEEKLY_BRIEF_TEMPLATE_VERSION` in `src/lib/email/weekly-brief.ts` |
-| Game day | `EMAIL_GAME_DAY_APPROVED_VERSION` | `GAME_DAY_TEMPLATE_VERSION` in `src/lib/email/game-day/email.ts` |
-| Welcome | `EMAIL_WELCOME_APPROVED_VERSION` | `WELCOME_BRIEF_TEMPLATE_VERSION` in `src/lib/email/welcome-brief.ts` |
+- Notices and holds are rows in `notifications` (no migration): `email_notice:{email}:{version}:{slot}` and `email_hold:{email}:{version}:{slot}`.
+- `slot` is the send date (YYYY-MM-DD, UTC) for weekly emails, or `live` for welcome. Code: `src/lib/email/holds.ts`.
+- The `EMAIL_*_APPROVED_VERSION` env vars are no longer read and can be deleted from Vercel.

@@ -16,9 +16,9 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
 
 /**
  * Version of this template. Bump it on ANY change to the rendered email.
- * The cron only broadcasts when EMAIL_BRIEF_APPROVED_VERSION equals this
- * value, so a new template always goes to the admin preview list first
- * and reaches users only after Isaiah approves that exact version.
+ * The cron broadcasts a version only after its preview notice (Hold
+ * button) for that send went to the admin list and nobody held it
+ * (src/lib/email/holds.ts), so a new template always reaches Isaiah first.
  */
 export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-11-30.desk18";
 

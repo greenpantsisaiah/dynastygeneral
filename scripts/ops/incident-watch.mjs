@@ -61,7 +61,7 @@ const BAD_MARKERS = [
 ];
 
 // Max hours between clean runs before a cron counts as stopped.
-const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8 };
+const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 30 };
 
 // Red tier (docs/team/INCIDENTS.md): money, trust, or every-user impact.
 const RED_CRONS = new Set(["weekly-brief", "game-day"]);
@@ -250,9 +250,9 @@ async function main() {
     console.log(`cron ${name}: last ok ${typeof last === "number" ? fmtTime(last) : "never stamped"}`);
   }
 
-  // Pre-send approval check (#281 follow-up): an email whose deployed version
-  // is not the approved one, inside 48h of its send (welcome: always), goes
-  // to Isaiah only. Red: only Isaiah can set the env var, so he is interrupted.
+  // Pre-send notice check (auto-send unless held, 2026-12-01): a send whose
+  // preview notice (Hold button) never went out goes to Isaiah only, so users
+  // miss it. Red; the team re-runs the notice, Isaiah does nothing.
   let approvals = [];
   try {
     const res = await fetchT(`${PROD_URL}/api/ops/email-approvals?t=${Date.now()}`);
@@ -262,11 +262,11 @@ async function main() {
     console.log(`email approvals unreachable: ${err?.message ?? err}`);
   }
   for (const a of approvals) {
-    console.log(`email ${a.email}: deployed ${a.deployed}, approved ${a.approved ?? "none"}${a.alert ? " (ALERT)" : ""}`);
+    console.log(`email ${a.email}: deployed ${a.deployed}, send ${a.slot}, notice ${a.notice_sent ? "sent" : "missing"}${a.held ? ", HELD" : ""}${a.alert ? " (ALERT)" : ""}`);
     if (!a.alert) continue;
     const now = Date.now();
-    const when = a.next_send ? `the ${fmtTime(Date.parse(a.next_send))} send` : "every signup";
-    incidents.push({ fingerprint: fnv1a(`email-approval|${a.email}|${a.deployed}`), source: "email_approval", key: a.email, message: `${a.email}: deployed ${a.deployed} is not approved (approved ${a.approved ?? "none"}), so ${when} goes to Isaiah only as a preview. Fix: set ${a.env}=${a.deployed} in Vercel and redeploy, or say to hold.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+    const when = a.next_send ? `the ${fmtTime(Date.parse(a.next_send))} send` : "new signups";
+    incidents.push({ fingerprint: fnv1a(`email-notice|${a.email}|${a.deployed}|${a.slot}`), source: "email_approval", key: a.email, message: `${a.email}: the preview notice with the Hold button for ${a.deployed} never went out, so ${when} goes to Isaiah only as a preview. Fix: run the notice (${a.email === "welcome" ? "/api/cron/welcome-notice" : `/api/cron/${a.email}/notice`}) with the cron secret, then let the send run; no owner action needed.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
   }
 
   if (log.failed) {

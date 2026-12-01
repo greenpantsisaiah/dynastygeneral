@@ -5,17 +5,20 @@
  * Gates (all must hold or the route sends nothing):
  * - RESEND_API_KEY, the mailing address, EMAIL_REPLY_TO and an unsubscribe
  *   signing secret are configured (same preflight as the weekly brief),
- * - the send guard (src/lib/email/send-guard.ts): users get the email only
- *   when EMAIL_GAME_DAY_APPROVED_VERSION equals the deployed
- *   GAME_DAY_TEMPLATE_VERSION. Otherwise every run sends a "[Preview]" copy
- *   to the admin list only (EMAIL_PREVIEW_TO, else EMAIL_REPLY_TO),
+ * - the send guard (src/lib/email/send-guard.ts, auto-send unless held,
+ *   2026-12-01): users get the deployed GAME_DAY_TEMPLATE_VERSION when its
+ *   Saturday preview notice (Hold button) went to the admin list at least
+ *   HOLD_LEAD_HOURS earlier and nobody tapped Hold. No notice: a
+ *   "[Preview]" copy goes to the admin list only and an incident opens,
  * - flag weekly_brief_email on for the user (the email kill switch), not
  *   opted out of the brief list, not already sent this week's game-day
  *   email for this template version,
  * - the content lint is clean (a preview still goes out with the failures
  *   listed on top).
  *
- * `?mode=preview` forces a preview run; `&force=1` resends a preview.
+ * `/notice` (or `?notice=1`) is the Saturday run (vercel.json): the preview
+ * notice with the Hold button. `?mode=preview` forces a plain preview run;
+ * `&force=1` resends a preview.
  * `?dry=1` renders and counts without sending or writing. Games already
  * kicked off are treated as locked. Runs on demand from Vercel's Run button.
  */
@@ -27,7 +30,9 @@ import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
-import { briefSendKind, honorForce, resolveSendMode, staleApprovalWarning } from "@/lib/email/send-guard";
+import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { holdUrl, noticeKind, readSendGate, sendLabel, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
@@ -74,24 +79,33 @@ async function handleCron(request: Request): Promise<Response> {
     console.warn("[cron:game-day:exit] unsubscribe_secret_unconfigured");
     return NextResponse.json({ ok: false, error: "unsubscribe_secret_unconfigured" }, { status: 503 });
   }
+  const notice = url.searchParams.get("notice") === "1" || url.pathname.endsWith("/notice");
+  const requestedMode = notice ? "preview" : url.searchParams.get("mode");
+  const slot: SendSlot = { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: slotDate(GAME_DAY_CRON, new Date()) };
+  const admin = getAdminClient();
+  let gate;
+  try {
+    gate = await readSendGate(admin, slot);
+  } catch (err) {
+    console.error("[cron:game-day:gate]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ ok: false, error: "send_gate_unreadable" }, { status: 503 });
+  }
   const guard = resolveSendMode({
     templateVersion: GAME_DAY_TEMPLATE_VERSION,
-    approvedVersion: process.env.EMAIL_GAME_DAY_APPROVED_VERSION,
     previewTo: process.env.EMAIL_PREVIEW_TO,
     replyTo,
-    requestedMode: url.searchParams.get("mode"),
+    requestedMode,
+    noticeSentAt: gate.noticeSentAt,
+    held: gate.held,
+    now: new Date(),
   });
-  console.log("[cron:game-day:guard]", JSON.stringify({ ...guard, template: GAME_DAY_TEMPLATE_VERSION }));
-  const staleApproval = staleApprovalWarning({
-    email: "game-day",
-    templateVersion: GAME_DAY_TEMPLATE_VERSION,
-    approvedVersion: process.env.EMAIL_GAME_DAY_APPROVED_VERSION,
-    requestedMode: url.searchParams.get("mode"),
-    mode: guard.mode,
-  });
-  if (staleApproval && !dry) console.error("[email:approval-stale]", staleApproval);
-  // Every unrequested preview-only run is counted, so the Monday report can say how many weeks went dark (#290 review).
-  if (guard.mode === "preview" && url.searchParams.get("mode") !== "preview" && !dry) console.warn("[email:preview-only]", "game-day", guard.reason);
+  console.log("[cron:game-day:guard]", JSON.stringify({ ...guard, template: GAME_DAY_TEMPLATE_VERSION, slot: slot.slot }));
+  if (guard.mode === "held") {
+    console.info("[email:held]", "game-day", slot.version, slot.slot);
+    return NextResponse.json({ ok: true, mode: "held", template: GAME_DAY_TEMPLATE_VERSION, slot: slot.slot });
+  }
+  // A scheduled run that cannot broadcast is an incident: users get nothing this week.
+  if (guard.mode === "preview" && requestedMode !== "preview" && !dry) console.error("[email:preview-only]", "game-day", guard.reason);
   if (guard.mode === "refuse") {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
@@ -103,10 +117,10 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: true, note: "not_regular_season" });
   }
   const sendMode = preview ? "preview" : "broadcast";
-  const sendKind = briefSendKind(`game_day_${nfl.season}_w${nfl.week}`, GAME_DAY_TEMPLATE_VERSION, sendMode);
+  // The notice run logs under the notice kind: that row is what lets Sunday broadcast.
+  const sendKind = notice ? noticeKind(slot) : briefSendKind(`game_day_${nfl.season}_w${nfl.week}`, GAME_DAY_TEMPLATE_VERSION, sendMode);
   const forceResend = honorForce(force, sendMode);
 
-  const admin = getAdminClient();
   const { data: profiles, error } = await admin.from("profiles").select("id, sleeper_username, display_name").not("sleeper_username", "is", null);
   if (error) {
     console.error("[cron:game-day:profiles]", error.message);
@@ -132,7 +146,7 @@ async function handleCron(request: Request): Promise<Response> {
   // any template version, is skipped; everyone else (deferred, failed, new)
   // still gets theirs. No owner preview once the week has broadcast.
   // A manual ?mode=preview&force=1 still previews.
-  if (!forceResend && ids.length) {
+  if (!forceResend && !notice && ids.length) {
     const weekPrefix = `game_day_${nfl.season}_w${nfl.week}_`;
     const { data: weekRows, error: weekErr } = await admin
       .from("notifications")
@@ -225,13 +239,17 @@ async function handleCron(request: Request): Promise<Response> {
       }
     }
     if (dry || !resend) return;
+    const hold = notice ? holdUrl(appUrl, userId, slot) : null;
+    const body = hold
+      ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, note: "Injuries and lineups refresh when it sends." })
+      : { html: out.html, text: out.text };
     const { error: sendErr } = await resend.emails.send({
       from: gameDayFrom(),
       to: email,
       replyTo,
       subject: preview ? `[Preview] ${out.subject}` : out.subject,
-      html: out.html,
-      text: out.text,
+      html: body.html,
+      text: body.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
     await admin.from("notifications").upsert(

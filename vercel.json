@@ -9,8 +9,20 @@
       "schedule": "0 13-21 * * 2"
     },
     {
+      "path": "/api/cron/weekly-brief/notice",
+      "schedule": "0 13 * * 1"
+    },
+    {
       "path": "/api/cron/game-day",
       "schedule": "0 16,17 * * 0"
+    },
+    {
+      "path": "/api/cron/game-day/notice",
+      "schedule": "0 16 * * 6"
+    },
+    {
+      "path": "/api/cron/welcome-notice",
+      "schedule": "0 15 * * *"
     }
   ]
 }
