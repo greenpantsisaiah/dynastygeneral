@@ -632,12 +632,12 @@ export function renderPanelHtml(a: PanelArgs): string {
     const r = rs[i];
     const color = VOICE_COLOR[v.key];
     const body = r.lines.map((t) => `<p style="margin:5px 0 0;font:14px/1.55 ${SANS};color:${C.ink2};">${esc(t)}</p>`).join("");
-    return `<tr><td valign="top" width="40" style="padding:14px 12px 14px 0;border-top:1px solid ${C.rule};"><div style="width:32px;height:32px;border-radius:16px;background:${color};color:#fff;font:700 13px/32px ${SANS};text-align:center;">${v.letter}</div></td>
+    return `<tr><td valign="top" width="40" style="padding:14px 12px 14px 0;border-top:1px solid ${C.rule};"><div style="width:32px;height:32px;border-radius:16px;background-color:${color};color:#fff;font:700 13px/32px ${SANS};text-align:center;">${v.letter}</div></td>
 <td style="padding:14px 0;border-top:1px solid ${C.rule};"><div style="font:700 14px ${SANS};color:${C.ink};">${v.name} <span style="font-weight:400;color:${C.mute};">·</span> <span style="color:${color};">${esc(r.title)}</span></div>${body}<p style="margin:5px 0 0;font:11px/1.4 ${SANS};color:${C.mute};">${esc(r.source)}</p></td></tr>`;
   }).join("");
   const ob = orderBox(a.panel.leagues);
   const steps = ob.steps.map((t, i) => `<div style="margin-top:4px;padding-left:18px;text-indent:-18px;">${i + 1}.&nbsp;${esc(t)}</div>`).join("");
-  const box = `<table role="presentation" width="100%" style="margin-top:12px;background:${C.goldBg};border-radius:8px"><tr><td style="padding:12px 14px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink}">${esc(ob.lead)}</b>${steps}${ob.after ? `<div style="margin-top:4px;">${esc(ob.after)}</div>` : ""}</td></tr></table>`;
+  const box = `<table role="presentation" width="100%" style="margin-top:12px;background-color:${C.goldBg};border-radius:8px"><tr><td style="padding:12px 14px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink}">${esc(ob.lead)}</b>${steps}${ob.after ? `<div style="margin-top:4px;">${esc(ob.after)}</div>` : ""}</td></tr></table>`;
   const acts = a.buttons === false ? [] : actionLeagues(a.panel);
   // Inline blocks, not table cells, so seven leagues wrap on a phone.
   const buttons = acts.length
@@ -645,11 +645,11 @@ export function renderPanelHtml(a: PanelArgs): string {
         .map((l) => {
           const verb = actionVerb(l);
           const sub = l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff";
-          return `<div style="display:inline-block;vertical-align:top;margin:0 8px 10px 0;"><a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background:${C.ink};padding:8px 11px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb} ${esc(l.leagueName)} &rarr;</a><div style="font:11px ${SANS};color:${C.mute};margin-top:3px;">${sub}</div></div>`;
+          return `<div style="display:inline-block;vertical-align:top;margin:0 8px 10px 0;"><a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background-color:${C.ink};padding:8px 11px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb} ${esc(l.leagueName)} &rarr;</a><div style="font:11px ${SANS};color:${C.mute};margin-top:3px;">${sub}</div></div>`;
         })
         .join("")}</div>`
     : "";
-  return `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:10px;"><tr><td style="padding:22px;">${kicker(`Before kickoff · your ${voiceOrder(a.panel).length === 3 ? "three" : "two"} analysts`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>${box}${buttons}</td></tr></table></td></tr>`;
+  return `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;"><tr><td style="padding:22px;">${kicker(`Before kickoff · your ${voiceOrder(a.panel).length === 3 ? "three" : "two"} analysts`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>${box}${buttons}</td></tr></table></td></tr>`;
 }
 
 export function renderPanelText(a: PanelArgs): string {

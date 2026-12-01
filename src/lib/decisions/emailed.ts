@@ -92,6 +92,54 @@ export async function loadEmailedTrades(db: unknown, userId: string, now: Date):
   }
 }
 
+/** How far back the brief's look-back reads the previous send (a weekly cadence plus slack). */
+export const LOOK_BACK_DAYS = 9;
+
+/**
+ * The trades the PREVIOUS brief broadcast to this user, for the look-back
+ * (last week's calls, checked). Broadcasts only, sent between LOOK_BACK_DAYS
+ * and 12 hours ago, so this week's send never grades itself. One per item.
+ */
+export async function loadPreviousEmailedTrades(db: unknown, userId: string, now: Date): Promise<TradeItem[]> {
+  try {
+    const { data, error } = await (db as PrevDb)
+      .from("emailed_decision_items")
+      .select("item, sent_at")
+      .eq("user_id", userId)
+      .eq("send_mode", "broadcast")
+      .gt("sent_at", new Date(now.getTime() - LOOK_BACK_DAYS * 86_400_000).toISOString())
+      .lt("sent_at", new Date(now.getTime() - 12 * 3_600_000).toISOString())
+      .order("sent_at", { ascending: false });
+    if (error) {
+      console.error("[emailed-items:previous]", error.message);
+      return [];
+    }
+    const seen = new Set<string>();
+    return (data ?? [])
+      .map((r) => r.item)
+      .filter((i): i is TradeItem => !!i && (i as TradeItem).kind === "trade" && !seen.has((i as TradeItem).id) && !!seen.add((i as TradeItem).id));
+  } catch (err) {
+    console.error("[emailed-items:previous]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return [];
+  }
+}
+
+type PrevDb = {
+  from: (t: string) => {
+    select: (cols: string) => {
+      eq: (c: string, v: string) => {
+        eq: (c: string, v: string) => {
+          gt: (c: string, v: string) => {
+            lt: (c: string, v: string) => {
+              order: (c: string, o: { ascending: boolean }) => PromiseLike<{ data: Array<{ item: unknown; sent_at: string }> | null; error: { message: string } | null }>;
+            };
+          };
+        };
+      };
+    };
+  };
+};
+
 /**
  * Pure overlay. For each league with a live (unexpired) emailed trade, the
  * newest emailed trade replaces the live trade and league call for that
@@ -208,3 +256,44 @@ export function closedTradeNote(item: TradeItem | null, now: Date, liveTrades: n
       : `This week's read no longer recommends it, so don't send the offer${to}. ${next} ${nowLine}`.trim(),
   };
 }
+
+/**
+ * Game-day calls emailed in the look-back window (lineup swaps, fallbacks,
+ * verdicts; emailed-calls.ts), for the brief's "Week N, checked". Preview
+ * sends count too (the founder's own lineups are graded from them), deduped
+ * by item id. The grader filters to the results week.
+ */
+export async function loadPreviousGameDayCalls(db: unknown, userId: string, now: Date): Promise<Array<{ item_id: string; kind: string; item: Record<string, unknown> }>> {
+  try {
+    const { data, error } = await (db as GameDayDb)
+      .from("emailed_decision_items")
+      .select("item_id, kind, item, sent_at")
+      .eq("user_id", userId)
+      .in("kind", ["lineup_swap", "lineup_fallback", "lineup_verdict"])
+      .gt("sent_at", new Date(now.getTime() - LOOK_BACK_DAYS * 86_400_000).toISOString())
+      .order("sent_at", { ascending: false });
+    if (error) {
+      console.error("[emailed-items:game-day]", error.message);
+      return [];
+    }
+    const seen = new Set<string>();
+    return (data ?? []).filter((r) => r.item && !seen.has(r.item_id) && !!seen.add(r.item_id)).map((r) => ({ item_id: r.item_id, kind: r.kind, item: r.item as Record<string, unknown> }));
+  } catch (err) {
+    console.error("[emailed-items:game-day]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return [];
+  }
+}
+
+type GameDayDb = {
+  from: (t: string) => {
+    select: (cols: string) => {
+      eq: (c: string, v: string) => {
+        in: (c: string, v: string[]) => {
+          gt: (c: string, v: string) => {
+            order: (c: string, o: { ascending: boolean }) => PromiseLike<{ data: Array<{ item_id: string; kind: string; item: unknown; sent_at: string }> | null; error: { message: string } | null }>;
+          };
+        };
+      };
+    };
+  };
+};

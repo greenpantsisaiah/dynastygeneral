@@ -419,6 +419,7 @@ console.log("\n── hold links and send slots ──");
   check("send label reads in Central time", sendLabel("2026-12-08", 13) === "Tue Dec 8, 7:00 AM CT", sendLabel("2026-12-08", 13));
   const wrapped = withHoldBanner("<!doctype html><html><body style=\"x\"><p>hi</p></body></html>", "hi", { email: "weekly-brief", version: V, when: "Tue Dec 8, 7:00 AM CT", holdUrl: link });
   check("banner sits at the top of the body with the Hold button", /<body style="x">\s*<table[\s\S]*Hold this send[\s\S]*<p>hi<\/p>/.test(wrapped.html));
+  check("banner colors survive Gmail (no background shorthand, bgcolor on the dark band and the button)", !/background:/.test(wrapped.html) && /bgcolor="#15181D"/.test(wrapped.html) && /bgcolor="#F2A93B"/.test(wrapped.html));
   check("text part carries the hold link first", wrapped.text.startsWith("PREVIEW.") && wrapped.text.includes(link));
   check("banner has no em dash", !wrapped.html.includes("\u2014") && !wrapped.text.includes("\u2014"));
   const page = readFileSync(join(process.cwd(), "src/app/api/email/hold/route.ts"), "utf8");

@@ -32,3 +32,8 @@ export function nextBriefDayLabel(now: Date): string {
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return `${get("weekday")} ${get("month")} ${get("day")}`;
 }
+
+/** "Dec 6" in Central time: the day of the next game-day email (look-back empty state). */
+export function nextGameDayLabel(now: Date): string {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }).format(nextWeeklySend(GAME_DAY_CRON, now));
+}

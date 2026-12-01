@@ -18,6 +18,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { effectiveTier } from "@/lib/auth/session";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
+import { loadPreviousEmailedTrades, loadPreviousGameDayCalls } from "@/lib/decisions/emailed";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type BriefTier } from "@/lib/email/weekly-brief";
 import { flagOn } from "@/lib/flags/server";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
@@ -66,7 +67,16 @@ export async function GET(request: Request): Promise<Response> {
   if (!nfl || !nfl.week) return NextResponse.json({ ok: false, error: "nfl_state_unavailable" }, { status: 502 });
 
   const { leagues, resultsWeek } = username
-    ? await buildBriefLeagues({ username, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, logTag: "admin:email-preview" })
+    ? await buildBriefLeagues({
+        username,
+        season: nfl.season,
+        nflWeek: nfl.week,
+        seasonType: nfl.season_type,
+        logTag: "admin:email-preview",
+        // Same look-back as the cron: last week's emailed trades, checked.
+        lastCalls: userId ? await loadPreviousEmailedTrades(getAdminClient(), userId, new Date()) : [],
+        lastGameDayCalls: userId ? await loadPreviousGameDayCalls(getAdminClient(), userId, new Date()) : [],
+      })
     : { leagues: [], resultsWeek: nfl.week - 1 };
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
   const address = resolveMailingAddress();

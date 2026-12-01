@@ -501,7 +501,7 @@ console.log("owner rules");
     check("OR7: after every kickoff the page says the lineup is locked, with no stale 'before kickoff' call", /has kicked off/.test(after.call) && !/ by \d/.test(after.call) && after.verb === "Open" && after.stakes === null, after.call);
   }
   // OR3: root-for is rendered as chips and dots, not prose.
-  check("OR3: root-for renders team chips and league dots", /border-radius:5px;background:/.test(em.html) && /Root for/.test(em.html));
+  check("OR3: root-for renders team chips and league dots", /border-radius:5px;background-color:/.test(em.html) && /Root for/.test(em.html));
 }
 
 // ---------- send guard (user send path, 2026-11-28) ----------
