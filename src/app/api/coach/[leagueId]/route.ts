@@ -43,6 +43,7 @@ import {
   type DropCandidate,
   type RosterRoom,
 } from "@/lib/roster/roster-room";
+import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import {
@@ -175,6 +176,17 @@ Never invent a drop outside the list, and never re-decide the add the
 user brought from the brief unless a fact in \`<current_state>\` breaks it.
 Name why a player is out using his real status (Out, IR, bye week N);
 never write a generic "bye/injury week".
+
+\`me.drop_voices\` is the three analysts' read on that same drop, from one
+engine: \`call\` is the drop pair the brief printed (the Moneyballer's),
+\`voices[]\` is each analyst's pick with its line, \`agree\` says whether
+they match. When the user asks about a drop, lead with the call, then
+give the split: if \`agree\` is true say all three analysts agree and
+why in one line; if false, name who dissents, what they would cut
+instead, and the number behind it from their line. Keep the analyst
+names (Moneyballer, Strategist, Gambler). Do not invent a fourth view;
+when the user pushes back, side with the analyst whose reasoning their
+fact supports and say which one.
 
 ## Truth source per turn
 
@@ -1598,6 +1610,7 @@ export async function POST(
   // McMillan, Coach said McMillan + Rudolph, then Sutton + McMillan).
   let coachRosterRoom: RosterRoom | null = null;
   let coachDropCandidates: DropCandidate[] = [];
+  let coachDropVoices: DropVoices | null = null;
   if (me) {
     try {
       const reserveIds = me.reserve_player_ids ?? [];
@@ -1621,6 +1634,15 @@ export async function POST(
         },
         valueOf: (id) => pricedPool.playerValuesById[id],
       }).candidates.slice(0, 8);
+      // The three analysts on the drop, one engine path (drop-voices.ts):
+      // the same split the brief's claim card prints in one line.
+      coachDropVoices = dropVoices(
+        coachDropCandidates.map((c) => {
+          const p = myRosterResolved.get(c.id);
+          return { ...c, age: p?.age ?? null, injury: p?.injury_status ?? null };
+        }),
+        coachRosterRoom.drops_for_one_add,
+      );
     } catch (err) {
       console.error("[coach:roster-room]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
     }
@@ -1724,6 +1746,9 @@ export async function POST(
             value: Math.round(c.value * 10) / 10,
             out_this_week: c.out,
           })),
+          // The three analysts' drop picks from drop_candidates (one
+          // engine path). See the "Adds and drops" rule.
+          drop_voices: coachDropVoices,
         }
       : null,
     // Trade pricing context (single source of truth via

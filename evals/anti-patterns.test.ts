@@ -627,6 +627,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "drops come from the same lineup-safe list as the brief's Worth claiming card",
     },
     {
+      field: "drop_voices",
+      derivedFrom: "dropVoices(",
+      note: "the three analysts' drop split comes from one engine path, the same line the brief prints",
+    },
+    {
       field: "posture",
       derivedFrom: "classifyRosterPosture",
       note: "posture mirrors the hub PostureBanner via the canonical classifier",

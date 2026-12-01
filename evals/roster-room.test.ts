@@ -11,6 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { activeRosterSpots, dropCandidates, rosterRoom } from "../src/lib/roster/roster-room";
+import { dropVoices } from "../src/lib/roster/drop-voices";
 import { playerPosition } from "../src/lib/strategy/archetypes/schema";
 import type { SleeperPlayer } from "../src/lib/sleeper/schemas";
 
@@ -57,6 +58,20 @@ check("cheapest first: McMillan, Hill, Rudolph, Sutton", names.slice(0, 4).join(
 check("McMillan is flagged out this week (IR status, not in a reserve slot)", candidates[0]?.out === true);
 check("reserve and taxi players are never candidates", !candidates.some((c) => (r.reserve ?? []).includes(c.id) || (r.taxi ?? []).includes(c.id)));
 check("lineup starters are never candidates", !candidates.some((c) => needed.includes(c.id)));
+
+console.log("the three analysts on the 12 Man. drop (drop-voices.ts)");
+const withAge = candidates.slice(0, 4).map((c) => ({ ...c, age: fx.players[c.id]?.age ?? null, injury: fx.players[c.id]?.injury_status ?? null }));
+const dv = dropVoices(withAge, 2)!;
+console.log("    " + dv.voices.map((v) => `${v.voice}: ${v.line}`).join("\n    ") + "\n    summary: " + dv.summary);
+check("two drops when one add needs two", dv.count === 2 && dv.voices.every((v) => v.drops.length === 2));
+check("the call is the Moneyballer's cheapest-first pair (same as the brief)", dv.call.map((d) => d.name).join() === "Jalen McMillan,Justice Hill");
+check("every analyst picks only from the lineup-safe list", dv.voices.every((v) => v.drops.every((d) => withAge.some((c) => c.id === d.id))));
+check("Gambler cuts the player out this week first", dv.voices.find((v) => v.voice === "gambler")!.drops[0].name === "Jalen McMillan");
+check("summary is one line naming the dissent, or 'All three analysts agree.'", dv.agree ? dv.summary === "All three analysts agree." : /would cut .+ instead of /.test(dv.summary));
+check("no em dash in any analyst line", ![dv.summary, ...dv.voices.map((v) => v.line)].some((l) => l.includes("\u2014")));
+const same = dropVoices([{ id: "a", name: "A", position: "WR", value: 1, out: true, age: 30 }, { id: "b", name: "B", position: "WR", value: 50, out: false, age: 24 }], 1)!;
+check("consensus collapses to one line", same.agree && same.summary === "All three analysts agree.");
+check("no drop needed: no analyst read", dropVoices(withAge, 0) === null);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

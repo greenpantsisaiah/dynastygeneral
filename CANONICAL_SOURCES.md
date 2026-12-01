@@ -506,6 +506,16 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: deciding a drop count from a boolean "open spot or not", or letting Coach infer the roster limit from what the user typed. Cheapest-first is the Moneyballer's order; another analyst may argue for a different entry, but only from this list.
 - **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: 1 over the limit, the brief named one drop (McMillan) and Coach re-derived two different pairs. Locked by `evals/roster-room.test.ts` on the real-league fixture.
 
+### The three analysts on a drop (one engine path)
+
+- **Canonical**: `dropVoices(candidates, count)` in `src/lib/roster/drop-voices.ts`
+- **Returns**: `DropVoices` = `{ count, call, voices[], agree, summary }`. `call` is the Moneyballer's cheapest-first drops (the brief's call); the Strategist ages value forward on `ageRetention` (`STRATEGIST_HORIZON_YEARS`); the Gambler cuts out-this-week first, then lowest points per game (value when no points). `summary` is one line: "All three analysts agree." or who dissents and what they would cut instead.
+- **Inputs**: the `dropCandidates` list (plus age, injury status, optional ppg) and `rosterRoom(...).drops_for_one_add`. No analyst builds its own list.
+- **Rule (Isaiah, 2026-12-01)**: every decision runs all three analysts through one engine; the display collapses on agreement. No per-surface or per-item rule for which items get voices.
+- **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`). The brief's claim card prints `summary` once it moves onto roster-room (after PR #317).
+- **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
+- **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts`.
+
 ## Adding a new entry
 
 Use this template:
