@@ -22,7 +22,7 @@ export function emailedTradeRows(args: {
 }) {
   return args.items
     .filter((i): i is TradeItem => i.kind === "trade" && i.delivery.emailed && !!i.deadline)
-    .map((i) => ({
+    .map((i): EmailedRow => ({
       user_id: args.userId,
       item_id: i.id,
       kind: i.kind,
@@ -35,24 +35,37 @@ export function emailedTradeRows(args: {
     }));
 }
 
+/** One saved row of emailed_decision_items. Trades keep kind "trade"; every other call has its own kind (emailed-calls.ts). */
+export interface EmailedRow {
+  user_id: string;
+  item_id: string;
+  kind: string;
+  league_id: string | null;
+  deadline: string | null;
+  item: unknown;
+  template_version: string;
+  send_mode: "broadcast" | "preview";
+  sent_at: string;
+}
+
 type Db = {
   from: (t: string) => {
     upsert: (rows: unknown[], opts: { onConflict: string }) => PromiseLike<{ error: { message: string } | null }>;
     select: (cols: string) => {
       eq: (c: string, v: string) => {
         gt: (c: string, v: string) => {
-          order: (c: string, o: { ascending: boolean }) => PromiseLike<{ data: Array<{ item: unknown; sent_at: string }> | null; error: { message: string } | null }>;
+          order: (c: string, o: { ascending: boolean }) => PromiseLike<{ data: Array<{ item: unknown; sent_at: string; kind?: string }> | null; error: { message: string } | null }>;
         };
       };
     };
   };
 };
 
-export async function saveEmailedTrades(db: unknown, rows: ReturnType<typeof emailedTradeRows>): Promise<void> {
+export async function saveEmailedTrades(db: unknown, rows: EmailedRow[]): Promise<void> {
   if (rows.length === 0) return;
   try {
     const { error } = await (db as Db).from("emailed_decision_items").upsert(rows, { onConflict: "user_id,item_id" });
-    if (error) console.error("[emailed-items:save]", error.message);
+    if (error) console.error("[emailed-items:save]", error.message, `${rows.length} row(s), first ${rows[0].item_id}`);
   } catch (err) {
     console.error("[emailed-items:save]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
   }
@@ -63,7 +76,7 @@ export async function loadEmailedTrades(db: unknown, userId: string, now: Date):
   try {
     const { data, error } = await (db as Db)
       .from("emailed_decision_items")
-      .select("item, sent_at")
+      .select("item, sent_at, kind")
       .eq("user_id", userId)
       .gt("deadline", now.toISOString())
       .order("sent_at", { ascending: false });
@@ -71,7 +84,8 @@ export async function loadEmailedTrades(db: unknown, userId: string, now: Date):
       console.error("[emailed-items:load]", error.message);
       return [];
     }
-    return (data ?? []).map((r) => r.item).filter((i): i is TradeItem => !!i && (i as TradeItem).kind === "trade");
+    // Only trade rows. Other kinds (brief_item, lineup_*, matchup_forecast) are the ledger of what other emails said.
+    return (data ?? []).filter((r) => (r.kind ?? "trade") === "trade").map((r) => r.item).filter((i): i is TradeItem => !!i && (i as TradeItem).kind === "trade");
   } catch (err) {
     console.error("[emailed-items:load]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return [];

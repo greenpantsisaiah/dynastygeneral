@@ -33,6 +33,8 @@ import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscr
 import { flagOn } from "@/lib/flags/server";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { nothingToSet } from "@/lib/email/game-day/lineup";
+import { saveEmailedTrades } from "@/lib/decisions/emailed";
+import { gameDayRows } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 
 export const dynamic = "force-dynamic";
@@ -245,6 +247,10 @@ async function handleCron(request: Request): Promise<Response> {
       },
       { onConflict: "user_id,league_id,kind" },
     );
+    // The calls this email made, saved for the look-back. Best-effort; never fails the send.
+    if (!sendErr) {
+      await saveEmailedTrades(admin, gameDayRows({ userId, panel: res.panel, season: nfl.season, templateVersion: GAME_DAY_TEMPLATE_VERSION, sendMode, sentAt: now }));
+    }
     if (sendErr) {
       result.failed++;
       console.error("[cron:game-day:send]", userId, sendErr.name ?? "", sendErr.message);
