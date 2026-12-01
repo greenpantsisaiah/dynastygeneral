@@ -7,7 +7,7 @@
  * Run: npm run test:weekly-brief
  */
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SleeperMatchup } from "../src/lib/sleeper/schemas";
 import { buildContendOrSellVerdict, type ContendOrSellVerdict } from "../src/lib/strategy/verdict/compose";
@@ -31,7 +31,7 @@ import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
-import { briefSendKind, honorForce, resolveSendMode } from "../src/lib/email/send-guard";
+import { briefSendKind, honorForce, resolveSendMode, staleApprovalWarning, versionDate } from "../src/lib/email/send-guard";
 
 let passed = 0;
 let failed = 0;
@@ -419,6 +419,20 @@ console.log("\n── buyer rows say something concrete or drop ──");
   const vague = shiftAction({ role: "buyer", roster: r2, me: r1, sim: simT, hurt: null });
   check("a contending buyer with no named need has no 'for you' line", vague === null);
   check("no row says 'likely to pay for help'", !/likely to pay for help/.test(compose(FIXTURES.trades).text + compose(FIXTURES.many_leagues).text));
+}
+
+console.log("\n── stale approval opens an incident (issue #281) ──");
+{
+  const w = (approved: string | undefined, mode: "broadcast" | "preview" = "preview", requestedMode: string | null = null) =>
+    staleApprovalWarning({ email: "weekly-brief", templateVersion: "2026-11-30.desk18", approvedVersion: approved, requestedMode, mode });
+  check("version date parses", versionDate("2026-11-30.desk18")?.toISOString().startsWith("2026-11-30") === true);
+  check("approved version: no warning", w("2026-11-30.desk18", "broadcast") === null);
+  check("approval 7 days behind: inside the window, no warning", w("2026-11-23.desk11") === null);
+  check("approval 8 days behind: warning names both versions", /2026-11-22\.desk10.*8 days.*2026-11-30\.desk18/.test(w("2026-11-22.desk10") ?? ""), w("2026-11-22.desk10") ?? "null");
+  check("nothing ever approved: warning", /approved none/.test(w(undefined) ?? ""));
+  check("a requested preview never warns", w(undefined, "preview", "preview") === null);
+  const routes = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
+  check("both crons log a stale approval under the [email:approval-stale] tag", routes.every((r) => /staleApprovalWarning\([\s\S]*?console\.error\("\[email:approval-stale\]"/.test(r)));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
