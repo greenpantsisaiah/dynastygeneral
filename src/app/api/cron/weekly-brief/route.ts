@@ -103,6 +103,8 @@ async function handleCron(request: Request): Promise<Response> {
     mode: guard.mode,
   });
   if (staleApproval && !dry) console.error("[email:approval-stale]", staleApproval);
+  // Every unrequested preview-only run is counted, so the Monday report can say how many weeks went dark (#290 review).
+  if (guard.mode === "preview" && url.searchParams.get("mode") !== "preview" && !dry) console.warn("[email:preview-only]", "weekly-brief", guard.reason);
   if (guard.mode === "refuse" && !dry) {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }

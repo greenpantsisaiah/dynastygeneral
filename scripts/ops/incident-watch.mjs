@@ -124,6 +124,7 @@ async function probe(path) {
 }
 
 function severityOf(inc) {
+  if (inc.source === "email_approval") return "red";
   if (inc.source === "cron" && RED_CRONS.has(inc.key)) return "red";
   if (inc.source === "integrity" && RED_INTEGRITY.has(inc.key)) return "red";
   if (inc.source === "probe" && RED_PATHS.some((re) => re.test(inc.key))) return "red";
@@ -247,6 +248,25 @@ async function main() {
       incidents.push({ fingerprint: fnv1a(`cron-stale|${name}`), source: "cron", key: name, message: `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`, context: "{}", count: 1, first_seen: last, last_seen: now, commit: "" });
     }
     console.log(`cron ${name}: last ok ${typeof last === "number" ? fmtTime(last) : "never stamped"}`);
+  }
+
+  // Pre-send approval check (#281 follow-up): an email whose deployed version
+  // is not the approved one, inside 48h of its send (welcome: always), goes
+  // to Isaiah only. Red: only Isaiah can set the env var, so he is interrupted.
+  let approvals = [];
+  try {
+    const res = await fetchT(`${PROD_URL}/api/ops/email-approvals?t=${Date.now()}`);
+    if (res.ok) approvals = (await res.json()).emails ?? [];
+    else console.log(`email approvals: /api/ops/email-approvals returned ${res.status}`);
+  } catch (err) {
+    console.log(`email approvals unreachable: ${err?.message ?? err}`);
+  }
+  for (const a of approvals) {
+    console.log(`email ${a.email}: deployed ${a.deployed}, approved ${a.approved ?? "none"}${a.alert ? " (ALERT)" : ""}`);
+    if (!a.alert) continue;
+    const now = Date.now();
+    const when = a.next_send ? `the ${fmtTime(Date.parse(a.next_send))} send` : "every signup";
+    incidents.push({ fingerprint: fnv1a(`email-approval|${a.email}|${a.deployed}`), source: "email_approval", key: a.email, message: `${a.email}: deployed ${a.deployed} is not approved (approved ${a.approved ?? "none"}), so ${when} goes to Isaiah only as a preview. Fix: set ${a.env}=${a.deployed} in Vercel and redeploy, or say to hold.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
   }
 
   if (log.failed) {

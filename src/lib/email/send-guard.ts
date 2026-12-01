@@ -105,3 +105,40 @@ export function staleApprovalWarning(args: {
     lagDays === null ? "unknown days" : `${lagDays} days`
   } behind deployed ${args.templateVersion}. Put the approval ask in the next owner brief.`;
 }
+
+/** Hours before a scheduled send in which an unapproved version is an incident. */
+export const APPROVAL_ALERT_HOURS = 48;
+
+export interface EmailApprovalRow {
+  email: "weekly-brief" | "game-day" | "welcome";
+  env: string;
+  deployed: string;
+  approved: string | null;
+  match: boolean;
+  /** Next scheduled send (ISO), or null for an email sent on signup. */
+  next_send: string | null;
+  /**
+   * True when users will get only a preview at the next send: the versions
+   * differ and the send is within APPROVAL_ALERT_HOURS (or, for welcome,
+   * any time, since it sends on every signup).
+   */
+  alert: boolean;
+}
+
+/**
+ * Pre-send approval check (follow-up to #281). Read by /api/ops/incidents so
+ * the hourly incident watch opens an issue up to two days BEFORE a send whose
+ * deployed version Isaiah has not approved, instead of the send quietly going
+ * preview-only (2026-11-30: desk18 merged a day before the Tuesday send).
+ */
+export function emailApprovalStatus(args: {
+  now: Date;
+  rows: Array<{ email: EmailApprovalRow["email"]; env: string; deployed: string; approved: string | undefined; nextSend: Date | null }>;
+}): EmailApprovalRow[] {
+  return args.rows.map((r) => {
+    const approved = r.approved?.trim() || null;
+    const match = approved === r.deployed;
+    const soon = r.nextSend == null || r.nextSend.getTime() - args.now.getTime() <= APPROVAL_ALERT_HOURS * 3_600_000;
+    return { email: r.email, env: r.env, deployed: r.deployed, approved, match, next_send: r.nextSend?.toISOString() ?? null, alert: !match && soon };
+  });
+}
