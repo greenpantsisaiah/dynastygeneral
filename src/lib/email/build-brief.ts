@@ -10,9 +10,8 @@ import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRo
 import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
-import { resolvePlayers } from "@/lib/players/cache";
 import { buildLeagueContext } from "@/lib/engine/league-context";
-import { fetchSeasonMatchups, loadContendOrSellVerdict, playoffSettings } from "@/lib/strategy/verdict/load";
+import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
@@ -61,18 +60,21 @@ export async function buildBriefLeagues(args: {
       ]);
       resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
       const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
+      // One players map for the verdict and the league week (#297): rostered
+      // plus every past matchup player, so both print the page's odds.
+      const players = await loadSimPlayers({ rosterPlayerIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids), matchupsByWeek });
       const res = await loadContendOrSellVerdict({
         league: lg,
         snapshot: ctx.snapshot,
         nflWeek: args.nflWeek,
         seasonType: args.seasonType,
         playerValuesById: ctx.pricedPool.playerValuesById,
+        playersMap: players,
         matchupsByWeek,
         resultsWeek,
       });
       const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(lg);
       const resultRows = matchupsByWeek[resultsWeek] ?? [];
-      const players = await resolvePlayers(ctx.snapshot.rosters.flatMap((r) => r.player_ids));
       const week =
         args.seasonType === "regular" && resultsWeek >= 1 && resultsWeek < playoffWeekStart
           ? buildLeagueWeek({

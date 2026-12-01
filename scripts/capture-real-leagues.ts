@@ -90,6 +90,10 @@ async function captureUser(username: string, nflState: Json, players: Record<str
 
     for (const r of rosters) for (const p of [...((r.players as string[]) ?? []), ...((r.taxi as string[]) ?? []), ...((r.reserve as string[]) ?? [])]) playerIds.add(p);
     for (const picks of Object.values(draftPicks)) for (const p of picks) if (p.player_id) playerIds.add(String(p.player_id));
+    // Every matchup player too (dropped and traded players included): the
+    // season simulator's players map reads them (loadSimPlayers, #297), so a
+    // snapshot without them cannot replay the live odds.
+    for (const rows of Object.values(matchups)) for (const m of rows) for (const p of [...((m.players as string[]) ?? []), ...((m.starters as string[]) ?? [])]) if (p && p !== "0") playerIds.add(String(p));
 
     const positions = (league.roster_positions as string[]) ?? [];
     const numQbs = positions.some((p) => p === "SUPER_FLEX") || positions.filter((p) => p === "QB").length >= 2 ? 2 : 1;

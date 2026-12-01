@@ -31,12 +31,60 @@ export interface SleeperSimArgs {
    */
   medianGame?: boolean;
   /**
-   * Sleeper player records (injury_status, position) for rostered players.
-   * When present, starters who are out today come off their roster's mean
-   * for the weeks they will miss (computeKnownAbsences). Absent players in
-   * the map are treated as healthy.
+   * Sleeper player records (injury_status, position). When present, starters
+   * who are out today come off their roster's mean for the weeks they will
+   * miss (computeKnownAbsences). Build it with loadSimPlayers
+   * (verdict/load.ts): every rostered player plus every player in the
+   * matchup rows. A narrower map changes the odds (#297), and any matchup
+   * player missing from it is logged as [sim:players-missing].
    */
   players?: Map<string, SleeperPlayer>;
+}
+
+/**
+ * Every player id the simulator can read from the players map: each roster's
+ * players plus every player listed in a matchup row (starters and bench,
+ * every week fetched, including players since dropped or traded). This is
+ * the ONE id set every surface resolves before calling
+ * buildSimInputFromSleeper, so the email, /home, the league page, Coach and
+ * Game Day print the same odds (#297, #299). The league bench level in
+ * computeKnownAbsences reads every bench week of the season; a map built
+ * from today's rosters alone drops everyone cut since, which moved 777.
+ * playoff odds from 90% to 95%.
+ */
+export function simPlayerIds(args: {
+  rosterPlayerIds: Iterable<string>;
+  matchupsByWeek: Record<number, SleeperMatchup[]>;
+}): string[] {
+  const ids = new Set<string>();
+  for (const id of args.rosterPlayerIds) if (id) ids.add(id);
+  for (const rows of Object.values(args.matchupsByWeek)) {
+    for (const r of rows ?? []) {
+      for (const id of r.players ?? []) if (id) ids.add(id);
+      for (const id of r.starters ?? []) if (id && id !== "0") ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Matchup player ids the players map does not cover, in the weeks the
+ * known-absence correction reads. Non-empty means the odds depend on the
+ * caller's map; computeKnownAbsences logs it as [sim:players-missing].
+ */
+export function missingSimPlayerIds(args: {
+  matchupsByWeek: Record<number, SleeperMatchup[]>;
+  firstUnplayedWeek: number;
+  playoffWeekStart: number;
+  players: Map<string, SleeperPlayer>;
+}): string[] {
+  const missing = new Set<string>();
+  for (const [wk, rows] of Object.entries(args.matchupsByWeek)) {
+    const w = Number(wk);
+    if (w > args.firstUnplayedWeek || w >= args.playoffWeekStart) continue;
+    for (const r of rows ?? []) for (const id of r.players ?? []) if (id && !args.players.has(id)) missing.add(id);
+  }
+  return [...missing].sort();
 }
 
 /**
@@ -165,6 +213,18 @@ export function computeKnownAbsences(args: SleeperSimArgs & { players: Map<strin
     .map(Number)
     .filter((w) => w < args.firstUnplayedWeek && w < args.playoffWeekStart && (args.matchupsByWeek[w]?.length ?? 0) > 0)
     .sort((a, b) => a - b);
+  // A matchup player the map cannot place drops out of the bench level and
+  // the replacement search, so the odds would depend on which ids the
+  // caller loaded. Say so (opens an incident) instead of changing the math
+  // silently.
+  const missing = missingSimPlayerIds(args);
+  if (missing.length > 0) {
+    console.error(
+      "[sim:players-missing]",
+      `${missing.length} matchup player(s) not in the players map (build it with loadSimPlayers)`,
+      missing.slice(0, 10).join(","),
+    );
+  }
   const posOf = (id: string) => playerPosition(args.players.get(id));
   const statusOf = (id: string): string | null => {
     const s = args.players.get(id)?.injury_status;
