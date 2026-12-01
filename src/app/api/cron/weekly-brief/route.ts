@@ -40,6 +40,7 @@ import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, typ
 import { briefSendKind, honorForce, resolveSendMode, staleApprovalWarning } from "@/lib/email/send-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { emailedTradeRows, saveEmailedTrades } from "@/lib/decisions/emailed";
+import { briefItemRows } from "@/lib/decisions/emailed-calls";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -256,10 +257,10 @@ async function handleCron(request: Request): Promise<Response> {
     // The app shows these trades exactly as emailed until their trade-by
     // time (decisions/emailed.ts). Best-effort; never fails the send.
     if (!sendErr) {
-      await saveEmailedTrades(
-        admin,
-        emailedTradeRows({ userId, items: brief.items, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt }),
-      );
+      await saveEmailedTrades(admin, [
+        ...emailedTradeRows({ userId, items: brief.items, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt }),
+        ...briefItemRows({ userId, items: brief.items, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt }),
+      ]);
     }
     if (sendErr) {
       result.failed++;
