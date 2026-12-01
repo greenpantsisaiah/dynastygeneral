@@ -8,8 +8,7 @@
 import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import { playoffStatus } from "@/lib/sleeper/playoff-status";
-import { resolvePlayers } from "@/lib/players/cache";
-import { fetchSeasonMatchups, playoffSettings } from "@/lib/strategy/verdict/load";
+import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
 import { buildLeagueLineup, type LeagueLineup, type LineupPanel } from "./lineup";
 import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 
@@ -38,11 +37,13 @@ export async function loadLineupPanel(args: {
     try {
       const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg)]);
       for (const u of users) if (u.display_name) userNames.add(u.display_name);
-      const ids = new Set<string>();
-      for (const r of rosters) for (const id of (r.players as string[] | undefined) ?? []) ids.add(id);
-      // Past weeks' players too, so points allowed counts players since dropped.
-      for (const rows of Object.values(matchupsByWeek)) for (const r of rows) for (const id of r.players ?? []) ids.add(id);
-      const players = await resolvePlayers([...ids]);
+      // The simulator's one players map (#297): rostered plus every past
+      // matchup player, so points allowed counts players since dropped and
+      // the swing odds match the email, /home and the league page.
+      const players = await loadSimPlayers({
+        rosterPlayerIds: rosters.flatMap((r) => (r.players as string[] | undefined) ?? []),
+        matchupsByWeek,
+      });
       for (const p of players.values()) {
         const n = (p as Record<string, unknown>).full_name;
         if (typeof n === "string" && n) userNames.add(n);

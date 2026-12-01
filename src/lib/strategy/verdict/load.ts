@@ -25,7 +25,7 @@ import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import { normalizePosition, playerPosition, type Position } from "../archetypes/schema";
 import type { LeagueSnapshot } from "../league-state/snapshot";
 import { buildContendOrSellVerdict, type VerdictPlayer, type VerdictResult } from "./compose";
-import { buildSimInputFromSleeper, replacementPpg, startedPoints } from "./from-sleeper";
+import { buildSimInputFromSleeper, replacementPpg, simPlayerIds, startedPoints } from "./from-sleeper";
 import type { BuyerInput, BuyerRead } from "./buyers";
 import { buildAskLadder, type AskRung } from "./ask";
 import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
@@ -73,6 +73,21 @@ export async function fetchSeasonMatchups(league: SleeperLeague): Promise<Record
   return out;
 }
 
+/**
+ * The ONE players map for the season simulator: every rostered player plus
+ * every player in the season's matchup rows (simPlayerIds), resolved once.
+ * The verdict, the weekly email's league week, /home and Game Day all pass
+ * this map, so their playoff and title odds are the same number (#297).
+ * Ids Sleeper's player blob no longer carries stay missing and are logged
+ * by computeKnownAbsences as [sim:players-missing].
+ */
+export async function loadSimPlayers(args: {
+  rosterPlayerIds: Iterable<string>;
+  matchupsByWeek: Record<number, SleeperMatchup[]>;
+}): Promise<Map<string, SleeperPlayer>> {
+  return resolvePlayers(simPlayerIds(args));
+}
+
 /** A verdict plus the results week it was built on, so every surface labels the same week. */
 export type LoadedVerdict = (VerdictResult & { ok: false }) | (VerdictResult & { ok: true; resultsWeek: number });
 
@@ -82,6 +97,7 @@ export async function loadContendOrSellVerdict(args: {
   nflWeek: number | null | undefined;
   seasonType: string | null | undefined;
   playerValuesById: Record<string, number>;
+  /** Pass loadSimPlayers' map when the caller already built it; built here when absent. */
   playersMap?: Map<string, SleeperPlayer>;
   titleWorth?: number;
   /** Pre-fetched season matchups (fetchSeasonMatchups); fetched here when absent. */
@@ -109,9 +125,12 @@ export async function loadContendOrSellVerdict(args: {
   // different trade partner (Warren: email ladovina11, app Revolver420).
   const resultsWeek = args.resultsWeek ?? lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
   const firstUnplayedWeek = resultsWeek + 1;
-  // Every roster's players: injury status feeds the known-absence correction
-  // for all teams, not just mine.
-  const playersMap = args.playersMap ?? (await resolvePlayers(args.snapshot.rosters.flatMap((r) => r.player_ids)));
+  // Every roster's players plus every past matchup player (loadSimPlayers):
+  // injury status feeds the known-absence correction for all teams, and the
+  // league bench level reads every bench week, including players cut since.
+  const playersMap =
+    args.playersMap ??
+    (await loadSimPlayers({ rosterPlayerIds: args.snapshot.rosters.flatMap((r) => r.player_ids), matchupsByWeek }));
   const sim = buildSimInputFromSleeper({
     rosterIds: args.snapshot.rosters.map((r) => r.roster_id),
     matchupsByWeek,
