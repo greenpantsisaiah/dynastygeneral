@@ -10,7 +10,7 @@ name: Post-deploy tripwire
 #     server error counts. Without it the tripwire watches probes only.
 #   - Settings > Actions > General > "Allow GitHub Actions to create and
 #     approve pull requests" so the revert PR can be opened.
-#   - Optional variable PROD_URL (default https://dynastygeneral.app).
+#   - Optional variable PROD_URL (default https://www.dynastygeneral.app).
 #   - Optional variable TRIPWIRE_AUTO_MERGE=false to open the revert PR
 #     without merging it.
 # The revert goes through the same gate as any PR: main requires the
@@ -57,7 +57,7 @@ jobs:
         id: watch
         run: node scripts/ops/post-deploy-tripwire.mjs
         env:
-          PROD_URL: ${{ vars.PROD_URL || 'https://dynastygeneral.app' }}
+          PROD_URL: ${{ vars.PROD_URL || 'https://www.dynastygeneral.app' }}
           TARGET_SHA: ${{ github.sha }}
           PREVIOUS_SHA: ${{ github.event.before }}
           HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
