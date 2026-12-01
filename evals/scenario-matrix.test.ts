@@ -710,7 +710,7 @@ async function main() {
         if (brief.html.includes("Lineups in hindsight")) {
           const hh = brief.html.slice(brief.html.indexOf("Lineups in hindsight"));
           const hr = hh.slice(hh.indexOf("<table"), hh.indexOf("</tr>"));
-          check(`${sc.name}: hindsight table is 3 columns`, (hr.match(/<td/g) ?? []).length === 3);
+          check(`${sc.name}: hindsight table is 2 short columns, swap full width`, (hr.match(/<td/g) ?? []).length === 2 && /colspan="2"/.test(hh));
           check(`${sc.name}: lineup button says where it goes`, brief.html.includes("Set this week's lineups"));
         }
         const lbText = brief.text.includes("CHECKED") ? brief.text.slice(brief.text.indexOf("CHECKED"), brief.text.includes("WORTH CLAIMING") ? brief.text.indexOf("WORTH CLAIMING") : undefined) : "";

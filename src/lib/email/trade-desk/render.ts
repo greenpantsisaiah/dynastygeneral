@@ -657,7 +657,7 @@ const GRADE: Record<CallGrade, { label: string; tone: Tone }> = {
   right: { label: "Right", tone: "green" },
   wrong: { label: "Wrong", tone: "red" },
   stale: { label: "Wrong", tone: "red" },
-  jan: { label: "You passed", tone: "amber" },
+  jan: { label: "Open", tone: "amber" },
   gone: { label: "Traded", tone: "grey" },
 };
 export function callsHeadline(m: TradeDeskModel): string {
@@ -677,7 +677,7 @@ const callChips = (cs: CheckedCall[]) => {
   const right = cs.filter((c) => c.grade === "right").length;
   const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
   const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;
-  return [right || wrong ? chip(`${right} right`, "green") : "", wrong ? chip(`${wrong} wrong`, "red") : "", later ? chip(`${later} you passed, Jan`, "amber") : ""].filter(Boolean).join(" ");
+  return [right || wrong ? chip(`${right} right`, "green") : "", wrong ? chip(`${wrong} wrong`, "red") : "", later ? chip(`${later} open till Jan`, "amber") : ""].filter(Boolean).join(" ");
 };
 export function lookBackHeadline(m: TradeDeskModel): string | null {
   const rows = lookBackRows(m);
@@ -723,7 +723,7 @@ export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string 
   };
 }
 const CALLS_ACTION = "No action this week. Every call above is settled or locked. This week's calls are at the top of this email.";
-const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more or the call was based on a stale read. You passed marks a sell call you did not take; its value is checked in January. \"Left on bench\" is your best legal lineup minus your score, from final Sleeper points. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded.";
+const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more or the call was based on a stale read. Open marks a sell call you did not take; its value is checked in January. \"Left on bench\" is your best legal lineup minus your score, from final Sleeper points. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded.";
 const actionBox = (lead: string, rest: string) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td style="background-color:${C.amberBg};border-radius:8px;padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(lead)}</b> ${esc(rest)}</td></tr></table>`;
 function callsCardHtml(m: TradeDeskModel): string {
@@ -743,7 +743,8 @@ function lineupsCardHtml(m: TradeDeskModel, appUrl: string): string {
   const head = lookBackHeadline(m);
   if (!head) return "";
   const td = (x: string, extra = "") => `<td valign="top" style="padding:10px 8px 10px 0;border-top:1px solid ${C.rule};${extra}">${x}</td>`;
-  // Three columns so the table fits a 390px phone (design-qa #317, OR15): the result sits under the league name.
+  // Two short columns, then the swap on its own full-width line, so no column squeezes prose at 390px
+  // (design-qa #317 round 2, OR15).
   const rows = lookBackRows(m)
     .map((r) => {
       const res = lookBackResult(r.lb);
@@ -751,14 +752,14 @@ function lineupsCardHtml(m: TradeDeskModel, appUrl: string): string {
       const s = r.lb.swaps[0];
       const avg = s ? swapAvgLine(s) : null;
       const resHtml = r.lb.won == null ? `<span style="font:12px ${SANS};color:${C.ink2};">${esc(res)}</span>` : `<span style="font:700 12px ${SANS};color:${tone};">${esc(res.slice(0, 1))}</span> <span style="font:12px ${SANS};color:${C.ink2};">${esc(res.slice(2))}</span>`;
-      return `<tr>${td(`<div style="font:13px/1.3 ${SANS};color:${C.ink};">${esc(r.league)}</div><div style="margin-top:2px;white-space:nowrap;">${resHtml}</div>`, "width:34%;")}${td(`<div style="font:700 17px ${SANS};color:${r.lb.flipped ? C.red : C.ink};">${fmtPts(r.lb.left)}</div><div style="font:11px/1.3 ${SANS};color:${C.mute};">${esc(leftSub(r.lb))}</div>`, "width:22%;")}${td(s ? `<div style="font:13px/1.35 ${SANS};color:${C.ink};">${esc(swapLine(s))}</div>${avg ? `<div style="font:11px/1.35 ${SANS};color:${C.mute};">${esc(avg)}</div>` : ""}` : `<span style="font:12px ${SANS};color:${C.mute};">Best lineup started</span>`, "padding-right:0;")}</tr>`;
+      return `<tr>${td(`<div style="font:13px/1.3 ${SANS};color:${C.ink};">${esc(r.league)}</div><div style="margin-top:2px;white-space:nowrap;">${resHtml}</div>`, "")}${td(`<div style="font:700 17px ${SANS};color:${r.lb.flipped ? C.red : C.ink};">${fmtPts(r.lb.left)}</div><div style="font:11px/1.3 ${SANS};color:${C.mute};white-space:nowrap;">${esc(leftSub(r.lb))}</div>`, "width:120px;padding-right:0;")}</tr><tr><td colspan="2" style="padding:0 0 10px 0;">${s ? `<div style="font:13px/1.4 ${SANS};color:${C.ink};"><span style="color:${C.mute};">Biggest swap:</span> ${esc(swapLine(s))}</div>${avg ? `<div style="font:11px/1.35 ${SANS};color:${C.mute};">${esc(avg)}</div>` : ""}` : `<span style="font:12px ${SANS};color:${C.mute};">Best lineup started</span>`}</td></tr>`;
     })
     .join("");
   const act = lookBackAction(m);
   const bb = bestBallSkipped(m);
   return card(`${kicker("Lineups in hindsight · best possible lineup vs yours")}
 ${h(esc(head), 20, 8)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding:0 8px 6px 0;">${kicker("League")}</td><td style="padding:0 8px 6px 0;">${kicker("Left on bench")}</td><td style="padding-bottom:6px;">${kicker("Biggest swap")}</td></tr>${rows}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding:0 8px 6px 0;">${kicker("League")}</td><td style="padding:0 0 6px 0;">${kicker("Left on bench")}</td></tr>${rows}</table>
 ${bb ? p(esc(bb), 12, C.mute, 8) : ""}${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("Set this week's lineups &rarr;", `${appUrl}/home`)}</div>
 ${checkedCalls(m).length ? p(esc(HOW_WE_GRADE), 11, C.mute, 14) : ""}`, C.gold);
 }

@@ -241,7 +241,7 @@ async function main() {
     check("the lineup button says where it goes", brief.html.includes("Set this week's lineups") && !brief.html.includes("See every lineup"));
     const hindHead = brief.html.slice(brief.html.indexOf("Lineups in hindsight"));
     const headRow = hindHead.slice(hindHead.indexOf("<table"), hindHead.indexOf("</tr>"));
-    check("lineups in hindsight fits a phone: 3 columns, not 4", (headRow.match(/<td/g) ?? []).length === 3, String((headRow.match(/<td/g) ?? []).length));
+    check("lineups in hindsight fits a phone: 2 short columns, swap on its own full-width line", (headRow.match(/<td/g) ?? []).length === 2 && hindHead.includes("Biggest swap:") && /colspan="2"/.test(hindHead), String((headRow.match(/<td/g) ?? []).length));
     const graded = dm.leagues.some((l) => (l.lookBack?.checked ?? []).length > 0);
     check("the grading key shows only when a graded call renders", graded === brief.text.includes("How calls are graded"));
     const claimLine = dm.claims?.length ? `${dm.claims.length === 1 ? "1 claim" : `${dm.claims.length} claims`} worth making: add ${dm.claims[0].add.name}` : null;
