@@ -44,6 +44,14 @@ import {
   type RosterRoom,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import {
+  buildLeagueState,
+  replyRecommendsClosedTrade,
+  seasonClockGuard,
+  tradeClosedCorrection,
+  tradeClosedGuard,
+} from "@/lib/coach/trade-closed";
+import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import {
@@ -187,6 +195,20 @@ instead, and the number behind it from their line. Keep the analyst
 names (Moneyballer, Strategist, Gambler). Do not invent a fourth view;
 when the user pushes back, side with the analyst whose reasoning their
 fact supports and say which one.
+
+## Trades closed and the season clock (read league_state every turn)
+
+\`<current_state>.league_state.trade_window\` says whether this league
+can trade right now (from the league's trade deadline and best-ball
+setting). When \`trade_window.open\` is false, never recommend a trade,
+a trade partner, an offer, an ask, or shopping a player, even when the
+user only asks "who should I get instead". State \`trade_window.label\`
+once and give what the user can do now: hold, cut, a waiver add, a
+lineup call, or a target to revisit when trades reopen in the offseason
+(say it is for then). \`league_state.week\` and \`season_type\` are the
+NFL clock: during the regular season or playoffs, never send the user to
+training camp or the preseason as the next checkpoint, and call usage
+numbers from the last completed season "last season", not this season.
 
 ## Truth source per turn
 
@@ -1178,10 +1200,16 @@ export async function POST(
   // cite identical title odds, sell package, buyers and voices. Flagged
   // dark (contend_or_sell_verdict); null when off or not computable.
   let contendOrSell: ContendOrSellVerdict | null = null;
+  // The NFL clock, fetched once per turn: the contend-or-sell loader and
+  // league_state (trade window + season clock) both read it.
+  const coachNflState = await getNflState().catch((err) => {
+    console.error("[coach:nfl-state]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return null;
+  });
   const contendOrSellOn = flagOn("contend_or_sell_verdict", sleeperUser?.username ?? null);
   if (contendOrSellOn) {
     try {
-      const nflState = await getNflState();
+      const nflState = coachNflState;
       const res = await loadContendOrSellVerdict({
         league,
         snapshot,
@@ -1539,6 +1567,15 @@ export async function POST(
     ),
   });
   const formatRules = opContext.format_rules;
+  // League state on EVERY turn (not only inside the flagged
+  // contend_or_sell verdict): trade window from the tradeWindow canonical
+  // plus the season clock. See src/lib/coach/trade-closed.ts.
+  const leagueState = buildLeagueState({
+    season: coachNflState?.season ?? null,
+    week: coachNflState?.week ?? null,
+    seasonType: coachNflState?.season_type ?? null,
+    tradeWindow: tradeWindow(formatRules, coachNflState?.week ?? null),
+  });
   const starterDemandRemaining = opContext.starter_demand_remaining;
   const pricedSchedule = opContext.pricing.pick_values;
 
@@ -1714,6 +1751,8 @@ export async function POST(
       // In superflex (second_qb_starts === true), a second QB starts in
       // the SF slot. Hard-coded contract; bypassing it = engine bug.
       format_rules: formatRules,
+      // Trade window + season clock. See the "Trades closed" rule.
+      league_state: leagueState,
     },
     me: me
       ? {
@@ -2238,7 +2277,7 @@ export async function POST(
   // The identity block carries a per-request fetchedAt timestamp, so it
   // rides with the guards in the uncached user message. Nothing that
   // changes per request may enter contextPayload (the cached block).
-  const guards = `${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${identityBlock}`;
+  const guards = `${tradeClosedGuard(leagueState)}${seasonClockGuard(leagueState)}${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${identityBlock}`;
   const cacheState = flagOn("coach_state_cache", gate.user.id);
   const legacyTurnContent = `${renderCurrentState(contextPayload)}${guards}\n\n${message}`;
   const turn = cacheState
@@ -2333,11 +2372,18 @@ export async function POST(
       JSON.stringify({ leagueId, issues: ownershipIssues.map((i) => i.kind) }),
     );
   }
-  const text = ownershipIssues.length
+  const closedTrade = replyRecommendsClosedTrade(rawText, leagueState);
+  if (closedTrade) {
+    console.error(
+      "[coach:trade-closed]",
+      JSON.stringify({ leagueId, reason: leagueState.trade_window.open ? null : leagueState.trade_window.reason }),
+    );
+  }
+  const text = `${ownershipIssues.length
     ? `${rawText}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : rawText;
+    : rawText}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is

@@ -516,6 +516,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
 - **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts`.
 
+### Trade window and season clock for Coach (league_state)
+
+- **Canonical**: `tradeWindow(rules, nflWeek)` in `src/lib/strategy/verdict/trade-window.ts`, wrapped for Coach by `buildLeagueState` + `tradeClosedGuard` / `seasonClockGuard` / `replyRecommendsClosedTrade` in `src/lib/coach/trade-closed.ts`.
+- **Returns**: `LeagueState` = `{ season, week, season_type, trade_window }`, shipped to Coach as `league_state` on every turn.
+- **Rule**: while `trade_window.open` is false, no surface recommends a trade, partner, offer or ask; Coach gets a pre-model [GUARD] on every turn and a post-model check logs `[coach:trade-closed]` (opens an incident) and appends a correction. During the season Coach never names training camp as the next checkpoint.
+- **Anti-pattern**: reading the trade window only from a flagged object (`contend_or_sell.trade_window`), or re-parsing `settings.trade_deadline` in a surface.
+- **Bug class avoided**: 2026-12-01 Isaiah, Europa: Coach said "offer Waller to jonfromchicago" after the week-12 deadline, and "hold through training camp" on December 1. Locked by `evals/coach-trade-closed.test.ts`, lint-mirrored in `REQUIRED_IN_COACH`, eval case r009.
+
 ## Adding a new entry
 
 Use this template:
