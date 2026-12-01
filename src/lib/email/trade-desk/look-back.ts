@@ -341,7 +341,7 @@ export function gradeGameDayCalls(args: {
     if (!bench || !starter) continue;
     const quote = `Start ${bench.name} over ${starter.name}.`;
     if (atSend.has(bench.id)) {
-      checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote, did: `You already had ${bench.name} in.`, grade: "stale", sub: "no credit", why: "We read your lineup before you set it and never rechecked, so this was a move you had already made." });
+      checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote, did: `You already had ${bench.name} in.`, grade: "stale", sub: "no credit", why: "The email read your lineup before you set it and never rechecked, so this was a move you had already made." });
       continue;
     }
     const b = ptsOf(bench.id);
@@ -385,5 +385,5 @@ export function checkedTradeCall(c: CallReceipt): CheckedCall {
     return { ...base, did: `${c.player} is off your roster now.`, grade: "gone", sub: "graded Jan", why: "The sell case is about offseason value, so January says whether the price was right." };
   }
   const scored = c.points == null ? "" : ` (he scored ${c.points} for you${c.started === false ? " on your bench" : ""})`;
-  return { ...base, did: `You passed on it.`, grade: "jan", sub: "graded Jan", why: `Now it's your call against ours. Points don't settle it${scored}: the sell was about his offseason value. In January we price ${c.player} again and say who was right.` };
+  return { ...base, did: `You passed on it.`, grade: "jan", sub: "graded Jan", why: `Points don't settle it${scored}: the sell was about his offseason value. In January the brief prices ${c.player} again and shows whether selling would have paid.` };
 }

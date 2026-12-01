@@ -242,7 +242,11 @@ export function heroHeadline(m: TradeDeskModel): string {
       return cons ? `No title on the line: ${plural(cons, consolationNoun(m))} in Week ${m.aheadWeek}.` : `Your title runs are over in all ${plural(ps.length, "playoff league")}.`;
     }
     const cl = (m.claims ?? []).length;
-    if (cl) return `${plural(cl, "waiver claim")} worth making this week.`;
+    // Name the move, as the subject does (design-qa #317).
+    if (cl) {
+      const adds = (m.claims ?? []).map((c, i) => `${i === 0 ? "add " : ""}${c.add.name} in ${c.leagueName.trim()}`);
+      return `${plural(cl, "claim")} worth making: ${adds.length <= 2 ? adds.join(", ") : `${adds.slice(0, -1).join(", ")} and ${adds[adds.length - 1]}`}`.replace(/\.?$/, ".");
+    }
     return "No trades worth trying this week.";
   }
   const cl = (m.claims ?? []).length;
@@ -653,26 +657,27 @@ const GRADE: Record<CallGrade, { label: string; tone: Tone }> = {
   right: { label: "Right", tone: "green" },
   wrong: { label: "Wrong", tone: "red" },
   stale: { label: "Wrong", tone: "red" },
-  jan: { label: "You vs us", tone: "amber" },
+  jan: { label: "You passed", tone: "amber" },
   gone: { label: "Traded", tone: "grey" },
 };
 export function callsHeadline(m: TradeDeskModel): string {
   const cs = checkedCalls(m);
-  if (cs.length === 0) return `No saved calls to grade for Week ${m.resultsWeek}. From Saturday's game-day email on, every call we make is graded here the Tuesday after.`;
+  // Game day sends Sunday (vercel.json "0 16,17 * * 0"); Saturday is only the Hold notice (design-qa #317).
+  if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. Grading starts with Sunday's game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and shows here the Tuesday after.`;
   const right = cs.filter((c) => c.grade === "right").length;
   const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
   const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;
   const graded = right + wrong;
-  const parts = [`We made ${plural(cs.length, "real call")} last week.`];
+  const parts = [`Last week's emails made ${plural(cs.length, "real call")}.`];
   if (graded) parts.push(wrong === 0 ? `${right === 1 ? "It was" : `All ${right} were`} right.` : right === 0 ? `${wrong === 1 ? "It was" : `${graded === wrong && graded > 1 ? "All " : ""}${wrong} were`} wrong.` : `${right} right, ${wrong} wrong.`);
-  if (later) parts.push(later === cs.length ? "Each is a sell call January decides." : `${later === 1 ? "The other is a sell call" : `${later} are sell calls`} January decides.`);
+  if (later) parts.push(later === cs.length ? (later === 1 ? "It is a sell call January decides." : "Each is a sell call January decides.") : `${later === 1 ? "The other is a sell call" : `${later} are sell calls`} January decides.`);
   return parts.join(" ");
 }
 const callChips = (cs: CheckedCall[]) => {
   const right = cs.filter((c) => c.grade === "right").length;
   const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
   const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;
-  return [right || wrong ? chip(`${right} right`, "green") : "", wrong ? chip(`${wrong} wrong`, "red") : "", later ? chip(`${later} you vs us, Jan`, "amber") : ""].filter(Boolean).join(" ");
+  return [right || wrong ? chip(`${right} right`, "green") : "", wrong ? chip(`${wrong} wrong`, "red") : "", later ? chip(`${later} you passed, Jan`, "amber") : ""].filter(Boolean).join(" ");
 };
 export function lookBackHeadline(m: TradeDeskModel): string | null {
   const rows = lookBackRows(m);
@@ -697,8 +702,8 @@ export function swapAvgLine(s: LineupSwap): string | null {
   return `${lastName(s.started.name)} avg ${s.startedAvg.toFixed(1)}, ${lastName(s.sat.name)} ${s.satAvg.toFixed(1)}: ${s.visible ? "arguable" : "not visible"}`;
 }
 export function lookBackResult(lb: LookBackRow["lb"]): string {
-  if (lb.opp == null || lb.won == null) return `${fmtPts(lb.actual)} pts`;
-  return `${lb.won ? "W" : "L"} ${fmtPts(lb.actual)}-${fmtPts(lb.opp)}`;
+  if (lb.opp == null || lb.won == null) return `${fmtScore(lb.actual)} pts`;
+  return `${lb.won ? "W" : "L"} ${fmtScore(lb.actual)}-${fmtScore(lb.opp)}`;
 }
 const leftSub = (lb: LookBackRow["lb"]) =>
   lb.won == null || lb.opp == null ? "" : lb.won ? "already won" : lb.flipped ? "would have won" : `lost by ${fmtPts(lb.opp - lb.actual)}: no flip`;
@@ -711,10 +716,14 @@ export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string 
   const arguable = lookBackRows(m).flatMap((r) => r.lb.swaps.filter((s) => s.visible && s.started).slice(0, 1).map((s) => ({ r, s })));
   if (arguable.length === 0) return { lead: "No lineup habit to change.", rest: "None of the big misses was visible before kickoff: each bench player had averaged less than the starter he sat behind." };
   const { r, s } = arguable[0];
-  return { lead: "One habit worth checking.", rest: `In ${r.league}, ${s.sat.name} had averaged ${fmtPts(s.satAvg!)} to ${s.started!.name}'s ${fmtPts(s.startedAvg ?? 0)} before kickoff. When the season averages say that, start the bench player.` };
+  // A named move with units, not a generic rule (design-qa #317: "start the bench player" on 12.5 vs 9.9 with no units).
+  return {
+    lead: `Recheck ${lastName(s.sat.name)} vs ${lastName(s.started!.name)} before Sunday.`,
+    rest: `In ${r.league}, ${s.sat.name} averaged ${s.satAvg!.toFixed(1)} pts per game to ${s.started!.name}'s ${(s.startedAvg ?? 0).toFixed(1)} going into Week ${m.resultsWeek}, and ${lastName(s.started!.name)} stayed in. If those averages still lead by that much, start ${lastName(s.sat.name)}.`,
+  };
 }
 const CALLS_ACTION = "No action this week. Every call above is settled or locked. This week's calls are at the top of this email.";
-const HOW_WE_GRADE = "How we grade: a call is Right when following it scored more than the alternative we named, Wrong when the alternative scored more or the call was based on a stale read, You vs us when you passed on a call about value we can only check later. \"Left on bench\" is your best legal lineup minus your score, from final Sleeper points. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded.";
+const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more or the call was based on a stale read. You passed marks a sell call you did not take; its value is checked in January. \"Left on bench\" is your best legal lineup minus your score, from final Sleeper points. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded.";
 const actionBox = (lead: string, rest: string) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td style="background-color:${C.amberBg};border-radius:8px;padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(lead)}</b> ${esc(rest)}</td></tr></table>`;
 function callsCardHtml(m: TradeDeskModel): string {
@@ -727,28 +736,37 @@ function callsCardHtml(m: TradeDeskModel): string {
     })
     .join("");
   return card(`${kicker(`Week ${m.resultsWeek}, checked · the calls that could have changed something`)}
-${h(esc(callsHeadline(m)), 20, 8)}${cs.length ? `<div style="margin-top:10px;line-height:2;">${callChips(cs)}</div>` : ""}
+${cs.length ? h(esc(callsHeadline(m)), 20, 8) : p(esc(callsHeadline(m)), 15, C.ink2, 8)}${cs.length ? `<div style="margin-top:10px;line-height:2;">${callChips(cs)}</div>` : ""}
 ${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;">${rows}</table>` : ""}${ng.length ? p(esc(`Not graded: ${ng.join(" and ")}. You'd have done ${ng.length === 1 ? "it" : "them"} anyway, so ${ng.length === 1 ? "it proves" : "they prove"} nothing.`), 12, C.mute, 10) : ""}${cs.length ? actionBox("No action this week.", CALLS_ACTION.replace(/^No action this week\. /, "")) : ""}`, C.gold);
 }
 function lineupsCardHtml(m: TradeDeskModel, appUrl: string): string {
   const head = lookBackHeadline(m);
   if (!head) return "";
   const td = (x: string, extra = "") => `<td valign="top" style="padding:10px 8px 10px 0;border-top:1px solid ${C.rule};${extra}">${x}</td>`;
+  // Three columns so the table fits a 390px phone (design-qa #317, OR15): the result sits under the league name.
   const rows = lookBackRows(m)
     .map((r) => {
       const res = lookBackResult(r.lb);
       const tone = r.lb.won == null ? C.ink2 : r.lb.won ? C.green : C.red;
       const s = r.lb.swaps[0];
       const avg = s ? swapAvgLine(s) : null;
-      return `<tr>${td(`<div style="font:13px/1.3 ${SANS};color:${C.ink};">${esc(r.league)}</div>`)}${td(`<span style="font:700 13px ${SANS};color:${tone};">${esc(res.slice(0, 1))}</span> <span style="font:13px ${SANS};color:${C.ink2};">${esc(res.slice(2))}</span>`, "white-space:nowrap;")}${td(`<div style="font:700 17px ${SANS};color:${r.lb.flipped ? C.red : C.ink};">${fmtPts(r.lb.left)}</div><div style="font:11px/1.3 ${SANS};color:${C.mute};">${esc(leftSub(r.lb))}</div>`)}${td(s ? `<div style="font:13px/1.35 ${SANS};color:${C.ink};">${esc(swapLine(s))}</div>${avg ? `<div style="font:11px/1.35 ${SANS};color:${C.mute};">${esc(avg)}</div>` : ""}` : `<span style="font:12px ${SANS};color:${C.mute};">Best lineup started</span>`, "padding-right:0;")}</tr>`;
+      const resHtml = r.lb.won == null ? `<span style="font:12px ${SANS};color:${C.ink2};">${esc(res)}</span>` : `<span style="font:700 12px ${SANS};color:${tone};">${esc(res.slice(0, 1))}</span> <span style="font:12px ${SANS};color:${C.ink2};">${esc(res.slice(2))}</span>`;
+      return `<tr>${td(`<div style="font:13px/1.3 ${SANS};color:${C.ink};">${esc(r.league)}</div><div style="margin-top:2px;white-space:nowrap;">${resHtml}</div>`, "width:34%;")}${td(`<div style="font:700 17px ${SANS};color:${r.lb.flipped ? C.red : C.ink};">${fmtPts(r.lb.left)}</div><div style="font:11px/1.3 ${SANS};color:${C.mute};">${esc(leftSub(r.lb))}</div>`, "width:22%;")}${td(s ? `<div style="font:13px/1.35 ${SANS};color:${C.ink};">${esc(swapLine(s))}</div>${avg ? `<div style="font:11px/1.35 ${SANS};color:${C.mute};">${esc(avg)}</div>` : ""}` : `<span style="font:12px ${SANS};color:${C.mute};">Best lineup started</span>`, "padding-right:0;")}</tr>`;
     })
     .join("");
   const act = lookBackAction(m);
+  const bb = bestBallSkipped(m);
   return card(`${kicker("Lineups in hindsight · best possible lineup vs yours")}
 ${h(esc(head), 20, 8)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding-bottom:6px;">${kicker("League")}</td><td style="padding:0 8px 6px 0;">${kicker("Result")}</td><td style="padding:0 8px 6px 0;">${kicker("Left on bench")}</td><td style="padding-bottom:6px;">${kicker("Biggest swap")}</td></tr>${rows}</table>
-${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("See every lineup, week by week &rarr;", `${appUrl}/home`)}</div>
-${p(esc(HOW_WE_GRADE), 11, C.mute, 14)}`, C.gold);
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding:0 8px 6px 0;">${kicker("League")}</td><td style="padding:0 8px 6px 0;">${kicker("Left on bench")}</td><td style="padding-bottom:6px;">${kicker("Biggest swap")}</td></tr>${rows}</table>
+${bb ? p(esc(bb), 12, C.mute, 8) : ""}${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("Set this week's lineups &rarr;", `${appUrl}/home`)}</div>
+${checkedCalls(m).length ? p(esc(HOW_WE_GRADE), 11, C.mute, 14) : ""}`, C.gold);
+}
+/** Best ball sets its own lineup, so it has no hindsight row; say so instead of leaving it out silently. */
+export function bestBallSkipped(m: TradeDeskModel): string | null {
+  const bb = m.leagues.filter((l) => l.kind === "best_ball" && !l.lookBack?.lineup).map((l) => l.leagueName.trim());
+  if (!bb.length) return null;
+  return `Not here: ${bb.join(" and ")}. Best ball picks your lineup for you, so there is no bench call to check.`;
 }
 function lookBackHtml(m: TradeDeskModel, appUrl: string): string {
   if (!hasLookBack(m)) return "";
@@ -771,14 +789,19 @@ function lookBackText(m: TradeDeskModel): string[] {
       const sub = leftSub(r.lb);
       out.push(`  - ${r.league}, ${lookBackResult(r.lb)}: ${fmtPts(r.lb.left)} pts left${sub ? `, ${sub}` : ""}.${s ? ` ${swapLine(s)}${swapAvgLine(s) ? ` (${swapAvgLine(s)})` : ""}.` : ""}`);
     }
+    const bb = bestBallSkipped(m);
+    if (bb) out.push(bb);
     const act = lookBackAction(m);
-    out.push(`${act.lead} ${act.rest}`, HOW_WE_GRADE);
+    out.push(`${act.lead} ${act.rest}`);
+    if (checkedCalls(m).length) out.push(HOW_WE_GRADE);
   }
   return out;
 }
 
 // ---------- worth claiming (waivers.ts) ----------
-const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${c.drop.name}.` : `Add ${c.add.name}.`);
+/** Every player the add needs cut: one drop, plus more when the roster is over its limit. */
+const dropNames = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => d != null).map((d) => d.name).join(" and ");
+const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${dropNames(c)}.` : `Add ${c.add.name}.`);
 const claimValue = (c: WaiverClaim) =>
   c.reasonKind === "empty_slot"
     ? `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the best healthy ${c.position} on waivers, ${valuePts(c.add.value)} on the 0-100 value scale.`
@@ -788,13 +811,13 @@ const claimDrop = (c: WaiverClaim) =>
   [c.dropWhy, c.dropAlt ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null].filter(Boolean).join(" ");
 const claimAsk = (c: WaiverClaim) =>
   c.drop
-    ? `Should I add ${c.add.name} and drop ${c.drop.name}${c.dropAlt ? ` or ${c.dropAlt.name}` : ""}? ${c.reason}`
+    ? `Should I add ${c.add.name} and drop ${dropNames(c)}${c.dropAlt ? ` or ${c.dropAlt.name}` : ""}?${c.overLimit ? ` I'm ${c.overLimit} over the roster limit.` : ""} ${c.reason}`
     : `Should I add ${c.add.name}? ${c.reason}`;
 export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim): string {
   const base = leagueHref(appUrl, m, c.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(claimAsk(c))}`;
 }
-export const CLAIM_NOTE = "No points projection and no bid amount: we name a bid once we can grade bids.";
+export const CLAIM_NOTE = "No points projection and no bid amount: the brief names a bid once bids can be graded.";
 function claimsHtml(m: TradeDeskModel, appUrl: string): string {
   const cs = m.claims ?? [];
   if (!cs.length) return "";

@@ -25,6 +25,7 @@ import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status"
 import { tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
 import { topClaims, type WaiverClaim } from "./waivers";
+import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 
 export type LeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 export type BriefTier = "free" | "pro";
@@ -176,6 +177,8 @@ export interface TradeDeskModel {
   tradeByPassed?: Record<string, string>;
   /** "Worth claiming": the email's waiver pickups across leagues (empty slots first, waivers.ts topClaims). */
   claims?: WaiverClaim[];
+  /** "Dec 6": the next game-day email, for the look-back's empty state. Null without a send time. */
+  nextGameDay?: string | null;
 }
 
 export function buildTradeDeskModel(args: {
@@ -247,6 +250,7 @@ export function buildTradeDeskModel(args: {
     rose,
     fell,
     tradeByPassed,
+    nextGameDay: args.now ? nextGameDayLabel(args.now) : null,
   };
 }
 

@@ -46,9 +46,14 @@ export interface WaiverClaim {
   dropWhy?: string | null;
   /** A second bench player within CLOSE_DROP value points: the drop is a judgment call. */
   dropAlt?: { name: string; value: number } | null;
+  /** More drops when the roster is over its limit: one add then needs overLimit + 1 cuts. */
+  extraDrops?: { id: string; name: string; value: number; position?: Position | null }[];
+  /** Active players over the league's roster spots (0 when at or under). */
+  overLimit?: number;
   /** Why the claim fires, as a plain fact. */
   reason: string;
-  reasonKind: "empty_slot" | "starter_out" | "thin";
+  /** empty_slot: nobody healthy to start. stash: a starter is out but healthy players cover the spot, so the add is a value upgrade. thin: no starter-tier depth. */
+  reasonKind: "empty_slot" | "stash" | "thin";
   /** Value the add has over the drop (0-100 scale). */
   gain: number;
   /** "Waivers run Wed" style label, or null when the league does not say. */
@@ -106,10 +111,14 @@ export function waiverClaims(args: {
     .filter((p) => !needed.has(p.id) && !reserve.has(p.id) && !taxi.has(p.id) && p.f?.position != null && WAIVER_POSITIONS.includes(p.f.position))
     .sort((a, b) => a.v - b.v);
   const active = all.filter((p) => !reserve.has(p.id) && !taxi.has(p.id)).length;
-  const openSpot = args.rosterSpots != null && active < args.rosterSpots;
-  const out: WaiverClaim[] = [];
+  // Roster slack: an open spot covers one add; over the limit (e.g. a returning IR player), the first add
+  // also clears the overage (2026-12-01: 12 Man. was 1 over, so Dulcich needed two drops and the email named
+  // one). Unknown spots means assume full. Drops are assigned only to the claims that make the cut, so a
+  // claim that is dropped never spends the slack or a bench player.
+  const startSlack = args.rosterSpots != null ? args.rosterSpots - active : 0;
+  type P = (typeof all)[number];
+  const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean }[] = [];
   const usedAdds = new Set<string>();
-  const usedDrops = new Set<string>();
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -121,12 +130,11 @@ export function waiverClaims(args: {
     const startable = args.startable?.[pos];
     const thin = startable != null && startable < need;
     if (!empty && !hurt && !thin) continue;
-    const candidates = droppable.filter((p) => !usedDrops.has(p.id) && p.f?.position !== pos);
+    const candidates = droppable.filter((p) => p.f?.position !== pos);
     // An upgrade takes a lineup spot at its own position, so the weakest player there may go.
-    const sameSpot = (empty ? droppable : mine.filter((p) => !reserve.has(p.id) && !taxi.has(p.id))).filter((p) => !usedDrops.has(p.id) && p.f?.position === pos);
+    const sameSpot = (empty ? droppable : mine.filter((p) => !reserve.has(p.id) && !taxi.has(p.id))).filter((p) => p.f?.position === pos);
     const pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
-    const drop = openSpot ? null : (pool[0] ?? null);
-    const floor = empty ? -1 : (drop?.v ?? 0);
+    const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0);
     const add = args.available.find(
       (p) => p.position === pos && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active") && !usedAdds.has(p.id) && (args.valueOf(p.id) ?? 0) > floor,
     );
@@ -134,60 +142,86 @@ export function waiverClaims(args: {
     const addV = args.valueOf(add.id) ?? 0;
     if (!empty && addV < 1) continue;
     usedAdds.add(add.id);
-    if (drop) usedDrops.add(drop.id);
-    const statusOf = (p: (typeof all)[number]) => (reserve.has(p.id) && !isOut(p.f?.injury) ? "IR" : (p.f?.injury ?? "Out"));
-    const role = need === 1 ? `your starting ${pos}` : `one of your ${need} starting ${pos}s`;
+    const statusOf = (p: P) => (reserve.has(p.id) && !isOut(p.f?.injury) ? "IR" : (p.f?.injury ?? "Out"));
     const best = starters[0]?.f?.name;
     const out_ = mine.filter((p) => !healthy(p));
     // "Loveland and Strange are both Out." / "Bowers (Out) and Kraft (IR) are out."
     const names = out_.map((p) => p.f?.name ?? p.id);
     const statuses = [...new Set(out_.map(statusOf))];
-    const joined = names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
     const hurtText = !out_.length
       ? ""
       : statuses.length === 1
-        ? `${joined} ${out_.length === 1 ? "is" : out_.length === 2 ? "are both" : "are all"} ${statuses[0]}.`
+        ? `${joinNames(names)} ${out_.length === 1 ? "is" : out_.length === 2 ? "are both" : "are all"} ${statuses[0]}.`
         : `${out_.map((p, i) => `${names[i]} (${statusOf(p)})`).join(out_.length === 2 ? " and " : ", ")} are out.`;
     const reason = empty
       ? `${empty === need ? "No healthy" : `Only ${fit.length} healthy`} ${pos}${empty === need ? `${need > 1 ? "s" : ""} to start` : `${fit.length !== 1 ? "s" : ""} for ${need} starting spots`}${hurtText ? `: ${hurtText}` : "."}`
       : hurt
-        ? `${hurt.f?.name ?? "A starter"} (${statusOf(hurt)}) is ${role}.`
+        ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317: Hurts on IR, Goff and McCarthy start).
+          `${hurt.f?.name ?? "A starter"} (${statusOf(hurt)}) is out, but ${joinNames(fit.slice(0, need).map((p) => p.f?.name ?? p.id))} start${need === 1 ? "s" : ""} at ${pos} either way, so ${add.name} is a value stash, not a lineup fix.`
         : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
-    const next = drop ? pool.find((p) => p.id !== drop.id) : undefined;
-    out.push({
-      leagueId: args.leagueId,
-      leagueName: args.leagueName,
-      position: pos,
-      add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
-      drop: drop ? { id: drop.id, name: drop.f?.name ?? drop.id, value: Math.round(drop.v), position: drop.f?.position ?? null } : null,
-      dropWhy: openSpot
-        ? "You have an open roster spot, so nobody has to go."
-        : drop
-          ? `${drop.f?.name ?? drop.id} is the lowest-value player on your bench (${valuePts(drop.v)}${isOut(drop.f?.injury) ? `, ${drop.f?.injury}` : ""}).`
-          : null,
-      dropAlt: drop && next && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
-      reason,
-      reasonKind: empty ? "empty_slot" : hurt ? "starter_out" : "thin",
-      gain: Math.round(addV - Math.max(0, floor)),
-      runsLabel: runs.label,
-      faab: runs.faab,
+    drafts.push({
+      claim: {
+        leagueId: args.leagueId,
+        leagueName: args.leagueName,
+        position: pos,
+        add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
+        reason,
+        reasonKind: empty ? "empty_slot" : hurt ? "stash" : "thin",
+        runsLabel: runs.label,
+        faab: runs.faab,
+      },
+      pool,
+      addV,
+      empty: empty > 0,
     });
   }
   // Every empty starting slot gets its claim; otherwise the league's best upgrade.
-  const emptyClaims = out.filter((c) => c.reasonKind === "empty_slot");
-  const rest = out.filter((c) => c.reasonKind !== "empty_slot").sort((a, b) => b.gain - a.gain);
-  return emptyClaims.length ? emptyClaims : rest.slice(0, 1);
+  const gainOf = (d: (typeof drafts)[number]) => Math.round(d.addV - Math.max(0, d.empty ? -1 : startSlack >= 1 ? 0 : (d.pool[0]?.v ?? 0)));
+  const emptyDrafts = drafts.filter((d) => d.empty);
+  const picked = emptyDrafts.length ? emptyDrafts : [...drafts].sort((a, b) => gainOf(b) - gainOf(a)).slice(0, 1);
+  let slack = startSlack;
+  const usedDrops = new Set<string>();
+  const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
+  const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
+  return picked.map((d) => {
+    const dropsNeeded = Math.max(0, 1 - slack);
+    slack = slack - 1 + dropsNeeded;
+    const overLimit = Math.max(0, dropsNeeded - 1);
+    const free = d.pool.filter((p) => !usedDrops.has(p.id));
+    const cut = free.slice(0, dropsNeeded);
+    cut.forEach((p) => usedDrops.add(p.id));
+    const [drop, ...extra] = cut;
+    const next = drop ? free[cut.length] : undefined;
+    const floor = d.empty ? -1 : (drop?.v ?? 0);
+    return {
+      ...d.claim,
+      drop: drop ? asDrop(drop) : null,
+      extraDrops: extra.map(asDrop),
+      overLimit,
+      dropWhy:
+        dropsNeeded === 0
+          ? "You have an open roster spot, so nobody has to go."
+          : drop && extra.length
+            ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your bench.`
+            : drop
+              ? `${why(drop).replace(/ \(/, " is the lowest-value player on your bench (")}.`
+              : null,
+      dropAlt: drop && next && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
+      gain: Math.round(d.addV - Math.max(0, floor)),
+    };
+  });
 }
 
 /** Two bench values this close make the drop a judgment call: the email names both and offers Coach. */
 export const CLOSE_DROP = 2;
+const joinNames = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const valuePts = (n: number) => `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`;
 
 /** Email cap (BUILD_SPEC: max 2 claims per email; the full list lives in the app). */
 export const MAX_EMAIL_CLAIMS = 2;
 /** A starting slot with nobody healthy to fill it always makes the email, past the cap (Isaiah, 2026-12-01: both 12 Man. TEs Out). */
 export const MAX_EMPTY_SLOT_CLAIMS = 4;
-const RANK: Record<WaiverClaim["reasonKind"], number> = { empty_slot: 2, starter_out: 1, thin: 0 };
+const RANK: Record<WaiverClaim["reasonKind"], number> = { empty_slot: 2, stash: 1, thin: 0 };
 export function topClaims(all: WaiverClaim[]): WaiverClaim[] {
   const sorted = [...all].sort((a, b) => RANK[b.reasonKind] - RANK[a.reasonKind] || b.gain - a.gain);
   const empty = sorted.filter((c) => c.reasonKind === "empty_slot").slice(0, MAX_EMPTY_SLOT_CLAIMS);
