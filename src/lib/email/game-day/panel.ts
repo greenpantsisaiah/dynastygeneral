@@ -8,7 +8,7 @@
 
 import { round5, VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type StrategistFix, nothingToSet } from "./lineup";
+import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type StrategistFix, nothingToSet } from "./lineup";
 import { rankPhrase, type DefenseRead } from "./matchup";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
@@ -433,6 +433,17 @@ type Move = { at: number; clause: string; /** The same move with surnames, for a
  * stakes first (design-qa on #244: a third-place K fill never leads a title
  * game), then an empty slot before a swap.
  */
+/**
+ * " today" when the move locks on the same Central day the lineups were read,
+ * else " this week". A lock on Thursday read on Tuesday is not a decision
+ * "today" (#310). An unknown lock (no kickoff) reads as this week.
+ */
+function movesWhen(p: LineupPanel, at: number): string {
+  const asOf = p.leagues[0]?.asOf;
+  if (!asOf || !Number.isFinite(at)) return " this week";
+  return isSameCtDay(new Date(at), asOf) ? " today" : " this week";
+}
+
 function collectMoves(p: LineupPanel): Move[] {
   const moves: Move[] = [];
   const add = (l: LeagueLineup, at: number, kind: Move["kind"], by: Move["by"], mk: (nm: (n: string) => string) => string) =>
@@ -532,9 +543,11 @@ export function panelHeadline(p: LineupPanel): string {
   // Count plus the first move with its lock time, nothing else (#243: a 9-line headline at 390 px). Every other move is
   // named in the order box, in the same order (collectMoves); the big game and its stakes sit on the line below (heroSubLine).
   const firstBig = top && top.leagueName === first.league ? ", your big game" : "";
-  const head = (clause: string, big: string, today = " today") => tidy(moves.length === 1 ? `1 decision${today}: ${clause}${big}.` : `${moves.length} decisions${today}. First: ${clause}${big}.`);
+  // "today" only when the first move locks today (#310: "13 decisions today" when the first lock was Thursday).
+  const when = movesWhen(p, first.at);
+  const head = (clause: string, big: string, today = when) => tidy(moves.length === 1 ? `1 decision${today}: ${clause}${big}.` : `${moves.length} decisions${today}. First: ${clause}${big}.`);
   // Fit 3 lines at 390 px: full names first, then surnames, then without the big-game tag (it is on the line below
-  // too), then without "today". The count and the first move with its lock time always stay.
+  // too), then without "today" / "this week". The count and the first move with its lock time always stay.
   const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", "")];
   return tries.find(fitsHeadline) ?? tries[tries.length - 1];
 }
@@ -553,9 +566,10 @@ export function headlineMove(p: LineupPanel): { clause: string; short: string } 
 export function gameDaySubject(p: LineupPanel): string {
   if (nothingToSet(p)) return "No lineups to set this week.";
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
-  const n = collectMoves(p).length;
+  const all = collectMoves(p);
+  const n = all.length;
   const pend = n === 0 ? pendingChecks(p) : [];
-  const count = n === 0 ? (pend.length ? `Decide on ${pend.length === 1 ? surname(pend[0].starter) : plural(pend.length, "starter")} by ${pend[0].by} CT.` : "No decisions today.") : `${plural(n, "decision")} today.`;
+  const count = n === 0 ? (pend.length ? `Decide on ${pend.length === 1 ? surname(pend[0].starter) : plural(pend.length, "starter")} by ${pend[0].by} CT.` : "No decisions today.") : `${plural(n, "decision")}${movesWhen(p, all[0].at)}.`;
   const top = swingLeague(p.leagues);
   if (top) return `${count} ${top.leagueName} is your big game.`;
   const big = p.leagues.filter((l) => l.swing).sort((a, b) => swingSize(b.swing) - swingSize(a.swing) || Math.abs(a.swing!.win_pct - 0.5) - Math.abs(b.swing!.win_pct - 0.5))[0];
@@ -682,18 +696,27 @@ export interface LineupDesk {
  * The line under the headline, shared by the Game Day email and /home: how
  * today's games stack up, from the simulator. Facts only.
  */
-/** "1 lineup to change (Dynasty Disasters); 6 need no changes." Isaiah, 2026-11-28: the headline must say how many moves. */
+/** "1 of 7 lineups needs a change; 6 are set." Isaiah, 2026-11-28: the headline must say how many moves. */
 export function moveCountLine(p: LineupPanel): string {
   if (!p.leagues.length) return "";
   const n = p.leagues.length;
   const wait = p.leagues.filter((l) => lineupVerdict(l).startsWith("No change yet"));
   const missed = missedLeagues(p.leagues);
   // A league playing with a slot too late to fill is not "no changes" (#239): it is counted on its own.
+  const change = p.leagues.filter((l) => lineupVerdict(l).startsWith("Make ") && !wait.includes(l) && !missed.includes(l)).length;
   const fine = p.leagues.filter((l) => !lineupVerdict(l).startsWith("Make ") && !wait.includes(l) && !missed.includes(l)).length;
   const late = missed.length ? `${missed.length} ${missed.length === 1 ? "has an empty slot" : "have empty slots"} too late to fill` : "";
-  // A lineup waiting on inactives is not "no changes": say what it waits on, then how many are set.
-  if (wait.length) return `${plural(wait.length, "lineup")} ${wait.length === 1 ? "waits" : "wait"} on inactives${fine ? `; ${fine} ${fine === 1 ? "is" : "are"} set` : ""}${late ? `; ${late}` : ""}.`;
-  return `${fine} of ${plural(n, "lineup")} need${fine === 1 ? "s" : ""} no changes${late ? `; ${late}` : ""}.`;
+  // Stated positively from the same count (#310: "0 of 7 lineups need no changes" read as a bug).
+  // Every lineup lands in one bucket (missed, then waiting, then change or set), so the parts add up to n.
+  const verb = (k: number, one: string, many: string) => (k === 1 ? one : many);
+  if (change === 0 && !wait.length && !missed.length) return `All ${plural(n, "lineup")} are set.`;
+  const parts = [
+    change ? `${change} of ${plural(n, "lineup")} ${verb(change, "needs", "need")} a change` : "",
+    wait.length ? `${change ? wait.length : plural(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives` : "",
+    fine ? `${fine} ${verb(fine, "is", "are")} set` : "",
+    late,
+  ].filter(Boolean);
+  return `${parts.join("; ")}.`;
 }
 
 export function heroSubLine(p: LineupPanel): string {
@@ -703,7 +726,9 @@ export function heroSubLine(p: LineupPanel): string {
   // The headline is only the count and the first move (or the pending move), so the big game's stakes live here,
   // unless the headline already names the big game (zero moves, or the first move is in the big game).
   const top = swingLeague(p.leagues);
-  const big = top && !panelHeadline(p).includes(top.leagueName) ? `${top.leagueName} is your big game: playoffs ${pctOf(top.swing!.playoff_if_win)} with a win, ${pctOf(top.swing!.playoff_if_loss)} with a loss.` : "";
+  // Keyed on the phrase, not the league name: a long first move in the big-game league drops ", your big game"
+  // to fit 3 phone lines, and the stakes must then show here (design-qa on #283).
+  const big = top && !/\byour big game\b/.test(panelHeadline(p)) ? `${top.leagueName} is your big game: playoffs ${pctOf(top.swing!.playoff_if_win)} with a win, ${pctOf(top.swing!.playoff_if_loss)} with a loss.` : "";
   return [mc, big, odds].filter(Boolean).join(" ");
 }
 

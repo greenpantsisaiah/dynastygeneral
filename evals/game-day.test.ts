@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { actionLeagues, actionVerb, agreeLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { buildLineupLanding } from "../src/lib/email/game-day/landing";
@@ -164,6 +164,25 @@ check("order box never claims a consensus nobody stated", !/All 3 agree/.test(ag
 check("verb is Fix with a hole", actionVerb(at10) === "Fix");
 check("verb is Check with only inactives to watch", actionVerb({ ...at10, swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") }) === "Check");
 check("headline leads with the decision count, then the first named move", panelHeadline(panel).startsWith("3 decisions today. First: start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
+{
+  // #310 (2026-11-30): a Tuesday read said "13 decisions today" when the first deadline was Thursday.
+  const tue = { week: 12, leagues: [{ ...at10, asOf: new Date("2026-11-24T16:00:00Z") } as LeagueLineup], skipped: [] };
+  check("#310: headline says 'this week' when the first deadline is another day", /^3 decisions this week\. First: /.test(panelHeadline(tue)) && !/today/.test(panelHeadline(tue)), panelHeadline(tue));
+  check("#310: subject says 'this week' when the first deadline is another day", /^3 decisions this week\./.test(gameDaySubject(tue)), gameDaySubject(tue));
+  check("#310: same-day deadline still says 'today'", /^3 decisions today\./.test(panelHeadline(panel)), panelHeadline(panel));
+  // #310: "0 of 7 lineups need no changes" was a double negative that read as a broken count.
+  const set = (i: number) => ({ ...at10, leagueId: `s${i}`, leagueName: `Set ${i}`, fixes: [], swaps: [], matchups: [] }) as LeagueLineup;
+  const allChange = moveCountLine({ week: 12, leagues: [at10, { ...at10, leagueId: "b", leagueName: "Two" } as LeagueLineup], skipped: [] });
+  check("#310: count line never says '0 of N ... need no changes'", !/\b0 of \d+/.test(allChange) && !/need no changes/.test(allChange), allChange);
+  check("#310: count line states how many lineups need a change", /^2 of 2 lineups need a change/.test(allChange), allChange);
+  const mixed = moveCountLine({ week: 12, leagues: [at10, set(1), set(2)], skipped: [] });
+  check("#310: mixed count line names changes and set lineups", /^1 of 3 lineups needs a change; 2 are set/.test(mixed), mixed);
+  const waiting = { ...at10, leagueId: "w", leagueName: "Wait", swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") } as LeagueLineup;
+  const withWait = moveCountLine({ week: 12, leagues: [at10, waiting, set(1)], skipped: [] });
+  check("#310: a lineup with a change is counted even when another waits on inactives", /^1 of 3 lineups needs a change; 1 waits on inactives; 1 is set\.$/.test(withWait), withWait);
+  const none = moveCountLine({ week: 12, leagues: [set(1), set(2)], skipped: [] });
+  check("#310: all set reads 'All 2 lineups are set'", /^All 2 lineups are set/.test(none), none);
+}
 check("headline counts the fixes, not game-time calls", /^3 decisions/.test(panelHeadline(panel)), panelHeadline(panel));
 const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10, userNames: ["Test League"] });
 // Subject (Isaiah, 2026-11-29): "{N} decision(s) today. {League} is your big game."
@@ -278,7 +297,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
       const mp = { week: 12, leagues: [missedL, bigSet], skipped: [] };
       check("#239: headline states the too-late hole", panelHeadline(mp) === "No decisions left today. 777. plays without a K: every bench fit has kicked off.", panelHeadline(mp));
       check("#239: Strategist names the too-late hole, never 'every slot is filled'", /777\. plays without a K/.test(strategistRead(mp.leagues).lines.join(" ")) && !/every slot is filled/.test(strategistRead(mp.leagues).lines.join(" ")), strategistRead(mp.leagues).lines.join(" "));
-      check("#239: count line does not call the too-late league set", !/2 of 2 lineups need no changes/.test(heroSubLine(mp)) && /too late to fill/.test(heroSubLine(mp)), heroSubLine(mp));
+      check("#239: count line does not call the too-late league set", !/2 of 2 lineups need no changes|All 2 lineups are set/.test(heroSubLine(mp)) && /too late to fill/.test(heroSubLine(mp)), heroSubLine(mp));
     }
     {
       // Reviewer 2026-11-29: under a "1 decision" headline the first analyst must own that decision, not say "no change".

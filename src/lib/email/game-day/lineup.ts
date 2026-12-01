@@ -640,6 +640,9 @@ export function ctTime(d: Date): string {
 
 const ctDay = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "numeric", day: "numeric" }).format(d);
 
+/** True when d falls on the same Central-time calendar day as asOf. */
+export const isSameCtDay = (d: Date, asOf: Date): boolean => ctDay(d) === ctDay(asOf);
+
 /** "3:30 PM" when on the same Central day as asOf, else "Sun 12:00 PM". */
 export function ctWhen(d: Date, asOf: Date): string {
   if (ctDay(d) === ctDay(asOf)) return ctTime(d);
