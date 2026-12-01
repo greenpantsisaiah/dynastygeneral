@@ -62,4 +62,5 @@ Isaiah's voice rule (2026-11-28): copy that sounds like AI breeds distrust. Plai
 
 Record each gap between Isaiah's critique and ours here: what he caught that we missed, or what we flagged that he did not care about, and the rule that would have caught it. Date every entry.
 
-- (none yet; first graded critique is the trade evaluator, 2026-11-28, `docs/team/critiques/2026-11-28-trade-evaluator.md`)
+- (first graded critique is the trade evaluator, 2026-11-28, `docs/team/critiques/2026-11-28-trade-evaluator.md`)
+- 2026-12-01 (OR11, #293): when a surface says nothing needs doing ("Already optimal", "No changes", "Hold"), check what the rule behind it actually tested and look for the nearest alternative it rejected. If a reader could find a bench player with a better season average, or a better offer, in one glance, the verdict overclaims. The week 12 game-day email missed Monangai over Allen this way.
