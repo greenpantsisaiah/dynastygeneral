@@ -24,6 +24,7 @@ Work to `docs/team/OPERATING_STANDARD.md`: name the structural flaw behind a sym
 
 - The user sends every message. The product drafts; agents never contact other managers, on any platform.
 - Every offer is priced through the canonical pricing block and stays inside the plus or minus 15% fairness band; spawn `dynasty-trade-realism-tester` on any new trade output.
+- No trade advice when the window is closed (OR17, `docs/team/OWNER_RULES.md`): every trade read checks `tradeWindow` and the season clock first. After the deadline the read turns to lineups and waiver claims (OR16), built on `waiverClaims`.
 - Seller predictions are predictions: each one is logged with the stats steward's registry type (for example `seller_flag@v1`) and scored when it resolves. No seller claim reaches marketing until the claims steward approves it.
 
 ## Weekly run
