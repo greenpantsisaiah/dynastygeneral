@@ -226,6 +226,18 @@ const RULES: Rule[] = [
       join(SRC, "lib", "coach", "league-identity.ts"),
     ],
   },
+  // Trade offers are built by one constructor (issue #326): the seller line
+  // had its own `* FAIR_BAND` filter and offered an injured QB in redraft.
+  {
+    name: "no inline fairness-band offer filter (use offerablePieces / buildAskLadder)",
+    why: "An offer's pieces must come from the offer canonical in strategy/verdict/ask.ts (offerablePieces for what you give, buildAskLadder for what you ask), which carries the injury, age and band rules. An inline `* FAIR_BAND` filter skips them. Per CANONICAL_SOURCES.md \"Trade offer construction\".",
+    pattern: /\*\s*FAIR_BAND\b/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "strategy", "verdict", "ask.ts"),
+    ],
+  },
   // Player position must normalize through normalizePosition, which
   // merges DEF -> DST. An inline `position.toUpperCase() === "DEF"`
   // normalizer is the duplicate shape that drifts (code checking

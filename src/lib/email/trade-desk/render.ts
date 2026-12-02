@@ -912,7 +912,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
     out.push("", "LEAGUE SHIFTS SINCE LAST WEEK", shiftsHeadline(shifts, m));
     for (const s of shifts) {
       const mv = s.from && s.to ? `${RANGE_LABEL[s.from]} to ${RANGE_LABEL[s.to]}` : "Key injury";
-      out.push(`  ${s.manager} (${s.league}): ${mv}. ${s.why}.${m.tier === "pro" && forYou(s, m) ? ` For you: ${forYou(s, m)!.text}.` : ""}`);
+      out.push(`  ${s.manager} (${s.league}): ${mv}. ${s.why}.${m.tier === "pro" && forYou(s, m) ? ` For you: ${forYou(s, m)!.text.replace(/\.$/, "")}.` : ""}`);
     }
     out.push(RANGES_LEGEND);
   }
