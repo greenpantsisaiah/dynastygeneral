@@ -567,6 +567,7 @@ export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupH
       ) : (
         <p className="text-sm text-muted">{desk.agree}</p>
       )}
+      {desk.settled && desk.rows.length > 0 && <p className="border-t border-border-soft pt-3 text-sm text-muted">{desk.settled}</p>}
       <details className="group rounded-lg border border-border-soft px-3 py-2">
         <summary className="cursor-pointer text-sm text-accent">Why: {voices} on this week</summary>
         <ul className="mt-2 flex flex-col">
@@ -858,7 +859,21 @@ export function DecisionHome({
       ? lineups!.headline
       : digest.headline;
   const subline = shortLead ? `First: ${lineups!.first}` : lineupsLead ? lineups!.sub : digest.subline;
-  const lineupCard = lineups ? <LineupDeskCard desk={lineups} lineupHref={hrefs.lineup} /> : null;
+  // The email's lineup button links to #lineups, so the anchor always exists (design-qa on #319): with no
+  // lineup read yet, it says so and where to set them.
+  const lineupCard = lineups ? (
+    <LineupDeskCard desk={lineups} lineupHref={hrefs.lineup} />
+  ) : (
+    <section id="lineups" className="scroll-mt-4 rounded-xl border border-border-soft bg-surface p-5">
+      <Kicker>This week&apos;s lineups</Kicker>
+      <p className="mt-2 text-sm text-muted">
+        No lineup read yet this week: it loads once Sleeper has this week&apos;s games. Set lineups from each league&apos;s page meanwhile.
+      </p>
+      <div className="mt-3">
+        <Button href={hrefs.allLeagues}>Open your leagues →</Button>
+      </div>
+    </section>
+  );
   const firstTrade = feed.find((i) => i.kind === "trade")?.id ?? null;
   const openTrade = focused?.kind === "trade" ? focused.id : firstTrade;
 

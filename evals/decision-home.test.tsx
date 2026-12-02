@@ -145,6 +145,7 @@ const desk = {
     { leagueId: "eu", leagueName: "Europa", verb: "Fix" as const, when: "locks Sun 3:25 PM", verdict: "Make 1 change: start X over Y." },
     { leagueId: "dd", leagueName: "Dynasty Disasters", verb: "Check" as const, when: "check inactives before kickoff", verdict: "No change yet, pending news." },
   ],
+  settled: "No changes needed: 12 Man. and The Final Countdown.",
 };
 const noTrades = items.filter((i) => i.kind !== "trade");
 const lHtml = renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={desk} />);
@@ -154,6 +155,11 @@ check("the first move sits right under it", lHtml.includes("First: Put Dominic Z
 const escH = digest.headline.replace(/'/g, "&#x27;");
 check("one row per league that needs a look, with its verdict", lHtml.includes("Make 1 change: start X over Y.") && lHtml.includes("No change yet, pending news."));
 check("only the first fix is the filled button (2026-12-01: every button was orange)", (lHtml.match(/bg-accent px-4 font-semibold/g) ?? []).length === 1);
+check("every other league is named as needing no changes (design-qa #319)", lHtml.includes("No changes needed: 12 Man. and The Final Countdown."));
+{
+  const none = renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={null} />);
+  check("#lineups exists with no lineup read, so the email button never lands on nothing (design-qa #319)", none.includes('id="lineups"') && none.includes("No lineup read yet this week"));
+}
 check("the analysts' read is folded under one tap", /<details[^>]*>\s*<summary[^>]*>Why: the three analysts on this week<\/summary>/.test(lHtml));
 check("lineup card sits above the league calls", lHtml.indexOf('id="lineups"') > 0 && lHtml.indexOf('id="lineups"') < lHtml.indexOf("No trade move this week"));
 check("all three analysts read the lineups", (lHtml.match(/title="(Strategist|Moneyballer|Gambler): /g) ?? []).length >= 3 || ["Strategist", "Moneyballer", "Gambler"].every((n) => lHtml.includes(n)));

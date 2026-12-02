@@ -661,6 +661,8 @@ export interface LineupDesk {
   first: string | null;
   /** One row per league that needs a look, in kickoff order: the short verdict beside its button (/home). */
   rows: Array<{ leagueId: string; leagueName: string; verb: "Fix" | "Check"; when: string; verdict: string }>;
+  /** Every other read league, named in one line, so no league goes unaccounted for ("No changes: A, B and C."), or null. */
+  settled: string | null;
 }
 
 /**
@@ -706,9 +708,19 @@ function oddsLine(p: LineupPanel): string {
  */
 export function rowLine(l: LeagueLineup): string {
   const moves = lineupMoves(l);
-  const watch = l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).map((f) => f.starter!.name);
-  if (moves.length) return tidy(`Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${watch.length ? ` Check the inactives for ${andList(watch)}.` : ""}`);
-  if (watch.length) return tidy(`Waits on news: check the inactives for ${andList(watch)}.`);
+  // Each waiting starter keeps its clock and its fallback (design-qa on #319, AI7): the same if-then the
+  // headline prints (pendingChecks), so a row never says "check the news" without when and what then.
+  const checks = pendingChecks({ leagues: [l] }).map((c) =>
+    !c.replacement
+      ? `${c.starter} has no healthy bench fit: check the news by ${c.by} CT.`
+      : c.early
+        ? `Keep ${c.starter} in unless he is out before ${c.by} CT, when ${c.replacement} kicks off.`
+        : `If ${c.starter} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, start ${c.replacement}.`,
+  );
+  // OR10: a league that auto-subs swaps an inactive starter itself; say so beside the check.
+  const auto = checks.length && l.autoSub ? " Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive." : "";
+  const head = moves.length ? `Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}` : "";
+  if (head || checks.length) return tidy([head, ...checks].filter(Boolean).join(" ") + auto);
   return lineupVerdict(l, true);
 }
 
@@ -728,6 +740,9 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       when: l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff",
       verdict: rowLine(l),
     })),
+    settled: ((rest) => (rest.length ? `No changes needed: ${andList(rest)}.` : null))(
+      p.leagues.filter((l) => !actionLeagues(p).includes(l)).map((l) => l.leagueName.trim()),
+    ),
     headline: panelHeadline(p),
     sub: heroSubLine(p),
     reads: voiceOrder(p).map((v, i) => ({ ...rs[i], voice: v.key, name: v.name, letter: v.letter })),
