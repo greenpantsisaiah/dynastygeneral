@@ -90,13 +90,13 @@ function gameTimeLines(gt: Fx[]): string[] {
     // No status recital (Isaiah, 2026-12-02: the "X (Questionable, league), Y (Questionable, league) are listed
     // for ... Inactives come out ..." paragraph was "useless fluff" that read as AI). Each player is named once,
     // inside the move that matters: "By Sun 10:30 AM CT: if X sits, start Y in League". Lint: statusRecital in
-    // src/lib/copy/actionable.ts, checked by evals/game-day.test.ts.
+    // src/lib/voice/tagline-rules.ts, checked by evals/game-day.test.ts.
     const steps: Array<{ starter: string; rep: string; league: string }> = [];
-    const none: string[] = [];
+    const none: PendingCheck[] = [];
     const early: string[] = [];
     for (const { f, l } of xs) {
       const r = f.replacement;
-      if (!r) none.push(`${f.starter!.name} in ${inLeague(l)}`);
+      if (!r) none.push({ starter: f.starter!.name, pos: f.starter!.pos, replacement: null, league: l.leagueName, inLeague: inLeague(l), by: label.replace(/^at /, "").replace(/ at /, " "), early: false, at: f.inactives!.at.getTime() });
       else if (r.kickoff && r.kickoff.at.getTime() < f.inactives!.at.getTime()) {
         const s = f.starter!;
         const both = !!(r.ppg && s.ppg && r.ppg.games >= 3 && s.ppg.games >= 3);
@@ -130,8 +130,9 @@ function gameTimeLines(gt: Fx[]): string[] {
       tail.push(`By ${label.replace(/^at /, "").replace(/ at /, " ")} CT: ${ifs.join("; ")}.`);
     }
     tail.push(...early);
-    // Name the player the fallback is for: "777. has no healthy fit" read as contradicting an empty-slot fill in 777. (design-qa, 2026-11-29).
-    if (none.length) tail.push(`No healthy bench player can replace ${andList(none)}${steps.length ? "" : ` if ruled out by ${label.replace(/^at /, "").replace(/ at /, " ")} CT`}.`);
+    // No bench fit: the move is a free agent, each league named once (design-qa on #329: "No healthy bench player
+    // can replace X in 12 Man. and Y in 12 Man." had no verb for the user and named the league twice).
+    tail.push(...ifOutLines(none));
     out.push(tail.join(" "));
   }
   return out.filter(Boolean);
@@ -205,9 +206,39 @@ export function firstLineupMove(l: LeagueLineup): string | null {
   return m ? tidy(`${m.charAt(0).toUpperCase()}${m.slice(1)}.`) : null;
 }
 
+/**
+ * The move for a starter waiting on inactives, with its deadline, never a
+ * bare "check the inactives" (OR20, design-qa on #329). `where` adds the
+ * league ("in 777."); leave it off inside a card that already names it.
+ */
+export function ifOutClause(c: PendingCheck, where = false): string {
+  const inL = where ? ` in ${c.inLeague}` : "";
+  if (c.early && c.replacement) return `keep ${c.starter} in${inL} unless he is ruled out before ${c.by} CT, when ${c.replacement} kicks off`;
+  if (c.replacement) return `if ${c.starter} is ruled out by ${c.by} CT, start ${c.replacement}${inL}`;
+  return `if ${c.starter} is ruled out by ${c.by} CT, pick up a free-agent ${c.pos ?? "player"} for him${inL}`;
+}
+
+/** "Nobody on that bench fits." once, after the clauses that need a free agent. */
+const noFitNote = (cs: PendingCheck[]) => (cs.some((c) => !c.replacement) ? " Nobody on that bench fits." : "");
+
+/** Pending checks as sentences, each league named once ("In 12 Man.: if A ...; if B ..."). */
+export function ifOutLines(checks: PendingCheck[]): string[] {
+  const byLeague = new Map<string, PendingCheck[]>();
+  for (const c of checks) byLeague.set(c.inLeague, [...(byLeague.get(c.inLeague) ?? []), c]);
+  return [...byLeague].map(([where, cs]) => tidy(`In ${where}: ${cs.map((c) => ifOutClause(c)).join("; ")}.${noFitNote(cs)}`));
+}
+
+/** The same moves inside one league's card (the league is already named). */
+export function ifOutSentence(cs: PendingCheck[]): string {
+  if (!cs.length) return "";
+  const t = cs.map((c) => ifOutClause(c)).join("; ");
+  return tidy(`${t.charAt(0).toUpperCase()}${t.slice(1)}.${noFitNote(cs)}`);
+}
+
 export function lineupVerdict(l: LeagueLineup, short = false): string {
   const moves = lineupMoves(l);
-  const watch = l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).map((f) => f.starter!.name);
+  const pend = pendingChecks({ leagues: [l] });
+  const watch = pend.map((c) => c.starter);
   const tough = calls(l).filter((m) => !m.alt);
   const bm = l.bestMatchup;
   const best = bm && !moves.some((t) => t.includes(bm.starter.name)) ? `Best matchup: ${bm.starter.name} vs ${bm.starter.kickoff!.opponent} (${rankPhrase(bm.def)} ${bm.starter.pos} points allowed in this league).` : "";
@@ -216,14 +247,14 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
   const extra = [
     late,
     best,
-    watch.length ? `Check the inactives for ${andList(watch)}.` : "",
+    ifOutSentence(pend),
     tough.length ? `Tough matchup${tough.length > 1 ? "s" : ""}: ${toughList(tough)}${short ? "; no better bench play." : ", with no bench player who scores more and has a softer game."}` : "",
   ].filter(Boolean).join(" ");
   if (moves.length) {
     // Every move opens with a verb (lineupMoves), so it needs no case change (design-qa on #244: "evan McPherson").
     return tidy(`Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
   }
-  if (watch.length) return tidy(`No change yet, pending news. ${extra}`);
+  if (watch.length) return tidy(`No change yet. ${extra}`);
   if (late) return tidy(extra);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
   const head = l.checkedSlots > 0 ? "no bench player clearly beats a starter" : "no injury or bye holes";
@@ -234,16 +265,17 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
   return tidy(`Already optimal: ${andList(facts)}.${extra ? ` ${extra}` : ""}`);
 }
 
-/**
- * A hold with why (Isaiah, 2026-12-02): the raw rate says swap, but it came
- * while a teammate ahead of him was out, and that teammate plays this week.
- */
 /** "Kenneth Walker III" -> "Walker" (second mention of a name). */
 export function lastName(full: string): string {
   const parts = full.split(" ").filter((w) => !/^(Jr\.?|Sr\.?|II|III|IV|V)$/.test(w));
   return parts.length > 1 ? parts[parts.length - 1] : full;
 }
 
+/**
+ * A hold with why (Isaiah, 2026-12-02): the raw rate says swap, but it came
+ * while the starter ahead of him was out, and that starter plays this week.
+ * A Questionable starter makes it a conditional move, not "he is back".
+ */
 export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
   const b = h.bench;
   const rs = b.roleShift!;
@@ -251,7 +283,10 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
   const why = rs.fillInGames >= rs.gamesAll
     ? `${b.name}'s ${fmt1(rs.rawAll)} points a game came in the ${plural(rs.gamesAll, "game")} ${lead} missed`
     : `${rs.fillInGames} of ${b.name}'s ${rs.gamesAll} games came while ${lead} was out; with ${lead} playing he averages ${fmt1(b.ppg!.raw)} points a game over ${plural(rs.gamesAll - rs.fillInGames, "game")}`;
-  return `In ${inLeague(l)}, keep ${h.starter.name} in over ${b.name}. ${why}, and ${lastName(lead)} is back this week.`;
+  const tail = rs.leadQuestionableBy
+    ? `. ${lastName(lead)} is Questionable: if he is ruled out by ${rs.leadQuestionableBy} CT, start ${b.name} over ${h.starter.name} instead.`
+    : `, and ${lastName(lead)} is back this week.`;
+  return `In ${inLeague(l)}, keep ${h.starter.name} in over ${b.name}. ${why}${tail}`;
 }
 
 export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
@@ -368,9 +403,10 @@ export function orderBox(leagues: LeagueLineup[]): { lead: string; steps: string
   const gt = leagues.reduce((n, l) => n + l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).length, 0);
   // One pending check names the player and the time (#233); several get the count.
   const firstCheck = gt === 1 ? pendingChecks({ leagues })[0] : undefined;
+  const cap0 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const after = !gt ? "" : firstCheck
-    ? firstCheck.early ? `Decide on ${firstCheck.starter} before ${firstCheck.by} CT.` : `Check ${firstCheck.starter}'s status by ${firstCheck.by} CT.`
-    : `Check the inactives news for your ${plural(gt, "starter")} listed Questionable or Doubtful.`;
+    ? firstCheck.early ? `Decide on ${firstCheck.starter} before ${firstCheck.by} CT.` : tidy(`${cap0(ifOutClause(firstCheck, true))}.${noFitNote([firstCheck])}`)
+    : ifOutLines(pendingChecks({ leagues })).join(" ");
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const missed = missedLeagues(leagues);
   if (!moves.length) return { lead: gt ? "No lineup changes." : missed.length ? "Nothing left to change." : "Nothing to change before kickoff.", steps: [], after };
@@ -496,8 +532,12 @@ function collectMoves(p: LineupPanel): Move[] {
  */
 export interface PendingCheck {
   starter: string;
+  /** His position, for the free-agent move when no bench player fits. */
+  pos: string | null;
   replacement: string | null;
   league: string;
+  /** "in 777." form of the league, as the Strategist card writes it. */
+  inLeague: string;
   /** The time the call has to be made by, e.g. "1:55 PM" (inactives) or "12:00 PM" (the fallback kicks off first). */
   by: string;
   /** True when the replacement kicks off before the starter's inactives: keep him in unless he is out before `by`. */
@@ -519,7 +559,7 @@ export function pendingChecks(p: { leagues: LeagueLineup[] }): PendingCheck[] {
       const rk = f.replacement?.kickoff?.at;
       const early = !!rk && rk.getTime() < f.inactives.at.getTime();
       const by = early ? ctWhen(rk!, l.asOf) : f.inactives.label.replace(/^at /, "").replace(/ at /, " ");
-      out.push({ starter: f.starter.name, replacement: f.replacement?.name ?? null, league: l.leagueName, by, early, at: (early ? rk! : f.inactives.at).getTime() });
+      out.push({ starter: f.starter.name, pos: f.starter.pos, replacement: f.replacement?.name ?? null, league: l.leagueName, inLeague: inLeague(l), by, early, at: (early ? rk! : f.inactives.at).getTime() });
     }
   }
   return out.sort((a, b) => a.at - b.at);

@@ -108,6 +108,11 @@ export interface LineupPlayer {
 export interface RoleShift {
   /** The teammate who is back this week. */
   lead: string;
+  /**
+   * Set when the lead is Questionable: his inactives time ("Thu 5:45 PM").
+   * The hold is then conditional, never "he is back" (design-qa on #329).
+   */
+  leadQuestionableBy: string | null;
   /** His games (on this roster) while the lead was out; dropped from `ppg`. */
   fillInGames: number;
   /** His full sample before the split. */
@@ -354,15 +359,25 @@ const depthOrder = (p: SleeperPlayer | undefined): number | null => {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 };
 
+/** Positions with one lead job that a backup inherits when the starter is out. WR is left out: three receivers
+ * start, so one missing does not hand a backup the lead role, and Sleeper's WR depth order is per slot
+ * (LWR / RWR / SWR), so "ahead on the depth chart" says little (design-qa on #329: Jeudy over Bond). */
+export const ROLE_POSITIONS = new Set(["QB", "RB", "TE"]);
+
 /**
  * Role check (Isaiah, 2026-12-02): a backup's points while the starter ahead
- * of him is out do not carry over once that starter is back. For a player on
- * `team` at `pos` with games in `weeks`, find a teammate at the same
- * position who (a) plays this week (no Out / IR / PUP / suspended /
- * Doubtful tag, still on the team), (b) is ahead of him (Sleeper depth chart
- * when both have one, else a higher league scoring rate), and (c) missed at
- * least one of his games (rostered in this league that week, scored 0 while
- * he scored). Returns the lead and the weeks to drop, or null.
+ * of him is out do not carry over once that starter is back. For a QB, RB or
+ * TE on `team` with games in `weeks`, find the teammate at his position who
+ * (a) is the STARTER: first on Sleeper's depth chart while the player is not
+ * (when either depth is unknown: an established scorer, MIN_GAMES scoring
+ * games at a rate no lower than the player's), (b) can play this week (no Out
+ * / IR / PUP / suspended / Doubtful tag, on an active roster; Questionable
+ * counts, and the caller says so), and (c) missed at least one of the
+ * player's games: rostered in this league that week and scored 0 while the
+ * player scored. A 0 is read as "did not play"; for a starting QB, RB or TE
+ * a true 0.0 game is rare, and (a) keeps deep backups (who score 0 while
+ * active) from counting as the lead (design-qa on #329: Kaytron Allen read as
+ * DJ Herman's lead). Returns the lead and the weeks to drop, or null.
  */
 export function returningLead(args: {
   playerId: string;
@@ -374,11 +389,11 @@ export function returningLead(args: {
   leaguePoints: Map<string, Map<number, number>>;
   /** Teams with a game this week; a lead whose team is idle is not "back". */
   playsThisWeek: (team: string) => boolean;
-}): { lead: { id: string; name: string }; dropWeeks: number[] } | null {
-  if (!args.weeks.length || !args.playsThisWeek(args.team)) return null;
+}): { lead: { id: string; name: string; injury: string | null }; dropWeeks: number[] } | null {
+  if (!ROLE_POSITIONS.has(args.pos) || !args.weeks.length || !args.playsThisWeek(args.team)) return null;
   const me = args.players.get(args.playerId);
   const myDepth = depthOrder(me);
-  let best: { id: string; name: string; dropWeeks: number[] } | null = null;
+  let best: { id: string; name: string; injury: string | null; dropWeeks: number[] } | null = null;
   for (const [id, byWeek] of args.leaguePoints) {
     if (id === args.playerId) continue;
     const p = args.players.get(id);
@@ -391,16 +406,13 @@ export function returningLead(args: {
     const dropWeeks = args.weeks.filter((w) => byWeek.get(w) === 0);
     if (!dropWeeks.length) continue;
     const theirDepth = depthOrder(p);
-    let ahead: boolean;
-    if (myDepth != null && theirDepth != null) ahead = theirDepth < myDepth;
-    else {
-      const played = [...byWeek.values()].filter((v) => v > 0);
-      ahead = played.length >= MIN_GAMES && played.reduce((a, b) => a + b, 0) / played.length >= args.rawAll;
-    }
-    if (!ahead) continue;
-    if (!best || dropWeeks.length > best.dropWeeks.length) best = { id, name: playerName(id, p) ?? id, dropWeeks };
+    const played = [...byWeek.values()].filter((v) => v > 0);
+    const established = played.length >= MIN_GAMES && played.reduce((a, b) => a + b, 0) / played.length >= args.rawAll;
+    const starter = myDepth != null && theirDepth != null ? theirDepth === 1 && myDepth > 1 : established;
+    if (!starter) continue;
+    if (!best || dropWeeks.length > best.dropWeeks.length) best = { id, name: playerName(id, p) ?? id, injury: inj, dropWeeks };
   }
-  return best ? { lead: { id: best.id, name: best.name }, dropWeeks: best.dropWeeks } : null;
+  return best ? { lead: { id: best.id, name: best.name, injury: best.injury }, dropWeeks: best.dropWeeks } : null;
 }
 
 function playerName(id: string, p: SleeperPlayer | undefined): string | null {
@@ -485,7 +497,11 @@ export function buildLeagueLineup(args: {
         const drop = new Set(shift.dropWeeks);
         const kept = season.points.filter((_, j) => !drop.has(season.weeks[j]));
         s = { games: kept.length, raw: kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length : 0 };
-        roleShift = { lead: shift.lead.name, fillInGames: shift.dropWeeks.length, gamesAll: season.games, rawAll: season.raw };
+        const leadKick = args.schedule.byTeam.get(team);
+        const leadBy = shift.lead.injury === "Questionable" && leadKick
+          ? inactivesLabel(new Date(leadKick.at.getTime() - INACTIVES_LEAD_MIN * 60_000), args.now).replace(/^at /, "").replace(/ at /, " ")
+          : null;
+        roleShift = { lead: shift.lead.name, leadQuestionableBy: leadBy, fillInGames: shift.dropWeeks.length, gamesAll: season.games, rawAll: season.raw };
       }
     }
     const status = typeof r.status === "string" ? r.status : null;

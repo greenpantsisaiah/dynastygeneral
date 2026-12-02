@@ -24,6 +24,9 @@ export const BANNED_PHRASES: ReadonlyArray<{ phrase: string; why: string }> = [
   { phrase: "analysts, one decision", why: "2026-11-30 design-qa (AI6): slogan with no fact; say what the analysts do" },
   { phrase: "the argument, not just the verdict", why: "2026-11-30 design-qa (AI6): AI-coded contrast line with no fact" },
   { phrase: "inactives come out", why: "2026-12-02 Isaiah: status filler (\"Inactives come out Sun at 10:30 AM CT\"); put the time on the move: \"By 10:30 AM CT: if X sits, start Y\"" },
+  { phrase: "check the inactives", why: "2026-12-02 design-qa on #329 (OR20): \"Check the inactives for X and Y\" recites status; say the move: \"if X is ruled out by 1:35 PM CT, start Y\"" },
+  { phrase: "inactives news", why: "2026-12-02 design-qa on #329 (OR20): \"Check the inactives news for your 5 starters\" is a count with no move" },
+  { phrase: "pending news", why: "2026-12-02 OR20: \"No change yet, pending news\" says nothing; the if-ruled-out move follows" },
   { phrase: "lets you swap", why: "2026-12-02 Isaiah: \"Sleeper lets you swap each until kickoff\" is filler every Sleeper user knows" },
 ];
 
@@ -56,14 +59,16 @@ export function taglineProblem(line: string): string | null {
  * games" restates Sleeper's injury tags without a move. "Useless fluff that
  * makes this feel too AI." A player belongs in copy inside the move about him
  * ("if X sits, start Y"), not in a roll call of tags. Matches two or more
- * "Name (Status" parentheticals, or the "are listed for the" roll-call verb.
+ * "Name (Status" parentheticals, the "are listed for the" roll-call verb, or
+ * a bare "check the inactives / inactives news / X's status" with no move
+ * (design-qa on #329: the first lint missed that wording).
  * Run over rendered text; null when clean.
  */
 const TAG = "(?:Questionable|Doubtful|Out|IR|Probable|Suspended)";
 export function statusRecital(text: string): string | null {
   const tags = text.match(new RegExp(`[A-Z][\\w.'-]+(?: [A-Z][\\w.'-]+)* \\(${TAG}\\b`, "g")) ?? [];
   if (tags.length >= 2) return `status roll call: ${tags.slice(0, 3).join("; ")}`;
-  const listed = text.match(/\b(?:is|are) listed (?:for|as) /i);
+  const listed = text.match(/\b(?:is|are) listed (?:for|as) |\bcheck the inactives\b|\binactives news\b|\bpending news\b|\bcheck [A-Z][\w.' -]*'s status\b/i);
   if (listed) return `status roll call: "${listed[0].trim()}"`;
   return null;
 }

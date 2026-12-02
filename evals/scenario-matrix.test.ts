@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { statusRecital } from "../src/lib/voice/tagline-rules";
 
 const USERNAME = "izzydabomb";
 const GAMES_CSV = join(__dirname, "fixtures", "real-leagues", "nflverse-games-2026.csv");
@@ -212,6 +213,9 @@ async function main() {
   const SUN_AFTER_EARLY = iso(noonSunday.getTime() + 1.5 * HOUR);
   const SUN_NIGHT = iso(noonSunday.getTime() + 9 * HOUR); // SNF on
   const TUE = iso(noonSunday.getTime() + 48 * HOUR); // Tue noon CT
+  // Thursday before the week's first game (Thursday lock, 2026-12-02: Isaiah read a Thursday-lock call on Wednesday).
+  const firstKick = Math.min(...[...schedule.byTeam.values()].map((k) => k.at.getTime()));
+  const THU_LOCK = iso(firstKick - 3 * HOUR);
   const playoffWeek = Math.min(...base.leagues.map((l) => Number((l.league.settings as Record<string, unknown> | undefined)?.playoff_week_start ?? 15)));
   const playoffSunday = sundayEarly(parseNflSchedule(gamesCsv, ns.season, playoffWeek));
 
@@ -369,6 +373,14 @@ async function main() {
       },
       mutate: () => ({ bye: { id: target.playerId } }),
     },
+    // Before the week's first kickoff: every Thursday move must still be open (no past locks), and no copy says "today" wrongly.
+    { name: "thursday_lock", now: THU_LOCK, lineups: true },
+    {
+      // A starter is back from injury (Isaiah, 2026-12-02): Kenneth Walker III returns, so Emmett Johnson's games
+      // while Walker was out no longer count. Every RB / TE / QB lead in the snapshot who is Out comes back.
+      name: "returning_starter", now: SUN_SEND, lineups: true,
+      mutate: () => ({ returning: true }),
+    },
     {
       name: "tuesday_results", now: TUE, brief: true,
       mutate: (snap) => {
@@ -422,6 +434,7 @@ async function main() {
       onlyLeague?: boolean;
       failLeague?: string;
       playoffs?: Record<string, PlayoffCase>;
+      returning?: boolean;
     };
     const restoreReplay = installSnapshotFetch(snap);
     let restore = restoreReplay;
@@ -438,6 +451,14 @@ async function main() {
       };
     }
     if (effect.injure) await patchPlayer(snap, effect.injure.id, { injury_status: effect.injure.status });
+    if (effect.returning) {
+      for (const [id, p] of Object.entries(snap.players)) {
+        const r = p as Record<string, unknown>;
+        if ((r.injury_status === "Out" || r.injury_status === "IR") && r.depth_chart_order === 1 && ["QB", "RB", "TE"].includes(String(r.position))) {
+          await patchPlayer(snap, id, { injury_status: null, status: "Active" });
+        }
+      }
+    }
     const wk = Number((snap.nfl_state as { week: number }).week);
     const weekSchedule = cloneSchedule(wk === ns.week ? schedule : parseNflSchedule(gamesCsv, ns.season, wk));
     sc.schedule?.(weekSchedule);
@@ -520,6 +541,19 @@ async function main() {
         ]).filter((p): p is NonNullable<typeof p> => !!p);
         const bad = recommended.filter((p) => (p.injury && CANT_PLAY.has(p.injury)) || p.bye || p.locked || p.offRoster || !p.kickoff);
         check(`${sc.name}: never recommends a player who is out, on bye, or already locked`, bad.length === 0, bad.map((p) => `${p.name} ${p.injury ?? ""}${p.bye ? " bye" : ""}${p.locked ? " locked" : ""}`).join(", "));
+
+        // A rate built from a backup's fill-in games never drives a call once the starter is back (OR19).
+        const thin = panel.leagues.flatMap((l) => l.swaps.map((x) => x.bench)).filter((p) => p.roleShift && (!p.ppg || p.ppg.games < 3));
+        check(`${sc.name}: no swap rests on fill-in games for a returning starter`, thin.length === 0, thin.map((p) => `${p.name} (${p.roleShift!.lead})`).join(", "));
+        if (effect.returning) {
+          // Emmett Johnson's 777. games (weeks 10 and 11) all came while Kenneth Walker III was out.
+          const recs = panel.leagues.flatMap((l) => [...l.fixes.map((f) => f.replacement), ...l.swaps.map((x) => x.bench), ...l.matchups.map((m) => m.alt)]);
+          check(`${sc.name}: Emmett Johnson is never recommended on fill-in games once Walker is back`, !recs.some((p) => p?.name === "Emmett Johnson"), recs.filter(Boolean).map((p) => p!.name).join(", "));
+          check(`${sc.name}: no recommended player's rate counts a returning starter's missed games`, recs.every((p) => !p?.roleShift || (p.ppg?.games ?? 0) === p.roleShift.gamesAll - p.roleShift.fillInGames));
+        }
+        // No status roll call on any lineup surface (OR20).
+        const recital = statusRecital(`${email.text} ${desk?.headline ?? ""} ${desk?.sub ?? ""}`);
+        check(`${sc.name}: no injury-status roll call in the game day email or /home desk`, !recital, recital ?? "");
 
         // A starter who cannot play, before his kickoff, always gets a fix.
         if ((effect.injure && CANT_PLAY.has(effect.injure.status)) || effect.bye) {
