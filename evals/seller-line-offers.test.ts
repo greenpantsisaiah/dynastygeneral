@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { offerablePieces, offerFairness, type OfferPiece } from "../src/lib/strategy/verdict/ask";
+import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 
 let passed = 0;
 let failed = 0;
@@ -74,7 +75,9 @@ async function main() {
     console.error = origError;
     restore();
     console.log(`\n${label}`);
-    const players = snap.players as Record<string, { full_name?: string; injury_status?: string | null; age?: number | null }>;
+    const players = snap.players as Record<string, { full_name?: string; injury_status?: string | null; age?: number | null; team?: string | null }>;
+    // NFL teams playing in the week ahead, from the committed schedule the replay serves.
+    const playing = new Set(parseNflSchedule(readFileSync(join(__dirname, "fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), ns.season, resultsWeek + 1).byTeam.keys());
     const byName = new Map(Object.values(players).map((p) => [p.full_name ?? "", p]));
     const idByName = new Map(Object.entries(players).map(([id, p]) => [p.full_name ?? "", id]));
     type SnapLeague = { league: { league_id: string; settings: { type?: number } }; rosters: Array<{ roster_id: number; owner_id: string | null; co_owners?: string[] | null; starters?: string[] }>; matchups: Record<string, Array<{ roster_id: number; starters?: string[] }>> };
@@ -100,6 +103,7 @@ async function main() {
         const hurt = !!g?.injury_status && UNAVAILABLE.has(g.injury_status);
         if (redraft) check(`${l.leagueName}: redraft never offers an unavailable player`, !hurt, where);
         if (hurt) check(`${l.leagueName}: an injured piece names his status`, !!m[3], where);
+        if (g?.injury_status === "Questionable" || g?.injury_status === "Doubtful") check(`${l.leagueName}: a ${g.injury_status} piece names his status`, (m[3] ?? "").includes(g.injury_status), where);
         const t = byName.get(get);
         const rebuilding = /^At (\d+|<2)% to make the playoffs/.test(s.action);
         if (!redraft && rebuilding && typeof t?.age === "number") check(`${l.leagueName}: rebuilder never gets an older piece`, typeof g?.age === "number" && g.age <= t.age, where);
@@ -112,6 +116,8 @@ async function main() {
         const over = s.action.match(/start over your (.+?) \(\d+\)/)?.[1] ?? "";
         check(`${l.leagueName}: the player he would start over is in this week's lineup`, lineup.has(idByName.get(over) ?? ""), where);
         const tStatus = byName.get(get)?.injury_status ?? null;
+        const tTeam = byName.get(get)?.team ?? null;
+        check(`${l.leagueName}: the target's team plays this week (no bye)`, playing.size === 0 || (!!tTeam && playing.has(tTeam)), `${get}: ${tTeam}`);
         check(`${l.leagueName}: the target can play this week`, !tStatus || !(UNAVAILABLE.has(tStatus) || tStatus === "Doubtful"), `${get}: ${tStatus}`);
         if (l.leagueName === "777.") check("777.: the Drake Maye offer is gone", !/Offer Drake Maye/.test(s.action), where);
       }

@@ -131,6 +131,8 @@ export function buildLeagueWeek(args: {
   valueById?: Record<string, number>;
   /** Snapshot league_type: what the user may offer a seller (offerablePieces). Defaults to redraft (the strict rule). */
   leagueType?: "redraft" | "keeper" | "dynasty";
+  /** NFL teams with a game in the week ahead; null or absent skips the bye check. */
+  playingTeams?: Set<string> | null;
 }): LeagueWeek {
   const me = args.rosters.find((r) => r.is_me);
   const ids = args.rosters.map((r) => r.roster_id);
@@ -244,7 +246,7 @@ export function buildLeagueWeek(args: {
             : alive && (hurt || intoHunt)
               ? "buyer"
               : null;
-      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType, offered }) : null;
+      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType, offered, playingTeams: args.playingTeams }) : null;
       shifts.push({
         roster_id: r.roster_id,
         manager: r.manager,
@@ -272,7 +274,7 @@ export function buildLeagueWeek(args: {
 
 const SKILL = new Set(["QB", "RB", "WR", "TE"]);
 /** How a seller line names an injured piece, so the user can judge the offer (#326). */
-const STATUS_WORDS: Record<string, string> = { IR: "on IR", PUP: "on PUP", Suspended: "suspended", Out: "out this week", NA: "not active", COV: "on the COVID list" };
+const STATUS_WORDS: Record<string, string> = { IR: "on IR", PUP: "on PUP", Suspended: "suspended", Out: "out this week", NA: "not active", COV: "on the COVID list", Doubtful: "Doubtful", Questionable: "Questionable" };
 /** The trade fairness band, owned by the offer canonical (ask.ts). */
 export { FAIR_BAND };
 const playerName = (p: SleeperPlayer | undefined) =>
@@ -292,6 +294,8 @@ export function shiftAction(a: {
   leagueType?: "redraft" | "keeper" | "dynasty";
   /** Give pieces already offered to another seller in this league; the pick is added to it. */
   offered?: Set<string>;
+  /** NFL teams with a game in the week ahead (null: schedule unknown, no bye check). */
+  playingTeams?: Set<string> | null;
 }): { text: string; players: string[] } | null {
   if (a.role === "rival") {
     const t = a.sim.teams.find((x) => x.roster_id === a.roster.roster_id);
@@ -321,6 +325,8 @@ export function shiftAction(a: {
     const targets = a.roster.player_ids
       .map((id) => ({ id, p: a.players?.get(id) }))
       .filter((x) => x.p && SKILL.has(pos(x.p)) && fit(x.id) && v(x.id) > 0)
+      // "He would start over your X" is a this-week claim: a target on bye (or with no NFL team) can't (#331 review).
+      .filter((x) => !a.playingTeams || (!!x.p?.team && a.playingTeams.has(x.p.team)))
       .sort((x, y) => v(y.id) - v(x.id) || x.id.localeCompare(y.id));
     // The piece offered comes from the offer canonical (issue #326): inside
     // the fairness band, never an injured player in redraft, and in dynasty
@@ -345,7 +351,8 @@ export function shiftAction(a: {
       if (!give) continue;
       a.offered?.add(give.player_id);
       const [get, out] = [playerName(t.p), playerName(a.players?.get(worst))];
-      const hurtNote = give.status && OUT_STATUSES.has(give.status) ? `, ${STATUS_WORDS[give.status] ?? "out this week"}` : "";
+      // Any injury tag the other manager will see on Sleeper is named, Questionable included (#331 review).
+      const hurtNote = give.status && (OUT_STATUSES.has(give.status) || STATUS_WORDS[give.status]) ? `, ${STATUS_WORDS[give.status] ?? "out this week"}` : "";
       // The reason they sell, tied to the named player so two sellers in one
       // league never print the same sentence (the brief lint bans repeats).
       // Odds go through fmtPct, the rounding every other line uses.

@@ -148,6 +148,31 @@ export interface StrategistFix {
    * 4.6-a-game starter over a healthy 8.2-a-game fallback.
    */
   startFallback?: boolean;
+  /**
+   * No bench fit: the best free agent who fits the slot and plays after the
+   * clock (now, or the inactives for a game-time call), from the same
+   * value-ranked pool as the brief's "Worth claiming" (waiver-pool.ts).
+   */
+  freeAgent?: FreeAgentPick | null;
+}
+
+export interface FreeAgentPick {
+  id: string;
+  name: string;
+  pos: Position;
+  team: string;
+  /** His game: the pickup must be in the lineup by then. */
+  kickoff: Date;
+}
+
+/** An unrostered player in this league, best first (loadWaiverPool). */
+export interface FreeAgentCandidate {
+  id: string;
+  name: string;
+  position: Position | null;
+  team: string | null;
+  injury: string | null;
+  status?: string | null;
 }
 
 export interface MoneyballSwap {
@@ -451,6 +476,8 @@ export function buildLeagueLineup(args: {
    * bracket, never from the regular-season matchup ids.
    */
   playoff?: PlayoffStatus | null;
+  /** This league's unrostered pool, best first (loadWaiverPool). Absent: no free agent is named. */
+  freeAgents?: FreeAgentCandidate[];
 }): LeagueLineup | { skip: string; settled?: boolean } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
@@ -532,6 +559,19 @@ export function buildLeagueLineup(args: {
     c.sort((a, b) => late(b) - late(a) || (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
     return c[0] ?? null;
   };
+  /** Best free agent for a slot with no bench fit, whose game starts after `after` (one pickup per player). */
+  const usedFa = new Set<string>();
+  const freeAgentFor = (slot: string, after: Date): FreeAgentPick | null => {
+    for (const c of args.freeAgents ?? []) {
+      if (usedFa.has(c.id) || !c.position || !c.team || c.injury || (c.status != null && c.status !== "Active")) continue;
+      if (!(SLOT_ELIGIBLE[slot] ?? []).includes(c.position)) continue;
+      const k = args.schedule.byTeam.get(c.team);
+      if (!k || k.at.getTime() <= after.getTime()) continue;
+      usedFa.add(c.id);
+      return { id: c.id, name: c.name, pos: c.position, team: c.team, kickoff: k.at };
+    }
+    return null;
+  };
   const minTime = (...ds: Array<Date | null | undefined>): Date | null => {
     const t = ds.filter((d): d is Date => !!d).map((d) => d.getTime());
     return t.length ? new Date(Math.min(...t)) : null;
@@ -553,7 +593,8 @@ export function buildLeagueLineup(args: {
       if (rep) used.add(rep.id);
       // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
       if (!rep && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
-      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : nextKick });
+      const fa = rep ? null : freeAgentFor(slot, args.now);
+      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa });
       return;
     }
     const p = read(id);
@@ -563,7 +604,8 @@ export function buildLeagueLineup(args: {
       owned.add(i);
       const rep = bestFor(slot);
       if (rep) used.add(rep.id);
-      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : nextKick });
+      const fa = rep ? null : freeAgentFor(slot, args.now);
+      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa });
       return;
     }
     starterReads.push({ i, slot, p });
@@ -578,6 +620,7 @@ export function buildLeagueLineup(args: {
       kind: "game_time", slot, starter: p, replacement: rep,
       lock: minTime(p.kickoff.at, rep?.kickoff?.at),
       inactives: { at, label: inactivesLabel(at, args.now) },
+      freeAgent: rep ? null : freeAgentFor(slot, at),
       startFallback:
         !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime() &&
         (p.injury === "Doubtful" || (rep.ppg?.shrunk ?? -Infinity) > (p.ppg?.shrunk ?? Infinity)),
