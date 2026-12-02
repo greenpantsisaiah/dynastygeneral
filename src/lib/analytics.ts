@@ -1,9 +1,11 @@
 "use client";
 
 import { sendGTMEvent } from "@next/third-parties/google";
+import type { SignupMethod } from "@/lib/growth/signup-event";
 
 type DGEvent =
   | { event: "brief_signup" }
+  | { event: "sign_up"; method: SignupMethod }
   | { event: "sleeper_username_submit"; username: string }
   | {
       event: "leagues_fetched";
@@ -47,5 +49,9 @@ type DGEvent =
   | { event: "day_pass_purchased"; value: number; currency: "USD" };
 
 export function track(payload: DGEvent) {
-  sendGTMEvent(payload);
+  try {
+    sendGTMEvent(payload);
+  } catch {
+    // Analytics must never break the page (blocked GTM, no dataLayer).
+  }
 }

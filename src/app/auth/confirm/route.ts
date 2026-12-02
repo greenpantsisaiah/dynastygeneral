@@ -13,6 +13,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/auth/safe-next";
+import { isNewAccount, withSignupFlag } from "@/lib/growth/signup-event";
 import { CONFIRM_CSRF_COOKIE, csrfMatches, renderConfirmHtml, sameOriginPost } from "@/lib/auth/confirm-page";
 
 const INCOMPLETE = "/login?error=That+sign-in+link+is+incomplete.+Request+a+new+one.";
@@ -54,12 +55,22 @@ export async function POST(req: Request) {
   if (!tokenHash || field("type") !== "magiclink") return NextResponse.redirect(new URL(INCOMPLETE, url), 303);
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
+  const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
   if (error) {
     console.error("[auth:confirm]", error.message);
     return NextResponse.redirect(new URL(EXPIRED, url), 303);
   }
-  const res = NextResponse.redirect(new URL(safeNextPath(field("next")), url), 303);
+  // A brand-new account gets a one-time flag for GA4 `sign_up`
+  // (src/lib/growth/signup-event.ts). Any doubt = plain redirect.
+  const next = safeNextPath(field("next"));
+  let dest = next;
+  try {
+    const user = data?.user ?? data?.session?.user;
+    if (user && isNewAccount(user.created_at, Date.now())) dest = withSignupFlag(next, "email_link");
+  } catch {
+    dest = next;
+  }
+  const res = NextResponse.redirect(new URL(dest, url), 303);
   res.cookies.delete({ name: CONFIRM_CSRF_COOKIE, path: "/auth/confirm" });
   return res;
 }
