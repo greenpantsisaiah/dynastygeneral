@@ -100,7 +100,10 @@ export interface WeekRosterInput {
   manager: string;
   is_me: boolean;
   player_ids: string[];
+  /** Starters in the week that just finished (results, key-injury rows). */
   starters: string[];
+  /** The lineup set for the week ahead: offers come from outside it. Falls back to `starters`. */
+  lineup?: string[];
 }
 
 /** League-wide value rank cutoff for a "key injury" row. */
@@ -207,6 +210,8 @@ export function buildLeagueWeek(args: {
     const allIds = args.rosters.flatMap((r) => r.player_ids);
     const ranked = [...allIds].sort((a, b) => (args.valueById?.[b] ?? 0) - (args.valueById?.[a] ?? 0));
     const keyIds = new Set(ranked.slice(0, KEY_STARTER_VALUE_RANK).filter((id) => (args.valueById?.[id] ?? 0) > 0));
+    // One seller per give piece: the same bench player is never offered twice in a league (#331 review).
+    const offered = new Set<string>();
     for (const r of args.rosters) {
       if (r.is_me) continue;
       const a = oddsBefore?.[r.roster_id]?.playoff_pct;
@@ -239,7 +244,7 @@ export function buildLeagueWeek(args: {
             : alive && (hurt || intoHunt)
               ? "buyer"
               : null;
-      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType }) : null;
+      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType, offered }) : null;
       shifts.push({
         roster_id: r.roster_id,
         manager: r.manager,
@@ -285,6 +290,8 @@ export function shiftAction(a: {
   /** This manager's playoff chance now (0-1), the reason a seller sells. */
   playoffPct?: number | null;
   leagueType?: "redraft" | "keeper" | "dynasty";
+  /** Give pieces already offered to another seller in this league; the pick is added to it. */
+  offered?: Set<string>;
 }): { text: string; players: string[] } | null {
   if (a.role === "rival") {
     const t = a.sim.teams.find((x) => x.roster_id === a.roster.roster_id);
@@ -303,10 +310,12 @@ export function shiftAction(a: {
     // within FAIR_BAND) to offer for him. No such pair, no line.
     const pos = (p: SleeperPlayer | undefined) => (p?.position ?? "").toUpperCase();
     const v = (id: string) => a.valueById?.[id] ?? 0;
-    const fit = (id: string) => !OUT_STATUSES.has(a.players?.get(id)?.injury_status ?? "");
-    const myStarters = new Set(a.me.starters);
+    // Doubtful counts as out here: a target has to be able to start for you this week.
+    const fit = (id: string) => { const st = a.players?.get(id)?.injury_status ?? ""; return !OUT_STATUSES.has(st) && st !== "Doubtful"; };
+    const lineup = a.me.lineup ?? a.me.starters;
+    const myStarters = new Set(lineup);
     const worstAt = (p: string) =>
-      a.me.starters
+      lineup
         .filter((id) => pos(a.players?.get(id)) === p && fit(id))
         .sort((x, y) => v(x) - v(y))[0];
     const targets = a.roster.player_ids
@@ -318,7 +327,7 @@ export function shiftAction(a: {
     // an injured or older piece only on the rebuilder's terms.
     const rebuilding = a.playoffPct != null && a.playoffPct < 0.5;
     const bench = a.me.player_ids
-      .filter((id) => !myStarters.has(id))
+      .filter((id) => !myStarters.has(id) && !a.offered?.has(id))
       .map((id) => {
         const p = a.players?.get(id);
         return { player_id: id, name: playerName(p), position: pos(p), value: v(id), age: typeof p?.age === "number" ? p.age : null, status: p?.injury_status ?? null };
@@ -334,6 +343,7 @@ export function shiftAction(a: {
         sellerRebuilding: rebuilding,
       })[0];
       if (!give) continue;
+      a.offered?.add(give.player_id);
       const [get, out] = [playerName(t.p), playerName(a.players?.get(worst))];
       const hurtNote = give.status && OUT_STATUSES.has(give.status) ? `, ${STATUS_WORDS[give.status] ?? "out this week"}` : "";
       // The reason they sell, tied to the named player so two sellers in one

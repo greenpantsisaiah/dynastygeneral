@@ -96,6 +96,13 @@ export async function buildBriefLeagues(args: {
                 is_me: r.is_me,
                 player_ids: r.player_ids,
                 starters: resultRows.find((m) => m.roster_id === r.roster_id)?.starters ?? [],
+                // The lineup set for the week ahead (falling back to Sleeper's roster starters): what an offer
+                // may take from the bench and what "he would start over your X" compares against (#331 review:
+                // the finished week's lineup put starters on the trade block).
+                lineup: [
+                  (matchupsByWeek[resultsWeek + 1] ?? []).find((m) => m.roster_id === r.roster_id)?.starters,
+                  rosters.find((x) => x.roster_id === r.roster_id)?.starters as string[] | undefined,
+                ].find((s): s is string[] => Array.isArray(s) && s.length > 0),
               })),
               matchupsByWeek,
               resultsWeek,

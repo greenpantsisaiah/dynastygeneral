@@ -76,9 +76,16 @@ async function main() {
     console.log(`\n${label}`);
     const players = snap.players as Record<string, { full_name?: string; injury_status?: string | null; age?: number | null }>;
     const byName = new Map(Object.values(players).map((p) => [p.full_name ?? "", p]));
+    const idByName = new Map(Object.entries(players).map(([id, p]) => [p.full_name ?? "", id]));
+    type SnapLeague = { league: { league_id: string; settings: { type?: number } }; rosters: Array<{ roster_id: number; owner_id: string | null; co_owners?: string[] | null; starters?: string[] }>; matchups: Record<string, Array<{ roster_id: number; starters?: string[] }>> };
     for (const l of model.leagues) {
-      const lg = (snap.leagues as Array<{ league: { league_id: string; settings: { type?: number } } }>).find((x) => x.league.league_id === l.leagueId);
+      const lg = (snap.leagues as unknown as SnapLeague[]).find((x) => x.league.league_id === l.leagueId);
       const redraft = (lg?.league.settings.type ?? 0) === 0;
+      // The lineup set for the week ahead: the week after the results week, else Sleeper's roster starters.
+      const mine = lg?.rosters.find((r) => r.owner_id === snap.user.user_id || (r.co_owners ?? []).includes(snap.user.user_id));
+      const ahead = lg?.matchups[String(resultsWeek + 1)]?.find((m) => m.roster_id === mine?.roster_id)?.starters;
+      const lineup = new Set(ahead?.length ? ahead : mine?.starters ?? []);
+      const gives: string[] = [];
       for (const s of l.week?.shifts ?? []) {
         if (s.role !== "seller" || !s.action) continue;
         lines++;
@@ -98,9 +105,17 @@ async function main() {
         if (!redraft && rebuilding && typeof t?.age === "number") check(`${l.leagueName}: rebuilder never gets an older piece`, typeof g?.age === "number" && g.age <= t.age, where);
         check(`${l.leagueName}: carries a fairness phrase`, /about even|you add \d+%|under his value/.test(s.action), where);
         if (l.verdict?.trade_window.open && l.verdict.trade_window.deadline_week != null) check(`${l.leagueName}: ends with a trade-by`, /Send it before .+, the week \d+ deadline\.$/.test(s.action), where);
-        check(`${l.leagueName}: no em dash`, !s.action.includes("—"));
+        check(`${l.leagueName}: no em dash`, !s.action.includes("\u2014"));
+        const giveId = idByName.get(give);
+        gives.push(give);
+        check(`${l.leagueName}: the piece offered is not in this week's lineup`, !!giveId && !lineup.has(giveId), where);
+        const over = s.action.match(/start over your (.+?) \(\d+\)/)?.[1] ?? "";
+        check(`${l.leagueName}: the player he would start over is in this week's lineup`, lineup.has(idByName.get(over) ?? ""), where);
+        const tStatus = byName.get(get)?.injury_status ?? null;
+        check(`${l.leagueName}: the target can play this week`, !tStatus || !(UNAVAILABLE.has(tStatus) || tStatus === "Doubtful"), `${get}: ${tStatus}`);
         if (l.leagueName === "777.") check("777.: the Drake Maye offer is gone", !/Offer Drake Maye/.test(s.action), where);
       }
+      if (gives.length) check(`${l.leagueName}: no piece is offered to two sellers`, new Set(gives).size === gives.length, gives.join(", "));
     }
   }
   check("real snapshots produce seller lines to check", lines >= (week13 ? 1 : 3), String(lines));
