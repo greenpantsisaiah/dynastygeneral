@@ -8,7 +8,7 @@
 
 import { round5, VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type StrategistFix, nothingToSet } from "./lineup";
+import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
 import { rankPhrase, type DefenseRead } from "./matchup";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
@@ -87,18 +87,10 @@ function gameTimeLines(gt: Fx[]): string[] {
   }
   const out: string[] = [];
   for (const [label, xs] of groups) {
-    const byName = new Map<string, { status: string; leagues: string[] }>();
-    for (const { f, l } of xs) {
-      const e = byName.get(f.starter!.name) ?? { status: f.starter!.injury ?? "Questionable", leagues: [] };
-      e.leagues.push(inLeague(l));
-      byName.set(f.starter!.name, e);
-    }
-    const who = [...byName].map(([n, e]) => `${n} (${e.status}, ${andList(e.leagues)})`);
-    const kickoff = kick(xs[0].f.starter!, xs[0].l.asOf);
-    const many = byName.size > 1;
-    const allEarly = xs.every(({ f }) => f.startFallback);
-        const wait = allEarly ? ", after your other option plays." : `, and Sleeper lets you swap ${many ? "each" : "him"} until kickoff.`;
-    out.push(`${andList(who)} ${many ? "are" : "is"} listed for the ${kickoff} CT ${many ? "games" : "game"}. Inactives come out ${label} CT${wait}`);
+    // No status recital (Isaiah, 2026-12-02: the "X (Questionable, league), Y (Questionable, league) are listed
+    // for ... Inactives come out ..." paragraph was "useless fluff" that read as AI). Each player is named once,
+    // inside the move that matters: "By Sun 10:30 AM CT: if X sits, start Y in League". Lint: statusRecital in
+    // src/lib/copy/actionable.ts, checked by evals/game-day.test.ts.
     const steps: Array<{ starter: string; rep: string; league: string }> = [];
     const none: string[] = [];
     const early: string[] = [];
@@ -134,11 +126,12 @@ function gameTimeLines(gt: Fx[]): string[] {
     // matching fallbacks to starters, and Derrick Henry had a different fallback in each league).
     if (steps.length) {
       const ifs = steps.map((x) => `if ${x.starter} sits, start ${x.rep} in ${x.league}`);
-      tail.push(`${ifs[0].charAt(0).toUpperCase()}${ifs[0].slice(1)}${ifs.length > 1 ? `; ${ifs.slice(1).join("; ")}` : ""}.`);
+      // The clock rides on the move itself (inactives time, the same one the headline uses), never a separate status paragraph.
+      tail.push(`By ${label.replace(/^at /, "").replace(/ at /, " ")} CT: ${ifs.join("; ")}.`);
     }
     tail.push(...early);
     // Name the player the fallback is for: "777. has no healthy fit" read as contradicting an empty-slot fill in 777. (design-qa, 2026-11-29).
-    if (none.length) tail.push(`No healthy bench player can replace ${andList(none)}.`);
+    if (none.length) tail.push(`No healthy bench player can replace ${andList(none)}${steps.length ? "" : ` if ruled out by ${label.replace(/^at /, "").replace(/ at /, " ")} CT`}.`);
     out.push(tail.join(" "));
   }
   return out.filter(Boolean);
@@ -238,7 +231,27 @@ export function lineupVerdict(l: LeagueLineup, short = false): string {
   const facts = ["no starter still to play is on bye or carries an injury tag in Sleeper"];
   if (l.checkedSlots > 0) facts.push("no bench player clearly outscores one");
   if (!tough.length) facts.push("no QB, RB, WR or TE starter faces a top-3 defense at his position");
-  return tidy(`Already optimal: ${andList(facts)}. Inactives come out 90 minutes before each kickoff.${extra ? ` ${extra}` : ""}`);
+  return tidy(`Already optimal: ${andList(facts)}.${extra ? ` ${extra}` : ""}`);
+}
+
+/**
+ * A hold with why (Isaiah, 2026-12-02): the raw rate says swap, but it came
+ * while a teammate ahead of him was out, and that teammate plays this week.
+ */
+/** "Kenneth Walker III" -> "Walker" (second mention of a name). */
+export function lastName(full: string): string {
+  const parts = full.split(" ").filter((w) => !/^(Jr\.?|Sr\.?|II|III|IV|V)$/.test(w));
+  return parts.length > 1 ? parts[parts.length - 1] : full;
+}
+
+export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
+  const b = h.bench;
+  const rs = b.roleShift!;
+  const lead = rs.lead;
+  const why = rs.fillInGames >= rs.gamesAll
+    ? `${b.name}'s ${fmt1(rs.rawAll)} points a game came in the ${plural(rs.gamesAll, "game")} ${lead} missed`
+    : `${rs.fillInGames} of ${b.name}'s ${rs.gamesAll} games came while ${lead} was out; with ${lead} playing he averages ${fmt1(b.ppg!.raw)} points a game over ${plural(rs.gamesAll - rs.fillInGames, "game")}`;
+  return `In ${inLeague(l)}, keep ${h.starter.name} in over ${b.name}. ${why}, and ${lastName(lead)} is back this week.`;
 }
 
 export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
@@ -251,6 +264,7 @@ export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   );
   const mcalls = byLock(leagues).flatMap((l) => calls(l).filter((m) => m.alt).map((m) => matchupMove(m, l)));
   lines.push(...mcalls);
+  lines.push(...byLock(leagues).flatMap((l) => (l.roleHolds ?? []).map((h) => roleHoldLine(h, l))));
   if (swaps.length > shown.length) lines.push(`${plural(swaps.length - shown.length, "more swap")} clear${swaps.length - shown.length === 1 ? "s" : ""} the same bar; the buttons below open those lineups.`);
   const other = swaps.length || mcalls.length || leagues.some((l) => l.fixes.length);
   if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, by points per game this season.`);

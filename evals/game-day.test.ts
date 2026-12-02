@@ -13,6 +13,7 @@ import { actAndHoldTogether } from "../src/lib/copy/actionable";
 import { actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
+import { statusRecital } from "../src/lib/voice/tagline-rules";
 import { buildLineupLanding } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
@@ -251,7 +252,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
           const by = gt.inactives!.label.replace(/^at /, "");
           const hl = panelHeadline({ week: 12, leagues: [wl, quiet(1)], skipped: [] });
           check("pending check (inactives first): headline gives the if-then move at the inactives time", hl === `If ${gt.starter!.name} is ruled out at ${by} CT, start ${gt.replacement!.name} in Watson's Massage Parlor.`, hl);
-          check("pending check (inactives first): Strategist says the same move and the same inactives time", strat([wl]).includes(`Inactives come out ${gt.inactives!.label} CT`) && strat([wl]).includes(`If ${gt.starter!.name} sits, start ${gt.replacement!.name} in Watson's Massage Parlor.`), strat([wl]));
+          check("pending check (inactives first): Strategist says the same move and the same inactives time", strat([wl]).includes(`By ${by} CT: if ${gt.starter!.name} sits, start ${gt.replacement!.name} in Watson's Massage Parlor.`), strat([wl]));
           check("pending check (inactives first): callout uses the same time", agreeLine([wl]).includes(`Check ${gt.starter!.name}'s status by ${by} CT.`), agreeLine([wl]));
           check("pending check (inactives first): subject names the same deadline", gameDaySubject({ week: 12, leagues: [wl, quiet(1)], skipped: [] }).startsWith(`Decide on Higgins by ${by} CT.`));
         }
@@ -366,7 +367,8 @@ console.log("not playing");
   dp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Doubtful", status: "Active" } as unknown as SleeperPlayer);
   const r = buildLeagueLineup({ ...base, players: dp, now: sunday10 }) as LeagueLineup;
   const lines = strategistRead([r]).lines.join(" ");
-  check("Doubtful prints as Doubtful, never as Questionable", lines.includes("Ty Q (Doubtful, Test League)") && !/Ty Q[^.]*is Questionable/.test(lines), lines);
+  // 2026-12-02: the status roll call ("Ty Q (Doubtful, Test League) is listed ...") is gone; a Doubtful starter is never called Questionable.
+  check("Doubtful is never printed as Questionable", lines.includes("Ty Q") && !/Ty Q[^.]*Questionable/.test(lines), lines);
   check("a Doubtful starter is not in root for", !(r.game?.mine ?? []).some((p) => p.id === "t1"));
 }
 
@@ -539,6 +541,78 @@ console.log("send guard");
   check("week 1 is not confused with week 12", weekGuard([{ user_id: "A", kind: `${pre}x` }], "game_day_2026_w1_", "broadcast").sentUsers.size === 0);
   const route = readFileSync(join(process.cwd(), "src/app/api/cron/game-day/route.ts"), "utf8");
   check("cron applies the week guard before sending", route.includes("weekGuard(") && route.indexOf("weekGuard(") < route.indexOf("resend.emails.send") && route.includes("done.add(u)"));
+}
+
+// ---------- returning starter (Isaiah, 2026-12-02) ----------
+// "Start Emmett Johnson over Khalil Shakir in 777." on Johnson's 31.1 a game over 3 games: all 3 came while
+// Kenneth Walker III was out, and Walker plays week 13. Real-league snapshot, captured 2026-12-01.
+{
+  console.log("returning starter");
+  const snap = JSON.parse(readFileSync(join(process.cwd(), "evals/fixtures/look-back/izzydabomb-week12-final.json"), "utf8"));
+  const e = snap.leagues.find((l: { league: { name: string } }) => l.league.name === "777.");
+  const sched13 = parseNflSchedule(readFileSync(join(process.cwd(), "evals/fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), "2026", 13);
+  const mine = e.rosters.find((r: { owner_id: string }) => r.owner_id === snap.user.user_id);
+  const mbw: Record<number, SleeperMatchup[]> = {};
+  for (const [k, v] of Object.entries(e.matchups)) mbw[Number(k)] = v as SleeperMatchup[];
+  // The lineup Isaiah saw: Shakir starting at FLEX, Johnson on the bench.
+  mbw[13] = mbw[13].map((r) => (r.roster_id === mine.roster_id ? { ...r, starters: (r.starters ?? []).map((id) => (id === "13337" ? "8134" : id)) } : r));
+  const run = (walkerTag: string | null) => {
+    const pl = new Map<string, SleeperPlayer>(Object.entries(snap.players) as Array<[string, SleeperPlayer]>);
+    pl.set("8151", { ...(pl.get("8151") as object), injury_status: walkerTag } as unknown as SleeperPlayer);
+    return buildLeagueLineup({
+      input: { league: e.league, rosters: e.rosters, users: e.users, matchupsByWeek: mbw }, sleeperUserId: snap.user.user_id, week: 13,
+      schedule: sched13, players: pl, now: new Date("2026-12-02T22:00:00Z"), playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7,
+    }) as LeagueLineup;
+  };
+  const back = run(null);
+  const isJohnsonSwap = (x: { bench: { id: string } }) => x.bench.id === "13337";
+  check("Walker back: no swap of Emmett Johnson in on his fill-in games", !back.swaps.some(isJohnsonSwap), JSON.stringify(back.swaps.map((x) => x.bench.name)));
+  check("Walker back: Johnson is never the fill for a hole either", !back.fixes.some((f) => f.replacement?.id === "13337"));
+  const hold = (back.roleHolds ?? []).find(isJohnsonSwap);
+  check("Walker back: the swap is held, with the returning lead named", !!hold && hold.bench.roleShift?.lead === "Kenneth Walker III" && hold.bench.roleShift.fillInGames === 3);
+  const mbLines = moneyballRead([back]).lines.join(" ");
+  check(
+    "Walker back: Moneyballer says keep Shakir and why",
+    mbLines.includes("keep Khalil Shakir in over Emmett Johnson") && mbLines.includes("came in the 3 games Kenneth Walker III missed") && mbLines.includes("Walker is back this week"),
+    mbLines,
+  );
+  check("Walker back: the hold is not counted as a decision", !/start Emmett Johnson/.test(panelHeadline({ week: 13, leagues: [back], skipped: [] })));
+  // Walker still Out: the fill-in sample is the right sample, and the engine may use it.
+  const out = run("Out");
+  check("Walker Out: no role adjustment (Johnson's games are the right sample)", !out.roleHolds?.length && [...out.swaps.map((x) => x.bench), ...out.fixes.map((f) => f.replacement)].some((p) => p?.id === "13337" && !p.roleShift));
+  // Status filler never returns (Isaiah, 2026-12-02: "useless fluff that makes this feel too AI").
+  for (const [name, l] of [["Walker back", back], ["Walker Out", out], ["synthetic", at10]] as const) {
+    const txt = [...strategistRead([l]).lines, ...moneyballRead([l]).lines, ...gamblerRead([l]).lines, lineupVerdict(l)].join(" ");
+    const bad = statusRecital(txt);
+    check(`${name}: no injury-status roll call in the analyst cards`, !bad, bad ?? "");
+    check(`${name}: no "inactives come out" / "lets you swap" filler`, !/inactives come out|lets you swap/i.test(txt), txt);
+  }
+  check("statusRecital catches the 2026-12-02 paragraph", !!statusRecital("Christian Watson (Questionable, 777.), Carnell Tate (Questionable, 12 Man. and Finders Keepers) are listed for the Sun 12:00 PM CT games."));
+  check("statusRecital passes the fallback line", !statusRecital("By Sun 10:30 AM CT: if Christian Watson sits, start Caleb Douglas in 777.; if Carnell Tate sits, start Caleb Douglas in 12 Man."));
+}
+
+// Partial split on a synthetic league: only the fill-in games drop out of the rate.
+{
+  console.log("returning starter (partial split)");
+  const pl = new Map(players);
+  pl.set("rb2", { player_id: "rb2", full_name: "Bo Backup", position: "RB", team: "MIA", injury_status: null, status: "Active", depth_chart_order: 2 } as unknown as SleeperPlayer);
+  pl.set("r2", { player_id: "r2", full_name: "Rex Back", position: "RB", team: "MIA", injury_status: "Questionable" } as unknown as SleeperPlayer);
+  pl.set("rb1", { player_id: "rb1", full_name: "Lee Lead", position: "RB", team: "MIA", injury_status: null, status: "Active", depth_chart_order: 1 } as unknown as SleeperPlayer);
+  const mbw: Record<number, SleeperMatchup[]> = {};
+  for (let w = 1; w <= 12; w++) {
+    const leadOut = w >= 9; // lead missed weeks 9-11
+    const myPts = { ...pts(w), rb2: leadOut ? 30 : 6 };
+    mbw[w] = [
+      { roster_id: 1, matchup_id: 1, points: 100, starters, players: [...rosterPlayers, "rb2"], players_points: w < 12 ? myPts : {} },
+      { roster_id: 2, matchup_id: 1, points: 95, starters: [], players: ["rb1"], players_points: w < 12 ? { rb1: leadOut ? 0 : 18 } : {} },
+      ...matchupsByWeek[w].slice(2),
+    ] as unknown as SleeperMatchup[];
+  }
+  const r = buildLeagueLineup({ ...base, players: pl, input: { ...base.input, matchupsByWeek: mbw }, now: sunday10 }) as LeagueLineup;
+  const bo = [...r.fixes.map((f) => f.replacement), ...r.swaps.map((x) => x.bench), ...(r.roleHolds ?? []).map((h) => h.bench)].find((p) => p?.id === "rb2")
+    ?? r.fixes.find((f) => f.starter?.id === "r1")?.replacement;
+  const read = bo?.id === "rb2" ? bo : null;
+  check("partial split: 3 fill-in games dropped, 8 kept at 6.0", !!read && read.roleShift?.fillInGames === 3 && read.ppg?.games === 8 && Math.abs(read.ppg.raw - 6) < 1e-9, JSON.stringify(read?.ppg));
 }
 
 if (failed > 0) {
