@@ -37,9 +37,7 @@ const GAMES_CSV = join(__dirname, "fixtures", "real-leagues", "nflverse-games-20
  * Invariant ids that fail on main today, with the open PR that fixes each.
  * Remove the entry in the PR that fixes it (this suite fails until you do).
  */
-const KNOWN_OPEN: Record<string, string> = {
-  "sunday_night: headline does not call every lineup set while a slot is empty": "#239",
-};
+const KNOWN_OPEN: Record<string, string> = {};
 
 let passed = 0;
 let failed = 0;
@@ -185,7 +183,7 @@ async function main() {
 
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
-  const { agreeLine, buildLineupDesk, lineupVerdict, panelHeadline } = await import("../src/lib/email/game-day/panel");
+  const { agreeLine, buildLineupDesk, fitsHeadline, headlineMove, lineupVerdict, panelHeadline } = await import("../src/lib/email/game-day/panel");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
   const { nothingToSet } = await import("../src/lib/email/game-day/lineup");
   const { hasGameDayRead } = await import("../src/lib/email/trade-desk/render");
@@ -560,8 +558,20 @@ async function main() {
           // The action box's first move is the headline's first move (live week 16, 2026-11-29: headline said
           // the Finders Keepers swap first, the box said "First, fix the empty K in 777.").
           const box = agreeLine(panel.leagues);
-          const fm = (box.match(/^First, (.+?)\.(?: Check the|$)/)?.[1] ?? box.match(/ 1\. (.+?)\.(?: 2\. | Check the|$)/)?.[1] ?? "").toLowerCase();
-          if (fm) check(`${sc.name}: action box starts with the headline's move`, panelHeadline(panel).toLowerCase().includes(fm), `${panelHeadline(panel)} || ${box}`);
+          // #243: one ordering rule. The headline names the same first move (full names, or surnames when it would run
+          // past 3 phone lines) and the box lists it first.
+          const hm = headlineMove(panel);
+          if (hm) {
+            check(`${sc.name}: action box starts with the headline's move`, (panelHeadline(panel).includes(hm.clause) || panelHeadline(panel).includes(hm.short)) && (box.startsWith(`First, ${hm.clause}`) || box.toLowerCase().includes(` 1. ${hm.clause}`.toLowerCase())), `${panelHeadline(panel)} || ${box}`);
+          }
+          // #243: the headline is the count plus the first move, at most 3 lines at 390 px; no bare "Then 1 in 777.".
+          check(`${sc.name}: headline fits 3 phone lines`, fitsHeadline(desk.headline), `${[...desk.headline].length}: ${desk.headline}`);
+          check(`${sc.name}: headline never lists other leagues without their moves`, !/\bThen \d+ (?:in|more)\b/.test(desk.headline), desk.headline);
+          // #243: every Strategist fallback names the starter it replaces.
+          const stratText = email.text.split("\n").join(" ");
+          check(`${sc.name}: every Strategist fallback names the starter it replaces`, !/If (?:one|he) sits, the move is/.test(stratText), stratText.match(/If (?:one|he) sits[^.]*\./)?.[0]);
+          // #239 / #243: a slot too late to fill is stated in the headline or on the Strategist card, never hidden.
+          if (missed.length) check(`${sc.name}: a too-late empty slot is named`, missed.every((n) => `${desk.headline} ${stratText}`.includes(`${n} plays without`)), missed.join(", "));
           // design-qa on #244: a list always names every move, and "by lock time" means lock times never go backwards.
           check(`${sc.name}: order box never points at a list it does not show`, !/in the order above/.test(box), box);
           if (/^In this order, by lock time[.;]/.test(box)) {
