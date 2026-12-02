@@ -23,6 +23,8 @@ export const BANNED_PHRASES: ReadonlyArray<{ phrase: string; why: string }> = [
   { phrase: "war year", why: "2026-11-29 design-qa: product jargon; say \"Title window opens YEAR\"" },
   { phrase: "analysts, one decision", why: "2026-11-30 design-qa (AI6): slogan with no fact; say what the analysts do" },
   { phrase: "the argument, not just the verdict", why: "2026-11-30 design-qa (AI6): AI-coded contrast line with no fact" },
+  { phrase: "inactives come out", why: "2026-12-02 Isaiah: status filler (\"Inactives come out Sun at 10:30 AM CT\"); put the time on the move: \"By 10:30 AM CT: if X sits, start Y\"" },
+  { phrase: "lets you swap", why: "2026-12-02 Isaiah: \"Sleeper lets you swap each until kickoff\" is filler every Sleeper user knows" },
 ];
 
 /**
@@ -45,5 +47,23 @@ export function taglineProblem(line: string): string | null {
   for (const b of BANNED_PATTERNS) if (b.pattern.test(line)) return `banned shape ${b.pattern} (${b.why})`;
   if (line.includes("—")) return "em dash";
   if (!/\d/.test(line) && !POSITION.test(line)) return "no fact: a tagline must carry a number or a position";
+  return null;
+}
+
+/**
+ * Status recital (Isaiah, 2026-12-02): "Christian Watson (Questionable, 777.),
+ * Carnell Tate (Questionable, 12 Man.) ... are listed for the Sun 12:00 PM CT
+ * games" restates Sleeper's injury tags without a move. "Useless fluff that
+ * makes this feel too AI." A player belongs in copy inside the move about him
+ * ("if X sits, start Y"), not in a roll call of tags. Matches two or more
+ * "Name (Status" parentheticals, or the "are listed for the" roll-call verb.
+ * Run over rendered text; null when clean.
+ */
+const TAG = "(?:Questionable|Doubtful|Out|IR|Probable|Suspended)";
+export function statusRecital(text: string): string | null {
+  const tags = text.match(new RegExp(`[A-Z][\\w.'-]+(?: [A-Z][\\w.'-]+)* \\(${TAG}\\b`, "g")) ?? [];
+  if (tags.length >= 2) return `status roll call: ${tags.slice(0, 3).join("; ")}`;
+  const listed = text.match(/\b(?:is|are) listed (?:for|as) /i);
+  if (listed) return `status roll call: "${listed[0].trim()}"`;
   return null;
 }

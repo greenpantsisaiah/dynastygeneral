@@ -95,6 +95,34 @@ export interface LineupPlayer {
   bye: boolean;
   locked: boolean;
   ppg: PpgRead | null;
+  /**
+   * Set when some of his games came while a teammate ahead of him at his
+   * position was out, and that teammate plays this week. `ppg` then counts
+   * only the games the teammate played (Isaiah, 2026-12-02: Emmett Johnson's
+   * 31.1 a game came in the 3 games Kenneth Walker III missed).
+   */
+  roleShift?: RoleShift | null;
+}
+
+/** A sample split by a returning teammate (see LineupPlayer.roleShift). */
+export interface RoleShift {
+  /** The teammate who is back this week. */
+  lead: string;
+  /** His games (on this roster) while the lead was out; dropped from `ppg`. */
+  fillInGames: number;
+  /** His full sample before the split. */
+  gamesAll: number;
+  rawAll: number;
+}
+
+/**
+ * A bench player whose full-season rate would have cleared the swap bar,
+ * held because that rate came while a starter ahead of him was out.
+ */
+export interface RoleHold {
+  slot: string;
+  starter: LineupPlayer;
+  bench: LineupPlayer;
 }
 
 export type FixKind = "cant_play" | "bye" | "empty" | "game_time";
@@ -188,6 +216,8 @@ export interface LeagueLineup {
   leagueName: string;
   fixes: StrategistFix[];
   swaps: MoneyballSwap[];
+  /** Swaps the raw rate asked for, held because the rate came while a teammate ahead was out. */
+  roleHolds?: RoleHold[];
   /** Starters facing a bottom-3 defense at their position (league scoring). */
   matchups: MatchupCall[];
   /** The kept starter with the softest matchup, when it sits in the generous half of the league. */
@@ -275,9 +305,10 @@ export function seasonPpg(
   rosterId: number,
   playerId: string,
   week: number,
-): { games: number; raw: number } {
+): { games: number; raw: number; weeks: number[]; points: number[] } {
   let total = 0;
-  let games = 0;
+  const weeks: number[] = [];
+  const points: number[] = [];
   for (const [wk, rows] of Object.entries(matchupsByWeek)) {
     if (Number(wk) >= week) continue;
     const row = rows.find((r) => r.roster_id === rosterId);
@@ -285,9 +316,91 @@ export function seasonPpg(
     const pts = pointsMap(row)[playerId];
     if (pts == null || pts === 0) continue;
     total += pts;
-    games++;
+    weeks.push(Number(wk));
+    points.push(pts);
   }
-  return { games, raw: games > 0 ? total / games : 0 };
+  const games = weeks.length;
+  return { games, raw: games > 0 ? total / games : 0, weeks, points };
+}
+
+/**
+ * Every rostered player's points by week across ALL rosters in the league
+ * (league scoring), before `week`. A 0 for a rostered player means he did
+ * not score that week; a missing week means nobody rostered him.
+ */
+export function leagueWeekPoints(
+  matchupsByWeek: Record<number, SleeperMatchup[]>,
+  week: number,
+): Map<string, Map<number, number>> {
+  const out = new Map<string, Map<number, number>>();
+  for (const [wk, rows] of Object.entries(matchupsByWeek)) {
+    const w = Number(wk);
+    if (w >= week) continue;
+    for (const row of rows) {
+      const pts = pointsMap(row);
+      for (const id of row.players ?? []) {
+        if (isEmpty(id)) continue;
+        const m = out.get(id) ?? new Map<number, number>();
+        m.set(w, pts[id] ?? 0);
+        out.set(id, m);
+      }
+    }
+  }
+  return out;
+}
+
+const depthOrder = (p: SleeperPlayer | undefined): number | null => {
+  const v = (p as Record<string, unknown> | undefined)?.depth_chart_order;
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+};
+
+/**
+ * Role check (Isaiah, 2026-12-02): a backup's points while the starter ahead
+ * of him is out do not carry over once that starter is back. For a player on
+ * `team` at `pos` with games in `weeks`, find a teammate at the same
+ * position who (a) plays this week (no Out / IR / PUP / suspended /
+ * Doubtful tag, still on the team), (b) is ahead of him (Sleeper depth chart
+ * when both have one, else a higher league scoring rate), and (c) missed at
+ * least one of his games (rostered in this league that week, scored 0 while
+ * he scored). Returns the lead and the weeks to drop, or null.
+ */
+export function returningLead(args: {
+  playerId: string;
+  pos: string;
+  team: string;
+  weeks: number[];
+  rawAll: number;
+  players: Map<string, SleeperPlayer>;
+  leaguePoints: Map<string, Map<number, number>>;
+  /** Teams with a game this week; a lead whose team is idle is not "back". */
+  playsThisWeek: (team: string) => boolean;
+}): { lead: { id: string; name: string }; dropWeeks: number[] } | null {
+  if (!args.weeks.length || !args.playsThisWeek(args.team)) return null;
+  const me = args.players.get(args.playerId);
+  const myDepth = depthOrder(me);
+  let best: { id: string; name: string; dropWeeks: number[] } | null = null;
+  for (const [id, byWeek] of args.leaguePoints) {
+    if (id === args.playerId) continue;
+    const p = args.players.get(id);
+    if (!p) continue;
+    const r = p as Record<string, unknown>;
+    if (r.team !== args.team || playerPosition(p) !== args.pos) continue;
+    const inj = (r.injury_status as string | null | undefined) || null;
+    if (inj && (CANT_PLAY[inj] || inj === "Doubtful")) continue;
+    if (typeof r.status === "string" && r.status !== "Active") continue;
+    const dropWeeks = args.weeks.filter((w) => byWeek.get(w) === 0);
+    if (!dropWeeks.length) continue;
+    const theirDepth = depthOrder(p);
+    let ahead: boolean;
+    if (myDepth != null && theirDepth != null) ahead = theirDepth < myDepth;
+    else {
+      const played = [...byWeek.values()].filter((v) => v > 0);
+      ahead = played.length >= MIN_GAMES && played.reduce((a, b) => a + b, 0) / played.length >= args.rawAll;
+    }
+    if (!ahead) continue;
+    if (!best || dropWeeks.length > best.dropWeeks.length) best = { id, name: playerName(id, p) ?? id, dropWeeks };
+  }
+  return best ? { lead: { id: best.id, name: best.name }, dropWeeks: best.dropWeeks } : null;
 }
 
 function playerName(id: string, p: SleeperPlayer | undefined): string | null {
@@ -349,6 +462,8 @@ export function buildLeagueLineup(args: {
   const rosterIds = (row?.players ?? (mine.players as string[] | undefined) ?? []).filter((id) => !isEmpty(id));
   const reserve = new Set([...((mine.reserve as string[] | undefined) ?? []), ...((mine.taxi as string[] | undefined) ?? [])]);
 
+  let lp: Map<string, Map<number, number>> | null = null;
+  const leaguePoints = () => (lp ??= leagueWeekPoints(matchupsByWeek, args.week));
   const read = (id: string): LineupPlayer | null => {
     const p = args.players.get(id);
     const name = playerName(id, p);
@@ -358,7 +473,21 @@ export function buildLeagueLineup(args: {
     const team = (r.team as string | null | undefined) ?? (pos === "DST" ? id : null);
     const kickoff = team ? args.schedule.byTeam.get(team) ?? null : null;
     const bye = !!team && !kickoff && NFL_TEAMS.has(team) && args.schedule.byTeam.size > 0;
-    const s = seasonPpg(matchupsByWeek, mine.roster_id, id, args.week);
+    const season = seasonPpg(matchupsByWeek, mine.roster_id, id, args.week);
+    let s: { games: number; raw: number } = season;
+    let roleShift: RoleShift | null = null;
+    if (pos && SKILL.has(pos) && team) {
+      const shift = returningLead({
+        playerId: id, pos, team, weeks: season.weeks, rawAll: season.raw,
+        players: args.players, leaguePoints: leaguePoints(), playsThisWeek: (t) => args.schedule.byTeam.has(t),
+      });
+      if (shift) {
+        const drop = new Set(shift.dropWeeks);
+        const kept = season.points.filter((_, j) => !drop.has(season.weeks[j]));
+        s = { games: kept.length, raw: kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length : 0 };
+        roleShift = { lead: shift.lead.name, fillInGames: shift.dropWeeks.length, gamesAll: season.games, rawAll: season.raw };
+      }
+    }
     const status = typeof r.status === "string" ? r.status : null;
     const offRoster = pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
     return {
@@ -368,6 +497,7 @@ export function buildLeagueLineup(args: {
       kickoff, bye,
       locked: !!kickoff && kickoff.at.getTime() <= args.now.getTime(),
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
+      roleShift,
     };
   };
 
@@ -459,6 +589,22 @@ export function buildLeagueLineup(args: {
       slot: best.s.slot, starter: best.s.p, bench: best.b, p_higher: normCdf(best.z),
       lock: minTime(best.s.p.kickoff?.at, best.b.kickoff?.at)!,
     });
+  }
+
+  // Holds: a bench player the full-season rate would have swapped in, whose rate came while a teammate
+  // ahead of him was out and that teammate is back (Isaiah, 2026-12-02). Said as a hold, with why.
+  const roleHolds: RoleHold[] = [];
+  for (const b of bench) {
+    const rs = b.roleShift;
+    if (!rs || used.has(b.id) || !healthy(b) || !b.pos) continue;
+    const full = shrinkPpg(b.pos, rs.gamesAll, rs.rawAll);
+    let hold: { s: (typeof open)[number]; z: number } | null = null;
+    for (const s of open) {
+      if (taken.has(s.i) || !fits(s.slot, b)) continue;
+      const zFull = swapZ(s.p.ppg, full);
+      if (zFull != null && zFull >= SWAP_Z && (!hold || zFull > hold.z)) hold = { s, z: zFull };
+    }
+    if (hold) roleHolds.push({ slot: hold.s.slot, starter: hold.s.p, bench: b });
   }
 
   // Matchups: starters left alone who face one of the stingiest defenses at their position.
@@ -567,6 +713,7 @@ export function buildLeagueLineup(args: {
     leagueName: league.name.trim(),
     fixes,
     swaps,
+    roleHolds,
     matchups,
     bestMatchup,
     checkedSlots: open.length - swaps.length,
