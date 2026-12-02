@@ -4,6 +4,7 @@ import "./globals.css";
 import { FeedbackWidget } from "@/components/feedback/feedback-widget";
 import { WhatsNewRibbon } from "@/components/whats-new-ribbon";
 import { CookieBanner } from "@/components/cookie-banner";
+import { SignupTracker } from "@/components/signup-tracker";
 import { Footer } from "@/components/landing/footer";
 import { getOptionalUser } from "@/lib/auth/session";
 import { GoogleTagManager } from "@next/third-parties/google";
@@ -83,6 +84,7 @@ export default async function RootLayout({
         <WhatsNewRibbon />
         <FeedbackWidget signedInEmail={user?.email ?? null} />
         {cookieBannerOn && <CookieBanner />}
+        <SignupTracker />
       </body>
       <GoogleTagManager gtmId="GTM-5G2SWSNS" />
     </html>

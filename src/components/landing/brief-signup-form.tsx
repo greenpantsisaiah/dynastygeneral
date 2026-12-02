@@ -107,7 +107,11 @@ export function BriefSignupForm() {
         return;
       }
       track({ event: "brief_signup" });
+      track({ event: "sign_up", method: "homepage" });
       setState({ kind: "done", username: json.username ?? sleeper_username });
+      // Give GTM a moment to send before the page unloads. Capped, so a
+      // slow or blocked tag can never hold the redirect.
+      await new Promise((r) => setTimeout(r, 300));
       // Straight to the payoff: the signup set a view-only /home preview
       // of these leagues, so open it without a second click.
       window.location.assign("/home");
