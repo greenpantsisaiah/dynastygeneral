@@ -11,6 +11,7 @@
 
 import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
+import { FAIR_BAND, offerablePieces, offerFairness, UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { simulateSeason, type TeamOdds } from "@/lib/strategy/verdict/season-sim";
 
@@ -104,7 +105,7 @@ export interface WeekRosterInput {
 
 /** League-wide value rank cutoff for a "key injury" row. */
 const KEY_STARTER_VALUE_RANK = 36;
-const OUT_STATUSES = new Set(["Out", "IR", "PUP", "Suspended", "COV", "NA"]);
+const OUT_STATUSES = UNAVAILABLE_STATUSES;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 /** Scores print with one decimal, so a 100.2-100.4 loss never reads as a tie. */
@@ -125,6 +126,8 @@ export function buildLeagueWeek(args: {
   /** Player meta for injury status; values for the top-N cutoff. */
   players?: Map<string, SleeperPlayer>;
   valueById?: Record<string, number>;
+  /** Snapshot league_type: what the user may offer a seller (offerablePieces). Defaults to redraft (the strict rule). */
+  leagueType?: "redraft" | "keeper" | "dynasty";
 }): LeagueWeek {
   const me = args.rosters.find((r) => r.is_me);
   const ids = args.rosters.map((r) => r.roster_id);
@@ -236,7 +239,7 @@ export function buildLeagueWeek(args: {
             : alive && (hurt || intoHunt)
               ? "buyer"
               : null;
-      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b }) : null;
+      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType }) : null;
       shifts.push({
         roster_id: r.roster_id,
         manager: r.manager,
@@ -263,8 +266,10 @@ export function buildLeagueWeek(args: {
 }
 
 const SKILL = new Set(["QB", "RB", "WR", "TE"]);
-/** The trade fairness band (INVARIANTS: offers inside +/-15% of value). */
-export const FAIR_BAND = 0.15;
+/** How a seller line names an injured piece, so the user can judge the offer (#326). */
+const STATUS_WORDS: Record<string, string> = { IR: "on IR", PUP: "on PUP", Suspended: "suspended", Out: "out this week", NA: "not active", COV: "on the COVID list" };
+/** The trade fairness band, owned by the offer canonical (ask.ts). */
+export { FAIR_BAND };
 const playerName = (p: SleeperPlayer | undefined) =>
   p ? p.full_name || [p.first_name, p.last_name].filter(Boolean).join(" ") : "";
 
@@ -279,6 +284,7 @@ export function shiftAction(a: {
   valueById?: Record<string, number>;
   /** This manager's playoff chance now (0-1), the reason a seller sells. */
   playoffPct?: number | null;
+  leagueType?: "redraft" | "keeper" | "dynasty";
 }): { text: string; players: string[] } | null {
   if (a.role === "rival") {
     const t = a.sim.teams.find((x) => x.roster_id === a.roster.roster_id);
@@ -307,23 +313,38 @@ export function shiftAction(a: {
       .map((id) => ({ id, p: a.players?.get(id) }))
       .filter((x) => x.p && SKILL.has(pos(x.p)) && fit(x.id) && v(x.id) > 0)
       .sort((x, y) => v(y.id) - v(x.id) || x.id.localeCompare(y.id));
+    // The piece offered comes from the offer canonical (issue #326): inside
+    // the fairness band, never an injured player in redraft, and in dynasty
+    // an injured or older piece only on the rebuilder's terms.
+    const rebuilding = a.playoffPct != null && a.playoffPct < 0.5;
+    const bench = a.me.player_ids
+      .filter((id) => !myStarters.has(id))
+      .map((id) => {
+        const p = a.players?.get(id);
+        return { player_id: id, name: playerName(p), position: pos(p), value: v(id), age: typeof p?.age === "number" ? p.age : null, status: p?.injury_status ?? null };
+      });
     for (const t of targets) {
       const worst = worstAt(pos(t.p));
       if (!worst || Math.round(v(t.id)) <= Math.round(v(worst))) continue;
-      const give = a.me.player_ids
-        .filter((id) => !myStarters.has(id) && SKILL.has(pos(a.players?.get(id))) && v(id) > 0 && Math.abs(v(id) - v(t.id)) <= v(t.id) * FAIR_BAND)
-        .sort((x, y) => Math.abs(v(x) - v(t.id)) - Math.abs(v(y) - v(t.id)) || x.localeCompare(y))[0];
+      const give = offerablePieces({
+        targetValue: v(t.id),
+        targetAge: typeof t.p?.age === "number" ? t.p.age : null,
+        pieces: bench,
+        leagueType: a.leagueType ?? "redraft",
+        sellerRebuilding: rebuilding,
+      })[0];
       if (!give) continue;
-      const [get, mine, out] = [playerName(t.p), playerName(a.players?.get(give)), playerName(a.players?.get(worst))];
+      const [get, out] = [playerName(t.p), playerName(a.players?.get(worst))];
+      const hurtNote = give.status && OUT_STATUSES.has(give.status) ? `, ${STATUS_WORDS[give.status] ?? "out this week"}` : "";
       // The reason they sell, tied to the named player so two sellers in one
       // league never print the same sentence (the brief lint bans repeats).
       // Odds go through fmtPct, the rounding every other line uses.
-      const why = a.playoffPct != null && a.playoffPct < 0.5
-        ? `At ${fmtPct(a.playoffPct)} to make the playoffs, ${get} is worth more to them as a trade chip. `
+      const why = rebuilding
+        ? `At ${fmtPct(a.playoffPct!)} to make the playoffs, ${get} is worth more to them as a trade chip. `
         : "";
       return {
-        text: `${why}Offer ${mine} (${Math.round(v(give))}) for ${get} (${Math.round(v(t.id))}): he would start over your ${out} (${Math.round(v(worst))}).`,
-        players: [get, mine, out],
+        text: `${why}Offer ${give.name} (${Math.round(give.value)}${hurtNote}) for ${get} (${Math.round(v(t.id))}), ${offerFairness(give.value, v(t.id))}: he would start over your ${out} (${Math.round(v(worst))}).`,
+        players: [get, give.name, out],
       };
     }
     return null;

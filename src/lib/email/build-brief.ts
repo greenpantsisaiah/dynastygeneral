@@ -107,6 +107,7 @@ export async function buildBriefLeagues(args: {
               tradeOpen: tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.nflWeek).open,
               players,
               valueById: ctx.pricedPool.playerValuesById,
+              leagueType: ctx.snapshot.league_type,
             })
           : null;
       let lookBack: DeskLookBack | null = null;

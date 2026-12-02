@@ -224,7 +224,7 @@ async function main() {
     check("brief lint stays clean with the look-back", brief.lint.length === 0, brief.lint.join(" | "));
     check("every button is legible in Gmail (own fill, 4.5:1, a label)", buttonContrast(brief.html).length === 0, buttonContrast(brief.html).join(" | "));
     const sellers = leagues.flatMap((l) => l.week?.shifts ?? []).filter((x) => x.role === "seller" && x.action);
-    check("a seller line names a player to get, one to give, and who he replaces", sellers.every((x) => /^(At [<>]?\d+% to make the playoffs, .+ is worth more to them as a trade chip\. )?Offer .+ \(\d+\) for .+ \(\d+\): he would start over your .+ \(\d+\)\.$/.test(x.action!)), sellers.map((x) => x.action).join(" | "));
+    check("a seller line names a player to get, one to give, and who he replaces", sellers.every((x) => /^(At [<>]?\d+% to make the playoffs, .+ is worth more to them as a trade chip\. )?Offer .+ \(\d+(, [a-z A-Z]+)?\) for .+ \(\d+\), (about even by the engine's trade values|you add \d+% by the engine's trade values|\d+% under his value, so expect a counter): he would start over your .+ \(\d+\)\.$/.test(x.action!)), sellers.map((x) => x.action).join(" | "));
     const { approvedSections } = await import("../src/lib/email/trade-desk/lint");
     const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
     const dm = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: first.resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
