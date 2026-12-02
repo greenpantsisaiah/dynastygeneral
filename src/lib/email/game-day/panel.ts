@@ -709,7 +709,7 @@ export function moveCountLine(p: LineupPanel): string {
   // Stated positively from the same count (#310: "0 of 7 lineups need no changes" read as a bug).
   // Every lineup lands in one bucket (missed, then waiting, then change or set), so the parts add up to n.
   const verb = (k: number, one: string, many: string) => (k === 1 ? one : many);
-  if (change === 0 && !wait.length && !missed.length) return `All ${plural(n, "lineup")} are set.`;
+  if (change === 0 && !wait.length && !missed.length) return n === 1 ? "Your lineup is set." : `All ${plural(n, "lineup")} are set.`;
   const parts = [
     change ? `${change} of ${plural(n, "lineup")} ${verb(change, "needs", "need")} a change` : "",
     wait.length ? `${change ? wait.length : plural(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives` : "",

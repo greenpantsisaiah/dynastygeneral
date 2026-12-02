@@ -182,6 +182,10 @@ check("headline leads with the decision count, then the first named move", panel
   check("#310: a lineup with a change is counted even when another waits on inactives", /^1 of 3 lineups needs a change; 1 waits on inactives; 1 is set\.$/.test(withWait), withWait);
   const none = moveCountLine({ week: 12, leagues: [set(1), set(2)], skipped: [] });
   check("#310: all set reads 'All 2 lineups are set'", /^All 2 lineups are set/.test(none), none);
+  // #315 review: a one-league account read "All 1 lineup are set."
+  const one = moveCountLine({ week: 12, leagues: [set(1)], skipped: [] });
+  check("#310: one set lineup reads 'Your lineup is set.'", one === "Your lineup is set.", one);
+  check("#310: count line never says 'All 1 lineup'", !/All 1 lineup/.test(one), one);
 }
 check("headline counts the fixes, not game-time calls", /^3 decisions/.test(panelHeadline(panel)), panelHeadline(panel));
 const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10, userNames: ["Test League"] });
