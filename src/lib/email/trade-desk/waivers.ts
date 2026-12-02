@@ -34,6 +34,8 @@ export interface WaiverPlayerFact {
   injury: string | null;
   /** Sleeper player `status` ("Active", "Inactive", ...). */
   status?: string | null;
+  /** Sleeper depth chart slot (1 = starter); null when he is not on it. */
+  depthOrder?: number | null;
 }
 
 export interface WaiverClaim {

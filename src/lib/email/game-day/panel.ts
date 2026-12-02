@@ -56,9 +56,13 @@ export interface VoiceRead {
   source: string;
 }
 
-/** "free agent Kenneth Gainwell (PIT RB)", or "a free agent" when none was found in the pool. */
+/** "free agent Kenneth Gainwell (PIT RB, 21.8 last week)", or "a free agent" when nobody with a role is in the pool. */
 export function faName(fa: StrategistFix["freeAgent"]): string {
-  return fa ? `free agent ${fa.name} (${fa.team} ${fa.pos})` : "a free agent";
+  return fa ? `free agent ${faTag(fa)}` : "a free agent";
+}
+/** "Kenneth Gainwell (PIT RB, 21.8 last week)": the reason he has a role rides with the name (design-qa on #332). */
+export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
+  return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})`;
 }
 
 function repClause(f: StrategistFix, asOf: Date): string {
@@ -601,7 +605,7 @@ function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
   const rk = f.replacement?.kickoff?.at;
   const early = !!rk && rk.getTime() < f.inactives!.at.getTime();
   const by = early ? ctWhen(rk!, l.asOf) : f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
-  const fa = !f.replacement && f.freeAgent ? `${f.freeAgent.name} (${f.freeAgent.team} ${f.freeAgent.pos})` : null;
+  const fa = !f.replacement && f.freeAgent ? faTag(f.freeAgent) : null;
   return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, league: l.leagueName, inLeague: inLeague(l), by, early, at: (early ? rk! : f.inactives!.at).getTime() };
 }
 

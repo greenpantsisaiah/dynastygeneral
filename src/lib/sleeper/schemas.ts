@@ -208,6 +208,8 @@ export const sleeperPlayerSchema = z
     injury_status: z.string().nullable().optional(),
     fantasy_positions: z.array(z.string()).nullable().optional(),
     search_rank: z.number().nullable().optional(),
+    /** Sleeper depth chart slot (1 = starter). Null when unlisted. */
+    depth_chart_order: z.number().nullable().optional(),
   })
   .passthrough();
 export type SleeperPlayer = z.infer<typeof sleeperPlayerSchema>;

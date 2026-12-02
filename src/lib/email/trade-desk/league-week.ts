@@ -13,6 +13,7 @@ import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { FAIR_BAND, offerablePieces, offerFairness, UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
+import { recentProductionReader, type RecentProduction } from "@/lib/players/recent-production";
 import { simulateSeason, type TeamOdds } from "@/lib/strategy/verdict/season-sim";
 
 export type PlayoffRange = "favorite" | "in_the_hunt" | "bubble" | "long_shot" | "no_chance";
@@ -214,6 +215,7 @@ export function buildLeagueWeek(args: {
     const keyIds = new Set(ranked.slice(0, KEY_STARTER_VALUE_RANK).filter((id) => (args.valueById?.[id] ?? 0) > 0));
     // One seller per give piece: the same bench player is never offered twice in a league (#331 review).
     const offered = new Set<string>();
+    const recent = recentProductionReader({ matchupsByWeek: args.matchupsByWeek, throughWeek: args.resultsWeek });
     for (const r of args.rosters) {
       if (r.is_me) continue;
       const a = oddsBefore?.[r.roster_id]?.playoff_pct;
@@ -246,7 +248,7 @@ export function buildLeagueWeek(args: {
             : alive && (hurt || intoHunt)
               ? "buyer"
               : null;
-      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType, offered, playingTeams: args.playingTeams }) : null;
+      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType, offered, playingTeams: args.playingTeams, recent }) : null;
       shifts.push({
         roster_id: r.roster_id,
         manager: r.manager,
@@ -296,6 +298,8 @@ export function shiftAction(a: {
   offered?: Set<string>;
   /** NFL teams with a game in the week ahead (null: schedule unknown, no bye check). */
   playingTeams?: Set<string> | null;
+  /** Recent points (recentProductionReader over this league's finished weeks). */
+  recent?: (id: string) => RecentProduction | null;
 }): { text: string; players: string[] } | null {
   if (a.role === "rival") {
     const t = a.sim.teams.find((x) => x.roster_id === a.roster.roster_id);
@@ -341,6 +345,13 @@ export function shiftAction(a: {
     for (const t of targets) {
       const worst = worstAt(pos(t.p));
       if (!worst || Math.round(v(t.id)) <= Math.round(v(worst))) continue;
+      // "He would start over your X" is about this week's points, not trade value (#332 review: Kaelon Black,
+      // 0.6 points, "would start over" Jordan Mason, 16.2). He must be outscoring X per game lately
+      // (games he played: a bye week is not a bad game).
+      if (a.recent) {
+        const [rt, rw] = [a.recent(t.id)?.perGame ?? null, a.recent(worst)?.perGame ?? null];
+        if (rt == null || (rw != null && rt <= rw)) continue;
+      }
       const give = offerablePieces({
         targetValue: v(t.id),
         targetAge: typeof t.p?.age === "number" ? t.p.age : null,

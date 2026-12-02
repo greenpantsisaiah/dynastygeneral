@@ -638,13 +638,23 @@ console.log("send guard");
         { id: "fa-inactive", name: "Inactive Guy", position: "TE" as const, team: "PHI", injury: null, status: "Inactive" },
         ...[...pl.entries()]
           .filter(([id, p]) => !rostered.has(id) && ["QB", "RB", "WR", "TE"].includes(String(p.position)))
-          .map(([id, p]) => ({ id, name: String(p.full_name ?? id), position: String(p.position) as "RB", team: p.team ?? null, injury: p.injury_status ?? null, status: (p as { status?: string | null }).status ?? null })),
+          .map(([id, p]) => ({ id, name: String(p.full_name ?? id), position: String(p.position) as "RB", team: p.team ?? null, injury: p.injury_status ?? null, status: (p as { status?: string | null }).status ?? null, depthOrder: (p as { depth_chart_order?: number | null }).depth_chart_order ?? null })),
       ];
       const r = buildLeagueLineup({ input: { league: x.league, rosters: x.rosters, users: x.users, matchupsByWeek: m }, sleeperUserId: snap.user.user_id, week: 13, schedule: sched13, players: pl, now: now13, playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7, freeAgents });
       return "skip" in r ? [] : [r];
     }) as LeagueLineup[];
     const noFit = all13.flatMap((l) => l.fixes.filter((f) => !f.replacement));
-    check("free agents: every no-bench-fit fix names one", noFit.length > 0 && noFit.every((f) => !!f.freeAgent), JSON.stringify(noFit.map((f) => [f.starter?.name, f.freeAgent?.name])));
+    // Only a free agent with a role is named (design-qa on #332): the ruled-out starter's backup, a depth
+    // starter, or a player who scored in 3 of the last 4 weeks. Kendre Miller (no depth slot, 0 points) and
+    // Nicholas Singleton (TEN RB2, season high 1.0) were named by dynasty value.
+    const named = noFit.flatMap((f) => (f.freeAgent ? [{ f, fa: f.freeAgent }] : []));
+    check("free agents: at least one hole names a free agent on real week 13", named.length > 0, JSON.stringify(noFit.map((f) => [f.starter?.name, f.freeAgent?.name])));
+    check("free agents: Kendre Miller and Nicholas Singleton are never named", named.every(({ fa }) => fa.id !== "9757" && fa.id !== "13288"), named.map(({ fa }) => fa.name).join(", "));
+    for (const { f, fa } of named) {
+      const p = pl.get(fa.id) as (SleeperPlayer & { depth_chart_order?: number | null }) | undefined;
+      const backup = !!f.starter && f.starter.team === fa.team && f.starter.pos === fa.pos;
+      check(`free agents: ${fa.name} has a role and says why (${fa.reason})`, !!fa.reason && (backup ? /backup$/.test(fa.reason) : /last week|a game over|starting/.test(fa.reason)) && (backup || p?.depth_chart_order === 1 || /last week|a game over/.test(fa.reason)), `${f.starter?.name ?? f.slot}: ${fa.name} ${fa.reason}`);
+    }
     for (const l of all13) {
       const fas = l.fixes.map((f) => f.freeAgent).filter((f): f is NonNullable<typeof f> => !!f);
       check(`${l.leagueName}: no free agent is named twice`, new Set(fas.map((f) => f.id)).size === fas.length);
@@ -656,7 +666,8 @@ console.log("send guard");
     }
     const p13 = { week: 13, leagues: all13, skipped: [] };
     const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
-    check("free agents: no 'pick up a free-agent RB' when a free agent was found", !/a free-agent (QB|RB|WR|TE)/.test(em.text), em.text.match(/[^.]*a free-agent[^.]*\./)?.[0]);
+    // A hole whose free agent was found says his name; "a free-agent RB" is left only where nobody with a role was.
+    check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(`${fa.name} (${fa.team} ${fa.pos}, ${fa.reason})`)), named.map(({ fa }) => fa.name).join(", "));
     for (const c of all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter))) {
       const n = em.text.split(`${c.starter!.name} is ruled out by`).length - 1;
       check(`if-out move for ${c.starter!.name} is said at most twice in the email (Strategist + league card)`, n >= 1 && n <= 2, String(n));

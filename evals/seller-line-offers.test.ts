@@ -17,6 +17,7 @@ import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { offerablePieces, offerFairness, type OfferPiece } from "../src/lib/strategy/verdict/ask";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
+import { recentProductionReader } from "../src/lib/players/recent-production";
 
 let passed = 0;
 let failed = 0;
@@ -115,16 +116,22 @@ async function main() {
         check(`${l.leagueName}: the piece offered is not in this week's lineup`, !!giveId && !lineup.has(giveId), where);
         const over = s.action.match(/start over your (.+?) \(\d+\)/)?.[1] ?? "";
         check(`${l.leagueName}: the player he would start over is in this week's lineup`, lineup.has(idByName.get(over) ?? ""), where);
+        // "He would start over your X" is a this-week claim: the target must be outscoring X lately (#332 review).
+        const readR = recentProductionReader({ matchupsByWeek: lg?.matchups ?? {}, throughWeek: resultsWeek });
+        const [rt, rw] = [readR(idByName.get(get) ?? ""), readR(idByName.get(over) ?? "")];
+        check(`${l.leagueName}: the target is outscoring the player he would start over, per game`, rt?.perGame != null && (rw?.perGame == null || rt.perGame > rw.perGame), `${get} ${rt?.perGame?.toFixed(1)} vs ${over} ${rw?.perGame?.toFixed(1)}`);
         const tStatus = byName.get(get)?.injury_status ?? null;
         const tTeam = byName.get(get)?.team ?? null;
         check(`${l.leagueName}: the target's team plays this week (no bye)`, playing.size === 0 || (!!tTeam && playing.has(tTeam)), `${get}: ${tTeam}`);
         check(`${l.leagueName}: the target can play this week`, !tStatus || !(UNAVAILABLE.has(tStatus) || tStatus === "Doubtful"), `${get}: ${tStatus}`);
         if (l.leagueName === "777.") check("777.: the Drake Maye offer is gone", !/Offer Drake Maye/.test(s.action), where);
+        check(`${l.leagueName}: no "start over" claim for a target without a role (Kaelon Black)`, !/for Kaelon Black/.test(s.action), where);
       }
       if (gives.length) check(`${l.leagueName}: no piece is offered to two sellers`, new Set(gives).size === gives.length, gives.join(", "));
     }
   }
-  check("real snapshots produce seller lines to check", lines >= (week13 ? 1 : 3), String(lines));
+  // Week 13's one value pair (Kaelon Black, 0.6 points, over Jordan Mason, 16.2) is now dropped (#332 review).
+  check("real snapshots produce seller lines to check", lines >= (week13 ? 0 : 2), String(lines));
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed) process.exit(1);
 }
