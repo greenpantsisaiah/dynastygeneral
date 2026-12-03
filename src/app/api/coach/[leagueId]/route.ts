@@ -42,6 +42,7 @@ import {
   rosterRoom,
   type DropCandidate,
   type RosterRoom,
+  wontScoreLine,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 import {
@@ -65,7 +66,7 @@ import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { fetchSeasonMatchups, loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
-import { recentProductionReader } from "@/lib/players/recent-production";
+import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import {
@@ -179,10 +180,13 @@ Before naming any drop, read \`<current_state>.me.roster_room\`:
 already counts \`over_by\`, players over the limit today). Name exactly
 that many drops; never one when it says two. Pick drops ONLY from
 \`me.drop_candidates\`, which is already in the engine's drop order: a
-healthy veteran who has lost his job (\`lost_job: true\`, few or no
-points in his recent weeks) goes first, then the least value. A hurt
-player with a job to return to is never cut ahead of a healthy one
-without a job. Never invent a drop outside the list, and never re-decide
+player who will not score for you goes first, quoting \`why_no_points\`:
+\`lost_job: true\` (a healthy veteran Sleeper projects for no points the
+next weeks, or, when projections are missing, one with no recent points),
+then \`hurt_no_return: true\` (a hurt veteran not projected to play the
+next weeks), then the least value. Either flag is set only when a free
+agent outvalues the player. A hurt player projected to return is never
+cut ahead of one who will not score. Never invent a drop outside the list, and never re-decide
 the add the user brought from the brief unless a fact in
 \`<current_state>\` breaks it. Name why a player is out using his real
 status (Out, IR, bye week N); never write a generic "bye/injury week".
@@ -1233,6 +1237,19 @@ export async function POST(
   const coachResultsWeek = coachMatchups && coachNflState?.week != null
     ? lastCompletedWeek({ nflWeek: coachNflState.week, matchupsByWeek: coachMatchups, now: new Date() })
     : null;
+  // Sleeper's projections for the next weeks: the forward "will he score"
+  // fact the drop order reads (roster-room.ts). Best effort; unknown on failure.
+  const coachProjectedOf =
+    coachNflState?.season_type === "regular" && coachNflState?.week != null && coachNflState?.season
+      ? await loadProjectedReader({
+          season: String(coachNflState.season),
+          afterWeek: coachResultsWeek ?? Number(coachNflState.week) - 1,
+          rec: Number((league.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
+        }).catch((err) => {
+          console.error("[coach:projections]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+          return undefined;
+        })
+      : undefined;
   const contendOrSellOn = flagOn("contend_or_sell_verdict", sleeperUser?.username ?? null);
   if (contendOrSellOn) {
     try {
@@ -1702,6 +1719,11 @@ export async function POST(
           coachMatchups && coachResultsWeek != null && coachResultsWeek >= 1
             ? recentProductionReader({ matchupsByWeek: coachMatchups, throughWeek: coachResultsWeek })
             : undefined,
+        projectedOf: coachProjectedOf,
+        // The add-value gate the brief uses: a player who will not score is
+        // the first drop only when a free agent outvalues him, so a hurt star
+        // or a valuable stash is never the call.
+        addValue: available.filter((p) => !!p.team).reduce((m, p) => Math.max(m, pricedPool.playerValuesById[p.id] ?? 0), 0) || null,
       }).candidates.slice(0, 8);
       // The three analysts on the drop, one engine path (drop-voices.ts):
       // the same split the brief's claim card prints in one line.
@@ -1817,7 +1839,9 @@ export async function POST(
             value: Math.round(c.value * 10) / 10,
             out_this_week: c.out,
             lost_job: c.lost_role,
+            hurt_no_return: !!c.no_return,
             recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
+            why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.

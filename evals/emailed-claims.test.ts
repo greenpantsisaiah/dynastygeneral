@@ -31,7 +31,8 @@ async function main() {
   const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
   const { buildDecisionItems } = await import("../src/lib/decisions/items");
   const { briefItemRows } = await import("../src/lib/decisions/emailed-calls");
-  const { emailedClaimsFromRows, pinEmailedClaims } = await import("../src/lib/decisions/emailed-claims");
+  const { emailedClaimsFromRows, pinEmailedClaims, withLiveDrop } = await import("../src/lib/decisions/emailed-claims");
+  const { claimDrop, claimAsk } = await import("../src/lib/email/trade-desk/render");
   const { nextBriefSend } = await import("../src/lib/email/brief-schedule");
   type ClaimItem = import("../src/lib/decisions/items").ClaimItem;
 
@@ -81,6 +82,21 @@ async function main() {
     const dropped = live.leagues.map((l) => (l.leagueId === first.leagueId ? { ...l, myPlayerIds: (l.myPlayerIds ?? []).filter((id) => id !== first.drop!.id) } : l));
     check("a claim whose drop already left the roster drops off", !(pinEmailedClaims({ model: { ...live, leagues: dropped }, emailed }).claims ?? []).some((c) => c.add.id === first.add.id));
   }
+
+  console.log("\n5. The drop order changed after the brief (Isaiah, 2026-12-03): the add stays, the drop follows the engine");
+  const withDrop = emailed!.claims.find((c) => !!c.drop && !(c.extraDrops ?? []).length);
+  if (withDrop) {
+    const other = { id: "zz-watson", name: "Deshaun Watson", value: 12.7 };
+    const liveClaim = { ...withDrop, add: { ...withDrop.add, id: "zz-add" }, drop: other, dropWhy: "Deshaun Watson is healthy but scored in 1 of his last 4 weeks: he has lost his job.", dropVoices: null, dropAlt: null };
+    const lg = { leagueId: withDrop.leagueId, myPlayerIds: [withDrop.drop!.id, other.id] } as unknown as Parameters<typeof withLiveDrop>[2];
+    const moved = withLiveDrop(withDrop, [liveClaim], lg);
+    check("the add is still the email's", moved.add.id === withDrop.add.id);
+    check("the drop is the engine's", moved.drop?.id === other.id);
+    check("the card says what the brief said", /^Updated since the brief, which said drop /.test(claimDrop(moved)) && claimDrop(moved).includes(withDrop.drop!.name), claimDrop(moved));
+    check("the Coach prefill names the new drop, not 'the brief says'", claimAsk(moved).startsWith(`Add ${withDrop.add.name}, drop Deshaun Watson`), claimAsk(moved));
+    check("same drop: the emailed claim is untouched", withLiveDrop(withDrop, [{ ...liveClaim, drop: withDrop.drop }], lg) === withDrop);
+    check("a live drop no longer on the roster is ignored", withLiveDrop(withDrop, [liveClaim], { ...lg, myPlayerIds: [withDrop.drop!.id] }) === withDrop);
+  } else check("fixture has a one-drop emailed claim", false);
 
   console.log("\n4. No emailed claims: /home reads the live claims");
   check("live claims pass through untouched", pinEmailedClaims({ model: live, emailed: null }) === live);

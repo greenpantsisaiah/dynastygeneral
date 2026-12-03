@@ -18,11 +18,11 @@
  *   npx tsx --tsconfig tsconfig.json evals/drop-call.test.ts
  */
 import { readFileSync } from "node:fs";
-import { compareDrops, dropCandidates } from "../src/lib/roster/roster-room";
+import { compareDrops, dropCandidates, dropRoleOf } from "../src/lib/roster/roster-room";
 import { dropVoices } from "../src/lib/roster/drop-voices";
 import { waiverClaims, type WaiverPlayerFact } from "../src/lib/email/trade-desk/waivers";
 import { claimAsk, claimDrop, claimTitle } from "../src/lib/email/trade-desk/render";
-import { lostRole, recentProductionReader } from "../src/lib/players/recent-production";
+import { lostRole, noReturn, projectedReader, recentProductionReader } from "../src/lib/players/recent-production";
 import { scrubFieldNames, contextKeys } from "../src/lib/coach/reply-hygiene";
 import { playerPosition } from "../src/lib/strategy/archetypes/schema";
 import type { SleeperPlayer } from "../src/lib/sleeper/schemas";
@@ -42,6 +42,7 @@ type Fixture = {
 const fx = JSON.parse(readFileSync("evals/fixtures/real-leagues/izzydabomb.json", "utf8")) as Fixture;
 const L = fx.leagues.find((l) => l.league.name === "Europa")!;
 const me = L.rosters.find((x) => x.owner_id === fx.user.user_id)!;
+const FERGUSON_ID = "8110";
 const WATSON = "4017", MCMILLAN = "11618", RICHARDSON = "9229", HURTS = "6904", GOFF = "3163", MCCARTHY = "11565";
 const myIds = [...me.players, MCMILLAN];
 const reserve = me.reserve ?? [];
@@ -84,7 +85,7 @@ const claims = waiverClaims({
 const c = claims.find((x) => x.add.id === RICHARDSON);
 check("the claim adds Richardson", !!c);
 check("the brief drops Watson, not McMillan", c?.drop?.id === WATSON, c?.drop?.name);
-check("the card says why in plain words", !!c && /Deshaun Watson is healthy but scored in 1 of his last 4 weeks: he has lost his job/.test(claimDrop(c)), c ? claimDrop(c) : "");
+check("the card says why in plain words", !!c && /Deshaun Watson is healthy, scored in 1 of his last 4 weeks: he has lost his job/.test(claimDrop(c)), c ? claimDrop(c) : "");
 check("the card names the analysts' split in one line", !!c?.dropVoices && /Moneyballer would cut Jalen McMillan instead of Deshaun Watson\./.test(claimDrop(c!)), c?.dropVoices?.summary);
 check("title reads 'Add Anthony Richardson Sr., drop Deshaun Watson.'", !!c && claimTitle(c) === "Add Anthony Richardson Sr., drop Deshaun Watson.");
 check("the Coach prefill is the brief's exact call, short enough for a phone", !!c && claimAsk(c) === "The brief says add Anthony Richardson Sr., drop Deshaun Watson in Europa. Is that the right drop?" && claimAsk(c).length < 120, c ? claimAsk(c) : "");
@@ -101,7 +102,7 @@ console.log("real Europa snapshot, no edits: an Out starter with a role is never
 // design-qa 2026-12-03: the Gambler ranked Out-this-week first, so the card read
 // "Gambler would cut Jake Ferguson instead of Kayshon Boutte". Ferguson (TE, Out
 // this week) has a job to return to; Boutte is a healthy bench WR.
-const FERGUSON = "8110", BOUTTE = "9504";
+const FERGUSON = FERGUSON_ID, BOUTTE = "9504";
 const realRecent = recentProductionReader({ matchupsByWeek: Object.fromEntries([9, 10, 11].map((w) => [w, L.matchups[String(w)]])), throughWeek: 11 });
 const realVals: Record<string, number> = { ...vals, [FERGUSON]: 28, [BOUTTE]: 9 };
 const real = dropCandidates({ myPlayerIds: me.players, reserveIds: reserve, taxiIds: taxi, starterReqs: { QB: 2, RB: 2, WR: 2, TE: 0 }, facts: fact, valueOf: (id) => realVals[id] ?? 50, recentOf: realRecent });
@@ -111,6 +112,86 @@ check("both are on the lineup-safe list", rank(real.candidates, FERGUSON) >= 0 &
 check("Ferguson is flagged out this week", real.candidates.find((x) => x.id === FERGUSON)?.out === true);
 check("no analyst cuts Ferguson ahead of Boutte", realDv.voices.every((v) => v.drops[0].id !== FERGUSON), realDv.voices.map((v) => `${v.voice}:${v.drops[0].name}`).join());
 check("the card never reads 'would cut Jake Ferguson instead of Kayshon Boutte'", !/cut Jake Ferguson instead/.test(realDv.summary), realDv.summary);
+
+console.log("live Dec 3 facts: Sleeper projections decide who will not score");
+// Live Sleeper, Dec 3: Watson IR (ACL surgery), no projection weeks 13-14;
+// McMillan IR (PCL sprain), projected 7.2 a week; Ferguson Questionable,
+// DAL TE1, projected 7.7. Live Coach told Isaiah to cut Ferguson because the
+// weeks he missed hurt read as "no job" from points alone.
+const proj13 = new Map<string, number>(), proj14 = new Map<string, number>();
+for (const id of myIds) { proj13.set(id, 10); proj14.set(id, 10); }
+proj13.delete(WATSON); proj14.delete(WATSON);
+proj13.set(MCMILLAN, 7.23); proj14.set(MCMILLAN, 7.21);
+proj13.set(FERGUSON_ID, 7.71); proj14.set(FERGUSON_ID, 0);
+const projectedOf = projectedReader([proj13, proj14]);
+const liveFacts = (id: string) => { const f = fact(id); if (!f) return f; if (id === WATSON) return { ...f, injury: "IR" }; if (id === FERGUSON_ID) return { ...f, injury: "Questionable" }; return f; };
+const fergRecent = { known: 4, scored: 1, avg: 2.5, perGame: 10.1, lastWeek: 13, last: 0, quiet: 4 };
+check("Ferguson, projected to play, has not lost his job even with 1 scored week of 4", !lostRole({ recent: fergRecent, out: false, yearsExp: 4, projected: projectedOf(FERGUSON_ID) }));
+check("Watson, IR with no projection: not 'lost his job' (projections never set that for a hurt player)", !lostRole({ recent: null, out: true, yearsExp: 9, projected: projectedOf(WATSON) }));
+check("Watson, IR with no projection: a hurt veteran with nothing to return to soon", noReturn({ out: true, yearsExp: 9, projected: projectedOf(WATSON) }));
+check("McMillan, IR but projected to return: not 'no return'", !noReturn({ out: true, yearsExp: 2, projected: projectedOf(MCMILLAN) }));
+check("McMillan, IR but projected to return, has a role", !lostRole({ recent: null, out: true, yearsExp: 2, projected: projectedOf(MCMILLAN) }));
+check("projections down (empty maps): unknown, never 'will not score'", projectedReader([new Map(), new Map()])(WATSON) === null);
+const liveClaims = waiverClaims({
+  leagueId: L.league.league_id, leagueName: "Europa", settings: { waiver_type: 2, waiver_day_of_week: 2 },
+  myPlayerIds: myIds, reserveIds: reserve, taxiIds: taxi, starterReqs, startable: { QB: 2, RB: 3, WR: 3, TE: 1 },
+  available: [fact(RICHARDSON)!], facts: liveFacts, valueOf, rosterSpots: active, projectedOf,
+});
+const lc = liveClaims.find((x) => x.add.id === RICHARDSON);
+check("live: the brief drops Watson", lc?.drop?.id === WATSON, lc?.drop?.name);
+check("live: the card says he is not projected to play", !!lc && /Deshaun Watson is not projected to play the next 2 weeks, on IR: he will not score for you/.test(claimDrop(lc)), lc ? claimDrop(lc) : "");
+const liveCand = dropCandidates({ myPlayerIds: myIds, reserveIds: reserve, taxiIds: taxi, starterReqs, facts: liveFacts, valueOf, projectedOf }).candidates;
+check("live: Coach's call is Watson too", liveCand[0]?.id === WATSON, liveCand.map((x) => x.name).slice(0, 3).join());
+check("live: Ferguson is never flagged as not scoring", !liveCand.find((x) => x.id === FERGUSON_ID)?.lost_role);
+
+check("live: the Gambler line never says Watson 'still has a job'", !!lc?.dropVoices && !lc.dropVoices.voices.some((v) => /still have a job: Deshaun Watson/.test(v.line)), lc?.dropVoices?.voices.find((v) => v.voice === "gambler")?.line);
+check("live: no analyst calls Watson (on IR) healthy", !!lc?.dropVoices && lc.dropVoices.voices.every((v) => !/Deshaun Watson \(healthy/.test(v.line)), lc?.dropVoices?.voices.map((v) => v.line).join(" | "));
+check("live: no nested parentheses in the analysts' lines", !!lc?.dropVoices && lc.dropVoices.voices.every((v) => !/\([^()]*\(/.test(v.line)), lc?.dropVoices?.voices.map((v) => v.line).join(" | "));
+
+console.log("real snapshot: projecting 0 never makes a stash, a hurt star or a valuable QB2 the drop (reviewer on #357)");
+// Sleeper projects 0 for players who will not play soon for reasons that are
+// not "no job": a rookie stash, a hurt starter out a few weeks, a backup QB.
+// Only a healthy veteran may be flagged from projections, and only below the
+// add's value. Rosters are the committed snapshot, unedited.
+for (const name of ["The Final Countdown ", "Dynasty Disasters"]) {
+  const lg = fx.leagues.find((l) => l.league.name === name)!;
+  const mine = lg.rosters.find((x) => x.owner_id === fx.user.user_id)!;
+  const ids = mine.players;
+  const zero = projectedReader([new Map(ids.map((id) => [id, 0])), new Map(ids.map((id) => [id, 0]))]);
+  const run = (addValue: number) => dropCandidates({ myPlayerIds: ids, reserveIds: mine.reserve ?? [], taxiIds: mine.taxi ?? [], starterReqs, facts: fact, valueOf: (id) => vals[id] ?? 50, projectedOf: zero, addValue }).candidates;
+  // Add-value gate off (a huge add), so only the healthy-veteran guard is tested.
+  const open_ = run(1000);
+  const young = open_.filter((c) => (fx.players[c.id]?.years_exp ?? 0) < 2);
+  check(`${name.trim()}: the bench has rookie or second-year players to test`, young.length > 0);
+  const youngFlagged = open_.filter((c) => (fx.players[c.id]?.years_exp ?? 0) < 2 && (c.lost_role || c.no_return));
+  check(`${name.trim()}: no rookie or second-year stash is flagged as will not score`, youngFlagged.length === 0, youngFlagged.map((c) => c.name).join());
+  const cands = run(20);
+  const valuable = cands.filter((c) => c.value >= 20 && (c.lost_role || c.no_return));
+  check(`${name.trim()}: nobody worth more than the add is flagged`, valuable.length === 0, valuable.map((c) => c.name).join());
+}
+{
+  const lg = fx.leagues.find((l) => l.league.name === "The Final Countdown ")!;
+  const mine = lg.rosters.find((x) => x.owner_id === fx.user.user_id)!;
+  const SIMPSON = "13275";
+  check("Ty Simpson (rookie QB, Out) is on that bench", mine.players.includes(SIMPSON));
+  const simpson = dropRoleOf({ injury: "Out", yearsExp: 0, projected: { of: 2, weeks: 0, perWeek: 0 }, recent: null });
+  check("Ty Simpson, rookie and Out, projected 0: neither flag", !simpson.lost_role && !simpson.no_return);
+}
+{
+  // A starter Out for 3 weeks (projected 0) worth more than the add stays; one
+  // worth less than the add is cut. Same facts, the add's value decides.
+  const STAR = "X1", CHEAP = "X2", BENCH = "X3";
+  const facts = (id: string) => ({ X1: { id, name: "Star", position: "WR" as const, injury: "IR", yearsExp: 5 }, X2: { id, name: "Cheap", position: "WR" as const, injury: "IR", yearsExp: 6 }, X3: { id, name: "Bench", position: "WR" as const, injury: null, yearsExp: 3 } } as Record<string, { id: string; name: string; position: "WR"; injury: string | null; yearsExp: number }>)[id];
+  const v: Record<string, number> = { X1: 60, X2: 8, X3: 12 };
+  const proj = projectedReader([new Map([[BENCH, 6]]), new Map([[BENCH, 6]])]);
+  const order = dropCandidates({ myPlayerIds: [STAR, CHEAP, BENCH], reserveIds: [], taxiIds: [], starterReqs: { WR: 0 }, facts, valueOf: (id) => v[id], projectedOf: proj, addValue: 20 }).candidates.map((c) => c.name);
+  check("hurt star (value 60) out 3 weeks is never the drop for a value-20 add", order[0] !== "Star" && order[order.length - 1] === "Star", order.join());
+  check("hurt veteran worth less than the add, not projected back, goes first", order[0] === "Cheap", order.join());
+  const qb2 = dropRoleOf({ injury: null, yearsExp: 6, projected: { of: 2, weeks: 0, perWeek: 0 }, recent: null });
+  check("a healthy backup QB projected 0 reads as no job...", qb2.lost_role);
+  const qbOrder = dropCandidates({ myPlayerIds: ["Q2", BENCH], reserveIds: [], taxiIds: [], starterReqs: { QB: 0, WR: 0 }, facts: (id) => (id === "Q2" ? { id, name: "QB2", position: "QB" as const, injury: null, yearsExp: 6 } : facts(id)), valueOf: (id) => (id === "Q2" ? 35 : v[id]), projectedOf: proj, addValue: 20 }).candidates;
+  check("...but a QB2 worth more than the add is never lifted to the front", qbOrder[0].name === "Bench" && !qbOrder.find((c) => c.name === "QB2")?.lost_role, qbOrder.map((c) => c.name).join());
+}
 
 console.log("Coach replies never show field names (reply-hygiene.ts)");
 const leak = "His value is low, and `taxi_advisable` flags him as active-roster caliber. drop_voices agree.";

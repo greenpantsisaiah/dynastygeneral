@@ -32,7 +32,7 @@
 import { ageRetention } from "@/lib/players/age-curve";
 import type { VoiceName } from "@/lib/strategy/verdict/voices";
 import { ANALYST } from "@/lib/decisions/analysts";
-import type { DropCandidate } from "./roster-room";
+import { wontScoreLine, type DropCandidate } from "./roster-room";
 
 /** Seasons the Strategist looks ahead. */
 export const STRATEGIST_HORIZON_YEARS = 2;
@@ -83,19 +83,21 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
 
   const call = pick([...candidates]);
   const money = pick([...candidates].sort(tie));
-  const lost = (a: DropVoiceInput, b: DropVoiceInput) => Number(!!b.lost_role) - Number(!!a.lost_role);
+  // Will not score: a lost job first, then a hurt veteran with no projected week.
+  const gone = (c: DropVoiceInput) => (c.lost_role ? 2 : c.no_return ? 1 : 0);
+  const lost = (a: DropVoiceInput, b: DropVoiceInput) => gone(b) - gone(a);
   const strat = pick([...candidates].sort((a, b) => lost(a, b) || futureValue(a) - futureValue(b) || tie(a, b)));
+  // Points per game in the games he played (recentProductionReader), when every
+  // candidate has one; otherwise value, labelled as value. Never mixes the scales.
+  const ppgOf = (c: DropVoiceInput) => c.ppg ?? c.recent?.perGame ?? null;
+  const usePpg = candidates.every((c) => ppgOf(c) != null);
   const gamb = pick(
     [...candidates].sort(
-      (a, b) =>
-        lost(a, b) ||
-        (a.ppg ?? a.value) - (b.ppg ?? b.value) ||
-        tie(a, b),
+      (a, b) => lost(a, b) || (usePpg ? ppgOf(a)! - ppgOf(b)! : a.value - b.value) || tie(a, b),
     ),
   );
 
-  const noJob = (c: DropVoiceInput) =>
-    c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : "healthy, no recent points";
+  const noJob = (c: DropVoiceInput) => wontScoreLine(c);
   const status = (c: DropVoiceInput) => {
     const s = (c.injury ?? "").toUpperCase();
     if (s === "IR" || s === "PUP") return `on ${s}`;
@@ -112,7 +114,7 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
       drops: strat.map(({ id, name }) => ({ id, name })),
       line: `Cut what is worth least in ${STRATEGIST_HORIZON_YEARS} seasons: ${strat
         .map((c) =>
-          c.lost_role
+          gone(c)
             ? `${c.name} (${noJob(c)}${c.age != null ? `, age ${c.age}` : ""})`
             : `${c.name} (value ${r1(c.value)} now, ${r1(futureValue(c))} in ${STRATEGIST_HORIZON_YEARS} seasons${c.age != null ? `, age ${c.age}` : ""})`,
         )
@@ -121,8 +123,14 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
     {
       voice: "gambler",
       drops: gamb.map(({ id, name }) => ({ id, name })),
-      line: `Cut who scores least the rest of the season: ${gamb
-        .map((c) => `${c.name} (${c.lost_role ? noJob(c) : c.ppg != null ? `${r1(c.ppg)} points a game` : `value ${r1(c.value)}`})`)
+      line: `${
+        gamb.some((c) => gone(c))
+          ? `Cut who will not score first, then ${usePpg ? "who scores least a game" : "the least value"}`
+          : usePpg
+            ? "Cut who scores least a game"
+            : "Cut the least value of the players who still have a job"
+      }: ${gamb
+        .map((c) => `${c.name} (${gone(c) ? noJob(c) : usePpg ? `${r1(ppgOf(c)!)} points a game` : `value ${r1(c.value)}`})`)
         .join(", ")}.`,
     },
   ];
