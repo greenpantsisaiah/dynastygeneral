@@ -69,6 +69,8 @@ export interface VoiceFacts {
   horizon?: VerdictHorizon;
   /** The user's record, "4-7", when known. Used by the redraft lines. */
   record?: string;
+  /** A best ball league (season-only, sets its own lineup): the season-only lines name it "best ball", not "redraft". */
+  best_ball?: boolean;
 }
 
 export interface VoiceRead {
@@ -105,6 +107,10 @@ export interface VoiceContext {
 const SEASON_OVER_PLAYOFF = 0.02;
 
 const seasonOnly = (f: VoiceFacts) => f.horizon === "this_season";
+/** What the season-only lines call the league: "redraft" or "best ball". */
+const seasonWord = (f: VoiceFacts) => (f.best_ball ? "best ball" : "redraft");
+const SeasonWord = (f: VoiceFacts) => (f.best_ball ? "Best ball" : "Redraft");
+
 const atRecord = (f: VoiceFacts, ctx?: VoiceContext) => {
   const r = ctx?.record ?? f.record;
   return r ? `At ${r}` : "Right now";
@@ -117,8 +123,8 @@ export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?:
       voice: "moneyball",
       stance: over ? "split" : "lean_push",
       line: over
-        ? `${atRecord(f, ctx)} the playoffs are out of reach, and redraft rosters reset after the season, so no trade changes the math.`
-        : `Redraft rosters reset after the season, so selling banks no future value. With your playoff chance at ${pct(f.playoff_pct)}, no trade is needed this week.`,
+        ? `${atRecord(f, ctx)} the playoffs are out of reach, and ${seasonWord(f)} rosters reset after the season, so no trade changes the math.`
+        : `${SeasonWord(f)} rosters reset after the season, so selling banks no future value. With your playoff chance at ${pct(f.playoff_pct)}, no trade is needed this week.`,
     };
   }
   const cost = titleWorth * Math.max(0, -f.title_delta);
@@ -162,7 +168,9 @@ const GAMBLER_CARD_TAKE: Record<Stance, (p: string) => string> = {
 };
 
 export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
-  const { fair, ratio: r, printedRatio, standing } = titleVsFair(f.title_pct, f.teams);
+  // Every Gambler call keys on the PRINTED odds and share, so two leagues
+  // that both print "5% against 8%" always get the same verdict (#353 F2).
+  const { fair, printedRatio, standing } = titleVsFair(f.title_pct, f.teams);
   if (seasonOnly(f)) {
     // Redraft pays nothing for cashing out, so a long shot swings for upside.
     const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
@@ -176,15 +184,15 @@ export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
             // The number, not the slogan (issue #228): "1.8 times an average team's".
             // Ratio of the two printed numbers, so "1.2 times" never sits next to "10% against 10%".
             standing === "above"
-              ? `That is ${printedRatio.toFixed(1)} times an average team's chance, and a sale cashes out nothing in redraft.`
+              ? `That is ${printedRatio.toFixed(1)} times an average team's chance, and a sale cashes out nothing in ${seasonWord(f)}.`
               : standing === "level"
-                ? "That is an average team's chance, and a sale cashes out nothing in redraft."
-                : "There is nothing to cash out in redraft, so swing for upside."
+                ? `That is an average team's chance, and a sale cashes out nothing in ${seasonWord(f)}.`
+                : `There is nothing to cash out in ${seasonWord(f)}, so swing for upside.`
           }`,
     };
   }
   // "Better than a fair share" only when the printed odds are above it.
-  const stance: Stance = standing === "above" ? "push" : standing === "level" || r >= 0.6 ? "lean_push" : r >= 0.35 ? "split" : r >= 0.2 ? "lean_sell" : "sell";
+  const stance: Stance = standing === "above" ? "push" : standing === "level" || printedRatio >= 0.6 ? "lean_push" : printedRatio >= 0.35 ? "split" : printedRatio >= 0.2 ? "lean_sell" : "sell";
   return {
     voice: "gambler",
     stance,
@@ -200,10 +208,10 @@ export function strategist(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
   if (seasonOnly(f)) {
     const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
     const at = atRecord(f, ctx);
-    if (over) return { voice: "strategist", stance: "split", line: `${at} the season is over, and redraft has no next season to build for.` };
+    if (over) return { voice: "strategist", stance: "split", line: `${at} the season is over, and ${seasonWord(f)} has no next season to build for.` };
     return contender
-      ? { voice: "strategist", stance: "push", line: `${at} this is a real window, and redraft has no next season, so keep the roster and start your best lineup each week.` }
-      : { voice: "strategist", stance: "lean_push", line: `${at} you are behind, but redraft has no next season to save for, so keep starting your best lineup.` };
+      ? { voice: "strategist", stance: "push", line: `${at} this is a real window, and ${seasonWord(f)} has no next season, so keep the roster and start your best lineup each week.` }
+      : { voice: "strategist", stance: "lean_push", line: `${at} you are behind, but ${seasonWord(f)} has no next season to save for, so keep starting your best lineup.` };
   }
   const aging = f.roster_retained_share < 0.92;
   // "Holds its value" is about value retention, not age: a 0-11 roster can
