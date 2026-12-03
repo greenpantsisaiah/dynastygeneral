@@ -27,6 +27,7 @@ import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import { waiverClaims, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { recentProductionReader } from "@/lib/players/recent-production";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
 import { fetchNflSchedule } from "@/lib/email/game-day/schedule";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
@@ -181,6 +182,8 @@ export async function buildBriefLeagues(args: {
             facts: fact,
             valueOf,
             rosterSpots: Array.isArray(lg.roster_positions) ? lg.roster_positions.length : null,
+            // The same recent weeks the seller line reads, so a veteran who lost his job is the drop.
+            recentOf: recentProductionReader({ matchupsByWeek, throughWeek: resultsWeek }),
           });
         }
       } catch (err) {
@@ -246,6 +249,8 @@ export async function buildBriefLeagues(args: {
         playoff,
         lookBack,
         waivers,
+        rosteredIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids),
+        myPlayerIds: ((m) => (m ? [...m.player_ids, ...(m.reserve_player_ids ?? []), ...(m.taxi_player_ids ?? [])] : undefined))(ctx.snapshot.rosters.find((r) => r.is_me)),
       });
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

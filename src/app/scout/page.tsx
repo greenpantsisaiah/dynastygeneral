@@ -72,7 +72,7 @@ export default function ScoutIndexPage() {
                 name="claim"
                 rows={2}
                 placeholder='e.g. "this might be the worst team I&apos;ve ever drafted"'
-                className="rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-accent"
+                className="rounded-md border border-border-strong bg-surface px-3 py-2 text-base sm:text-sm text-foreground outline-none focus:border-accent"
               />
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
                 The verdict confirms or contradicts this with cited evidence

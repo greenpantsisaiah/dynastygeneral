@@ -29,7 +29,7 @@ export async function loadWaiverPool(args: {
     const p = players.get(id) as SleeperPlayer | undefined;
     if (!p) return undefined;
     const name = p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id);
-    return { id, name, position: playerPosition(p), team: p.team ?? null, injury: p.injury_status ?? null, status: (p as { status?: string | null }).status ?? null, depthOrder: p.depth_chart_order ?? null };
+    return { id, name, position: playerPosition(p), team: p.team ?? null, injury: p.injury_status ?? null, status: (p as { status?: string | null }).status ?? null, depthOrder: p.depth_chart_order ?? null, yearsExp: p.years_exp ?? null, age: p.age ?? null };
   };
   return { pool: top.map((p) => fact(p.id)).filter((f): f is WaiverPlayerFact => !!f), fact };
 }

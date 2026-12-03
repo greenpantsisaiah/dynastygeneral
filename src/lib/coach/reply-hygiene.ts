@@ -1,0 +1,60 @@
+/**
+ * Coach replies are read on a phone by a person, not a developer. A
+ * context field name in a reply ("`taxi_advisable` flags him as
+ * active-roster caliber") reads as broken software (Isaiah, 2026-12-03,
+ * Europa: "it's almost incomprehensible").
+ *
+ * Three layers, like every Coach correctness rule: (1) the context carries
+ * the facts, (2) the system prompt's "Write for a phone" rule bans field
+ * names, (3) this post-model pass rewrites any that slip through into plain
+ * words and reports them, so the route logs `[coach:field-leak]` (opens an
+ * incident).
+ */
+
+/** Plain words for the fields Coach is most tempted to cite. */
+const PLAIN: Record<string, string> = {
+  taxi_advisable: "his role read",
+  taxi_advisable_reason: "his role read",
+  taxi_eligible: "taxi eligibility",
+  drop_candidates: "your drop list",
+  drop_voices: "the three analysts",
+  roster_room: "your roster room",
+  drops_for_one_add: "drops needed",
+  lost_job: "lost his job",
+  out_this_week: "out this week",
+  system_decision: "our call",
+  league_state: "the league clock",
+  trade_window: "the trade window",
+  format_rules: "your league settings",
+  startable_counts: "startable depth",
+  contend_or_sell: "the contend-or-sell read",
+  snap_share: "snap share",
+  player_values_present: "player values",
+};
+
+/** Every object key in a context payload (recursive). */
+export function contextKeys(payload: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(payload)) for (const x of payload) contextKeys(x, out);
+  else if (payload && typeof payload === "object")
+    for (const [k, v] of Object.entries(payload)) {
+      out.add(k);
+      contextKeys(v, out);
+    }
+  return out;
+}
+
+/**
+ * Rewrites snake_case context keys in a reply into plain words. Returns the
+ * cleaned text and the keys it found. Only keys that exist in the context
+ * (or the PLAIN map) count, so an ordinary word is never touched. Backticks
+ * around a rewritten key go too.
+ */
+export function scrubFieldNames(reply: string, keys: ReadonlySet<string>): { text: string; leaked: string[] } {
+  const leaked = new Set<string>();
+  const text = reply.replace(/`?\b([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b`?/g, (m, key: string) => {
+    if (!keys.has(key) && !(key in PLAIN)) return m;
+    leaked.add(key);
+    return PLAIN[key] ?? key.replace(/_/g, " ");
+  });
+  return { text, leaked: [...leaked] };
+}
