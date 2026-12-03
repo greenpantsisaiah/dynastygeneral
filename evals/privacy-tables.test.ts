@@ -16,6 +16,7 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { WIPE_DELETE, WIPE_KEEP, WIPE_CLEAR_FIELDS } from "../src/lib/account/wipe-plan";
 
 let passed = 0;
 let failed = 0;
@@ -102,6 +103,18 @@ for (const t of [...tables].sort()) {
     check(`${t} is classified`, NO_USER_DATA.has(t), "new table: add it to DISCLOSED (with /privacy text) or NO_USER_DATA");
   }
 }
+
+// Wipe plan (#370): every disclosed table is either wiped or deliberately kept.
+const wiped = new Set<string>(WIPE_DELETE);
+const kept = new Set<string>(WIPE_KEEP);
+for (const t of Object.keys(DISCLOSED)) {
+  check(`wipe plan covers ${t}`, wiped.has(t) !== kept.has(t), wiped.has(t) && kept.has(t) ? "in both lists" : "in neither WIPE_DELETE nor WIPE_KEEP");
+}
+for (const t of Object.keys(WIPE_CLEAR_FIELDS)) check(`cleared-field table ${t} is kept`, kept.has(t));
+for (const t of ["chat_history", "opponent_notes", "judgment_profiles", "league_doctrines", "play_commitments", "shared_trade_verdicts", "feedback"])
+  check(`wipe deletes ${t} (user-set)`, wiped.has(t));
+for (const t of ["emailed_decision_items", "expectations", "notifications", "profiles"])
+  check(`wipe keeps ${t} (engine call or account)`, kept.has(t));
 
 check(
   "/privacy never says league data is not retained",

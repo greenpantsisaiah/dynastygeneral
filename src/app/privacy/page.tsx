@@ -327,9 +327,10 @@ export default function PrivacyPage() {
                 <li>Feedback: kept until you ask us to delete it.</li>
                 <li>Trade screenshots: not retained server-side.</li>
                 <li>
-                  Chat history (signed in) and pinned briefings: stored
-                  server-side until you delete them via Account settings
-                  or use the "Wipe my server data" button.
+                  Chat history (signed in), pinned briefings and everything
+                  else you typed or set: stored server-side until you
+                  delete them via Account settings or use the "Wipe my
+                  server data" button.
                 </li>
                 <li>
                   Account data (email, Sleeper username and ID, email
@@ -356,9 +357,12 @@ export default function PrivacyPage() {
                 &quot;Export my data&quot; downloads your profile,
                 subscription, saved leagues, chat history and pinned
                 briefings, and
-                &quot;Wipe my server data&quot; deletes your chat history
-                and pinned briefings right away. For anything else, email
-                us.
+                &quot;Wipe my server data&quot; deletes right away everything you
+                typed or set: chat history, pinned briefings, notes on other
+                managers, dial settings, plays and paths, shared trade links
+                and feedback. It keeps your account, data that came from
+                Sleeper and the calls the engine made. For anything else,
+                email us.
               </p>
             </Section>
 
