@@ -193,6 +193,51 @@ for (const name of ["The Final Countdown ", "Dynasty Disasters"]) {
   check("...but a QB2 worth more than the add is never lifted to the front", qbOrder[0].name === "Bench" && !qbOrder.find((c) => c.name === "QB2")?.lost_role, qbOrder.map((c) => c.name).join());
 }
 
+console.log("live Dec 3, after the Watson drop: a value stash never costs a player projected to score");
+{
+  // Isaiah, Dec 3 (02:12): "I wanted to keep Jalen McMillan. He's finally about
+  // to play." After he dropped Watson and added Richardson, the live engine said
+  // "add Mac Jones, drop Jalen McMillan": a QB who would not start for him for a
+  // WR Sleeper projects back this week. Roster: live Sleeper Europa, Dec 3.
+  // Projections: live Sleeper weeks 14-15. Values: the snapshot's FantasyCalc
+  // superflex scale (0-100).
+  const roster = ["11565","11618","11631","12512","12517","12524","12530","13320","13424","2133","3163","5947","6794","6904","7021","8110","8150","8210","8228","9229","9488","9756"];
+  const res = ["2133", "6904"], tx = ["12530", "13320", "13424"];
+  const MAC = "7527";
+  const v2: Record<string, number> = { "6904": 30, "2133": 15, "9488": 100, "6794": 57.1, "12517": 40.1, "3163": 35.9, "8150": 28.6, "12512": 27.1, "8228": 24, "11565": 20.3, "9756": 16.2, "11631": 16.2, "9229": 13.9, "8210": 13.1, "8110": 11.9, "7021": 11.9, "5947": 11.8, "12524": 8.5, "11618": 6.8, [MAC]: 14 };
+  const w14 = new Map<string, number>(roster.map((id) => [id, 10])), w15 = new Map<string, number>(roster.map((id) => [id, 10]));
+  const live: Record<string, [number, number]> = { "12524": [14, 14.18], "11618": [3.13, 3.18], "8210": [9.28, 9.63], "7021": [8.23, 7.78], "5947": [8.79, 8.89], "8110": [0, 8.31] };
+  for (const [id, [a, b]] of Object.entries(live)) { w14.set(id, a); w15.set(id, b); }
+  w14.delete("6904"); w15.delete("6904"); w14.delete("2133"); w15.delete("2133");
+  const proj = projectedReader([w14, w15]);
+  const f2 = (id: string): WaiverPlayerFact | undefined => {
+    if (id === MAC) return { id, name: "Mac Jones", position: "QB", team: "SF", injury: null, status: "Active", depthOrder: 2, yearsExp: 5, age: 28 };
+    const f = fact(id); if (!f) return f;
+    if (id === "11618") return { ...f, injury: null }; // activated: projected back this week
+    if (id === "6904") return { ...f, injury: "IR" };
+    return f;
+  };
+  const sq = { QB: 2, RB: 2, WR: 2, TE: 1 } as const;
+  const args = {
+    leagueId: L.league.league_id, leagueName: "Europa", settings: { waiver_type: 2, waiver_day_of_week: 3 },
+    myPlayerIds: roster, reserveIds: res, taxiIds: tx, starterReqs: sq, startable: { QB: 2, RB: 2, WR: 2, TE: 1 },
+    available: [f2(MAC)!], facts: f2, valueOf: (id: string) => v2[id] ?? 0, rosterSpots: roster.length - res.length - tx.length,
+  };
+  const before = waiverClaims(args).find((x) => x.add.id === MAC);
+  check("without projections (old behavior) the stash cuts McMillan, the miss Isaiah reported", before?.drop?.id === "11618", before?.drop?.name);
+  const after = waiverClaims({ ...args, projectedOf: proj }).find((x) => x.add.id === MAC);
+  check("with projections: no 'add Mac Jones, drop Jalen McMillan'", !after || after.drop?.id !== "11618", after ? `${after.add.name} / ${after.drop?.name}` : "no claim");
+  check("every drop candidate is projected to score, so the stash is not made", !after, after ? `${after.add.name} / ${after.drop?.name}` : "");
+  // Same roster, but Shedeur Sanders is CLE's QB3 again (projected 0): he goes, McMillan stays.
+  const idleProj = projectedReader([new Map([...w14].filter(([id]) => id !== "12524")), new Map([...w15].filter(([id]) => id !== "12524"))]);
+  const withIdle = waiverClaims({ ...args, projectedOf: idleProj }).find((x) => x.add.id === MAC);
+  check("a bench player projected for nothing goes before McMillan", withIdle?.drop?.id === "12524", withIdle?.drop?.name);
+  check("the card says why in plain words", !!withIdle && /Shedeur Sanders is not projected to play the next 2 weeks, so he goes before anyone projected to score for you/.test(claimDrop(withIdle)), withIdle ? claimDrop(withIdle) : "");
+  const coach = dropCandidates({ myPlayerIds: roster, reserveIds: res, taxiIds: tx, starterReqs: sq, facts: f2, valueOf: (id) => v2[id] ?? 0, projectedOf: idleProj, addValue: 14 }).candidates;
+  check("Coach's list matches: Sanders first, McMillan after", coach[0]?.id === "12524" && coach.findIndex((c) => c.id === "11618") > 0, coach.map((c) => c.name).slice(0, 3).join());
+  check("Coach keeps Ferguson out of the 'no points' tier (projected week 15)", !coach.find((c) => c.id === "8110")?.idle);
+}
+
 console.log("Coach replies never show field names (reply-hygiene.ts)");
 const leak = "His value is low, and `taxi_advisable` flags him as active-roster caliber. drop_voices agree.";
 const sc = scrubFieldNames(leak, contextKeys({ me: { drop_voices: {}, players: [{ taxi_advisable: true }] } }));

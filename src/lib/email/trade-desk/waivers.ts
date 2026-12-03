@@ -162,6 +162,19 @@ export function waiverClaims(args: {
     if (!add) continue;
     const addV = args.valueOf(add.id) ?? 0;
     if (!empty && addV < 1) continue;
+    // A value stash never costs a player who will score (Isaiah, Dec 3: "add Mac
+    // Jones, drop Jalen McMillan" cut a WR projected back this week for a QB who
+    // would not start). With projections known and no open spot, the drop must
+    // be someone Sleeper projects for none of the coming weeks, worth less than
+    // the add; if nobody fits, the stash is not worth a roster spot.
+    const stash = !empty && !!hurt;
+    const scoresSoon = (p: P) => !!p.projected && p.projected.of > 0 && p.projected.weeks > 0;
+    const projKnown = pool.some((p) => p.projected && p.projected.of > 0);
+    if (stash && projKnown && startSlack < 1) {
+      const idlePool = pool.filter((p) => !scoresSoon(p) && p.v < addV);
+      if (!idlePool.length) continue;
+      pool.splice(0, pool.length, ...idlePool);
+    }
     usedAdds.add(add.id);
     const statusOf = (p: P) => (reserve.has(p.id) && !isOut(p.f?.injury) ? "IR" : (p.f?.injury ?? "Out"));
     const best = starters[0]?.f?.name;
@@ -202,8 +215,8 @@ export function waiverClaims(args: {
   const dropOrder = (d: (typeof drafts)[number]) =>
     [...d.pool].sort((a, b) =>
       compareDrops(
-        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV },
-        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV },
+        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV, idle: a.idle && a.v < d.addV },
+        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV, idle: b.idle && b.v < d.addV },
       ),
     );
   const emptyDrafts = drafts.filter((d) => d.empty);
@@ -234,7 +247,9 @@ export function waiverClaims(args: {
             ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
             : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
               ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
-              : drop
+              : drop && drop.idle && drop.v < d.addV
+                ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}, so he goes before anyone projected to score for you.`
+                : drop
                 ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
                 : null,
       dropAlt: drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
@@ -249,6 +264,7 @@ export function waiverClaims(args: {
                 out: p.out,
                 lost_role: p.lost_role && p.v < d.addV,
                 no_return: p.no_return && p.v < d.addV,
+                idle: p.idle && p.v < d.addV,
                 recent: p.recent,
                 projected: p.projected,
                 age: p.f?.age ?? null,

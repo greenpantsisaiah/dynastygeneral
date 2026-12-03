@@ -84,7 +84,7 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
   const call = pick([...candidates]);
   const money = pick([...candidates].sort(tie));
   // Will not score: a lost job first, then a hurt veteran with no projected week.
-  const gone = (c: DropVoiceInput) => (c.lost_role ? 2 : c.no_return ? 1 : 0);
+  const gone = (c: DropVoiceInput) => (c.lost_role ? 3 : c.no_return ? 2 : c.idle ? 1 : 0);
   const lost = (a: DropVoiceInput, b: DropVoiceInput) => gone(b) - gone(a);
   const strat = pick([...candidates].sort((a, b) => lost(a, b) || futureValue(a) - futureValue(b) || tie(a, b)));
   // Points per game in the games he played (recentProductionReader), when every

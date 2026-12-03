@@ -837,7 +837,7 @@ export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim
   const base = leagueHref(appUrl, m, c.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(claimAsk(c))}`;
 }
-export const CLAIM_NOTE = "No points projection and no bid amount: the brief names a bid once bids can be graded.";
+export const CLAIM_NOTE = "No bid amount yet: the brief names one once bids can be graded.";
 function claimsHtml(m: TradeDeskModel, appUrl: string): string {
   const cs = m.claims ?? [];
   if (!cs.length) return "";
