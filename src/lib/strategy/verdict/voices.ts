@@ -22,6 +22,7 @@
  */
 
 import type { VerdictHorizon } from "./decay";
+import { formatOdds, formatShare } from "./format-odds";
 
 export type Stance = "sell" | "lean_sell" | "split" | "lean_push" | "push";
 export type VoiceName = "moneyball" | "gambler" | "strategist";
@@ -62,7 +63,9 @@ export interface VoiceRead {
 export const DEFAULT_TITLE_WORTH = 100;
 
 // Clamp the ends so no voice prints "0%" or "100%" (BUILD_SPEC content lint).
-const pct = (p: number) => (p < 0.02 ? "under 2%" : p > 0.98 ? "over 98%" : `${Math.round(p * 100)}%`);
+// Odds print through the one canonical (#255); shares are definitions.
+const pct = (p: number) => formatOdds(p);
+const share = (p: number) => formatShare(p);
 const pts = (v: number) => `${Math.round(v)}`;
 
 /**
@@ -150,7 +153,7 @@ export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
       stance,
       line: over
         ? `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)}. The ticket is spent.`
-        : `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)} against an average team's ${pct(fair)}. ${
+        : `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)} against an average team's ${share(fair)}. ${
             // The number, not the slogan (issue #228): "1.8 times an average team's".
             r >= 0.6 ? `That is ${r.toFixed(1)} times an average team's chance, and a sale cashes out nothing in redraft.` : "There is nothing to cash out in redraft, so swing for upside."
           }`,
@@ -161,8 +164,8 @@ export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
     voice: "gambler",
     stance,
     line: ctx
-      ? `At ${ctx.record}, your chance to win the league is ${pct(f.title_pct)} against an average team's ${pct(fair)}: ${GAMBLER_CARD_TAKE[stance](ctx.player)}.`
-      : `Chance to win the league ${pct(f.title_pct)} against an average team's ${pct(fair)}. ${GAMBLER_TAKE[stance]}`,
+      ? `At ${ctx.record}, your chance to win the league is ${pct(f.title_pct)} against an average team's ${share(fair)}: ${GAMBLER_CARD_TAKE[stance](ctx.player)}.`
+      : `Chance to win the league ${pct(f.title_pct)} against an average team's ${share(fair)}. ${GAMBLER_TAKE[stance]}`,
   };
 }
 
@@ -186,7 +189,7 @@ export function strategist(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
   const kept =
     f.roster_retained_share > 0.98
       ? "The roster keeps nearly all of its value through the offseason"
-      : `The roster keeps about ${pct(f.roster_retained_share)} of its value through the offseason`;
+      : `The roster keeps about ${share(f.roster_retained_share)} of its value through the offseason`;
   const keptLower = kept.charAt(0).toLowerCase() + kept.slice(1);
   // One sentence per case, so the line always agrees with the stance
   // (2026-11-25: "this core still rises. This is not the window." read as
