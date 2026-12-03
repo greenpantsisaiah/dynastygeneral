@@ -173,7 +173,7 @@ export function FeedbackWidget({
                   onChange={(e) => setMessage(e.target.value)}
                   maxLength={4000}
                   placeholder="Tell us what works, what's broken, what's missing..."
-                  className="mt-1 block w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none"
+                  className="mt-1 block w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-base sm:text-sm text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none"
                 />
               </label>
               <label className="block">

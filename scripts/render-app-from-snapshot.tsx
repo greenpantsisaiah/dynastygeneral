@@ -49,7 +49,7 @@ async function main() {
   const css = cssPath ? readFileSync(cssPath, "utf8") : "";
   const hrefs = {
     offer: (t: TradeItem) => `/leagues/${t.league_id}/trade`,
-    coach: (t: TradeItem) => `/leagues/${t.league_id}/coach`,
+    coach: (t: { league_id: string | null }) => `/leagues/${t.league_id}/coach`,
     lineup: (id: string) => `/lineup/${id}?u=preview`,
     league: (id: string) => `/leagues/${id}`,
     item: (i: { id: string }) => `/home?item=${encodeURIComponent(i.id)}`,

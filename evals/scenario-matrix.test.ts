@@ -481,6 +481,18 @@ async function main() {
           panel, appUrl: "https://dynastygeneral.app", username: USERNAME, userNames: res.userNames,
           unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street (eval)", sendDate: now, preview: true,
         });
+        // /home lineup list (Isaiah 2026-12-01: a wall of text, every button orange): one short line per league,
+        // matchup notes left to the analysts' read, and the count headline matches the moves.
+        if (desk) {
+          check(`${sc.name}: /home lineup rows are one short line each`, desk.rows.every((r) => !/Best matchup|Tough matchup/.test(r.verdict) && r.verdict.length <= 260), desk.rows.map((r) => r.verdict.length).join(","));
+          check(`${sc.name}: /home lineup rows cover every action league`, desk.rows.length === desk.actions.length);
+          check(`${sc.name}: a lineup move count comes with its first move`, desk.count === 0 || !!desk.first);
+          // design-qa on #319 (AI7): a waiting row keeps its clock; every read league is accounted for.
+          check(`${sc.name}: a row that says to check news names a time`, desk.rows.every((r) => !/check the news|ruled out|unless he is out/.test(r.verdict) || / CT\b/.test(r.verdict)), desk.rows.map((r) => r.verdict).join(" | "));
+          check(`${sc.name}: every read league has a row or sits in the no-changes line`, panel.leagues.every((l) => desk.rows.some((r) => r.leagueId === l.leagueId) || (desk.settled ?? "").includes(l.leagueName.trim())));
+          // OR10: a league that auto-subs says so beside a waiting starter.
+          check(`${sc.name}: auto-sub leagues say so on a waiting row`, desk.rows.every((r) => { const l = panel.leagues.find((x) => x.leagueId === r.leagueId); return !l?.autoSub || !/ruled out|check the news|unless he is out/.test(r.verdict) || /Auto-subs are on/.test(r.verdict); }));
+        }
         if (effect.failLeague) {
           const name = snap.leagues.find((l) => l.league.league_id === effect.failLeague)!.league.name.trim();
           check(`${sc.name}: the failed league is named as not read`, panel.skipped.some((x) => x.leagueName === name) && /Not read/.test(desk?.skipped ?? ""), desk?.skipped ?? "no skipped line");

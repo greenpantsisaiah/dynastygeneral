@@ -762,7 +762,7 @@ function lineupsCardHtml(m: TradeDeskModel, appUrl: string): string {
   return card(`${kicker("Lineups in hindsight · best possible lineup vs yours")}
 ${h(esc(head), 20, 8)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding:0 8px 6px 0;">${kicker("League")}</td><td style="padding:0 0 6px 0;">${kicker("Left on bench")}</td></tr>${rows}</table>
-${bb ? p(esc(bb), 12, C.mute, 8) : ""}${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("Set this week's lineups &rarr;", `${appUrl}/home`)}</div>
+${bb ? p(esc(bb), 12, C.mute, 8) : ""}${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("Set this week's lineups &rarr;", `${appUrl}/home#lineups`)}</div>
 ${checkedCalls(m).length ? p(esc(HOW_WE_GRADE), 11, C.mute, 14) : ""}`, C.gold);
 }
 /** Best ball sets its own lineup, so it has no hindsight row; say so instead of leaving it out silently. */
@@ -804,18 +804,33 @@ function lookBackText(m: TradeDeskModel): string[] {
 // ---------- worth claiming (waivers.ts) ----------
 /** Every player the add needs cut: one drop, plus more when the roster is over its limit. */
 const dropNames = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => d != null).map((d) => d.name).join(" and ");
-const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${dropNames(c)}.` : `Add ${c.add.name}.`);
-const claimValue = (c: WaiverClaim) =>
+export const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${dropNames(c)}.` : `Add ${c.add.name}.`);
+export const claimValue = (c: WaiverClaim) =>
   c.reasonKind === "empty_slot"
     ? `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the best healthy ${c.position} on waivers, ${valuePts(c.add.value)} on the 0-100 value scale.`
     : c.drop ? `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale to ${c.drop.name}'s ${c.drop.value < 1 ? "under 1" : c.drop.value}.` : `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale.`;
 /** Why this drop, and the close second when there is one (Isaiah, 2026-12-01: "which player to drop is agonizing"). */
-const claimDrop = (c: WaiverClaim) =>
-  [c.dropWhy, c.dropAlt ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null].filter(Boolean).join(" ");
-const claimAsk = (c: WaiverClaim) =>
-  c.drop
-    ? `Should I add ${c.add.name} and drop ${dropNames(c)}${c.dropAlt ? ` or ${c.dropAlt.name}` : ""}?${c.overLimit ? ` I'm ${c.overLimit} over the roster limit.` : ""} ${c.reason}`
-    : `Should I add ${c.add.name}? ${c.reason}`;
+export const claimDrop = (c: WaiverClaim) =>
+  [
+    c.dropWhy,
+    // The three analysts on the drop (dropVoices), one line: agreement or the named dissent.
+    c.dropVoices?.summary ?? null,
+    c.dropAlt && c.dropVoices?.agree !== false ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+/**
+ * The Coach prefill: the brief's exact call, short enough to read and edit
+ * in a phone's input box. Coach's drop list and analysts run the same
+ * engine, so it opens from this call (Isaiah, 2026-12-03).
+ */
+export const claimAsk = (c: WaiverClaim) => {
+  const lg = c.leagueName.trim();
+  const end = lg.endsWith(".") ? "" : ".";
+  return c.drop
+    ? `The brief says add ${c.add.name}, drop ${dropNames(c)} in ${lg}${end} Is that the right drop?`
+    : `The brief says add ${c.add.name} in ${lg}${end} Should I?`;
+};
 export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim): string {
   const base = leagueHref(appUrl, m, c.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(claimAsk(c))}`;

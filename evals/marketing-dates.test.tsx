@@ -118,6 +118,22 @@ check("Dec 3 2026 is the 2026 season", sampleSeason(new Date(Date.UTC(2026, 11, 
 check("Jan 20 2027 is still the 2026 season", sampleSeason(new Date(Date.UTC(2027, 0, 20))) === 2026);
 check("Mar 1 2027 is the 2027 season", sampleSeason(new Date(Date.UTC(2027, 2, 1))) === 2027);
 check("next draft follows the season", sampleYears(new Date(Date.UTC(2027, 8, 15))).nextDraft === 2028);
+// Every day of a two-year span: the next rookie draft is never in the past
+// and never skips one still ahead (a draft is held by the end of May).
+for (let d = Date.UTC(2026, 0, 1); d < Date.UTC(2028, 0, 1); d += 86_400_000) {
+  const day = new Date(d);
+  const nd = sampleYears(day).nextDraft;
+  const thisYearsDraftDone = day.getUTCMonth() >= 5;
+  const expected = thisYearsDraftDone ? day.getUTCFullYear() + 1 : day.getUTCFullYear();
+  check(`next rookie draft on ${day.toISOString().slice(0, 10)} is ${expected}`, nd === expected, String(nd));
+}
+check("Apr 15 2027 (season rolled, draft ahead) names the 2027 draft", sampleYears(new Date(Date.UTC(2027, 3, 15))).nextDraft === 2027);
+check("May 31 2027 still names the 2027 draft", sampleYears(new Date(Date.UTC(2027, 4, 31))).nextDraft === 2027);
+for (const [label, d] of [["Dec 3 2026", Date.UTC(2026, 11, 3)], ["Apr 15 2027", Date.UTC(2027, 3, 15)], ["Jun 1 2027", Date.UTC(2027, 5, 1)]] as const) {
+  const y = sampleYears(new Date(d));
+  check(`${label}: "4 future firsts" span exactly four drafts`, y.fourthDraft - y.nextDraft + 1 === 4, `${y.nextDraft}-${y.fourthDraft}`);
+}
+check("Jun 1 2027 names the 2028 draft", sampleYears(new Date(Date.UTC(2027, 5, 1))).nextDraft === 2028);
 const later = sampleCharacters(new Date(Date.UTC(2028, 9, 1)));
 check("2028 sample tile says 2028", later[0].c.posture?.headline.includes("2028") === true, later[0].c.posture?.headline);
 
