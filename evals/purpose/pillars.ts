@@ -85,7 +85,7 @@ export const PILLARS: Pillar[] = [
     id: "win-the-decision",
     name: "Win the decision in front of you",
     purpose:
-      "Tell each manager the one right move (or an honest hold) for every league, every week, that is true, the same everywhere, and still valid when they read it.",
+      "Tell each manager the one right move (or an honest hold) for every league, every week, that is true, the same everywhere, and still valid when they read it. When several views are close, show the alternatives instead of hiding them.",
     parent: "mission",
     serves_parent_by: "Trust in the advice is the product; without it nobody returns or pays.",
   },
@@ -109,7 +109,7 @@ export const PILLARS: Pillar[] = [
     id: "decision-engine",
     name: "Decision engine",
     purpose:
-      "Decide each league's moves once per week and clock: the action with named players and teams, why, valid until when, how sure, and how the three analysts vote, so every surface shows the same call.",
+      "Decide each league's moves once or twice a week, and again when significant news lands (an injury report, a depth chart change): the action with named players and teams, why, valid until when, how sure, and how the three analysts vote. Every surface is built off that one decision, which comes from our own root data (the product's data advantage), never from an LLM reasoning over the latest web context alone.",
     parent: "win-the-decision",
     serves_parent_by: "One call computed once is the only way email, /home, the league page and Coach can agree.",
     owner: "engineer (engine lane)",
@@ -258,7 +258,7 @@ export const PILLARS: Pillar[] = [
     id: "weekly-brief",
     name: "Weekly brief email",
     purpose:
-      "Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did.",
+      "Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did, with some fun that gets people engaged. The brief is the primary sales tool: how good it is decides how many readers come into the platform and move to paid.",
     parent: "win-the-decision",
     serves_parent_by: "The brief is the weekly habit and the main growth lever; it renders the engine's calls, it does not make its own.",
     owner: "product-steward",
@@ -313,7 +313,7 @@ export const PILLARS: Pillar[] = [
     id: "email-delivery",
     name: "Email delivery",
     purpose:
-      "Every scheduled email reaches every eligible person exactly once, on time, without Isaiah tapping, pasting, or touching settings.",
+      "Every scheduled email reaches every eligible person exactly once, on time, without Isaiah tapping, pasting, or touching settings, and reports bounces and clicks and accepts replies so readers can give feedback.",
     parent: "weekly-brief",
     serves_parent_by: "A brief that does not arrive serves nobody.",
     owner: "engineer (on call)",
@@ -337,6 +337,7 @@ export const PILLARS: Pillar[] = [
       "Sends nobody (all-or-nothing lint).",
       "Sends twice (dedupe keyed on template version).",
       "Needs Isaiah to act to go out.",
+      "Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.",
     ],
     journeys: [
       {
@@ -347,12 +348,19 @@ export const PILLARS: Pillar[] = [
         test: "evals/send-claim.test.ts",
         gap: "Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).",
       },
+      {
+        id: "delivery-feedback-loop",
+        story: "A reader's brief bounces, another clicks a trade item, a third replies with a complaint.",
+        passes_when: "Each bounce, click and reply is recorded against that reader and that week's send, and shows on /admin/email.",
+        status: "missing",
+        gap: "No bounce, click or reply tracking exists today; replies land in the shared inbox only.",
+      },
     ],
   },
   {
     id: "home",
     name: "/home",
-    purpose: "Show a manager with many leagues, in one screen, which decision to make first and where.",
+    purpose: "Show a manager with many leagues, in one screen, which decision to make first and where, and characterize each of their teams at a glance.",
     parent: "win-the-decision",
     serves_parent_by: "Multi-league managers are the target customer; this is their front door.",
     owner: "product-steward",
@@ -376,7 +384,7 @@ export const PILLARS: Pillar[] = [
   {
     id: "league-page",
     name: "League page",
-    purpose: "Characterize one team against its league and give its moves, with the reasoning one tap away.",
+    purpose: "Characterize one team, place it against its league and give its moves, with the reasoning one tap away. Show engaging charts, strengths and weaknesses, opponent analysis, and guide the owner on which move types fit their team's strategic options over the long run.",
     parent: "win-the-decision",
     serves_parent_by: "This is where a manager checks the why behind a call before acting on it.",
     owner: "product-steward",
@@ -476,7 +484,7 @@ export const PILLARS: Pillar[] = [
   {
     id: "signup-onboarding",
     name: "Signup and first read",
-    purpose: "Get a new manager from Sleeper username to a true, specific read of their own team in under a minute, and the welcome email.",
+    purpose: "Get a new manager from Sleeper username to a true, specific read of their own team in under a minute, and capture enough about them to start the emails that convert them to paid.",
     parent: "grow",
     serves_parent_by: "The first read is when a visitor decides whether this is worth coming back to.",
     owner: "marketing-lead",
@@ -506,7 +514,7 @@ export const PILLARS: Pillar[] = [
   {
     id: "billing",
     name: "Billing",
-    purpose: "Let heavy users pay (Day Pass, Pro) and keep free users capped, never charging wrongly or locking out the weekly email.",
+    purpose: "Let heavy users pay (Day Pass, Pro) and keep free users capped, never charging wrongly or locking out the weekly email. Marketing and UX seats keep analyzing and experimenting with ways to raise conversion.",
     parent: "earn",
     serves_parent_by: "This is the revenue.",
     owner: "product-steward",

@@ -34,7 +34,7 @@ for (const p of PILLARS) {
   if (p.parent) check(`${p.id} parent exists`, ids.has(p.parent), p.parent);
   const chain = ancestry(p.id);
   check(`${p.id} reaches mission`, chain[chain.length - 1]?.id === "mission");
-  check(`${p.id} purpose is one sentence`, p.purpose.length > 20 && p.purpose.length < 320);
+  check(`${p.id} purpose is short (under 500 characters)`, p.purpose.length > 20 && p.purpose.length < 500);
   if (p.paths) {
     check(`${p.id} has an owner`, !!p.owner);
     check(`${p.id} says how it serves its parent`, !!p.serves_parent_by);

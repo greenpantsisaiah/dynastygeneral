@@ -5,26 +5,26 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 ## The tree
 
 - **DynastyGeneral** (`mission`): A fantasy advisor managers trust enough to come back to every week and pay for.
-  - **Win the decision in front of you** (`win-the-decision`): Tell each manager the one right move (or an honest hold) for every league, every week, that is true, the same everywhere, and still valid when they read it.
-    - **Decision engine** (`decision-engine`): Decide each league's moves once per week and clock: the action with named players and teams, why, valid until when, how sure, and how the three analysts vote, so every surface shows the same call.
+  - **Win the decision in front of you** (`win-the-decision`): Tell each manager the one right move (or an honest hold) for every league, every week, that is true, the same everywhere, and still valid when they read it. When several views are close, show the alternatives instead of hiding them.
+    - **Decision engine** (`decision-engine`): Decide each league's moves once or twice a week, and again when significant news lands (an injury report, a depth chart change): the action with named players and teams, why, valid until when, how sure, and how the three analysts vote. Every surface is built off that one decision, which comes from our own root data (the product's data advantage), never from an LLM reasoning over the latest web context alone.
       - **Lineup and waivers** (`lineup-waivers`): Each week, name who to start, who to add and who to drop, from who is actually playing and producing.
       - **Trade advice** (`trade-advice`): Give a sendable offer: the partner, the pieces each side gives, how fair it is, by when, and why it fits this roster.
       - **Title odds and contend-or-sell** (`title-odds`): Say honestly how likely this team is to make the playoffs and win, and whether to push or sell, with one number everywhere.
-    - **Weekly brief email** (`weekly-brief`): Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did.
-      - **Email delivery** (`email-delivery`): Every scheduled email reaches every eligible person exactly once, on time, without Isaiah tapping, pasting, or touching settings.
+    - **Weekly brief email** (`weekly-brief`): Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did, with some fun that gets people engaged. The brief is the primary sales tool: how good it is decides how many readers come into the platform and move to paid.
+      - **Email delivery** (`email-delivery`): Every scheduled email reaches every eligible person exactly once, on time, without Isaiah tapping, pasting, or touching settings, and reports bounces and clicks and accepts replies so readers can give feedback.
     - **Game-day email** (`game-day-email`): Before kickoff, tell each manager the lineup changes worth making and nothing else.
-    - **/home** (`home`): Show a manager with many leagues, in one screen, which decision to make first and where.
-    - **League page** (`league-page`): Characterize one team against its league and give its moves, with the reasoning one tap away.
+    - **/home** (`home`): Show a manager with many leagues, in one screen, which decision to make first and where, and characterize each of their teams at a glance.
+    - **League page** (`league-page`): Characterize one team, place it against its league and give its moves, with the reasoning one tap away. Show engaging charts, strengths and weaknesses, opponent analysis, and guide the owner on which move types fit their team's strategic options over the long run.
     - **Coach chat** (`coach`): Let a manager argue with the call: Coach explains and debates the engine's decision with the three analysts, and answers what-ifs through the engine, never by re-deciding on its own.
   - **Get managers in the door** (`grow`): Turn a visit into a connected Sleeper account that gets its first useful read in under a minute.
     - **Marketing site** (`marketing-site`): Show a visitor, with true examples, what they will get, and get them to connect a league.
-    - **Signup and first read** (`signup-onboarding`): Get a new manager from Sleeper username to a true, specific read of their own team in under a minute, and the welcome email.
+    - **Signup and first read** (`signup-onboarding`): Get a new manager from Sleeper username to a true, specific read of their own team in under a minute, and capture enough about them to start the emails that convert them to paid.
   - **Get paid** (`earn`): Charge the managers who use it a lot, without taking the weekly email away from anyone.
-    - **Billing** (`billing`): Let heavy users pay (Day Pass, Pro) and keep free users capped, never charging wrongly or locking out the weekly email.
+    - **Billing** (`billing`): Let heavy users pay (Day Pass, Pro) and keep free users capped, never charging wrongly or locking out the weekly email. Marketing and UX seats keep analyzing and experimenting with ways to raise conversion.
 
 ## Decision engine (`decision-engine`)
 
-**Purpose.** Decide each league's moves once per week and clock: the action with named players and teams, why, valid until when, how sure, and how the three analysts vote, so every surface shows the same call.
+**Purpose.** Decide each league's moves once or twice a week, and again when significant news lands (an injury report, a depth chart change): the action with named players and teams, why, valid until when, how sure, and how the three analysts vote. Every surface is built off that one decision, which comes from our own root data (the product's data advantage), never from an LLM reasoning over the latest web context alone.
 
 **Serves** `win-the-decision`: One call computed once is the only way email, /home, the league page and Coach can agree.
 
@@ -107,7 +107,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 ## Weekly brief email (`weekly-brief`)
 
-**Purpose.** Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did.
+**Purpose.** Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did, with some fun that gets people engaged. The brief is the primary sales tool: how good it is decides how many readers come into the platform and move to paid.
 
 **Serves** `win-the-decision`: The brief is the weekly habit and the main growth lever; it renders the engine's calls, it does not make its own.
 
@@ -142,7 +142,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 ## Email delivery (`email-delivery`)
 
-**Purpose.** Every scheduled email reaches every eligible person exactly once, on time, without Isaiah tapping, pasting, or touching settings.
+**Purpose.** Every scheduled email reaches every eligible person exactly once, on time, without Isaiah tapping, pasting, or touching settings, and reports bounces and clicks and accepts replies so readers can give feedback.
 
 **Serves** `weekly-brief`: A brief that does not arrive serves nobody.
 
@@ -153,16 +153,18 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - Sends nobody (all-or-nothing lint).
 - Sends twice (dedupe keyed on template version).
 - Needs Isaiah to act to go out.
+- Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.
 
 **Journeys.**
 
 - `delivery-zero-taps` (partly checked, `evals/send-claim.test.ts`): Tuesday 7 AM CT arrives with no action from Isaiah. Passes when: Every eligible person gets exactly one brief, and a ledger records each send. Gap: Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).
+- `delivery-feedback-loop` (not checked): A reader's brief bounces, another clicks a trade item, a third replies with a complaint. Passes when: Each bounce, click and reply is recorded against that reader and that week's send, and shows on /admin/email. Gap: No bounce, click or reply tracking exists today; replies land in the shared inbox only.
 
 **Code.** `src/lib/email/send-*.ts`, `src/lib/email/sender.ts`, `src/lib/email/holds.ts`, `src/lib/email/lint-policy.ts`, `src/lib/email/unsubscribe.ts`, `src/lib/email/brief-schedule.ts`, `src/lib/email/mailing-address.ts`, `src/lib/email/feedback-notify.ts`, `src/lib/email/aar-notify.ts`, `src/app/api/cron/aar-notifications/**`, `src/app/api/email/**`, `src/app/admin/email/**`, `scripts/ops/email-dry-run.mjs`, `.github/workflows/email-dry-run.yml`
 
 ## /home (`home`)
 
-**Purpose.** Show a manager with many leagues, in one screen, which decision to make first and where.
+**Purpose.** Show a manager with many leagues, in one screen, which decision to make first and where, and characterize each of their teams at a glance.
 
 **Serves** `win-the-decision`: Multi-league managers are the target customer; this is their front door.
 
@@ -182,7 +184,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 ## League page (`league-page`)
 
-**Purpose.** Characterize one team against its league and give its moves, with the reasoning one tap away.
+**Purpose.** Characterize one team, place it against its league and give its moves, with the reasoning one tap away. Show engaging charts, strengths and weaknesses, opponent analysis, and guide the owner on which move types fit their team's strategic options over the long run.
 
 **Serves** `win-the-decision`: This is where a manager checks the why behind a call before acting on it.
 
@@ -238,7 +240,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 ## Signup and first read (`signup-onboarding`)
 
-**Purpose.** Get a new manager from Sleeper username to a true, specific read of their own team in under a minute, and the welcome email.
+**Purpose.** Get a new manager from Sleeper username to a true, specific read of their own team in under a minute, and capture enough about them to start the emails that convert them to paid.
 
 **Serves** `grow`: The first read is when a visitor decides whether this is worth coming back to.
 
@@ -252,7 +254,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 ## Billing (`billing`)
 
-**Purpose.** Let heavy users pay (Day Pass, Pro) and keep free users capped, never charging wrongly or locking out the weekly email.
+**Purpose.** Let heavy users pay (Day Pass, Pro) and keep free users capped, never charging wrongly or locking out the weekly email. Marketing and UX seats keep analyzing and experimenting with ways to raise conversion.
 
 **Serves** `earn`: This is the revenue.
 
