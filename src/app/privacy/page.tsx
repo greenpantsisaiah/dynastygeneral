@@ -201,6 +201,12 @@ export default function PrivacyPage() {
                   weekly brief and the game-day email; sign-in links still
                   arrive when you ask for one.
                 </li>
+                <li>
+                  The calls our emails and the app made, and how they
+                  played out, are used in aggregate to measure how often
+                  the engine was right and to improve it. Published results
+                  are totals across users, never one person&apos;s league.
+                </li>
                 <li>We do not sell your data. We do not share it with advertisers.</li>
               </ul>
             </Section>
