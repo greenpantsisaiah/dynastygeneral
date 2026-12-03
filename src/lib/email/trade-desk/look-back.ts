@@ -355,7 +355,8 @@ export function gradeGameDayCalls(args: {
       quote,
       did: followed ? `You started ${bench.name}.` : `You kept ${starter.name} in.`,
       grade: d >= 0 ? "right" : "wrong",
-      sub: followed ? signed(d) : d >= 0 ? `${round1(d)} pts left` : `${round1(-d)} pts saved`,
+      // A tie prints "same score": "0 pts" trips the zero-value content check and blocks the brief (#340-#342).
+      sub: round1(d) === 0 ? "same score" : followed ? signed(d) : d > 0 ? `${round1(d)} pts left` : `${round1(-d)} pts saved`,
       why: `${bench.name} scored ${b}, ${starter.name} scored ${s}.`,
     });
   }

@@ -86,6 +86,22 @@ async function main() {
     lineup: { swaps: [{ sat: { id: "b1", name: "B", pts: 14 }, started: { id: "s1", name: "S", pts: 10 }, satAvg: 5, startedAvg: 7, visible: false }], flipped: false } as never,
   });
   check("'already optimal' is not graded on a swap nobody could see", optOk.checked.length === 0);
+  // A tie (bench and starter scored the same) once read "0 pts left" / "0 pts",
+  // which the content check flags as a zero value line and blocks the whole
+  // brief (incidents #340-#342, 2026-12-03).
+  const tieRow = { roster_id: 1, matchup_id: 1, points: 20, starters: ["s1", "b2"], players: ["s1", "s2", "b1", "b2"], players_points: { s1: 9, s2: 0, b1: 9, b2: 0 } } as never;
+  const tie = gradeGameDayCalls({
+    rows: [
+      it("lineup_verdict", { status: "swaps", starters: [{ id: "s1" }, { id: "s2" }] }),
+      it("lineup_swap", { bench: { id: "b1", name: "Bench One" }, starter: { id: "s1", name: "Start One" } }),
+      it("lineup_swap", { bench: { id: "b2", name: "Bench Two" }, starter: { id: "s2", name: "Start Two" } }),
+    ],
+    week: 13, leagueId: "L1", leagueName: "Lg", myRow: tieRow, lineup: null,
+  });
+  const zeroLine = /\b0 (value )?(points|pts)\b|about 0\b|worth 0\b/;
+  check("a tied call you ignored reads 'same score', never '0 pts left'", tie.checked.find((c) => c.quote.includes("Bench One"))?.sub === "same score", tie.checked.map((c) => c.sub).join());
+  check("a tied call you followed reads 'same score', never '0 pts'", tie.checked.find((c) => c.quote.includes("Bench Two"))?.sub === "same score", tie.checked.map((c) => c.sub).join());
+  check("no graded call sub trips the zero value lint", tie.checked.every((c) => !zeroLine.test(c.sub)));
   check("a kept trade call reads 'You passed', graded Jan", checkedTradeCall(kept).did === "You passed on it." && checkedTradeCall(kept).grade === "jan");
   check("a traded player is 'gone', graded Jan", checkedTradeCall(gone).grade === "gone" && checkedTradeCall(gone).sub === "graded Jan");
 
