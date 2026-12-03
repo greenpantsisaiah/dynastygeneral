@@ -112,13 +112,38 @@ export interface SendGate {
  */
 export const NOTICE_MAX_LEAD_HOURS = 48;
 
-export function gateFromRows(s: SendSlot, rows: Array<{ kind: string; status: string; sent_at: string }>): SendGate {
+/**
+ * True when a notice row sent at `sentAt` can be this send's preview. One
+ * rule for the gate (gateFromRows) and for the notice runs' "already sent"
+ * dedupe in both crons, so a stale row neither counts as the preview nor
+ * stops the real preview from going out (#349 review).
+ */
+export function noticeCounts(s: SendSlot, sentAt: string | null | undefined): boolean {
+  const t = sentAt ? Date.parse(sentAt) : NaN;
+  if (!Number.isFinite(t)) return false;
   const dayStart = /^\d{4}-\d{2}-\d{2}$/.test(s.slot) ? Date.parse(`${s.slot}T00:00:00Z`) : NaN;
-  const earliest = Number.isFinite(dayStart) ? dayStart - NOTICE_MAX_LEAD_HOURS * 3_600_000 : -Infinity;
+  return !Number.isFinite(dayStart) || t >= dayStart - NOTICE_MAX_LEAD_HOURS * 3_600_000;
+}
+
+/**
+ * Who a run treats as already sent: a "sent" row of this run's kind. In a
+ * notice run the row must also pass noticeCounts, so a stale notice for the
+ * preview recipient never stops Monday's real preview. Shared by both crons.
+ */
+export function alreadySentIds(
+  marks: Array<{ user_id: string; kind: string; status: string; sent_at?: string | null }>,
+  o: { kind: string; notice: boolean; slot: SendSlot; force: boolean },
+): Set<string> {
+  if (o.force) return new Set();
+  return new Set(
+    marks.filter((m) => m.kind === o.kind && m.status === "sent" && (!o.notice || noticeCounts(o.slot, m.sent_at))).map((m) => m.user_id),
+  );
+}
+
+export function gateFromRows(s: SendSlot, rows: Array<{ kind: string; status: string; sent_at: string }>): SendGate {
   const notices = rows
-    .filter((r) => r.kind === noticeKind(s) && r.status === "sent")
-    .map((r) => Date.parse(r.sent_at))
-    .filter((t) => Number.isFinite(t) && t >= earliest);
+    .filter((r) => r.kind === noticeKind(s) && r.status === "sent" && noticeCounts(s, r.sent_at))
+    .map((r) => Date.parse(r.sent_at));
   const sendNows = rows.filter((r) => r.kind === sendNowKind(s) && r.status === "sent").map((r) => Date.parse(r.sent_at)).filter(Number.isFinite);
   return {
     noticeSentAt: notices.length ? new Date(Math.min(...notices)) : null,

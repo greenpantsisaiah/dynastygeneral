@@ -45,7 +45,7 @@ import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-gua
 import { claimSend } from "@/lib/email/send-claim";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
-import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
@@ -166,16 +166,14 @@ async function handleCron(request: Request): Promise<Response> {
     admin.from("subscriptions").select("user_id, tier, status").in("user_id", ids),
     admin
       .from("notifications")
-      .select("user_id, kind, status")
+      .select("user_id, kind, status, sent_at")
       .in("user_id", ids)
       .eq("league_id", OPT_OUT.league_id)
       .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), sendKind]),
   ]);
   const tierBy = new Map((subs ?? []).map((s) => [s.user_id as string, effectiveTier(s)]));
   const optedOut = new Set((marks ?? []).filter((m) => m.kind !== sendKind).map((m) => m.user_id as string));
-  const doneThisWeek = new Set(
-    (marks ?? []).filter((m) => m.kind === sendKind && m.status === "sent" && !forceResend).map((m) => m.user_id as string),
-  );
+  const doneThisWeek = alreadySentIds((marks ?? []) as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }>, { kind: sendKind, notice, slot, force: forceResend });
   // One brief per person per week, under ANY template version (2026-12-02
   // audit): a fix merged mid-week must never re-mail someone who already
   // got that week's brief. Same rule game-day has had since 2026-11-29.
