@@ -703,7 +703,8 @@ export function swapAvgLine(s: LineupSwap): string | null {
   return `${lastName(s.started.name)} avg ${s.startedAvg.toFixed(1)}, ${lastName(s.sat.name)} ${s.satAvg.toFixed(1)}: ${s.visible ? "arguable" : "not visible"}`;
 }
 export function lookBackResult(lb: LookBackRow["lb"]): string {
-  if (lb.opp == null || lb.won == null) return `${fmtScore(lb.actual)} pts`;
+  // An empty lineup reads "no points", never "0.0 pts" (the zero-value lint, 2026-12-02 Send now).
+  if (lb.opp == null || lb.won == null) return lb.actual < 0.05 ? "no points" : `${fmtScore(lb.actual)} pts`;
   return `${lb.won ? "W" : "L"} ${fmtScore(lb.actual)}-${fmtScore(lb.opp)}`;
 }
 const leftSub = (lb: LookBackRow["lb"]) =>
