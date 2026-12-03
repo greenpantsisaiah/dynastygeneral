@@ -521,6 +521,47 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: reading `settings.max_subs` inline to decide whether a league auto-subs.
 - **Bug class avoided**: owner rule OR10 (2026-11-28): the gameday4 email told Isaiah to swap Tez Johnson in Dynasty Disasters, a league with 3 auto-subs a week. Locked by `evals/owner-rules.test.ts` on the real-league snapshot.
 
+### Emailed claims on /home (one claim set per week)
+
+- **Canonical**: `claimItems(model, season)` in `src/lib/decisions/items.ts` (the email's "Worth claiming" copy as `ClaimItem`s), saved by `briefItemRows` (`decision_kind: "claim"`, deadline = `nextBriefSend`), read back by `loadEmailedClaims` / `emailedClaimsFromRows` and applied by `pinEmailedClaims` in `src/lib/decisions/emailed-claims.ts`.
+- **Rule**: once a brief names claims, /home shows those claims (headline and cards) until the next brief, each only while it can still be made (`claimStillOpen`: the add is on no roster, every drop is still the user's). No live claim replaces one until the next brief.
+- **Anti-pattern**: /home rebuilding claims live and showing a different add than the email, or a headline that counts claims the page never shows.
+- **Bug class avoided**: 2026-12-01 Isaiah: the email said add Dulcich and Shedeur Sanders, /home later named Sam Roush and Anthony Richardson Sr., and /home's headline counted claims it never rendered. Locked by `evals/emailed-claims.test.ts` (real-league snapshot) and `evals/decision-home.test.tsx` 2e.
+
+### Roster room + drop candidates (add/drop advice)
+
+- **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)`, `dropCandidates(args)` and THE drop order `compareDrops(a, b)` (with `dropRoleOf`) in `src/lib/roster/roster-room.ts`; "lost his job" is `lostRole({ recent, out, yearsExp })` in `src/lib/players/recent-production.ts`.
+- **Returns**: `RosterRoom` = `{ active, spots, over_by, open, drops_for_one_add }` (unknown spots assume a full roster: 1 drop); `dropCandidates` returns the lineup-safe drops (never this week's needed starters, IR / reserve, taxi, or K / DST) in the drop order, each flagged `out` and `lost_role`.
+- **The drop order**: a healthy veteran (years_exp 2+) who scored in at most 1 of his last 4 weeks, with his last 2 weeks in a row quiet (a bye plus one quiet game never counts), has lost his job and goes first; then the least scoring value. A hurt player with a job to return to is never cut ahead of a healthy one without a job. In `waiverClaims` the lost-job lift applies only when the add outvalues him.
+- **Inputs**: the user's rostered, reserve and taxi ids, `league.roster_positions`, realistic starter needs (`getHardStarterReqs`), a facts lookup (with `yearsExp`), `pricedPool.playerValuesById`, and `recentOf` = `recentProductionReader` over this season's matchups.
+- **Consumers**: the brief's `waiverClaims` (`email/trade-desk/waivers.ts`, so the email and /home), and Coach `me.roster_room` + `me.drop_candidates` (system-prompt rule "Adds and drops", lint-mirrored in `REQUIRED_IN_COACH`).
+- **Anti-pattern**: sorting a drop list by value alone, deciding a drop count from a boolean "open spot or not", or letting Coach infer the roster limit or the drop from what the user typed.
+- **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: 1 over the limit, the brief named one drop and Coach re-derived two different pairs. 2026-12-03 Isaiah, Europa: the brief cut Jalen McMillan (IR, about to return) by value while Deshaun Watson sat healthy without a job; Coach hedged, then flipped. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts` (real-league fixture).
+
+### The three analysts on a drop (one engine path)
+
+- **Canonical**: `dropVoices(candidates, count)` in `src/lib/roster/drop-voices.ts`
+- **Returns**: `DropVoices` = `{ count, call, voices[], agree, summary }`. `call` is the list's own order (`compareDrops`), the call the brief prints and Coach opens with. Moneyballer: least trade value. Strategist: a lost job first, then value aged on `ageRetention` (`STRATEGIST_HORIZON_YEARS`). Gambler: a lost job first, then lowest points per game (a one-week Out tag never puts a player with a role first). `summary` is one line: "All three analysts agree." or who dissents and what they would cut instead.
+- **Inputs**: the `dropCandidates` list (plus age, injury status, optional ppg) and `rosterRoom(...).drops_for_one_add`. No analyst builds its own list.
+- **Rule (Isaiah, 2026-12-01)**: every decision runs all three analysts through one engine; the display collapses on agreement. No per-surface or per-item rule for which items get voices.
+- **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`) and the brief's claim card (`WaiverClaim.dropVoices`, printed by `claimDrop`). The card's Coach link pre-fills the brief's exact call (`claimAsk`).
+- **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
+- **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts`.
+
+### Coach reply hygiene (no field names on a phone)
+
+- **Canonical**: `scrubFieldNames(reply, keys)` + `contextKeys(payload)` in `src/lib/coach/reply-hygiene.ts`, run on every Coach reply; leaks log `[coach:field-leak]` (opens an incident). Prompt rule "Write for a phone" in the Coach route.
+- **Anti-pattern**: a reply that cites a context key (`taxi_advisable`) instead of plain words.
+- **Bug class avoided**: 2026-12-03 Isaiah, Europa: "it's almost incomprehensible". Locked by `evals/drop-call.test.ts`.
+
+### Trade window and season clock for Coach (league_state)
+
+- **Canonical**: `tradeWindow(rules, nflWeek)` in `src/lib/strategy/verdict/trade-window.ts`, wrapped for Coach by `buildLeagueState` + `tradeClosedGuard` / `seasonClockGuard` / `replyRecommendsClosedTrade` in `src/lib/coach/trade-closed.ts`.
+- **Returns**: `LeagueState` = `{ season, week, season_type, trade_window }`, shipped to Coach as `league_state` on every turn.
+- **Rule**: while `trade_window.open` is false, no surface recommends a trade, partner, offer or ask; Coach gets a pre-model [GUARD] on every turn and a post-model check logs `[coach:trade-closed]` (opens an incident) and appends a correction. During the season Coach never names training camp as the next checkpoint.
+- **Anti-pattern**: reading the trade window only from a flagged object (`contend_or_sell.trade_window`), or re-parsing `settings.trade_deadline` in a surface.
+- **Bug class avoided**: 2026-12-01 Isaiah, Europa: Coach said "offer Waller to jonfromchicago" after the week-12 deadline, and "hold through training camp" on December 1. Locked by `evals/coach-trade-closed.test.ts`, lint-mirrored in `REQUIRED_IN_COACH`, eval case r009.
+
 ### Waiver claims (weekly brief "Worth claiming")
 
 - **Canonical**: `waiverClaims(args)` and `topClaims(all)` in `src/lib/email/trade-desk/waivers.ts` (with `waiverRuns`, `isOut`, `MAX_EMAIL_CLAIMS`, `MAX_EMPTY_SLOT_CLAIMS`, `CLOSE_DROP`)

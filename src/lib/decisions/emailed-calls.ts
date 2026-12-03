@@ -19,6 +19,7 @@ import type { DecisionItem } from "./items";
 import type { EmailedRow } from "./emailed";
 import type { LeagueLineup, LineupPanel, LineupPlayer } from "@/lib/email/game-day/lineup";
 import { lineupMoves, lineupVerdict } from "@/lib/email/game-day/panel";
+import { nextBriefSend } from "@/lib/email/brief-schedule";
 
 type Common = { userId: string; templateVersion: string; sendMode: "broadcast" | "preview"; sentAt: Date };
 
@@ -33,7 +34,8 @@ export function briefItemRows(args: Common & { items: DecisionItem[] }): Emailed
         item_id: i.id,
         kind: "brief_item",
         league_id: i.league_id,
-        deadline: i.deadline,
+        // A claim has no trade-by time; /home shows the emailed claim until the next brief (emailed-claims.ts).
+        deadline: kind === "claim" ? nextBriefSend(args.sentAt).toISOString() : i.deadline,
         item: { ...rest, kind: "brief_item", decision_kind: kind, emailed_at: args.sentAt.toISOString() },
         template_version: args.templateVersion,
         send_mode: args.sendMode,

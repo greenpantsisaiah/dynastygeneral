@@ -643,6 +643,26 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "the trade-pricing block is the canonical operational pricing, not a Coach-local price map",
     },
     {
+      field: "roster_room",
+      derivedFrom: "rosterRoom(",
+      note: "roster limit math is the roster-room canonical the weekly brief reads, not the user's typed count",
+    },
+    {
+      field: "drop_candidates",
+      derivedFrom: "dropCandidates(",
+      note: "drops come from the same lineup-safe list as the brief's Worth claiming card",
+    },
+    {
+      field: "drop_voices",
+      derivedFrom: "dropVoices(",
+      note: "the three analysts' drop split comes from one engine path, the same line the brief prints",
+    },
+    {
+      field: "league_state",
+      derivedFrom: "tradeWindow(",
+      note: "trades-closed state comes from the tradeWindow canonical on every turn, not only inside the flagged contend_or_sell verdict",
+    },
+    {
       field: "posture",
       derivedFrom: "classifyRosterPosture",
       note: "posture mirrors the hub PostureBanner via the canonical classifier",

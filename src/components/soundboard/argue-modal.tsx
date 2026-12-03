@@ -133,7 +133,7 @@ export function ArgueModal({
               onChange={(e) => setComment(e.target.value)}
               placeholder="Specifics? (optional)"
               rows={3}
-              className="mt-4 w-full rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-sm text-foreground outline-none focus:border-accent"
+              className="mt-4 w-full rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-base sm:text-sm text-foreground outline-none focus:border-accent"
             />
 
             {error && (

@@ -51,6 +51,10 @@ export interface DeskLeague {
   lookBack?: DeskLookBack | null;
   /** "Worth claiming": waiver pickups for this league (waivers.ts): every empty starting slot, else the best upgrade. */
   waivers?: WaiverClaim[];
+  /** Every player on any roster in this league now, so /home can drop an emailed claim someone already made (emailed-claims.ts). */
+  rosteredIds?: string[];
+  /** The user's own player ids in this league (taxi and reserve included). */
+  myPlayerIds?: string[];
 }
 
 export interface DeskLookBack {
