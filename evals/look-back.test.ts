@@ -122,7 +122,15 @@ async function main() {
   check("no healthy TE fires an empty-slot claim, even for a low-value TE", te.length === 1 && te[0].reasonKind === "empty_slot" && te[0].add.name === "Waiver TE", JSON.stringify(te[0]));
   check("the empty-slot reason names both hurt TEs", te[0]?.reason === "No healthy TE to start: Brock Bowers (Out) and Backup TE (IR) are out.", te[0]?.reason);
   check("the drop comes from the bench at any position, never the hurt TE", te[0]?.drop?.name === "Deep RB", te[0]?.drop?.name);
-  check("the drop says why, and names the close second", /lowest-value player on your bench/.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
+  check("the drop says why, and names the close second", /lowest-value player on your .+ bench/.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
+  // 2026-12-02 Send now: the same lowest bench player in two leagues rendered one
+  // sentence twice, and a 0-value drop read "0 value points"; both blocked briefs.
+  const twin = (name: string) => waiverClaims({
+    leagueId: name, leagueName: name, settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
+    starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => (id === "r3" ? 0.2 : tv[id]),
+  })[0]?.dropWhy ?? "";
+  check("the same drop in two leagues reads as two different sentences", twin("Europa") !== twin("Dynasty Disasters") && twin("Europa").includes("your Europa bench"), twin("Europa"));
+  check("a drop worth under 1 never reads as 0 value points", twin("Europa").includes("under 1 value point") && !/\b0 value points\b/.test(twin("Europa")), twin("Europa"));
   const open = waiverClaims({
     leagueId: "L2", leagueName: "12 Man.", settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
     starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => tv[id], rosterSpots: 10,

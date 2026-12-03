@@ -114,7 +114,7 @@ async function main() {
         const rebuilding = /^At (\d+|<2)% to make the playoffs/.test(s.action);
         if (!redraft && rebuilding && typeof t?.age === "number") check(`${l.leagueName}: rebuilder never gets an older piece`, typeof g?.age === "number" && g.age <= t.age, where);
         check(`${l.leagueName}: carries a fairness phrase`, /about even|you add \d+%|under his value/.test(s.action), where);
-        if (l.verdict?.trade_window.open && l.verdict.trade_window.deadline_week != null) check(`${l.leagueName}: ends with a trade-by`, /Send it before .+, the week \d+ deadline\.$/.test(s.action), where);
+        if (l.verdict?.trade_window.open && l.verdict.trade_window.deadline_week != null) check(`${l.leagueName}: ends with a trade-by`, /Send it before .+, the .+ week \d+ deadline\.$/.test(s.action), where);
         check(`${l.leagueName}: no em dash`, !s.action.includes("\u2014"));
         const giveId = idByName.get(give);
         gives.push(give);
