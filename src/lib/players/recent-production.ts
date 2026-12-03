@@ -38,6 +38,8 @@ export interface RecentProduction {
   /** The most recent known week and its points. */
   lastWeek: number;
   last: number;
+  /** His most recent known weeks in a row under SCORED_WEEK_PTS (0 when he scored last week). */
+  quiet: number;
 }
 
 type WeekPoints = Map<string, number>;
@@ -79,6 +81,7 @@ export function recentProductionReader(args: {
       perGame: pts.some((x) => x.p !== 0) ? pts.filter((x) => x.p !== 0).reduce((s, x) => s + x.p, 0) / pts.filter((x) => x.p !== 0).length : null,
       lastWeek: pts[0].week,
       last: pts[0].p,
+      quiet: (() => { let q = 0; for (const x of pts) { if (x.p >= SCORED_WEEK_PTS) break; q++; } return q; })(),
     };
   };
 }
@@ -88,15 +91,18 @@ export function hasRecentRole(r: RecentProduction | null): boolean {
   return !!r && r.scored >= SCORED_WEEKS_FOR_ROLE;
 }
 
-/** Known weeks needed before "he has lost his job" is a fact, not a guess. */
-export const LOST_ROLE_MIN_KNOWN = 3;
+/** Known weeks needed before "he has lost his job" is a fact, not a guess: the full window. */
+export const LOST_ROLE_MIN_KNOWN = RECENT_WEEKS;
+/** Latest weeks in a row without scoring: a bye plus one quiet game is not a lost job. */
+export const LOST_ROLE_MIN_QUIET = 2;
 /** Most scored weeks (of RECENT_WEEKS) a player can have and still read as out of a job. */
 export const LOST_ROLE_MAX_SCORED = 1;
 
 /**
  * A veteran who has lost his job: healthy (not Out / IR), in his third
  * season or later (years_exp 2+), and scoring in at most LOST_ROLE_MAX_SCORED of his last
- * RECENT_WEEKS known weeks. He holds a roster spot and returns nothing this
+ * RECENT_WEEKS known weeks, with his last LOST_ROLE_MIN_QUIET weeks in a row
+ * quiet (a bye counts as 0, so one quiet week never flips a starter). He holds a roster spot and returns nothing this
  * season, so he is the first drop ahead of a hurt player who has a role to
  * come back to (Isaiah, 2026-12-03, Europa: the brief said drop Jalen
  * McMillan, on IR and about to return, while Deshaun Watson sat healthy with
@@ -106,7 +112,7 @@ export const LOST_ROLE_MAX_SCORED = 1;
 export function lostRole(args: { recent: RecentProduction | null; out: boolean; yearsExp: number | null | undefined }): boolean {
   const r = args.recent;
   if (args.out || r == null || args.yearsExp == null || args.yearsExp < 2) return false;
-  return r.known >= LOST_ROLE_MIN_KNOWN && r.scored <= LOST_ROLE_MAX_SCORED;
+  return r.known >= LOST_ROLE_MIN_KNOWN && r.scored <= LOST_ROLE_MAX_SCORED && r.quiet >= LOST_ROLE_MIN_QUIET;
 }
 
 const weekStatsSchema = z.array(

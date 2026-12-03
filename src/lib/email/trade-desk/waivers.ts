@@ -208,7 +208,7 @@ export function waiverClaims(args: {
   const usedDrops = new Set<string>();
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
   const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
-  const noJob = (p: P) => (p.recent ? `scored in ${p.recent.scored} of his last ${p.recent.known} games` : "has no recent points");
+  const noJob = (p: P) => (p.recent ? `scored in ${p.recent.scored} of his last ${p.recent.known} weeks` : "has no recent points");
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;

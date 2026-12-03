@@ -719,7 +719,7 @@ export function CoachChat({
             className={
               isPanel
                 ? "w-full resize-none rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-base text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none sm:text-sm"
-                : "w-full flex-1 resize-none rounded-md border border-border-strong bg-surface px-3 py-2 text-base text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none sm:text-sm"
+                : "w-full resize-none sm:flex-1 rounded-md border border-border-strong bg-surface px-3 py-2 text-base text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none sm:text-sm"
             }
             disabled={pending}
           />

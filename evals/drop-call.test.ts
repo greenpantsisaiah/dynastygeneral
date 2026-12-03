@@ -67,7 +67,8 @@ const w = recentOf(WATSON);
 check("Watson: healthy veteran, scored in 1 of his last 4 games -> lost his job", lostRole({ recent: w, out: false, yearsExp: fx.players[WATSON].years_exp }), JSON.stringify(w));
 check("an injured player is never 'lost his job' (he has a role to return to)", !lostRole({ recent: w, out: true, yearsExp: 8 }));
 check("a rookie or sophomore waiting for a job is not 'lost his job'", !lostRole({ recent: w, out: false, yearsExp: 1 }));
-check("too few known weeks is not a fact", !lostRole({ recent: { known: 2, scored: 0, avg: 0, perGame: null, lastWeek: 13, last: 0 }, out: false, yearsExp: 5 }));
+check("a starter with a bye and one quiet game has not lost his job (Warren, weeks 8-11: 21.3, bye, 9.1, 4.9)", !lostRole({ recent: { known: 4, scored: 2, avg: 8.8, perGame: 11.8, lastWeek: 11, last: 4.9, quiet: 1 }, out: false, yearsExp: 3 }));
+check("too few known weeks is not a fact", !lostRole({ recent: { known: 3, scored: 0, avg: 0, perGame: null, lastWeek: 13, last: 0, quiet: 3 }, out: false, yearsExp: 5 }));
 
 console.log("the drop order (compareDrops)");
 check("a lost job goes before a cheaper player with a role", compareDrops({ id: "w", value: 12.7, lost_role: true }, { id: "m", value: 5.5, lost_role: false }) < 0);
@@ -83,7 +84,7 @@ const claims = waiverClaims({
 const c = claims.find((x) => x.add.id === RICHARDSON);
 check("the claim adds Richardson", !!c);
 check("the brief drops Watson, not McMillan", c?.drop?.id === WATSON, c?.drop?.name);
-check("the card says why in plain words", !!c && /Deshaun Watson is healthy but scored in 1 of his last 4 games: he has lost his job/.test(claimDrop(c)), c ? claimDrop(c) : "");
+check("the card says why in plain words", !!c && /Deshaun Watson is healthy but scored in 1 of his last 4 weeks: he has lost his job/.test(claimDrop(c)), c ? claimDrop(c) : "");
 check("the card names the analysts' split in one line", !!c?.dropVoices && /Moneyballer would cut Jalen McMillan instead of Deshaun Watson\./.test(claimDrop(c!)), c?.dropVoices?.summary);
 check("title reads 'Add Anthony Richardson Sr., drop Deshaun Watson.'", !!c && claimTitle(c) === "Add Anthony Richardson Sr., drop Deshaun Watson.");
 check("the Coach prefill is the brief's exact call, short enough for a phone", !!c && claimAsk(c) === "The brief says add Anthony Richardson Sr., drop Deshaun Watson in Europa. Is that the right drop?" && claimAsk(c).length < 120, c ? claimAsk(c) : "");
@@ -95,6 +96,21 @@ check("Coach's call is the brief's call (Watson)", dv.call[0]?.id === c?.drop?.i
 check("Coach's analysts print the same summary as the card", dv.summary === c?.dropVoices?.summary, dv.summary);
 check("Strategist and Gambler cut Watson; the Moneyballer dissents on value", dv.voices.filter((v) => v.drops[0].id === WATSON).map((v) => v.voice).sort().join() === "gambler,strategist");
 check("no analyst line carries an em dash", !dv.voices.some((v) => v.line.includes("—")));
+
+console.log("real Europa snapshot, no edits: an Out starter with a role is never cut first");
+// design-qa 2026-12-03: the Gambler ranked Out-this-week first, so the card read
+// "Gambler would cut Jake Ferguson instead of Kayshon Boutte". Ferguson (TE, Out
+// this week) has a job to return to; Boutte is a healthy bench WR.
+const FERGUSON = "8110", BOUTTE = "9504";
+const realRecent = recentProductionReader({ matchupsByWeek: Object.fromEntries([9, 10, 11].map((w) => [w, L.matchups[String(w)]])), throughWeek: 11 });
+const realVals: Record<string, number> = { ...vals, [FERGUSON]: 28, [BOUTTE]: 9 };
+const real = dropCandidates({ myPlayerIds: me.players, reserveIds: reserve, taxiIds: taxi, starterReqs: { QB: 2, RB: 2, WR: 2, TE: 0 }, facts: fact, valueOf: (id) => realVals[id] ?? 50, recentOf: realRecent });
+const realDv = dropVoices(real.candidates.map((x) => ({ ...x, age: fx.players[x.id]?.age ?? null, injury: fx.players[x.id]?.injury_status ?? null })), 1)!;
+const rank = (ids: { id: string }[], id: string) => ids.findIndex((d) => d.id === id);
+check("both are on the lineup-safe list", rank(real.candidates, FERGUSON) >= 0 && rank(real.candidates, BOUTTE) >= 0, real.candidates.map((x) => x.name).join());
+check("Ferguson is flagged out this week", real.candidates.find((x) => x.id === FERGUSON)?.out === true);
+check("no analyst cuts Ferguson ahead of Boutte", realDv.voices.every((v) => v.drops[0].id !== FERGUSON), realDv.voices.map((v) => `${v.voice}:${v.drops[0].name}`).join());
+check("the card never reads 'would cut Jake Ferguson instead of Kayshon Boutte'", !/cut Jake Ferguson instead/.test(realDv.summary), realDv.summary);
 
 console.log("Coach replies never show field names (reply-hygiene.ts)");
 const leak = "His value is low, and `taxi_advisable` flags him as active-roster caliber. drop_voices agree.";

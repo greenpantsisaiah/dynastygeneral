@@ -16,8 +16,10 @@
  *   the market says, so he goes first; then value aged forward on the
  *   canonical `ageRetention` curve.
  * - Gambler: lose the fewest points the rest of this season. A healthy
- *   veteran who has lost his job scores nothing, so he goes first; then a
- *   player out this week; then the lowest points per game.
+ *   veteran who has lost his job scores nothing, so he goes first; then the
+ *   lowest points per game (value when no points). A player out this week
+ *   is NOT ranked first: a one-week Out tag says nothing about the rest of
+ *   the season (design-qa on #319: "cut Jake Ferguson, Out one week").
  *
  * The call is the list's own order (`compareDrops`: lost job first, then
  * least value). It is the call the brief prints and the one Coach opens
@@ -87,14 +89,13 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
     [...candidates].sort(
       (a, b) =>
         lost(a, b) ||
-        Number(b.out) - Number(a.out) ||
         (a.ppg ?? a.value) - (b.ppg ?? b.value) ||
         tie(a, b),
     ),
   );
 
   const noJob = (c: DropVoiceInput) =>
-    c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} games` : "healthy, no recent points";
+    c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : "healthy, no recent points";
   const status = (c: DropVoiceInput) => {
     const s = (c.injury ?? "").toUpperCase();
     if (s === "IR" || s === "PUP") return `on ${s}`;
@@ -121,7 +122,7 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
       voice: "gambler",
       drops: gamb.map(({ id, name }) => ({ id, name })),
       line: `Cut who scores least the rest of the season: ${gamb
-        .map((c) => `${c.name} (${c.lost_role ? noJob(c) : c.out ? status(c) + " this week" : c.ppg != null ? `${r1(c.ppg)} points a game` : `value ${r1(c.value)}`})`)
+        .map((c) => `${c.name} (${c.lost_role ? noJob(c) : c.ppg != null ? `${r1(c.ppg)} points a game` : `value ${r1(c.value)}`})`)
         .join(", ")}.`,
     },
   ];

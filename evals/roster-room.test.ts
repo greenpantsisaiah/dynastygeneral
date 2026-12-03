@@ -66,7 +66,7 @@ console.log("    " + dv.voices.map((v) => `${v.voice}: ${v.line}`).join("\n    "
 check("two drops when one add needs two", dv.count === 2 && dv.voices.every((v) => v.drops.length === 2));
 check("the call is the Moneyballer's cheapest-first pair (same as the brief)", dv.call.map((d) => d.name).join() === "Jalen McMillan,Justice Hill");
 check("every analyst picks only from the lineup-safe list", dv.voices.every((v) => v.drops.every((d) => withAge.some((c) => c.id === d.id))));
-check("Gambler cuts the player out this week first", dv.voices.find((v) => v.voice === "gambler")!.drops[0].name === "Jalen McMillan");
+check("Gambler never ranks a one-week Out tag first (no lost job here: value order)", dv.voices.find((v) => v.voice === "gambler")!.drops[0].name === "Jalen McMillan");
 check("summary is one line naming the dissent, or 'All three analysts agree.'", dv.agree ? dv.summary === "All three analysts agree." : /would cut .+ instead of /.test(dv.summary));
 check("no em dash in any analyst line", ![dv.summary, ...dv.voices.map((v) => v.line)].some((l) => l.includes("\u2014")));
 const same = dropVoices([{ id: "a", name: "A", position: "WR", value: 1, out: true, lost_role: false, recent: null, age: 30 }, { id: "b", name: "B", position: "WR", value: 50, out: false, lost_role: false, recent: null, age: 24 }], 1)!;

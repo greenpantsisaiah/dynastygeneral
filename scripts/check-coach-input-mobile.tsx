@@ -61,6 +61,7 @@ for (const [label, text] of [["short", SHORT], ["long", LONG]] as const) {
     font: parseFloat(getComputedStyle(el).fontSize),
     scrollH: el.scrollHeight,
     clientH: el.clientHeight,
+    rowsH: (() => { const cs = getComputedStyle(el); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5; return lh * el.rows + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom); })(),
     overflowY: getComputedStyle(el).overflowY,
     width: el.getBoundingClientRect().width,
   }));
@@ -69,7 +70,8 @@ for (const [label, text] of [["short", SHORT], ["long", LONG]] as const) {
   check("16px text on a phone (iOS does not zoom)", m.font >= 16, String(m.font));
   check("the box uses the phone's width (Send sits below)", m.width >= 300, String(m.width));
   if (label === "short") check("the whole prompt is visible without scrolling", m.scrollH <= m.clientH + 2, `${m.scrollH} > ${m.clientH}`);
-  else check("a long prompt is capped and scrolls inside the box", m.clientH <= 844 * 0.45 + 2 && m.overflowY === "auto", `${m.clientH} ${m.overflowY}`);
+  else check("a long prompt grows the box past its 3-row height", m.clientH > m.rowsH + 40, `${m.clientH} vs ${Math.round(m.rowsH)}`);
+  if (label === "long") check("a long prompt is capped and scrolls inside the box", m.clientH <= 844 * 0.45 + 2 && m.overflowY === "auto", `${m.clientH} ${m.overflowY}`);
   await box.scrollIntoViewIfNeeded();
   await box.screenshot({ path: path.join(outDir, `coach-input-${label}-box.png`) }).catch(() => {});
   await page.screenshot({ path: path.join(outDir, `coach-input-${label}.png`) });

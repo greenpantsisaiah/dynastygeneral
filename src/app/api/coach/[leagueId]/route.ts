@@ -180,7 +180,7 @@ already counts \`over_by\`, players over the limit today). Name exactly
 that many drops; never one when it says two. Pick drops ONLY from
 \`me.drop_candidates\`, which is already in the engine's drop order: a
 healthy veteran who has lost his job (\`lost_job: true\`, few or no
-points in his recent games) goes first, then the least value. A hurt
+points in his recent weeks) goes first, then the least value. A hurt
 player with a job to return to is never cut ahead of a healthy one
 without a job. Never invent a drop outside the list, and never re-decide
 the add the user brought from the brief unless a fact in
@@ -1817,7 +1817,7 @@ export async function POST(
             value: Math.round(c.value * 10) / 10,
             out_this_week: c.out,
             lost_job: c.lost_role,
-            recent_games: c.recent ? `scored in ${c.recent.scored} of ${c.recent.known}` : null,
+            recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
           })),
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.
