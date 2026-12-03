@@ -18,13 +18,43 @@
 #                empty (the first run, when this job itself merges, while
 #                0001..0020 were already applied by hand), apply after.
 set -euo pipefail
-# The URL holds the database password: never echo it. GitHub also masks it.
+# The URL holds the database password: never echo it, and never print raw
+# psql stderr (a parse failure quotes part of the URL). GitHub only masks the
+# full secret, so the password pieces are masked explicitly too.
 export PGOPTIONS="-c client_min_messages=warning"
 
 : "${SUPABASE_DB_URL:?SUPABASE_DB_URL secret is not set}"
+HELPER="$(dirname "${BASH_SOURCE[0]}")/db-url.py"
+if ! secrets=$(python3 -I "$HELPER" secrets 2>/dev/null); then
+  echo "SUPABASE_DB_URL could not be parsed (value not shown)"; exit 1
+fi
+while IFS= read -r s; do [ -n "$s" ] && echo "::add-mask::$s"; done <<<"$secrets"
+if ! NORM_URL=$(python3 -I "$HELPER" normalize 2>/dev/null); then
+  echo "SUPABASE_DB_URL could not be parsed (value not shown)"; exit 1
+fi
+echo "::add-mask::$NORM_URL"
+export SUPABASE_DB_URL="$NORM_URL"
+unset secrets s NORM_URL
+
+# Run psql with stderr captured. Output of failures is generic unless
+# SHOW_SQL_ERRORS=1 (migration files), and then redacted of secrets and
+# anything shaped like user@host.
+run_psql() {
+  local errf rc=0
+  errf=$(mktemp)
+  psql "$SUPABASE_DB_URL" "$@" 2>"$errf" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ "${SHOW_SQL_ERRORS:-0}" = 1 ]; then
+      python3 -I "$HELPER" redact <"$errf" >&2 || true
+    fi
+    echo "psql failed (connection or SQL error; details withheld to keep the secret out of logs), exit code $rc" >&2
+  fi
+  rm -f "$errf"
+  return "$rc"
+}
 MODE="${MODE:-check}"
 DIR="${MIGRATIONS_DIR:-supabase/migrations}"
-PSQL=(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -X -q -t -A)
+PSQL=(run_psql -v ON_ERROR_STOP=1 -X -q -t -A)
 
 "${PSQL[@]}" -c "create table if not exists public.dg_applied_migrations (
   filename text primary key,
@@ -82,7 +112,7 @@ case "$MODE" in
         echo "Refused: $f has its own BEGIN/COMMIT. The job wraps each file in one transaction; remove them."; exit 1
       fi
       h=$(sha256sum "$DIR/$f" | cut -d' ' -f1)
-      psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -X -q --single-transaction \
+      SHOW_SQL_ERRORS=1 run_psql -v ON_ERROR_STOP=1 -X -q --single-transaction \
         -f "$DIR/$f" \
         -c "insert into public.dg_applied_migrations (filename, sha256, applied_by)
             values ('$f', '$h', '${GITHUB_ACTOR:-unknown}:apply')"

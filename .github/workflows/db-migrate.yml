@@ -7,18 +7,14 @@ name: Database migrations
 # what has already been approved and merged.
 #
 # Secret: SUPABASE_DB_URL (Supabase session pooler connection string).
-# A merge runs mode auto: the first run (this file merging) records the
-# migrations already applied by hand without re-running them; later merges
-# apply new files. Dispatch modes: check (read only), baseline, apply.
+# Mode auto (for when push returns) records the migrations already applied
+# by hand on the first run, then applies new files. Dispatch modes: check (read only), baseline, apply.
 # A failure opens an `incident` issue.
 
+# The push trigger is OFF until the rotated SUPABASE_DB_URL secret is
+# confirmed (the old one leaked a partial password into a log). Re-enable
+# `push` on main for supabase/migrations/** once that is done.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "supabase/migrations/**"
-      - ".github/workflows/db-migrate.yml"
-      - "scripts/ops/db-migrate.sh"
   workflow_dispatch:
     inputs:
       mode:
