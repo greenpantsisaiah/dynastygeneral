@@ -421,6 +421,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Returns**: `SimResult`: per roster `{ playoff_pct, title_pct, mean_wins, weekly_mean }` plus the model provenance (league mean, weekly sd, shrink games, sims, seed). `{ ok: false, reason }` when there are too few scored weeks to estimate weekly variance (it declines; it never guesses).
 - **Inputs**: this season's scored weeks and remaining schedule from Sleeper matchups (`getMatchups`), `playoff_week_start`, `playoff_teams`. Optional `meanShift` for a what-if move; baseline and move runs share a seed (common random numbers) so the delta is not simulation noise.
 - **Known absences**: `buildSimInputFromSleeper({ ..., players })` runs `computeKnownAbsences` (`verdict/from-sleeper.ts`): a starter Sleeper lists as Out / IR / PUP / suspended today comes off his roster's mean for the weeks he will miss (`SimInput.weeklyShift`, provenance in `SimInput.absences`). Loss per week = his start share x (started ppg minus the next healthy non-starter at his position, else league bench level). Absence lengths are rule floors (`KNOWN_ABSENCE_WEEKS`: IR/PUP 4 games minus games already missed, Out/suspended 1) pending a measured table. Every caller passes the players map; omitting it is the 2026-11-29 bug (injured starters kept full credit). Locked by `evals/known-absences.test.ts`.
+- **Players map (one per league)**: `loadSimPlayers({ rosterPlayerIds, matchupsByWeek })` in `src/lib/strategy/verdict/load.ts` over `simPlayerIds` in `from-sleeper.ts`: every rostered player plus every player in the season's matchup rows (players cut or traded since included), resolved once. The verdict loader, the weekly brief / /home league week (`build-brief.ts`) and Game Day (`email/game-day/load.ts`) all pass this map, so they print the same playoff and title odds. A matchup player missing from the map logs `[sim:players-missing]` (opens an incident). Anti-pattern: resolving `rosters.flatMap(r => r.player_ids)` alone for a sim call; the league bench level reads every bench week, so a roster-only map moved 777. from 90% to 95% and split 12 Man. 45% (Game Day) vs 50% (/home) (#297, #299). Locked by `evals/sim-players.test.ts` and the odds checks in `evals/surface-parity.test.ts`.
 - **Prediction types**: `playoff_odds@v2`, `title_odds@v2`, `title_odds_delta@v2` (v1 retired 2026-11-29 when the known-absence correction landed) in `src/lib/predictions/registry.ts`. Every number it produces is a registered hypothesis until the ledger moves it.
 - **Anti-pattern**: estimating "you are a contender" from standings, record, or roster age in a surface; a second Monte Carlo; or a hardcoded odds band in copy. Read the simulator.
 - **Bug class avoided**: the mid-season keep-going-or-sell decision answered by vibes or by the draft-time win-now score, which never saw a single game result.
@@ -445,6 +446,22 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Distinct (NOT this canonical)**: `startupPickValue` (startup draft slots) and `valueForFuturePick` (the scout's 180-point roster-strength scale). Neither composes with player values in a trade ask.
 - **Anti-pattern**: pricing a future pick for a trade ask from the scout scale or a hand-written round table.
 - **Bug class avoided**: a trade card that names a buyer but no return, or tells the user to "ask for their draft picks" with no pick named.
+
+### Trade offer construction (what to ask, what to give)
+
+- **Canonical**: `buildAskLadder(args)` (the sell side: what to ask a buyer for) and `offerablePieces(args)` + `offerFairness(give, target)` (the buy side: what to offer a seller) in `src/lib/strategy/verdict/ask.ts`, with `FAIR_BAND` (0.15) and `UNAVAILABLE_STATUSES`.
+- **Returns**: `offerablePieces` returns the user's tradeable pieces inside +/-15% of the target's value, closest first. Redraft: never a player who is Out / IR / PUP / Suspended / NA. Dynasty or keeper: an injured piece only to a rebuilding seller (under 50% playoffs), and the line names the status ("Jayden Higgins, on IR"); to a rebuilder, no piece older than the target. `offerFairness` returns the card wording ("about even by the engine's trade values", "you add 9%...", "9% under his value, so expect a counter").
+- **Consumers**: the brief's seller line (`shiftAction` in `email/trade-desk/league-week.ts`), the sell card ask ladder (`verdict/load.ts`). The seller line's trade-by is stamped in `buildTradeDeskModel` from the same `tradeBy` clock as the cards.
+- **Anti-pattern**: an inline `* FAIR_BAND` filter that picks a trade piece. Lint "no inline fairness-band offer filter (use offerablePieces / buildAskLadder)" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: issue #326 (2026-12-02). The seller line was a second offer builder that checked only the target's health, so 777. (redraft) was told to offer Drake Maye, listed Out, for Omarion Hampton. Locked by `evals/seller-line-offers.test.ts` on the real-league snapshot.
+
+### Recent production (is he actually playing)
+
+- **Canonical**: `recentProductionReader({ matchupsByWeek, throughWeek, statsByWeek? })`, `hasRecentRole(r)` and `fetchWeekPoints(season, week, rec)` in `src/lib/players/recent-production.ts`
+- **Returns**: per player over the last `RECENT_WEEKS` finished weeks: known weeks, weeks at `SCORED_WEEK_PTS`+, mean, per-game mean (zero weeks skipped), last week's points. League matchup points first, Sleeper weekly stats (league reception scoring) second; a week with neither is unknown, never zero.
+- **Consumers**: the game-day free agent (`freeAgentFor` in `email/game-day/lineup.ts`: own backup, depth starter, or `hasRecentRole`, ranked by recent points, reason in the line) and the brief seller line's "he would start over your X" (`shiftAction` in `email/trade-desk/league-week.ts`, per-game comparison).
+- **Anti-pattern**: naming a pickup or a "would start over" claim from trade value alone.
+- **Bug class avoided**: #332 design-qa (2026-12-02). The game-day email named Kendre Miller (no depth slot, 0 points weeks 8-12) and Nicholas Singleton (TEN RB2) because the pool was ranked by dynasty value; a seller line said Kaelon Black (0.6 points) would start over Jordan Mason (16.2). Locked by `evals/recent-production.test.ts`, `evals/game-day.test.ts` and `evals/seller-line-offers.test.ts`.
 
 ### Signup source attribution (which channel sent a signup)
 
@@ -495,6 +512,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: game-day lineup (`email/game-day/lineup.ts`, `LeagueLineup.autoSub`).
 - **Anti-pattern**: reading `settings.max_subs` inline to decide whether a league auto-subs.
 - **Bug class avoided**: owner rule OR10 (2026-11-28): the gameday4 email told Isaiah to swap Tez Johnson in Dynasty Disasters, a league with 3 auto-subs a week. Locked by `evals/owner-rules.test.ts` on the real-league snapshot.
+
+### Waiver claims (weekly brief "Worth claiming")
+
+- **Canonical**: `waiverClaims(args)` and `topClaims(all)` in `src/lib/email/trade-desk/waivers.ts` (with `waiverRuns`, `isOut`, `MAX_EMAIL_CLAIMS`, `MAX_EMPTY_SLOT_CLAIMS`, `CLOSE_DROP`)
+- **Returns**: `WaiverClaim[]` per league: the add, the drop (or none when a roster spot is open), why that player is the drop and a close second, the plain-fact reason, `reasonKind` (`empty_slot` / `starter_out` / `thin`), the value gain and the league's waiver timing. `topClaims` picks the email set: every empty starting slot (up to `MAX_EMPTY_SLOT_CLAIMS`), then the best upgrades up to `MAX_EMAIL_CLAIMS`.
+- **Inputs**: the user's rostered, reserve and taxi ids, realistic starter needs (`effectiveStarterReqs`), canonical startable depth (`startable_counts`), the unrostered pool best first, a facts lookup, the scoring value seam and `rosterSpots`. Pure; `email/build-brief.ts` passes everything in.
+- **Rule**: a claim fires only from facts the engine has (an empty slot, a hurt top starter, or startable depth below need). An empty starting slot always gets a claim (owner rule OR13). The add is on an NFL team, healthy and Active. No FAAB amount or points projection until bids are graded.
+- **Anti-pattern**: a second pickup / waiver recommender for the brief or /home. `src/lib/decisions/pickups.ts` in PR #308 (also "desk19") is that duplicate: fold it onto `waiverClaims` rather than merging a parallel one.
+- **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: both TEs Out and the brief named no pickup; two pickup engines would let the email and /home disagree on the add and the drop. Locked by `evals/look-back.test.ts`.
 
 ## Adding a new entry
 

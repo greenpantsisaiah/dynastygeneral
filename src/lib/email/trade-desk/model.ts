@@ -23,6 +23,9 @@ import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeBy, type TradeBy } from "./deadline";
+import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
+import { topClaims, type WaiverClaim } from "./waivers";
+import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 
 export type LeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 export type BriefTier = "free" | "pro";
@@ -43,6 +46,19 @@ export interface DeskLeague {
    * and trade shifts for this league (#238, design-qa PR #241).
    */
   playoff?: DeskPlayoff | null;
+  /** The results week in hindsight: lineup points left, last brief's calls checked (look-back.ts). */
+  lookBack?: DeskLookBack | null;
+  /** "Worth claiming": waiver pickups for this league (waivers.ts): every empty starting slot, else the best upgrade. */
+  waivers?: WaiverClaim[];
+}
+
+export interface DeskLookBack {
+  lineup: LineupLookBack | null;
+  calls: CallReceipt[];
+  /** Every call from last week's emails, graded (trade calls included). */
+  checked?: CheckedCall[];
+  /** Calls not graded because you'd have made them anyway ("start Henry if he plays"). */
+  notGraded?: string[];
 }
 
 export interface DeskPlayoff {
@@ -159,6 +175,10 @@ export interface TradeDeskModel {
    * this so its reason names the closed window instead of a later gate.
    */
   tradeByPassed?: Record<string, string>;
+  /** "Worth claiming": the email's waiver pickups across leagues (empty slots first, waivers.ts topClaims). */
+  claims?: WaiverClaim[];
+  /** "Dec 6": the next game-day email, for the look-back's empty state. Null without a send time. */
+  nextGameDay?: string | null;
 }
 
 export function buildTradeDeskModel(args: {
@@ -191,6 +211,20 @@ export function buildTradeDeskModel(args: {
     // trade is off" though it never had one).
     if (by && new Date(by.iso).getTime() <= args.now.getTime() && cardFor(l, args.seasonStartDate) != null) tradeByPassed[l.leagueId] = by.label;
   }
+  // Every seller line ends with a trade-by from the same clock as the cards
+  // (issue #326): "Send it before Thu Dec 10, 7:15 PM CT, the week 14 deadline."
+  const leagues = args.leagues.map((l) => {
+    const by = l.verdict?.trade_window.open ? tradeBy(l.verdict.trade_window.deadline_week, args.seasonStartDate) : null;
+    if (!by || !l.week?.shifts.some((s) => s.role === "seller" && s.action)) return l;
+    // Once per league, on the first seller line: two seller lines in one
+    // league each carrying it rendered the same sentence twice and blocked the
+    // brief (2026-12-02 Send now).
+    const first = l.week.shifts.findIndex((s) => s.role === "seller" && s.action);
+    const shifts = l.week.shifts.map((s, i) =>
+      i === first ? { ...s, action: `${s.action} Send it before ${by.label}, the ${l.leagueName.trim()} week ${by.week} deadline.` } : s,
+    );
+    return { ...l, week: { ...l.week, shifts } };
+  });
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -223,12 +257,14 @@ export function buildTradeDeskModel(args: {
     aheadWeek: args.resultsWeek + 1,
     sims: DEFAULT_SIMS,
     cards,
-    leagues: args.leagues,
+    claims: topClaims(args.leagues.flatMap((l) => l.waivers ?? [])),
+    leagues,
     recsByLeague,
     record,
     rose,
     fell,
     tradeByPassed,
+    nextGameDay: args.now ? nextGameDayLabel(args.now) : null,
   };
 }
 

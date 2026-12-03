@@ -7,8 +7,20 @@ export const BRIEF_CRON = { weekdayUtc: 2, hourUtc: 13 } as const;
 
 /** The next brief send at or after `now`. */
 export function nextBriefSend(now: Date): Date {
-  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), BRIEF_CRON.hourUtc));
-  let add = (BRIEF_CRON.weekdayUtc - d.getUTCDay() + 7) % 7;
+  return nextWeeklySend(BRIEF_CRON, now);
+}
+
+/**
+ * When the game-day email goes out: the earliest hour of the
+ * `/api/cron/game-day` schedule in vercel.json ("0 16,17 * * 0": Sunday
+ * 16:00 UTC, 10 AM CT).
+ */
+export const GAME_DAY_CRON = { weekdayUtc: 0, hourUtc: 16 } as const;
+
+/** The next send at or after `now` for a weekly cron slot. */
+export function nextWeeklySend(slot: { weekdayUtc: number; hourUtc: number }, now: Date): Date {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), slot.hourUtc));
+  let add = (slot.weekdayUtc - d.getUTCDay() + 7) % 7;
   if (add === 0 && d.getTime() <= now.getTime()) add = 7;
   d.setUTCDate(d.getUTCDate() + add);
   return d;
@@ -19,4 +31,9 @@ export function nextBriefDayLabel(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" }).formatToParts(nextBriefSend(now));
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return `${get("weekday")} ${get("month")} ${get("day")}`;
+}
+
+/** "Dec 6" in Central time: the day of the next game-day email (look-back empty state). */
+export function nextGameDayLabel(now: Date): string {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }).format(nextWeeklySend(GAME_DAY_CRON, now));
 }

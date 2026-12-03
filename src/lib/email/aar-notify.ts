@@ -107,7 +107,7 @@ export function renderAarEmailHtml(args: AarNotifyArgs): string {
 <!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #e5e5e5;">
+<body style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; background-color:#0a0a0a; color: #e5e5e5;">
   <div style="border-left: 3px solid #f5a524; padding-left: 12px; margin-bottom: 24px;">
     <div style="font-family: monospace; text-transform: uppercase; letter-spacing: 0.18em; font-size: 10px; color: #f5a524;">After-Action Report</div>
     <div style="font-size: 12px; color: #888; margin-top: 4px;">${args.leagueName}</div>
@@ -117,7 +117,7 @@ export function renderAarEmailHtml(args: AarNotifyArgs): string {
     The full breakdown is ready: relative grade, three best picks, three to watch, the shape of your team, and the 90-day playbook for the trade window between now and week 1.
   </p>
   <p style="margin: 24px 0;">
-    <a href="${url}" style="display: inline-block; padding: 12px 20px; background: #f5a524; color: #0a0a0a; text-decoration: none; font-family: monospace; text-transform: uppercase; letter-spacing: 0.14em; font-size: 12px; font-weight: 600;">Read your report</a>
+    <a href="${url}" style="display: inline-block; padding: 12px 20px; background-color:#f5a524; color: #0a0a0a; text-decoration: none; font-family: monospace; text-transform: uppercase; letter-spacing: 0.14em; font-size: 12px; font-weight: 600;">Read your report</a>
   </p>
   <p style="font-size: 12px; line-height: 1.5; color: #888;">
     Camp alerts, mid-season check-in, and the year-end retrospective are coming this offseason. Each builds on the same shell, refreshed with real production data as the season unfolds.

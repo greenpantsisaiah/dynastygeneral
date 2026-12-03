@@ -7,7 +7,12 @@
  * silently mix live and captured data.
  */
 
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { RealLeagueSnapshot } from "../../evals/fixtures/real-leagues/load";
+
+/** The committed nflverse schedule (games.csv), served for the NFL schedule fetch (byes, kickoffs). */
+const GAMES_CSV = join(__dirname, "../../evals/fixtures/real-leagues/nflverse-games-2026.csv");
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -60,6 +65,9 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot): () => void {
       if ((m = p.match(/^\/draft\/([^/]+)\/picks$/))) return json(picks.get(m[1]) ?? []);
       if ((m = p.match(/^\/draft\/([^/]+)$/))) return json(drafts.get(m[1]) ?? null);
       if (p.startsWith("/stats/") || p.startsWith("/projections/")) return json([]);
+    }
+    if (url.hostname === "raw.githubusercontent.com" && url.pathname.endsWith("/nflverse/nfldata/master/data/games.csv") && existsSync(GAMES_CSV)) {
+      return new Response(readFileSync(GAMES_CSV, "utf8"), { status: 200, headers: { "content-type": "text/csv" } });
     }
     if (url.hostname === "api.fantasycalc.com") {
       const key = `${url.searchParams.get("numQbs")}:${url.searchParams.get("ppr")}`;

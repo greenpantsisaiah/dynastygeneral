@@ -17,7 +17,7 @@
  *     same length window (so a noisy-but-normal day does not revert).
  *
  * Env (all optional except TARGET_SHA):
- *   PROD_URL              default https://dynastygeneral.app
+ *   PROD_URL              default https://www.dynastygeneral.app
  *   TARGET_SHA            the pushed commit
  *   PREVIOUS_SHA          the commit it replaced (baseline)
  *   HEALTH_TOKEN          unlocks server error counts
@@ -33,7 +33,26 @@
 import { appendFileSync } from "node:fs";
 
 const env = process.env;
-const PROD_URL = (env.PROD_URL || "https://dynastygeneral.app").replace(/\/$/, "");
+// The apex domain 307-redirects to www. fetch drops the Authorization header
+// on a cross-origin redirect (WHATWG fetch), so a token sent to the apex
+// arrives at www without it and every authed read returns 401 (issue #169:
+// six days of "/api/ops/incidents returned 401" with a correct token).
+// Resolve the final origin once and send every request there directly.
+async function canonicalOrigin(base) {
+  try {
+    const res = await fetch(`${base}/api/health`, { redirect: "manual" });
+    const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (loc) {
+      const origin = new URL(loc, base).origin;
+      if (origin !== base) console.log(`PROD_URL ${base} redirects to ${origin}; using ${origin}.`);
+      return origin;
+    }
+  } catch (err) {
+    console.error("[ops:canonical-origin]", err?.message, err?.stack);
+  }
+  return base;
+}
+const PROD_URL = await canonicalOrigin((env.PROD_URL || "https://www.dynastygeneral.app").replace(/\/$/, ""));
 const TARGET_SHA = env.TARGET_SHA || "";
 const PREVIOUS_SHA = env.PREVIOUS_SHA || "";
 const HEALTH_TOKEN = (env.HEALTH_TOKEN || "").trim();

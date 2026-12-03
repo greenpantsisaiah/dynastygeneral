@@ -6,7 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
-import { cardTitle, deskSubject } from "./render";
+import { cardTitle, deskSubject, hasLookBack, heroHeadline, lookBackHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
@@ -24,6 +24,18 @@ export const BANNED: Array<[RegExp, string]> = [
   // Owner rule OR5: one definition, shared with src/lib/copy/owner-rules.ts.
   ...AMBIGUOUS_STATUS_RULES,
 ];
+
+/**
+ * Sentence boundary for the "same sentence twice" checks: a period or
+ * question mark then whitespace, but not after a name suffix or title.
+ * Splitting at "Sr." cut "2 claims worth making: add Anthony Richardson Sr."
+ * out of both the inbox preheader and the hero, which say the same move in
+ * different words, and blocked 15 briefs on 2026-12-02.
+ */
+// A period followed by a lowercase word or a digit is not a sentence end
+// either: a league name like "12 Man." or "777." sits mid-sentence ("your
+// 12 Man. bench").
+export const SENTENCE_END = /(?<!\b(?:Jr|Sr|St|Mr|Mrs|Dr|vs)\.)(?<=[.?])\s+(?![a-z0-9])/;
 
 export function visibleText(html: string): string {
   return html
@@ -62,6 +74,20 @@ export function userSuppliedNames(m: TradeDeskModel): string[] {
       add(sh.injury?.player);
       for (const n of sh.action_players ?? []) add(n);
     }
+    for (const s of l.lookBack?.lineup?.swaps ?? []) {
+      add(s.sat.name);
+      add(s.started?.name);
+    }
+    for (const c of l.lookBack?.checked ?? []) add(c.leagueName);
+    for (const w of l.waivers ?? []) {
+      add(w.add.name);
+      add(w.drop?.name);
+    }
+    for (const c of l.lookBack?.calls ?? []) {
+      add(c.player);
+      add(c.buyer);
+      add(c.leagueName);
+    }
     for (const c of l.verdict?.candidates ?? []) {
       add(c.player.name);
       for (const b of c.buyers) {
@@ -97,6 +123,16 @@ export function withoutScorePairs(text: string): string {
   return SCORE_PAIRS.reduce((t, re) => t.replace(re, " "), text);
 }
 
+/**
+ * Every sentence (over 40 characters) the reader sees more than once, in
+ * full. The lint reports the first; the send repairs them all
+ * (lint-policy.ts dropRepeatedSentences).
+ */
+export function repeatedSentences(body: string): string[] {
+  const sentences = body.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
+  return [...new Set(sentences.filter((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s)))];
+}
+
 const PLACEHOLDER_ADDRESS = /\[mailing address|\(mailing address\)/i;
 
 export function lintTradeDesk(args: {
@@ -120,6 +156,9 @@ export function lintTradeDesk(args: {
   if (m.resultsWeek !== args.nflWeek && m.resultsWeek !== args.nflWeek - 1) {
     f.push(`results week ${m.resultsWeek} disagrees with nfl_state week ${args.nflWeek}`);
   }
+
+  f.push(...approvedSections(m, body));
+  f.push(...buttonContrast(args.html));
 
   for (const c of m.cards) {
     if (!c.verdict.trade_window.open) f.push(`trade card in ${c.leagueName}, whose trade window is closed`);
@@ -145,12 +184,13 @@ export function lintTradeDesk(args: {
   const names = userSuppliedNames(m);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
-  if (/\b0 (value )?(points|pts)\b|about 0\b|worth 0\b/.test(body)) f.push("a zero value line");
+  // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
+  const zero = body.match(/[^\n]{0,60}(?:\b0 (?:value )?(?:points|pts)\b|about 0\b|worth 0\b)[^\n]{0,20}/);
+  if (zero) f.push(`a zero value line: "${zero[0].trim()}"`);
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
-  const sentences = body.split(/(?<=[.?])\s+|\n/).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
-  const dup = sentences.find((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s));
+  const dup = repeatedSentences(body)[0];
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
@@ -194,10 +234,70 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
       if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push(`item ${item.id} has a 0% or 100% probability`);
       // The repeat rule is for the email; app-only items (e.g. two leagues past
       // the same deadline) may honestly share a sentence.
-      if (item.delivery.emailed) sentences.push(...raw.split(/(?<=[.?])\s+/).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
+      if (item.delivery.emailed) sentences.push(...raw.split(SENTENCE_END).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
     }
   }
   const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x));
   if (dup) f.push(`item sentence repeated: "${dup.slice(0, 80)}"`);
   return [...new Set(f)];
+}
+
+/**
+ * Approved-section check (Isaiah, 2026-12-01: "I just got sent what looks
+ * like the pre-feedback version"). Each section he signed off on must be in
+ * the rendered body whenever its data exists, so a preview or a send that
+ * drops one fails here instead of in his inbox.
+ */
+export function approvedSections(m: TradeDeskModel, body: string): string[] {
+  const f: string[] = [];
+  const has = (t: string) => body.toLowerCase().includes(t.toLowerCase());
+  // A built look-back that the render drops (the "pre-feedback version" miss, 2026-12-01).
+  // That a look-back gets built at all is checked on the real snapshot in evals/look-back.test.ts.
+  if (hasLookBack(m)) {
+    if (!has(`Week ${m.resultsWeek}, checked`)) f.push(`approved section missing: "Week ${m.resultsWeek}, checked"`);
+    if (lookBackHeadline(m) && !has("Lineups in hindsight")) f.push(`approved section missing: "Lineups in hindsight"`);
+  }
+  for (const c of m.claims ?? []) {
+    if (!has("Worth claiming")) f.push(`approved section missing: "Worth claiming"`);
+    else if (!has(`Add ${c.add.name}`)) f.push(`waiver claim for ${c.add.name} is in the model but not in the email`);
+  }
+  // Playoff weeks lead with the bracket (design-qa PR #241); the claims still render below.
+  const playoffLead = m.cards.length === 0 && m.leagues.some((l) => l.playoff);
+  if ((m.claims ?? []).length && !playoffLead && !/claim/i.test(heroHeadline(m))) f.push("hero does not count the waiver claims");
+  return [...new Set(f)];
+}
+
+/**
+ * Button legibility (Isaiah, 2026-12-01: "styling issue on the buttons causes
+ * them to be illegible"). Gmail dropped the `background:` shorthand, so the
+ * dark button fill vanished and white text sat on a white card. Every link
+ * with light text must carry its own `background-color` (Gmail keeps the
+ * longhand), the shorthand is banned, and the text must clear WCAG AA (4.5:1)
+ * against that fill. Also fails a button with no visible label.
+ */
+export function buttonContrast(html: string): string[] {
+  const f: string[] = [];
+  if (/[;"\s]background:/i.test(html)) f.push("uses the background: shorthand, which Gmail strips (use background-color)");
+  const re = /<a\b[^>]*style="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
+  for (let x = re.exec(html); x; x = re.exec(html)) {
+    const style = x[1];
+    const fg = /(?:^|;)\s*color:\s*(#[0-9a-f]{3,6})/i.exec(style)?.[1];
+    const bg = /background-color:\s*(#[0-9a-f]{3,6})/i.exec(style)?.[1];
+    if (!fg || luminance(fg) < 0.5) continue; // dark text reads on the white card
+    const label = x[2].replace(/<[^>]+>/g, "").replace(/&[a-z]+;/gi, "x").trim();
+    if (!label) f.push("a button has no visible label");
+    if (!bg) f.push(`button "${label.slice(0, 40)}" has light text but no background-color of its own`);
+    else if (contrast(fg, bg) < 4.5) f.push(`button "${label.slice(0, 40)}" text contrast ${contrast(fg, bg).toFixed(1)}:1 is under 4.5:1`);
+  }
+  return [...new Set(f)];
+}
+function luminance(hex: string): number {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const ch = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
 }

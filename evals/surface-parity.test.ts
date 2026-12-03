@@ -26,6 +26,7 @@ let compared = 0;
 let offers = 0;
 let labelsChecked = 0;
 let splitNameLeagues = 0;
+let oddsCompared = 0;
 
 /**
  * Every manager name a surface prints, as [where, label]: `manager` keys
@@ -82,6 +83,11 @@ async function main() {
   const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
   const { buildDecisionItems } = await import("../src/lib/decisions/items");
   const { managerIdentities, managerLabel } = await import("../src/lib/coach/league-identity");
+  const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
+  const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const gamesCsv = readFileSync(join(__dirname, "fixtures", "real-leagues", "nflverse-games-2026.csv"), "utf8");
 
   for (const username of listRealLeagueSnapshots()) {
     const snap = loadRealLeagueSnapshot(username, { allowStale: true });
@@ -108,6 +114,13 @@ async function main() {
     try {
       for (const { nflWeek, now } of scenarios) {
         const day = `${now.toISOString().slice(0, 10)} wk${nflWeek}`;
+        // Game Day path (#299): the Sunday panel's "Playoffs N% now" for the
+        // week about to be played, from the same players map.
+        const schedule = parseNflSchedule(gamesCsv, nfl.season, nflWeek);
+        const gameDay = schedule
+          ? await loadLineupPanel({ username, season: nfl.season, week: nflWeek, now, schedule, logTag: "parity" })
+          : null;
+        const gameDayLeagues = gameDay && "panel" in gameDay ? gameDay.panel.leagues : [];
         // Email + /home path.
         const brief = await buildBriefLeagues({
           username,
@@ -204,6 +217,29 @@ async function main() {
               if (!displays.has(label)) check(`${name}: ${where} "${label}" is a roster's identity display`, false, [...displays].join(" | "));
             }
 
+            // One playoff number per fact (#297): the email / home league week
+            // and the page verdict run the simulator on the same players map
+            // (loadSimPlayers), so they print the same odds for this roster.
+            const weekPct = briefLeague?.week?.playoff_now ?? null;
+            if (res.ok && weekPct != null && res.resultsWeek === briefLeague?.week?.results_week) {
+              oddsCompared++;
+              check(
+                `${name}: email and page print the same playoff odds`,
+                weekPct === res.verdict.odds.playoff_pct,
+                `email ${weekPct} vs page ${res.verdict.odds.playoff_pct}`,
+              );
+            }
+
+            const gd = gameDayLeagues.find((l) => l.leagueId === leagueId)?.swing ?? null;
+            if (res.ok && gd && res.resultsWeek + 1 === nflWeek) {
+              oddsCompared++;
+              check(
+                `${name}: Game Day and page print the same playoff odds`,
+                gd.playoff_now === res.verdict.odds.playoff_pct,
+                `game day ${gd.playoff_now} vs page ${res.verdict.odds.playoff_pct}`,
+              );
+            }
+
             const a = comparable(emailItem);
             const b = comparable(pageItem as unknown as Record<string, unknown> | null);
             // The email caps the number of trade cards (MAX_CARDS); a league
@@ -227,6 +263,7 @@ async function main() {
   console.error = origError;
   // A parity test that compares nothing proves nothing.
   check(`compared at least 8 email/page call pairs (got ${compared})`, compared >= 8);
+  check(`compared playoff odds between the email and the page (got ${oddsCompared})`, oddsCompared >= 8);
   check(`real leagues produced at least one opening offer (got ${offers})`, offers >= 1);
   // A label check that sees no split names (team differs from handle) proves nothing.
   check(`checked manager labels on every surface (got ${labelsChecked})`, labelsChecked >= 20);

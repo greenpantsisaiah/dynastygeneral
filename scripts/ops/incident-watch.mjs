@@ -21,7 +21,26 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 
 const env = process.env;
-const PROD_URL = (env.PROD_URL || "https://dynastygeneral.app").replace(/\/$/, "");
+// The apex domain 307-redirects to www. fetch drops the Authorization header
+// on a cross-origin redirect (WHATWG fetch), so a token sent to the apex
+// arrives at www without it and every authed read returns 401 (issue #169:
+// six days of "/api/ops/incidents returned 401" with a correct token).
+// Resolve the final origin once and send every request there directly.
+async function canonicalOrigin(base) {
+  try {
+    const res = await fetch(`${base}/api/health`, { redirect: "manual" });
+    const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (loc) {
+      const origin = new URL(loc, base).origin;
+      if (origin !== base) console.log(`PROD_URL ${base} redirects to ${origin}; using ${origin}.`);
+      return origin;
+    }
+  } catch (err) {
+    console.error("[ops:canonical-origin]", err?.message, err?.stack);
+  }
+  return base;
+}
+const PROD_URL = await canonicalOrigin((env.PROD_URL || "https://www.dynastygeneral.app").replace(/\/$/, ""));
 const HEALTH_TOKEN = (env.HEALTH_TOKEN || "").trim();
 const WINDOW_HOURS = Number(env.WINDOW_HOURS || 2);
 const OWNER = env.OWNER_LOGIN || "greenpantsisaiah";
@@ -61,7 +80,7 @@ const BAD_MARKERS = [
 ];
 
 // Max hours between clean runs before a cron counts as stopped.
-const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8 };
+const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 30 };
 
 // Red tier (docs/team/INCIDENTS.md): money, trust, or every-user impact.
 const RED_CRONS = new Set(["weekly-brief", "game-day"]);
@@ -124,6 +143,7 @@ async function probe(path) {
 }
 
 function severityOf(inc) {
+  if (inc.source === "email_approval") return "red";
   if (inc.source === "cron" && RED_CRONS.has(inc.key)) return "red";
   if (inc.source === "integrity" && RED_INTEGRITY.has(inc.key)) return "red";
   if (inc.source === "probe" && RED_PATHS.some((re) => re.test(inc.key))) return "red";
@@ -247,6 +267,25 @@ async function main() {
       incidents.push({ fingerprint: fnv1a(`cron-stale|${name}`), source: "cron", key: name, message: `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`, context: "{}", count: 1, first_seen: last, last_seen: now, commit: "" });
     }
     console.log(`cron ${name}: last ok ${typeof last === "number" ? fmtTime(last) : "never stamped"}`);
+  }
+
+  // Pre-send notice check (auto-send unless held, 2026-12-01): a send whose
+  // preview notice (Hold button) never went out goes to Isaiah only, so users
+  // miss it. Red; the team re-runs the notice, Isaiah does nothing.
+  let approvals = [];
+  try {
+    const res = await fetchT(`${PROD_URL}/api/ops/email-approvals?t=${Date.now()}`);
+    if (res.ok) approvals = (await res.json()).emails ?? [];
+    else console.log(`email approvals: /api/ops/email-approvals returned ${res.status}`);
+  } catch (err) {
+    console.log(`email approvals unreachable: ${err?.message ?? err}`);
+  }
+  for (const a of approvals) {
+    console.log(`email ${a.email}: deployed ${a.deployed}, send ${a.slot}, notice ${a.notice_sent ? "sent" : "missing"}${a.held ? ", HELD" : ""}${a.alert ? " (ALERT)" : ""}`);
+    if (!a.alert) continue;
+    const now = Date.now();
+    const when = a.next_send ? `the ${fmtTime(Date.parse(a.next_send))} send` : "new signups";
+    incidents.push({ fingerprint: fnv1a(`email-notice|${a.email}|${a.deployed}|${a.slot}`), source: "email_approval", key: a.email, message: `${a.email}: the preview notice with the Hold button for ${a.deployed} never went out, so ${when} goes to Isaiah only as a preview. Fix: run the notice (${a.email === "welcome" ? "/api/cron/welcome-notice" : `/api/cron/${a.email}/notice`}) with the cron secret, then let the send run; no owner action needed.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
   }
 
   if (log.failed) {

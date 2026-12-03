@@ -40,7 +40,7 @@ jobs:
       - name: Watch production
         run: node scripts/ops/incident-watch.mjs
         env:
-          PROD_URL: ${{ vars.PROD_URL || 'https://dynastygeneral.app' }}
+          PROD_URL: ${{ vars.PROD_URL || 'https://www.dynastygeneral.app' }}
           HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
           SMOKE_PATHS: ${{ vars.SMOKE_PATHS }}
           GH_TOKEN: ${{ github.token }}

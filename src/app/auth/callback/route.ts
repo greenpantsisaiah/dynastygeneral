@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/auth/safe-next";
+import { isNewAccount, methodForProvider, withSignupFlag } from "@/lib/growth/signup-event";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
     return NextResponse.redirect(
       new URL(
@@ -31,5 +32,16 @@ export async function GET(req: Request) {
     );
   }
 
-  return NextResponse.redirect(new URL(next, url));
+  // A brand-new account gets a one-time flag so the browser can send GA4
+  // `sign_up` (src/lib/growth/signup-event.ts). Any doubt = plain redirect.
+  let dest = next;
+  try {
+    const user = data?.user ?? data?.session?.user;
+    if (user && isNewAccount(user.created_at, Date.now())) {
+      dest = withSignupFlag(next, methodForProvider(user.app_metadata?.provider, "google"));
+    }
+  } catch {
+    dest = next;
+  }
+  return NextResponse.redirect(new URL(dest, url));
 }

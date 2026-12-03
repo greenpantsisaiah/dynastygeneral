@@ -1,29 +1,45 @@
 /**
- * Broadcast guard for bulk email (weekly brief first). A bulk send is red
- * tier in the team charter, and the 2026-11-25 first send went out on a
- * stale template from an older deployment. This guard makes that class
- * impossible: nothing reaches users unless the deployed template version
- * is the one Isaiah approved, and every new version goes to the admin
- * preview list first.
+ * Broadcast guard for bulk email. Auto-send unless Isaiah vetoes
+ * (2026-12-01): a template version on main has passed QA and the reviewer,
+ * so it reaches users on schedule, provided its preview notice (with the
+ * Hold button, src/lib/email/holds.ts) went to the admin list at least
+ * HOLD_LEAD_HOURS earlier and nobody tapped Hold. The 2026-11-25 stale
+ * template class stays impossible: the preview names the exact version,
+ * and a version merged after its preview has no notice, so it cannot send.
  *
- * Pure: the cron passes env + request params in and acts on the result.
+ * Pure: the cron reads the send gate from the database and passes it in.
  */
 
 export type SendMode =
   | { mode: "broadcast" }
   | { mode: "preview"; to: string[]; reason: string }
+  | { mode: "held"; reason: string }
   | { mode: "refuse"; reason: string };
+
+/** A preview notice must reach the admin list at least this long before users get the email. */
+export const HOLD_LEAD_HOURS = 12;
+/**
+ * A Send now tap (holds.ts sendNowKind) authorizes a broadcast for this
+ * long. Short on purpose: a Wednesday tap must not pre-approve next
+ * Tuesday's scheduled send, which names the same slot date.
+ */
+export const SEND_NOW_WINDOW_HOURS = 6;
 
 export interface SendGuardInput {
   /** The template version compiled into this deployment. */
   templateVersion: string;
-  /** EMAIL_BRIEF_APPROVED_VERSION: the version Isaiah approved for users. */
-  approvedVersion: string | undefined;
   /** EMAIL_PREVIEW_TO (comma list); falls back to EMAIL_REPLY_TO (Isaiah's inbox). */
   previewTo: string | undefined;
   replyTo: string | undefined;
-  /** `?mode=preview` forces preview even when the version is approved. */
+  /** `?mode=preview` forces preview. */
   requestedMode: string | null;
+  /** From readSendGate: when this version's preview notice for this send went out. */
+  noticeSentAt: Date | null;
+  /** From readSendGate: someone tapped Hold on that preview. */
+  held: boolean;
+  /** From readSendGate: when the owner tapped Send now for this version and send. */
+  sendNowAt?: Date | null;
+  now: Date;
 }
 
 export function parseEmailList(raw: string | undefined): string[] {
@@ -42,11 +58,16 @@ export function resolveSendMode(input: SendGuardInput): SendMode {
       : { mode: "refuse", reason: `${reason}; no preview address (set EMAIL_PREVIEW_TO)` };
 
   if (input.requestedMode === "preview") return preview("preview_requested");
-  const approved = input.approvedVersion?.trim();
-  if (!approved) return preview("no_approved_version");
-  if (approved !== input.templateVersion) {
-    return preview(`approved_version_mismatch (approved ${approved}, deployed ${input.templateVersion})`);
+  if (input.held) return { mode: "held", reason: `held from the preview (version ${input.templateVersion})` };
+  // Send now: the owner approved this exact version moments ago, so the
+  // 12-hour Hold window is moot. Only a fresh tap counts.
+  if (input.sendNowAt) {
+    const age = input.now.getTime() - input.sendNowAt.getTime();
+    if (age >= 0 && age <= SEND_NOW_WINDOW_HOURS * 3_600_000) return { mode: "broadcast" };
   }
+  if (!input.noticeSentAt) return preview(`no_preview_notice (version ${input.templateVersion} never went out as a preview with a Hold button)`);
+  const leadHours = (input.now.getTime() - input.noticeSentAt.getTime()) / 3_600_000;
+  if (leadHours < HOLD_LEAD_HOURS) return preview(`preview_too_recent (${leadHours.toFixed(1)}h of ${HOLD_LEAD_HOURS}h to hold)`);
   return { mode: "broadcast" };
 }
 
@@ -63,4 +84,55 @@ export function briefSendKind(weekKind: string, templateVersion: string, mode: "
 /** `force` (resend to people already sent) is honored on preview runs only. */
 export function honorForce(force: boolean, mode: "broadcast" | "preview"): boolean {
   return force && mode === "preview";
+}
+
+/** The date prefix of a template version ("2026-11-30.desk18" -> Date), or null. */
+export function versionDate(version: string | undefined): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})\./.exec(version?.trim() ?? "");
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Hours before a weekly send by which its preview notice must have gone out (it goes about 24h ahead). */
+export const NOTICE_ALERT_HOURS = 20;
+
+export interface EmailSendStatusRow {
+  email: "weekly-brief" | "game-day" | "welcome";
+  deployed: string;
+  /** The send the status is about: YYYY-MM-DD for weekly emails, "live" for welcome. */
+  slot: string;
+  /** Next scheduled send (ISO), or null for an email sent on signup. */
+  next_send: string | null;
+  notice_sent: boolean;
+  held: boolean;
+  /**
+   * True when users will miss the send because no preview notice went out:
+   * a weekly send within NOTICE_ALERT_HOURS with no notice, or a welcome
+   * version deployed more than 2 days ago with no notice.
+   */
+  alert: boolean;
+}
+
+/**
+ * Pre-send check read by the hourly incident watch through
+ * /api/ops/email-approvals: opens an incident when a preview notice is
+ * missing, so a send never goes quietly preview-only.
+ */
+export function emailSendStatus(args: {
+  now: Date;
+  rows: Array<{ email: EmailSendStatusRow["email"]; deployed: string; slot: string; nextSend: Date | null; noticeSentAt: Date | null; held: boolean }>;
+}): EmailSendStatusRow[] {
+  return args.rows.map((r) => {
+    const noticed = r.noticeSentAt != null;
+    let alert = false;
+    if (!noticed && !r.held) {
+      if (r.nextSend) alert = r.nextSend.getTime() - args.now.getTime() <= NOTICE_ALERT_HOURS * 3_600_000;
+      else {
+        const d = versionDate(r.deployed);
+        alert = d != null && args.now.getTime() - d.getTime() > 2 * 86_400_000;
+      }
+    }
+    return { email: r.email, deployed: r.deployed, slot: r.slot, next_send: r.nextSend?.toISOString() ?? null, notice_sent: noticed, held: r.held, alert };
+  });
 }

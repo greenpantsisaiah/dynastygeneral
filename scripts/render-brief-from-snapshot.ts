@@ -1,9 +1,11 @@
 /**
  * Renders the weekly brief for a captured real-league snapshot, offline.
- * Usage: npx tsx scripts/render-brief-from-snapshot.ts <username> <outDir> [--tier=free|pro]
+ * Usage: npx tsx scripts/render-brief-from-snapshot.ts <username> <outDir> [--tier=free|pro] [--last-calls=<items.json>]
+ * --last-calls: an items json (this script's own items_*.json output) whose
+ * trades stand in for the previous brief's emailed trades in the look-back.
  * Writes brief.html, brief.txt and leagues.json (the verdict objects).
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
@@ -12,15 +14,20 @@ async function main() {
   const [username, outDir = "render-out"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const tier = (process.argv.find((a) => a.startsWith("--tier="))?.split("=")[1] ?? "pro") as "free" | "pro";
   if (!username) throw new Error("usage: render-brief-from-snapshot.ts <username> <outDir> [--tier=free|pro]");
-  const snap = loadRealLeagueSnapshot(username);
+  const snapFile = process.argv.find((a) => a.startsWith("--snapshot="))?.split("=")[1];
+  const snap = snapFile ? (JSON.parse(readFileSync(snapFile, "utf8")) as ReturnType<typeof loadRealLeagueSnapshot>) : loadRealLeagueSnapshot(username);
   installSnapshotFetch(snap);
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   // Render as of the capture time, so the week logic sees the same clock.
   const now = new Date(snap.captured_at);
+  const lastCallsFile = process.argv.find((a) => a.startsWith("--last-calls="))?.split("=")[1];
+  const lastCalls = lastCallsFile
+    ? ((JSON.parse(readFileSync(lastCallsFile, "utf8")) as { items: Array<{ kind: string }> }).items.filter((i) => i.kind === "trade") as import("../src/lib/decisions/items").TradeItem[])
+    : [];
   const { leagues, resultsWeek } = await buildBriefLeagues({
-    username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "render", now,
+    username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "render", now, lastCalls,
   });
   // --leagues=Name1,Name2 renders a subset (e.g. only closed leagues for the 0-trades case).
   const only = process.argv.find((a) => a.startsWith("--leagues="))?.split("=")[1]?.split(",");

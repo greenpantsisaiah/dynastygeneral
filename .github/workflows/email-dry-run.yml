@@ -1,0 +1,43 @@
+name: Email practice run
+
+# Renders every person's weekly brief through production without sending
+# (/api/ops/email-dry-run, HEALTH_TOKEN, read-only) and posts the result to
+# the "Email practice runs (weekly brief)" issue. Any held email opens an
+# `incident` issue. Runs Monday 5 PM CT (the night before the Tuesday send)
+# and on demand: an agent or anyone can dispatch it to check a fix without
+# asking Isaiah to tap Send now (2026-12-02 send audit).
+
+on:
+  schedule:
+    - cron: "0 23 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the result without touching issues"
+        type: boolean
+        default: false
+
+concurrency:
+  group: email-dry-run
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  practice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Practice run
+        run: node scripts/ops/email-dry-run.mjs
+        env:
+          PROD_URL: ${{ vars.PROD_URL || 'https://www.dynastygeneral.app' }}
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}

@@ -10,9 +10,8 @@ import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRo
 import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
-import { resolvePlayers } from "@/lib/players/cache";
 import { buildLeagueContext } from "@/lib/engine/league-context";
-import { fetchSeasonMatchups, loadContendOrSellVerdict, playoffSettings } from "@/lib/strategy/verdict/load";
+import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
@@ -21,6 +20,16 @@ import type { DeskLeague, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { managerLabel } from "@/lib/coach/league-identity";
+import type { TradeItem } from "@/lib/decisions/items";
+import { callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, type GameDayCallRow } from "@/lib/email/trade-desk/look-back";
+import type { DeskLookBack } from "@/lib/email/trade-desk/model";
+import { resolvePlayers } from "@/lib/players/cache";
+import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import { waiverClaims, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
+import { fetchNflSchedule } from "@/lib/email/game-day/schedule";
+import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 
 export function leagueKind(lg: SleeperLeague): LeagueKind {
   const s = (lg.settings ?? {}) as Record<string, unknown>;
@@ -44,9 +53,19 @@ export async function buildBriefLeagues(args: {
   now?: Date;
   /** Also read each team's character (posture, rooms, top rival) for /home. Off for the email. */
   withCharacter?: boolean;
+  /** Trades the previous brief emailed this user, checked in the look-back (loadPreviousEmailedTrades). */
+  lastCalls?: TradeItem[];
+  /** Game-day calls emailed last week (loadPreviousGameDayCalls), graded in the look-back. */
+  lastGameDayCalls?: GameDayCallRow[];
 }): Promise<BriefBuild> {
   const leagues: DeskLeague[] = [];
   let resultsWeek = args.nflWeek - 1;
+  // NFL teams playing in a week (one schedule fetch per week): a seller line's target must play this week.
+  const schedules = new Map<number, Promise<Set<string> | null>>();
+  const playingTeamsFor = (week: number) => {
+    if (!schedules.has(week)) schedules.set(week, fetchNflSchedule(args.season, week).then((s) => (s ? new Set(s.byTeam.keys()) : null)));
+    return schedules.get(week)!;
+  };
   const su = await getUserByUsername(args.username);
   if (!su) return { leagues, resultsWeek };
   const all = await getLeaguesForUser(su.user_id, args.season);
@@ -61,18 +80,21 @@ export async function buildBriefLeagues(args: {
       ]);
       resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
       const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
+      // One players map for the verdict and the league week (#297): rostered
+      // plus every past matchup player, so both print the page's odds.
+      const players = await loadSimPlayers({ rosterPlayerIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids), matchupsByWeek });
       const res = await loadContendOrSellVerdict({
         league: lg,
         snapshot: ctx.snapshot,
         nflWeek: args.nflWeek,
         seasonType: args.seasonType,
         playerValuesById: ctx.pricedPool.playerValuesById,
+        playersMap: players,
         matchupsByWeek,
         resultsWeek,
       });
       const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(lg);
       const resultRows = matchupsByWeek[resultsWeek] ?? [];
-      const players = await resolvePlayers(ctx.snapshot.rosters.flatMap((r) => r.player_ids));
       const week =
         args.seasonType === "regular" && resultsWeek >= 1 && resultsWeek < playoffWeekStart
           ? buildLeagueWeek({
@@ -82,6 +104,13 @@ export async function buildBriefLeagues(args: {
                 is_me: r.is_me,
                 player_ids: r.player_ids,
                 starters: resultRows.find((m) => m.roster_id === r.roster_id)?.starters ?? [],
+                // The lineup set for the week ahead (falling back to Sleeper's roster starters): what an offer
+                // may take from the bench and what "he would start over your X" compares against (#331 review:
+                // the finished week's lineup put starters on the trade block).
+                lineup: [
+                  (matchupsByWeek[resultsWeek + 1] ?? []).find((m) => m.roster_id === r.roster_id)?.starters,
+                  rosters.find((x) => x.roster_id === r.roster_id)?.starters as string[] | undefined,
+                ].find((s): s is string[] => Array.isArray(s) && s.length > 0),
               })),
               matchupsByWeek,
               resultsWeek,
@@ -93,8 +122,70 @@ export async function buildBriefLeagues(args: {
               tradeOpen: tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.nflWeek).open,
               players,
               valueById: ctx.pricedPool.playerValuesById,
+              leagueType: ctx.snapshot.league_type,
+              playingTeams: await playingTeamsFor(resultsWeek + 1),
             })
           : null;
+      let lookBack: DeskLookBack | null = null;
+      try {
+        const me = ctx.snapshot.rosters.find((r) => r.is_me);
+        if (me && resultRows.length) {
+          // Its own map: the results week can name a player dropped since. The
+          // shared map stays roster-only so the odds match the page (surface parity).
+          const lbPlayers = await resolvePlayers([...new Set([...ctx.snapshot.rosters.flatMap((r) => r.player_ids), ...resultRows.flatMap((m) => m.players ?? [])])]);
+          const nameOf = (id: string) => {
+            const p = lbPlayers.get(id) as { full_name?: string; first_name?: string; last_name?: string } | undefined;
+            return p?.full_name ?? ([p?.first_name, p?.last_name].filter(Boolean).join(" ") || id);
+          };
+          const lineup = lineupLookBack({
+            rosterPositions: lg.roster_positions,
+            rows: resultRows,
+            myRosterId: me.roster_id,
+            players: lbPlayers,
+            bestBall: base.kind === "best_ball",
+            nameOf,
+            history: Object.entries(matchupsByWeek)
+              .filter(([w]) => Number(w) < resultsWeek)
+              .flatMap(([, rows]) => (rows ?? []).filter((r) => r.roster_id === me.roster_id)),
+          });
+          const myRow = resultRows.find((m) => m.roster_id === me.roster_id);
+          const calls = (args.lastCalls ?? [])
+            .filter((i) => i.league_id === lg.league_id)
+            .map((item) => callReceipt({ item, leagueName: base.leagueName, myPlayerIds: me.player_ids, myRow, nameOf }))
+            .filter((c): c is NonNullable<typeof c> => c != null);
+          const gd = gradeGameDayCalls({ rows: args.lastGameDayCalls ?? [], week: resultsWeek, leagueId: lg.league_id, leagueName: base.leagueName, myRow, lineup });
+          lookBack = { lineup, calls, checked: [...gd.checked, ...calls.map(checkedTradeCall)], notGraded: gd.notGraded };
+        }
+      } catch (err) {
+        console.error(`[${args.logTag}:look-back]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
+      // Waiver pickups ("Worth claiming"): best ball sets itself, and a
+      // finished season has no waivers worth naming.
+      let waivers: WaiverClaim[] = [];
+      try {
+        const me = ctx.snapshot.rosters.find((r) => r.is_me);
+        const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
+        if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
+          const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
+          const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
+          waivers = waiverClaims({
+            leagueId: lg.league_id,
+            leagueName: base.leagueName,
+            settings: lg.settings as Record<string, unknown> | undefined,
+            myPlayerIds: me.player_ids,
+            reserveIds: me.reserve_player_ids ?? [],
+            taxiIds: me.taxi_player_ids ?? [],
+            starterReqs: getHardStarterReqs(ctx.snapshot),
+            startable: me.startable_counts,
+            available: pool,
+            facts: fact,
+            valueOf,
+            rosterSpots: Array.isArray(lg.roster_positions) ? lg.roster_positions.length : null,
+          });
+        }
+      } catch (err) {
+        console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
       let character: LeagueCharacter | null = null;
       if (args.withCharacter) {
         try {
@@ -153,6 +244,8 @@ export async function buildBriefLeagues(args: {
         note,
         character,
         playoff,
+        lookBack,
+        waivers,
       });
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

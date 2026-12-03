@@ -7,7 +7,7 @@
  * Run: npm run test:weekly-brief
  */
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SleeperMatchup } from "../src/lib/sleeper/schemas";
 import { buildContendOrSellVerdict, type ContendOrSellVerdict } from "../src/lib/strategy/verdict/compose";
@@ -31,7 +31,10 @@ import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
-import { briefSendKind, honorForce, resolveSendMode } from "../src/lib/email/send-guard";
+import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
+import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
+import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
+import { alreadySentIds, gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
 
 let passed = 0;
 let failed = 0;
@@ -181,6 +184,13 @@ console.log("\n── compliance + escaping ──");
 for (const [n, b] of [["free", free], ["pro", pro], ["none", none]] as const) {
   check(`${n}: unsubscribe + address in html and text`, b.html.includes("unsubscribe") && b.text.includes("PO Box 1, Chicago IL") && b.html.includes("PO Box 1, Chicago IL"));
   check(`${n}: beta + reply ask`, /BETA/.test(b.html) && b.text.includes("Hit reply") && b.text.includes("Isaiah, founder"));
+}
+// Design QA 2026-12-02: the week table scrolled 6 px sideways at 390 px because
+// three of its four columns refused to wrap. Only the result column may.
+{
+  const rows = (pro.html.match(/<tr><td style="padding:10px 6px 10px 0;[\s\S]*?<\/tr>/g) ?? []);
+  const stiff = rows.map((r) => (r.match(/<td style="[^"]*white-space:nowrap/g) ?? []).length);
+  check("week table: at most one no-wrap cell per row (fits 390 px)", rows.length > 0 && stiff.every((n) => n <= 1), stiff.join(","));
 }
 check("team names are escaped in html", !pro.html.includes("<script>Evil") );
 check("league name is escaped", pro.html.includes("Finders &amp; Keepers"));
@@ -370,21 +380,99 @@ check("token fails for another user", !verifyUnsubscribeToken("11111111-2222-333
 check("token fails under another key", !verifyUnsubscribeToken(uid, tok, "weekly_brief", "k2"));
 check("no key, no token", unsubscribeToken(uid, "weekly_brief", null) === null);
 
-console.log("\n── send guard (no broadcast without an approved template) ──");
+console.log("\n── send guard (auto-send unless held, 2026-12-01) ──");
 const V = WEEKLY_BRIEF_TEMPLATE_VERSION;
+const NOW = new Date("2026-12-08T13:00:00Z");
+const DAY_BEFORE = new Date("2026-12-07T13:05:00Z");
 const g = (o: Partial<Parameters<typeof resolveSendMode>[0]>) =>
-  resolveSendMode({ templateVersion: V, approvedVersion: undefined, previewTo: undefined, replyTo: "owner@dg.app", requestedMode: null, ...o });
-check("approved version matching the deploy broadcasts", g({ approvedVersion: V }).mode === "broadcast");
-const noApproval = g({});
-check("no approval previews to the reply-to inbox only", noApproval.mode === "preview" && noApproval.to.join() === "owner@dg.app");
-const stale = g({ approvedVersion: "2020-01-01.old" });
-check("stale approval never broadcasts", stale.mode === "preview" && stale.reason.includes("mismatch"));
-check("explicit preview list wins over reply-to", (() => { const r = g({ previewTo: "A@x.com, b@y.com" }); return r.mode === "preview" && r.to.join() === "a@x.com,b@y.com"; })());
-check("?mode=preview forces preview even when approved", g({ approvedVersion: V, requestedMode: "preview" }).mode === "preview");
-check("no approval and no admin address refuses", g({ replyTo: undefined }).mode === "refuse");
+  resolveSendMode({ templateVersion: V, previewTo: undefined, replyTo: "owner@dg.app", requestedMode: null, noticeSentAt: DAY_BEFORE, held: false, now: NOW, ...o });
+check("notice went out a day ahead and nobody held: broadcast", g({}).mode === "broadcast");
+check("held: nothing sends", g({ held: true }).mode === "held");
+const noNotice = g({ noticeSentAt: null });
+check("no preview notice: preview to the reply-to inbox only, never a broadcast", noNotice.mode === "preview" && noNotice.to.join() === "owner@dg.app" && noNotice.reason.startsWith("no_preview_notice"));
+const tooSoon = g({ noticeSentAt: new Date(NOW.getTime() - (HOLD_LEAD_HOURS - 1) * 3_600_000) });
+check(`notice under ${HOLD_LEAD_HOURS}h old: no broadcast yet`, tooSoon.mode === "preview" && tooSoon.reason.startsWith("preview_too_recent"));
+check(`notice exactly ${HOLD_LEAD_HOURS}h old: broadcast`, g({ noticeSentAt: new Date(NOW.getTime() - HOLD_LEAD_HOURS * 3_600_000) }).mode === "broadcast");
+check("explicit preview list wins over reply-to", (() => { const r = g({ noticeSentAt: null, previewTo: "A@x.com, b@y.com" }); return r.mode === "preview" && r.to.join() === "a@x.com,b@y.com"; })());
+check("?mode=preview forces preview even when clear to send", g({ requestedMode: "preview" }).mode === "preview");
+check("no notice and no admin address refuses", g({ noticeSentAt: null, replyTo: undefined }).mode === "refuse");
+check("the guard reads no approval env var", !/APPROVED_VERSION/.test(readFileSync(join(process.cwd(), "src/lib/email/send-guard.ts"), "utf8")));
 check("force is ignored on broadcasts", !honorForce(true, "broadcast") && honorForce(true, "preview"));
-check("a new approved version gets a new broadcast key (deliberate resend)", briefSendKind("wb_w12", "v1", "broadcast") !== briefSendKind("wb_w12", "v2", "broadcast"));
+check("a new version gets a new broadcast key (deliberate resend)", briefSendKind("wb_w12", "v1", "broadcast") !== briefSendKind("wb_w12", "v2", "broadcast"));
 check("preview key never equals the broadcast key", briefSendKind("wb_w12", "v1", "preview") !== briefSendKind("wb_w12", "v1", "broadcast"));
+check("send now a minute ago with no notice: broadcast", g({ noticeSentAt: null, sendNowAt: new Date(NOW.getTime() - 60_000) }).mode === "broadcast");
+check("send now still loses to a hold", g({ held: true, sendNowAt: new Date(NOW.getTime() - 60_000) }).mode === "held");
+check(`send now older than ${SEND_NOW_WINDOW_HOURS}h does not authorize a later send`, g({ noticeSentAt: null, sendNowAt: new Date(NOW.getTime() - (SEND_NOW_WINDOW_HOURS + 1) * 3_600_000) }).mode === "preview");
+check("a Wednesday send now cannot pre-approve the next Tuesday (same slot date)", g({ noticeSentAt: null, sendNowAt: new Date("2026-12-02T23:00:00Z") }).mode === "preview");
+check("?mode=preview beats send now", g({ requestedMode: "preview", sendNowAt: NOW }).mode === "preview");
+
+console.log("\n── hold links and send slots ──");
+{
+  const prev = process.env.EMAIL_UNSUBSCRIBE_SECRET;
+  process.env.EMAIL_UNSUBSCRIBE_SECRET = "hold-test-secret";
+  const s = { email: "weekly-brief" as const, version: V, slot: "2026-12-08" };
+  const link = holdUrl("https://dynastygeneral.app", uid, s)!;
+  const t = new URL(link).searchParams.get("t")!;
+  check("hold link points at the hold page", link.startsWith("https://dynastygeneral.app/api/email/hold?"));
+  check("hold token verifies for its send", verifyHold(uid, s, t));
+  check("hold token fails for another send date", !verifyHold(uid, { ...s, slot: "2026-12-15" }, t));
+  check("hold token fails for another version", !verifyHold(uid, { ...s, version: "2026-12-07.desk19" }, t));
+  check("hold token fails for another email", !verifyHold(uid, { ...s, email: "game-day" }, t));
+  check("hold token is not the unsubscribe token", t !== unsubscribeToken(uid, "weekly_brief"));
+  process.env.EMAIL_UNSUBSCRIBE_SECRET = prev;
+  check("Monday preview and Tuesday send name the same brief slot", slotDate(BRIEF_CRON, new Date("2026-12-07T13:00:00Z")) === "2026-12-08" && slotDate(BRIEF_CRON, new Date("2026-12-08T20:00:00Z")) === "2026-12-08");
+  check("Saturday preview and Sunday send name the same game-day slot", slotDate(GAME_DAY_CRON, new Date("2026-12-12T16:00:00Z")) === "2026-12-13" && slotDate(GAME_DAY_CRON, new Date("2026-12-13T17:00:00Z")) === "2026-12-13");
+  const gate = gateFromRows(s, [
+    { kind: noticeKind(s), status: "sent", sent_at: "2026-12-07T13:02:00Z" },
+    { kind: noticeKind(s), status: "failed", sent_at: "2026-12-07T13:01:00Z" },
+    { kind: noticeKind({ ...s, version: "old" }), status: "sent", sent_at: "2026-12-01T13:00:00Z" },
+  ]);
+  check("gate counts only sent notices for this version", gate.noticeSentAt?.toISOString() === "2026-12-07T13:02:00.000Z" && !gate.held);
+  // 2026-12-02: a notice row for the 2026-12-08 send hand-inserted on 2026-12-02 must not count as that send's preview.
+  check("a notice dated days before its send is ignored", gateFromRows(s, [{ kind: noticeKind(s), status: "sent", sent_at: "2026-12-01T20:00:00Z" }]).noticeSentAt === null);
+  check("Monday's real preview still counts", gateFromRows(s, [{ kind: noticeKind(s), status: "sent", sent_at: "2026-12-07T13:00:00Z" }]).noticeSentAt?.toISOString() === "2026-12-07T13:00:00.000Z");
+  check("a 'live' slot (welcome) keeps any notice", gateFromRows({ ...s, slot: "live" }, [{ kind: noticeKind({ ...s, slot: "live" }), status: "sent", sent_at: "2026-11-01T00:00:00Z" }]).noticeSentAt != null);
+  // #349 review: in Monday's notice run, a stale notice row for the preview recipient must not mark him done.
+  const stale = [{ user_id: "isaiah", kind: noticeKind(s), status: "sent", sent_at: "2026-12-01T20:00:00Z" }];
+  check("a stale notice for the preview recipient still lets the notice run send", !alreadySentIds(stale, { kind: noticeKind(s), notice: true, slot: s, force: false }).has("isaiah"));
+  check("a fresh notice still dedupes the notice run", alreadySentIds([{ ...stale[0], sent_at: "2026-12-07T13:00:00Z" }], { kind: noticeKind(s), notice: true, slot: s, force: false }).has("isaiah"));
+  check("broadcast dedupe is unchanged by notice timing", alreadySentIds([{ user_id: "u", kind: "weekly_brief_x", status: "sent", sent_at: "2026-11-01T00:00:00Z" }], { kind: "weekly_brief_x", notice: false, slot: s, force: false }).has("u"));
+  check("both crons dedupe through alreadySentIds", ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].every((f) => /alreadySentIds\(/.test(readFileSync(join(process.cwd(), f), "utf8"))));
+  const sn = sendNowUrl("https://dynastygeneral.app", uid, s)!;
+  const snT = new URL(sn).searchParams.get("t")!;
+  check("send now link points at the send now page", sn.startsWith("https://dynastygeneral.app/api/email/send-now?"));
+  check("send now token verifies for its send and not as a hold token", verifySendNow(uid, s, snT) && !verifyHold(uid, s, snT) && !verifySendNow(uid, s, t));
+  check("gate reads the latest send now tap", gateFromRows(s, [{ kind: sendNowKind(s), status: "sent", sent_at: "2026-12-03T01:00:00Z" }, { kind: sendNowKind(s), status: "sent", sent_at: "2026-12-03T02:00:00Z" }]).sendNowAt?.toISOString() === "2026-12-03T02:00:00.000Z");
+  const both = withHoldBanner("<body><p>hi</p></body>", "hi", { email: "weekly-brief", version: V, when: "x", holdUrl: link, sendNowUrl: sn });
+  check("banner carries the Send now button when given", /Send now<\/a>/.test(both.html) && both.text.includes(sn) && !/background:/.test(both.html));
+  check("both crons put Send now on notice runs", ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].every((f) => /sendNowUrl: sendNow/.test(readFileSync(join(process.cwd(), f), "utf8"))));
+  check("both crons pass the send now tap to the guard", ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].every((f) => /sendNowAt: gate\.sendNowAt/.test(readFileSync(join(process.cwd(), f), "utf8"))));
+  const snPage = readFileSync(join(process.cwd(), "src/app/api/email/send-now/route.ts"), "utf8");
+  check("send now page only writes and sends on POST", /export async function GET[\s\S]*?\n\}/.exec(snPage)?.[0].includes("recordSendNow") === false && /export async function POST[\s\S]*recordSendNow/.test(snPage));
+  check("send now refuses a version that is no longer deployed", /deployedVersion\(/.test(snPage) && /!== deployedVersion/.test(snPage));
+  check("any hold row holds", gateFromRows(s, [{ kind: holdKind(s), status: "sent", sent_at: "2026-12-07T15:00:00Z" }]).held);
+  check("send label reads in Central time", sendLabel("2026-12-08", 13) === "Tue Dec 8, 7:00 AM CT", sendLabel("2026-12-08", 13));
+  const wrapped = withHoldBanner("<!doctype html><html><body style=\"x\"><p>hi</p></body></html>", "hi", { email: "weekly-brief", version: V, when: "Tue Dec 8, 7:00 AM CT", holdUrl: link });
+  check("banner sits at the top of the body with the Hold button", /<body style="x">\s*<table[\s\S]*Hold this send[\s\S]*<p>hi<\/p>/.test(wrapped.html));
+  check("banner colors survive Gmail (no background shorthand, bgcolor on the dark band and the button)", !/background:/.test(wrapped.html) && /bgcolor="#15181D"/.test(wrapped.html) && /bgcolor="#F2A93B"/.test(wrapped.html));
+  check("text part carries the hold link first", wrapped.text.startsWith("PREVIEW.") && wrapped.text.includes(link));
+  check("banner has no em dash", !wrapped.html.includes("\u2014") && !wrapped.text.includes("\u2014"));
+  const page = readFileSync(join(process.cwd(), "src/app/api/email/hold/route.ts"), "utf8");
+  check("hold page only writes on POST (mail scanners open links)", /export async function GET[\s\S]*?\n\}/.exec(page)?.[0].includes("setHold") === false && /export async function POST[\s\S]*setHold/.test(page));
+}
+
+console.log("\n── duplicate-sentence check and name suffixes (2026-12-02) ──");
+{
+  const split = (t: string) => t.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x));
+  const preheaderAndHero = "2 claims worth making: add Anthony Richardson Sr. in Europa\n2 claims worth making: add Anthony Richardson Sr. in Europa, Kalif Raymond in 12 Man.";
+  const parts = split(preheaderAndHero);
+  check("a Sr. suffix does not end a sentence (the preheader and hero no longer read as a repeat)", new Set(parts).size === parts.length, JSON.stringify(parts));
+  const real = "Marvin Harrison Jr. is the add worth making in Europa this week. Marvin Harrison Jr. is the add worth making in Europa this week.";
+  const r = split(real);
+  check("a real repeated sentence with a suffix is still caught", r.length === 2 && r[0] === r[1], JSON.stringify(r));
+  const dots = split("Jalen McMillan is the lowest-value player on your 12 Man. bench (5 value points, IR). Jalen McMillan is the lowest-value player on your 777. bench (5 value points, IR).");
+  check("a league name ending in a period stays inside its sentence (12 Man., 777.)", dots.length === 2 && dots[0] !== dots[1] && dots[0].includes("12 Man. bench"), JSON.stringify(dots));
+}
 
 console.log("\n── sender display name ──");
 check("default From carries the brand name", briefFrom(undefined) === "Dynasty General <brief@dynastygeneral.app>", briefFrom(undefined));
@@ -419,6 +507,44 @@ console.log("\n── buyer rows say something concrete or drop ──");
   const vague = shiftAction({ role: "buyer", roster: r2, me: r1, sim: simT, hurt: null });
   check("a contending buyer with no named need has no 'for you' line", vague === null);
   check("no row says 'likely to pay for help'", !/likely to pay for help/.test(compose(FIXTURES.trades).text + compose(FIXTURES.many_leagues).text));
+}
+
+console.log("\n── missing preview notice opens an incident ──");
+{
+  check("version date parses", versionDate("2026-11-30.desk18")?.toISOString().startsWith("2026-11-30") === true);
+  const sun = new Date("2026-12-06T18:00:00Z"); // Sunday noon CT, 43h before the Tuesday brief
+  const mon = new Date("2026-12-07T18:00:00Z"); // Monday noon CT, 19h before
+  const tue = new Date("2026-12-08T13:00:00Z");
+  const row = (now: Date, noticeSentAt: Date | null, held = false, nextSend: Date | null = tue, deployed = "2026-12-06.desk19") =>
+    emailSendStatus({ now, rows: [{ email: "weekly-brief", deployed, slot: "2026-12-08", nextSend, noticeSentAt, held }] })[0];
+  check("no notice by Monday noon: alert", row(mon, null).alert === true);
+  check("notice sent: no alert", row(mon, new Date("2026-12-07T13:01:00Z")).alert === false);
+  check("held: no alert (Isaiah chose it)", row(mon, null, true).alert === false);
+  check("Sunday, before the notice is due: no alert", row(sun, null).alert === false);
+  check("welcome version 3 days old with no notice: alert", row(new Date("2026-12-09T12:00:00Z"), null, false, null).alert === true);
+  check("welcome version deployed today: no alert yet", row(new Date("2026-12-06T20:00:00Z"), null, false, null).alert === false);
+  const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: Array<{ path: string; schedule: string }> };
+  const gd = vercel.crons.find((c) => c.path === "/api/cron/game-day")?.schedule ?? "";
+  const [, hours, , , dow] = gd.split(" ");
+  check("GAME_DAY_CRON matches the earliest vercel.json game-day hour", Number(hours.split(",")[0]) === GAME_DAY_CRON.hourUtc && Number(dow) === GAME_DAY_CRON.weekdayUtc, gd);
+  check("next game-day send from Monday is Sunday 16:00 UTC", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-13T16:00:00.000Z");
+  const notice = (p: string) => vercel.crons.find((c) => c.path === p)?.schedule;
+  const routesForNotice = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
+  check("brief notice runs hourly the day before and the day of the send", notice("/api/cron/weekly-brief/notice") === `0 * * * ${(BRIEF_CRON.weekdayUtc + 6) % 7},${BRIEF_CRON.weekdayUtc}`);
+  check("game-day notice runs hourly the day before and the day of the send", notice("/api/cron/game-day/notice") === `0 * * * ${(GAME_DAY_CRON.weekdayUtc + 6) % 7},${GAME_DAY_CRON.weekdayUtc}`);
+  check("notice window opens 24h before the brief send", inNoticeWindow(BRIEF_CRON, new Date("2026-12-07T13:00:00Z")) && !inNoticeWindow(BRIEF_CRON, new Date("2026-12-07T12:00:00Z")));
+  check("a late merge before the send still previews (Tue 01:00)", inNoticeWindow(BRIEF_CRON, new Date("2026-12-08T01:00:00Z")));
+  check("no preview after the send time (it would describe a send already past)", !inNoticeWindow(BRIEF_CRON, new Date("2026-12-08T14:00:00Z")));
+  check("no notice on Wednesday for next week's brief", !inNoticeWindow(BRIEF_CRON, new Date("2026-12-09T00:00:00Z")));
+  check("both crons skip a notice outside the window", routesForNotice.every((r) => /notice && !inNoticeWindow\(/.test(r)));
+  check("welcome notice runs daily", notice("/api/cron/welcome-notice") === "0 15 * * *");
+  check("no cron path uses a query string", vercel.crons.every((c) => !c.path.includes("?")));
+  const watch = readFileSync(join(process.cwd(), "scripts/ops/incident-watch.mjs"), "utf8");
+  check("the incident watch reads /api/ops/email-approvals and files alerts as red", /\/api\/ops\/email-approvals/.test(watch) && /email_approval"\) return "red"/.test(watch));
+  const routes = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
+  check("both crons log an unrequested preview-only run as an incident", routes.every((r) => r.includes('console.error("[email:preview-only]"')));
+  check("both crons stop on a hold", routes.every((r) => /guard\.mode === "held"[\s\S]*?return NextResponse\.json/.test(r)));
+  check("both crons put the Hold banner on notice runs", routes.every((r) => /withHoldBanner\(/.test(r) && /noticeKind\(slot\)/.test(r)));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

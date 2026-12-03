@@ -27,6 +27,7 @@ import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import type { Kickoff, WeekSchedule } from "./schedule";
 import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead } from "./matchup";
 import { managerLabel } from "@/lib/coach/league-identity";
+import { hasRecentRole, recentProductionReader } from "@/lib/players/recent-production";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
 
@@ -95,6 +96,39 @@ export interface LineupPlayer {
   bye: boolean;
   locked: boolean;
   ppg: PpgRead | null;
+  /**
+   * Set when some of his games came while a teammate ahead of him at his
+   * position was out, and that teammate plays this week. `ppg` then counts
+   * only the games the teammate played (Isaiah, 2026-12-02: Emmett Johnson's
+   * 31.1 a game came in the 3 games Kenneth Walker III missed).
+   */
+  roleShift?: RoleShift | null;
+}
+
+/** A sample split by a returning teammate (see LineupPlayer.roleShift). */
+export interface RoleShift {
+  /** The teammate who is back this week. */
+  lead: string;
+  /**
+   * Set when the lead is Questionable: his inactives time ("Thu 5:45 PM").
+   * The hold is then conditional, never "he is back" (design-qa on #329).
+   */
+  leadQuestionableBy: string | null;
+  /** His games (on this roster) while the lead was out; dropped from `ppg`. */
+  fillInGames: number;
+  /** His full sample before the split. */
+  gamesAll: number;
+  rawAll: number;
+}
+
+/**
+ * A bench player whose full-season rate would have cleared the swap bar,
+ * held because that rate came while a starter ahead of him was out.
+ */
+export interface RoleHold {
+  slot: string;
+  starter: LineupPlayer;
+  bench: LineupPlayer;
 }
 
 export type FixKind = "cant_play" | "bye" | "empty" | "game_time";
@@ -115,6 +149,35 @@ export interface StrategistFix {
    * 4.6-a-game starter over a healthy 8.2-a-game fallback.
    */
   startFallback?: boolean;
+  /**
+   * No bench fit: the best free agent who fits the slot and plays after the
+   * clock (now, or the inactives for a game-time call), from the same
+   * value-ranked pool as the brief's "Worth claiming" (waiver-pool.ts).
+   */
+  freeAgent?: FreeAgentPick | null;
+}
+
+export interface FreeAgentPick {
+  id: string;
+  name: string;
+  pos: Position;
+  team: string;
+  /** His game: the pickup must be in the lineup by then. */
+  kickoff: Date;
+  /** Why him, in a few words: "Saquon Barkley's backup", "21.8 last week", "DAL's starting RB". */
+  reason: string;
+}
+
+/** An unrostered player in this league, best first (loadWaiverPool). */
+export interface FreeAgentCandidate {
+  id: string;
+  name: string;
+  position: Position | null;
+  team: string | null;
+  injury: string | null;
+  status?: string | null;
+  /** Sleeper depth chart slot (1 = starter). */
+  depthOrder?: number | null;
 }
 
 export interface MoneyballSwap {
@@ -188,6 +251,8 @@ export interface LeagueLineup {
   leagueName: string;
   fixes: StrategistFix[];
   swaps: MoneyballSwap[];
+  /** Swaps the raw rate asked for, held because the rate came while a teammate ahead was out. */
+  roleHolds?: RoleHold[];
   /** Starters facing a bottom-3 defense at their position (league scoring). */
   matchups: MatchupCall[];
   /** The kept starter with the softest matchup, when it sits in the generous half of the league. */
@@ -206,6 +271,8 @@ export interface LeagueLineup {
   game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
   lock: Date | null;
+  /** The starting lineup as read at send time, slot by slot (null id = empty slot). Saved with the emailed calls. */
+  startersAtSend?: Array<{ slot: string; id: string | null; name: string | null }>;
   /** Bracket state when this is a fantasy playoff week (null in the regular season). */
   playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
@@ -273,9 +340,10 @@ export function seasonPpg(
   rosterId: number,
   playerId: string,
   week: number,
-): { games: number; raw: number } {
+): { games: number; raw: number; weeks: number[]; points: number[] } {
   let total = 0;
-  let games = 0;
+  const weeks: number[] = [];
+  const points: number[] = [];
   for (const [wk, rows] of Object.entries(matchupsByWeek)) {
     if (Number(wk) >= week) continue;
     const row = rows.find((r) => r.roster_id === rosterId);
@@ -283,9 +351,98 @@ export function seasonPpg(
     const pts = pointsMap(row)[playerId];
     if (pts == null || pts === 0) continue;
     total += pts;
-    games++;
+    weeks.push(Number(wk));
+    points.push(pts);
   }
-  return { games, raw: games > 0 ? total / games : 0 };
+  const games = weeks.length;
+  return { games, raw: games > 0 ? total / games : 0, weeks, points };
+}
+
+/**
+ * Every rostered player's points by week across ALL rosters in the league
+ * (league scoring), before `week`. A 0 for a rostered player means he did
+ * not score that week; a missing week means nobody rostered him.
+ */
+export function leagueWeekPoints(
+  matchupsByWeek: Record<number, SleeperMatchup[]>,
+  week: number,
+): Map<string, Map<number, number>> {
+  const out = new Map<string, Map<number, number>>();
+  for (const [wk, rows] of Object.entries(matchupsByWeek)) {
+    const w = Number(wk);
+    if (w >= week) continue;
+    for (const row of rows) {
+      const pts = pointsMap(row);
+      for (const id of row.players ?? []) {
+        if (isEmpty(id)) continue;
+        const m = out.get(id) ?? new Map<number, number>();
+        m.set(w, pts[id] ?? 0);
+        out.set(id, m);
+      }
+    }
+  }
+  return out;
+}
+
+const depthOrder = (p: SleeperPlayer | undefined): number | null => {
+  const v = (p as Record<string, unknown> | undefined)?.depth_chart_order;
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+};
+
+/** Positions with one lead job that a backup inherits when the starter is out. WR is left out: three receivers
+ * start, so one missing does not hand a backup the lead role, and Sleeper's WR depth order is per slot
+ * (LWR / RWR / SWR), so "ahead on the depth chart" says little (design-qa on #329: Jeudy over Bond). */
+export const ROLE_POSITIONS = new Set(["QB", "RB", "TE"]);
+
+/**
+ * Role check (Isaiah, 2026-12-02): a backup's points while the starter ahead
+ * of him is out do not carry over once that starter is back. For a QB, RB or
+ * TE on `team` with games in `weeks`, find the teammate at his position who
+ * (a) is the STARTER: first on Sleeper's depth chart while the player is not
+ * (when either depth is unknown: an established scorer, MIN_GAMES scoring
+ * games at a rate no lower than the player's), (b) can play this week (no Out
+ * / IR / PUP / suspended / Doubtful tag, on an active roster; Questionable
+ * counts, and the caller says so), and (c) missed at least one of the
+ * player's games: rostered in this league that week and scored 0 while the
+ * player scored. A 0 is read as "did not play"; for a starting QB, RB or TE
+ * a true 0.0 game is rare, and (a) keeps deep backups (who score 0 while
+ * active) from counting as the lead (design-qa on #329: Kaytron Allen read as
+ * DJ Herman's lead). Returns the lead and the weeks to drop, or null.
+ */
+export function returningLead(args: {
+  playerId: string;
+  pos: string;
+  team: string;
+  weeks: number[];
+  rawAll: number;
+  players: Map<string, SleeperPlayer>;
+  leaguePoints: Map<string, Map<number, number>>;
+  /** Teams with a game this week; a lead whose team is idle is not "back". */
+  playsThisWeek: (team: string) => boolean;
+}): { lead: { id: string; name: string; injury: string | null }; dropWeeks: number[] } | null {
+  if (!ROLE_POSITIONS.has(args.pos) || !args.weeks.length || !args.playsThisWeek(args.team)) return null;
+  const me = args.players.get(args.playerId);
+  const myDepth = depthOrder(me);
+  let best: { id: string; name: string; injury: string | null; dropWeeks: number[] } | null = null;
+  for (const [id, byWeek] of args.leaguePoints) {
+    if (id === args.playerId) continue;
+    const p = args.players.get(id);
+    if (!p) continue;
+    const r = p as Record<string, unknown>;
+    if (r.team !== args.team || playerPosition(p) !== args.pos) continue;
+    const inj = (r.injury_status as string | null | undefined) || null;
+    if (inj && (CANT_PLAY[inj] || inj === "Doubtful")) continue;
+    if (typeof r.status === "string" && r.status !== "Active") continue;
+    const dropWeeks = args.weeks.filter((w) => byWeek.get(w) === 0);
+    if (!dropWeeks.length) continue;
+    const theirDepth = depthOrder(p);
+    const played = [...byWeek.values()].filter((v) => v > 0);
+    const established = played.length >= MIN_GAMES && played.reduce((a, b) => a + b, 0) / played.length >= args.rawAll;
+    const starter = myDepth != null && theirDepth != null ? theirDepth === 1 && myDepth > 1 : established;
+    if (!starter) continue;
+    if (!best || dropWeeks.length > best.dropWeeks.length) best = { id, name: playerName(id, p) ?? id, injury: inj, dropWeeks };
+  }
+  return best ? { lead: { id: best.id, name: best.name, injury: best.injury }, dropWeeks: best.dropWeeks } : null;
 }
 
 function playerName(id: string, p: SleeperPlayer | undefined): string | null {
@@ -324,6 +481,10 @@ export function buildLeagueLineup(args: {
    * bracket, never from the regular-season matchup ids.
    */
   playoff?: PlayoffStatus | null;
+  /** This league's unrostered pool, best first (loadWaiverPool). Absent: no free agent is named. */
+  freeAgents?: FreeAgentCandidate[];
+  /** Sleeper weekly stats for finished weeks, scored for this league (fetchWeekPoints): free agents' recent production. */
+  statsByWeek?: Map<number, Map<string, number>>;
 }): LeagueLineup | { skip: string; settled?: boolean } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
@@ -347,6 +508,8 @@ export function buildLeagueLineup(args: {
   const rosterIds = (row?.players ?? (mine.players as string[] | undefined) ?? []).filter((id) => !isEmpty(id));
   const reserve = new Set([...((mine.reserve as string[] | undefined) ?? []), ...((mine.taxi as string[] | undefined) ?? [])]);
 
+  let lp: Map<string, Map<number, number>> | null = null;
+  const leaguePoints = () => (lp ??= leagueWeekPoints(matchupsByWeek, args.week));
   const read = (id: string): LineupPlayer | null => {
     const p = args.players.get(id);
     const name = playerName(id, p);
@@ -356,7 +519,25 @@ export function buildLeagueLineup(args: {
     const team = (r.team as string | null | undefined) ?? (pos === "DST" ? id : null);
     const kickoff = team ? args.schedule.byTeam.get(team) ?? null : null;
     const bye = !!team && !kickoff && NFL_TEAMS.has(team) && args.schedule.byTeam.size > 0;
-    const s = seasonPpg(matchupsByWeek, mine.roster_id, id, args.week);
+    const season = seasonPpg(matchupsByWeek, mine.roster_id, id, args.week);
+    let s: { games: number; raw: number } = season;
+    let roleShift: RoleShift | null = null;
+    if (pos && SKILL.has(pos) && team) {
+      const shift = returningLead({
+        playerId: id, pos, team, weeks: season.weeks, rawAll: season.raw,
+        players: args.players, leaguePoints: leaguePoints(), playsThisWeek: (t) => args.schedule.byTeam.has(t),
+      });
+      if (shift) {
+        const drop = new Set(shift.dropWeeks);
+        const kept = season.points.filter((_, j) => !drop.has(season.weeks[j]));
+        s = { games: kept.length, raw: kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length : 0 };
+        const leadKick = args.schedule.byTeam.get(team);
+        const leadBy = shift.lead.injury === "Questionable" && leadKick
+          ? inactivesLabel(new Date(leadKick.at.getTime() - INACTIVES_LEAD_MIN * 60_000), args.now).replace(/^at /, "").replace(/ at /, " ")
+          : null;
+        roleShift = { lead: shift.lead.name, leadQuestionableBy: leadBy, fillInGames: shift.dropWeeks.length, gamesAll: season.games, rawAll: season.raw };
+      }
+    }
     const status = typeof r.status === "string" ? r.status : null;
     const offRoster = pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
     return {
@@ -366,6 +547,7 @@ export function buildLeagueLineup(args: {
       kickoff, bye,
       locked: !!kickoff && kickoff.at.getTime() <= args.now.getTime(),
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
+      roleShift,
     };
   };
 
@@ -383,6 +565,45 @@ export function buildLeagueLineup(args: {
     const late = (p: LineupPlayer) => (after && p.kickoff!.at.getTime() >= after.getTime() ? 1 : 0);
     c.sort((a, b) => late(b) - late(a) || (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
     return c[0] ?? null;
+  };
+  /**
+   * Best free agent for a slot with no bench fit, whose game starts after
+   * `after` (one pickup per player). Only a player with a role is named
+   * (design-qa on #332: Kendre Miller, no depth slot and 0 points, was named
+   * because the pool is ranked by dynasty value): the ruled-out starter's own
+   * backup first, then a depth-chart starter or a player who scored in
+   * SCORED_WEEKS_FOR_ROLE of the last RECENT_WEEKS, by recent points.
+   * Nobody clears that bar: null, and the move says "a free agent".
+   */
+  const recent = recentProductionReader({ matchupsByWeek, throughWeek: args.week - 1, statsByWeek: args.statsByWeek });
+  const usedFa = new Set<string>();
+  const freeAgentFor = (slot: string, after: Date, starter?: LineupPlayer | null): FreeAgentPick | null => {
+    const fmtPts = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+    const ok = (args.freeAgents ?? []).flatMap((c) => {
+      if (usedFa.has(c.id) || !c.position || !c.team || c.injury || (c.status != null && c.status !== "Active")) return [];
+      if (!(SLOT_ELIGIBLE[slot] ?? []).includes(c.position)) return [];
+      const k = args.schedule.byTeam.get(c.team);
+      if (!k || k.at.getTime() <= after.getTime()) return [];
+      const r = recent(c.id);
+      // His backup: the next man below the ruled-out starter on that depth chart. A free agent listed AHEAD
+      // of the starter is not his backup (#332 review: Sam Roush is CHI's TE1, over Colston Loveland).
+      const starterDepth = starter ? ((args.players.get(starter.id) as { depth_chart_order?: number | null } | undefined)?.depth_chart_order ?? null) : null;
+      const backup = !!starter && starter.team === c.team && starter.pos === c.position && c.depthOrder != null && starterDepth != null && c.depthOrder === starterDepth + 1;
+      const role = hasRecentRole(r);
+      const depthStarter = c.depthOrder === 1;
+      if (!backup && !role && !depthStarter) return [];
+      const reason = backup
+        ? `${starter!.name}'s backup`
+        : role
+          ? r!.lastWeek === args.week - 1 ? `${fmtPts(r!.last)} last week` : `${fmtPts(r!.avg)} a game over his last ${r!.known}`
+          : `${c.team}'s starting ${c.position}`;
+      return [{ c, k, backup, avg: r?.avg ?? -1, reason }];
+    });
+    ok.sort((a, b) => Number(b.backup) - Number(a.backup) || b.avg - a.avg);
+    const best = ok[0];
+    if (!best) return null;
+    usedFa.add(best.c.id);
+    return { id: best.c.id, name: best.c.name, pos: best.c.position!, team: best.c.team!, kickoff: best.k.at, reason: best.reason };
   };
   const minTime = (...ds: Array<Date | null | undefined>): Date | null => {
     const t = ds.filter((d): d is Date => !!d).map((d) => d.getTime());
@@ -405,7 +626,8 @@ export function buildLeagueLineup(args: {
       if (rep) used.add(rep.id);
       // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
       if (!rep && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
-      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : nextKick });
+      const fa = rep ? null : freeAgentFor(slot, args.now);
+      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa });
       return;
     }
     const p = read(id);
@@ -415,7 +637,8 @@ export function buildLeagueLineup(args: {
       owned.add(i);
       const rep = bestFor(slot);
       if (rep) used.add(rep.id);
-      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : nextKick });
+      const fa = rep ? null : freeAgentFor(slot, args.now, p);
+      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa });
       return;
     }
     starterReads.push({ i, slot, p });
@@ -430,6 +653,7 @@ export function buildLeagueLineup(args: {
       kind: "game_time", slot, starter: p, replacement: rep,
       lock: minTime(p.kickoff.at, rep?.kickoff?.at),
       inactives: { at, label: inactivesLabel(at, args.now) },
+      freeAgent: rep ? null : freeAgentFor(slot, at, p),
       startFallback:
         !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime() &&
         (p.injury === "Doubtful" || (rep.ppg?.shrunk ?? -Infinity) > (p.ppg?.shrunk ?? Infinity)),
@@ -457,6 +681,22 @@ export function buildLeagueLineup(args: {
       slot: best.s.slot, starter: best.s.p, bench: best.b, p_higher: normCdf(best.z),
       lock: minTime(best.s.p.kickoff?.at, best.b.kickoff?.at)!,
     });
+  }
+
+  // Holds: a bench player the full-season rate would have swapped in, whose rate came while a teammate
+  // ahead of him was out and that teammate is back (Isaiah, 2026-12-02). Said as a hold, with why.
+  const roleHolds: RoleHold[] = [];
+  for (const b of bench) {
+    const rs = b.roleShift;
+    if (!rs || used.has(b.id) || !healthy(b) || !b.pos) continue;
+    const full = shrinkPpg(b.pos, rs.gamesAll, rs.rawAll);
+    let hold: { s: (typeof open)[number]; z: number } | null = null;
+    for (const s of open) {
+      if (taken.has(s.i) || !fits(s.slot, b)) continue;
+      const zFull = swapZ(s.p.ppg, full);
+      if (zFull != null && zFull >= SWAP_Z && (!hold || zFull > hold.z)) hold = { s, z: zFull };
+    }
+    if (hold) roleHolds.push({ slot: hold.s.slot, starter: hold.s.p, bench: b });
   }
 
   // Matchups: starters left alone who face one of the stingiest defenses at their position.
@@ -565,6 +805,7 @@ export function buildLeagueLineup(args: {
     leagueName: league.name.trim(),
     fixes,
     swaps,
+    roleHolds,
     matchups,
     bestMatchup,
     checkedSlots: open.length - swaps.length,
@@ -576,6 +817,10 @@ export function buildLeagueLineup(args: {
     game,
     lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),
     asOf: args.now,
+    startersAtSend: slots.map((slot, i) => {
+      const id = starters[i];
+      return isEmpty(id) ? { slot, id: null, name: null } : { slot, id, name: read(id)?.name ?? null };
+    }),
     playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };
 }
@@ -633,6 +878,9 @@ export function ctTime(d: Date): string {
 }
 
 const ctDay = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "numeric", day: "numeric" }).format(d);
+
+/** True when d falls on the same Central-time calendar day as asOf. */
+export const isSameCtDay = (d: Date, asOf: Date): boolean => ctDay(d) === ctDay(asOf);
 
 /** "3:30 PM" when on the same Central day as asOf, else "Sun 12:00 PM". */
 export function ctWhen(d: Date, asOf: Date): string {
