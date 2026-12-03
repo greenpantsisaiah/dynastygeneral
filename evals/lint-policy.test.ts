@@ -37,6 +37,9 @@ const v = classifyLint(dec2);
 check("none of them holds an email", v.block.length === 0, v.block.join(" | "));
 check("all of them are flagged", v.warn.length === dec2.length);
 
+// The zero-value reason quotes its line since #347; the quoted form must warn too.
+check("the quoted zero-value reason warns, never holds", classifyLint(['a zero value line: "Scored 0.0 pts, 4th"']).warn.length === 1);
+
 console.log("\n── style findings warn ──");
 for (const r of [
   "contains em dash",

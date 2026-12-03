@@ -22,7 +22,7 @@
 export const WARN_RULES: RegExp[] = [
   /^sentence rendered twice:/,
   /^item sentence repeated:/,
-  /^a zero value line$/,
+  /^a zero value line/,
   /^item \S+ has a 0% or 100% probability$/,
   /^a 0% or 100% probability/,
   /^contains /,
