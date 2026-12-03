@@ -107,9 +107,20 @@ export const LOST_ROLE_MAX_SCORED = 1;
  * come back to (Isaiah, 2026-12-03, Europa: the brief said drop Jalen
  * McMillan, on IR and about to return, while Deshaun Watson sat healthy with
  * no points in 3 of 4 weeks). Rookies and sophomores waiting for a job are not
- * this: a development stash is a dynasty bet, not a lost job.
+ * this: a development stash is a dynasty bet, not a lost job. When Sleeper's
+ * projections for the next PROJECTED_WEEKS weeks are in, they decide (see the
+ * body): recent points cannot tell a starter back from injury from a backup
+ * without a job (live Coach, Dec 3, told Isaiah to cut Jake Ferguson,
+ * Dallas's TE1, as "healthy, scored in 1 of 4").
  */
-export function lostRole(args: { recent: RecentProduction | null; out: boolean; yearsExp: number | null | undefined }): boolean {
+export function lostRole(args: { recent: RecentProduction | null; out: boolean; yearsExp: number | null | undefined; projected?: ProjectedWeeks | null }): boolean {
+  // Sleeper's projections for the coming weeks are the forward fact and win
+  // when the source answered: projected to play = he has a job, whatever his
+  // recent weeks say (weeks missed hurt score 0: Jake Ferguson, DAL TE1, back
+  // from a knee injury, Dec 3); projected for no week = he will not score
+  // (Deshaun Watson, IR after ACL surgery, Dec 3), hurt or not.
+  const pj = args.projected;
+  if (pj && pj.of > 0) return pj.weeks === 0;
   const r = args.recent;
   if (args.out || r == null || args.yearsExp == null || args.yearsExp < 2) return false;
   return r.known >= LOST_ROLE_MIN_KNOWN && r.scored <= LOST_ROLE_MAX_SCORED && r.quiet >= LOST_ROLE_MIN_QUIET;
@@ -152,4 +163,72 @@ export function fetchWeekPoints(season: string, week: number, rec: number): Prom
     })());
   }
   return cache.get(key)!;
+}
+
+/** Coming weeks read for "will he score": the next two games. */
+export const PROJECTED_WEEKS = 2;
+/** A projection at or above this is a week he is expected to play. */
+export const PROJECTED_PLAYS_PTS = 1;
+
+export interface ProjectedWeeks {
+  /** Coming weeks (of PROJECTED_WEEKS) the source answered for anyone. */
+  of: number;
+  /** Of those, weeks he is projected to play (PROJECTED_PLAYS_PTS+). */
+  weeks: number;
+  /** Mean projected points over the weeks the source answered (0 when none). */
+  perWeek: number;
+}
+
+/**
+ * A reader over Sleeper's projections for the coming weeks (one map per
+ * week, fetchWeekProjections). A week whose map is empty (the source was
+ * down) is unknown and not counted, so a failed fetch never reads as
+ * "projected for nothing".
+ */
+export function projectedReader(byWeek: readonly WeekPoints[]): (id: string) => ProjectedWeeks | null {
+  const weeks = byWeek.filter((w) => w.size > 0);
+  if (weeks.length === 0) return () => null;
+  return (id) => {
+    const pts = weeks.map((w) => w.get(id) ?? 0);
+    return { of: weeks.length, weeks: pts.filter((p) => p >= PROJECTED_PLAYS_PTS).length, perWeek: pts.reduce((s, p) => s + p, 0) / weeks.length };
+  };
+}
+
+const projCache = new Map<string, Promise<WeekPoints>>();
+
+/**
+ * Sleeper's projections for one coming week, with the league's reception
+ * points. Best effort: a failure logs `[week-projections]` and returns an
+ * empty map (unknown).
+ */
+export function fetchWeekProjections(season: string, week: number, rec: number): Promise<WeekPoints> {
+  const field = rec >= 1 ? "pts_ppr" : rec >= 0.5 ? "pts_half_ppr" : "pts_std";
+  const key = `${season}:${week}:${field}`;
+  if (!projCache.has(key)) {
+    projCache.set(key, (async () => {
+      const out: WeekPoints = new Map();
+      try {
+        const res = await fetch(`https://api.sleeper.com/projections/nfl/${encodeURIComponent(season)}/${week}?season_type=regular`, { headers: { accept: "application/json" }, cache: "no-store" });
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        const parsed = weekStatsSchema.safeParse(await res.json());
+        if (!parsed.success) throw new Error(`schema: ${parsed.error.issues[0]?.message ?? "unknown"}`);
+        for (const e of parsed.data) {
+          const p = e.stats?.[field];
+          if (e.player_id && typeof p === "number") out.set(e.player_id, p);
+        }
+      } catch (err) {
+        console.error("[week-projections]", season, week, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        projCache.delete(key);
+      }
+      return out;
+    })());
+  }
+  return projCache.get(key)!;
+}
+
+/** The next PROJECTED_WEEKS weeks after `afterWeek`, fetched in parallel, as a reader. */
+export async function loadProjectedReader(args: { season: string; afterWeek: number; rec: number; lastWeek?: number }): Promise<(id: string) => ProjectedWeeks | null> {
+  const weeks: number[] = [];
+  for (let w = args.afterWeek + 1; w <= args.afterWeek + PROJECTED_WEEKS && w <= (args.lastWeek ?? 18); w++) weeks.push(w);
+  return projectedReader(await Promise.all(weeks.map((w) => fetchWeekProjections(args.season, w, args.rec))));
 }

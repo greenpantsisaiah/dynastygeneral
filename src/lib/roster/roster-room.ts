@@ -13,7 +13,7 @@
  */
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
-import { lostRole, type RecentProduction } from "@/lib/players/recent-production";
+import { lostRole, type ProjectedWeeks, type RecentProduction } from "@/lib/players/recent-production";
 
 /** Positions with a value scale. K / DST carry none, so they are never ranked as a drop. */
 export const DROP_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
@@ -84,7 +84,9 @@ export interface DropCandidate {
   /** A healthy veteran with no points in his recent weeks (`lostRole`): the first drop. */
   lost_role: boolean;
   /** His recent weeks (recentProductionReader), for the line that explains the call. */
-  recent: { known: number; scored: number } | null;
+  recent: { known: number; scored: number; perGame?: number | null } | null;
+  /** Sleeper's projections for the coming weeks (loadProjectedReader); null when unknown. */
+  projected?: ProjectedWeeks | null;
 }
 
 /**
@@ -105,11 +107,12 @@ export function compareDrops(
 export function dropRoleOf(args: {
   injury: string | null | undefined;
   yearsExp: number | null | undefined;
+  projected?: ProjectedWeeks | null;
   recent: RecentProduction | null | undefined;
-}): { out: boolean; lost_role: boolean; recent: { known: number; scored: number } | null } {
+}): { out: boolean; lost_role: boolean; recent: { known: number; scored: number; perGame: number | null } | null; projected: ProjectedWeeks | null } {
   const out = isOut(args.injury);
   const r = args.recent ?? null;
-  return { out, lost_role: lostRole({ recent: r, out, yearsExp: args.yearsExp }), recent: r ? { known: r.known, scored: r.scored } : null };
+  return { out, lost_role: lostRole({ recent: r, out, yearsExp: args.yearsExp, projected: args.projected }), recent: r ? { known: r.known, scored: r.scored, perGame: r.perGame } : null, projected: args.projected ?? null };
 }
 
 /**
@@ -132,6 +135,8 @@ export function dropCandidates(args: {
   valueOf: (id: string) => number | undefined;
   /** Recent weeks per player (recentProductionReader). Absent: nobody reads as out of a job. */
   recentOf?: (id: string) => RecentProduction | null;
+  /** Sleeper projections for the coming weeks (loadProjectedReader). They decide "will he score" when present. */
+  projectedOf?: (id: string) => ProjectedWeeks | null;
 }): { needed: string[]; candidates: DropCandidate[] } {
   const parked = new Set([...args.reserveIds, ...args.taxiIds]);
   const all = args.myPlayerIds.map((id) => ({ id, f: args.facts(id), v: args.valueOf(id) ?? 0 }));
@@ -152,8 +157,20 @@ export function dropCandidates(args: {
       name: p.f?.name ?? p.id,
       position: p.f!.position as Position,
       value: p.v,
-      ...dropRoleOf({ injury: p.f?.injury, yearsExp: p.f?.yearsExp, recent: args.recentOf?.(p.id) }),
+      ...dropRoleOf({ injury: p.f?.injury, yearsExp: p.f?.yearsExp, projected: args.projectedOf?.(p.id), recent: args.recentOf?.(p.id) }),
     }))
     .sort(compareDrops);
   return { needed: [...needed], candidates };
+}
+
+/**
+ * Why a lost_role player will not score, in plain words: the one phrase the
+ * brief, the analysts and Coach print. Projections first ("not projected to
+ * play the next 2 weeks (IR)"), else his recent weeks ("healthy, scored in 1
+ * of his last 4 weeks").
+ */
+export function wontScoreLine(c: { injury?: string | null; recent?: { known: number; scored: number } | null; projected?: ProjectedWeeks | null }): string {
+  const pj = c.projected;
+  if (pj && pj.of > 0 && pj.weeks === 0) return `not projected to play the next ${pj.of === 1 ? "week" : `${pj.of} weeks`}${c.injury ? ` (${c.injury})` : ""}`;
+  return c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : "healthy, no recent points";
 }

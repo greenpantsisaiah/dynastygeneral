@@ -32,7 +32,7 @@
 import { ageRetention } from "@/lib/players/age-curve";
 import type { VoiceName } from "@/lib/strategy/verdict/voices";
 import { ANALYST } from "@/lib/decisions/analysts";
-import type { DropCandidate } from "./roster-room";
+import { wontScoreLine, type DropCandidate } from "./roster-room";
 
 /** Seasons the Strategist looks ahead. */
 export const STRATEGIST_HORIZON_YEARS = 2;
@@ -85,17 +85,17 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
   const money = pick([...candidates].sort(tie));
   const lost = (a: DropVoiceInput, b: DropVoiceInput) => Number(!!b.lost_role) - Number(!!a.lost_role);
   const strat = pick([...candidates].sort((a, b) => lost(a, b) || futureValue(a) - futureValue(b) || tie(a, b)));
+  // Points per game in the games he played (recentProductionReader), when every
+  // candidate has one; otherwise value, labelled as value. Never mixes the scales.
+  const ppgOf = (c: DropVoiceInput) => c.ppg ?? c.recent?.perGame ?? null;
+  const usePpg = candidates.every((c) => ppgOf(c) != null);
   const gamb = pick(
     [...candidates].sort(
-      (a, b) =>
-        lost(a, b) ||
-        (a.ppg ?? a.value) - (b.ppg ?? b.value) ||
-        tie(a, b),
+      (a, b) => lost(a, b) || (usePpg ? ppgOf(a)! - ppgOf(b)! : a.value - b.value) || tie(a, b),
     ),
   );
 
-  const noJob = (c: DropVoiceInput) =>
-    c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : "healthy, no recent points";
+  const noJob = (c: DropVoiceInput) => wontScoreLine(c);
   const status = (c: DropVoiceInput) => {
     const s = (c.injury ?? "").toUpperCase();
     if (s === "IR" || s === "PUP") return `on ${s}`;
@@ -121,8 +121,8 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
     {
       voice: "gambler",
       drops: gamb.map(({ id, name }) => ({ id, name })),
-      line: `Cut who scores least the rest of the season: ${gamb
-        .map((c) => `${c.name} (${c.lost_role ? noJob(c) : c.ppg != null ? `${r1(c.ppg)} points a game` : `value ${r1(c.value)}`})`)
+      line: `${usePpg ? "Cut who scores least a game" : "Cut the least value of the players who still have a job"}: ${gamb
+        .map((c) => `${c.name} (${c.lost_role ? noJob(c) : usePpg ? `${r1(ppgOf(c)!)} points a game` : `value ${r1(c.value)}`})`)
         .join(", ")}.`,
     },
   ];

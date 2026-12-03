@@ -22,8 +22,8 @@
  */
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
-import type { RecentProduction } from "@/lib/players/recent-production";
-import { compareDrops, dropRoleOf } from "@/lib/roster/roster-room";
+import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
+import { compareDrops, dropRoleOf, wontScoreLine } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
@@ -58,6 +58,8 @@ export interface WaiverClaim {
   dropAlt?: { name: string; value: number } | null;
   /** The three analysts on this drop (dropVoices over the same ordered pool). */
   dropVoices?: DropVoices | null;
+  /** /home only: the drops the brief named, when the engine's drop order has since changed (pinEmailedClaims). */
+  dropChangedFrom?: string[] | null;
   /** More drops when the roster is over its limit: one add then needs overLimit + 1 cuts. */
   extraDrops?: { id: string; name: string; value: number; position?: Position | null }[];
   /** Active players over the league's roster spots (0 when at or under). */
@@ -107,13 +109,15 @@ export function waiverClaims(args: {
   rosterSpots?: number | null;
   /** Recent weeks per player (recentProductionReader), so a veteran who lost his job reads as the drop. */
   recentOf?: (id: string) => RecentProduction | null;
+  /** Sleeper projections for the coming weeks (loadProjectedReader). */
+  projectedOf?: (id: string) => ProjectedWeeks | null;
 }): WaiverClaim[] {
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
   const taxi = new Set(args.taxiIds);
   const all = args.myPlayerIds.map((id) => {
     const f = args.facts(id);
-    return { id, f, v: args.valueOf(id) ?? 0, ...dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, recent: args.recentOf?.(id) }) };
+    return { id, f, v: args.valueOf(id) ?? 0, ...dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, projected: args.projectedOf?.(id), recent: args.recentOf?.(id) }) };
   });
   const healthy = (p: (typeof all)[number]) => !isOut(p.f?.injury) && !reserve.has(p.id) && !taxi.has(p.id);
   // Players a lineup needs this week: the best healthy ones up to the starter count at each position.
@@ -208,7 +212,6 @@ export function waiverClaims(args: {
   const usedDrops = new Set<string>();
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
   const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
-  const noJob = (p: P) => (p.recent ? `scored in ${p.recent.scored} of his last ${p.recent.known} weeks` : "has no recent points");
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;
@@ -230,7 +233,7 @@ export function waiverClaims(args: {
           : drop && extra.length
             ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
             : drop && drop.lost_role && drop.v < d.addV
-              ? `${drop.f?.name ?? drop.id} is healthy but ${noJob(drop)}: he has lost his job, so he goes before anyone with a role to return to.`
+              ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
               : drop
                 ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
                 : null,

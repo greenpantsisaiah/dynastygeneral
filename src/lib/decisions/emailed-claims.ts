@@ -82,6 +82,35 @@ export function claimStillOpen(c: WaiverClaim, league: DeskLeague | undefined): 
   return [c.drop, ...(c.extraDrops ?? [])].every((d) => !d || mine.includes(d.id));
 }
 
+const dropIds = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.id).sort().join();
+
+/**
+ * The add stays the email's; the drop follows the engine. When the drop order
+ * changed after the brief went out (Isaiah, 2026-12-03: the Dec 2 brief cut
+ * Jalen McMillan, back from IR, by value; the role-aware order cuts a
+ * veteran without a job), /home shows the engine's drop for the same league
+ * and says what the brief said, so /home, Coach and the next brief agree.
+ * The live drop comes from the live claim for the same add, else any live
+ * claim in the league (the drop order is the league roster's, not the add's).
+ */
+export function withLiveDrop(c: WaiverClaim, live: readonly WaiverClaim[], league: DeskLeague | undefined): WaiverClaim {
+  if (!c.drop) return c;
+  const same = live.find((l) => l.leagueId === c.leagueId && l.add.id === c.add.id && !!l.drop);
+  const any = same ?? live.find((l) => l.leagueId === c.leagueId && !!l.drop && 1 + (l.extraDrops?.length ?? 0) === 1 + (c.extraDrops?.length ?? 0));
+  if (!any || dropIds(any) === dropIds(c)) return c;
+  const mine = league?.myPlayerIds;
+  if (mine && ![any.drop, ...(any.extraDrops ?? [])].every((d) => !d || mine.includes(d.id))) return c;
+  return {
+    ...c,
+    drop: any.drop,
+    extraDrops: any.extraDrops,
+    dropWhy: any.dropWhy,
+    dropAlt: any.dropAlt,
+    dropVoices: any.dropVoices,
+    dropChangedFrom: [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.name),
+  };
+}
+
 /**
  * The model /home renders: the emailed claims (still open) in place of the
  * live ones, when this week's brief sent any. Every claim-facing line (the
@@ -93,6 +122,8 @@ export function pinEmailedClaims(args: {
 }): TradeDeskModel {
   if (!args.emailed || !args.emailed.claims.length) return args.model;
   const byId = new Map(args.model.leagues.map((l) => [l.leagueId, l]));
-  const claims = args.emailed.claims.filter((c) => claimStillOpen(c, byId.get(c.leagueId)));
+  const claims = args.emailed.claims
+    .filter((c) => claimStillOpen(c, byId.get(c.leagueId)))
+    .map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
   return { ...args.model, claims };
 }
