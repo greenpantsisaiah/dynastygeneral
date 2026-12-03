@@ -18,7 +18,7 @@ import { z } from "zod";
 /** Weeks read back from the last finished week. */
 export const RECENT_WEEKS = 4;
 /**
- * A week counts as "scored" at this many fantasy points. FIXME: hardcoded,
+ * A week counts as "scored" at this many fantasy points. FIXME(#333): hardcoded,
  * no canonical yet: a flex-relevant floor chosen so a garbage-time carry does
  * not count as a role. Calibrate against the ledger once pickups are graded.
  */

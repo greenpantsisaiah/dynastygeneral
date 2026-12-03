@@ -284,7 +284,7 @@ const playerName = (p: SleeperPlayer | undefined) =>
 
 /**
  * "He would start over your X" needs a real per-game edge, not noise (#332
- * review: Rashod Bateman 5.8 over Tez Johnson 5.7). FIXME: hardcoded, no
+ * review: Rashod Bateman 5.8 over Tez Johnson 5.7). FIXME(#333): hardcoded, no
  * canonical yet: at least START_OVER_MIN_PTS and START_OVER_MIN_SHARE more
  * per game; calibrate against graded lineup calls.
  */
