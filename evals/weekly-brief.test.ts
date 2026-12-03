@@ -460,6 +460,8 @@ console.log("\n── duplicate-sentence check and name suffixes (2026-12-02) �
   const real = "Marvin Harrison Jr. is the add worth making in Europa this week. Marvin Harrison Jr. is the add worth making in Europa this week.";
   const r = split(real);
   check("a real repeated sentence with a suffix is still caught", r.length === 2 && r[0] === r[1], JSON.stringify(r));
+  const dots = split("Jalen McMillan is the lowest-value player on your 12 Man. bench (5 value points, IR). Jalen McMillan is the lowest-value player on your 777. bench (5 value points, IR).");
+  check("a league name ending in a period stays inside its sentence (12 Man., 777.)", dots.length === 2 && dots[0] !== dots[1] && dots[0].includes("12 Man. bench"), JSON.stringify(dots));
 }
 
 console.log("\n── sender display name ──");

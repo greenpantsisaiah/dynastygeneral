@@ -216,8 +216,12 @@ export function buildTradeDeskModel(args: {
   const leagues = args.leagues.map((l) => {
     const by = l.verdict?.trade_window.open ? tradeBy(l.verdict.trade_window.deadline_week, args.seasonStartDate) : null;
     if (!by || !l.week?.shifts.some((s) => s.role === "seller" && s.action)) return l;
-    const shifts = l.week.shifts.map((s) =>
-      s.role === "seller" && s.action ? { ...s, action: `${s.action} Send it before ${by.label}, the ${l.leagueName.trim()} week ${by.week} deadline.` } : s,
+    // Once per league, on the first seller line: two seller lines in one
+    // league each carrying it rendered the same sentence twice and blocked the
+    // brief (2026-12-02 Send now).
+    const first = l.week.shifts.findIndex((s) => s.role === "seller" && s.action);
+    const shifts = l.week.shifts.map((s, i) =>
+      i === first ? { ...s, action: `${s.action} Send it before ${by.label}, the ${l.leagueName.trim()} week ${by.week} deadline.` } : s,
     );
     return { ...l, week: { ...l.week, shifts } };
   });
