@@ -26,7 +26,9 @@ import type { DeskLookBack } from "@/lib/email/trade-desk/model";
 import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
-import { waiverClaims, WAIVER_POSITIONS, type WaiverClaim, type WaiverPlayerFact } from "@/lib/email/trade-desk/waivers";
+import { waiverClaims, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
+import { fetchNflSchedule } from "@/lib/email/game-day/schedule";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 
 export function leagueKind(lg: SleeperLeague): LeagueKind {
@@ -58,6 +60,12 @@ export async function buildBriefLeagues(args: {
 }): Promise<BriefBuild> {
   const leagues: DeskLeague[] = [];
   let resultsWeek = args.nflWeek - 1;
+  // NFL teams playing in a week (one schedule fetch per week): a seller line's target must play this week.
+  const schedules = new Map<number, Promise<Set<string> | null>>();
+  const playingTeamsFor = (week: number) => {
+    if (!schedules.has(week)) schedules.set(week, fetchNflSchedule(args.season, week).then((s) => (s ? new Set(s.byTeam.keys()) : null)));
+    return schedules.get(week)!;
+  };
   const su = await getUserByUsername(args.username);
   if (!su) return { leagues, resultsWeek };
   const all = await getLeaguesForUser(su.user_id, args.season);
@@ -115,6 +123,7 @@ export async function buildBriefLeagues(args: {
               players,
               valueById: ctx.pricedPool.playerValuesById,
               leagueType: ctx.snapshot.league_type,
+              playingTeams: await playingTeamsFor(resultsWeek + 1),
             })
           : null;
       let lookBack: DeskLookBack | null = null;
@@ -158,17 +167,7 @@ export async function buildBriefLeagues(args: {
         const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
         if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
           const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
-          const pool = ctx.pricedPool.available
-            .filter((p) => WAIVER_POSITIONS.includes((p.position ?? "").toUpperCase() as never))
-            .sort((a, b) => (valueOf(b.id) ?? 0) - (valueOf(a.id) ?? 0))
-            .slice(0, 120);
-          const wPlayers = await resolvePlayers([...new Set([...me.player_ids, ...pool.map((p) => p.id)])]);
-          const fact = (id: string): WaiverPlayerFact | undefined => {
-            const p = wPlayers.get(id) as SleeperPlayer | undefined;
-            if (!p) return undefined;
-            const name = p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id);
-            return { id, name, position: playerPosition(p), team: p.team ?? null, injury: p.injury_status ?? null, status: (p as { status?: string | null }).status ?? null };
-          };
+          const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
           waivers = waiverClaims({
             leagueId: lg.league_id,
             leagueName: base.leagueName,
@@ -178,7 +177,7 @@ export async function buildBriefLeagues(args: {
             taxiIds: me.taxi_player_ids ?? [],
             starterReqs: getHardStarterReqs(ctx.snapshot),
             startable: me.startable_counts,
-            available: pool.map((p) => fact(p.id)).filter((f): f is WaiverPlayerFact => !!f),
+            available: pool,
             facts: fact,
             valueOf,
             rosterSpots: Array.isArray(lg.roster_positions) ? lg.roster_positions.length : null,

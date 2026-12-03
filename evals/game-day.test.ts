@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, lineupVerdict, heroSubLine, moneyballRead, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
@@ -252,7 +252,7 @@ const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygene
           const by = gt.inactives!.label.replace(/^at /, "");
           const hl = panelHeadline({ week: 12, leagues: [wl, quiet(1)], skipped: [] });
           check("pending check (inactives first): headline gives the if-then move at the inactives time", hl === `If ${gt.starter!.name} is ruled out at ${by} CT, start ${gt.replacement!.name} in Watson's Massage Parlor.`, hl);
-          check("pending check (inactives first): Strategist says the same move and the same inactives time", strat([wl]).includes(`By ${by} CT: if ${gt.starter!.name} sits, start ${gt.replacement!.name} in Watson's Massage Parlor.`), strat([wl]));
+          check("pending check (inactives first): Strategist says the same move and the same inactives time", strat([wl]).includes(`In Watson's Massage Parlor: if ${gt.starter!.name} is ruled out by ${by} CT, start ${gt.replacement!.name}.`), strat([wl]));
           check("pending check (inactives first): callout gives the move at the same time", agreeLine([wl]).includes(`If ${gt.starter!.name} is ruled out by ${by} CT, start ${gt.replacement!.name} in Watson's Massage Parlor.`), agreeLine([wl]));
           check("pending check (inactives first): subject names the same deadline", gameDaySubject({ week: 12, leagues: [wl, quiet(1)], skipped: [] }).startsWith(`Decide on Higgins by ${by} CT.`));
         }
@@ -621,6 +621,76 @@ console.log("send guard");
     check("real week 13: Mike Washington Jr.'s bye fill is DJ Herman again, not a 1.1-a-game back", !!dd && dd.fixes.some((f) => f.starter?.name === "Mike Washington Jr." && f.replacement?.name === "DJ Herman"), JSON.stringify(dd?.fixes.map((f) => [f.starter?.name, f.replacement?.name])));
     // WR is out of the role check: Sleeper's WR depth order is per slot (Jeudy over Bond).
     check("real week 13: no WR carries a role shift", all13.every((l) => [...l.fixes.map((f) => f.replacement), ...l.swaps.map((x) => x.bench)].every((p) => !p || p.pos !== "WR" || !p.roleShift)));
+  }
+  // Named free agents (reviewer on #330: "name the best free agent instead of 'a free-agent RB'"), and each
+  // if-out move said once per card set: Strategist + league card, a pointer elsewhere (design-qa on #330: 4 copies).
+  {
+    const pl = new Map<string, SleeperPlayer>(Object.entries(snap.players) as Array<[string, SleeperPlayer]>);
+    const now13 = new Date("2026-12-02T22:00:00Z");
+    const all13 = snap.leagues.flatMap((x: { league: SleeperLeague; rosters: SleeperRoster[]; users: SleeperLeagueUser[]; matchups: Record<string, SleeperMatchup[]> }) => {
+      const m: Record<number, SleeperMatchup[]> = {};
+      for (const [k, v] of Object.entries(x.matchups)) m[Number(k)] = v;
+      const rostered = new Set(x.rosters.flatMap((r) => (r.players as string[] | undefined) ?? []));
+      // Stand-in for the waiver pool: every unrostered snapshot player, plus traps the pick must skip.
+      const freeAgents = [
+        { id: "fa-hurt", name: "Hurt Guy", position: "RB" as const, team: "PHI", injury: "Questionable", status: "Active" },
+        { id: "fa-noteam", name: "No Team", position: "RB" as const, team: null, injury: null, status: "Active" },
+        { id: "fa-inactive", name: "Inactive Guy", position: "TE" as const, team: "PHI", injury: null, status: "Inactive" },
+        ...[...pl.entries()]
+          .filter(([id, p]) => !rostered.has(id) && ["QB", "RB", "WR", "TE"].includes(String(p.position)))
+          .map(([id, p]) => ({ id, name: String(p.full_name ?? id), position: String(p.position) as "RB", team: p.team ?? null, injury: p.injury_status ?? null, status: (p as { status?: string | null }).status ?? null, depthOrder: (p as { depth_chart_order?: number | null }).depth_chart_order ?? null })),
+      ];
+      const r = buildLeagueLineup({ input: { league: x.league, rosters: x.rosters, users: x.users, matchupsByWeek: m }, sleeperUserId: snap.user.user_id, week: 13, schedule: sched13, players: pl, now: now13, playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7, freeAgents });
+      return "skip" in r ? [] : [r];
+    }) as LeagueLineup[];
+    const noFit = all13.flatMap((l) => l.fixes.filter((f) => !f.replacement));
+    // Only a free agent with a role is named (design-qa on #332): the ruled-out starter's backup, a depth
+    // starter, or a player who scored in 3 of the last 4 weeks. Kendre Miller (no depth slot, 0 points) and
+    // Nicholas Singleton (TEN RB2, season high 1.0) were named by dynasty value.
+    const named = noFit.flatMap((f) => (f.freeAgent ? [{ f, fa: f.freeAgent }] : []));
+    check("free agents: at least one hole names a free agent on real week 13", named.length > 0, JSON.stringify(noFit.map((f) => [f.starter?.name, f.freeAgent?.name])));
+    check("free agents: Sam Roush (CHI TE1) is never called Colston Loveland's backup", named.every(({ fa }) => !(fa.name === "Sam Roush" && /Loveland's backup/.test(fa.reason))), named.map(({ fa }) => `${fa.name}: ${fa.reason}`).join("; "));
+    check("free agents: Kendre Miller and Nicholas Singleton are never named", named.every(({ fa }) => fa.id !== "9757" && fa.id !== "13288"), named.map(({ fa }) => fa.name).join(", "));
+    for (const { f, fa } of named) {
+      const p = pl.get(fa.id) as (SleeperPlayer & { depth_chart_order?: number | null }) | undefined;
+      const sd = (pl.get(f.starter?.id ?? "") as { depth_chart_order?: number | null } | undefined)?.depth_chart_order ?? null;
+      const backup = /backup$/.test(fa.reason);
+      // "X's backup" only when he is the next man below X on that depth chart (#332 review: Roush is CHI's TE1, not Loveland's backup).
+      if (backup) check(`free agents: ${fa.name} is listed right below ${f.starter?.name} on the depth chart`, !!f.starter && f.starter.team === fa.team && sd != null && p?.depth_chart_order === sd + 1, `${fa.name} ${p?.depth_chart_order} vs ${f.starter?.name} ${sd}`);
+      check(`free agents: ${fa.name} has a role and says why (${fa.reason})`, !!fa.reason && (backup || p?.depth_chart_order === 1 || /last week|a game over/.test(fa.reason)), `${f.starter?.name ?? f.slot}: ${fa.name} ${fa.reason}`);
+    }
+    for (const l of all13) {
+      const fas = l.fixes.map((f) => f.freeAgent).filter((f): f is NonNullable<typeof f> => !!f);
+      check(`${l.leagueName}: no free agent is named twice`, new Set(fas.map((f) => f.id)).size === fas.length);
+      for (const f of l.fixes.filter((x) => x.freeAgent)) {
+        const fa = f.freeAgent!;
+        const clock = f.kind === "game_time" ? f.inactives!.at : now13;
+        check(`${l.leagueName}: ${fa.name} fits ${f.slot}, is healthy and plays after the clock`, !fa.id.startsWith("fa-") && fa.kickoff.getTime() > clock.getTime() && !pl.get(fa.id)?.injury_status, `${fa.name} ${fa.kickoff.toISOString()}`);
+      }
+    }
+    const p13 = { week: 13, leagues: all13, skipped: [] };
+    const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
+    // A hole whose free agent was found says his name; "a free-agent RB" is left only where nobody with a role was.
+    check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(`${fa.name} (${fa.team} ${fa.pos}, ${fa.reason})`)), named.map(({ fa }) => fa.name).join(", "));
+    for (const c of all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter))) {
+      const n = em.text.split(`${c.starter!.name} is ruled out by`).length - 1;
+      check(`if-out move for ${c.starter!.name} is said at most twice in the email (Strategist + league card)`, n >= 1 && n <= 2, String(n));
+    }
+    // One starter used in two leagues is named once in the order box (render review: "Derrick Henry, Derrick Henry").
+    const dup = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter).map((f) => ({ ...l, fixes: [f] })));
+    const twice = dup.length ? [dup[0], { ...dup[0], leagueId: "dup-league", leagueName: "Dup League" }] : [];
+    const ob = twice.length ? orderBox(twice as LeagueLineup[]).after : "";
+    check("order box names a starter once when he is a call in two leagues", !twice.length || (ob.split(dup[0].fixes[0].starter!.name).length - 1 === 1 && /in 2 leagues/.test(ob)), ob);
+    const gam = gamblerRead(all13).lines.join(" ");
+    check("Gambler card points at the Strategist card instead of restating if-out moves", !/is ruled out by/.test(gam), gam);
+  }
+  {
+    // Clauses that share a league, a deadline and a move merge into one (design-qa on #330).
+    const pend = [
+      { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
+      { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
+    ];
+    check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, pick up the best free-agent RB for each and start him. Nobody on that bench fits.", ifOutSentence(pend));
   }
   check("statusRecital catches 'Check the inactives for X and Y'", !!statusRecital("12 Man. lineup: Check the inactives for Ollie Gordon II and Saquon Barkley."));
   check("statusRecital catches the inactives-news count line", !!statusRecital("Check the inactives news for your 5 starters listed Questionable or Doubtful."));

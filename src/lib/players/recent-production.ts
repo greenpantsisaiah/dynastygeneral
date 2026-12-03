@@ -1,0 +1,128 @@
+/**
+ * Recent production: what a player actually scored over the last few
+ * finished weeks. The answer to "is he playing?" that a value number cannot
+ * give (design-qa on #332: the game-day email named Kendre Miller, no depth
+ * slot and 0 points in weeks 8-12, because the pickup was ranked by dynasty
+ * value).
+ *
+ * Two sources, best first:
+ *   1. The league's own matchup rows (`players_points`, the league's scoring),
+ *      for any week he sat on a roster in this league.
+ *   2. Sleeper's weekly stats (api.sleeper.com/stats/nfl/{season}/{week}),
+ *      scored with the league's reception points.
+ * A week with neither is unknown, never zero.
+ */
+
+import { z } from "zod";
+
+/** Weeks read back from the last finished week. */
+export const RECENT_WEEKS = 4;
+/**
+ * A week counts as "scored" at this many fantasy points. FIXME(#333): hardcoded,
+ * no canonical yet: a flex-relevant floor chosen so a garbage-time carry does
+ * not count as a role. Calibrate against the ledger once pickups are graded.
+ */
+export const SCORED_WEEK_PTS = 5;
+/** Scored in this many of the last RECENT_WEEKS: a player with a role. */
+export const SCORED_WEEKS_FOR_ROLE = 3;
+
+export interface RecentProduction {
+  /** Weeks with a known score (of RECENT_WEEKS). */
+  known: number;
+  /** Known weeks at or above SCORED_WEEK_PTS. */
+  scored: number;
+  /** Mean over the known weeks (a missed game or a bye counts as 0). */
+  avg: number;
+  /** Mean over the weeks he scored (games he played); null when he scored in none. */
+  perGame: number | null;
+  /** The most recent known week and its points. */
+  lastWeek: number;
+  last: number;
+}
+
+type WeekPoints = Map<string, number>;
+type RowLike = object;
+
+/**
+ * A reader over the last RECENT_WEEKS finished weeks (throughWeek and back).
+ * `statsByWeek` holds Sleeper weekly stats already scored for this league; a
+ * week missing from it (or empty, the source was down) is league rows only.
+ */
+export function recentProductionReader(args: {
+  matchupsByWeek: Record<string | number, RowLike[] | undefined>;
+  throughWeek: number;
+  statsByWeek?: Map<number, WeekPoints>;
+  weeks?: number;
+}): (id: string) => RecentProduction | null {
+  const n = args.weeks ?? RECENT_WEEKS;
+  const weeks: Array<{ week: number; league: WeekPoints; stats: WeekPoints | null }> = [];
+  for (let w = args.throughWeek; w > args.throughWeek - n && w >= 1; w--) {
+    const league = new Map<string, number>();
+    for (const r of args.matchupsByWeek[w] ?? []) {
+      const pp = (r as { players_points?: unknown }).players_points;
+      if (pp && typeof pp === "object") for (const [id, pts] of Object.entries(pp)) if (typeof pts === "number") league.set(id, pts);
+    }
+    const s = args.statsByWeek?.get(w);
+    weeks.push({ week: w, league, stats: s && s.size > 0 ? s : null });
+  }
+  return (id) => {
+    const pts: Array<{ week: number; p: number }> = [];
+    for (const w of weeks) {
+      const p = w.league.get(id) ?? (w.stats ? w.stats.get(id) ?? 0 : undefined);
+      if (p != null) pts.push({ week: w.week, p });
+    }
+    if (pts.length === 0) return null;
+    return {
+      known: pts.length,
+      scored: pts.filter((x) => x.p >= SCORED_WEEK_PTS).length,
+      avg: pts.reduce((s, x) => s + x.p, 0) / pts.length,
+      perGame: pts.some((x) => x.p !== 0) ? pts.filter((x) => x.p !== 0).reduce((s, x) => s + x.p, 0) / pts.filter((x) => x.p !== 0).length : null,
+      lastWeek: pts[0].week,
+      last: pts[0].p,
+    };
+  };
+}
+
+/** Scored in SCORED_WEEKS_FOR_ROLE of the last weeks: he has a role, not just a roster spot. */
+export function hasRecentRole(r: RecentProduction | null): boolean {
+  return !!r && r.scored >= SCORED_WEEKS_FOR_ROLE;
+}
+
+const weekStatsSchema = z.array(
+  z.object({
+    player_id: z.string().nullable().optional(),
+    stats: z.object({ pts_ppr: z.number().nullable().optional(), pts_half_ppr: z.number().nullable().optional(), pts_std: z.number().nullable().optional() }).passthrough().nullable().optional(),
+  }).passthrough(),
+);
+
+const cache = new Map<string, Promise<WeekPoints>>();
+
+/**
+ * One finished week of Sleeper stats, scored with the league's reception
+ * points (1 PPR, 0.5 half, else standard). Best effort: a failure logs
+ * `[week-stats]` and returns an empty map, which the reader treats as unknown.
+ */
+export function fetchWeekPoints(season: string, week: number, rec: number): Promise<WeekPoints> {
+  const field = rec >= 1 ? "pts_ppr" : rec >= 0.5 ? "pts_half_ppr" : "pts_std";
+  const key = `${season}:${week}:${field}`;
+  if (!cache.has(key)) {
+    cache.set(key, (async () => {
+      const out: WeekPoints = new Map();
+      try {
+        const res = await fetch(`https://api.sleeper.com/stats/nfl/${encodeURIComponent(season)}/${week}?season_type=regular`, { headers: { accept: "application/json" }, cache: "no-store" });
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        const parsed = weekStatsSchema.safeParse(await res.json());
+        if (!parsed.success) throw new Error(`schema: ${parsed.error.issues[0]?.message ?? "unknown"}`);
+        for (const e of parsed.data) {
+          const p = e.stats?.[field];
+          if (e.player_id && typeof p === "number") out.set(e.player_id, p);
+        }
+      } catch (err) {
+        console.error("[week-stats]", season, week, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        cache.delete(key);
+      }
+      return out;
+    })());
+  }
+  return cache.get(key)!;
+}

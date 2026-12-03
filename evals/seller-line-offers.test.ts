@@ -16,6 +16,9 @@ import { join } from "node:path";
 import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { offerablePieces, offerFairness, type OfferPiece } from "../src/lib/strategy/verdict/ask";
+import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
+import { recentProductionReader } from "../src/lib/players/recent-production";
+import { clearlyOutscores } from "../src/lib/email/trade-desk/league-week";
 
 let passed = 0;
 let failed = 0;
@@ -28,6 +31,10 @@ function check(name: string, ok: boolean, detail?: string) {
 const piece = (id: string, value: number, extra: Partial<OfferPiece> = {}): OfferPiece => ({ player_id: id, name: id, position: "QB", value, age: 25, status: null, ...extra });
 
 async function main() {
+  console.log("clearlyOutscores");
+  check("5.8 over 5.7 is noise", !clearlyOutscores(5.8, 5.7));
+  check("20.1 over 17.2 is a real edge", clearlyOutscores(20.1, 17.2));
+  check("a big starter needs 10% more (26 over 24 is not enough)", !clearlyOutscores(26, 24) && clearlyOutscores(27, 24));
   console.log("offerablePieces");
   const pool = [piece("hurt", 32, { status: "Out" }), piece("ok", 30), piece("far", 20), piece("old", 33, { age: 31 })];
   const redraft = offerablePieces({ targetValue: 33, targetAge: 26, pieces: pool, leagueType: "redraft", sellerRebuilding: true }).map((p) => p.player_id);
@@ -74,7 +81,9 @@ async function main() {
     console.error = origError;
     restore();
     console.log(`\n${label}`);
-    const players = snap.players as Record<string, { full_name?: string; injury_status?: string | null; age?: number | null }>;
+    const players = snap.players as Record<string, { full_name?: string; injury_status?: string | null; age?: number | null; team?: string | null }>;
+    // NFL teams playing in the week ahead, from the committed schedule the replay serves.
+    const playing = new Set(parseNflSchedule(readFileSync(join(__dirname, "fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), ns.season, resultsWeek + 1).byTeam.keys());
     const byName = new Map(Object.values(players).map((p) => [p.full_name ?? "", p]));
     const idByName = new Map(Object.entries(players).map(([id, p]) => [p.full_name ?? "", id]));
     type SnapLeague = { league: { league_id: string; settings: { type?: number } }; rosters: Array<{ roster_id: number; owner_id: string | null; co_owners?: string[] | null; starters?: string[] }>; matchups: Record<string, Array<{ roster_id: number; starters?: string[] }>> };
@@ -100,6 +109,7 @@ async function main() {
         const hurt = !!g?.injury_status && UNAVAILABLE.has(g.injury_status);
         if (redraft) check(`${l.leagueName}: redraft never offers an unavailable player`, !hurt, where);
         if (hurt) check(`${l.leagueName}: an injured piece names his status`, !!m[3], where);
+        if (g?.injury_status === "Questionable" || g?.injury_status === "Doubtful") check(`${l.leagueName}: a ${g.injury_status} piece names his status`, (m[3] ?? "").includes(g.injury_status), where);
         const t = byName.get(get);
         const rebuilding = /^At (\d+|<2)% to make the playoffs/.test(s.action);
         if (!redraft && rebuilding && typeof t?.age === "number") check(`${l.leagueName}: rebuilder never gets an older piece`, typeof g?.age === "number" && g.age <= t.age, where);
@@ -111,14 +121,23 @@ async function main() {
         check(`${l.leagueName}: the piece offered is not in this week's lineup`, !!giveId && !lineup.has(giveId), where);
         const over = s.action.match(/start over your (.+?) \(\d+\)/)?.[1] ?? "";
         check(`${l.leagueName}: the player he would start over is in this week's lineup`, lineup.has(idByName.get(over) ?? ""), where);
+        // "He would start over your X" is a this-week claim: the target must be outscoring X lately (#332 review).
+        const readR = recentProductionReader({ matchupsByWeek: lg?.matchups ?? {}, throughWeek: resultsWeek });
+        const [rt, rw] = [readR(idByName.get(get) ?? ""), readR(idByName.get(over) ?? "")];
+        check(`${l.leagueName}: the target clearly outscores the player he would start over, per game`, rt?.perGame != null && (rw?.perGame == null || clearlyOutscores(rt.perGame, rw.perGame)), `${get} ${rt?.perGame?.toFixed(1)} vs ${over} ${rw?.perGame?.toFixed(1)}`);
+        check(`${l.leagueName}: no noise-level "start over" (Bateman 5.8 over Tez Johnson 5.7)`, !(get === "Rashod Bateman" && over === "Tez Johnson"), where);
         const tStatus = byName.get(get)?.injury_status ?? null;
+        const tTeam = byName.get(get)?.team ?? null;
+        check(`${l.leagueName}: the target's team plays this week (no bye)`, playing.size === 0 || (!!tTeam && playing.has(tTeam)), `${get}: ${tTeam}`);
         check(`${l.leagueName}: the target can play this week`, !tStatus || !(UNAVAILABLE.has(tStatus) || tStatus === "Doubtful"), `${get}: ${tStatus}`);
         if (l.leagueName === "777.") check("777.: the Drake Maye offer is gone", !/Offer Drake Maye/.test(s.action), where);
+        check(`${l.leagueName}: no "start over" claim for a target without a role (Kaelon Black)`, !/for Kaelon Black/.test(s.action), where);
       }
       if (gives.length) check(`${l.leagueName}: no piece is offered to two sellers`, new Set(gives).size === gives.length, gives.join(", "));
     }
   }
-  check("real snapshots produce seller lines to check", lines >= (week13 ? 1 : 3), String(lines));
+  // Week 13's one value pair (Kaelon Black, 0.6 points, over Jordan Mason, 16.2) is now dropped (#332 review).
+  check("real snapshots produce seller lines to check", lines >= (week13 ? 0 : 1), String(lines));
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed) process.exit(1);
 }

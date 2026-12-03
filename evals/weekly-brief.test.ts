@@ -184,6 +184,13 @@ for (const [n, b] of [["free", free], ["pro", pro], ["none", none]] as const) {
   check(`${n}: unsubscribe + address in html and text`, b.html.includes("unsubscribe") && b.text.includes("PO Box 1, Chicago IL") && b.html.includes("PO Box 1, Chicago IL"));
   check(`${n}: beta + reply ask`, /BETA/.test(b.html) && b.text.includes("Hit reply") && b.text.includes("Isaiah, founder"));
 }
+// Design QA 2026-12-02: the week table scrolled 6 px sideways at 390 px because
+// three of its four columns refused to wrap. Only the result column may.
+{
+  const rows = (pro.html.match(/<tr><td style="padding:10px 6px 10px 0;[\s\S]*?<\/tr>/g) ?? []);
+  const stiff = rows.map((r) => (r.match(/<td style="[^"]*white-space:nowrap/g) ?? []).length);
+  check("week table: at most one no-wrap cell per row (fits 390 px)", rows.length > 0 && stiff.every((n) => n <= 1), stiff.join(","));
+}
 check("team names are escaped in html", !pro.html.includes("<script>Evil") );
 check("league name is escaped", pro.html.includes("Finders &amp; Keepers"));
 const nameless = compose(FIXTURES.trades, "pro", "");
