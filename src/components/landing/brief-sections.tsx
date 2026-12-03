@@ -68,6 +68,13 @@ export function TuesdaySection() {
             week&apos;s result and your playoff chance in each league, with
             the change since last Tuesday.
           </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            It also looks back at the week: the points your lineup left on
+            the bench and the swap that cost the most, and how last
+            week&apos;s trade calls played out. When a starting spot is
+            empty or a starter is out, it names the free agent worth
+            claiming and the player to drop.
+          </p>
         </div>
         <SampleTradeCard />
       </div>
