@@ -33,6 +33,7 @@ import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
 import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
 import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
+import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
 import { gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
 
 let passed = 0;
@@ -448,6 +449,17 @@ console.log("\n── hold links and send slots ──");
   check("banner has no em dash", !wrapped.html.includes("\u2014") && !wrapped.text.includes("\u2014"));
   const page = readFileSync(join(process.cwd(), "src/app/api/email/hold/route.ts"), "utf8");
   check("hold page only writes on POST (mail scanners open links)", /export async function GET[\s\S]*?\n\}/.exec(page)?.[0].includes("setHold") === false && /export async function POST[\s\S]*setHold/.test(page));
+}
+
+console.log("\n── duplicate-sentence check and name suffixes (2026-12-02) ──");
+{
+  const split = (t: string) => t.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x));
+  const preheaderAndHero = "2 claims worth making: add Anthony Richardson Sr. in Europa\n2 claims worth making: add Anthony Richardson Sr. in Europa, Kalif Raymond in 12 Man.";
+  const parts = split(preheaderAndHero);
+  check("a Sr. suffix does not end a sentence (the preheader and hero no longer read as a repeat)", new Set(parts).size === parts.length, JSON.stringify(parts));
+  const real = "Marvin Harrison Jr. is the add worth making in Europa this week. Marvin Harrison Jr. is the add worth making in Europa this week.";
+  const r = split(real);
+  check("a real repeated sentence with a suffix is still caught", r.length === 2 && r[0] === r[1], JSON.stringify(r));
 }
 
 console.log("\n── sender display name ──");

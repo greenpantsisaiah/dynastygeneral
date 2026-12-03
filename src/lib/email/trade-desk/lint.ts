@@ -25,6 +25,15 @@ export const BANNED: Array<[RegExp, string]> = [
   ...AMBIGUOUS_STATUS_RULES,
 ];
 
+/**
+ * Sentence boundary for the "same sentence twice" checks: a period or
+ * question mark then whitespace, but not after a name suffix or title.
+ * Splitting at "Sr." cut "2 claims worth making: add Anthony Richardson Sr."
+ * out of both the inbox preheader and the hero, which say the same move in
+ * different words, and blocked 15 briefs on 2026-12-02.
+ */
+export const SENTENCE_END = /(?<!\b(?:Jr|Sr|St|Mr|Mrs|Dr|vs)\.)(?<=[.?])\s+/;
+
 export function visibleText(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -166,7 +175,7 @@ export function lintTradeDesk(args: {
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
-  const sentences = body.split(/(?<=[.?])\s+|\n/).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
+  const sentences = body.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
   const dup = sentences.find((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s));
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
@@ -211,7 +220,7 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
       if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push(`item ${item.id} has a 0% or 100% probability`);
       // The repeat rule is for the email; app-only items (e.g. two leagues past
       // the same deadline) may honestly share a sentence.
-      if (item.delivery.emailed) sentences.push(...raw.split(/(?<=[.?])\s+/).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
+      if (item.delivery.emailed) sentences.push(...raw.split(SENTENCE_END).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
     }
   }
   const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x));

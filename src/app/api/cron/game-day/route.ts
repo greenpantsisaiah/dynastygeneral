@@ -174,7 +174,7 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of week.sentUsers) done.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, lint_blocked: 0 };
+  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, lint_blocked: 0, lint_reasons: {} as Record<string, number> };
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
   const now = new Date();
@@ -243,6 +243,7 @@ async function handleCron(request: Request): Promise<Response> {
       console.error("[cron:game-day:lint]", userId, JSON.stringify(out.lint));
       if (!preview) {
         result.lint_blocked++;
+      for (const r of out.lint) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
         return;
       }
     }
