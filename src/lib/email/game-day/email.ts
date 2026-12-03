@@ -21,7 +21,7 @@ const MONO = "'SFMono-Regular',Menlo,Consolas,monospace";
 
 
 const SIM_METHOD =
-  "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, with playoff chances rounded to 5 points; no graded track record yet. ";
+  "Win and playoff chances: 5,000 simulated seasons of each league from this season's scores, both rounded to 5 points; no graded track record yet. ";
 const REST_METHOD =
   "Points per game are this season's Sleeper scores, not a forecast. Matchup ranks are the points each NFL defense has allowed by position this season, counted from players rostered in that league, each credited to his current team. Injury news as of this send.";
 /**

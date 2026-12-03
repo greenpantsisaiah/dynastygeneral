@@ -6,7 +6,9 @@
  * never reads "15%" in a headline and "17%" in an analyst line below it.
  *
  * Rule: round to the nearest 5, keep printed values inside 5..95, and say
- * "under 2%" / "over 98%" at the ends so nothing reads as certain. The
+ * "under 2%" / "over 98%" at the ends so nothing reads as certain. A chance
+ * that would round to 0 or 100 but is not past the ends prints "under 5%" /
+ * "over 95%", never "5%" / "95%" (a 2.1% chance is not a 5% chance). The
  * simulator's sampling noise is a few points, so finer steps would print
  * noise as signal.
  *
@@ -16,6 +18,9 @@
 
 const LOW = 0.02;
 const HIGH = 0.98;
+/** Below this a chance rounds to 0 on the 5-point grid; above NEAR_HIGH, to 100. */
+const NEAR_LOW = 0.025;
+const NEAR_HIGH = 0.975;
 
 function step5(p: number): number {
   return Math.min(95, Math.max(5, Math.round((p * 100) / 5) * 5));
@@ -25,6 +30,9 @@ function step5(p: number): number {
 export function printedPct(p: number): number {
   if (p < LOW) return 0;
   if (p > HIGH) return 1;
+  // "under 5%" sits below every 5-point value and above "under 2%".
+  if (p < NEAR_LOW) return LOW;
+  if (p > NEAR_HIGH) return HIGH;
   return step5(p) / 100;
 }
 
@@ -36,6 +44,8 @@ export function formatOdds(p: number, opts: { style?: "words" | "symbol" } = {})
   const symbol = opts.style === "symbol";
   if (p < LOW) return symbol ? "<2%" : "under 2%";
   if (p > HIGH) return symbol ? ">98%" : "over 98%";
+  if (p < NEAR_LOW) return symbol ? "<5%" : "under 5%";
+  if (p > NEAR_HIGH) return symbol ? ">95%" : "over 95%";
   return `${step5(p)}%`;
 }
 
