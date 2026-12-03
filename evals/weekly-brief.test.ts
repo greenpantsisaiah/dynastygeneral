@@ -34,7 +34,7 @@ import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsub
 import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
 import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
 import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
-import { gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
+import { alreadySentIds, gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
 
 let passed = 0;
 let failed = 0;
@@ -428,6 +428,16 @@ console.log("\n── hold links and send slots ──");
     { kind: noticeKind({ ...s, version: "old" }), status: "sent", sent_at: "2026-12-01T13:00:00Z" },
   ]);
   check("gate counts only sent notices for this version", gate.noticeSentAt?.toISOString() === "2026-12-07T13:02:00.000Z" && !gate.held);
+  // 2026-12-02: a notice row for the 2026-12-08 send hand-inserted on 2026-12-02 must not count as that send's preview.
+  check("a notice dated days before its send is ignored", gateFromRows(s, [{ kind: noticeKind(s), status: "sent", sent_at: "2026-12-01T20:00:00Z" }]).noticeSentAt === null);
+  check("Monday's real preview still counts", gateFromRows(s, [{ kind: noticeKind(s), status: "sent", sent_at: "2026-12-07T13:00:00Z" }]).noticeSentAt?.toISOString() === "2026-12-07T13:00:00.000Z");
+  check("a 'live' slot (welcome) keeps any notice", gateFromRows({ ...s, slot: "live" }, [{ kind: noticeKind({ ...s, slot: "live" }), status: "sent", sent_at: "2026-11-01T00:00:00Z" }]).noticeSentAt != null);
+  // #349 review: in Monday's notice run, a stale notice row for the preview recipient must not mark him done.
+  const stale = [{ user_id: "isaiah", kind: noticeKind(s), status: "sent", sent_at: "2026-12-01T20:00:00Z" }];
+  check("a stale notice for the preview recipient still lets the notice run send", !alreadySentIds(stale, { kind: noticeKind(s), notice: true, slot: s, force: false }).has("isaiah"));
+  check("a fresh notice still dedupes the notice run", alreadySentIds([{ ...stale[0], sent_at: "2026-12-07T13:00:00Z" }], { kind: noticeKind(s), notice: true, slot: s, force: false }).has("isaiah"));
+  check("broadcast dedupe is unchanged by notice timing", alreadySentIds([{ user_id: "u", kind: "weekly_brief_x", status: "sent", sent_at: "2026-11-01T00:00:00Z" }], { kind: "weekly_brief_x", notice: false, slot: s, force: false }).has("u"));
+  check("both crons dedupe through alreadySentIds", ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].every((f) => /alreadySentIds\(/.test(readFileSync(join(process.cwd(), f), "utf8"))));
   const sn = sendNowUrl("https://dynastygeneral.app", uid, s)!;
   const snT = new URL(sn).searchParams.get("t")!;
   check("send now link points at the send now page", sn.startsWith("https://dynastygeneral.app/api/email/send-now?"));

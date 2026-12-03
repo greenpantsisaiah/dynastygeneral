@@ -34,7 +34,7 @@ import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-gua
 import { claimSend } from "@/lib/email/send-claim";
 import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
-import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -140,15 +140,13 @@ async function handleCron(request: Request): Promise<Response> {
   const { data: marks } = ids.length
     ? await admin
         .from("notifications")
-        .select("user_id, kind, status")
+        .select("user_id, kind, status, sent_at")
         .in("user_id", ids)
         .eq("league_id", OPT_OUT.league_id)
         .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), sendKind])
-    : { data: [] as Array<{ user_id: string; kind: string; status: string }> };
+    : { data: [] as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }> };
   const optedOut = new Set((marks ?? []).filter((m) => m.kind !== sendKind).map((m) => m.user_id as string));
-  const done = new Set(
-    (marks ?? []).filter((m) => m.kind === sendKind && m.status === "sent" && !forceResend).map((m) => m.user_id as string),
-  );
+  const done = alreadySentIds((marks ?? []) as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }>, { kind: sendKind, notice, slot, force: forceResend });
 
   // One game-day email per person per week (2026-11-29: a template bump after
   // the 10 AM broadcast made the 11 AM catch-up send Isaiah a [Preview]
