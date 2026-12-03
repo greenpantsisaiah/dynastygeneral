@@ -4,6 +4,7 @@ Isaiah's decisions, newest first, with where he made them. Agents read this befo
 
 | Date | Decision | Where | Recorded by |
 |---|---|---|---|
+| 2026-12-03 | FantasyCalc and checkout (#360): open Founder Pro checkout Dec 7 under FantasyCalc's free tier (terms effective 2026-10-10: free under 1,000 monthly active users with a linked credit on every value page and email). Move the value prior off FantasyCalc before 1,000 MAU; Dynasty Dealer (free for commercial use) is the named swap. Credit shipped in PR #369 | Decision card, thread "Remove FantasyCalc legal risk before checkout", 13:21 UTC | FantasyCalc thread |
 | 2026-11-29 | Approved PR #234 (signup funnel, privacy page bullet, migration 0020) and PR #235 (sign-in email): "Approved" | Project traffic thread, 18:04 UTC, quoted in the reviewer's post-merge note on #234 | Chief of staff, 2026-11-30 brief |
 | 2026-11-26 | Approved $200 of traffic tests (GROW-T4 Reddit Ads $100, GROW-T5 Meta via Mako $100, $75 stop rule each); not spent | Thread "Start driving traffic", recorded in `ledger/spend.md` | Chief of staff, 2026-11-30 brief |
 | 2026-11-23 | Billing live in early April; Day Pass $4; Pro at least $15 a month | Recorded in `BUSINESS_PLAN.md` ("Isaiah, 2026-11-23") | Chief of staff, 2026-11-30 brief |

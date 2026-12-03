@@ -16,6 +16,7 @@
  * template reaches users only after Isaiah approves that exact version.
  */
 
+import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import type { DeskLeague } from "@/lib/email/trade-desk/model";
 import { VOICE_COLOR, VOICE_NAME } from "@/lib/email/trade-desk/model";
 import { esc, ordinal } from "@/lib/email/trade-desk/render";
@@ -258,7 +259,7 @@ ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;t
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· YOUR FIRST READ · BETA</span></td></tr></table></td></tr>
 ${hero}${teams}${call}${founder}
-<tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(METHOD)}<br>${esc(WHY)} <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
+<tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(METHOD)}<br>${valuesCreditHtml(C.mute)}<br>${esc(WHY)} <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
 
   // ---------- text ----------
@@ -291,7 +292,7 @@ ${hero}${teams}${call}${founder}
     out.push(`Open it on your home: ${decisionItemHref(a.appUrl, firstCall.id)}`, "");
   }
   out.push(founderLine(n), "The weekly brief arrives every Tuesday during the season with the trades worth trying.", "Isaiah, founder", "");
-  out.push(METHOD, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
+  out.push(METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
 
   const lint = lintWelcomeBrief({ subject, html, text, unsubscribeUrl: a.unsubscribeUrl, mailingAddress: a.mailingAddress, leagues: a.leagues });

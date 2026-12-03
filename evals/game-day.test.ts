@@ -190,6 +190,7 @@ check("headline leads with the decision count, then the first named move", panel
 }
 check("headline counts the fixes, not game-time calls", /^3 decisions/.test(panelHeadline(panel)), panelHeadline(panel));
 const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sunday10, userNames: ["Test League"] });
+check("game day: FantasyCalc credit links fantasycalc.com in html and text (issue #360)", em.html.includes('href="https://fantasycalc.com"') && em.text.includes("FantasyCalc (https://fantasycalc.com)"));
 // Subject (Isaiah, 2026-11-29): "{N} decision(s) today. {League} is your big game."
 {
   const swing = (win_pct: number, w: number, l: number) => ({ win_pct, playoff_now: (w + l) / 2, playoff_if_win: w, playoff_if_loss: l, opponent: "Opp" });
