@@ -517,7 +517,7 @@ console.log("send guard");
   check("route gates users on the preview notice and holds via resolveSendMode", /readSendGate\(admin, slot\)[\s\S]*?resolveSendMode\(\{[\s\S]*?GAME_DAY_TEMPLATE_VERSION[\s\S]*?noticeSentAt: gate\.noticeSentAt[\s\S]*?held: gate\.held/.test(route));
   check("route reads no approval env var", !/APPROVED_VERSION/.test(route));
   check("route only adds [Preview] and reaches admins on preview runs", route.includes("preview ? `[Preview] ${out.subject}` : out.subject") && route.includes("preview && !preview.has(email)"));
-  check("route blocks a broadcast on lint", /if \(!preview\) \{\s*result\.lint_blocked\+\+/.test(route));
+  check("route blocks a broadcast on a BLOCK lint finding", /if \(!preview && verdict\.block\.length\) \{[\s\S]*?result\.lint_blocked\+\+/.test(route));
   const now = new Date("2026-12-13T16:00:00Z");
   const g = (noticeSentAt: Date | null, held = false) => resolveSendMode({ templateVersion: GAME_DAY_TEMPLATE_VERSION, previewTo: undefined, replyTo: "owner@example.com", requestedMode: null, noticeSentAt, held, now });
   check("no Saturday notice previews to the owner only", g(null).mode === "preview");
