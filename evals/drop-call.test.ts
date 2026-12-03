@@ -247,6 +247,7 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   const stashHolds: typeof holds = [];
   const withStash = waiverClaims({ ...args, projectedOf: sandersOff, onHold: (h) => stashHolds.push(h) }).find((x) => x.add.id === MAC);
   check("a second-year QB projected 0 is not cut for a stash; the claim is withdrawn", !withStash && stashHolds.length === 1, withStash ? withStash.drop?.name : "");
+  check("the hold names the true reason, not 'everyone is projected to score'", !/everyone on your bench is projected/.test(stashHolds[0]?.line ?? "") && /Shedeur Sanders is a young stash to hold; everyone else is projected to score/.test(stashHolds[0]?.line ?? ""), stashHolds[0]?.line);
   check("Coach never flags Ferguson (projected week 15)", !coach.find((c) => c.id === "8110")?.lost_role && !coach.find((c) => c.id === "8110")?.no_return);
 }
 

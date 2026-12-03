@@ -51,6 +51,27 @@ export interface WaiverPlayerFact {
  * every lineup-safe drop is projected to score (Isaiah, Dec 3: keep Jalen
  * McMillan). Printed as one line so the brief and /home say what was checked.
  */
+const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);
+
+/**
+ * Why a stash claim was withdrawn, from the pool the engine checked. Says
+ * "everyone on your bench is projected to score" only when that is true; a
+ * young stash projected for nothing, or a player who will not score but is
+ * worth more than the add, is named with his own reason (reviewer on #358).
+ */
+function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string } | null; id: string }[]): string {
+  const name = (p: (typeof pool)[number]) => p.f?.name ?? p.id;
+  const plays = (p: (typeof pool)[number]) => !!p.projected && p.projected.weeks > 0;
+  const worthMore = pool.filter((p) => !plays(p) && (p.lost_role || p.no_return)).map(name);
+  const young = pool.filter((p) => !plays(p) && !p.lost_role && !p.no_return).map(name);
+  if (!worthMore.length && !young.length) return "everyone on your bench is projected to score";
+  const parts: string[] = [];
+  if (young.length) parts.push(`${nameList(young)} ${young.length > 1 ? "are young stashes" : "is a young stash"} to hold`);
+  if (worthMore.length) parts.push(`${nameList(worthMore)} will not score but ${worthMore.length > 1 ? "are" : "is"} worth more than him`);
+  if (pool.some(plays)) parts.push("everyone else is projected to score");
+  return `nobody on your bench should go for him: ${parts.join("; ")}`;
+}
+
 export interface ClaimHold {
   leagueId: string;
   leagueName: string;
@@ -200,7 +221,7 @@ export function waiverClaims(args: {
           position: pos,
           add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
           keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
-          line: `No claim in ${args.leagueName.trim()}: ${add.name} (${valuePts(addV)}) would not start for you, and everyone on your bench is projected to score${keep ? `. Keep ${keep.f?.name ?? keep.id}` : ""}.`,
+          line: `No claim in ${args.leagueName.trim()}: ${add.name} (${valuePts(addV)}) would not start for you, and ${holdReason(pool)}${keep ? `. Keep ${keep.f?.name ?? keep.id}` : ""}.`,
         });
         continue;
       }
