@@ -47,6 +47,10 @@ const jsonLd = {
   },
 };
 
+// The samples compute their years from today (src/lib/landing/sample-time.ts).
+// Re-render daily so a statically built page never shows last season.
+export const revalidate = 86400;
+
 export default function HomePage() {
   return (
     <>
