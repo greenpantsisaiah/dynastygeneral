@@ -31,7 +31,7 @@ import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
-import { holdUrl, noticeKind, readSendGate, sendLabel, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -83,6 +83,10 @@ async function handleCron(request: Request): Promise<Response> {
   }
   const notice = url.searchParams.get("notice") === "1" || url.pathname.endsWith("/notice");
   const requestedMode = notice ? "preview" : url.searchParams.get("mode");
+  // The notice cron runs hourly across the day before and the day of the
+  // send, so a version merged after the first preview still gets one; outside
+  // that window there is nothing to preview yet.
+  if (notice && !inNoticeWindow(GAME_DAY_CRON, new Date())) return NextResponse.json({ ok: true, note: "outside_notice_window" });
   const slot: SendSlot = { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: slotDate(GAME_DAY_CRON, new Date()) };
   const admin = getAdminClient();
   let gate;
@@ -99,6 +103,7 @@ async function handleCron(request: Request): Promise<Response> {
     requestedMode,
     noticeSentAt: gate.noticeSentAt,
     held: gate.held,
+    sendNowAt: gate.sendNowAt,
     now: new Date(),
   });
   console.log("[cron:game-day:guard]", JSON.stringify({ ...guard, template: GAME_DAY_TEMPLATE_VERSION, slot: slot.slot }));
@@ -242,8 +247,9 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (dry || !resend) return;
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
+    const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold
-      ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, note: "Injuries and lineups refresh when it sends." })
+      ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Injuries and lineups refresh when it sends." })
       : { html: out.html, text: out.text };
     const { error: sendErr } = await resend.emails.send({
       from: gameDayFrom(),
