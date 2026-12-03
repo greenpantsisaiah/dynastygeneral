@@ -32,7 +32,10 @@ export const BANNED: Array<[RegExp, string]> = [
  * out of both the inbox preheader and the hero, which say the same move in
  * different words, and blocked 15 briefs on 2026-12-02.
  */
-export const SENTENCE_END = /(?<!\b(?:Jr|Sr|St|Mr|Mrs|Dr|vs)\.)(?<=[.?])\s+/;
+// A period followed by a lowercase word or a digit is not a sentence end
+// either: a league name like "12 Man." or "777." sits mid-sentence ("your
+// 12 Man. bench").
+export const SENTENCE_END = /(?<!\b(?:Jr|Sr|St|Mr|Mrs|Dr|vs)\.)(?<=[.?])\s+(?![a-z0-9])/;
 
 export function visibleText(html: string): string {
   return html
