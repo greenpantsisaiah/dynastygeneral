@@ -56,3 +56,4 @@ Record each gap between Isaiah's critique and ours here: what he caught that we 
 
 - (none yet; first graded critique is the trade evaluator, 2026-11-28, `docs/team/critiques/2026-11-28-trade-evaluator.md`)
 - 2026-12-01 (OR12, OR15): look at the email in Gmail itself, not only the HTML file. Gmail strips the CSS `background:` shorthand, so every dark button went blank in the Tuesday brief while the browser render looked fine. Also judge layout at 390px: a three-column table of managers read as clutter.
+- 2026-12-03 (OR22): test every link that prefills an input on a real 390px phone render: the whole prefill is visible, the text is 16px so iOS does not zoom, the cursor can reach the end, and a long prefill scrolls inside a capped box. Read the reply too: a snake_case field name in Coach copy is a fail.
