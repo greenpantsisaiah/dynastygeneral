@@ -224,7 +224,7 @@ export function ifOutClause(c: PendingCheck, where = false): string {
 function ifOutMove(c: PendingCheck, many = false): string {
   if (c.replacement) return `start ${c.replacement}`;
   if (c.freeAgent) return `pick up free agent ${c.freeAgent} and start him`;
-  return `pick up the best free-agent ${c.pos ?? "player"}${many ? " for each" : ""} and start him`;
+  return many ? `pick up the best free-agent ${c.pos ?? "player"} for each one and start them` : `pick up the best free-agent ${c.pos ?? "player"} and start him`;
 }
 
 /**
