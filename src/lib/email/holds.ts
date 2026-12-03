@@ -102,8 +102,23 @@ export interface SendGate {
   sendNowAt: Date | null;
 }
 
+/**
+ * A real preview notice goes out the day before its send (the notice crons
+ * run hourly on the two days around it). A notice row dated earlier than
+ * this many hours before the send day began was not a preview of that send:
+ * on 2026-12-02 a row hand-inserted for 2026-12-08 would otherwise have let
+ * that Tuesday's brief skip its preview and Hold window. Ignoring it lets
+ * Monday's real preview go out and overwrite the row.
+ */
+export const NOTICE_MAX_LEAD_HOURS = 48;
+
 export function gateFromRows(s: SendSlot, rows: Array<{ kind: string; status: string; sent_at: string }>): SendGate {
-  const notices = rows.filter((r) => r.kind === noticeKind(s) && r.status === "sent").map((r) => Date.parse(r.sent_at)).filter(Number.isFinite);
+  const dayStart = /^\d{4}-\d{2}-\d{2}$/.test(s.slot) ? Date.parse(`${s.slot}T00:00:00Z`) : NaN;
+  const earliest = Number.isFinite(dayStart) ? dayStart - NOTICE_MAX_LEAD_HOURS * 3_600_000 : -Infinity;
+  const notices = rows
+    .filter((r) => r.kind === noticeKind(s) && r.status === "sent")
+    .map((r) => Date.parse(r.sent_at))
+    .filter((t) => Number.isFinite(t) && t >= earliest);
   const sendNows = rows.filter((r) => r.kind === sendNowKind(s) && r.status === "sent").map((r) => Date.parse(r.sent_at)).filter(Number.isFinite);
   return {
     noticeSentAt: notices.length ? new Date(Math.min(...notices)) : null,

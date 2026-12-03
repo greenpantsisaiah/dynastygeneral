@@ -428,6 +428,10 @@ console.log("\n── hold links and send slots ──");
     { kind: noticeKind({ ...s, version: "old" }), status: "sent", sent_at: "2026-12-01T13:00:00Z" },
   ]);
   check("gate counts only sent notices for this version", gate.noticeSentAt?.toISOString() === "2026-12-07T13:02:00.000Z" && !gate.held);
+  // 2026-12-02: a notice row for the 2026-12-08 send hand-inserted on 2026-12-02 must not count as that send's preview.
+  check("a notice dated days before its send is ignored", gateFromRows(s, [{ kind: noticeKind(s), status: "sent", sent_at: "2026-12-01T20:00:00Z" }]).noticeSentAt === null);
+  check("Monday's real preview still counts", gateFromRows(s, [{ kind: noticeKind(s), status: "sent", sent_at: "2026-12-07T13:00:00Z" }]).noticeSentAt?.toISOString() === "2026-12-07T13:00:00.000Z");
+  check("a 'live' slot (welcome) keeps any notice", gateFromRows({ ...s, slot: "live" }, [{ kind: noticeKind({ ...s, slot: "live" }), status: "sent", sent_at: "2026-11-01T00:00:00Z" }]).noticeSentAt != null);
   const sn = sendNowUrl("https://dynastygeneral.app", uid, s)!;
   const snT = new URL(sn).searchParams.get("t")!;
   check("send now link points at the send now page", sn.startsWith("https://dynastygeneral.app/api/email/send-now?"));
