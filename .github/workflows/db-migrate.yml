@@ -1,0 +1,56 @@
+name: Database migrations
+
+# Applies new files in supabase/migrations to production after they merge,
+# so nobody pastes SQL by hand (2026-12-02 email rebuild plan). Production
+# migrations are still red tier in docs/team/CHARTER.md: the PR that adds
+# one carries `needs-isaiah` and merges only after his yes. This job runs
+# what has already been approved and merged.
+#
+# Secret: SUPABASE_DB_URL (Supabase session pooler connection string).
+# Mode auto (for when push returns) records the migrations already applied
+# by hand on the first run, then applies new files. Dispatch modes: check (read only), baseline, apply.
+# A failure opens an `incident` issue.
+
+# The push trigger is OFF until the rotated SUPABASE_DB_URL secret is
+# confirmed (the old one leaked a partial password into a log). Re-enable
+# `push` on main for supabase/migrations/** once that is done.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check, baseline or apply"
+        type: choice
+        options: [check, baseline, apply]
+        default: check
+
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  migrate:
+    # main only: a dispatch from any other branch can never touch production.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install psql
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null
+      - name: Migrate
+        run: bash scripts/ops/db-migrate.sh
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          MODE: ${{ github.event_name == 'push' && 'auto' || inputs.mode }}
+      - name: Open an incident on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --label incident \
+            --title "[db-migrate] migration run failed" \
+            --body "The database migration job failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
