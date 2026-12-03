@@ -33,6 +33,34 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-12-02",
+    title: "The Tuesday brief looks back at your week and names the free agent worth claiming",
+    summary:
+      "Each Tuesday brief now checks last week against final scores and, when a starting spot is empty or a starter is out, names the pickup and the drop.",
+    changes: [
+      {
+        tag: "LOOK-BACK",
+        text: "For each league, the brief shows the points your lineup left on the bench last week, the swap that cost the most, and whether the best lineup would have changed the result. Best ball leagues set themselves and are skipped.",
+      },
+      {
+        tag: "LAST WEEK'S CALLS",
+        text: "Each trade the previous brief suggested is checked: whether the player is still on your roster and what he scored for you. A sell call that rests on offseason value is not graded mid-season, and the brief says when it will be.",
+      },
+      {
+        tag: "WORTH CLAIMING",
+        text: "When a starting spot is empty, a top starter is Out or on IR, or you are short of startable players at a position, the brief names a healthy free agent on an NFL team and the bench player to drop, with a close second. It does not suggest a bid amount.",
+      },
+      {
+        tag: "TRADE OFFERS",
+        text: "Offers in the brief now come from the same builder as the sell cards. In redraft leagues they never include a player listed Out, on IR or suspended, and each one says how fair it is and when to send it before the trade deadline.",
+      },
+      {
+        tag: "LINEUP CALLS",
+        text: "A backup's points a game no longer count the games he started while the starter ahead of him was out. When that starter is back, the lineup call says so and keeps your lineup as it is.",
+      },
+    ],
+  },
+  {
     version: "2026-11-30",
     title: "Trade screenshots, odds that account for injured starters, and fact-based team tiles",
     summary:
