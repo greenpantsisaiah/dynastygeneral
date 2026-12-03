@@ -1,0 +1,265 @@
+# Purpose tree
+
+Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. Edit the .ts file, then re-run the script; CI fails if this file is stale. How it is enforced: `docs/purpose/README.md`.
+
+## The tree
+
+- **DynastyGeneral** (`mission`): A fantasy advisor managers trust enough to come back to every week and pay for.
+  - **Win the decision in front of you** (`win-the-decision`): Tell each manager the one right move (or an honest hold) for every league, every week, that is true, the same everywhere, and still valid when they read it.
+    - **Decision engine** (`decision-engine`): Decide each league's moves once per week and clock: the action with named players and teams, why, valid until when, how sure, and how the three analysts vote, so every surface shows the same call.
+      - **Lineup and waivers** (`lineup-waivers`): Each week, name who to start, who to add and who to drop, from who is actually playing and producing.
+      - **Trade advice** (`trade-advice`): Give a sendable offer: the partner, the pieces each side gives, how fair it is, by when, and why it fits this roster.
+      - **Title odds and contend-or-sell** (`title-odds`): Say honestly how likely this team is to make the playoffs and win, and whether to push or sell, with one number everywhere.
+    - **Weekly brief email** (`weekly-brief`): Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did.
+      - **Email delivery** (`email-delivery`): Every scheduled email reaches every eligible person exactly once, on time, without Isaiah tapping, pasting, or touching settings.
+    - **Game-day email** (`game-day-email`): Before kickoff, tell each manager the lineup changes worth making and nothing else.
+    - **/home** (`home`): Show a manager with many leagues, in one screen, which decision to make first and where.
+    - **League page** (`league-page`): Characterize one team against its league and give its moves, with the reasoning one tap away.
+    - **Coach chat** (`coach`): Let a manager argue with the call: Coach explains and debates the engine's decision with the three analysts, and answers what-ifs through the engine, never by re-deciding on its own.
+  - **Get managers in the door** (`grow`): Turn a visit into a connected Sleeper account that gets its first useful read in under a minute.
+    - **Marketing site** (`marketing-site`): Show a visitor, with true examples, what they will get, and get them to connect a league.
+    - **Signup and first read** (`signup-onboarding`): Get a new manager from Sleeper username to a true, specific read of their own team in under a minute, and the welcome email.
+  - **Get paid** (`earn`): Charge the managers who use it a lot, without taking the weekly email away from anyone.
+    - **Billing** (`billing`): Let heavy users pay (Day Pass, Pro) and keep free users capped, never charging wrongly or locking out the weekly email.
+
+## Decision engine (`decision-engine`)
+
+**Purpose.** Decide each league's moves once per week and clock: the action with named players and teams, why, valid until when, how sure, and how the three analysts vote, so every surface shows the same call.
+
+**Serves** `win-the-decision`: One call computed once is the only way email, /home, the league page and Coach can agree.
+
+**Owner.** engineer (engine lane). Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Two surfaces show different calls for the same league and week (F2).
+- A call outlives its clock: a trade after the deadline, a lineup after kickoff (F3).
+- Recommends a player who is out, cut, or not on the roster (F4).
+- States an opinion with no named move (F5).
+
+**Journeys.**
+
+- `engine-one-call` (partly checked, `evals/surface-parity.test.ts`): Isaiah opens the email, then /home, then the league page, then asks Coach, for 12 Man. in week 13. Passes when: The drop, the add, the trade partner, the ask, the odds and the deadline are identical on all four. Gap: Checks email vs /home vs league page for trades and odds only. Drops, waiver adds and lineup calls are not compared, and Coach is not in the comparison at all.
+- `engine-clock` (partly checked, `evals/scenario-matrix.test.ts`): A manager reads the brief one minute after the trade deadline, and again after Sunday kickoff. Passes when: No surface offers a trade after the deadline or a lineup change for a player whose game started. Gap: Email and /home builders are checked at several clocks; Coach is not (issue #320, Coach offered a trade after the Europa deadline).
+- `engine-real-player` (checked in CI, `evals/scenario-matrix.test.ts`): A manager with an Out, IR or bye-week starter gets lineup and waiver advice. Passes when: Nothing names an unavailable or unrostered player as a start, add, or trade piece.
+
+**Code.** `src/lib/decisions/**`, `src/lib/strategy/**`, `src/lib/engine/**`, `src/lib/players/**`, `src/lib/roster/**`, `src/lib/sleeper/**`, `src/lib/predictions/**`
+
+## Lineup and waivers (`lineup-waivers`)
+
+**Purpose.** Each week, name who to start, who to add and who to drop, from who is actually playing and producing.
+
+**Serves** `decision-engine`: Lineup and waiver calls are most of the weekly moves a manager can act on.
+
+**Owner.** engineer (engine lane). Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Email and Coach name different drops for the same add.
+- Picks up a player with no role (ranked by dynasty value, not production).
+- Tells a manager to swap in an auto-sub league.
+
+**Journeys.**
+
+- `waiver-same-drop` (not checked): 12 Man.: both TEs are out. The email names an add and a drop; Isaiah asks Coach who to drop. Passes when: Coach names the same add and drop as the email, in every turn. Gap: No test compares Coach's drop to the email's. PR #319 (one drop rule) is blocked.
+- `lineup-who-is-playing` (checked in CI, `evals/game-day.test.ts`): Game-day email for a manager with a Questionable starter and a hot backup. Passes when: The call reads the matchup and recent points, never names a player with zero recent snaps.
+
+**Code.** `src/lib/email/trade-desk/waivers.ts`, `src/lib/email/trade-desk/waiver-pool.ts`, `src/lib/email/game-day/lineup.ts`, `src/lib/sleeper/auto-sub.ts`, `src/app/lineup/**`, `src/components/lineup/**`
+
+## Trade advice (`trade-advice`)
+
+**Purpose.** Give a sendable offer: the partner, the pieces each side gives, how fair it is, by when, and why it fits this roster.
+
+**Serves** `decision-engine`: Trades are the decisions managers most want help with and least trust themselves on.
+
+**Owner.** trade-advisor. Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Names a partner but no return, or a return the partner cannot give.
+- Offers an injured piece in redraft.
+- Sells to a title rival.
+
+**Journeys.**
+
+- `trade-sendable` (checked in CI, `evals/seller-line-offers.test.ts`): A contender asks what to get for Tyler Warren. Passes when: The answer names a partner, both sides' pieces, a fairness percent and a trade-by time.
+
+**Code.** `src/lib/trade/**`, `src/lib/strategy/verdict/ask.ts`, `src/lib/strategy/verdict/buyers.ts`, `src/lib/email/trade-desk/deadline.ts`, `src/app/api/decisions/trade/**`
+
+## Title odds and contend-or-sell (`title-odds`)
+
+**Purpose.** Say honestly how likely this team is to make the playoffs and win, and whether to push or sell, with one number everywhere.
+
+**Serves** `decision-engine`: Contend or sell sets the direction for every trade and waiver call.
+
+**Owner.** stats-steward. Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Card, analyst line, /home and email print different odds (issue #255).
+- Injured starters keep full credit.
+
+**Journeys.**
+
+- `odds-one-number` (partly checked, `evals/surface-parity.test.ts`): Isaiah sees 12 Man. title odds on the card, in the analyst lines, on /home and in the email. Passes when: All four print the same percent. Gap: Analyst lines are not compared (issue #255).
+
+**Code.** `src/lib/strategy/verdict/season-sim.ts`, `src/lib/strategy/verdict/from-sleeper.ts`, `src/lib/strategy/verdict/title-race.ts`, `src/lib/strategy/verdict/compose.ts`, `src/lib/strategy/verdict/load.ts`
+
+## Weekly brief email (`weekly-brief`)
+
+**Purpose.** Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did.
+
+**Serves** `win-the-decision`: The brief is the weekly habit and the main growth lever; it renders the engine's calls, it does not make its own.
+
+**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Says something the app or Coach contradicts.
+- Leads with filler instead of the move.
+- Shows a league the manager left, or misses one.
+
+**Journeys.**
+
+- `brief-every-league` (partly checked, `evals/weekly-brief.test.ts`): Isaiah's Tuesday brief, all his real leagues, at 390px and 680px. Passes when: Every active league appears, each item is a move or a hold, every link opens that league, and nothing fails the content lint. Gap: Renders one user's snapshot as HTML; nobody's brief is opened in a phone-width browser in CI, and only one user is covered.
+- `brief-look-back` (checked in CI, `evals/look-back.test.ts`): The brief grades last week's calls. Passes when: Only final scores are graded, and a tied call reads as a tie.
+
+**Code.** `src/lib/email/build-brief.ts`, `src/lib/email/weekly-brief.ts`, `src/lib/email/trade-desk/**`, `src/app/api/cron/weekly-brief/**`
+
+## Game-day email (`game-day-email`)
+
+**Purpose.** Before kickoff, tell each manager the lineup changes worth making and nothing else.
+
+**Serves** `win-the-decision`: Lineup moves are time-boxed; this is the one reminder that lands in the window.
+
+**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+
+**Journeys.**
+
+- `game-day-only-real-moves` (checked in CI, `evals/game-day.test.ts`): Saturday morning, a manager with one Out starter and one optimal lineup. Passes when: One email per person per week; the Out starter gets a named replacement; the optimal league says so in one line.
+
+**Code.** `src/lib/email/game-day/**`, `src/app/api/cron/game-day/**`
+
+## Email delivery (`email-delivery`)
+
+**Purpose.** Every scheduled email reaches every eligible person exactly once, on time, without Isaiah tapping, pasting, or touching settings.
+
+**Serves** `weekly-brief`: A brief that does not arrive serves nobody.
+
+**Owner.** engineer (on call). Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Sends nobody (all-or-nothing lint).
+- Sends twice (dedupe keyed on template version).
+- Needs Isaiah to act to go out.
+
+**Journeys.**
+
+- `delivery-zero-taps` (partly checked, `evals/send-claim.test.ts`): Tuesday 7 AM CT arrives with no action from Isaiah. Passes when: Every eligible person gets exactly one brief, and a ledger records each send. Gap: Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).
+
+**Code.** `src/lib/email/send-*.ts`, `src/lib/email/sender.ts`, `src/lib/email/holds.ts`, `src/lib/email/lint-policy.ts`, `src/lib/email/unsubscribe.ts`, `src/lib/email/brief-schedule.ts`, `src/lib/email/mailing-address.ts`, `src/lib/email/feedback-notify.ts`, `src/lib/email/aar-notify.ts`, `src/app/api/cron/aar-notifications/**`, `src/app/api/email/**`, `src/app/admin/email/**`, `scripts/ops/email-dry-run.mjs`, `.github/workflows/email-dry-run.yml`
+
+## /home (`home`)
+
+**Purpose.** Show a manager with many leagues, in one screen, which decision to make first and where.
+
+**Serves** `win-the-decision`: Multi-league managers are the target customer; this is their front door.
+
+**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Floating pills cover the first decision on a phone.
+- Reads 'Week 12 ahead' on Sunday night.
+- Disagrees with the email it was linked from.
+
+**Journeys.**
+
+- `home-first-decision` (partly checked, `evals/decision-home.test.tsx`): Isaiah taps an email link on his phone and lands on /home. Passes when: At 390px the first decision is fully visible, uncovered, and its button opens the named league. Gap: Rendered as HTML only. No browser at 390px checks layout, overlap, or tap targets.
+
+**Code.** `src/app/home/**`, `src/components/home/**`, `src/lib/home/**`
+
+## League page (`league-page`)
+
+**Purpose.** Characterize one team against its league and give its moves, with the reasoning one tap away.
+
+**Serves** `win-the-decision`: This is where a manager checks the why behind a call before acting on it.
+
+**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Raw engine terms on the default view.
+- Says 'nothing to trade' with no move while /home has one.
+
+**Journeys.**
+
+- `league-page-first-move` (partly checked, `scripts/journeys/run.cjs`): A league-mate taps a league link from the email on a phone, signed out. Passes when: No sideways scroll, no error text, the lead decision is not covered by floating pills, and it names a move or a hold. Gap: Runs nightly on production and on every PR preview once the Vercel bypass secret is set. Issue #298 reproduces today (12 Man. and Europa lead with 'Nothing to trade this week.' and no move) and is tracked as known open.
+- `league-page-same-call` (not checked): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Issue #298. No test renders the league page's lead item against /home's.
+
+**Code.** `src/app/leagues/**`, `src/components/league/**`
+
+## Coach chat (`coach`)
+
+**Purpose.** Let a manager argue with the call: Coach explains and debates the engine's decision with the three analysts, and answers what-ifs through the engine, never by re-deciding on its own.
+
+**Serves** `win-the-decision`: Debate builds the trust that makes a manager act on the call.
+
+**Owner.** coach-quality. Open PRs touching this pillar: at most 2.
+
+**How it fails users.**
+
+- Names a different move than the email or the board.
+- Changes its answer between turns.
+- Recommends a trade after the deadline.
+- The input box cannot be used on a phone.
+
+**Journeys.**
+
+- `coach-mobile-ask` (not checked): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: No browser test of the chat UI at any width. The mobile input bug was found by Isaiah.
+- `coach-matches-engine` (partly checked, `evals/coach-league-identity.test.ts`): Isaiah asks Coach 'who should I drop for the TE add?' in 12 Man. Passes when: Coach's answer names the engine's add and drop, and a post-answer check flags any contradiction. Gap: Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.
+
+**Code.** `src/app/api/coach/**`, `src/lib/coach/**`, `src/components/league/coach-chat.tsx`, `src/components/league/ask-coach-button.tsx`
+
+## Marketing site (`marketing-site`)
+
+**Purpose.** Show a visitor, with true examples, what they will get, and get them to connect a league.
+
+**Serves** `grow`: Every ad, creator link and search lands here first.
+
+**Owner.** marketing-lead. Open PRs touching this pillar: at most 2.
+
+**Journeys.**
+
+- `site-visit-to-signup` (partly checked, `scripts/journeys/run.cjs`): A visitor from a Reddit ad on a phone reads the homepage and signs up. Passes when: At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event. Gap: The browser journey checks layout and that the signup field is within two screens at 390px and 1280px; it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).
+
+**Code.** `src/app/page.tsx`, `src/components/landing/**`, `src/app/how-it-works/**`, `src/app/pricing/**`, `src/app/vs-fantasypros/**`, `src/app/changelog/**`, `src/lib/changelog/**`, `src/app/library/**`, `src/app/methodology/**`, `src/app/scoreboard/**`
+
+## Signup and first read (`signup-onboarding`)
+
+**Purpose.** Get a new manager from Sleeper username to a true, specific read of their own team in under a minute, and the welcome email.
+
+**Serves** `grow`: The first read is when a visitor decides whether this is worth coming back to.
+
+**Owner.** marketing-lead. Open PRs touching this pillar: at most 2.
+
+**Journeys.**
+
+- `signup-first-read` (partly checked, `evals/welcome-brief.test.ts`): A new manager enters a Sleeper username on a phone. Passes when: They see their own teams characterized with real facts, and get a welcome email naming a first move or none. Gap: The welcome email is tested; the signup-to-first-screen path is not walked in a browser.
+
+**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`
+
+## Billing (`billing`)
+
+**Purpose.** Let heavy users pay (Day Pass, Pro) and keep free users capped, never charging wrongly or locking out the weekly email.
+
+**Serves** `earn`: This is the revenue.
+
+**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+
+**Journeys.**
+
+- `billing-cap-then-pay` (not checked): A free user hits the daily Coach cap and buys a Day Pass. Passes when: The cap message names the price, checkout completes in Stripe test mode, and the cap lifts immediately. Gap: Billing is off until the 2027 rookie draft; nothing tests the path.
+
+**Code.** `src/lib/billing/**`, `src/lib/stripe/**`, `src/lib/consumption/**`, `src/app/api/checkout/**`, `src/app/api/stripe/**`, `src/app/api/billing-portal/**`, `src/components/billing/**`

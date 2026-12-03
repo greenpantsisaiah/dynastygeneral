@@ -1,0 +1,121 @@
+/**
+ * The purpose tree is whole (docs/purpose/README.md):
+ *   - every pillar's parent exists and every chain reaches "mission";
+ *   - every product pillar has an owner, paths, failure modes or journeys;
+ *   - every live/partial journey points at a test file that exists, and every
+ *     non-live journey says what is not checked;
+ *   - every file under the product directories belongs to at least one pillar,
+ *     so new code cannot land outside the tree unseen;
+ *   - the PR check accepts a well-formed body and rejects a missing one.
+ */
+
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { PILLARS, ancestry, pillarsForFile } from "./purpose/pillars";
+import { checkPr } from "../scripts/purpose/check-pr";
+import { renderTree, TREE_PATH } from "../scripts/purpose/render-tree";
+import { readFileSync } from "node:fs";
+
+let failures = 0;
+function check(name: string, ok: boolean, detail = "") {
+  if (ok) console.log(`  ok   ${name}`);
+  else {
+    failures++;
+    console.error(`  FAIL ${name}${detail ? `: ${detail}` : ""}`);
+  }
+}
+
+const ROOT = join(__dirname, "..");
+
+console.log("purpose tree");
+const ids = new Set(PILLARS.map((p) => p.id));
+check("pillar ids are unique", ids.size === PILLARS.length);
+for (const p of PILLARS) {
+  if (p.parent) check(`${p.id} parent exists`, ids.has(p.parent), p.parent);
+  const chain = ancestry(p.id);
+  check(`${p.id} reaches mission`, chain[chain.length - 1]?.id === "mission");
+  check(`${p.id} purpose is one sentence`, p.purpose.length > 20 && p.purpose.length < 320);
+  if (p.paths) {
+    check(`${p.id} has an owner`, !!p.owner);
+    check(`${p.id} says how it serves its parent`, !!p.serves_parent_by);
+    check(`${p.id} has at least one journey`, (p.journeys ?? []).length > 0);
+  }
+  for (const j of p.journeys ?? []) {
+    if (j.status !== "missing") {
+      check(`${p.id}/${j.id} test named`, !!j.test);
+      if (j.test) check(`${p.id}/${j.id} test exists`, existsSync(join(ROOT, j.test)), j.test);
+    }
+    if (j.status !== "live") check(`${p.id}/${j.id} gap stated`, !!j.gap && j.gap.length > 10);
+  }
+}
+
+// Coverage: product code must belong to a pillar.
+const COVERED_DIRS = [
+  "src/lib/decisions",
+  "src/lib/email",
+  "src/lib/coach",
+  "src/lib/home",
+  "src/lib/billing",
+  "src/lib/stripe",
+  "src/app/home",
+  "src/app/leagues",
+  "src/app/api/coach",
+  "src/app/api/cron",
+  "src/app/api/email",
+  "src/components/home",
+];
+function walk(dir: string): string[] {
+  const abs = join(ROOT, dir);
+  if (!existsSync(abs)) return [];
+  return readdirSync(abs).flatMap((n) => {
+    const full = join(abs, n);
+    return statSync(full).isDirectory() ? walk(relative(ROOT, full)) : [relative(ROOT, full)];
+  });
+}
+const orphans = COVERED_DIRS.flatMap(walk)
+  .filter((f) => /\.(ts|tsx)$/.test(f))
+  .filter((f) => pillarsForFile(f).length === 0);
+check("every product file belongs to a pillar", orphans.length === 0, orphans.join(", "));
+
+check(
+  "docs/purpose/PURPOSE_TREE.md matches pillars.ts (run npx tsx scripts/purpose/render-tree.ts)",
+  existsSync(TREE_PATH) && readFileSync(TREE_PATH, "utf8") === renderTree(),
+);
+
+console.log("pr check");
+const touched = ["src/lib/coach/turn.ts"];
+const good = checkPr({
+  body:
+    "Pillar: coach\nServes: Coach repeats the engine's drop instead of picking its own.\nJourneys: coach-matches-engine\nDesign note: not needed (one guard)",
+  changedFiles: touched,
+  srcLinesChanged: 40,
+  srcFilesAdded: 0,
+  fileExists: () => true,
+});
+check("well-formed body passes", good.errors.length === 0, good.errors.join(" | "));
+const bare = checkPr({ body: "fixes a thing", changedFiles: touched, srcLinesChanged: 40, srcFilesAdded: 0, fileExists: () => true });
+check("bare body fails on Pillar, Serves, Journeys", bare.errors.length === 3, bare.errors.join(" | "));
+const big = checkPr({
+  body: "Pillar: coach\nServes: x y z\nJourneys: coach-mobile-ask\nDesign note: not needed (small)",
+  changedFiles: touched,
+  srcLinesChanged: 400,
+  srcFilesAdded: 1,
+  fileExists: () => true,
+});
+check("large change without a design note fails", big.errors.some((e) => e.includes("design note")));
+const placeholder = checkPr({
+  body: "Pillar: <ids>\nServes: <how>\nJourneys: <ids>",
+  changedFiles: touched,
+  srcLinesChanged: 10,
+  srcFilesAdded: 0,
+  fileExists: () => true,
+});
+check("template placeholders do not count", placeholder.errors.length === 3);
+const docsOnly = checkPr({ body: "", changedFiles: ["docs/x.md"], srcLinesChanged: 0, srcFilesAdded: 0, fileExists: () => true });
+check("docs-only change needs no purpose lines", docsOnly.errors.length === 0);
+
+if (failures) {
+  console.error(`\n${failures} purpose-tree check(s) failed`);
+  process.exit(1);
+}
+console.log("\npurpose tree: all checks passed");
