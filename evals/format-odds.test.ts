@@ -11,7 +11,7 @@
 import { formatOdds, formatShare, printedPct } from "../src/lib/strategy/verdict/format-odds";
 import { fmtPct, printedPct as briefPrintedPct } from "../src/lib/email/trade-desk/league-week";
 import { pctOf } from "../src/lib/email/game-day/panel";
-import { gambler } from "../src/lib/strategy/verdict/voices";
+import { gambler, strategist, titleVsFair } from "../src/lib/strategy/verdict/voices";
 
 let passed = 0;
 let failed = 0;
@@ -52,6 +52,30 @@ check("Gambler prints the headline's number", line.includes(fmtPct(0.168)) && !l
 check("Gambler's average-team share stays a definition (8%)", line.includes("average team's 8%"), line);
 const card = gambler(facts, { record: "6-6", player: "Jonathan Taylor" }).line;
 check("card Gambler prints the headline's number", card.includes("15%") && !card.includes("17%"), card);
+
+console.log("format-odds: words agree with the printed comparison (design-qa on #353)");
+// 10 teams: an average team's share prints 10%. Raw 0.115 prints 10%: level,
+// so never "better than a fair share".
+const level = { teams: 10, title_pct: 0.115, playoff_pct: 0.6, title_delta: 0, value_kept_by_selling: 0, roster_retained_share: 0.8 };
+const levelLine = gambler(level).line;
+const levelCard = gambler(level, { record: "7-5", player: "Jonathan Taylor" }).line;
+check("10% vs 10% prints level", levelLine.includes("10% against an average team's 10%"), levelLine);
+check("level is not 'better than a fair share'", !/better than a fair share/i.test(levelLine) && !/better than a fair share/i.test(levelCard), levelCard);
+check("level stance is lean_push", gambler(level).stance === "lean_push");
+check("titleVsFair level", titleVsFair(0.115, 10).standing === "level");
+// 6 teams, raw 0.174 (just above 1/6) prints 15% vs 17%: below as printed.
+const below = { ...level, teams: 6, title_pct: 0.174 };
+check("15% vs 17% is not 'better'", !/better than a fair share/i.test(gambler(below).line), gambler(below).line);
+check("Strategist agrees: 15% vs 17% is not a real window", !/real window/.test(strategist(below).line), strategist(below).line);
+// Clearly above still pushes.
+const above = { ...level, title_pct: 0.2 };
+check("20% vs 10% is better than a fair share", /better than a fair share/i.test(gambler(above).line) && gambler(above).stance === "push");
+// Redraft: the "N times" ratio is the ratio of the printed numbers.
+const redraft = { ...level, horizon: "this_season" as const, title_pct: 0.168, teams: 12 };
+const rLine = gambler(redraft).line;
+check("redraft ratio uses printed numbers (15/8 = 1.9)", rLine.includes("1.9 times"), rLine);
+const rLevel = gambler({ ...redraft, teams: 10, title_pct: 0.115 }).line;
+check("redraft level never says 'N times'", !/times an average/.test(rLevel), rLevel);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
