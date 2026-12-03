@@ -103,9 +103,7 @@ export function SampleTradeCard() {
           2 of 3 lean sell, if the price is right.
         </span>{" "}
         <span className="text-muted">
-          Ask him for a young RB off his bench plus his {y.nextDraft} 2nd, about even by the engine&apos;s
-          trade values. His {y.nextDraft} 1st would be a great return. If it doesn&apos;t
-          land, two other managers are short a WR.
+          {`Ask him for a young RB off his bench plus his ${y.nextDraft} 2nd, about even by the engine's trade values. His ${y.nextDraft} 1st would be a great return. If it doesn't land, two other managers are short a WR.`}
         </span>
       </div>
 

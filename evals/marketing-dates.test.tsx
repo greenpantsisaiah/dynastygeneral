@@ -86,6 +86,15 @@ for (const f of SOURCES) {
       const m = line.match(re);
       check(`${f}:${n} has no literal ${label}`, !m, m?.[0]);
     }
+    // The production compiler dropped the space in "his {y.nextDraft} 2nd" and
+    // shipped "his 20272nd" (design-qa on #355). Join a computed number and the
+    // word after it inside one template literal instead.
+    // It also dropped the space in "{...1st`} would" on a line carrying an
+    // HTML entity. Copy that mixes a computed value into prose is one
+    // template literal: no {expr} followed by a space and text in landing JSX.
+    const bare = line.replace(/`[^`]*`/g, "``").replace(/\{\{[^}]*\}\}/g, "");
+    const glue = bare.match(/\}[ \t]+\d/) ?? (/&[a-z]+;|&#/.test(bare) ? bare.match(/\}[ \t]+(?![\w-]+=)[A-Za-z]/) : null);
+    check(`${f}:${n} keeps computed values inside one template literal`, !glue, glue?.[0]);
   }
 }
 
@@ -99,6 +108,9 @@ for (const m of text.matchAll(/\b20\d\d\b/g)) {
 }
 const dated = text.match(new RegExp(DATE_RE.source, "g")) ?? [];
 check("rendered samples carry no calendar date", dated.length === 0, dated.join(", "));
+const glued = text.match(/\b20\d\d(?:st|nd|rd|th|[A-Za-z])|\b\d+(?:st|nd|rd|th)[a-z]/g) ?? [];
+check("no year or ordinal is glued to the next word", glued.length === 0, glued.join(", "));
+check("trade card names the pick with a space", text.includes(`his ${sampleYears(now).nextDraft} 2nd`) && text.includes(`His ${sampleYears(now).nextDraft} 1st`));
 check("trade chip is relative", text.includes("Trade before Thursday, 7:15 PM CT"));
 
 console.log("\n3. Season helper");
