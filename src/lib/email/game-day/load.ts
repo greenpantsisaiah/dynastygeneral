@@ -9,7 +9,11 @@ import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRo
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import { playoffStatus } from "@/lib/sleeper/playoff-status";
 import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
-import { buildLeagueLineup, type LeagueLineup, type LineupPanel } from "./lineup";
+import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupPanel } from "./lineup";
+import { resolveDraftState } from "@/lib/sleeper/draft-state";
+import { buildLeagueContext } from "@/lib/engine/league-context";
+import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
+import { fetchWeekPoints, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 
 export async function loadLineupPanel(args: {
@@ -67,7 +71,25 @@ export async function loadLineupPanel(args: {
             })
           : null;
       }
+      // The free agent a hole with no bench fit names: the brief's waiver
+      // pool, so the email and the lineup page agree on the pickup. A failed
+      // read names no free agent; the move still says "a free agent".
+      let freeAgents: FreeAgentCandidate[] | undefined;
+      // Free agents' recent production (Sleeper weekly stats, this league's reception points): only a player
+      // with a role is named (design-qa on #332). A failed fetch is an unknown week, not a zero.
+      const rec = Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0);
+      const statsByWeek = new Map<number, Map<string, number>>();
+      for (let w = args.week - 1; w >= Math.max(1, args.week - RECENT_WEEKS); w--) statsByWeek.set(w, await fetchWeekPoints(args.season, w, rec));
+      try {
+        const draftState = await resolveDraftState(lg.league_id, su.user_id);
+        const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
+        freeAgents = (await loadWaiverPool({ available: ctx.pricedPool.available, valueOf: (id) => ctx.pricedPool.playerValuesById[id] })).pool;
+      } catch (err) {
+        console.error(`[${args.logTag}:free-agents]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
       const res = buildLeagueLineup({
+        freeAgents,
+        statsByWeek,
         playoff,
         input: { league: lg, rosters, users, matchupsByWeek },
         sleeperUserId: su.user_id,

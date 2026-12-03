@@ -139,3 +139,68 @@ export function buildAskLadder(args: {
   if (!fair && !floor && !great) return null;
   return { fair, floor, great, target_value: v };
 }
+
+/**
+ * The trade fairness band (INVARIANTS: offers inside +/-15% of value). The
+ * one band both sides of an offer use: ASK_BANDS spans it for the sell side,
+ * offerablePieces filters by it for the buy side.
+ */
+export const FAIR_BAND = 0.15;
+
+/** Sleeper statuses that keep a player off the field now (no redraft value). */
+export const UNAVAILABLE_STATUSES = new Set(["Out", "IR", "PUP", "Suspended", "COV", "NA"]);
+
+export interface OfferPiece {
+  player_id: string;
+  name: string;
+  position: string;
+  value: number;
+  age: number | null;
+  /** Sleeper injury_status; null when healthy. */
+  status: string | null;
+}
+
+/**
+ * What the user can offer for a target (issue #326): the buy-side twin of
+ * buildAskLadder, so a seller line obeys the same realism rules as the ask.
+ *
+ *   - Inside the +/-15% fairness band of the target's value.
+ *   - Redraft: never a player who is Out / IR / PUP / Suspended / NA (an
+ *     injured piece is worth nothing to the other manager this season).
+ *   - Dynasty or keeper: an injured piece only to a rebuilding seller
+ *     (under 50% playoffs), who can wait for him; the caller names the status.
+ *   - Rebuilding seller in dynasty or keeper: no piece older than the
+ *     target (same rule as the ladder's soldAge), unknown age excluded.
+ *
+ * `pieces` are the user's tradeable players (the caller keeps its own
+ * starters out). Sorted closest to the target's value first.
+ */
+export function offerablePieces(args: {
+  targetValue: number;
+  targetAge: number | null;
+  pieces: OfferPiece[];
+  leagueType: "redraft" | "keeper" | "dynasty";
+  /** The seller's playoff chance is under 50%. */
+  sellerRebuilding: boolean;
+}): OfferPiece[] {
+  const t = args.targetValue;
+  if (!(t > 0)) return [];
+  const longView = args.leagueType !== "redraft";
+  const ageCap = longView && args.sellerRebuilding && typeof args.targetAge === "number" ? args.targetAge : null;
+  return args.pieces
+    .filter((p) => p.value > 0 && SKILL.has(p.position) && Math.abs(p.value - t) <= t * FAIR_BAND)
+    .filter((p) => !p.status || !UNAVAILABLE_STATUSES.has(p.status) || (longView && args.sellerRebuilding))
+    .filter((p) => ageCap == null || (typeof p.age === "number" && p.age <= ageCap))
+    .sort((a, b) => Math.abs(a.value - t) - Math.abs(b.value - t) || a.player_id.localeCompare(b.player_id));
+}
+
+/**
+ * How an offer sits against the target's value, in the words the trade
+ * cards use: "about even" inside +/-5%, else the gap in percent.
+ */
+export function offerFairness(giveValue: number, targetValue: number): string {
+  if (!(targetValue > 0)) return "";
+  const pct = Math.round(((giveValue - targetValue) / targetValue) * 100);
+  if (Math.abs(pct) <= 5) return "about even by the engine's trade values";
+  return pct > 0 ? `you add ${pct}% by the engine's trade values` : `${-pct}% under his value, so expect a counter`;
+}

@@ -31,7 +31,10 @@ import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
-import { holdUrl, noticeKind, readSendGate, sendLabel, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { claimSend } from "@/lib/email/send-claim";
+import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
+import { classifyLint } from "@/lib/email/lint-policy";
+import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -83,6 +86,10 @@ async function handleCron(request: Request): Promise<Response> {
   }
   const notice = url.searchParams.get("notice") === "1" || url.pathname.endsWith("/notice");
   const requestedMode = notice ? "preview" : url.searchParams.get("mode");
+  // The notice cron runs hourly across the day before and the day of the
+  // send, so a version merged after the first preview still gets one; outside
+  // that window there is nothing to preview yet.
+  if (notice && !inNoticeWindow(GAME_DAY_CRON, new Date())) return NextResponse.json({ ok: true, note: "outside_notice_window" });
   const slot: SendSlot = { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: slotDate(GAME_DAY_CRON, new Date()) };
   const admin = getAdminClient();
   let gate;
@@ -99,6 +106,7 @@ async function handleCron(request: Request): Promise<Response> {
     requestedMode,
     noticeSentAt: gate.noticeSentAt,
     held: gate.held,
+    sendNowAt: gate.sendNowAt,
     now: new Date(),
   });
   console.log("[cron:game-day:guard]", JSON.stringify({ ...guard, template: GAME_DAY_TEMPLATE_VERSION, slot: slot.slot }));
@@ -168,7 +176,7 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of week.sentUsers) done.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, lint_blocked: 0 };
+  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
   const now = new Date();
@@ -233,19 +241,42 @@ async function handleCron(request: Request): Promise<Response> {
       sendDate: now,
       preview: !!preview,
     });
-    if (out.lint.length) {
-      console.error("[cron:game-day:lint]", userId, JSON.stringify(out.lint));
-      if (!preview) {
-        result.lint_blocked++;
+    // Only a BLOCK finding holds this person's email; style findings send
+    // and open an incident (lint-policy.ts, 2026-12-02 audit).
+    const verdict = classifyLint(out.lint);
+    if (!preview && verdict.block.length) {
+      console.error("[cron:game-day:lint]", userId, JSON.stringify(verdict.block));
+      result.lint_blocked++;
+      for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
+      return;
+    }
+    if (!preview && verdict.warn.length) {
+      result.lint_warned++;
+      console.error("[email:lint-warn]", "game-day", userId, JSON.stringify(verdict.warn));
+    }
+    if (dry || !resend) return;
+    // Claim the recipient first, so an overlapping run (a second Send now,
+    // or Send now during the scheduled cron) cannot email them twice.
+    if (!preview && !notice) {
+      let claimed = false;
+      try {
+        claimed = await claimSend(admin, userId, sendKind);
+      } catch (err) {
+        result.failed++;
+        console.error("[cron:game-day:claim]", userId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        return;
+      }
+      if (!claimed) {
+        result.skipped++;
         return;
       }
     }
-    if (dry || !resend) return;
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
+    const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold
-      ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, note: "Injuries and lineups refresh when it sends." })
+      ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Injuries and lineups refresh when it sends." })
       : { html: out.html, text: out.text };
-    const { error: sendErr } = await resend.emails.send({
+    const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from: gameDayFrom(),
       to: email,
       replyTo,
@@ -253,7 +284,7 @@ async function handleCron(request: Request): Promise<Response> {
       html: body.html,
       text: body.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-    });
+    }));
     await admin.from("notifications").upsert(
       {
         user_id: userId,

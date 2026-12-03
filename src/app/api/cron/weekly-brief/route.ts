@@ -24,6 +24,9 @@
  * preview (ignored on broadcasts). A broadcast is idempotent per week AND
  * template version.
  * `?dry=1` renders and counts without sending or writing (preview use).
+ * `?dry=1&audit=1` is the practice run (/api/ops/email-dry-run): every
+ * recipient rendered as a broadcast would, per-person verdicts returned.
+ * Content findings: only BLOCK holds a person's email (lint-policy.ts).
  * Runs hourly on Tuesday (vercel.json) with a time budget, so a run that
  * cannot finish leaves the rest to the next hour; idempotent per week.
  */
@@ -39,7 +42,11 @@ import { briefFrom } from "@/lib/email/sender";
 import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
-import { holdUrl, noticeKind, readSendGate, sendLabel, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { claimSend } from "@/lib/email/send-claim";
+import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
+import { classifyLint } from "@/lib/email/lint-policy";
+import { weekGuard } from "@/lib/email/game-day/week-guard";
+import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
@@ -63,6 +70,11 @@ async function handleCron(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const dry = url.searchParams.get("dry") === "1";
   const force = url.searchParams.get("force") === "1";
+  // Practice run (2026-12-02 audit): with dry, render every recipient the
+  // way a broadcast would, whatever the Hold / notice state, and report each
+  // one's content-check verdict. Never sends, never writes a send row.
+  // Reached read-only through /api/ops/email-dry-run.
+  const audit = dry && url.searchParams.get("audit") === "1";
 
   const cronSecret = process.env.CRON_SECRET;
   if (isProd() && !cronSecret) {
@@ -93,6 +105,10 @@ async function handleCron(request: Request): Promise<Response> {
   }
   const notice = url.searchParams.get("notice") === "1" || url.pathname.endsWith("/notice");
   const requestedMode = notice ? "preview" : url.searchParams.get("mode");
+  // The notice cron runs hourly across the day before and the day of the
+  // send, so a version merged after the first preview still gets one; outside
+  // that window there is nothing to preview yet.
+  if (notice && !inNoticeWindow(BRIEF_CRON, new Date())) return NextResponse.json({ ok: true, note: "outside_notice_window" });
   const now = new Date();
   const slot: SendSlot = { email: "weekly-brief", version: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slotDate(BRIEF_CRON, now) };
   const admin = getAdminClient();
@@ -110,10 +126,11 @@ async function handleCron(request: Request): Promise<Response> {
     requestedMode,
     noticeSentAt: gate.noticeSentAt,
     held: gate.held,
+    sendNowAt: gate.sendNowAt,
     now,
   });
   console.log("[cron:weekly-brief:guard]", JSON.stringify({ ...guard, template: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slot.slot }));
-  if (guard.mode === "held") {
+  if (guard.mode === "held" && !audit) {
     console.info("[email:held]", "weekly-brief", slot.version, slot.slot);
     return NextResponse.json({ ok: true, mode: "held", template: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slot.slot });
   }
@@ -122,7 +139,7 @@ async function handleCron(request: Request): Promise<Response> {
   if (guard.mode === "refuse" && !dry) {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
-  const preview = guard.mode === "preview" ? new Set(guard.to) : null;
+  const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
   const from = briefFrom();
 
@@ -160,8 +177,27 @@ async function handleCron(request: Request): Promise<Response> {
   const doneThisWeek = new Set(
     (marks ?? []).filter((m) => m.kind === sendKind && m.status === "sent" && !forceResend).map((m) => m.user_id as string),
   );
+  // One brief per person per week, under ANY template version (2026-12-02
+  // audit): a fix merged mid-week must never re-mail someone who already
+  // got that week's brief. Same rule game-day has had since 2026-11-29.
+  if (!forceResend && !notice && sendMode === "broadcast" && ids.length) {
+    const weekPrefix = `${weekKind}_`;
+    const { data: weekRows, error: weekErr } = await admin
+      .from("notifications")
+      .select("user_id, kind")
+      .in("user_id", ids)
+      .eq("status", "sent")
+      .like("kind", `${weekPrefix.replace(/_/g, "\\_")}%`);
+    if (weekErr) {
+      console.error("[cron:weekly-brief:week-check]", weekErr.message);
+      return NextResponse.json({ ok: false, error: "week_check_failed" }, { status: 500 });
+    }
+    for (const u of weekGuard((weekRows ?? []).map((r) => ({ user_id: r.user_id as string, kind: r.kind as string })), weekPrefix, "broadcast").sentUsers) doneThisWeek.add(u);
+  }
 
-  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, not_admin: 0, lint_blocked: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0 };
+  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, lint_reasons: {} as Record<string, number> };
+  /** Practice run only: one row per recipient, no email addresses. */
+  const auditRows: Array<{ user: string; status: "would_send" | "would_send_flagged" | "held" | "already_sent" | "deferred"; block: string[]; warn: string[]; repaired: string[]; leagues: number }> = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
 
@@ -179,12 +215,19 @@ async function handleCron(request: Request): Promise<Response> {
       result.flag_off++;
       return;
     }
-    if (optedOut.has(userId) || doneThisWeek.has(userId)) {
+    const auditUser = (profile.sleeper_username as string | null) ?? `account ${userId.slice(0, 8)}`;
+    if (optedOut.has(userId)) {
+      result.skipped++;
+      return;
+    }
+    // A practice run still renders people already sent this week: it checks the email, not the ledger.
+    if (doneThisWeek.has(userId) && !audit) {
       result.skipped++;
       return;
     }
     if (Date.now() - started > TIME_BUDGET_MS) {
       result.deferred++;
+      if (audit) auditRows.push({ user: auditUser, status: "deferred", block: [], warn: [], repaired: [], leagues: 0 });
       return;
     }
     const unsub = unsubscribeUrl(appUrl, userId);
@@ -243,17 +286,63 @@ async function handleCron(request: Request): Promise<Response> {
     // The content lint blocks a broadcast; a preview still goes out with
     // the failures listed on top so the owner sees what would be blocked.
     const sentAt = new Date();
-    if (!preview && brief.lint.length > 0) {
-      result.lint_blocked++;
-      console.error("[cron:weekly-brief:lint]", userId, JSON.stringify(brief.lint));
+    // Only a BLOCK finding (wrong or non-compliant) holds this person's
+    // email; style findings send and open an incident for a template fix
+    // (lint-policy.ts, 2026-12-02 audit).
+    const verdict = classifyLint(brief.lint);
+    if (audit) {
+      auditRows.push({
+        user: auditUser,
+        status: doneThisWeek.has(userId) ? "already_sent" : verdict.block.length ? "held" : verdict.warn.length ? "would_send_flagged" : "would_send",
+        block: verdict.block,
+        warn: verdict.warn,
+        repaired: brief.repaired,
+        leagues: leagues.length,
+      });
+      if (verdict.block.length) {
+        result.lint_blocked++;
+        for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
+      } else if (verdict.warn.length) result.lint_warned++;
+      if (brief.repaired.length) result.lint_repaired++;
       return;
     }
+    if (brief.repaired.length) {
+      result.lint_repaired++;
+      console.error("[email:lint-repaired]", "weekly-brief", userId, JSON.stringify(brief.repaired));
+    }
+    if (!preview && verdict.block.length > 0) {
+      result.lint_blocked++;
+      for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
+      console.error("[cron:weekly-brief:lint]", userId, JSON.stringify(verdict.block));
+      return;
+    }
+    if (!preview && verdict.warn.length > 0) {
+      result.lint_warned++;
+      console.error("[email:lint-warn]", "weekly-brief", userId, JSON.stringify(verdict.warn));
+    }
     if (dry || !resend) return;
+    // Claim the recipient first, so an overlapping run (a second Send now,
+    // or Send now during the scheduled cron) cannot email them twice.
+    if (!preview && !notice) {
+      let claimed = false;
+      try {
+        claimed = await claimSend(admin, userId, sendKind);
+      } catch (err) {
+        result.failed++;
+        console.error("[cron:weekly-brief:claim]", userId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        return;
+      }
+      if (!claimed) {
+        result.skipped++;
+        return;
+      }
+    }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
+    const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold
-      ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, note: "Monday night's game and the odds refresh when it sends." })
+      ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Monday night's game and the odds refresh when it sends." })
       : { html: brief.html, text: brief.text };
-    const { error: sendErr } = await resend.emails.send({
+    const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from,
       to: email,
       replyTo,
@@ -261,8 +350,8 @@ async function handleCron(request: Request): Promise<Response> {
       html: body.html,
       text: body.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-    });
-    await admin.from("notifications").upsert(
+    }));
+    const { error: markErr } = await admin.from("notifications").upsert(
       {
         user_id: userId,
         league_id: OPT_OUT.league_id,
@@ -273,6 +362,7 @@ async function handleCron(request: Request): Promise<Response> {
       },
       { onConflict: "user_id,league_id,kind" },
     );
+    if (markErr) console.error("[cron:weekly-brief:mark]", userId, markErr.message);
     // The app shows these trades exactly as emailed until their trade-by
     // time (decisions/emailed.ts). Best-effort; never fails the send.
     if (!sendErr) {
@@ -291,7 +381,13 @@ async function handleCron(request: Request): Promise<Response> {
   const worker = async () => {
     for (let profile = queue.shift(); profile; profile = queue.shift()) {
       if (unsubscribeUnconfigured) return;
-      await handleProfile(profile);
+      // One person's error never stops the batch (2026-12-02 audit).
+      try {
+        await handleProfile(profile);
+      } catch (err) {
+        result.failed++;
+        console.error("[cron:weekly-brief:user]", profile.id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
     }
   };
   await Promise.all(Array.from({ length: SEND_CONCURRENCY }, worker));
@@ -302,6 +398,7 @@ async function handleCron(request: Request): Promise<Response> {
   // One summary line per run so the Vercel log answers "why zero sent"
   // (flag_off = override not live, skipped = opted out / already sent).
   console.log("[cron:weekly-brief:result]", JSON.stringify({ ...result, profiles: (profiles ?? []).length, from }));
+  if (audit) return NextResponse.json({ ...result, audit: auditRows.sort((a, b) => a.user.localeCompare(b.user)) });
   return NextResponse.json(result);
 }
 

@@ -1,3 +1,4 @@
+import { lookBackResult } from "@/lib/email/trade-desk/render";
 /**
  * The weekly brief's look-back (Isaiah, 2026-12-01: "some reflection on the
  * last week"): lineups in hindsight and last week's trade calls, checked.
@@ -86,6 +87,22 @@ async function main() {
     lineup: { swaps: [{ sat: { id: "b1", name: "B", pts: 14 }, started: { id: "s1", name: "S", pts: 10 }, satAvg: 5, startedAvg: 7, visible: false }], flipped: false } as never,
   });
   check("'already optimal' is not graded on a swap nobody could see", optOk.checked.length === 0);
+  // A tie (bench and starter scored the same) once read "0 pts left" / "0 pts",
+  // which the content check flags as a zero value line and blocks the whole
+  // brief (incidents #340-#342, 2026-12-03).
+  const tieRow = { roster_id: 1, matchup_id: 1, points: 20, starters: ["s1", "b2"], players: ["s1", "s2", "b1", "b2"], players_points: { s1: 9, s2: 0, b1: 9, b2: 0 } } as never;
+  const tie = gradeGameDayCalls({
+    rows: [
+      it("lineup_verdict", { status: "swaps", starters: [{ id: "s1" }, { id: "s2" }] }),
+      it("lineup_swap", { bench: { id: "b1", name: "Bench One" }, starter: { id: "s1", name: "Start One" } }),
+      it("lineup_swap", { bench: { id: "b2", name: "Bench Two" }, starter: { id: "s2", name: "Start Two" } }),
+    ],
+    week: 13, leagueId: "L1", leagueName: "Lg", myRow: tieRow, lineup: null,
+  });
+  const zeroLine = /\b0 (value )?(points|pts)\b|about 0\b|worth 0\b/;
+  check("a tied call you ignored reads 'same score', never '0 pts left'", tie.checked.find((c) => c.quote.includes("Bench One"))?.sub === "same score", tie.checked.map((c) => c.sub).join());
+  check("a tied call you followed reads 'same score', never '0 pts'", tie.checked.find((c) => c.quote.includes("Bench Two"))?.sub === "same score", tie.checked.map((c) => c.sub).join());
+  check("no graded call sub trips the zero value lint", tie.checked.every((c) => !zeroLine.test(c.sub)));
   check("a kept trade call reads 'You passed', graded Jan", checkedTradeCall(kept).did === "You passed on it." && checkedTradeCall(kept).grade === "jan");
   check("a traded player is 'gone', graded Jan", checkedTradeCall(gone).grade === "gone" && checkedTradeCall(gone).sub === "graded Jan");
 
@@ -122,7 +139,15 @@ async function main() {
   check("no healthy TE fires an empty-slot claim, even for a low-value TE", te.length === 1 && te[0].reasonKind === "empty_slot" && te[0].add.name === "Waiver TE", JSON.stringify(te[0]));
   check("the empty-slot reason names both hurt TEs", te[0]?.reason === "No healthy TE to start: Brock Bowers (Out) and Backup TE (IR) are out.", te[0]?.reason);
   check("the drop comes from the bench at any position, never the hurt TE", te[0]?.drop?.name === "Deep RB", te[0]?.drop?.name);
-  check("the drop says why, and names the close second", /lowest-value player on your bench/.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
+  check("the drop says why, and names the close second", /lowest-value player on your .+ bench/.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
+  // 2026-12-02 Send now: the same lowest bench player in two leagues rendered one
+  // sentence twice, and a 0-value drop read "0 value points"; both blocked briefs.
+  const twin = (name: string) => waiverClaims({
+    leagueId: name, leagueName: name, settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
+    starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => (id === "r3" ? 0.2 : tv[id]),
+  })[0]?.dropWhy ?? "";
+  check("the same drop in two leagues reads as two different sentences", twin("Europa") !== twin("Dynasty Disasters") && twin("Europa").includes("your Europa bench"), twin("Europa"));
+  check("a drop worth under 1 never reads as 0 value points", twin("Europa").includes("under 1 value point") && !/\b0 value points\b/.test(twin("Europa")), twin("Europa"));
   const open = waiverClaims({
     leagueId: "L2", leagueName: "12 Man.", settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
     starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => tv[id], rosterSpots: 10,
@@ -145,6 +170,9 @@ async function main() {
   check("two empty slots, 1 over: the overage is paid once (2 drops, then 1)", two.length === 2 && dropCount.join() === "2,1", JSON.stringify(two.map((c) => [c.position, c.drop?.name, c.extraDrops?.map((d) => d.name)])));
   check("at the limit, one drop and no extras", te[0]?.extraDrops?.length === 0 && te[0]?.overLimit === 0);
   check("an open roster spot needs no drop", open[0]?.drop === null && /open roster spot/.test(open[0]?.dropWhy ?? ""));
+  // 2026-12-02 Send now: two empty-slot claims in one league both said "You have an open roster spot in X, so nobody has to go."
+  check("an open-spot line names the add, so two claims in one league never repeat it", (open[0]?.dropWhy ?? "").includes(`adding ${open[0]?.add.name} needs no drop`), open[0]?.dropWhy ?? "");
+  check("an empty lineup reads 'no points', never '0.0 pts'", lookBackResult({ actual: 0, opp: null, won: null } as never) === "no points");
   const capped = topClaims([mk("a", "thin", 30), mk("b", "stash", 5), mk("e1", "empty_slot", 1), mk("e2", "empty_slot", 2), mk("e3", "empty_slot", 1)]);
   check("every empty slot makes the email, past the 2-claim cap", capped.filter((c) => c.reasonKind === "empty_slot").length === 3 && capped.length === 3, capped.map((c) => c.add.name).join());
 
@@ -224,7 +252,7 @@ async function main() {
     check("brief lint stays clean with the look-back", brief.lint.length === 0, brief.lint.join(" | "));
     check("every button is legible in Gmail (own fill, 4.5:1, a label)", buttonContrast(brief.html).length === 0, buttonContrast(brief.html).join(" | "));
     const sellers = leagues.flatMap((l) => l.week?.shifts ?? []).filter((x) => x.role === "seller" && x.action);
-    check("a seller line names a player to get, one to give, and who he replaces", sellers.every((x) => /^(At [<>]?\d+% to make the playoffs, .+ is worth more to them as a trade chip\. )?Offer .+ \(\d+\) for .+ \(\d+\): he would start over your .+ \(\d+\)\.$/.test(x.action!)), sellers.map((x) => x.action).join(" | "));
+    check("a seller line names a player to get, one to give, and who he replaces", sellers.every((x) => /^(At [<>]?\d+% to make the playoffs, .+ is worth more to them as a trade chip\. )?Offer .+ \(\d+(, [a-z A-Z]+)?\) for .+ \(\d+\), (about even by the engine's trade values|you add \d+% by the engine's trade values|\d+% under his value, so expect a counter): he would start over your .+ \(\d+\)\.$/.test(x.action!)), sellers.map((x) => x.action).join(" | "));
     const { approvedSections } = await import("../src/lib/email/trade-desk/lint");
     const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
     const dm = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: first.resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });

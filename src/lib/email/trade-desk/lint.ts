@@ -25,6 +25,18 @@ export const BANNED: Array<[RegExp, string]> = [
   ...AMBIGUOUS_STATUS_RULES,
 ];
 
+/**
+ * Sentence boundary for the "same sentence twice" checks: a period or
+ * question mark then whitespace, but not after a name suffix or title.
+ * Splitting at "Sr." cut "2 claims worth making: add Anthony Richardson Sr."
+ * out of both the inbox preheader and the hero, which say the same move in
+ * different words, and blocked 15 briefs on 2026-12-02.
+ */
+// A period followed by a lowercase word or a digit is not a sentence end
+// either: a league name like "12 Man." or "777." sits mid-sentence ("your
+// 12 Man. bench").
+export const SENTENCE_END = /(?<!\b(?:Jr|Sr|St|Mr|Mrs|Dr|vs)\.)(?<=[.?])\s+(?![a-z0-9])/;
+
 export function visibleText(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -111,6 +123,16 @@ export function withoutScorePairs(text: string): string {
   return SCORE_PAIRS.reduce((t, re) => t.replace(re, " "), text);
 }
 
+/**
+ * Every sentence (over 40 characters) the reader sees more than once, in
+ * full. The lint reports the first; the send repairs them all
+ * (lint-policy.ts dropRepeatedSentences).
+ */
+export function repeatedSentences(body: string): string[] {
+  const sentences = body.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
+  return [...new Set(sentences.filter((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s)))];
+}
+
 const PLACEHOLDER_ADDRESS = /\[mailing address|\(mailing address\)/i;
 
 export function lintTradeDesk(args: {
@@ -162,12 +184,13 @@ export function lintTradeDesk(args: {
   const names = userSuppliedNames(m);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
-  if (/\b0 (value )?(points|pts)\b|about 0\b|worth 0\b/.test(body)) f.push("a zero value line");
+  // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
+  const zero = body.match(/[^\n]{0,60}(?:\b0 (?:value )?(?:points|pts)\b|about 0\b|worth 0\b)[^\n]{0,20}/);
+  if (zero) f.push(`a zero value line: "${zero[0].trim()}"`);
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
-  const sentences = body.split(/(?<=[.?])\s+|\n/).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
-  const dup = sentences.find((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s));
+  const dup = repeatedSentences(body)[0];
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
@@ -211,7 +234,7 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
       if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push(`item ${item.id} has a 0% or 100% probability`);
       // The repeat rule is for the email; app-only items (e.g. two leagues past
       // the same deadline) may honestly share a sentence.
-      if (item.delivery.emailed) sentences.push(...raw.split(/(?<=[.?])\s+/).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
+      if (item.delivery.emailed) sentences.push(...raw.split(SENTENCE_END).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
     }
   }
   const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x));

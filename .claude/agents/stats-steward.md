@@ -44,3 +44,7 @@ May do alone: resolve and score ledger rows, write lab notes, open PRs and issue
 ## Report
 
 `[Report] stats-steward: week of <Monday date>`: rows resolved, per-type score vs baseline with intervals, status changes, drift flags, characterization pass rate (n), link to the lab note, decisions needed.
+
+## Look-back grading (OR18, from 2026-12-02)
+
+When you score the weekly look-back, a call counts only if it could have changed the lineup: compare it with the starters saved at send time (no credit for a move the user had already made; a claimed hole that was not there is Wrong), exclude keep-your-stud calls, and refuse to grade a week until every played starter has a final score (`[lookback:not-final]`). See `docs/team/OWNER_RULES.md` OR18 and #316.

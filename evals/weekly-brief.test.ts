@@ -31,9 +31,10 @@ import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
-import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS } from "../src/lib/email/send-guard";
+import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
 import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
-import { gateFromRows, holdKind, holdUrl, noticeKind, sendLabel, slotDate, verifyHold, withHoldBanner } from "../src/lib/email/holds";
+import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
+import { gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
 
 let passed = 0;
 let failed = 0;
@@ -183,6 +184,13 @@ console.log("\n── compliance + escaping ──");
 for (const [n, b] of [["free", free], ["pro", pro], ["none", none]] as const) {
   check(`${n}: unsubscribe + address in html and text`, b.html.includes("unsubscribe") && b.text.includes("PO Box 1, Chicago IL") && b.html.includes("PO Box 1, Chicago IL"));
   check(`${n}: beta + reply ask`, /BETA/.test(b.html) && b.text.includes("Hit reply") && b.text.includes("Isaiah, founder"));
+}
+// Design QA 2026-12-02: the week table scrolled 6 px sideways at 390 px because
+// three of its four columns refused to wrap. Only the result column may.
+{
+  const rows = (pro.html.match(/<tr><td style="padding:10px 6px 10px 0;[\s\S]*?<\/tr>/g) ?? []);
+  const stiff = rows.map((r) => (r.match(/<td style="[^"]*white-space:nowrap/g) ?? []).length);
+  check("week table: at most one no-wrap cell per row (fits 390 px)", rows.length > 0 && stiff.every((n) => n <= 1), stiff.join(","));
 }
 check("team names are escaped in html", !pro.html.includes("<script>Evil") );
 check("league name is escaped", pro.html.includes("Finders &amp; Keepers"));
@@ -392,6 +400,11 @@ check("the guard reads no approval env var", !/APPROVED_VERSION/.test(readFileSy
 check("force is ignored on broadcasts", !honorForce(true, "broadcast") && honorForce(true, "preview"));
 check("a new version gets a new broadcast key (deliberate resend)", briefSendKind("wb_w12", "v1", "broadcast") !== briefSendKind("wb_w12", "v2", "broadcast"));
 check("preview key never equals the broadcast key", briefSendKind("wb_w12", "v1", "preview") !== briefSendKind("wb_w12", "v1", "broadcast"));
+check("send now a minute ago with no notice: broadcast", g({ noticeSentAt: null, sendNowAt: new Date(NOW.getTime() - 60_000) }).mode === "broadcast");
+check("send now still loses to a hold", g({ held: true, sendNowAt: new Date(NOW.getTime() - 60_000) }).mode === "held");
+check(`send now older than ${SEND_NOW_WINDOW_HOURS}h does not authorize a later send`, g({ noticeSentAt: null, sendNowAt: new Date(NOW.getTime() - (SEND_NOW_WINDOW_HOURS + 1) * 3_600_000) }).mode === "preview");
+check("a Wednesday send now cannot pre-approve the next Tuesday (same slot date)", g({ noticeSentAt: null, sendNowAt: new Date("2026-12-02T23:00:00Z") }).mode === "preview");
+check("?mode=preview beats send now", g({ requestedMode: "preview", sendNowAt: NOW }).mode === "preview");
 
 console.log("\n── hold links and send slots ──");
 {
@@ -415,6 +428,18 @@ console.log("\n── hold links and send slots ──");
     { kind: noticeKind({ ...s, version: "old" }), status: "sent", sent_at: "2026-12-01T13:00:00Z" },
   ]);
   check("gate counts only sent notices for this version", gate.noticeSentAt?.toISOString() === "2026-12-07T13:02:00.000Z" && !gate.held);
+  const sn = sendNowUrl("https://dynastygeneral.app", uid, s)!;
+  const snT = new URL(sn).searchParams.get("t")!;
+  check("send now link points at the send now page", sn.startsWith("https://dynastygeneral.app/api/email/send-now?"));
+  check("send now token verifies for its send and not as a hold token", verifySendNow(uid, s, snT) && !verifyHold(uid, s, snT) && !verifySendNow(uid, s, t));
+  check("gate reads the latest send now tap", gateFromRows(s, [{ kind: sendNowKind(s), status: "sent", sent_at: "2026-12-03T01:00:00Z" }, { kind: sendNowKind(s), status: "sent", sent_at: "2026-12-03T02:00:00Z" }]).sendNowAt?.toISOString() === "2026-12-03T02:00:00.000Z");
+  const both = withHoldBanner("<body><p>hi</p></body>", "hi", { email: "weekly-brief", version: V, when: "x", holdUrl: link, sendNowUrl: sn });
+  check("banner carries the Send now button when given", /Send now<\/a>/.test(both.html) && both.text.includes(sn) && !/background:/.test(both.html));
+  check("both crons put Send now on notice runs", ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].every((f) => /sendNowUrl: sendNow/.test(readFileSync(join(process.cwd(), f), "utf8"))));
+  check("both crons pass the send now tap to the guard", ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].every((f) => /sendNowAt: gate\.sendNowAt/.test(readFileSync(join(process.cwd(), f), "utf8"))));
+  const snPage = readFileSync(join(process.cwd(), "src/app/api/email/send-now/route.ts"), "utf8");
+  check("send now page only writes and sends on POST", /export async function GET[\s\S]*?\n\}/.exec(snPage)?.[0].includes("recordSendNow") === false && /export async function POST[\s\S]*recordSendNow/.test(snPage));
+  check("send now refuses a version that is no longer deployed", /deployedVersion\(/.test(snPage) && /!== deployedVersion/.test(snPage));
   check("any hold row holds", gateFromRows(s, [{ kind: holdKind(s), status: "sent", sent_at: "2026-12-07T15:00:00Z" }]).held);
   check("send label reads in Central time", sendLabel("2026-12-08", 13) === "Tue Dec 8, 7:00 AM CT", sendLabel("2026-12-08", 13));
   const wrapped = withHoldBanner("<!doctype html><html><body style=\"x\"><p>hi</p></body></html>", "hi", { email: "weekly-brief", version: V, when: "Tue Dec 8, 7:00 AM CT", holdUrl: link });
@@ -424,6 +449,19 @@ console.log("\n── hold links and send slots ──");
   check("banner has no em dash", !wrapped.html.includes("\u2014") && !wrapped.text.includes("\u2014"));
   const page = readFileSync(join(process.cwd(), "src/app/api/email/hold/route.ts"), "utf8");
   check("hold page only writes on POST (mail scanners open links)", /export async function GET[\s\S]*?\n\}/.exec(page)?.[0].includes("setHold") === false && /export async function POST[\s\S]*setHold/.test(page));
+}
+
+console.log("\n── duplicate-sentence check and name suffixes (2026-12-02) ──");
+{
+  const split = (t: string) => t.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x));
+  const preheaderAndHero = "2 claims worth making: add Anthony Richardson Sr. in Europa\n2 claims worth making: add Anthony Richardson Sr. in Europa, Kalif Raymond in 12 Man.";
+  const parts = split(preheaderAndHero);
+  check("a Sr. suffix does not end a sentence (the preheader and hero no longer read as a repeat)", new Set(parts).size === parts.length, JSON.stringify(parts));
+  const real = "Marvin Harrison Jr. is the add worth making in Europa this week. Marvin Harrison Jr. is the add worth making in Europa this week.";
+  const r = split(real);
+  check("a real repeated sentence with a suffix is still caught", r.length === 2 && r[0] === r[1], JSON.stringify(r));
+  const dots = split("Jalen McMillan is the lowest-value player on your 12 Man. bench (5 value points, IR). Jalen McMillan is the lowest-value player on your 777. bench (5 value points, IR).");
+  check("a league name ending in a period stays inside its sentence (12 Man., 777.)", dots.length === 2 && dots[0] !== dots[1] && dots[0].includes("12 Man. bench"), JSON.stringify(dots));
 }
 
 console.log("\n── sender display name ──");
@@ -481,8 +519,14 @@ console.log("\n── missing preview notice opens an incident ──");
   check("GAME_DAY_CRON matches the earliest vercel.json game-day hour", Number(hours.split(",")[0]) === GAME_DAY_CRON.hourUtc && Number(dow) === GAME_DAY_CRON.weekdayUtc, gd);
   check("next game-day send from Monday is Sunday 16:00 UTC", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-13T16:00:00.000Z");
   const notice = (p: string) => vercel.crons.find((c) => c.path === p)?.schedule;
-  check("brief notice runs Monday at the brief hour, a day ahead", notice("/api/cron/weekly-brief/notice") === `0 ${BRIEF_CRON.hourUtc} * * ${(BRIEF_CRON.weekdayUtc + 6) % 7}`);
-  check("game-day notice runs Saturday at the game-day hour, a day ahead", notice("/api/cron/game-day/notice") === `0 ${GAME_DAY_CRON.hourUtc} * * ${(GAME_DAY_CRON.weekdayUtc + 6) % 7}`);
+  const routesForNotice = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
+  check("brief notice runs hourly the day before and the day of the send", notice("/api/cron/weekly-brief/notice") === `0 * * * ${(BRIEF_CRON.weekdayUtc + 6) % 7},${BRIEF_CRON.weekdayUtc}`);
+  check("game-day notice runs hourly the day before and the day of the send", notice("/api/cron/game-day/notice") === `0 * * * ${(GAME_DAY_CRON.weekdayUtc + 6) % 7},${GAME_DAY_CRON.weekdayUtc}`);
+  check("notice window opens 24h before the brief send", inNoticeWindow(BRIEF_CRON, new Date("2026-12-07T13:00:00Z")) && !inNoticeWindow(BRIEF_CRON, new Date("2026-12-07T12:00:00Z")));
+  check("a late merge before the send still previews (Tue 01:00)", inNoticeWindow(BRIEF_CRON, new Date("2026-12-08T01:00:00Z")));
+  check("no preview after the send time (it would describe a send already past)", !inNoticeWindow(BRIEF_CRON, new Date("2026-12-08T14:00:00Z")));
+  check("no notice on Wednesday for next week's brief", !inNoticeWindow(BRIEF_CRON, new Date("2026-12-09T00:00:00Z")));
+  check("both crons skip a notice outside the window", routesForNotice.every((r) => /notice && !inNoticeWindow\(/.test(r)));
   check("welcome notice runs daily", notice("/api/cron/welcome-notice") === "0 15 * * *");
   check("no cron path uses a query string", vercel.crons.every((c) => !c.path.includes("?")));
   const watch = readFileSync(join(process.cwd(), "scripts/ops/incident-watch.mjs"), "utf8");

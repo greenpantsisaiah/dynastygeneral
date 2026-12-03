@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { statusRecital } from "../src/lib/voice/tagline-rules";
 
 const USERNAME = "izzydabomb";
 const GAMES_CSV = join(__dirname, "fixtures", "real-leagues", "nflverse-games-2026.csv");
@@ -37,9 +38,7 @@ const GAMES_CSV = join(__dirname, "fixtures", "real-leagues", "nflverse-games-20
  * Invariant ids that fail on main today, with the open PR that fixes each.
  * Remove the entry in the PR that fixes it (this suite fails until you do).
  */
-const KNOWN_OPEN: Record<string, string> = {
-  "sunday_night: headline does not call every lineup set while a slot is empty": "#239",
-};
+const KNOWN_OPEN: Record<string, string> = {};
 
 let passed = 0;
 let failed = 0;
@@ -185,7 +184,7 @@ async function main() {
 
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
-  const { agreeLine, buildLineupDesk, lineupVerdict, panelHeadline } = await import("../src/lib/email/game-day/panel");
+  const { agreeLine, buildLineupDesk, fitsHeadline, headlineMove, lineupVerdict, panelHeadline } = await import("../src/lib/email/game-day/panel");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
   const { nothingToSet } = await import("../src/lib/email/game-day/lineup");
   const { hasGameDayRead } = await import("../src/lib/email/trade-desk/render");
@@ -214,6 +213,9 @@ async function main() {
   const SUN_AFTER_EARLY = iso(noonSunday.getTime() + 1.5 * HOUR);
   const SUN_NIGHT = iso(noonSunday.getTime() + 9 * HOUR); // SNF on
   const TUE = iso(noonSunday.getTime() + 48 * HOUR); // Tue noon CT
+  // Thursday before the week's first game (Thursday lock, 2026-12-02: Isaiah read a Thursday-lock call on Wednesday).
+  const firstKick = Math.min(...[...schedule.byTeam.values()].map((k) => k.at.getTime()));
+  const THU_LOCK = iso(firstKick - 3 * HOUR);
   const playoffWeek = Math.min(...base.leagues.map((l) => Number((l.league.settings as Record<string, unknown> | undefined)?.playoff_week_start ?? 15)));
   const playoffSunday = sundayEarly(parseNflSchedule(gamesCsv, ns.season, playoffWeek));
 
@@ -371,6 +373,14 @@ async function main() {
       },
       mutate: () => ({ bye: { id: target.playerId } }),
     },
+    // Before the week's first kickoff: every Thursday move must still be open (no past locks), and no copy says "today" wrongly.
+    { name: "thursday_lock", now: THU_LOCK, lineups: true },
+    {
+      // A starter is back from injury (Isaiah, 2026-12-02): Kenneth Walker III returns, so Emmett Johnson's games
+      // while Walker was out no longer count. Every RB / TE / QB lead in the snapshot who is Out comes back.
+      name: "returning_starter", now: SUN_SEND, lineups: true,
+      mutate: () => ({ returning: true }),
+    },
     {
       name: "tuesday_results", now: TUE, brief: true,
       mutate: (snap) => {
@@ -424,6 +434,7 @@ async function main() {
       onlyLeague?: boolean;
       failLeague?: string;
       playoffs?: Record<string, PlayoffCase>;
+      returning?: boolean;
     };
     const restoreReplay = installSnapshotFetch(snap);
     let restore = restoreReplay;
@@ -440,6 +451,14 @@ async function main() {
       };
     }
     if (effect.injure) await patchPlayer(snap, effect.injure.id, { injury_status: effect.injure.status });
+    if (effect.returning) {
+      for (const [id, p] of Object.entries(snap.players)) {
+        const r = p as Record<string, unknown>;
+        if ((r.injury_status === "Out" || r.injury_status === "IR") && r.depth_chart_order === 1 && ["QB", "RB", "TE"].includes(String(r.position))) {
+          await patchPlayer(snap, id, { injury_status: null, status: "Active" });
+        }
+      }
+    }
     const wk = Number((snap.nfl_state as { week: number }).week);
     const weekSchedule = cloneSchedule(wk === ns.week ? schedule : parseNflSchedule(gamesCsv, ns.season, wk));
     sc.schedule?.(weekSchedule);
@@ -535,6 +554,19 @@ async function main() {
         const bad = recommended.filter((p) => (p.injury && CANT_PLAY.has(p.injury)) || p.bye || p.locked || p.offRoster || !p.kickoff);
         check(`${sc.name}: never recommends a player who is out, on bye, or already locked`, bad.length === 0, bad.map((p) => `${p.name} ${p.injury ?? ""}${p.bye ? " bye" : ""}${p.locked ? " locked" : ""}`).join(", "));
 
+        // A rate built from a backup's fill-in games never drives a call once the starter is back (OR19).
+        const thin = panel.leagues.flatMap((l) => l.swaps.map((x) => x.bench)).filter((p) => p.roleShift && (!p.ppg || p.ppg.games < 3));
+        check(`${sc.name}: no swap rests on fill-in games for a returning starter`, thin.length === 0, thin.map((p) => `${p.name} (${p.roleShift!.lead})`).join(", "));
+        if (effect.returning) {
+          // Emmett Johnson's 777. games (weeks 10 and 11) all came while Kenneth Walker III was out.
+          const recs = panel.leagues.flatMap((l) => [...l.fixes.map((f) => f.replacement), ...l.swaps.map((x) => x.bench), ...l.matchups.map((m) => m.alt)]);
+          check(`${sc.name}: Emmett Johnson is never recommended on fill-in games once Walker is back`, !recs.some((p) => p?.name === "Emmett Johnson"), recs.filter(Boolean).map((p) => p!.name).join(", "));
+          check(`${sc.name}: no recommended player's rate counts a returning starter's missed games`, recs.every((p) => !p?.roleShift || (p.ppg?.games ?? 0) === p.roleShift.gamesAll - p.roleShift.fillInGames));
+        }
+        // No status roll call on any lineup surface (OR20).
+        const recital = statusRecital(`${email.text} ${desk?.headline ?? ""} ${desk?.sub ?? ""}`);
+        check(`${sc.name}: no injury-status roll call in the game day email or /home desk`, !recital, recital ?? "");
+
         // A starter who cannot play, before his kickoff, always gets a fix.
         if ((effect.injure && CANT_PLAY.has(effect.injure.status)) || effect.bye) {
           const id = (effect.injure ?? effect.bye)!.id;
@@ -572,8 +604,20 @@ async function main() {
           // The action box's first move is the headline's first move (live week 16, 2026-11-29: headline said
           // the Finders Keepers swap first, the box said "First, fix the empty K in 777.").
           const box = agreeLine(panel.leagues);
-          const fm = (box.match(/^First, (.+?)\.(?: Check the|$)/)?.[1] ?? box.match(/ 1\. (.+?)\.(?: 2\. | Check the|$)/)?.[1] ?? "").toLowerCase();
-          if (fm) check(`${sc.name}: action box starts with the headline's move`, panelHeadline(panel).toLowerCase().includes(fm), `${panelHeadline(panel)} || ${box}`);
+          // #243: one ordering rule. The headline names the same first move (full names, or surnames when it would run
+          // past 3 phone lines) and the box lists it first.
+          const hm = headlineMove(panel);
+          if (hm) {
+            check(`${sc.name}: action box starts with the headline's move`, (panelHeadline(panel).includes(hm.clause) || panelHeadline(panel).includes(hm.short)) && (box.startsWith(`First, ${hm.clause}`) || box.toLowerCase().includes(` 1. ${hm.clause}`.toLowerCase())), `${panelHeadline(panel)} || ${box}`);
+          }
+          // #243: the headline is the count plus the first move, at most 3 lines at 390 px; no bare "Then 1 in 777.".
+          check(`${sc.name}: headline fits 3 phone lines`, fitsHeadline(desk.headline), `${[...desk.headline].length}: ${desk.headline}`);
+          check(`${sc.name}: headline never lists other leagues without their moves`, !/\bThen \d+ (?:in|more)\b/.test(desk.headline), desk.headline);
+          // #243: every Strategist fallback names the starter it replaces.
+          const stratText = email.text.split("\n").join(" ");
+          check(`${sc.name}: every Strategist fallback names the starter it replaces`, !/If (?:one|he) sits, the move is/.test(stratText), stratText.match(/If (?:one|he) sits[^.]*\./)?.[0]);
+          // #239 / #243: a slot too late to fill is stated in the headline or on the Strategist card, never hidden.
+          if (missed.length) check(`${sc.name}: a too-late empty slot is named`, missed.every((n) => `${desk.headline} ${stratText}`.includes(`${n} plays without`)), missed.join(", "));
           // design-qa on #244: a list always names every move, and "by lock time" means lock times never go backwards.
           check(`${sc.name}: order box never points at a list it does not show`, !/in the order above/.test(box), box);
           if (/^In this order, by lock time[.;]/.test(box)) {

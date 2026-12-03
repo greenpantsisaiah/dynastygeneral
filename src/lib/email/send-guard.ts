@@ -18,6 +18,12 @@ export type SendMode =
 
 /** A preview notice must reach the admin list at least this long before users get the email. */
 export const HOLD_LEAD_HOURS = 12;
+/**
+ * A Send now tap (holds.ts sendNowKind) authorizes a broadcast for this
+ * long. Short on purpose: a Wednesday tap must not pre-approve next
+ * Tuesday's scheduled send, which names the same slot date.
+ */
+export const SEND_NOW_WINDOW_HOURS = 6;
 
 export interface SendGuardInput {
   /** The template version compiled into this deployment. */
@@ -31,6 +37,8 @@ export interface SendGuardInput {
   noticeSentAt: Date | null;
   /** From readSendGate: someone tapped Hold on that preview. */
   held: boolean;
+  /** From readSendGate: when the owner tapped Send now for this version and send. */
+  sendNowAt?: Date | null;
   now: Date;
 }
 
@@ -51,6 +59,12 @@ export function resolveSendMode(input: SendGuardInput): SendMode {
 
   if (input.requestedMode === "preview") return preview("preview_requested");
   if (input.held) return { mode: "held", reason: `held from the preview (version ${input.templateVersion})` };
+  // Send now: the owner approved this exact version moments ago, so the
+  // 12-hour Hold window is moot. Only a fresh tap counts.
+  if (input.sendNowAt) {
+    const age = input.now.getTime() - input.sendNowAt.getTime();
+    if (age >= 0 && age <= SEND_NOW_WINDOW_HOURS * 3_600_000) return { mode: "broadcast" };
+  }
   if (!input.noticeSentAt) return preview(`no_preview_notice (version ${input.templateVersion} never went out as a preview with a Hold button)`);
   const leadHours = (input.now.getTime() - input.noticeSentAt.getTime()) / 3_600_000;
   if (leadHours < HOLD_LEAD_HOURS) return preview(`preview_too_recent (${leadHours.toFixed(1)}h of ${HOLD_LEAD_HOURS}h to hold)`);

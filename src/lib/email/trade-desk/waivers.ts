@@ -34,6 +34,8 @@ export interface WaiverPlayerFact {
   injury: string | null;
   /** Sleeper player `status` ("Active", "Inactive", ...). */
   status?: string | null;
+  /** Sleeper depth chart slot (1 = starter); null when he is not on it. */
+  depthOrder?: number | null;
 }
 
 export interface WaiverClaim {
@@ -200,11 +202,11 @@ export function waiverClaims(args: {
       overLimit,
       dropWhy:
         dropsNeeded === 0
-          ? "You have an open roster spot, so nobody has to go."
+          ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so adding ${d.claim.add.name} needs no drop.`
           : drop && extra.length
-            ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your bench.`
+            ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
             : drop
-              ? `${why(drop).replace(/ \(/, " is the lowest-value player on your bench (")}.`
+              ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
               : null,
       dropAlt: drop && next && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
       gain: Math.round(d.addV - Math.max(0, floor)),
@@ -215,7 +217,8 @@ export function waiverClaims(args: {
 /** Two bench values this close make the drop a judgment call: the email names both and offers Coach. */
 export const CLOSE_DROP = 2;
 const joinNames = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-const valuePts = (n: number) => `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`;
+/** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
+const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`);
 
 /** Email cap (BUILD_SPEC: max 2 claims per email; the full list lives in the app). */
 export const MAX_EMAIL_CLAIMS = 2;

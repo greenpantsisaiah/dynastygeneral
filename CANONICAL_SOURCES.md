@@ -447,6 +447,22 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: pricing a future pick for a trade ask from the scout scale or a hand-written round table.
 - **Bug class avoided**: a trade card that names a buyer but no return, or tells the user to "ask for their draft picks" with no pick named.
 
+### Trade offer construction (what to ask, what to give)
+
+- **Canonical**: `buildAskLadder(args)` (the sell side: what to ask a buyer for) and `offerablePieces(args)` + `offerFairness(give, target)` (the buy side: what to offer a seller) in `src/lib/strategy/verdict/ask.ts`, with `FAIR_BAND` (0.15) and `UNAVAILABLE_STATUSES`.
+- **Returns**: `offerablePieces` returns the user's tradeable pieces inside +/-15% of the target's value, closest first. Redraft: never a player who is Out / IR / PUP / Suspended / NA. Dynasty or keeper: an injured piece only to a rebuilding seller (under 50% playoffs), and the line names the status ("Jayden Higgins, on IR"); to a rebuilder, no piece older than the target. `offerFairness` returns the card wording ("about even by the engine's trade values", "you add 9%...", "9% under his value, so expect a counter").
+- **Consumers**: the brief's seller line (`shiftAction` in `email/trade-desk/league-week.ts`), the sell card ask ladder (`verdict/load.ts`). The seller line's trade-by is stamped in `buildTradeDeskModel` from the same `tradeBy` clock as the cards.
+- **Anti-pattern**: an inline `* FAIR_BAND` filter that picks a trade piece. Lint "no inline fairness-band offer filter (use offerablePieces / buildAskLadder)" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: issue #326 (2026-12-02). The seller line was a second offer builder that checked only the target's health, so 777. (redraft) was told to offer Drake Maye, listed Out, for Omarion Hampton. Locked by `evals/seller-line-offers.test.ts` on the real-league snapshot.
+
+### Recent production (is he actually playing)
+
+- **Canonical**: `recentProductionReader({ matchupsByWeek, throughWeek, statsByWeek? })`, `hasRecentRole(r)` and `fetchWeekPoints(season, week, rec)` in `src/lib/players/recent-production.ts`
+- **Returns**: per player over the last `RECENT_WEEKS` finished weeks: known weeks, weeks at `SCORED_WEEK_PTS`+, mean, per-game mean (zero weeks skipped), last week's points. League matchup points first, Sleeper weekly stats (league reception scoring) second; a week with neither is unknown, never zero.
+- **Consumers**: the game-day free agent (`freeAgentFor` in `email/game-day/lineup.ts`: own backup, depth starter, or `hasRecentRole`, ranked by recent points, reason in the line) and the brief seller line's "he would start over your X" (`shiftAction` in `email/trade-desk/league-week.ts`, per-game comparison).
+- **Anti-pattern**: naming a pickup or a "would start over" claim from trade value alone.
+- **Bug class avoided**: #332 design-qa (2026-12-02). The game-day email named Kendre Miller (no depth slot, 0 points weeks 8-12) and Nicholas Singleton (TEN RB2) because the pool was ranked by dynasty value; a seller line said Kaelon Black (0.6 points) would start over Jordan Mason (16.2). Locked by `evals/recent-production.test.ts`, `evals/game-day.test.ts` and `evals/seller-line-offers.test.ts`.
+
 ### Signup source attribution (which channel sent a signup)
 
 - **Canonical**: `parseSignupSource(input)` and `signupSourceFromLanding({ search, referrer, ownHost })` in `src/lib/growth/signup-source.ts`

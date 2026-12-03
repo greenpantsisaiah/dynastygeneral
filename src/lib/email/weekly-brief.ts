@@ -11,7 +11,8 @@
 
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
 import { deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
-import { lintDecisionItems, lintTradeDesk, userSuppliedNames } from "@/lib/email/trade-desk/lint";
+import { lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
+import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
 
 /**
@@ -38,8 +39,13 @@ export interface ComposedBrief {
   subject: string;
   html: string;
   text: string;
-  /** Content-lint failures (items first, then the email). Non-empty blocks a broadcast. */
+  /**
+   * Content-lint findings after repair (items first, then the email).
+   * classifyLint (lint-policy.ts) splits them: only BLOCK findings hold the email.
+   */
   lint: string[];
+  /** Repeated sentences cut from their later spot before the lint ran again. */
+  repaired: string[];
   /** The shared decision items and digest the email was written from (/home reads the same). */
   items: DecisionItem[];
   digest: DecisionDigest;
@@ -89,7 +95,7 @@ export function composeWeeklyBrief(args: {
   let html = renderDeskHtml(r);
   let text = renderDeskText(r);
   const { items, digest } = buildDecisionItems({ model, season });
-  const lint = [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
+  const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
     model,
     html,
     text,
@@ -99,10 +105,29 @@ export function composeWeeklyBrief(args: {
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
   })];
-  if (args.preview && lint.length > 0) {
-    const banner = `<div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content lint would block this broadcast:<br>${lint.map(esc).join("<br>")}</div>`;
-    html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
-    text = `PREVIEW ONLY. The content lint would block this broadcast:\n${lint.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
+  let lint = runLint();
+  // A sentence that renders twice is cut from its later spot, then the lint
+  // runs again (2026-12-02: one repeated line held 15 whole briefs).
+  let repaired: string[] = [];
+  // The hidden inbox preheader repeats the subject on purpose and comes
+  // first in the HTML, so it never counts: cutting the "later" copy there
+  // would empty the visible hero instead (reviewer, PR #345).
+  const dups = repeatedSentences(visibleText(withoutHiddenPreheader(html)));
+  if (dups.length) {
+    const fixed = dropRepeatedSentences(html, text, dups);
+    if (fixed.removed.length) {
+      html = fixed.html;
+      text = fixed.text;
+      repaired = fixed.removed;
+      lint = runLint();
+    }
   }
-  return { subject, html, text, lint, items, digest };
+  if (args.preview && lint.length > 0) {
+    const { block, warn } = classifyLint(lint);
+    const lines = [...block.map((l) => `Holds this email: ${l}`), ...warn.map((l) => `Sends anyway, flagged: ${l}`), ...repaired.map((l) => `Removed a repeat: ${l}`)];
+    const banner = `<div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content check found:<br>${lines.map(esc).join("<br>")}</div>`;
+    html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
+    text = `PREVIEW ONLY. The content check found:\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
+  }
+  return { subject, html, text, lint, repaired, items, digest };
 }
