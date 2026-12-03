@@ -6,7 +6,8 @@
  * the Moneyballer owns rate swaps, the Gambler owns the swing game.
  */
 
-import { round5, VOICE_COLOR } from "@/lib/email/trade-desk/model";
+import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
+import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
 import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
 import { rankPhrase, type DefenseRead } from "./matchup";
@@ -357,9 +358,7 @@ export function nextLine(top: LeagueLineup, leagues: LeagueLineup[]): string {
 
 /** "35%", but "under 2%" / "over 98%" at the ends so nothing reads as certain. */
 export function pctOf(p: number): string {
-  if (p < 0.02) return "under 2%";
-  if (p > 0.98) return "over 98%";
-  return `${Math.min(95, Math.max(5, round5(p)))}%`;
+  return formatOdds(p);
 }
 
 export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
@@ -381,7 +380,7 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
   // The games row gives the playoff swing (with a win / with a loss); this card adds the win odds, not a repeat.
   // Set lineup: the action is who to root for; the odds and stakes are on the league row and in the headline (design-qa, 2026-11-29: stakes said 4 times).
   const root = rootLine(top);
-  const odds = `Your biggest game, ${Math.round(s.win_pct * 100)}% to win. Playoffs ${pctOf(s.playoff_now)} now.`;
+  const odds = `Your biggest game, ${formatOdds(s.win_pct)} to win. Playoffs ${pctOf(s.playoff_now)} now.`;
   // Isaiah, 2026-11-28: the verdict in one beat; the reasons go to the fine print.
   const lines = best ? [root ? `Your lineup there is set, so the job is rooting. ${root}` : odds] : [odds, `${top.leagueName} lineup: ${v}`];
   const why = best ? ` The lineup stays as is: ${v.replace(/^Already optimal: /, "").replace(/\.$/, "")}.` : "";

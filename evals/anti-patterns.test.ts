@@ -238,6 +238,20 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "verdict", "ask.ts"),
     ],
   },
+  // Simulated odds (playoff, league-win, game-win) print through the one
+  // canonical in strategy/verdict/format-odds.ts. Issue #255: the brief
+  // headline rounded to 5 ("15%") while the Gambler line rounded to 1
+  // ("17%") for the same number on the same card.
+  {
+    name: "no inline odds percent (use formatOdds / printedPct)",
+    why: "A simulated chance must print through formatOdds (strategy/verdict/format-odds.ts), the one rounding rule. An inline `Math.round(x_pct * 100)%` prints the same probability two ways on one card (#255). Per CANONICAL_SOURCES.md \"Printed odds\".",
+    pattern: /Math\.round\(\s*[\w.!?]*(?:playoff|title|win)_pct[\w.!?]*\s*\*\s*100\s*\)/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "strategy", "verdict", "format-odds.ts"),
+    ],
+  },
   // Player position must normalize through normalizePosition, which
   // merges DEF -> DST. An inline `position.toUpperCase() === "DEF"`
   // normalizer is the duplicate shape that drifts (code checking

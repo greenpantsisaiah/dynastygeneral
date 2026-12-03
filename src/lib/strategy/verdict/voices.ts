@@ -22,6 +22,27 @@
  */
 
 import type { VerdictHorizon } from "./decay";
+import { formatOdds, formatShare, printedPct } from "./format-odds";
+
+/**
+ * Title odds against an average team's share, compared AS PRINTED. The line
+ * prints both numbers, so the words must agree with what the reader sees:
+ * "10% against an average team's 10%" is level, never "better than a fair
+ * share" (design-qa on #353). Odds print to the nearest 5, the share to the
+ * whole percent; compare those two values, not the raw floats.
+ */
+export function titleVsFair(titlePct: number, teams: number): {
+  fair: number;
+  ratio: number;
+  printedRatio: number;
+  standing: "above" | "level" | "below";
+} {
+  const fair = 1 / Math.max(2, teams);
+  const shown = Math.round(printedPct(titlePct) * 100);
+  const fairShown = Math.round(fair * 100);
+  const standing = shown > fairShown ? "above" : shown === fairShown ? "level" : "below";
+  return { fair, ratio: titlePct / fair, printedRatio: fairShown > 0 ? shown / fairShown : 0, standing };
+}
 
 export type Stance = "sell" | "lean_sell" | "split" | "lean_push" | "push";
 export type VoiceName = "moneyball" | "gambler" | "strategist";
@@ -62,7 +83,9 @@ export interface VoiceRead {
 export const DEFAULT_TITLE_WORTH = 100;
 
 // Clamp the ends so no voice prints "0%" or "100%" (BUILD_SPEC content lint).
-const pct = (p: number) => (p < 0.02 ? "under 2%" : p > 0.98 ? "over 98%" : `${Math.round(p * 100)}%`);
+// Odds print through the one canonical (#255); shares are definitions.
+const pct = (p: number) => formatOdds(p);
+const share = (p: number) => formatShare(p);
 const pts = (v: number) => `${Math.round(v)}`;
 
 /**
@@ -139,36 +162,41 @@ const GAMBLER_CARD_TAKE: Record<Stance, (p: string) => string> = {
 };
 
 export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
-  const fair = 1 / Math.max(2, f.teams);
-  const r = f.title_pct / fair;
+  const { fair, ratio: r, printedRatio, standing } = titleVsFair(f.title_pct, f.teams);
   if (seasonOnly(f)) {
     // Redraft pays nothing for cashing out, so a long shot swings for upside.
     const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
-    const stance: Stance = over ? "split" : r >= 0.6 ? "push" : "lean_push";
+    const stance: Stance = over ? "split" : standing === "above" ? "push" : "lean_push";
     return {
       voice: "gambler",
       stance,
       line: over
         ? `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)}. The ticket is spent.`
-        : `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)} against an average team's ${pct(fair)}. ${
+        : `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)} against an average team's ${share(fair)}. ${
             // The number, not the slogan (issue #228): "1.8 times an average team's".
-            r >= 0.6 ? `That is ${r.toFixed(1)} times an average team's chance, and a sale cashes out nothing in redraft.` : "There is nothing to cash out in redraft, so swing for upside."
+            // Ratio of the two printed numbers, so "1.2 times" never sits next to "10% against 10%".
+            standing === "above"
+              ? `That is ${printedRatio.toFixed(1)} times an average team's chance, and a sale cashes out nothing in redraft.`
+              : standing === "level"
+                ? "That is an average team's chance, and a sale cashes out nothing in redraft."
+                : "There is nothing to cash out in redraft, so swing for upside."
           }`,
     };
   }
-  const stance: Stance = r >= 1 ? "push" : r >= 0.6 ? "lean_push" : r >= 0.35 ? "split" : r >= 0.2 ? "lean_sell" : "sell";
+  // "Better than a fair share" only when the printed odds are above it.
+  const stance: Stance = standing === "above" ? "push" : standing === "level" || r >= 0.6 ? "lean_push" : r >= 0.35 ? "split" : r >= 0.2 ? "lean_sell" : "sell";
   return {
     voice: "gambler",
     stance,
     line: ctx
-      ? `At ${ctx.record}, your chance to win the league is ${pct(f.title_pct)} against an average team's ${pct(fair)}: ${GAMBLER_CARD_TAKE[stance](ctx.player)}.`
-      : `Chance to win the league ${pct(f.title_pct)} against an average team's ${pct(fair)}. ${GAMBLER_TAKE[stance]}`,
+      ? `At ${ctx.record}, your chance to win the league is ${pct(f.title_pct)} against an average team's ${share(fair)}: ${GAMBLER_CARD_TAKE[stance](ctx.player)}.`
+      : `Chance to win the league ${pct(f.title_pct)} against an average team's ${share(fair)}. ${GAMBLER_TAKE[stance]}`,
   };
 }
 
 export function strategist(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
-  const fair = 1 / Math.max(2, f.teams);
-  const contender = f.title_pct >= fair;
+  // Same printed comparison as the Gambler, so the two lines never disagree.
+  const contender = titleVsFair(f.title_pct, f.teams).standing !== "below";
   if (seasonOnly(f)) {
     const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
     const at = atRecord(f, ctx);
@@ -186,7 +214,7 @@ export function strategist(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
   const kept =
     f.roster_retained_share > 0.98
       ? "The roster keeps nearly all of its value through the offseason"
-      : `The roster keeps about ${pct(f.roster_retained_share)} of its value through the offseason`;
+      : `The roster keeps about ${share(f.roster_retained_share)} of its value through the offseason`;
   const keptLower = kept.charAt(0).toLowerCase() + kept.slice(1);
   // One sentence per case, so the line always agrees with the stance
   // (2026-11-25: "this core still rises. This is not the window." read as
