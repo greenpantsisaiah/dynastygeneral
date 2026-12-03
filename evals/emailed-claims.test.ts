@@ -95,7 +95,7 @@ async function main() {
     check("the card says what the brief said", /^Updated since the brief, which said drop /.test(claimDrop(moved)) && claimDrop(moved).includes(withDrop.drop!.name), claimDrop(moved));
     check("the Coach prefill names the new drop, not 'the brief says'", claimAsk(moved).startsWith(`Add ${withDrop.add.name}, drop Deshaun Watson`), claimAsk(moved));
     check("same drop: the emailed claim is untouched", withLiveDrop(withDrop, [{ ...liveClaim, drop: withDrop.drop }], lg) === withDrop);
-    check("a live drop no longer on the roster is ignored", withLiveDrop(withDrop, [liveClaim], { ...lg, myPlayerIds: [withDrop.drop!.id] }) === withDrop);
+    check("a live drop no longer on the roster is ignored", withLiveDrop(withDrop, [liveClaim], { ...lg, myPlayerIds: [withDrop.drop!.id] } as typeof lg) === withDrop);
   } else check("fixture has a one-drop emailed claim", false);
 
   console.log("\n6. The engine withdrew an emailed stash (every drop projected to score): /home says so, no stale move");
