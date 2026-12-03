@@ -579,7 +579,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: every page and email that shows a player value or a number built from one carries a visible "FantasyCalc" credit linking to fantasycalc.com, with at least one link outside login (the site footer, rendered on every page). FantasyCalc's terms (effective 2026-10-10) allow free use under 1,000 monthly active users on those conditions; at or above 1,000 needs written permission. Decision record: issue #360.
 - **Consumers**: the site footer (`components/landing/footer.tsx`), the weekly brief (`email/trade-desk/render.ts`), Game Day (`email/game-day/email.ts`), the welcome email (`email/welcome-brief.ts`).
 - **Anti-pattern**: a new email or value surface without the credit, or wording that implies FantasyCalc endorses Dynasty General.
-- **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
+- **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by `evals/values-credit.test.tsx` (site footer link, email link contrast) and checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
 
 ## Adding a new entry
 

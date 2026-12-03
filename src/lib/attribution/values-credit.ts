@@ -13,7 +13,7 @@
  * or paywall, and no implied partnership or endorsement. At or above 1,000
  * MAU needs written permission. Decision record: issue #360.
  *
- * One credit, every surface. `evals/values-credit.test.ts` fails if the site
+ * One credit, every surface. `evals/values-credit.test.tsx` fails if the site
  * footer or an email builder drops it.
  */
 

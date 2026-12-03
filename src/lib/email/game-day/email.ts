@@ -85,7 +85,7 @@ export function composeGameDayEmail(args: {
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 20px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· GAME DAY · BETA</span></td><td align="right" style="padding:14px 20px;font-family:${MONO};font-size:11px;color:#AEB6C2;">WEEK ${p.week} · ${dateLabel(args.sendDate)}</td></tr></table></td></tr>
 ${hero}${panel}${ask}
-<tr><td style="padding:6px 4px 0;font:11px/1.6 ${SANS};color:${C.mute};">${skippedText ? `${esc(skippedText)}<br>` : ""}${esc(methodLine(p))}<br>${valuesCreditHtml(C.mute)}<br>You get this because you have a Dynasty General account. <a href="${esc(args.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(args.mailingAddress)}</td></tr>
+<tr><td style="padding:6px 4px 0;font:11px/1.6 ${SANS};color:${C.mute};">${skippedText ? `${esc(skippedText)}<br>` : ""}${esc(methodLine(p))}<br>${valuesCreditHtml(C.ink2)}<br>You get this because you have a Dynasty General account. <a href="${esc(args.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(args.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
   let text = [
     `DYNASTY GENERAL GAME DAY (BETA) · WEEK ${p.week} · ${dateLabel(args.sendDate)}`,
