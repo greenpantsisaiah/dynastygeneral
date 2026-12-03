@@ -17,6 +17,7 @@
  * Every failure path logs a `[welcome-brief:*]` tag, so it becomes an incident.
  */
 
+import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
@@ -182,10 +183,14 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
       console.info("[welcome-brief:no-leagues]", userId);
       return "no_leagues";
     }
-    if (brief.lint.length > 0) {
-      console.error("[welcome-brief:lint]", userId, JSON.stringify(brief.lint));
+    // Only a BLOCK finding holds the welcome; style findings send and open
+    // an incident (lint-policy.ts, 2026-12-02 audit).
+    const verdict = classifyLint(brief.lint);
+    if (verdict.block.length > 0) {
+      console.error("[welcome-brief:lint]", userId, JSON.stringify(verdict.block));
       return "lint_blocked";
     }
+    if (verdict.warn.length > 0) console.error("[email:lint-warn]", "welcome", userId, JSON.stringify(verdict.warn));
 
     const { Resend } = await import("resend");
     const { error: sendErr } = await new Resend(apiKey).emails.send({

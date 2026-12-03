@@ -1,0 +1,107 @@
+/**
+ * Email lint policy (2026-12-02 send audit).
+ *
+ *   npx tsx --tsconfig tsconfig.json evals/lint-policy.test.ts
+ *
+ * Locks: a style finding (a repeated sentence, a zero value line, a banned
+ * word) never holds a person's email; a compliance or correctness finding
+ * (no unsubscribe link, no postal address, NaN on the page, a dropped
+ * league) does; unknown findings hold by default; a repeated sentence is cut
+ * from its later spot; every bulk sender reads the policy; and the weekly
+ * brief skips anyone a broadcast already reached this week under ANY
+ * template version, so a mid-week fix never re-mails them.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { classifyLint, dropRepeatedSentences } from "../src/lib/email/lint-policy";
+import { repeatedSentences, visibleText } from "../src/lib/email/trade-desk/lint";
+
+let passed = 0;
+let failed = 0;
+function check(name: string, ok: boolean, detail?: string) {
+  if (ok) passed++;
+  else failed++;
+  console.log(`  ${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
+}
+
+console.log("\n── the 2026-12-02 Send now findings send, flagged ──");
+// Verbatim from the Send now result page Isaiah screenshotted (0 of 25 sent).
+const dec2 = [
+  'sentence rendered twice: "Jalen McMillan is the lowest-value player on your bench (5 value points, IR)."',
+  "a zero value line",
+  'sentence rendered twice: "You have an open roster spot, so nobody has to go."',
+  'item sentence repeated: "Send it before Thu Dec 10, 7:15 PM CT, the week 14 deadline."',
+  'sentence rendered twice: "Send it before Thu Dec 10, 7:15 PM CT, the week 14 deadline."',
+];
+const v = classifyLint(dec2);
+check("none of them holds an email", v.block.length === 0, v.block.join(" | "));
+check("all of them are flagged", v.warn.length === dec2.length);
+
+console.log("\n── style findings warn ──");
+for (const r of [
+  "contains em dash",
+  "contains the word \"push\"",
+  "item wb-1 contains exclamation point",
+  "a 0% or 100% probability (use <2% / >98%)",
+  "item wb-2 has a 0% or 100% probability",
+  'card title "Sell Jonathan Taylor" appears 2 times',
+  'approved section missing: "Worth claiming"',
+  "hero does not count the waiver claims",
+  "subject does not match the first card",
+  "subject leads with the product name instead of the decision",
+  "uses the background: shorthand, which Gmail strips (use background-color)",
+  'button "Open the league" text contrast 3.1:1 is under 4.5:1',
+]) check(`warns: ${r}`, classifyLint([r]).warn.length === 1);
+
+console.log("\n── compliance and correctness findings hold ──");
+for (const r of [
+  "missing unsubscribe link",
+  "missing postal address",
+  "postal address is a placeholder (no address found in the environment)",
+  "NaN, undefined or null rendered",
+  "item wb-3 renders NaN, undefined or null",
+  "results week 11 disagrees with nfl_state week 13",
+  "league 123 is neither rendered nor explained",
+  'league "Dynasty Disasters" missing from the body',
+  "trade card in 12 Man., whose trade window is closed",
+  "missing plain-text part",
+  "no lineup was read, so there is nothing true to send",
+  "greeting contains \"@\"",
+  "HTML is 120 KB (limit 95)",
+  "some brand new rule nobody classified",
+]) check(`holds: ${r}`, classifyLint([r]).block.length === 1);
+
+console.log("\n── a repeated sentence is cut from its later spot ──");
+const s1 = "Jalen McMillan is the lowest-value player on your bench (5 value points, IR).";
+const s2 = "You have an open roster spot, so nobody can't go anywhere today friend.";
+const html = `<html><body><p>Claim A. ${s1} Close second B.</p><p>Claim C. ${s1.replace(/'/g, "&#39;")}</p><p>${s2.replace(/'/g, "&#39;")}</p><p>${s2.replace(/'/g, "&#39;")}</p></body></html>`;
+const text = `Claim A. ${s1} Close second B.\nClaim C. ${s1}\n${s2}\n${s2}`;
+const dups = repeatedSentences(visibleText(html));
+check("finds both repeats in full", dups.includes(s1) && dups.includes(s2), JSON.stringify(dups));
+const fixed = dropRepeatedSentences(html, text, dups);
+check("removes both", fixed.removed.length === 2);
+check("html keeps one copy of each", fixed.html.split(s1).length - 1 === 1 && fixed.html.split(s2.replace(/'/g, "&#39;")).length - 1 === 1);
+check("text keeps one copy of each", fixed.text.split(s1).length - 1 === 1 && fixed.text.split(s2).length - 1 === 1);
+check("the first copy stays in place", fixed.text.startsWith(`Claim A. ${s1} Close second B.`));
+check("no repeat left after repair", repeatedSentences(visibleText(fixed.html)).length === 0);
+const once = dropRepeatedSentences(fixed.html, fixed.text, [s1]);
+check("a sentence that appears once is never cut", once.removed.length === 0 && once.html === fixed.html);
+
+console.log("\n── every bulk sender reads the policy ──");
+const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8");
+const brief = read("src/app/api/cron/weekly-brief/route.ts");
+const gameDay = read("src/app/api/cron/game-day/route.ts");
+const welcome = read("src/lib/email/welcome-send.ts");
+for (const [name, src] of [["weekly brief", brief], ["game day", gameDay], ["welcome", welcome]] as const) {
+  check(`${name} classifies lint`, src.includes("classifyLint("));
+  check(`${name} holds only on BLOCK findings`, /verdict\.block\.length/.test(src) && !/if \(!preview && brief\.lint\.length > 0\)|if \(brief\.lint\.length > 0\)/.test(src));
+}
+check("weekly brief repairs repeats before the lint", read("src/lib/email/weekly-brief.ts").includes("dropRepeatedSentences("));
+
+console.log("\n── one brief per person per week, any version ──");
+check("weekly brief reads this week's sent rows across versions", /weekGuard\(/.test(brief) && /\.like\("kind"/.test(brief));
+check("one person's error never stops the weekly brief batch", /\[cron:weekly-brief:user\]/.test(brief));
+check("a failed send mark is logged", /\[cron:weekly-brief:mark\]/.test(brief));
+
+console.log(`\n${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);

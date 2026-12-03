@@ -32,6 +32,7 @@ import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
 import { claimSend } from "@/lib/email/send-claim";
+import { classifyLint } from "@/lib/email/lint-policy";
 import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
@@ -174,7 +175,7 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of week.sentUsers) done.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, lint_blocked: 0, lint_reasons: {} as Record<string, number> };
+  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
   const now = new Date();
@@ -239,13 +240,18 @@ async function handleCron(request: Request): Promise<Response> {
       sendDate: now,
       preview: !!preview,
     });
-    if (out.lint.length) {
-      console.error("[cron:game-day:lint]", userId, JSON.stringify(out.lint));
-      if (!preview) {
-        result.lint_blocked++;
-      for (const r of out.lint) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
-        return;
-      }
+    // Only a BLOCK finding holds this person's email; style findings send
+    // and open an incident (lint-policy.ts, 2026-12-02 audit).
+    const verdict = classifyLint(out.lint);
+    if (!preview && verdict.block.length) {
+      console.error("[cron:game-day:lint]", userId, JSON.stringify(verdict.block));
+      result.lint_blocked++;
+      for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
+      return;
+    }
+    if (!preview && verdict.warn.length) {
+      result.lint_warned++;
+      console.error("[email:lint-warn]", "game-day", userId, JSON.stringify(verdict.warn));
     }
     if (dry || !resend) return;
     // Claim the recipient first, so an overlapping run (a second Send now,

@@ -123,6 +123,16 @@ export function withoutScorePairs(text: string): string {
   return SCORE_PAIRS.reduce((t, re) => t.replace(re, " "), text);
 }
 
+/**
+ * Every sentence (over 40 characters) the reader sees more than once, in
+ * full. The lint reports the first; the send repairs them all
+ * (lint-policy.ts dropRepeatedSentences).
+ */
+export function repeatedSentences(body: string): string[] {
+  const sentences = body.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
+  return [...new Set(sentences.filter((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s)))];
+}
+
 const PLACEHOLDER_ADDRESS = /\[mailing address|\(mailing address\)/i;
 
 export function lintTradeDesk(args: {
@@ -178,8 +188,7 @@ export function lintTradeDesk(args: {
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
-  const sentences = body.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
-  const dup = sentences.find((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s));
+  const dup = repeatedSentences(body)[0];
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
