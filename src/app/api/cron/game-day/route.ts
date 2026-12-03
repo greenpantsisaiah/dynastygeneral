@@ -32,6 +32,7 @@ import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
 import { claimSend } from "@/lib/email/send-claim";
+import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
@@ -275,7 +276,7 @@ async function handleCron(request: Request): Promise<Response> {
     const body = hold
       ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Injuries and lineups refresh when it sends." })
       : { html: out.html, text: out.text };
-    const { error: sendErr } = await resend.emails.send({
+    const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from: gameDayFrom(),
       to: email,
       replyTo,
@@ -283,7 +284,7 @@ async function handleCron(request: Request): Promise<Response> {
       html: body.html,
       text: body.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-    });
+    }));
     await admin.from("notifications").upsert(
       {
         user_id: userId,

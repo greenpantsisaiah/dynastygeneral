@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "../src/lib/email/lint-policy";
 import { repeatedSentences, visibleText } from "../src/lib/email/trade-desk/lint";
+import { sendWithRateLimitRetry, isRateLimited, RATE_LIMIT_RETRIES } from "../src/lib/email/send-retry";
 
 let passed = 0;
 let failed = 0;
@@ -125,5 +126,24 @@ check("audit returns before the send gate, the claim and Resend", auditReturn > 
 check("audit never previews to admins only", /guard\.mode === "preview" && !audit/.test(brief));
 check("a weekly practice run is scheduled", /cron: "0 23 \* \* 1"/.test(read(".github/workflows/email-dry-run.yml")));
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+async function rateLimitChecks() {
+  console.log("\n── a rate-limited send retries ──");
+  const noWait = async () => {};
+  let calls = 0;
+  const ok = await sendWithRateLimitRetry(async () => (++calls < 3 ? { error: { name: "rate_limit_exceeded", message: "Too many requests", statusCode: 429 } } : { error: null }), noWait);
+  check("retries a 429 until it goes", ok.error === null && calls === 3);
+  calls = 0;
+  const other = await sendWithRateLimitRetry(async () => (++calls, { error: { name: "validation_error", message: "bad to" } }), noWait);
+  check("never retries a non-rate-limit error", calls === 1 && other.error?.name === "validation_error");
+  calls = 0;
+  await sendWithRateLimitRetry(async () => (++calls, { error: { name: "rate_limit_exceeded", message: "x" } }), noWait);
+  check("gives up after the retry limit", calls === RATE_LIMIT_RETRIES + 1);
+  check("reads Resend's 429 shapes", isRateLimited({ message: "Too many requests", statusCode: 429 }) && !isRateLimited(null));
+  check("both bulk crons send through the retry", /sendWithRateLimitRetry\(\(\) => resend\.emails\.send/.test(brief) && /sendWithRateLimitRetry\(\(\) => resend\.emails\.send/.test(gameDay));
+}
+
+
+void rateLimitChecks().then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+});
