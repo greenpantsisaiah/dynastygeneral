@@ -17,7 +17,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 font-mono text-xs uppercase tracking-[0.18em] text-muted-2">
-            Last updated 2026-11-30
+            Last updated 2026-12-03
           </p>
 
           <div className="mt-8 space-y-6 text-sm leading-relaxed text-muted sm:text-base">
@@ -81,15 +81,24 @@ export default function PrivacyPage() {
                 </li>
               </ul>
               <p className="mt-4">
-                <strong>When you get the weekly brief email:</strong>
+                <strong>When you get our emails:</strong>
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-5">
                 <li>
-                  Every account receives a weekly brief during the NFL
-                  season, built from your Sleeper leagues. We store when
-                  each brief was sent and whether you unsubscribed. Every
-                  brief carries a one-click unsubscribe that needs no
-                  login.
+                  Every account receives a welcome email, a weekly brief on
+                  Tuesdays and a game-day email on Sundays during the NFL
+                  season, built from your Sleeper leagues. We store which
+                  email went out for which league, when, whether it failed,
+                  and whether you unsubscribed. Every email carries an
+                  unsubscribe link that needs no login; unsubscribing stops
+                  both the weekly brief and the game-day email.
+                </li>
+                <li>
+                  The calls an email makes: each trade, waiver claim and
+                  lineup call, with the league, the players and the other
+                  managers it names, its deadline, and when it was sent. We
+                  keep them so the app shows the same call until its
+                  deadline and the next brief can check how it played out.
                 </li>
               </ul>
               <p className="mt-4">
@@ -113,8 +122,36 @@ export default function PrivacyPage() {
                 <li>
                   League data including other league members' rosters,
                   owner names, and team activity, for the sole purpose of
-                  analyzing the league for you. We do not retain league
-                  data server-side beyond the duration of your request.
+                  analyzing the league for you. Most of it is read from
+                  Sleeper for each request and not kept. We do keep the
+                  records below, each tied to your account and a league.
+                </li>
+                <li>
+                  Calls the app logs to follow up on later: a pick you
+                  made over the engine&apos;s call, or this week&apos;s
+                  matchup, with the players and values involved, so it can
+                  tell you how they played out.
+                </li>
+                <li>
+                  Plays and draft paths you commit to or dismiss, and how
+                  they changed as the draft went on.
+                </li>
+                <li>
+                  Notes you write about another manager&apos;s plans.
+                </li>
+                <li>
+                  Your Rankings Lab dial settings, per-league overrides
+                  and the notes you leave on them, plus any dial feedback
+                  or suggestion you send.
+                </li>
+                <li>
+                  Trade verdicts you choose to share: the trade, the
+                  verdict and your team name. Anyone with the link can see
+                  one until it expires.
+                </li>
+                <li>
+                  Feedback you send: your message, rating, the page you
+                  sent it from and, if you give one, a contact email.
                 </li>
                 <li>
                   Your chat messages with Coach and its replies. When you
@@ -160,9 +197,9 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   Your email address is used for the weekly brief, sign-in
-                  links, and account notices. Unsubscribing from the brief
-                  stops the brief; sign-in links still arrive when you ask
-                  for one.
+                  links, and account notices. Unsubscribing stops the
+                  weekly brief and the game-day email; sign-in links still
+                  arrive when you ask for one.
                 </li>
                 <li>We do not sell your data. We do not share it with advertisers.</li>
               </ul>
@@ -273,12 +310,20 @@ export default function PrivacyPage() {
                   Waitlist entries: retained until 12 months after public
                   launch, then deleted.
                 </li>
-                <li>League data: not retained server-side.</li>
+                <li>
+                  League records listed above (emailed calls, logged
+                  calls, plays and paths, notes, dial settings): kept
+                  while your account exists and deleted with it. Emailed
+                  calls stay after their deadline so later briefs can
+                  check how they played out.
+                </li>
+                <li>Shared trade verdicts: expire 365 days after sharing.</li>
+                <li>Feedback: kept until you ask us to delete it.</li>
                 <li>Trade screenshots: not retained server-side.</li>
                 <li>
                   Chat history (signed in) and pinned briefings: stored
                   server-side until you delete them via Account settings
-                  or use the "Wipe my data" feature.
+                  or use the "Wipe my server data" button.
                 </li>
                 <li>
                   Account data (email, Sleeper username and ID, email
@@ -301,9 +346,13 @@ export default function PrivacyPage() {
                 >
                   isaiah@nextupleader.com
                 </a>
-                . We respond within 30 days. Self-serve export and wipe
-                from the Account page is on the roadmap and will be
-                announced when available.
+                . We respond within 30 days. On the Account page,
+                &quot;Export my data&quot; downloads your profile,
+                subscription, saved leagues, chat history and pinned
+                briefings, and
+                &quot;Wipe my server data&quot; deletes your chat history
+                and pinned briefings right away. For anything else, email
+                us.
               </p>
             </Section>
 
