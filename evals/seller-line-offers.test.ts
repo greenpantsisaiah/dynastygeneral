@@ -18,6 +18,7 @@ import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { offerablePieces, offerFairness, type OfferPiece } from "../src/lib/strategy/verdict/ask";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { recentProductionReader } from "../src/lib/players/recent-production";
+import { clearlyOutscores } from "../src/lib/email/trade-desk/league-week";
 
 let passed = 0;
 let failed = 0;
@@ -30,6 +31,10 @@ function check(name: string, ok: boolean, detail?: string) {
 const piece = (id: string, value: number, extra: Partial<OfferPiece> = {}): OfferPiece => ({ player_id: id, name: id, position: "QB", value, age: 25, status: null, ...extra });
 
 async function main() {
+  console.log("clearlyOutscores");
+  check("5.8 over 5.7 is noise", !clearlyOutscores(5.8, 5.7));
+  check("20.1 over 17.2 is a real edge", clearlyOutscores(20.1, 17.2));
+  check("a big starter needs 10% more (26 over 24 is not enough)", !clearlyOutscores(26, 24) && clearlyOutscores(27, 24));
   console.log("offerablePieces");
   const pool = [piece("hurt", 32, { status: "Out" }), piece("ok", 30), piece("far", 20), piece("old", 33, { age: 31 })];
   const redraft = offerablePieces({ targetValue: 33, targetAge: 26, pieces: pool, leagueType: "redraft", sellerRebuilding: true }).map((p) => p.player_id);
@@ -119,7 +124,8 @@ async function main() {
         // "He would start over your X" is a this-week claim: the target must be outscoring X lately (#332 review).
         const readR = recentProductionReader({ matchupsByWeek: lg?.matchups ?? {}, throughWeek: resultsWeek });
         const [rt, rw] = [readR(idByName.get(get) ?? ""), readR(idByName.get(over) ?? "")];
-        check(`${l.leagueName}: the target is outscoring the player he would start over, per game`, rt?.perGame != null && (rw?.perGame == null || rt.perGame > rw.perGame), `${get} ${rt?.perGame?.toFixed(1)} vs ${over} ${rw?.perGame?.toFixed(1)}`);
+        check(`${l.leagueName}: the target clearly outscores the player he would start over, per game`, rt?.perGame != null && (rw?.perGame == null || clearlyOutscores(rt.perGame, rw.perGame)), `${get} ${rt?.perGame?.toFixed(1)} vs ${over} ${rw?.perGame?.toFixed(1)}`);
+        check(`${l.leagueName}: no noise-level "start over" (Bateman 5.8 over Tez Johnson 5.7)`, !(get === "Rashod Bateman" && over === "Tez Johnson"), where);
         const tStatus = byName.get(get)?.injury_status ?? null;
         const tTeam = byName.get(get)?.team ?? null;
         check(`${l.leagueName}: the target's team plays this week (no bye)`, playing.size === 0 || (!!tTeam && playing.has(tTeam)), `${get}: ${tTeam}`);
@@ -131,7 +137,7 @@ async function main() {
     }
   }
   // Week 13's one value pair (Kaelon Black, 0.6 points, over Jordan Mason, 16.2) is now dropped (#332 review).
-  check("real snapshots produce seller lines to check", lines >= (week13 ? 0 : 2), String(lines));
+  check("real snapshots produce seller lines to check", lines >= (week13 ? 0 : 1), String(lines));
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed) process.exit(1);
 }

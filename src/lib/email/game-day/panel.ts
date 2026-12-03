@@ -224,12 +224,12 @@ export function ifOutClause(c: PendingCheck, where = false): string {
 function ifOutMove(c: PendingCheck, many = false): string {
   if (c.replacement) return `start ${c.replacement}`;
   if (c.freeAgent) return `pick up free agent ${c.freeAgent} and start him`;
-  return `pick up a free-agent ${c.pos ?? "player"} for ${many ? "each" : "him"}`;
+  return `pick up the best free-agent ${c.pos ?? "player"}${many ? " for each" : ""} and start him`;
 }
 
 /**
  * Clauses for one league, merging starters who share the deadline and the move
- * ("if Ollie Gordon II or Saquon Barkley is ruled out by Sun 1:35 PM CT, pick up a free-agent RB for each").
+ * ("if Ollie Gordon II or Saquon Barkley is ruled out by Sun 1:35 PM CT, pick up the best free-agent RB for each and start him").
  */
 function mergedClauses(cs: PendingCheck[]): string[] {
   const out: string[] = [];

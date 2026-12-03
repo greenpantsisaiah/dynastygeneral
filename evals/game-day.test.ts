@@ -649,11 +649,15 @@ console.log("send guard");
     // Nicholas Singleton (TEN RB2, season high 1.0) were named by dynasty value.
     const named = noFit.flatMap((f) => (f.freeAgent ? [{ f, fa: f.freeAgent }] : []));
     check("free agents: at least one hole names a free agent on real week 13", named.length > 0, JSON.stringify(noFit.map((f) => [f.starter?.name, f.freeAgent?.name])));
+    check("free agents: Sam Roush (CHI TE1) is never called Colston Loveland's backup", named.every(({ fa }) => !(fa.name === "Sam Roush" && /Loveland's backup/.test(fa.reason))), named.map(({ fa }) => `${fa.name}: ${fa.reason}`).join("; "));
     check("free agents: Kendre Miller and Nicholas Singleton are never named", named.every(({ fa }) => fa.id !== "9757" && fa.id !== "13288"), named.map(({ fa }) => fa.name).join(", "));
     for (const { f, fa } of named) {
       const p = pl.get(fa.id) as (SleeperPlayer & { depth_chart_order?: number | null }) | undefined;
-      const backup = !!f.starter && f.starter.team === fa.team && f.starter.pos === fa.pos;
-      check(`free agents: ${fa.name} has a role and says why (${fa.reason})`, !!fa.reason && (backup ? /backup$/.test(fa.reason) : /last week|a game over|starting/.test(fa.reason)) && (backup || p?.depth_chart_order === 1 || /last week|a game over/.test(fa.reason)), `${f.starter?.name ?? f.slot}: ${fa.name} ${fa.reason}`);
+      const sd = (pl.get(f.starter?.id ?? "") as { depth_chart_order?: number | null } | undefined)?.depth_chart_order ?? null;
+      const backup = /backup$/.test(fa.reason);
+      // "X's backup" only when he is the next man below X on that depth chart (#332 review: Roush is CHI's TE1, not Loveland's backup).
+      if (backup) check(`free agents: ${fa.name} is listed right below ${f.starter?.name} on the depth chart`, !!f.starter && f.starter.team === fa.team && sd != null && p?.depth_chart_order === sd + 1, `${fa.name} ${p?.depth_chart_order} vs ${f.starter?.name} ${sd}`);
+      check(`free agents: ${fa.name} has a role and says why (${fa.reason})`, !!fa.reason && (backup || p?.depth_chart_order === 1 || /last week|a game over/.test(fa.reason)), `${f.starter?.name ?? f.slot}: ${fa.name} ${fa.reason}`);
     }
     for (const l of all13) {
       const fas = l.fixes.map((f) => f.freeAgent).filter((f): f is NonNullable<typeof f> => !!f);
@@ -686,7 +690,7 @@ console.log("send guard");
       { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
       { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
     ];
-    check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, pick up a free-agent RB for each. Nobody on that bench fits.", ifOutSentence(pend));
+    check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, pick up the best free-agent RB for each and start him. Nobody on that bench fits.", ifOutSentence(pend));
   }
   check("statusRecital catches 'Check the inactives for X and Y'", !!statusRecital("12 Man. lineup: Check the inactives for Ollie Gordon II and Saquon Barkley."));
   check("statusRecital catches the inactives-news count line", !!statusRecital("Check the inactives news for your 5 starters listed Questionable or Doubtful."));

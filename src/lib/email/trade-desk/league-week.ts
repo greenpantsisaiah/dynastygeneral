@@ -282,6 +282,18 @@ export { FAIR_BAND };
 const playerName = (p: SleeperPlayer | undefined) =>
   p ? p.full_name || [p.first_name, p.last_name].filter(Boolean).join(" ") : "";
 
+/**
+ * "He would start over your X" needs a real per-game edge, not noise (#332
+ * review: Rashod Bateman 5.8 over Tez Johnson 5.7). FIXME: hardcoded, no
+ * canonical yet: at least START_OVER_MIN_PTS and START_OVER_MIN_SHARE more
+ * per game; calibrate against graded lineup calls.
+ */
+export const START_OVER_MIN_PTS = 2;
+export const START_OVER_MIN_SHARE = 0.1;
+export function clearlyOutscores(target: number, current: number): boolean {
+  return target - current >= Math.max(START_OVER_MIN_PTS, current * START_OVER_MIN_SHARE);
+}
+
 /** The concrete "for you" line behind a role. Pure over the week's inputs. */
 export function shiftAction(a: {
   role: ShiftRole;
@@ -350,7 +362,7 @@ export function shiftAction(a: {
       // (games he played: a bye week is not a bad game).
       if (a.recent) {
         const [rt, rw] = [a.recent(t.id)?.perGame ?? null, a.recent(worst)?.perGame ?? null];
-        if (rt == null || (rw != null && rt <= rw)) continue;
+        if (rt == null || (rw != null && !clearlyOutscores(rt, rw))) continue;
       }
       const give = offerablePieces({
         targetValue: v(t.id),

@@ -585,7 +585,10 @@ export function buildLeagueLineup(args: {
       const k = args.schedule.byTeam.get(c.team);
       if (!k || k.at.getTime() <= after.getTime()) return [];
       const r = recent(c.id);
-      const backup = !!starter && starter.team === c.team && starter.pos === c.position && c.depthOrder != null && c.depthOrder <= 2;
+      // His backup: the next man below the ruled-out starter on that depth chart. A free agent listed AHEAD
+      // of the starter is not his backup (#332 review: Sam Roush is CHI's TE1, over Colston Loveland).
+      const starterDepth = starter ? ((args.players.get(starter.id) as { depth_chart_order?: number | null } | undefined)?.depth_chart_order ?? null) : null;
+      const backup = !!starter && starter.team === c.team && starter.pos === c.position && c.depthOrder != null && starterDepth != null && c.depthOrder === starterDepth + 1;
       const role = hasRecentRole(r);
       const depthStarter = c.depthOrder === 1;
       if (!backup && !role && !depthStarter) return [];
