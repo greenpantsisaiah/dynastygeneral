@@ -202,8 +202,8 @@ export function waiverClaims(args: {
   const dropOrder = (d: (typeof drafts)[number]) =>
     [...d.pool].sort((a, b) =>
       compareDrops(
-        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV },
-        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV },
+        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV },
+        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV },
       ),
     );
   const emptyDrafts = drafts.filter((d) => d.empty);
@@ -232,12 +232,12 @@ export function waiverClaims(args: {
           ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so adding ${d.claim.add.name} needs no drop.`
           : drop && extra.length
             ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
-            : drop && drop.lost_role && drop.v < d.addV
+            : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
               ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
               : drop
                 ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
                 : null,
-      dropAlt: drop && next && !(drop.lost_role && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
+      dropAlt: drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
       dropVoices:
         dropsNeeded > 0
           ? dropVoices(
@@ -248,7 +248,9 @@ export function waiverClaims(args: {
                 value: p.v,
                 out: p.out,
                 lost_role: p.lost_role && p.v < d.addV,
+                no_return: p.no_return && p.v < d.addV,
                 recent: p.recent,
+                projected: p.projected,
                 age: p.f?.age ?? null,
                 injury: p.f?.injury ?? null,
               })),

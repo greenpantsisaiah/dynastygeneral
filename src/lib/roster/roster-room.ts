@@ -13,7 +13,7 @@
  */
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
-import { lostRole, type ProjectedWeeks, type RecentProduction } from "@/lib/players/recent-production";
+import { lostRole, noReturn, type ProjectedWeeks, type RecentProduction } from "@/lib/players/recent-production";
 
 /** Positions with a value scale. K / DST carry none, so they are never ranked as a drop. */
 export const DROP_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
@@ -83,6 +83,8 @@ export interface DropCandidate {
   out: boolean;
   /** A healthy veteran with no points in his recent weeks (`lostRole`): the first drop. */
   lost_role: boolean;
+  /** A hurt veteran Sleeper projects for none of the coming weeks (`noReturn`): the drop after a lost job. */
+  no_return?: boolean;
   /** His recent weeks (recentProductionReader), for the line that explains the call. */
   recent: { known: number; scored: number; perGame?: number | null } | null;
   /** Sleeper's projections for the coming weeks (loadProjectedReader); null when unknown. */
@@ -97,10 +99,11 @@ export interface DropCandidate {
  * never ahead of a healthy one without a job.
  */
 export function compareDrops(
-  a: { value: number; lost_role: boolean; id: string },
-  b: { value: number; lost_role: boolean; id: string },
+  a: { value: number; lost_role: boolean; no_return?: boolean; id: string },
+  b: { value: number; lost_role: boolean; no_return?: boolean; id: string },
 ): number {
-  return Number(b.lost_role) - Number(a.lost_role) || a.value - b.value || a.id.localeCompare(b.id);
+  const tier = (x: { lost_role: boolean; no_return?: boolean }) => (x.lost_role ? 2 : x.no_return ? 1 : 0);
+  return tier(b) - tier(a) || a.value - b.value || a.id.localeCompare(b.id);
 }
 
 /** One drop fact: lost role from his recent weeks. Shared by dropCandidates and waiverClaims. */
@@ -109,10 +112,10 @@ export function dropRoleOf(args: {
   yearsExp: number | null | undefined;
   projected?: ProjectedWeeks | null;
   recent: RecentProduction | null | undefined;
-}): { out: boolean; lost_role: boolean; recent: { known: number; scored: number; perGame: number | null } | null; projected: ProjectedWeeks | null } {
+}): { out: boolean; lost_role: boolean; no_return: boolean; recent: { known: number; scored: number; perGame: number | null } | null; projected: ProjectedWeeks | null } {
   const out = isOut(args.injury);
   const r = args.recent ?? null;
-  return { out, lost_role: lostRole({ recent: r, out, yearsExp: args.yearsExp, projected: args.projected }), recent: r ? { known: r.known, scored: r.scored, perGame: r.perGame } : null, projected: args.projected ?? null };
+  return { out, lost_role: lostRole({ recent: r, out, yearsExp: args.yearsExp, projected: args.projected }), no_return: noReturn({ out, yearsExp: args.yearsExp, projected: args.projected }), recent: r ? { known: r.known, scored: r.scored, perGame: r.perGame } : null, projected: args.projected ?? null };
 }
 
 /**
@@ -137,7 +140,14 @@ export function dropCandidates(args: {
   recentOf?: (id: string) => RecentProduction | null;
   /** Sleeper projections for the coming weeks (loadProjectedReader). They decide "will he score" when present. */
   projectedOf?: (id: string) => ProjectedWeeks | null;
+  /**
+   * The add's value: a player who will not score is lifted to the front only
+   * when the add outvalues him (the same gate the brief uses). Coach passes
+   * the best free agent's value. Absent: no gate.
+   */
+  addValue?: number | null;
 }): { needed: string[]; candidates: DropCandidate[] } {
+  const below = (v: number) => args.addValue == null || v < args.addValue;
   const parked = new Set([...args.reserveIds, ...args.taxiIds]);
   const all = args.myPlayerIds.map((id) => ({ id, f: args.facts(id), v: args.valueOf(id) ?? 0 }));
   const healthy = (p: (typeof all)[number]) => !isOut(p.f?.injury) && !parked.has(p.id);
@@ -159,6 +169,7 @@ export function dropCandidates(args: {
       value: p.v,
       ...dropRoleOf({ injury: p.f?.injury, yearsExp: p.f?.yearsExp, projected: args.projectedOf?.(p.id), recent: args.recentOf?.(p.id) }),
     }))
+    .map((c) => ({ ...c, lost_role: c.lost_role && below(c.value), no_return: c.no_return && below(c.value) }))
     .sort(compareDrops);
   return { needed: [...needed], candidates };
 }
@@ -166,11 +177,17 @@ export function dropCandidates(args: {
 /**
  * Why a lost_role player will not score, in plain words: the one phrase the
  * brief, the analysts and Coach print. Projections first ("not projected to
- * play the next 2 weeks (IR)"), else his recent weeks ("healthy, scored in 1
+ * play the next 2 weeks, on IR"), else his recent weeks ("healthy, scored in 1
  * of his last 4 weeks").
  */
+const injuryTail = (s: string | null | undefined) => {
+  const u = (s ?? "").toUpperCase();
+  if (!u) return "";
+  return u === "IR" || u === "PUP" ? `, on ${u}` : `, ${s!.charAt(0).toUpperCase()}${s!.slice(1).toLowerCase()}`;
+};
+
 export function wontScoreLine(c: { injury?: string | null; recent?: { known: number; scored: number } | null; projected?: ProjectedWeeks | null }): string {
   const pj = c.projected;
-  if (pj && pj.of > 0 && pj.weeks === 0) return `not projected to play the next ${pj.of === 1 ? "week" : `${pj.of} weeks`}${c.injury ? ` (${c.injury})` : ""}`;
+  if (pj && pj.of > 0 && pj.weeks === 0) return `not projected to play the next ${pj.of === 1 ? "week" : `${pj.of} weeks`}${injuryTail(c.injury)}`;
   return c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : "healthy, no recent points";
 }

@@ -96,7 +96,10 @@ const dropIds = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d)
 export function withLiveDrop(c: WaiverClaim, live: readonly WaiverClaim[], league: DeskLeague | undefined): WaiverClaim {
   if (!c.drop) return c;
   const same = live.find((l) => l.leagueId === c.leagueId && l.add.id === c.add.id && !!l.drop);
-  const any = same ?? live.find((l) => l.leagueId === c.leagueId && !!l.drop && 1 + (l.extraDrops?.length ?? 0) === 1 + (c.extraDrops?.length ?? 0));
+  // Another add's drop is borrowed only when that add is worth no more than
+  // this one: the "will not score" lift fires only below the add's value, so
+  // a lift earned against a cheaper add holds for this one too.
+  const any = same ?? live.find((l) => l.leagueId === c.leagueId && !!l.drop && l.add.value <= c.add.value && 1 + (l.extraDrops?.length ?? 0) === 1 + (c.extraDrops?.length ?? 0));
   if (!any || dropIds(any) === dropIds(c)) return c;
   const mine = league?.myPlayerIds;
   if (mine && ![any.drop, ...(any.extraDrops ?? [])].every((d) => !d || mine.includes(d.id))) return c;

@@ -180,11 +180,13 @@ Before naming any drop, read \`<current_state>.me.roster_room\`:
 already counts \`over_by\`, players over the limit today). Name exactly
 that many drops; never one when it says two. Pick drops ONLY from
 \`me.drop_candidates\`, which is already in the engine's drop order: a
-player who will not score for you (\`lost_job: true\`: Sleeper projects
-him for no points the next weeks, a season-ending IR or a lost job; when
-projections are missing, a healthy veteran with no recent points) goes
-first, quoting \`why_no_points\`, then the least value. A hurt player
-projected to return is never cut ahead of one who will not score. Never invent a drop outside the list, and never re-decide
+player who will not score for you goes first, quoting \`why_no_points\`:
+\`lost_job: true\` (a healthy veteran Sleeper projects for no points the
+next weeks, or, when projections are missing, one with no recent points),
+then \`hurt_no_return: true\` (a hurt veteran not projected to play the
+next weeks), then the least value. Either flag is set only when a free
+agent outvalues the player. A hurt player projected to return is never
+cut ahead of one who will not score. Never invent a drop outside the list, and never re-decide
 the add the user brought from the brief unless a fact in
 \`<current_state>\` breaks it. Name why a player is out using his real
 status (Out, IR, bye week N); never write a generic "bye/injury week".
@@ -1718,6 +1720,10 @@ export async function POST(
             ? recentProductionReader({ matchupsByWeek: coachMatchups, throughWeek: coachResultsWeek })
             : undefined,
         projectedOf: coachProjectedOf,
+        // The add-value gate the brief uses: a player who will not score is
+        // the first drop only when a free agent outvalues him, so a hurt star
+        // or a valuable stash is never the call.
+        addValue: available.filter((p) => !!p.team).reduce((m, p) => Math.max(m, pricedPool.playerValuesById[p.id] ?? 0), 0) || null,
       }).candidates.slice(0, 8);
       // The three analysts on the drop, one engine path (drop-voices.ts):
       // the same split the brief's claim card prints in one line.
@@ -1833,8 +1839,9 @@ export async function POST(
             value: Math.round(c.value * 10) / 10,
             out_this_week: c.out,
             lost_job: c.lost_role,
+            hurt_no_return: !!c.no_return,
             recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
-            why_no_points: c.lost_role ? wontScoreLine(c) : null,
+            why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.

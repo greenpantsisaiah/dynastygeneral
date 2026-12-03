@@ -114,16 +114,30 @@ export const LOST_ROLE_MAX_SCORED = 1;
  * Dallas's TE1, as "healthy, scored in 1 of 4").
  */
 export function lostRole(args: { recent: RecentProduction | null; out: boolean; yearsExp: number | null | undefined; projected?: ProjectedWeeks | null }): boolean {
-  // Sleeper's projections for the coming weeks are the forward fact and win
-  // when the source answered: projected to play = he has a job, whatever his
-  // recent weeks say (weeks missed hurt score 0: Jake Ferguson, DAL TE1, back
-  // from a knee injury, Dec 3); projected for no week = he will not score
-  // (Deshaun Watson, IR after ACL surgery, Dec 3), hurt or not.
+  // Sleeper's projections for the coming weeks may CLEAR a lost job for anyone
+  // (projected to play = he has a job, whatever his recent weeks say: Jake
+  // Ferguson, DAL TE1 back from a knee injury, Dec 3). They may SET it only for
+  // a healthy veteran (years_exp 2+): a rookie or second-year stash and a
+  // hurt player are not "without a job" because they project 0 (reviewer on
+  // #357). A hurt veteran with no projected week is `noReturn`, its own tier.
   const pj = args.projected;
-  if (pj && pj.of > 0) return pj.weeks === 0;
+  if (pj && pj.of > 0 && pj.weeks > 0) return false;
+  if (pj && pj.of > 0 && pj.weeks === 0 && !args.out && args.yearsExp != null && args.yearsExp >= 2) return true;
   const r = args.recent;
   if (args.out || r == null || args.yearsExp == null || args.yearsExp < 2) return false;
   return r.known >= LOST_ROLE_MIN_KNOWN && r.scored <= LOST_ROLE_MAX_SCORED && r.quiet >= LOST_ROLE_MIN_QUIET;
+}
+
+/**
+ * A hurt veteran (Out / IR, years_exp 2+) whom Sleeper projects for none of
+ * the coming weeks: nothing to return to soon (Deshaun Watson, IR after ACL
+ * surgery, Dec 3). Cut after a healthy veteran without a job and before
+ * anyone else, but only when the add outvalues him (the caller's gate), so a
+ * star out for a few weeks is never the drop.
+ */
+export function noReturn(args: { out: boolean; yearsExp: number | null | undefined; projected?: ProjectedWeeks | null }): boolean {
+  const pj = args.projected;
+  return args.out && args.yearsExp != null && args.yearsExp >= 2 && !!pj && pj.of > 0 && pj.weeks === 0;
 }
 
 const weekStatsSchema = z.array(
@@ -194,7 +208,9 @@ export function projectedReader(byWeek: readonly WeekPoints[]): (id: string) => 
   };
 }
 
-const projCache = new Map<string, Promise<WeekPoints>>();
+/** Projections move with injury news: a cached week is refetched after this long. */
+const PROJ_TTL_MS = 3 * 60 * 60 * 1000;
+const projCache = new Map<string, { at: number; p: Promise<WeekPoints> }>();
 
 /**
  * Sleeper's projections for one coming week, with the league's reception
@@ -204,8 +220,9 @@ const projCache = new Map<string, Promise<WeekPoints>>();
 export function fetchWeekProjections(season: string, week: number, rec: number): Promise<WeekPoints> {
   const field = rec >= 1 ? "pts_ppr" : rec >= 0.5 ? "pts_half_ppr" : "pts_std";
   const key = `${season}:${week}:${field}`;
-  if (!projCache.has(key)) {
-    projCache.set(key, (async () => {
+  const hit = projCache.get(key);
+  if (!hit || Date.now() - hit.at > PROJ_TTL_MS) {
+    projCache.set(key, { at: Date.now(), p: (async () => {
       const out: WeekPoints = new Map();
       try {
         const res = await fetch(`https://api.sleeper.com/projections/nfl/${encodeURIComponent(season)}/${week}?season_type=regular`, { headers: { accept: "application/json" }, cache: "no-store" });
@@ -220,10 +237,16 @@ export function fetchWeekProjections(season: string, week: number, rec: number):
         console.error("[week-projections]", season, week, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         projCache.delete(key);
       }
+      if (out.size === 0) {
+        // A 200 with nothing in it: drop calls fall back to recent points (the
+        // read that once cut Jake Ferguson), so open an incident.
+        console.error("[week-projections:empty]", season, week);
+        projCache.delete(key);
+      }
       return out;
-    })());
+    })() });
   }
-  return projCache.get(key)!;
+  return projCache.get(key)!.p;
 }
 
 /** The next PROJECTED_WEEKS weeks after `afterWeek`, fetched in parallel, as a reader. */
