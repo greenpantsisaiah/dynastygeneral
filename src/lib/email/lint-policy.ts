@@ -86,3 +86,8 @@ export function dropRepeatedSentences(
   }
   return { html, text, removed };
 }
+
+/** The HTML with its hidden inbox preheader (display:none block) removed. */
+export function withoutHiddenPreheader(html: string): string {
+  return html.replace(/<div style="display:none[^"]*">[\s\S]*?<\/div>/gi, "");
+}

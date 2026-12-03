@@ -12,7 +12,7 @@
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
 import { deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
 import { lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
-import { classifyLint, dropRepeatedSentences } from "@/lib/email/lint-policy";
+import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
 
 /**
@@ -109,7 +109,10 @@ export function composeWeeklyBrief(args: {
   // A sentence that renders twice is cut from its later spot, then the lint
   // runs again (2026-12-02: one repeated line held 15 whole briefs).
   let repaired: string[] = [];
-  const dups = repeatedSentences(visibleText(html));
+  // The hidden inbox preheader repeats the subject on purpose and comes
+  // first in the HTML, so it never counts: cutting the "later" copy there
+  // would empty the visible hero instead (reviewer, PR #345).
+  const dups = repeatedSentences(visibleText(withoutHiddenPreheader(html)));
   if (dups.length) {
     const fixed = dropRepeatedSentences(html, text, dups);
     if (fixed.removed.length) {

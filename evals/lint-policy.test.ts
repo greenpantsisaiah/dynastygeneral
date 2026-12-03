@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { classifyLint, dropRepeatedSentences } from "../src/lib/email/lint-policy";
+import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "../src/lib/email/lint-policy";
 import { repeatedSentences, visibleText } from "../src/lib/email/trade-desk/lint";
 
 let passed = 0;
@@ -87,6 +87,13 @@ check("no repeat left after repair", repeatedSentences(visibleText(fixed.html)).
 const once = dropRepeatedSentences(fixed.html, fixed.text, [s1]);
 check("a sentence that appears once is never cut", once.removed.length === 0 && once.html === fixed.html);
 
+console.log("\n── the hero survives a preheader repeat ──");
+const hero = "2 claims worth making this week: add Tyler Warren in 12 Man.";
+const withPre = `<body><div style="display:none;max-height:0;overflow:hidden;opacity:0;">${hero}</div><h1>${hero}</h1><p>Rest of the brief is here.</p></body>`;
+const preDups = repeatedSentences(visibleText(withoutHiddenPreheader(withPre)));
+check("a preheader copy of the hero is not a repeat to cut", preDups.length === 0, JSON.stringify(preDups));
+check("the lint still sees the full body (warns, never cuts the hero)", repeatedSentences(visibleText(withPre)).length === 1);
+
 console.log("\n── every bulk sender reads the policy ──");
 const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8");
 const brief = read("src/app/api/cron/weekly-brief/route.ts");
@@ -102,6 +109,18 @@ console.log("\n── one brief per person per week, any version ──");
 check("weekly brief reads this week's sent rows across versions", /weekGuard\(/.test(brief) && /\.like\("kind"/.test(brief));
 check("one person's error never stops the weekly brief batch", /\[cron:weekly-brief:user\]/.test(brief));
 check("a failed send mark is logged", /\[cron:weekly-brief:mark\]/.test(brief));
+
+console.log("\n── the practice run never sends ──");
+const dryRoute = read("src/app/api/ops/email-dry-run/route.ts");
+check("practice run needs the read-only HEALTH_TOKEN", /HEALTH_TOKEN/.test(dryRoute) && /status: 401/.test(dryRoute));
+check("practice run calls the cron with dry=1&audit=1", /dry=1&audit=1/.test(dryRoute));
+check("audit mode requires dry", /const audit = dry && /.test(brief));
+const auditReturn = brief.indexOf("if (audit) {\n      auditRows.push(");
+const sendGate = brief.indexOf("if (dry || !resend) return;");
+const claimAt = brief.indexOf("claimSend(admin");
+check("audit returns before the send gate, the claim and Resend", auditReturn > 0 && auditReturn < sendGate && auditReturn < claimAt && auditReturn < brief.indexOf("resend.emails.send"));
+check("audit never previews to admins only", /guard\.mode === "preview" && !audit/.test(brief));
+check("a weekly practice run is scheduled", /cron: "0 23 \* \* 1"/.test(read(".github/workflows/email-dry-run.yml")));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
