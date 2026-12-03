@@ -174,7 +174,9 @@ export function lintTradeDesk(args: {
   const names = userSuppliedNames(m);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
-  if (/\b0 (value )?(points|pts)\b|about 0\b|worth 0\b/.test(body)) f.push("a zero value line");
+  // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
+  const zero = body.match(/[^\n]{0,60}(?:\b0 (?:value )?(?:points|pts)\b|about 0\b|worth 0\b)[^\n]{0,20}/);
+  if (zero) f.push(`a zero value line: "${zero[0].trim()}"`);
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).

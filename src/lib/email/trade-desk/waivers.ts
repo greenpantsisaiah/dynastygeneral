@@ -202,7 +202,7 @@ export function waiverClaims(args: {
       overLimit,
       dropWhy:
         dropsNeeded === 0
-          ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so nobody has to go.`
+          ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so adding ${d.claim.add.name} needs no drop.`
           : drop && extra.length
             ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
             : drop
