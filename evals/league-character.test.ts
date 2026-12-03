@@ -87,11 +87,28 @@ for (const [my, their] of [[0.152, 0.148], [0.15, 0.15], [0.148, 0.152], [0.01, 
   }
 }
 // Same printed odds, same label, whichever side you are on (design-qa #249 F2).
-const label = (c: LeagueCharacter) => (characterSentence(c) ?? "").match(/an? \d+-\d+ (title threat|playoff team|bubble team|long shot)/)?.[1];
-for (const [a, b, pa, pb] of [[0.152, 0.148, 0.99, 0.99], [0.11, 0.09, 0.6, 0.6], [0.03, 0.02, 0.51, 0.49], [0.03, 0.02, 0.152, 0.148]] as const) {
+// Reads every label shape the sentence can take, including "The 6-5 title favorite".
+const label = (c: LeagueCharacter) => (characterSentence(c) ?? "").match(/(?:an?|the) \d+-\d+ (title favorite|title threat|playoff team|bubble team|long shot)/i)?.[1];
+// Pairs that PRINT the same. 0.03 / 0.02 used to (both "5%"); since #356 a 2.0 to 2.5% chance prints
+// "under 5%", so that pair is a printed lead and is checked as one below, not as a tie.
+for (const [a, b, pa, pb] of [[0.152, 0.148, 0.99, 0.99], [0.11, 0.09, 0.6, 0.6], [0.03, 0.026, 0.51, 0.49], [0.03, 0.026, 0.152, 0.148], [0.024, 0.021, 0.51, 0.49], [0.015, 0.01, 0.152, 0.148]] as const) {
   const x: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: a, playoff_pct: pa }, rival: { manager: "R", wins: 6, losses: 5, ties: 0, title_pct: b } };
   const y: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: b, playoff_pct: pb }, rival: { manager: "R", wins: 6, losses: 5, ties: 0, title_pct: a } };
   check(`same printed odds (${a}/${b}, playoffs ${pa}/${pb}): same label both sides`, !!label(x) && label(x) === label(y), `${label(x)} vs ${label(y)}`);
+}
+// A printed lead is a lead: 5% against "under 5%".
+{
+  const lead: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: 0.03, playoff_pct: 0.51 }, rival: { manager: "R", wins: 6, losses: 5, ties: 0, title_pct: 0.02 } };
+  check("5% against under 5% reads as a lead, never level", label(lead) === "title favorite" && !/level|neck and neck/.test(characterSentence(lead) ?? ""), characterSentence(lead) ?? "");
+}
+// Every sentence carries a label, at any odds (no undefined label on either side).
+{
+  let unlabeled = 0; let sample = "";
+  for (let t = 0; t <= 0.6; t += 0.005) for (const r of [0, 0.01, 0.02, 0.03, 0.15, 0.4]) for (const pl of [0.01, 0.3, 0.6, 0.95]) {
+    const c: LeagueCharacter = { ...red, me: { wins: 6, losses: 5, ties: 0, title_pct: t, playoff_pct: pl }, rival: { manager: "R", wins: 6, losses: 5, ties: 0, title_pct: r } };
+    if (!label(c)) { unlabeled++; sample ||= characterSentence(c) ?? "(null)"; }
+  }
+  check("every team sentence carries a label at any odds", unlabeled === 0, `${unlabeled} unlabeled, e.g. ${sample}`);
 }
 check("777 case reads as a tie", characterSentence({ ...red, strongest: { position: "QB", rank: 1, total: 12 }, weakest: { position: "WR", rank: 9, total: 12 }, me: { wins: 6, losses: 5, ties: 0, title_pct: 0.152, playoff_pct: 0.99 }, rival: { manager: "Shhhh777", wins: 7, losses: 4, ties: 0, title_pct: 0.148 } }) === "Best QB room in the league, thin at WR (9th of 12): a 6-5 title threat, 1 game back of Shhhh777, level at 15% each to win it all.");
 

@@ -10,8 +10,8 @@
 
 import { formatOdds, formatShare, printedPct } from "../src/lib/strategy/verdict/format-odds";
 import { fmtPct, printedPct as briefPrintedPct } from "../src/lib/email/trade-desk/league-week";
-import { pctOf } from "../src/lib/email/game-day/panel";
-import { gambler, strategist, titleVsFair } from "../src/lib/strategy/verdict/voices";
+import { oddsLine, pctOf } from "../src/lib/email/game-day/panel";
+import { gambler, moneyball, strategist, titleVsFair } from "../src/lib/strategy/verdict/voices";
 
 let passed = 0;
 let failed = 0;
@@ -115,6 +115,29 @@ const bbLines = [gambler(bb).line, strategist(bb).line, gambler({ ...bb, title_p
 check("no best ball line says redraft", bbLines.every((l) => !/redraft/i.test(l)), bbLines.join(" | "));
 check("best ball lines name best ball", bbLines.filter((l) => /best ball/i.test(l)).length >= 3, bbLines.join(" | "));
 check("redraft lines still say redraft", /redraft/.test(gambler({ ...bb, best_ball: false }).line));
+
+// Best ball sets its own lineup and has no trades (design-qa on #356): no voice, at any odds, advises a
+// lineup, trade, sale or waiver move there. Grid over title, playoff chance and league size, all three voices.
+const ADVICE = /\b(start|starting|lineup|bench|trade|trades|sell|selling|sale|sold|cash|shop|offer|waiver|claim|pick ?up|drop|add)\b/i;
+const bbBad: string[] = [];
+for (const teams of [8, 10, 12, 14]) for (let t = 0; t <= 0.6; t += 0.01) for (const pl of [0.005, 0.03, 0.3, 0.7, 0.99]) {
+  const f = { ...bb, teams, title_pct: t, playoff_pct: pl };
+  for (const l of [moneyball(f).line, gambler(f).line, strategist(f).line]) if (ADVICE.test(l)) bbBad.push(l);
+}
+check("no best ball line advises a lineup, trade or waiver move", bbBad.length === 0, [...new Set(bbBad)].slice(0, 3).join(" | "));
+
+console.log("format-odds: game-day favored / coin flip / underdog counts follow the printed chance");
+// Europa at 41.9% printed "40% to win" with a red bar while the hero counted it a coin flip (design-qa on #356).
+const countOf = (w: number) => oddsLine({ leagues: [{ game: { win_pct: w } }] } as unknown as Parameters<typeof oddsLine>[0]);
+let flipBad = 0;
+for (let w = 0; w <= 1.0001; w += 0.001) {
+  const line = countOf(w);
+  const printed = printedPct(w);
+  const want = printed >= 0.6 ? "favored" : printed <= 0.4 ? "the underdog" : "a coin flip";
+  if (!line.includes(want)) flipBad++;
+}
+check("Europa 41.9% reads as the underdog, matching its printed 40%", countOf(0.419).includes("the underdog") && !countOf(0.419).includes("coin flip"), countOf(0.419));
+check("every win chance gets the word its printed number earns", flipBad === 0, `${flipBad} bad`);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

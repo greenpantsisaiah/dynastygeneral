@@ -109,7 +109,6 @@ const SEASON_OVER_PLAYOFF = 0.02;
 const seasonOnly = (f: VoiceFacts) => f.horizon === "this_season";
 /** What the season-only lines call the league: "redraft" or "best ball". */
 const seasonWord = (f: VoiceFacts) => (f.best_ball ? "best ball" : "redraft");
-const SeasonWord = (f: VoiceFacts) => (f.best_ball ? "Best ball" : "Redraft");
 
 const atRecord = (f: VoiceFacts, ctx?: VoiceContext) => {
   const r = ctx?.record ?? f.record;
@@ -122,9 +121,15 @@ export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?:
     return {
       voice: "moneyball",
       stance: over ? "split" : "lean_push",
-      line: over
-        ? `${atRecord(f, ctx)} the playoffs are out of reach, and ${seasonWord(f)} rosters reset after the season, so no trade changes the math.`
-        : `${SeasonWord(f)} rosters reset after the season, so selling banks no future value. With your playoff chance at ${pct(f.playoff_pct)}, no trade is needed this week.`,
+      // Best ball has no trades and sets its own lineup, so its lines name no
+      // trade, lineup or waiver move (design-qa on #356): the read, then "nothing to change".
+      line: f.best_ball
+        ? over
+          ? `${atRecord(f, ctx)} the playoffs are out of reach. Best ball scores your top players on its own, so there is nothing to change.`
+          : `Best ball rosters reset after the season and score your top players on their own. With your playoff chance at ${pct(f.playoff_pct)}, there is nothing to change this week.`
+        : over
+          ? `${atRecord(f, ctx)} the playoffs are out of reach, and redraft rosters reset after the season, so no trade changes the math.`
+          : `Redraft rosters reset after the season, so selling banks no future value. With your playoff chance at ${pct(f.playoff_pct)}, no trade is needed this week.`,
     };
   }
   const cost = titleWorth * Math.max(0, -f.title_delta);
@@ -183,11 +188,17 @@ export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
         : `${atRecord(f, ctx)} your chance to win the league is ${pct(f.title_pct)} against an average team's ${share(fair)}. ${
             // The number, not the slogan (issue #228): "1.8 times an average team's".
             // Ratio of the two printed numbers, so "1.2 times" never sits next to "10% against 10%".
-            standing === "above"
-              ? `That is ${printedRatio.toFixed(1)} times an average team's chance, and a sale cashes out nothing in ${seasonWord(f)}.`
-              : standing === "level"
-                ? `That is an average team's chance, and a sale cashes out nothing in ${seasonWord(f)}.`
-                : `There is nothing to cash out in ${seasonWord(f)}, so swing for upside.`
+            f.best_ball
+              ? standing === "above"
+                ? `That is ${printedRatio.toFixed(1)} times an average team's chance.`
+                : standing === "level"
+                  ? "That is an average team's chance."
+                  : "Best ball scores your top players each week, so upside weeks are how you catch up."
+              : standing === "above"
+                ? `That is ${printedRatio.toFixed(1)} times an average team's chance, and a sale cashes out nothing in redraft.`
+                : standing === "level"
+                  ? "That is an average team's chance, and a sale cashes out nothing in redraft."
+                  : "There is nothing to cash out in redraft, so swing for upside."
           }`,
     };
   }
@@ -209,9 +220,13 @@ export function strategist(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
     const over = f.playoff_pct < SEASON_OVER_PLAYOFF;
     const at = atRecord(f, ctx);
     if (over) return { voice: "strategist", stance: "split", line: `${at} the season is over, and ${seasonWord(f)} has no next season to build for.` };
+    if (f.best_ball)
+      return contender
+        ? { voice: "strategist", stance: "push", line: `${at} this is a real window. Best ball starts your top scorers each week on its own, so there is nothing to set.` }
+        : { voice: "strategist", stance: "lean_push", line: `${at} you are behind. Best ball starts your top scorers each week on its own, so there is nothing to set.` };
     return contender
-      ? { voice: "strategist", stance: "push", line: `${at} this is a real window, and ${seasonWord(f)} has no next season, so keep the roster and start your best lineup each week.` }
-      : { voice: "strategist", stance: "lean_push", line: `${at} you are behind, but ${seasonWord(f)} has no next season to save for, so keep starting your best lineup.` };
+      ? { voice: "strategist", stance: "push", line: `${at} this is a real window, and redraft has no next season, so keep the roster and start your best lineup each week.` }
+      : { voice: "strategist", stance: "lean_push", line: `${at} you are behind, but redraft has no next season to save for, so keep starting your best lineup.` };
   }
   const aging = f.roster_retained_share < 0.92;
   // "Holds its value" is about value retention, not age: a 0-11 roster can

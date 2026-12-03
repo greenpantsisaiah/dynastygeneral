@@ -7,7 +7,7 @@
  */
 
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
-import { formatOdds } from "@/lib/strategy/verdict/format-odds";
+import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
 import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
 import { rankPhrase, type DefenseRead } from "./matchup";
@@ -848,11 +848,13 @@ export function heroSubLine(p: LineupPanel): string {
   return [mc, big, odds].filter(Boolean).join(" ");
 }
 
-function oddsLine(p: LineupPanel): string {
+// Favored / coin flip / underdog is counted on the printed chance, so the count never disagrees with the
+// "40% to win" the game line prints under it (design-qa on #356: Europa at 41.9% printed 40% but counted as a flip).
+export function oddsLine(p: LineupPanel): string {
   const games = p.leagues.map((l) => l.game).filter((g): g is NonNullable<LeagueLineup["game"]> => !!g && g.win_pct != null);
   if (!games.length) return p.leagues.length ? `${plural(p.leagues.length, "lineup")} read as of this morning.` : "Sleeper did not return your leagues.";
-  const fav = games.filter((g) => g.win_pct! >= 0.6).length;
-  const dog = games.filter((g) => g.win_pct! <= 0.4).length;
+  const fav = games.filter((g) => printedPct(g.win_pct!) >= 0.6).length;
+  const dog = games.filter((g) => printedPct(g.win_pct!) <= 0.4).length;
   const flip = games.length - fav - dog;
   const parts = [fav && `favored in ${fav}`, flip && `a coin flip in ${flip}`, dog && `the underdog in ${dog}`].filter(Boolean) as string[];
   return `${plural(games.length, "matchup")} this week: you're ${andList(parts)}.`;
