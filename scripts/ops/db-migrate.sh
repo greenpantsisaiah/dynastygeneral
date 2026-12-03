@@ -26,6 +26,33 @@ MODE="${MODE:-check}"
 DIR="${MIGRATIONS_DIR:-supabase/migrations}"
 PSQL=(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -X -q -t -A)
 
+# Mask the password on its own (GitHub masks only the whole secret), then
+# prove the connection first and say WHY it failed, in plain words, without
+# printing the password. The workflow copies this into the incident issue.
+PW=$(printf '%s' "$SUPABASE_DB_URL" | sed -nE 's#^postgres(ql)?://[^:/@]+:([^@]*)@.*#\2#p')
+[ -n "$PW" ] && [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$PW"
+HOST=$(printf '%s' "$SUPABASE_DB_URL" | sed -nE 's#^postgres(ql)?://[^@]*@([^:/?]+).*#\2#p')
+case "$PW" in
+  *YOUR-PASSWORD*|\[*\]) echo "DIAGNOSIS: the string still has the [YOUR-PASSWORD] placeholder or its brackets. Replace it with the database password."; exit 2;;
+esac
+echo "Connecting to host: ${HOST:-<could not read a host from the string>}"
+if ! err=$(psql "$SUPABASE_DB_URL" -X -q -t -A -c "select 1" 2>&1 >/dev/null); then
+  [ -n "$PW" ] && err=${err//"$PW"/***}
+  echo "Connection failed: $err"
+  case "$err" in
+    *"Network is unreachable"*|*"Cannot assign requested address"*)
+      echo "DIAGNOSIS: this is the Direct connection (IPv6 only). Use the Session pooler string (host ends in pooler.supabase.com).";;
+    *"password authentication failed"*)
+      echo "DIAGNOSIS: wrong password in the string (check [YOUR-PASSWORD] was replaced, brackets removed).";;
+    *"could not translate host name"*)
+      echo "DIAGNOSIS: the host name in the string is wrong or incomplete.";;
+    *"Tenant or user not found"*)
+      echo "DIAGNOSIS: pooler user name must be postgres.<project-ref>, copied as Supabase shows it.";;
+    *) echo "DIAGNOSIS: unrecognised connection error, see the line above.";;
+  esac
+  exit 2
+fi
+
 "${PSQL[@]}" -c "create table if not exists public.dg_applied_migrations (
   filename text primary key,
   sha256 text not null,
