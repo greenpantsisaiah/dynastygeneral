@@ -31,6 +31,7 @@ import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { claimSend } from "@/lib/email/send-claim";
 import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
@@ -246,6 +247,22 @@ async function handleCron(request: Request): Promise<Response> {
       }
     }
     if (dry || !resend) return;
+    // Claim the recipient first, so an overlapping run (a second Send now,
+    // or Send now during the scheduled cron) cannot email them twice.
+    if (!preview && !notice) {
+      let claimed = false;
+      try {
+        claimed = await claimSend(admin, userId, sendKind);
+      } catch (err) {
+        result.failed++;
+        console.error("[cron:game-day:claim]", userId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        return;
+      }
+      if (!claimed) {
+        result.skipped++;
+        return;
+      }
+    }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
     const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold

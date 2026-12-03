@@ -13,7 +13,11 @@
  *   scanners open links and a GET-triggered send would go out by accident.
  * - Who may press: the preview recipient the link was signed for (holds.ts
  *   sendNowUrl), or a signed-in admin (ADMIN_EMAILS) on /admin/email.
- * - The tap names one version. If a newer version deployed since, it refuses.
+ * - The tap names one version and one send. If a newer version deployed
+ *   since, or the send it previewed has passed, it refuses.
+ * - A tokenless (admin) POST must be same-origin (Sec-Fetch-Site / Origin).
+ * - Each recipient is claimed before sending (send-claim.ts), so overlapping
+ *   runs never email anyone twice.
  * - The tap counts for SEND_NOW_WINDOW_HOURS only (send-guard.ts), so it can
  *   never pre-approve a later scheduled send that skips its preview.
  * - The send itself is the normal cron run (same lint, opt-outs, flag and
@@ -52,7 +56,7 @@ function currentSlot(email: SendNowEmail, now: Date): SendSlot {
  * Who is pressing. A signed preview link names its recipient; without one,
  * the caller must be a signed-in admin. Returns null when neither holds.
  */
-async function authorize(url: URL): Promise<{ userId: string; email: SendNowEmail; version: string } | { error: "invalid" | "stale"; email?: SendNowEmail } | null> {
+async function authorize(url: URL, request: Request, method: "GET" | "POST"): Promise<{ userId: string; email: SendNowEmail; version: string } | { error: "invalid" | "stale"; email?: SendNowEmail } | null> {
   const email = url.searchParams.get("e");
   if (!isSendNowEmail(email)) return { error: "invalid" };
   const token = url.searchParams.get("t");
@@ -63,11 +67,25 @@ async function authorize(url: URL): Promise<{ userId: string; email: SendNowEmai
     if (!/^[0-9a-f-]{36}$/i.test(userId) || !VERSION_RE.test(version) || !isSlot(slot)) return { error: "invalid" };
     if (!verifySendNow(userId, { email, version, slot }, token)) return { error: "invalid" };
     if (version !== deployedVersion(email)) return { error: "stale", email };
+    // A preview link sends only the send it previewed: once the cron's slot
+    // moves on (the next week), an old link with the same version is dead.
+    if (slot !== slotDate(cronFor(email), new Date())) return { error: "stale", email };
     return { userId, email, version };
   }
+  // Tokenless means a signed-in admin. A POST must come from our own page,
+  // or a cross-site form could send email with the admin's session.
+  if (method === "POST" && !sameOrigin(request, url)) return { error: "invalid" };
   const admin = await getAdminUser();
   if (!admin) return null;
   return { userId: admin.id, email, version: deployedVersion(email) };
+}
+
+/** True when the browser says this request came from our own origin. */
+function sameOrigin(request: Request, url: URL): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  const origin = request.headers.get("origin");
+  return !!origin && origin === url.origin;
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -89,11 +107,11 @@ const btn = (label: string) =>
 
 const INVALID = () => page("This link does not work", p("The Send now link is incomplete or was changed. Use the button in the latest preview email, or /admin/email."), 400);
 const STALE = (email: SendNowEmail) =>
-  page("A newer version is live", p(`This preview is for an older version of the ${EMAIL_LABEL[email]}. Use the button in the newest preview, or send the live version from /admin/email.`), 409);
+  page("A newer version is live", p(`This preview is for an older version or an earlier send of the ${EMAIL_LABEL[email]}. Use the button in the newest preview, or send the live version from /admin/email.`), 409);
 const SIGN_IN = () => page("Sign in first", p("Send now from this page needs an admin sign-in. The button in a preview email works without one."), 401);
 
 export async function GET(request: Request): Promise<Response> {
-  const who = await authorize(new URL(request.url));
+  const who = await authorize(new URL(request.url), request, "GET");
   if (!who) return SIGN_IN();
   if ("error" in who) return who.error === "stale" && who.email ? STALE(who.email) : INVALID();
   return page(
@@ -120,7 +138,7 @@ interface CronResult {
 
 export async function POST(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const who = await authorize(url);
+  const who = await authorize(url, request, "POST");
   if (!who) return SIGN_IN();
   if ("error" in who) return who.error === "stale" && who.email ? STALE(who.email) : INVALID();
   if (who.version !== deployedVersion(who.email)) return STALE(who.email);

@@ -80,16 +80,18 @@ export function verifySendNow(userId: string, s: SendSlot, token: string): boole
 }
 
 /**
- * Whether a preview notice run may go out at `now`: from 24 hours before
- * the scheduled send through the end of the send day (UTC). The notice cron
- * runs hourly across those two days so a version merged after the first
- * preview still reaches the owner with Hold and Send now buttons; a notice
- * already sent for the same version and send is never repeated.
+ * Whether a preview notice run may go out at `now`: the 24 hours before the
+ * scheduled send. The notice cron runs hourly across that window so a
+ * version merged after the first preview still reaches the owner with Hold
+ * and Send now buttons; a notice already sent for the same version and send
+ * is never repeated. After the send time a preview would describe a send
+ * already past, so a later merge goes out through Send now (/admin/email).
  */
 export function inNoticeWindow(cron: { weekdayUtc: number; hourUtc: number }, now: Date): boolean {
   const slot = slotDate(cron, now);
   const send = new Date(`${slot}T${String(cron.hourUtc).padStart(2, "0")}:00:00Z`).getTime();
-  return send - now.getTime() <= 24 * 3_600_000;
+  const ahead = send - now.getTime();
+  return ahead >= 0 && ahead <= 24 * 3_600_000;
 }
 
 export interface SendGate {

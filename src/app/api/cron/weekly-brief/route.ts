@@ -39,6 +39,7 @@ import { briefFrom } from "@/lib/email/sender";
 import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
+import { claimSend } from "@/lib/email/send-claim";
 import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -254,6 +255,22 @@ async function handleCron(request: Request): Promise<Response> {
       return;
     }
     if (dry || !resend) return;
+    // Claim the recipient first, so an overlapping run (a second Send now,
+    // or Send now during the scheduled cron) cannot email them twice.
+    if (!preview && !notice) {
+      let claimed = false;
+      try {
+        claimed = await claimSend(admin, userId, sendKind);
+      } catch (err) {
+        result.failed++;
+        console.error("[cron:weekly-brief:claim]", userId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        return;
+      }
+      if (!claimed) {
+        result.skipped++;
+        return;
+      }
+    }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
     const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold
