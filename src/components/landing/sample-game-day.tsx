@@ -82,7 +82,7 @@ export function SampleGameDay() {
         <p className="mt-1 text-sm leading-relaxed" style={{ color: C.ink2 }}>
           64% to win. Playoffs 90% now: 95% with a win, 80% with a loss. You
           average 131.4 points a week; they average 124.9.{" "}
-          <b style={{ color: C.ink }}>Revenge game: they beat you 141.2 to 118.6 in week 4.</b>
+          <b style={{ color: C.ink }}>Revenge game: they beat you 141.2 to 118.6 earlier this season.</b>
         </p>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: C.ink2 }}>
           <b style={{ color: C.ink }}>Lineup:</b>{" "}Start Jaylen Warren over Rachaad White at FLEX by 12:00 PM CT. Warren averages 14.8 points a game over 11 games to White&apos;s 9.6. White faces MIN, which has allowed the 3rd-fewest RB points in this league this season; Warren faces NYG, which has allowed the 2nd-most.
