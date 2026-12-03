@@ -34,3 +34,22 @@ export const PRICING_INCLUDES: ReadonlyArray<{ claim: string; text: string }> = 
   },
 ];
 
+
+/**
+ * Founder Pro (Isaiah, decision card 2026-12-02: $10 a month or $90 a
+ * year, price locked, first 100 accounts, nothing gated). Shown on
+ * /pricing only while flag `founder_pro_offer` is on, which the checkout
+ * launch turns on the day checkout is live. Claim rows are drafts until
+ * the claims steward approves them; evals/marketing-claims.test.ts
+ * blocks raising the flag's rollout before they are approved.
+ */
+export const FOUNDER_PRO_LINES: ReadonlyArray<{ claim: string; text: string }> = [
+  {
+    claim: "C-028",
+    text: "Founder Pro: $10 a month or $90 a year, for the first 100 accounts. Your price stays the same for as long as you keep it.",
+  },
+  {
+    claim: "C-029",
+    text: "Nothing you use free today moves behind Founder Pro.",
+  },
+];

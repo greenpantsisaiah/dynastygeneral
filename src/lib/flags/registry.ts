@@ -89,6 +89,15 @@ export const FLAGS = {
     // follow-up turn. Then raise rollout to 100.
     rollout: [0],
   },
+  founder_pro_offer: {
+    description:
+      "/pricing shows the Founder Pro offer ($10 a month or $90 a year, first 100 accounts, price locked; Isaiah decision card 2026-12-02) in place of 'Paid plan: Coming'. Turn on (rollout 100, or FLAG_OVERRIDES=founder_pro_offer=on plus a redeploy) the day Founder Pro checkout is live, never before: the page must not offer a plan nobody can buy. Claim rows C-028 / C-029 must be approved first (evals/marketing-claims.test.ts enforces it).",
+    owner: "marketing lead",
+    created: "2026-12-03",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [0],
+  },
   landing_hero_short_sub: {
     description:
       "Homepage hero at phone width: 'on' replaces the 7-line subhead with the one line 'Type your Sleeper username to see yours.' so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage').",

@@ -15,7 +15,8 @@
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { PRICING_INCLUDES } from "../src/lib/landing/pricing-includes";
+import { FOUNDER_PRO_LINES, PRICING_INCLUDES } from "../src/lib/landing/pricing-includes";
+import { FLAGS } from "../src/lib/flags/registry";
 
 let passed = 0;
 let failed = 0;
@@ -43,6 +44,20 @@ for (const item of PRICING_INCLUDES) {
   // "softened" rows carry their replacement text as the live wording.
   check(`${item.claim} is approved`, /^(approved|softened)/.test(row.status), row.status);
   check(`${item.claim} text is exact`, row.text === item.text, `register: ${row.text}`);
+}
+
+console.log("\n1b. Founder Pro lines exist in the register; flag stays dark until approved");
+const founderRollout = (FLAGS.founder_pro_offer.rollout as readonly number[])[0] ?? 0;
+for (const item of FOUNDER_PRO_LINES) {
+  const row = rows.get(item.claim);
+  check(`${item.claim} exists`, !!row);
+  if (!row) continue;
+  check(`${item.claim} text is exact`, row.text === item.text, `register: ${row.text}`);
+  check(
+    `${item.claim} approved before founder_pro_offer rolls out`,
+    founderRollout === 0 || /^approved/.test(row.status),
+    row.status,
+  );
 }
 
 console.log("\n2. No retired claim phrase on a live marketing page");

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
-import { PRICING_INCLUDES } from "@/lib/landing/pricing-includes";
+import { FOUNDER_PRO_LINES, PRICING_INCLUDES } from "@/lib/landing/pricing-includes";
+import { flagOn } from "@/lib/flags/server";
 
 export const metadata = {
   title: "Pricing",
@@ -24,6 +25,11 @@ export const metadata = {
 // here as the upgrade target.
 
 export default function PricingPage() {
+  // Founder Pro shows only once checkout is live (flag founder_pro_offer).
+  // Until then the paid plan reads "Coming", so the page never offers a
+  // plan nobody can buy. Static page: an override takes effect on the
+  // next build.
+  const founderPro = flagOn("founder_pro_offer", "pricing");
   return (
     <>
       <SiteNav />
@@ -46,12 +52,25 @@ export default function PricingPage() {
               </ul>
             </div>
 
-            <div className="mt-6 flex items-baseline justify-between gap-4 rounded-lg border border-border-soft px-6 py-4">
-              <span className="text-sm text-foreground">Paid plan</span>
-              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-2">
-                Coming
-              </span>
-            </div>
+            {founderPro ? (
+              <div className="mt-6 rounded-lg border border-accent/40 bg-surface px-6 py-6">
+                <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
+                  Founder Pro
+                </div>
+                <ul className="mt-3 space-y-3 text-sm leading-relaxed text-foreground">
+                  {FOUNDER_PRO_LINES.map((item) => (
+                    <li key={item.claim}>{item.text}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div className="mt-6 flex items-baseline justify-between gap-4 rounded-lg border border-border-soft px-6 py-4">
+                <span className="text-sm text-foreground">Paid plan</span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-2">
+                  Coming
+                </span>
+              </div>
+            )}
 
             <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
               <Link
