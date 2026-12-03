@@ -39,7 +39,8 @@ import { briefFrom } from "@/lib/email/sender";
 import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
-import { holdUrl, noticeKind, readSendGate, sendLabel, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { claimSend } from "@/lib/email/send-claim";
+import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
@@ -93,6 +94,10 @@ async function handleCron(request: Request): Promise<Response> {
   }
   const notice = url.searchParams.get("notice") === "1" || url.pathname.endsWith("/notice");
   const requestedMode = notice ? "preview" : url.searchParams.get("mode");
+  // The notice cron runs hourly across the day before and the day of the
+  // send, so a version merged after the first preview still gets one; outside
+  // that window there is nothing to preview yet.
+  if (notice && !inNoticeWindow(BRIEF_CRON, new Date())) return NextResponse.json({ ok: true, note: "outside_notice_window" });
   const now = new Date();
   const slot: SendSlot = { email: "weekly-brief", version: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slotDate(BRIEF_CRON, now) };
   const admin = getAdminClient();
@@ -110,6 +115,7 @@ async function handleCron(request: Request): Promise<Response> {
     requestedMode,
     noticeSentAt: gate.noticeSentAt,
     held: gate.held,
+    sendNowAt: gate.sendNowAt,
     now,
   });
   console.log("[cron:weekly-brief:guard]", JSON.stringify({ ...guard, template: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slot.slot }));
@@ -249,9 +255,26 @@ async function handleCron(request: Request): Promise<Response> {
       return;
     }
     if (dry || !resend) return;
+    // Claim the recipient first, so an overlapping run (a second Send now,
+    // or Send now during the scheduled cron) cannot email them twice.
+    if (!preview && !notice) {
+      let claimed = false;
+      try {
+        claimed = await claimSend(admin, userId, sendKind);
+      } catch (err) {
+        result.failed++;
+        console.error("[cron:weekly-brief:claim]", userId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        return;
+      }
+      if (!claimed) {
+        result.skipped++;
+        return;
+      }
+    }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
+    const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold
-      ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, note: "Monday night's game and the odds refresh when it sends." })
+      ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Monday night's game and the odds refresh when it sends." })
       : { html: brief.html, text: brief.text };
     const { error: sendErr } = await resend.emails.send({
       from,

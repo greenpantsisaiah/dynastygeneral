@@ -35,6 +35,14 @@ export const isSlot = (s: string | null): s is string => !!s && SLOT_RE.test(s);
 
 export const noticeKind = (s: SendSlot) => `email_notice:${s.email}:${s.version}:${s.slot}`;
 export const holdKind = (s: SendSlot) => `email_hold:${s.email}:${s.version}:${s.slot}`;
+/**
+ * Send now (2026-12-02): the owner tapped "Send now" on a preview, so this
+ * version goes to everyone immediately instead of waiting for the slot. The
+ * row only counts for SEND_NOW_WINDOW_HOURS (send-guard.ts) after it was written, so a send
+ * now on a Wednesday can never pre-approve next Tuesday's scheduled send
+ * (that one still needs its own preview and Hold window).
+ */
+export const sendNowKind = (s: SendSlot) => `email_sendnow:${s.email}:${s.version}:${s.slot}`;
 
 /**
  * The date of a weekly send slot for a run at `now`: the slot weekday on or
@@ -59,17 +67,48 @@ export function verifyHold(userId: string, s: SendSlot, token: string): boolean 
   return verifyUnsubscribeToken(userId, token, holdKind(s));
 }
 
+/** The signed Send now page link for one preview recipient. */
+export function sendNowUrl(appUrl: string, userId: string, s: SendSlot): string | null {
+  const t = unsubscribeToken(userId, sendNowKind(s));
+  if (!t) return null;
+  const q = new URLSearchParams({ u: userId, e: s.email, v: s.version, s: s.slot, t });
+  return `${appUrl.replace(/\/$/, "")}/api/email/send-now?${q.toString()}`;
+}
+
+export function verifySendNow(userId: string, s: SendSlot, token: string): boolean {
+  return verifyUnsubscribeToken(userId, token, sendNowKind(s));
+}
+
+/**
+ * Whether a preview notice run may go out at `now`: the 24 hours before the
+ * scheduled send. The notice cron runs hourly across that window so a
+ * version merged after the first preview still reaches the owner with Hold
+ * and Send now buttons; a notice already sent for the same version and send
+ * is never repeated. After the send time a preview would describe a send
+ * already past, so a later merge goes out through Send now (/admin/email).
+ */
+export function inNoticeWindow(cron: { weekdayUtc: number; hourUtc: number }, now: Date): boolean {
+  const slot = slotDate(cron, now);
+  const send = new Date(`${slot}T${String(cron.hourUtc).padStart(2, "0")}:00:00Z`).getTime();
+  const ahead = send - now.getTime();
+  return ahead >= 0 && ahead <= 24 * 3_600_000;
+}
+
 export interface SendGate {
   /** When the first preview notice went out, or null if none did. */
   noticeSentAt: Date | null;
   held: boolean;
+  /** When the owner last tapped Send now for this version and send, or null. */
+  sendNowAt: Date | null;
 }
 
 export function gateFromRows(s: SendSlot, rows: Array<{ kind: string; status: string; sent_at: string }>): SendGate {
   const notices = rows.filter((r) => r.kind === noticeKind(s) && r.status === "sent").map((r) => Date.parse(r.sent_at)).filter(Number.isFinite);
+  const sendNows = rows.filter((r) => r.kind === sendNowKind(s) && r.status === "sent").map((r) => Date.parse(r.sent_at)).filter(Number.isFinite);
   return {
     noticeSentAt: notices.length ? new Date(Math.min(...notices)) : null,
     held: rows.some((r) => r.kind === holdKind(s)),
+    sendNowAt: sendNows.length ? new Date(Math.max(...sendNows)) : null,
   };
 }
 
@@ -84,7 +123,7 @@ export async function readSendGate(db: Db, s: SendSlot): Promise<SendGate> {
     .from("notifications")
     .select("kind, status, sent_at")
     .eq("league_id", OPT_OUT.league_id)
-    .in("kind", [noticeKind(s), holdKind(s)]);
+    .in("kind", [noticeKind(s), holdKind(s), sendNowKind(s)]);
   if (error) throw new Error(`send gate read failed: ${error.message}`);
   return gateFromRows(s, data ?? []);
 }
@@ -112,6 +151,24 @@ export async function setHold(db: Db, userId: string, s: SendSlot, held: boolean
   return true;
 }
 
+/**
+ * Records a Send now tap and releases any hold on the same send (the owner
+ * pressing Send now overrides an earlier Hold). Returns false on a write error.
+ */
+export async function recordSendNow(db: Db, userId: string, s: SendSlot): Promise<boolean> {
+  const released = await setHold(db, userId, s, false);
+  if (!released) return false;
+  const { error } = await db.from("notifications").upsert(
+    { user_id: userId, league_id: OPT_OUT.league_id, kind: sendNowKind(s), status: "sent", error_message: null, sent_at: new Date().toISOString() },
+    { onConflict: "user_id,league_id,kind" },
+  );
+  if (error) {
+    console.error("[email:send-now]", sendNowKind(s), error.message);
+    return false;
+  }
+  return true;
+}
+
 /** "Tue Dec 8, 7:00 AM CT" for a slot date and UTC hour. */
 export function sendLabel(slot: string, hourUtc: number): string {
   if (slot === WELCOME_SLOT) return "every new signup";
@@ -125,15 +182,15 @@ export function sendLabel(slot: string, hourUtc: number): string {
  * Puts the hold banner on top of a rendered preview (HTML after `<body>`,
  * text on the first lines). Same banner for all three emails.
  */
-export function withHoldBanner(html: string, text: string, n: { email: GuardedEmail; version: string; when: string; holdUrl: string; note?: string }): { html: string; text: string } {
+export function withHoldBanner(html: string, text: string, n: { email: GuardedEmail; version: string; when: string; holdUrl: string; sendNowUrl?: string | null; note?: string }): { html: string; text: string } {
   const what = n.email === "welcome" ? `This ${EMAIL_LABEL[n.email]} starts going to ${n.when} 12 hours after this preview` : `This ${EMAIL_LABEL[n.email]} goes to everyone ${n.when}`;
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const banner = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#15181D" style="background-color:#15181D;"><tr><td align="center" bgcolor="#15181D" style="background-color:#15181D;padding:14px 12px;"><table role="presentation" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;"><tr><td style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#FFFFFF;">
 <b style="color:#F2A93B;">Preview.</b> ${esc(what)} (version ${esc(n.version)}). Nothing to do if it looks right.${n.note ? ` ${esc(n.note)}` : ""}
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:10px;"><tr><td bgcolor="#F2A93B" style="background-color:#F2A93B;border-radius:6px;"><a href="${esc(n.holdUrl)}" style="display:inline-block;padding:9px 14px;border-radius:6px;background-color:#F2A93B;color:#15181D;font-weight:700;text-decoration:none;">Hold this send</a></td></tr></table></td></tr></table></td></tr></table>`;
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:10px;"><tr><td bgcolor="#F2A93B" style="background-color:#F2A93B;border-radius:6px;"><a href="${esc(n.holdUrl)}" style="display:inline-block;padding:9px 14px;border-radius:6px;background-color:#F2A93B;color:#15181D;font-weight:700;text-decoration:none;">Hold this send</a></td>${n.sendNowUrl ? `<td width="10" style="width:10px;"></td><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:6px;"><a href="${esc(n.sendNowUrl)}" style="display:inline-block;padding:9px 14px;border-radius:6px;background-color:#FFFFFF;color:#15181D;font-weight:700;text-decoration:none;">Send now</a></td>` : ""}</tr></table></td></tr></table></td></tr></table>`;
   const out = /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (b) => `${b}\n${banner}`) : banner + html;
   return {
     html: out,
-    text: `PREVIEW. ${what} (version ${n.version}). Nothing to do if it looks right.${n.note ? ` ${n.note}` : ""}\nHold this send: ${n.holdUrl}\n\n${text}`,
+    text: `PREVIEW. ${what} (version ${n.version}). Nothing to do if it looks right.${n.note ? ` ${n.note}` : ""}\nHold this send: ${n.holdUrl}${n.sendNowUrl ? `\nSend to everyone now: ${n.sendNowUrl}` : ""}\n\n${text}`,
   };
 }
