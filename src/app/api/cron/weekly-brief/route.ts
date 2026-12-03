@@ -43,6 +43,7 @@ import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
 import { claimSend } from "@/lib/email/send-claim";
+import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
@@ -341,7 +342,7 @@ async function handleCron(request: Request): Promise<Response> {
     const body = hold
       ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Monday night's game and the odds refresh when it sends." })
       : { html: brief.html, text: brief.text };
-    const { error: sendErr } = await resend.emails.send({
+    const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from,
       to: email,
       replyTo,
@@ -349,7 +350,7 @@ async function handleCron(request: Request): Promise<Response> {
       html: body.html,
       text: body.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-    });
+    }));
     const { error: markErr } = await admin.from("notifications").upsert(
       {
         user_id: userId,
