@@ -133,6 +133,8 @@ interface CronResult {
   skipped?: number;
   deferred?: number;
   lint_blocked?: number;
+  /** Each content-check failure and how many briefs it blocked. */
+  lint_reasons?: Record<string, number>;
   flag_off?: number;
 }
 
@@ -175,9 +177,16 @@ export async function POST(request: Request): Promise<Response> {
     n(result.skipped) ? `${n(result.skipped)} skipped (already sent this week or opted out).` : "",
     n(result.lint_blocked) ? `${n(result.lint_blocked)} blocked by the content check.` : "",
   ].filter(Boolean);
+  // Show what the content check flagged, most common first, so a blocked
+  // send says why instead of just a count.
+  const reasons = Object.entries(result.lint_reasons ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const reasonList = reasons.length
+    ? p("The content check flagged:") +
+      `<ul style="font-size:14px;line-height:1.5;color:#46505E;margin:8px 0 0;padding-left:20px;">${reasons.map(([r, c]) => `<li>${esc(r)} (${c} ${c === 1 ? "brief" : "briefs"})</li>`).join("")}</ul>`
+    : "";
   const more = n(result.deferred) > 0;
   return page(
     more ? "Partly sent" : "Sent",
-    p(esc(lines.join(" "))) + (more ? p(`${n(result.deferred)} more were not reached in time.`) + btn("Send to the rest") : ""),
+    p(esc(lines.join(" "))) + reasonList + (more ? p(`${n(result.deferred)} more were not reached in time.`) + btn("Send to the rest") : ""),
   );
 }

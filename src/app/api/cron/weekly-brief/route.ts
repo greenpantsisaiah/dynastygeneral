@@ -167,7 +167,7 @@ async function handleCron(request: Request): Promise<Response> {
     (marks ?? []).filter((m) => m.kind === sendKind && m.status === "sent" && !forceResend).map((m) => m.user_id as string),
   );
 
-  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, not_admin: 0, lint_blocked: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0 };
+  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, not_admin: 0, lint_blocked: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, lint_reasons: {} as Record<string, number> };
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
 
@@ -251,6 +251,7 @@ async function handleCron(request: Request): Promise<Response> {
     const sentAt = new Date();
     if (!preview && brief.lint.length > 0) {
       result.lint_blocked++;
+      for (const r of brief.lint) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
       console.error("[cron:weekly-brief:lint]", userId, JSON.stringify(brief.lint));
       return;
     }

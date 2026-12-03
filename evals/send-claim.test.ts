@@ -109,6 +109,10 @@ async function main() {
   check("a preview link only sends the send it previewed (slot must be the current one)", /slot !== slotDate\(cronFor\(email\), new Date\(\)\)\) return \{ error: "stale"/.test(page));
   check("a tokenless admin POST must be same-origin", /method === "POST" && !sameOrigin\(request, url\)/.test(page) && /sec-fetch-site/.test(page));
 
+  check("a blocked send lists what the content check flagged", /lint_reasons/.test(page) && /The content check flagged/.test(page));
+  for (const f of ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"]) {
+    check(`${f.split("/")[4]}: counts each content-check failure`, /result\.lint_reasons\[r\] = \(result\.lint_reasons\[r\] \?\? 0\) \+ 1/.test(readFileSync(join(process.cwd(), f), "utf8")));
+  }
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }
