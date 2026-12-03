@@ -46,11 +46,6 @@ export interface WaiverPlayerFact {
   age?: number | null;
 }
 
-/**
- * A claim the engine checked and withdrew: the add would only be a stash and
- * every lineup-safe drop is projected to score (Isaiah, Dec 3: keep Jalen
- * McMillan). Printed as one line so the brief and /home say what was checked.
- */
 const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);
 
 /**
@@ -72,6 +67,11 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
   return `nobody on your bench should go for him: ${parts.join("; ")}`;
 }
 
+/**
+ * A claim the engine checked and withdrew: the add would only be a stash and
+ * no lineup-safe drop will not score and is worth less (Isaiah, Dec 3: keep Jalen
+ * McMillan). Printed as one line so the brief and /home say what was checked.
+ */
 export interface ClaimHold {
   leagueId: string;
   leagueName: string;

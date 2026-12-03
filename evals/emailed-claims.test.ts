@@ -32,7 +32,7 @@ async function main() {
   const { buildDecisionItems } = await import("../src/lib/decisions/items");
   const { briefItemRows } = await import("../src/lib/decisions/emailed-calls");
   const { emailedClaimsFromRows, pinEmailedClaims, withLiveDrop } = await import("../src/lib/decisions/emailed-claims");
-  const { claimDrop, claimAsk } = await import("../src/lib/email/trade-desk/render");
+  const { claimDrop, claimAsk, holdAsk } = await import("../src/lib/email/trade-desk/render");
   const { nextBriefSend } = await import("../src/lib/email/brief-schedule");
   type ClaimItem = import("../src/lib/decisions/items").ClaimItem;
 
@@ -103,6 +103,8 @@ async function main() {
     const hold = { leagueId: withDrop.leagueId, leagueName: withDrop.leagueName, position: withDrop.position, add: withDrop.add, keep: withDrop.drop ? { id: withDrop.drop.id, name: withDrop.drop.name } : null, line: `No claim in ${withDrop.leagueName.trim()}: keep ${withDrop.drop?.name}.` };
     const pinnedHold = pinEmailedClaims({ model: { ...live, claimHolds: [hold] }, emailed });
     check("the withdrawn claim is not shown as a move", !(pinnedHold.claims ?? []).some((c) => c.leagueId === withDrop.leagueId && c.add.id === withDrop.add.id));
+    const ph = (pinnedHold.claimHolds ?? []).find((h) => h.leagueId === withDrop.leagueId);
+    check("the updated hold's Coach prefill says what the brief said, not 'the brief says no claim'", !!ph && holdAsk(ph).startsWith(`The brief said add ${withDrop.add.name}`), ph ? holdAsk(ph) : "");
     check("the hold says what the brief said", (pinnedHold.claimHolds ?? []).some((h) => h.leagueId === withDrop.leagueId && (h.changedFrom ?? "").startsWith(`add ${withDrop.add.name}, drop ${withDrop.drop!.name}`)), JSON.stringify(pinnedHold.claimHolds));
   }
 

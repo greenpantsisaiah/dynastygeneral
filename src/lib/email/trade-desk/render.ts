@@ -855,7 +855,9 @@ ${i === cs.length - 1 ? p(CLAIM_NOTE, 11, C.mute, 10) : ""}`, C.green),
 }
 /** The Coach prefill for a withdrawn stash claim. */
 export const holdAsk = (h: ClaimHold) =>
-  `The brief says no claim in ${h.leagueName.trim()}${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${h.add.name} worth a spot?`;
+  h.changedFrom
+    ? `The brief said ${h.changedFrom} in ${h.leagueName.trim()}; now the engine says no claim${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${h.add.name} worth a spot?`
+    : `The brief says no claim in ${h.leagueName.trim()}${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${h.add.name} worth a spot?`;
 export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): string {
   const base = leagueHref(appUrl, m, h.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(holdAsk(h))}`;
