@@ -171,7 +171,7 @@ async function main() {
   check("at the limit, one drop and no extras", te[0]?.extraDrops?.length === 0 && te[0]?.overLimit === 0);
   check("an open roster spot needs no drop", open[0]?.drop === null && /open roster spot/.test(open[0]?.dropWhy ?? ""));
   // 2026-12-02 Send now: two empty-slot claims in one league both said "You have an open roster spot in X, so nobody has to go."
-  check("an open-spot line names the add, so two claims in one league never repeat it", (open[0]?.dropWhy ?? "").includes(`adding ${open[0]?.add.name} needs no drop`), open[0]?.dropWhy);
+  check("an open-spot line names the add, so two claims in one league never repeat it", (open[0]?.dropWhy ?? "").includes(`adding ${open[0]?.add.name} needs no drop`), open[0]?.dropWhy ?? "");
   check("an empty lineup reads 'no points', never '0.0 pts'", lookBackResult({ actual: 0, opp: null, won: null } as never) === "no points");
   const capped = topClaims([mk("a", "thin", 30), mk("b", "stash", 5), mk("e1", "empty_slot", 1), mk("e2", "empty_slot", 2), mk("e3", "empty_slot", 1)]);
   check("every empty slot makes the email, past the 2-claim cap", capped.filter((c) => c.reasonKind === "empty_slot").length === 3 && capped.length === 3, capped.map((c) => c.add.name).join());
