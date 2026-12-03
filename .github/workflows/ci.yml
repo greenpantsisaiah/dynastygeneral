@@ -32,3 +32,15 @@ jobs:
       - run: npm ci
       - name: Test suites and em-dash check
         run: npm test
+      # Rendered phone-to-desktop check: nothing fixed or sticky covers page
+      # content (scripts/check-floating-overlap.tsx). Needs a real browser.
+      - name: Install Chromium for rendered checks
+        run: npx playwright install --with-deps chromium
+      - name: Nothing floats over content (390, 820, 1280, 1536px)
+        run: npm run check:floating-overlap -- /tmp/floating-overlap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: floating-overlap-screens
+          path: /tmp/floating-overlap/*.png
+          if-no-files-found: ignore
