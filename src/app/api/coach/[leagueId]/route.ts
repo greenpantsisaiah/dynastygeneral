@@ -184,9 +184,7 @@ player who will not score for you goes first, quoting \`why_no_points\`:
 \`lost_job: true\` (a healthy veteran Sleeper projects for no points the
 next weeks, or, when projections are missing, one with no recent points),
 then \`hurt_no_return: true\` (a hurt veteran not projected to play the
-next weeks), then \`no_points_projected: true\` (anyone else Sleeper
-projects for no points the next weeks, such as a stash or a backup), then
-the least value. These flags are set only when a free agent outvalues the
+next weeks), then the least value. These flags are set only when a free agent outvalues the
 player. A hurt player projected to return is never cut ahead of one who
 will not score. A value stash (an add who would not start for you) is
 never worth cutting a player with \`projected_points_a_week\` above 0:
@@ -1851,10 +1849,9 @@ export async function POST(
             out_this_week: c.out,
             lost_job: c.lost_role,
             hurt_no_return: !!c.no_return,
-            no_points_projected: !!c.idle,
             projected_points_a_week: c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
             recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
-            why_no_points: c.lost_role || c.no_return || c.idle ? wontScoreLine(c) : null,
+            why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.

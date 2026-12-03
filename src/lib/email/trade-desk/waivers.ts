@@ -46,6 +46,22 @@ export interface WaiverPlayerFact {
   age?: number | null;
 }
 
+/**
+ * A claim the engine checked and withdrew: the add would only be a stash and
+ * every lineup-safe drop is projected to score (Isaiah, Dec 3: keep Jalen
+ * McMillan). Printed as one line so the brief and /home say what was checked.
+ */
+export interface ClaimHold {
+  leagueId: string;
+  leagueName: string;
+  position: Position;
+  add: { id: string; name: string; team: string | null; value: number };
+  keep: { id: string; name: string } | null;
+  line: string;
+  /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
+  changedFrom?: string | null;
+}
+
 export interface WaiverClaim {
   leagueId: string;
   leagueName: string;
@@ -111,6 +127,8 @@ export function waiverClaims(args: {
   recentOf?: (id: string) => RecentProduction | null;
   /** Sleeper projections for the coming weeks (loadProjectedReader). */
   projectedOf?: (id: string) => ProjectedWeeks | null;
+  /** A stash claim withdrawn because every drop is projected to score: the line that says what was checked (OR16). */
+  onHold?: (h: ClaimHold) => void;
 }): WaiverClaim[] {
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
@@ -140,6 +158,7 @@ export function waiverClaims(args: {
   type P = (typeof all)[number];
   const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean }[] = [];
   const usedAdds = new Set<string>();
+  const holds: ClaimHold[] = [];
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -168,11 +187,23 @@ export function waiverClaims(args: {
     // be someone Sleeper projects for none of the coming weeks, worth less than
     // the add; if nobody fits, the stash is not worth a roster spot.
     const stash = !empty && !!hurt;
-    const scoresSoon = (p: P) => !!p.projected && p.projected.of > 0 && p.projected.weeks > 0;
     const projKnown = pool.some((p) => p.projected && p.projected.of > 0);
     if (stash && projKnown && startSlack < 1) {
-      const idlePool = pool.filter((p) => !scoresSoon(p) && p.v < addV);
-      if (!idlePool.length) continue;
+      const idlePool = pool.filter((p) => (p.lost_role || p.no_return) && p.v < addV);
+      if (!idlePool.length) {
+        // Say what was checked (OR16): the add, why it is a stash, and who stays.
+        const keep = [...pool].sort((a, b) => a.v - b.v)[0];
+        usedAdds.add(add.id);
+        holds.push({
+          leagueId: args.leagueId,
+          leagueName: args.leagueName,
+          position: pos,
+          add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
+          keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
+          line: `No claim in ${args.leagueName.trim()}: ${add.name} (${valuePts(addV)}) would not start for you, and everyone on your bench is projected to score${keep ? `. Keep ${keep.f?.name ?? keep.id}` : ""}.`,
+        });
+        continue;
+      }
       pool.splice(0, pool.length, ...idlePool);
     }
     usedAdds.add(add.id);
@@ -215,8 +246,8 @@ export function waiverClaims(args: {
   const dropOrder = (d: (typeof drafts)[number]) =>
     [...d.pool].sort((a, b) =>
       compareDrops(
-        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV, idle: a.idle && a.v < d.addV },
-        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV, idle: b.idle && b.v < d.addV },
+        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV },
+        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV },
       ),
     );
   const emptyDrafts = drafts.filter((d) => d.empty);
@@ -225,6 +256,8 @@ export function waiverClaims(args: {
   const usedDrops = new Set<string>();
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
   const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
+  // A withdrawn stash is said out loud only when the league gets no claim at all.
+  if (!picked.length) holds.forEach((h) => args.onHold?.(h));
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;
@@ -247,9 +280,7 @@ export function waiverClaims(args: {
             ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
             : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
               ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
-              : drop && drop.idle && drop.v < d.addV
-                ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}, so he goes before anyone projected to score for you.`
-                : drop
+              : drop
                 ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
                 : null,
       dropAlt: drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
@@ -264,7 +295,6 @@ export function waiverClaims(args: {
                 out: p.out,
                 lost_role: p.lost_role && p.v < d.addV,
                 no_return: p.no_return && p.v < d.addV,
-                idle: p.idle && p.v < d.addV,
                 recent: p.recent,
                 projected: p.projected,
                 age: p.f?.age ?? null,

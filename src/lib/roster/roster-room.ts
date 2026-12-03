@@ -85,12 +85,6 @@ export interface DropCandidate {
   lost_role: boolean;
   /** A hurt veteran Sleeper projects for none of the coming weeks (`noReturn`): the drop after a lost job. */
   no_return?: boolean;
-  /**
-   * Sleeper projects him for none of the coming weeks, whatever the reason (a
-   * stash, a backup, a hurt player): no path to points soon. Cut before anyone
-   * projected to play (Isaiah, Dec 3: keep Jalen McMillan, about to play).
-   */
-  idle?: boolean;
   /** His recent weeks (recentProductionReader), for the line that explains the call. */
   recent: { known: number; scored: number; perGame?: number | null } | null;
   /** Sleeper's projections for the coming weeks (loadProjectedReader); null when unknown. */
@@ -105,10 +99,10 @@ export interface DropCandidate {
  * never ahead of a healthy one without a job.
  */
 export function compareDrops(
-  a: { value: number; lost_role: boolean; no_return?: boolean; idle?: boolean; id: string },
-  b: { value: number; lost_role: boolean; no_return?: boolean; idle?: boolean; id: string },
+  a: { value: number; lost_role: boolean; no_return?: boolean; id: string },
+  b: { value: number; lost_role: boolean; no_return?: boolean; id: string },
 ): number {
-  const tier = (x: { lost_role: boolean; no_return?: boolean; idle?: boolean }) => (x.lost_role ? 3 : x.no_return ? 2 : x.idle ? 1 : 0);
+  const tier = (x: { lost_role: boolean; no_return?: boolean }) => (x.lost_role ? 2 : x.no_return ? 1 : 0);
   return tier(b) - tier(a) || a.value - b.value || a.id.localeCompare(b.id);
 }
 
@@ -118,10 +112,10 @@ export function dropRoleOf(args: {
   yearsExp: number | null | undefined;
   projected?: ProjectedWeeks | null;
   recent: RecentProduction | null | undefined;
-}): { out: boolean; lost_role: boolean; no_return: boolean; idle: boolean; recent: { known: number; scored: number; perGame: number | null } | null; projected: ProjectedWeeks | null } {
+}): { out: boolean; lost_role: boolean; no_return: boolean; recent: { known: number; scored: number; perGame: number | null } | null; projected: ProjectedWeeks | null } {
   const out = isOut(args.injury);
   const r = args.recent ?? null;
-  return { out, lost_role: lostRole({ recent: r, out, yearsExp: args.yearsExp, projected: args.projected }), no_return: noReturn({ out, yearsExp: args.yearsExp, projected: args.projected }), idle: !!args.projected && args.projected.of > 0 && args.projected.weeks === 0, recent: r ? { known: r.known, scored: r.scored, perGame: r.perGame } : null, projected: args.projected ?? null };
+  return { out, lost_role: lostRole({ recent: r, out, yearsExp: args.yearsExp, projected: args.projected }), no_return: noReturn({ out, yearsExp: args.yearsExp, projected: args.projected }), recent: r ? { known: r.known, scored: r.scored, perGame: r.perGame } : null, projected: args.projected ?? null };
 }
 
 /**
@@ -175,7 +169,7 @@ export function dropCandidates(args: {
       value: p.v,
       ...dropRoleOf({ injury: p.f?.injury, yearsExp: p.f?.yearsExp, projected: args.projectedOf?.(p.id), recent: args.recentOf?.(p.id) }),
     }))
-    .map((c) => ({ ...c, lost_role: c.lost_role && below(c.value), no_return: c.no_return && below(c.value), idle: c.idle && below(c.value) }))
+    .map((c) => ({ ...c, lost_role: c.lost_role && below(c.value), no_return: c.no_return && below(c.value) }))
     .sort(compareDrops);
   return { needed: [...needed], candidates };
 }

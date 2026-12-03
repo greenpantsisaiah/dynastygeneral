@@ -199,8 +199,10 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   // to play." After he dropped Watson and added Richardson, the live engine said
   // "add Mac Jones, drop Jalen McMillan": a QB who would not start for him for a
   // WR Sleeper projects back this week. Roster: live Sleeper Europa, Dec 3.
-  // Projections: live Sleeper weeks 14-15. Values: the snapshot's FantasyCalc
-  // superflex scale (0-100).
+  // Projections: live Sleeper weeks 14-15 for the six bench players the call
+  // turns on (Sanders, McMillan, Okonkwo, Dowdle, Meyers, Ferguson); every
+  // other rostered player is set to 10 a week (a starter's projection).
+  // Values: the snapshot's FantasyCalc superflex scale (0-100).
   const roster = ["11565","11618","11631","12512","12517","12524","12530","13320","13424","2133","3163","5947","6794","6904","7021","8110","8150","8210","8228","9229","9488","9756"];
   const res = ["2133", "6904"], tx = ["12530", "13320", "13424"];
   const MAC = "7527";
@@ -225,17 +227,27 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   };
   const before = waiverClaims(args).find((x) => x.add.id === MAC);
   check("without projections (old behavior) the stash cuts McMillan, the miss Isaiah reported", before?.drop?.id === "11618", before?.drop?.name);
-  const after = waiverClaims({ ...args, projectedOf: proj }).find((x) => x.add.id === MAC);
+  const holds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  const after = waiverClaims({ ...args, projectedOf: proj, onHold: (h) => holds.push(h) }).find((x) => x.add.id === MAC);
   check("with projections: no 'add Mac Jones, drop Jalen McMillan'", !after || after.drop?.id !== "11618", after ? `${after.add.name} / ${after.drop?.name}` : "no claim");
   check("every drop candidate is projected to score, so the stash is not made", !after, after ? `${after.add.name} / ${after.drop?.name}` : "");
+  check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan.", holds[0]?.line);
   // Same roster, but Shedeur Sanders is CLE's QB3 again (projected 0): he goes, McMillan stays.
-  const idleProj = projectedReader([new Map([...w14].filter(([id]) => id !== "12524")), new Map([...w15].filter(([id]) => id !== "12524"))]);
-  const withIdle = waiverClaims({ ...args, projectedOf: idleProj }).find((x) => x.add.id === MAC);
-  check("a bench player projected for nothing goes before McMillan", withIdle?.drop?.id === "12524", withIdle?.drop?.name);
-  check("the card says why in plain words", !!withIdle && /Shedeur Sanders is not projected to play the next 2 weeks, so he goes before anyone projected to score for you/.test(claimDrop(withIdle)), withIdle ? claimDrop(withIdle) : "");
-  const coach = dropCandidates({ myPlayerIds: roster, reserveIds: res, taxiIds: tx, starterReqs: sq, facts: f2, valueOf: (id) => v2[id] ?? 0, projectedOf: idleProj, addValue: 14 }).candidates;
-  check("Coach's list matches: Sanders first, McMillan after", coach[0]?.id === "12524" && coach.findIndex((c) => c.id === "11618") > 0, coach.map((c) => c.name).slice(0, 3).join());
-  check("Coach keeps Ferguson out of the 'no points' tier (projected week 15)", !coach.find((c) => c.id === "8110")?.idle);
+  // Same roster, but Rico Dowdle (a healthy veteran) is projected for nothing: he goes, McMillan stays.
+  const DOWDLE = "7021";
+  const dowdleOff = projectedReader([new Map([...w14].filter(([id]) => id !== DOWDLE)), new Map([...w15].filter(([id]) => id !== DOWDLE))]);
+  const v3: Record<string, number> = { ...v2, [DOWDLE]: 9 };
+  const withDowdle = waiverClaims({ ...args, valueOf: (id: string) => v3[id] ?? 0, projectedOf: dowdleOff }).find((x) => x.add.id === MAC);
+  check("a veteran projected for nothing goes before McMillan", withDowdle?.drop?.id === DOWDLE, withDowdle?.drop?.name);
+  check("the card says why in plain words", !!withDowdle && /Rico Dowdle is not projected to play the next 2 weeks: he will not score for you/.test(claimDrop(withDowdle)), withDowdle ? claimDrop(withDowdle) : "");
+  const coach = dropCandidates({ myPlayerIds: roster, reserveIds: res, taxiIds: tx, starterReqs: sq, facts: f2, valueOf: (id) => v3[id] ?? 0, projectedOf: dowdleOff, addValue: 14 }).candidates;
+  check("Coach's list matches: Dowdle first, McMillan after", coach[0]?.id === DOWDLE && coach.findIndex((c) => c.id === "11618") > 0, coach.map((c) => c.name).slice(0, 3).join());
+  // A second-year stash (Shedeur Sanders) projected for nothing is never the stash drop (design-qa on #358).
+  const sandersOff = projectedReader([new Map([...w14].filter(([id]) => id !== "12524")), new Map([...w15].filter(([id]) => id !== "12524"))]);
+  const stashHolds: typeof holds = [];
+  const withStash = waiverClaims({ ...args, projectedOf: sandersOff, onHold: (h) => stashHolds.push(h) }).find((x) => x.add.id === MAC);
+  check("a second-year QB projected 0 is not cut for a stash; the claim is withdrawn", !withStash && stashHolds.length === 1, withStash ? withStash.drop?.name : "");
+  check("Coach never flags Ferguson (projected week 15)", !coach.find((c) => c.id === "8110")?.lost_role && !coach.find((c) => c.id === "8110")?.no_return);
 }
 
 console.log("Coach replies never show field names (reply-hygiene.ts)");

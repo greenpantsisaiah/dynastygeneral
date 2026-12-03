@@ -98,6 +98,14 @@ async function main() {
     check("a live drop no longer on the roster is ignored", withLiveDrop(withDrop, [liveClaim], { ...lg, myPlayerIds: [withDrop.drop!.id] }) === withDrop);
   } else check("fixture has a one-drop emailed claim", false);
 
+  console.log("\n6. The engine withdrew an emailed stash (every drop projected to score): /home says so, no stale move");
+  if (withDrop) {
+    const hold = { leagueId: withDrop.leagueId, leagueName: withDrop.leagueName, position: withDrop.position, add: withDrop.add, keep: withDrop.drop ? { id: withDrop.drop.id, name: withDrop.drop.name } : null, line: `No claim in ${withDrop.leagueName.trim()}: keep ${withDrop.drop?.name}.` };
+    const pinnedHold = pinEmailedClaims({ model: { ...live, claimHolds: [hold] }, emailed });
+    check("the withdrawn claim is not shown as a move", !(pinnedHold.claims ?? []).some((c) => c.leagueId === withDrop.leagueId && c.add.id === withDrop.add.id));
+    check("the hold says what the brief said", (pinnedHold.claimHolds ?? []).some((h) => h.leagueId === withDrop.leagueId && (h.changedFrom ?? "").startsWith(`add ${withDrop.add.name}, drop ${withDrop.drop!.name}`)), JSON.stringify(pinnedHold.claimHolds));
+  }
+
   console.log("\n4. No emailed claims: /home reads the live claims");
   check("live claims pass through untouched", pinEmailedClaims({ model: live, emailed: null }) === live);
 
