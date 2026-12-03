@@ -217,7 +217,7 @@ export function buildTradeDeskModel(args: {
     const by = l.verdict?.trade_window.open ? tradeBy(l.verdict.trade_window.deadline_week, args.seasonStartDate) : null;
     if (!by || !l.week?.shifts.some((s) => s.role === "seller" && s.action)) return l;
     const shifts = l.week.shifts.map((s) =>
-      s.role === "seller" && s.action ? { ...s, action: `${s.action} Send it before ${by.label}, the week ${by.week} deadline.` } : s,
+      s.role === "seller" && s.action ? { ...s, action: `${s.action} Send it before ${by.label}, the ${l.leagueName.trim()} week ${by.week} deadline.` } : s,
     );
     return { ...l, week: { ...l.week, shifts } };
   });
