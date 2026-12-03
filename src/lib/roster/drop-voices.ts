@@ -10,13 +10,19 @@
  *
  * Each analyst is a POLICY over the same lineup-safe list from
  * `dropCandidates` (roster-room.ts). None builds its own list.
- * - Moneyballer: lose the least value now (the list's own order). This is
- *   the call the brief prints.
- * - Strategist: lose the least value two seasons out (value aged forward
- *   on the canonical `ageRetention` curve), so an aging veteran goes
- *   before a young bench piece of equal value.
- * - Gambler: lose the least this week. A player who is out this week goes
- *   first, then the lowest points per game (value when no points).
+ * - Moneyballer: lose the least trade value now, nothing else.
+ * - Strategist: lose the least value two seasons out. A veteran who has
+ *   lost his job (`lost_role`) is worth nothing two seasons out whatever
+ *   the market says, so he goes first; then value aged forward on the
+ *   canonical `ageRetention` curve.
+ * - Gambler: lose the fewest points the rest of this season. A healthy
+ *   veteran who has lost his job scores nothing, so he goes first; then a
+ *   player out this week; then the lowest points per game.
+ *
+ * The call is the list's own order (`compareDrops`: lost job first, then
+ * least value). It is the call the brief prints and the one Coach opens
+ * with (Isaiah, 2026-12-03: the brief cut Jalen McMillan, on IR and about to
+ * return, by value alone while Deshaun Watson sat healthy without a job).
  *
  * Pure. Numbers cited in lines come only from the inputs.
  */
@@ -46,7 +52,7 @@ export interface DropVoiceRead {
 export interface DropVoices {
   /** How many players must go (rosterRoom.drops_for_one_add). */
   count: number;
-  /** The engine's call: the Moneyballer's drops, the same as the brief. */
+  /** The engine's call: the list's own order (compareDrops), the same as the brief. */
   call: { id: string; name: string }[];
   voices: DropVoiceRead[];
   /** True when every analyst names the same set. */
@@ -73,17 +79,22 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
   const pick = (sorted: DropVoiceInput[]) => sorted.slice(0, n);
   const tie = (a: DropVoiceInput, b: DropVoiceInput) => a.value - b.value || a.id.localeCompare(b.id);
 
-  const money = pick([...candidates]);
-  const strat = pick([...candidates].sort((a, b) => futureValue(a) - futureValue(b) || tie(a, b)));
+  const call = pick([...candidates]);
+  const money = pick([...candidates].sort(tie));
+  const lost = (a: DropVoiceInput, b: DropVoiceInput) => Number(!!b.lost_role) - Number(!!a.lost_role);
+  const strat = pick([...candidates].sort((a, b) => lost(a, b) || futureValue(a) - futureValue(b) || tie(a, b)));
   const gamb = pick(
     [...candidates].sort(
       (a, b) =>
+        lost(a, b) ||
         Number(b.out) - Number(a.out) ||
         (a.ppg ?? a.value) - (b.ppg ?? b.value) ||
         tie(a, b),
     ),
   );
 
+  const noJob = (c: DropVoiceInput) =>
+    c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} games` : "healthy, no recent points";
   const status = (c: DropVoiceInput) => {
     const s = (c.injury ?? "").toUpperCase();
     if (s === "IR" || s === "PUP") return `on ${s}`;
@@ -93,42 +104,45 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
     {
       voice: "moneyball",
       drops: money.map(({ id, name }) => ({ id, name })),
-      line: `Cut the least value: ${money.map((c) => `${c.name} (value ${r1(c.value)})`).join(", ")}.`,
+      line: `Cut the least trade value: ${money.map((c) => `${c.name} (value ${r1(c.value)}${c.out ? `, ${status(c)}` : ""})`).join(", ")}.`,
     },
     {
       voice: "strategist",
       drops: strat.map(({ id, name }) => ({ id, name })),
       line: `Cut what is worth least in ${STRATEGIST_HORIZON_YEARS} seasons: ${strat
-        .map((c) => `${c.name} (value ${r1(c.value)} now, ${r1(futureValue(c))} in ${STRATEGIST_HORIZON_YEARS} seasons${c.age != null ? `, age ${c.age}` : ""})`)
+        .map((c) =>
+          c.lost_role
+            ? `${c.name} (${noJob(c)}${c.age != null ? `, age ${c.age}` : ""})`
+            : `${c.name} (value ${r1(c.value)} now, ${r1(futureValue(c))} in ${STRATEGIST_HORIZON_YEARS} seasons${c.age != null ? `, age ${c.age}` : ""})`,
+        )
         .join(", ")}.`,
     },
     {
       voice: "gambler",
       drops: gamb.map(({ id, name }) => ({ id, name })),
-      line: `Cut who helps least this week: ${gamb
-        .map((c) => `${c.name} (${c.out ? status(c) + " this week" : c.ppg != null ? `${r1(c.ppg)} points a game` : `value ${r1(c.value)}`})`)
+      line: `Cut who scores least the rest of the season: ${gamb
+        .map((c) => `${c.name} (${c.lost_role ? noJob(c) : c.out ? status(c) + " this week" : c.ppg != null ? `${r1(c.ppg)} points a game` : `value ${r1(c.value)}`})`)
         .join(", ")}.`,
     },
   ];
 
   const key = (d: { id: string }[]) => d.map((x) => x.id).sort().join();
-  const callKey = key(voices[0].drops);
+  const callKey = key(call);
   const agree = voices.every((v) => key(v.drops) === callKey);
   let summary: string;
   if (agree) {
     summary = "All three analysts agree.";
   } else {
-    const callIds = new Set(voices[0].drops.map((d) => d.id));
+    const callIds = new Set(call.map((d) => d.id));
     summary = voices
-      .slice(1)
       .filter((v) => key(v.drops) !== callKey)
       .map((v) => {
         const ins = v.drops.filter((d) => !callIds.has(d.id)).map((d) => d.name);
         const vIds = new Set(v.drops.map((d) => d.id));
-        const outs = voices[0].drops.filter((d) => !vIds.has(d.id)).map((d) => d.name);
+        const outs = call.filter((d) => !vIds.has(d.id)).map((d) => d.name);
         return `${ANALYST[v.voice].name} would cut ${join(ins)} instead of ${join(outs)}.`;
       })
       .join(" ");
   }
-  return { count: n, call: voices[0].drops, voices, agree, summary };
+  return { count: n, call: call.map(({ id, name }) => ({ id, name })), voices, agree, summary };
 }

@@ -88,6 +88,27 @@ export function hasRecentRole(r: RecentProduction | null): boolean {
   return !!r && r.scored >= SCORED_WEEKS_FOR_ROLE;
 }
 
+/** Known weeks needed before "he has lost his job" is a fact, not a guess. */
+export const LOST_ROLE_MIN_KNOWN = 3;
+/** Most scored weeks (of RECENT_WEEKS) a player can have and still read as out of a job. */
+export const LOST_ROLE_MAX_SCORED = 1;
+
+/**
+ * A veteran who has lost his job: healthy (not Out / IR), in his third
+ * season or later (years_exp 2+), and scoring in at most LOST_ROLE_MAX_SCORED of his last
+ * RECENT_WEEKS known weeks. He holds a roster spot and returns nothing this
+ * season, so he is the first drop ahead of a hurt player who has a role to
+ * come back to (Isaiah, 2026-12-03, Europa: the brief said drop Jalen
+ * McMillan, on IR and about to return, while Deshaun Watson sat healthy with
+ * no points in 3 of 4 weeks). Rookies and sophomores waiting for a job are not
+ * this: a development stash is a dynasty bet, not a lost job.
+ */
+export function lostRole(args: { recent: RecentProduction | null; out: boolean; yearsExp: number | null | undefined }): boolean {
+  const r = args.recent;
+  if (args.out || r == null || args.yearsExp == null || args.yearsExp < 2) return false;
+  return r.known >= LOST_ROLE_MIN_KNOWN && r.scored <= LOST_ROLE_MAX_SCORED;
+}
+
 const weekStatsSchema = z.array(
   z.object({
     player_id: z.string().nullable().optional(),

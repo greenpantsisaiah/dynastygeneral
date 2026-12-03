@@ -811,11 +811,26 @@ export const claimValue = (c: WaiverClaim) =>
     : c.drop ? `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale to ${c.drop.name}'s ${c.drop.value < 1 ? "under 1" : c.drop.value}.` : `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale.`;
 /** Why this drop, and the close second when there is one (Isaiah, 2026-12-01: "which player to drop is agonizing"). */
 export const claimDrop = (c: WaiverClaim) =>
-  [c.dropWhy, c.dropAlt ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null].filter(Boolean).join(" ");
-export const claimAsk = (c: WaiverClaim) =>
-  c.drop
-    ? `Should I add ${c.add.name} and drop ${dropNames(c)}${c.dropAlt ? ` or ${c.dropAlt.name}` : ""}?${c.overLimit ? ` I'm ${c.overLimit} over the roster limit.` : ""} ${c.reason}`
-    : `Should I add ${c.add.name}? ${c.reason}`;
+  [
+    c.dropWhy,
+    // The three analysts on the drop (dropVoices), one line: agreement or the named dissent.
+    c.dropVoices?.summary ?? null,
+    c.dropAlt && c.dropVoices?.agree !== false ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+/**
+ * The Coach prefill: the brief's exact call, short enough to read and edit
+ * in a phone's input box. Coach's drop list and analysts run the same
+ * engine, so it opens from this call (Isaiah, 2026-12-03).
+ */
+export const claimAsk = (c: WaiverClaim) => {
+  const lg = c.leagueName.trim();
+  const end = lg.endsWith(".") ? "" : ".";
+  return c.drop
+    ? `The brief says add ${c.add.name}, drop ${dropNames(c)} in ${lg}${end} Is that the right drop?`
+    : `The brief says add ${c.add.name} in ${lg}${end} Should I?`;
+};
 export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim): string {
   const base = leagueHref(appUrl, m, c.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(claimAsk(c))}`;

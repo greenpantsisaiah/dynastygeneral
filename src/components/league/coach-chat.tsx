@@ -164,6 +164,9 @@ function getCachedHistory(leagueId: string): ChatMessage[] {
   return parsed;
 }
 
+/** Tallest the Coach input grows before it scrolls, in % of the screen height. */
+export const COACH_INPUT_MAX_VH = 45;
+
 export type CoachContext = {
   leagueName?: string;
   myPickLabel?: string | null;
@@ -223,6 +226,19 @@ export function CoachChat({
   const [paywall, setPaywall] = useState<PaywallReason | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // The input grows with its text, up to COACH_INPUT_MAX_VH of the screen,
+  // then scrolls. A prefilled prompt (an email's "Talk it through" link) is
+  // fully visible and editable on a phone (Isaiah, 2026-12-03: a fixed
+  // three-row box on iOS showed half the prompt and could not be scrolled
+  // or resized, so he could not edit it). Locked by evals/coach-input-mobile.test.ts.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const max = Math.round(window.innerHeight * (COACH_INPUT_MAX_VH / 100));
+    el.style.height = `${Math.min(el.scrollHeight + 2, max)}px`;
+    el.style.overflowY = el.scrollHeight + 2 > max ? "auto" : "hidden";
+  }, [draft]);
 
   // Restore any in-progress draft from a prior session on mount.
   // Per-league key so questions don't bleed across leagues.
@@ -683,7 +699,7 @@ export function CoachChat({
           send(draft);
         }}
       >
-        <div className={isPanel ? "flex flex-col gap-2" : "flex gap-2"}>
+        <div className={isPanel ? "flex flex-col gap-2" : "flex flex-col gap-2 sm:flex-row"}>
           <textarea
             ref={textareaRef}
             value={draft}
@@ -702,8 +718,8 @@ export function CoachChat({
             rows={isPanel ? 2 : 3}
             className={
               isPanel
-                ? "w-full resize-y rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-sm text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none"
-                : "flex-1 resize-y rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none"
+                ? "w-full resize-none rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-base text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none sm:text-sm"
+                : "w-full flex-1 resize-none rounded-md border border-border-strong bg-surface px-3 py-2 text-base text-foreground placeholder:text-muted-2 focus:border-accent focus:outline-none sm:text-sm"
             }
             disabled={pending}
           />

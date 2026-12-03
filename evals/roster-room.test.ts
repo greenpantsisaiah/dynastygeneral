@@ -69,7 +69,7 @@ check("every analyst picks only from the lineup-safe list", dv.voices.every((v) 
 check("Gambler cuts the player out this week first", dv.voices.find((v) => v.voice === "gambler")!.drops[0].name === "Jalen McMillan");
 check("summary is one line naming the dissent, or 'All three analysts agree.'", dv.agree ? dv.summary === "All three analysts agree." : /would cut .+ instead of /.test(dv.summary));
 check("no em dash in any analyst line", ![dv.summary, ...dv.voices.map((v) => v.line)].some((l) => l.includes("\u2014")));
-const same = dropVoices([{ id: "a", name: "A", position: "WR", value: 1, out: true, age: 30 }, { id: "b", name: "B", position: "WR", value: 50, out: false, age: 24 }], 1)!;
+const same = dropVoices([{ id: "a", name: "A", position: "WR", value: 1, out: true, lost_role: false, recent: null, age: 30 }, { id: "b", name: "B", position: "WR", value: 50, out: false, lost_role: false, recent: null, age: 24 }], 1)!;
 check("consensus collapses to one line", same.agree && same.summary === "All three analysts agree.");
 check("no drop needed: no analyst read", dropVoices(withAge, 0) === null);
 

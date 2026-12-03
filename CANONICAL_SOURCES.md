@@ -522,22 +522,29 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 ### Roster room + drop candidates (add/drop advice)
 
-- **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)` and `dropCandidates(args)` in `src/lib/roster/roster-room.ts` (with `isOut`)
-- **Returns**: `RosterRoom` = `{ active, spots, over_by, open, drops_for_one_add }` (unknown spots assume a full roster: 1 drop); `dropCandidates` returns the lineup-safe drops cheapest first by the scoring value (never this week's needed starters, IR / reserve, taxi, or K / DST), each flagged `out` when injured.
-- **Inputs**: the user's rostered, reserve and taxi ids, `league.roster_positions`, realistic starter needs (`getHardStarterReqs`), a facts lookup, and `pricedPool.playerValuesById`.
-- **Consumers**: Coach `me.roster_room` + `me.drop_candidates` (system-prompt rule "Adds and drops", lint-mirrored in `REQUIRED_IN_COACH`). The brief's `waiverClaims` (`email/trade-desk/waivers.ts`) moves onto it after PR #317 merges.
-- **Anti-pattern**: deciding a drop count from a boolean "open spot or not", or letting Coach infer the roster limit from what the user typed. Cheapest-first is the Moneyballer's order; another analyst may argue for a different entry, but only from this list.
-- **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: 1 over the limit, the brief named one drop (McMillan) and Coach re-derived two different pairs. Locked by `evals/roster-room.test.ts` on the real-league fixture.
+- **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)`, `dropCandidates(args)` and THE drop order `compareDrops(a, b)` (with `dropRoleOf`) in `src/lib/roster/roster-room.ts`; "lost his job" is `lostRole({ recent, out, yearsExp })` in `src/lib/players/recent-production.ts`.
+- **Returns**: `RosterRoom` = `{ active, spots, over_by, open, drops_for_one_add }` (unknown spots assume a full roster: 1 drop); `dropCandidates` returns the lineup-safe drops (never this week's needed starters, IR / reserve, taxi, or K / DST) in the drop order, each flagged `out` and `lost_role`.
+- **The drop order**: a healthy veteran (years_exp 2+) who scored in at most 1 of his last 4 known games has lost his job and goes first; then the least scoring value. A hurt player with a job to return to is never cut ahead of a healthy one without a job. In `waiverClaims` the lost-job lift applies only when the add outvalues him.
+- **Inputs**: the user's rostered, reserve and taxi ids, `league.roster_positions`, realistic starter needs (`getHardStarterReqs`), a facts lookup (with `yearsExp`), `pricedPool.playerValuesById`, and `recentOf` = `recentProductionReader` over this season's matchups.
+- **Consumers**: the brief's `waiverClaims` (`email/trade-desk/waivers.ts`, so the email and /home), and Coach `me.roster_room` + `me.drop_candidates` (system-prompt rule "Adds and drops", lint-mirrored in `REQUIRED_IN_COACH`).
+- **Anti-pattern**: sorting a drop list by value alone, deciding a drop count from a boolean "open spot or not", or letting Coach infer the roster limit or the drop from what the user typed.
+- **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: 1 over the limit, the brief named one drop and Coach re-derived two different pairs. 2026-12-03 Isaiah, Europa: the brief cut Jalen McMillan (IR, about to return) by value while Deshaun Watson sat healthy without a job; Coach hedged, then flipped. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts` (real-league fixture).
 
 ### The three analysts on a drop (one engine path)
 
 - **Canonical**: `dropVoices(candidates, count)` in `src/lib/roster/drop-voices.ts`
-- **Returns**: `DropVoices` = `{ count, call, voices[], agree, summary }`. `call` is the Moneyballer's cheapest-first drops (the brief's call); the Strategist ages value forward on `ageRetention` (`STRATEGIST_HORIZON_YEARS`); the Gambler cuts out-this-week first, then lowest points per game (value when no points). `summary` is one line: "All three analysts agree." or who dissents and what they would cut instead.
+- **Returns**: `DropVoices` = `{ count, call, voices[], agree, summary }`. `call` is the list's own order (`compareDrops`), the call the brief prints and Coach opens with. Moneyballer: least trade value. Strategist: a lost job first, then value aged on `ageRetention` (`STRATEGIST_HORIZON_YEARS`). Gambler: a lost job first, then out this week, then lowest points per game. `summary` is one line: "All three analysts agree." or who dissents and what they would cut instead.
 - **Inputs**: the `dropCandidates` list (plus age, injury status, optional ppg) and `rosterRoom(...).drops_for_one_add`. No analyst builds its own list.
 - **Rule (Isaiah, 2026-12-01)**: every decision runs all three analysts through one engine; the display collapses on agreement. No per-surface or per-item rule for which items get voices.
-- **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`). The brief's claim card prints `summary` once it moves onto roster-room (after PR #317).
+- **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`) and the brief's claim card (`WaiverClaim.dropVoices`, printed by `claimDrop`). The card's Coach link pre-fills the brief's exact call (`claimAsk`).
 - **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
-- **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts`.
+- **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts`.
+
+### Coach reply hygiene (no field names on a phone)
+
+- **Canonical**: `scrubFieldNames(reply, keys)` + `contextKeys(payload)` in `src/lib/coach/reply-hygiene.ts`, run on every Coach reply; leaks log `[coach:field-leak]` (opens an incident). Prompt rule "Write for a phone" in the Coach route.
+- **Anti-pattern**: a reply that cites a context key (`taxi_advisable`) instead of plain words.
+- **Bug class avoided**: 2026-12-03 Isaiah, Europa: "it's almost incomprehensible". Locked by `evals/drop-call.test.ts`.
 
 ### Trade window and season clock for Coach (league_state)
 

@@ -13,6 +13,7 @@
  */
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
+import { lostRole, type RecentProduction } from "@/lib/players/recent-production";
 
 /** Positions with a value scale. K / DST carry none, so they are never ranked as a drop. */
 export const DROP_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
@@ -69,6 +70,8 @@ export interface DropFact {
   name: string;
   position: Position | null;
   injury: string | null;
+  /** Sleeper years_exp (0 = rookie). Null when unknown. */
+  yearsExp?: number | null;
 }
 
 export interface DropCandidate {
@@ -78,6 +81,35 @@ export interface DropCandidate {
   value: number;
   /** Out this week (injury status), so cutting him costs nothing this week. */
   out: boolean;
+  /** A healthy veteran with no points in his recent weeks (`lostRole`): the first drop. */
+  lost_role: boolean;
+  /** His recent weeks (recentProductionReader), for the line that explains the call. */
+  recent: { known: number; scored: number } | null;
+}
+
+/**
+ * THE drop order, shared by every add/drop surface (the brief's "Worth
+ * claiming", /home, Coach). A veteran who has lost his job goes first,
+ * because he returns nothing this season and his value is the market's
+ * lag; then the least value. A hurt player with a job to return to is
+ * never ahead of a healthy one without a job.
+ */
+export function compareDrops(
+  a: { value: number; lost_role: boolean; id: string },
+  b: { value: number; lost_role: boolean; id: string },
+): number {
+  return Number(b.lost_role) - Number(a.lost_role) || a.value - b.value || a.id.localeCompare(b.id);
+}
+
+/** One drop fact: lost role from his recent weeks. Shared by dropCandidates and waiverClaims. */
+export function dropRoleOf(args: {
+  injury: string | null | undefined;
+  yearsExp: number | null | undefined;
+  recent: RecentProduction | null | undefined;
+}): { out: boolean; lost_role: boolean; recent: { known: number; scored: number } | null } {
+  const out = isOut(args.injury);
+  const r = args.recent ?? null;
+  return { out, lost_role: lostRole({ recent: r, out, yearsExp: args.yearsExp }), recent: r ? { known: r.known, scored: r.scored } : null };
 }
 
 /**
@@ -86,10 +118,9 @@ export interface DropCandidate {
  * week's lineup needs (the best healthy players up to the starter count
  * at each position), never IR / reserve, never taxi, never K / DST.
  *
- * Ordering is the Moneyballer's read (lose the least value). Other
- * analysts may argue for a different pick from this list (an aging
- * veteran, a player with no role); they argue from THIS list, they do
- * not build another.
+ * Ordered by `compareDrops`: a veteran who has lost his job first, then
+ * the least value. The analysts argue from THIS list; they never build
+ * another.
  */
 export function dropCandidates(args: {
   myPlayerIds: readonly string[];
@@ -99,6 +130,8 @@ export function dropCandidates(args: {
   starterReqs: Partial<Record<Position, number>>;
   facts: (id: string) => DropFact | undefined;
   valueOf: (id: string) => number | undefined;
+  /** Recent weeks per player (recentProductionReader). Absent: nobody reads as out of a job. */
+  recentOf?: (id: string) => RecentProduction | null;
 }): { needed: string[]; candidates: DropCandidate[] } {
   const parked = new Set([...args.reserveIds, ...args.taxiIds]);
   const all = args.myPlayerIds.map((id) => ({ id, f: args.facts(id), v: args.valueOf(id) ?? 0 }));
@@ -114,7 +147,13 @@ export function dropCandidates(args: {
   }
   const candidates = all
     .filter((p) => !needed.has(p.id) && !parked.has(p.id) && p.f?.position != null && DROP_POSITIONS.includes(p.f.position))
-    .sort((a, b) => a.v - b.v || a.id.localeCompare(b.id))
-    .map((p) => ({ id: p.id, name: p.f?.name ?? p.id, position: p.f!.position as Position, value: p.v, out: isOut(p.f?.injury) }));
+    .map((p) => ({
+      id: p.id,
+      name: p.f?.name ?? p.id,
+      position: p.f!.position as Position,
+      value: p.v,
+      ...dropRoleOf({ injury: p.f?.injury, yearsExp: p.f?.yearsExp, recent: args.recentOf?.(p.id) }),
+    }))
+    .sort(compareDrops);
   return { needed: [...needed], candidates };
 }

@@ -62,7 +62,10 @@ import {
   getUserByUsername,
 } from "@/lib/sleeper";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
-import { loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
+import { fetchSeasonMatchups, loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
+import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
+import { contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
+import { recentProductionReader } from "@/lib/players/recent-production";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import {
@@ -175,26 +178,37 @@ Before naming any drop, read \`<current_state>.me.roster_room\`:
 \`drops_for_one_add\` is how many players must go for ONE add (it
 already counts \`over_by\`, players over the limit today). Name exactly
 that many drops; never one when it says two. Pick drops ONLY from
-\`me.drop_candidates\` (lineup-safe, cheapest first by the same value
-the weekly brief uses). The first entries are the brief's pick. You may
-argue for a different entry from that list (an aging veteran with a
-falling role, a player with no snaps), but say that you are departing
-from the cheapest-first order and why, in one sentence with a number.
-Never invent a drop outside the list, and never re-decide the add the
-user brought from the brief unless a fact in \`<current_state>\` breaks it.
-Name why a player is out using his real status (Out, IR, bye week N);
-never write a generic "bye/injury week".
+\`me.drop_candidates\`, which is already in the engine's drop order: a
+healthy veteran who has lost his job (\`lost_job: true\`, few or no
+points in his recent games) goes first, then the least value. A hurt
+player with a job to return to is never cut ahead of a healthy one
+without a job. Never invent a drop outside the list, and never re-decide
+the add the user brought from the brief unless a fact in
+\`<current_state>\` breaks it. Name why a player is out using his real
+status (Out, IR, bye week N); never write a generic "bye/injury week".
 
-\`me.drop_voices\` is the three analysts' read on that same drop, from one
-engine: \`call\` is the drop pair the brief printed (the Moneyballer's),
-\`voices[]\` is each analyst's pick with its line, \`agree\` says whether
-they match. When the user asks about a drop, lead with the call, then
-give the split: if \`agree\` is true say all three analysts agree and
-why in one line; if false, name who dissents, what they would cut
-instead, and the number behind it from their line. Keep the analyst
-names (Moneyballer, Strategist, Gambler). Do not invent a fourth view;
-when the user pushes back, side with the analyst whose reasoning their
-fact supports and say which one.
+\`me.drop_voices\` is the three analysts on that same drop, from one
+engine. \`call\` is the drop the weekly brief printed. OPEN every add/drop
+answer with the call in one sentence ("Add X, drop Y.") and the reason
+in one more, then the split in one line: "All three analysts agree." when
+\`agree\` is true, else who dissents, whom they would cut instead, and
+the number from their line. When the user's message names a different
+drop than \`call\` (an old email, their own idea), say which player the
+engine cuts now and why, in one sentence; do not hedge between two
+answers. Keep the analyst names (Moneyballer, Strategist, Gambler); no
+fourth view. When the user pushes back with a fact, side with the analyst
+whose reasoning that fact supports and say which one.
+
+## Write for a phone (every reply)
+
+The user reads Coach on a phone. Lead with the answer in the first line.
+Keep a normal reply under about 120 words: the call, the two or three
+facts behind it, and the one thing to watch. No section headers for a
+yes/no question, no "case for / case against" essays, no restating the
+question. Never write a context field name in a reply (anything in
+snake_case or backticks, like a flag or key from \`<current_state>\`):
+translate it into plain words ("his role projects to the active roster
+this year", not the field name). Numbers keep their units.
 
 ## Trades closed and the season clock (read league_state every turn)
 
@@ -1206,6 +1220,19 @@ export async function POST(
     console.error("[coach:nfl-state]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return null;
   });
+  // This season's matchups, fetched once per turn: the contend-or-sell
+  // loader and the drop list (recent production, roster-room.ts) both read
+  // them, so a veteran who lost his job reads the same here as in the brief.
+  const coachMatchups =
+    coachNflState?.season_type === "regular"
+      ? await fetchSeasonMatchups(league).catch((err) => {
+          console.error("[coach:matchups]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+          return null;
+        })
+      : null;
+  const coachResultsWeek = coachMatchups && coachNflState?.week != null
+    ? lastCompletedWeek({ nflWeek: coachNflState.week, matchupsByWeek: coachMatchups, now: new Date() })
+    : null;
   const contendOrSellOn = flagOn("contend_or_sell_verdict", sleeperUser?.username ?? null);
   if (contendOrSellOn) {
     try {
@@ -1216,6 +1243,7 @@ export async function POST(
         nflWeek: nflState?.week ?? null,
         seasonType: nflState?.season_type ?? null,
         playerValuesById: pricedPool.playerValuesById,
+        ...(coachMatchups ? { matchupsByWeek: coachMatchups } : {}),
       });
       if (res.ok) contendOrSell = res.verdict;
     } catch (err) {
@@ -1667,9 +1695,13 @@ export async function POST(
           const p = myRosterResolved.get(id);
           if (!p) return undefined;
           const name = p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id);
-          return { id, name, position: playerPosition(p), injury: p.injury_status ?? null };
+          return { id, name, position: playerPosition(p), injury: p.injury_status ?? null, yearsExp: p.years_exp ?? null };
         },
         valueOf: (id) => pricedPool.playerValuesById[id],
+        recentOf:
+          coachMatchups && coachResultsWeek != null && coachResultsWeek >= 1
+            ? recentProductionReader({ matchupsByWeek: coachMatchups, throughWeek: coachResultsWeek })
+            : undefined,
       }).candidates.slice(0, 8);
       // The three analysts on the drop, one engine path (drop-voices.ts):
       // the same split the brief's claim card prints in one line.
@@ -1784,6 +1816,8 @@ export async function POST(
             pos: c.position,
             value: Math.round(c.value * 10) / 10,
             out_this_week: c.out,
+            lost_job: c.lost_role,
+            recent_games: c.recent ? `scored in ${c.recent.scored} of ${c.recent.known}` : null,
           })),
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.
@@ -2216,16 +2250,16 @@ export async function POST(
 
   // Unread-surface classifier. When the user asks about a league
   // surface Coach does not have in context (this week's matchup, live
-  // scoring, opponent lineups, recent waiver claims / FAAB bids, the
-  // league chat / commish notes), refuse speculation and name what to
+  // scoring, opponent lineups, FAAB bids, the league chat / commish
+  // notes), refuse speculation and name what to
   // consult. Same shape as the trade + taxi guards. Founder direction
   // 2026-05-27: "tell coach explicitly not to speculate on stuff it
   // doesn't have."
   const UNREAD_SURFACE_RE =
-    /\b(this week|current week|matchup|projected score|live score|opposing lineup|opponent('|)s lineup|starting lineup|waiver wire|waiver claim|faab|free agent (?:add|bid)|league chat|commish|commissioner|rule override)\b/i;
+    /\b(this week|current week|matchup|projected score|live score|opposing lineup|opponent('|)s lineup|starting lineup|faab|free agent bid|league chat|commish|commissioner|rule override)\b/i;
   const looksLikeUnreadSurfaceQuestion = UNREAD_SURFACE_RE.test(message);
   const unreadSurfaceGuard = looksLikeUnreadSurfaceQuestion
-    ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (matchups / live scoring / opponent lineups / waiver claims / FAAB / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
+    ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (matchups / live scoring / opponent lineups / FAAB bids / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
     : "";
 
   // Per-turn context injection. The fresh snapshot is wrapped with the
@@ -2379,11 +2413,16 @@ export async function POST(
       JSON.stringify({ leagueId, reason: leagueState.trade_window.open ? null : leagueState.trade_window.reason }),
     );
   }
+  // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
+  const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
+  if (scrubbed.leaked.length > 0) {
+    console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: scrubbed.leaked }));
+  }
   const text = `${ownershipIssues.length
-    ? `${rawText}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
+    ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : rawText}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
+    : scrubbed.text}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is
