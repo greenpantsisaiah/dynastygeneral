@@ -65,8 +65,12 @@ for (const r of rosters) {
 check("every roster's record equals Sleeper settings.wins/losses", mismatches === 0, `${mismatches} mismatches of ${rosters.length}`);
 const meH2h = h2h.teams.find((t) => t.roster_id === myId)!;
 const meMed = withMedian.teams.find((t) => t.roster_id === myId)!;
-check("my record reads 11-11 with the median game", meMed.wins === 11 && meMed.losses === 11, `${meMed.wins}-${meMed.losses}`);
-check("head-to-head only reads 5-6 (the old bug)", meH2h.wins === 5 && meH2h.losses === 6, `${meH2h.wins}-${meH2h.losses}`);
+// Pinned records (11-11 / 5-6 on the 2026-11-29 snapshot, 12-12 / 5-7 on 2026-12-04) went stale with every weekly
+// refresh. The rule: my median-game record is Sleeper's own, and the head-to-head-only read (the old bug) counts one
+// game a week where Sleeper counts two.
+const meRoster = rosters.find((r) => r.roster_id === myId)!;
+check("my record is Sleeper's own with the median game", meMed.wins === meRoster.settings.wins && meMed.losses === meRoster.settings.losses, `${meMed.wins}-${meMed.losses} vs ${meRoster.settings.wins}-${meRoster.settings.losses}`);
+check("head-to-head only counts one game a week, half of Sleeper's two (the old bug)", meH2h.wins + meH2h.losses + meH2h.ties === resultsWeek && meMed.wins + meMed.losses + meMed.ties === 2 * resultsWeek, `${meH2h.wins}-${meH2h.losses} vs ${meMed.wins}-${meMed.losses} over ${resultsWeek} weeks`);
 
 console.log("── simulator plays the median in remaining weeks ──");
 const before = simulateSeason(h2h, { seed: 7 });

@@ -35,6 +35,13 @@ async function main() {
   let sawTrade = 0;
   for (const username of listRealLeagueSnapshots()) {
     const snap = loadRealLeagueSnapshot(username);
+    // Trade deadlines pass as the season goes (2026-12-04: every dynasty league but one is past week 12, and that one
+    // has under 3 points of drop to sell), so no real league would email a trade and the lifecycle below would go
+    // untested. Keep every dynasty league's window open for this replay; the deadline-passed copy has its own tests.
+    for (const l of snap.leagues) {
+      const st = l.league.settings as Record<string, unknown> | undefined;
+      if (st && st.type === 2 && st.best_ball !== 1) st.trade_deadline = 18;
+    }
     const restore = installSnapshotFetch(snap);
     const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
     const now = new Date(snap.captured_at);
