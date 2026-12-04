@@ -21,7 +21,7 @@ on:
     types: [labeled]
 
 concurrency:
-  group: coach-eval-${{ github.ref }}
+  group: coach-eval-${{ github.ref }}-${{ inputs.probe != '' && 'probe' || 'score' }}
   cancel-in-progress: false
 
 jobs:
