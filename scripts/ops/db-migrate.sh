@@ -33,6 +33,7 @@ if ! NORM_URL=$(python3 -I "$HELPER" normalize 2>/dev/null); then
   echo "SUPABASE_DB_URL could not be parsed (value not shown)"; exit 1
 fi
 echo "::add-mask::$NORM_URL"
+RAW_DB_URL="$SUPABASE_DB_URL"
 export SUPABASE_DB_URL="$NORM_URL"
 unset secrets s NORM_URL
 
@@ -48,6 +49,11 @@ run_psql() {
       python3 -I "$HELPER" redact <"$errf" >&2 || true
     fi
     echo "psql failed (connection or SQL error; details withheld to keep the secret out of logs), exit code $rc" >&2
+    # Connection failures (exit 2): print fixed-vocabulary facts only, so the
+    # cause is readable without any text from the secret or from psql.
+    if [ "$rc" -eq 2 ]; then
+      SUPABASE_DB_URL="$RAW_DB_URL" python3 -I "$HELPER" diagnose <"$errf" >&2 || true
+    fi
   fi
   rm -f "$errf"
   return "$rc"
