@@ -9,9 +9,10 @@
 #
 # MODE=check     connect, print the ledger and what is pending. Creates the
 #                empty ledger table if missing; changes nothing else.
-# MODE=baseline  record every current file as applied WITHOUT running it.
-#                Only allowed while the ledger is empty (the files up to now
-#                were applied by hand).
+# MODE=baseline  record every current file as applied WITHOUT running it,
+#                except a file whose tables are missing in the database (it
+#                was never run): that one stays pending for apply. Only
+#                allowed while the ledger is empty.
 # MODE=apply     run pending files. Refuses on an empty ledger, so the first
 #                run can never replay every migration.
 # MODE=auto      what a merge to main runs: baseline while the ledger is
@@ -92,6 +93,27 @@ done
 echo "Connected. Ledger has ${#LEDGER[@]} applied file(s); ${#pending[@]} pending."
 for f in "${pending[@]}"; do echo "  pending: $f"; done
 
+# Live schema check (incident #401 / #402, 2026-12-04). A file counts as
+# applied only if the tables it creates exist. Baseline once assumed every
+# file had been run by hand; 0017 never was, and the app logged "table not
+# found" for a week. MISSING maps a file to the tables it creates that the
+# database does not have.
+declare -A LIVE=()
+while IFS= read -r t; do [ -n "$t" ] && LIVE["$t"]=1; done \
+  < <("${PSQL[@]}" -c "select lower(table_name) from information_schema.tables where table_schema = 'public'")
+declare -A MISSING=()
+while IFS=$'\t' read -r f t; do
+  [ -z "$f" ] && continue
+  if [ -z "${LIVE[$t]+x}" ]; then MISSING["$f"]="${MISSING[$f]:-}${MISSING[$f]:+ }$t"; fi
+done < <(python3 -I "$(dirname "${BASH_SOURCE[0]}")/migration-tables.py" "$DIR"/*.sql)
+drift=0
+for f in "${!LEDGER[@]}"; do
+  if [ -n "${MISSING[$f]+x}" ]; then
+    echo "DRIFT: $f is in the ledger but its tables are missing: ${MISSING[$f]}"
+    drift=1
+  fi
+done
+
 record() {
   local f="$1" h="$2"
   "${PSQL[@]}" -c "insert into public.dg_applied_migrations (filename, sha256, applied_by)
@@ -107,7 +129,13 @@ case "$MODE" in
   check) ;;
   baseline)
     if [ "${#LEDGER[@]}" -ne 0 ]; then echo "Baseline refused: the ledger already has rows."; exit 1; fi
-    for f in "${pending[@]}"; do record "$f" "$(sha256sum "$DIR/$f" | cut -d' ' -f1)"; echo "  recorded (not run): $f"; done
+    for f in "${pending[@]}"; do
+      if [ -n "${MISSING[$f]+x}" ]; then
+        echo "  NOT recorded: $f (tables missing: ${MISSING[$f]}); it stays pending, run mode=apply next"
+        continue
+      fi
+      record "$f" "$(sha256sum "$DIR/$f" | cut -d' ' -f1)"; echo "  recorded (not run): $f"
+    done
     ;;
   apply)
     if [ "${#LEDGER[@]}" -eq 0 ]; then
@@ -131,3 +159,10 @@ case "$MODE" in
     ;;
   *) echo "Unknown MODE: $MODE"; exit 1 ;;
 esac
+
+# A ledger row whose tables are gone is a fault the app will hit: fail the
+# job so the workflow opens an incident instead of reporting green.
+if [ "$drift" -ne 0 ]; then
+  echo "Schema drift found (see DRIFT lines). Write a new idempotent migration that recreates the missing tables."
+  exit 1
+fi
