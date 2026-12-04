@@ -10,9 +10,6 @@ on:
   schedule:
     - cron: "0 12 * * 1"
   workflow_dispatch:
-  # TEMPORARY one-time bootstrap: remove before merge (workflow not on main yet).
-  push:
-    branches: [work/snapshot-refresh-workflow]
 
 permissions:
   contents: write
