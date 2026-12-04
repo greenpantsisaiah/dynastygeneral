@@ -78,6 +78,7 @@ check("me.lineup_call is in the payload", /lineup_call: coachLineup\.call/.test(
 check("the system prompt cites me.lineup_call by name", src.includes("## This week's lineup (read from \\`me.lineup_call\\`"));
 check("the unread-surface guard skips lineup / matchup questions when the call is present", /coachLineup\.call \? STILL_UNREAD_RE\.test\(message\) : UNREAD_SURFACE_RE\.test\(message\)/.test(src));
 check("STILL_UNREAD_RE no longer names matchup or starting lineup", (() => { const m = src.match(/STILL_UNREAD_RE =\s*\n?\s*(\/.*\/i);/); return !!m && !/matchup|starting lineup|this week/.test(m[1]); })());
+check("STILL_UNREAD_RE still guards projected and live scores (lineup_call carries no projections)", (() => { const m = src.match(/STILL_UNREAD_RE =\s*\n?\s*(\/.*\/i);/); return !!m && /projected score/.test(m[1]) && /live score/.test(m[1]); })());
 check("every roster entry carries injury_status", readFileSync("src/lib/coach/my-roster.ts", "utf8").includes("injury_status:"));
 
 console.log(`\n${passed} passed, ${failed} failed`);

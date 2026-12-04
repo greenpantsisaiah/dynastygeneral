@@ -2209,7 +2209,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // told the user the matchup tab was not in its context while /home showed
   // the call). Only the surfaces still absent trip the guard.
   const STILL_UNREAD_RE =
-    /\b(live score|opposing lineup|opponent('|)s lineup|faab|free agent bid|league chat|commish|commissioner|rule override)\b/i;
+    /\b(projected score|live score|opposing lineup|opponent('|)s lineup|faab|free agent bid|league chat|commish|commissioner|rule override)\b/i;
   const looksLikeUnreadSurfaceQuestion = coachLineup.call ? STILL_UNREAD_RE.test(message) : UNREAD_SURFACE_RE.test(message);
   const unreadSurfaceGuard = looksLikeUnreadSurfaceQuestion
     ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (${coachLineup.call ? "" : "matchups / "}live scoring / opponent lineups / FAAB bids / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
