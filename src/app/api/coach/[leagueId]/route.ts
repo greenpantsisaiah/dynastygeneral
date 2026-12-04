@@ -25,7 +25,7 @@ import { flagOn } from "@/lib/flags/server";
 import { isPlanAvailable } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
 import { replyRecommendsClosedTrade, tradeClosedCorrection } from "@/lib/coach/trade-closed";
-import { contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
+import { bannedPhrasesIn, contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
 import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
@@ -300,6 +300,10 @@ export async function POST(
   const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
   if (scrubbed.leaked.length > 0) {
     console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: scrubbed.leaked }));
+  }
+  const voiceMisses = bannedPhrasesIn(scrubbed.text);
+  if (voiceMisses.length > 0) {
+    console.error("[coach:voice]", JSON.stringify({ leagueId, phrases: voiceMisses }));
   }
   const text = `${ownershipIssues.length
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
