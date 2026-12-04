@@ -2089,6 +2089,7 @@ export default async function LeagueHubPage({
         now,
         emailedClaims: authUser && db ? await loadEmailedClaims(db, authUser.id, now) : null,
         emailedTrades: authUser && db ? await loadEmailedTrades(db, authUser.id, now) : [],
+        lineups: weekInputs.lineups,
       });
       weekMoves = leagueWeekMoves({ items: composed.items, holds: composed.holds, lineups: weekInputs.lineups, leagueId });
     } catch (err) {
@@ -2715,13 +2716,13 @@ export default async function LeagueHubPage({
               {/* This week: the same moves /home names for this league, in
                   one order (lineup, claims, then the trade or the call), so
                   "Nothing to trade" never leads when there is a move. */}
-              {inSeasonLayout && weekMoves && (weekHasMove || weekMoves.holds.length > 0) && (
+              {inSeasonLayout && weekMoves && (weekHasMove || weekMoves.holds.length > 0 || !!weekMoves.lineupSet) && (
                 <section aria-label="This week's moves" className="mt-6 flex flex-col gap-4">
                   <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
                     This week
                   </h2>
-                  {weekMoves.lineup && weekMoves.lineupWeek != null && (
-                    <LineupRowCard row={weekMoves.lineup} week={weekMoves.lineupWeek} href={lineupPagePath(leagueId, cleanedUsername)} />
+                  {(weekMoves.lineup ?? weekMoves.lineupSet) && weekMoves.lineupWeek != null && (
+                    <LineupRowCard row={(weekMoves.lineup ?? weekMoves.lineupSet)!} week={weekMoves.lineupWeek} href={lineupPagePath(leagueId, cleanedUsername)} />
                   )}
                   {weekMoves.claims.map((c) => (
                     <ClaimCard

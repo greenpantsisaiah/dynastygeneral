@@ -146,6 +146,7 @@ export default async function HomePage({
     now,
     emailedClaims: user ? await loadEmailedClaims(supabase, user.id, now) : null,
     emailedTrades: user ? await loadEmailedTrades(supabase, user.id, now) : [],
+    lineups,
   });
 
   // An email link whose trade is no longer on the page (trade-by time

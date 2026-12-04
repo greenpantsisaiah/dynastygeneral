@@ -133,6 +133,8 @@ export function composeWeekDecisions(args: {
   emailedClaims: EmailedClaims | null;
   /** A trade the email sent stays as emailed until its trade-by time. */
   emailedTrades: TradeItem[];
+  /** The lineup desk, so a "checked waivers" line shows only where nothing else moves. */
+  lineups?: LineupDesk | null;
 }): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[] } {
   const model = buildTradeDeskModel({
     ownerName: args.ownerName,
@@ -146,8 +148,13 @@ export function composeWeekDecisions(args: {
   const pinned = pinEmailedClaims({ model, emailed: args.emailedClaims });
   const live = buildDecisionItems({ model: pinned, season: args.season });
   const { items, digest } = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
-  // A claim the engine checked and did not make ("Checked waivers"), OR16.
-  return { items, digest, holds: pinned.claimHolds ?? [] };
+  // A claim the engine checked and did not make ("Checked waivers"), OR16. A
+  // "checked" hold (no claim fired at all) shows only for a league with no
+  // other move, where it answers "did you look at waivers" (QA on #395).
+  const moved = (leagueId: string) =>
+    items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
+  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !moved(h.leagueId));
+  return { items, digest, holds };
 }
 
 export type LineupRow = LineupDesk["rows"][number];
@@ -155,6 +162,8 @@ export type LineupRow = LineupDesk["rows"][number];
 export interface LeagueWeekMoves {
   /** The lineup panel's row for this league when it needs a look (a change, or a check before kickoff). */
   lineup: LineupRow | null;
+  /** No lineup change this week: the verdict that says so and why ("Already optimal: ..."), never silence (QA on #395). */
+  lineupSet: NonNullable<LineupDesk["settledRows"]>[number] | null;
   /** The week the lineup row is for. */
   lineupWeek: number | null;
   claims: ClaimItem[];
@@ -167,11 +176,16 @@ export interface LeagueWeekMoves {
 /** One league's slice of the week's decisions, the same objects /home renders. */
 export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold[]; lineups: LineupDesk | null; leagueId: string }): LeagueWeekMoves {
   const lineup = args.lineups?.rows.find((r) => r.leagueId === args.leagueId) ?? null;
+  const lineupSet = lineup ? null : (args.lineups?.settledRows?.find((r) => r.leagueId === args.leagueId) ?? null);
   const mine = args.items.filter((i) => i.league_id === args.leagueId);
   return {
     lineup,
-    lineupWeek: lineup ? (args.lineups?.week ?? null) : null,
-    claims: mine.filter((i): i is ClaimItem => i.kind === "claim"),
+    lineupSet,
+    lineupWeek: lineup || lineupSet ? (args.lineups?.week ?? null) : null,
+    // The "N of M" in a claim kicker counts this league's claims, not the whole account's (QA on #395: "2 of 2" with one card).
+    claims: mine
+      .filter((i): i is ClaimItem => i.kind === "claim")
+      .map((c, i, all) => ({ ...c, kicker: c.kicker.replace(/ · \d+ of \d+/, all.length > 1 ? ` · ${i + 1} of ${all.length}` : "") })),
     holds: (args.holds ?? []).filter((h) => h.leagueId === args.leagueId),
     call: mine.find((i): i is TradeItem | LeagueCallItem => i.kind === "trade" || i.kind === "league_call") ?? null,
   };

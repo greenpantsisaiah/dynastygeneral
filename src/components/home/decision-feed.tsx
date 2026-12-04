@@ -615,7 +615,7 @@ export function HoldCard({ leagueName, line, changedFrom, coachHref }: { leagueN
  * One league's row of the lineup panel, for the league page: the same row
  * /home's lineup card shows for this league (verdict, kickoff, button).
  */
-export function LineupRowCard({ row, week, href }: { row: LineupDesk["rows"][number]; week: number; href: string }) {
+export function LineupRowCard({ row, week, href }: { row: LineupDesk["rows"][number] | NonNullable<LineupDesk["settledRows"]>[number]; week: number; href: string }) {
   return (
     <section id="lineup" className="scroll-mt-4 flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -625,7 +625,7 @@ export function LineupRowCard({ row, week, href }: { row: LineupDesk["rows"][num
       <p className="text-base text-foreground">{row.verdict}</p>
       <div className="mt-1">
         <Button href={href} primary={row.verb === "Fix"}>
-          {row.verb === "Fix" ? "Fix this lineup" : "Check this lineup"} →
+          {row.verb === "Fix" ? "Fix this lineup" : row.verb === "Set" ? "See this lineup" : "Check this lineup"} →
         </Button>
       </div>
       <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you. The button opens the call, then Sleeper.</p>

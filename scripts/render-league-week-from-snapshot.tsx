@@ -42,6 +42,7 @@ async function main() {
     now,
     emailedClaims: null,
     emailedTrades: [],
+    lineups: inputs.lineups,
   });
   const index: string[] = [];
   for (const entry of snap.leagues) {
@@ -54,10 +55,10 @@ async function main() {
     const after = (
       <div className="flex flex-col gap-6">
         <p className="text-sm text-muted-2">{`${name} · league page, after`}</p>
-        {(moved || m.holds.length > 0) && (
+        {(moved || m.holds.length > 0 || !!m.lineupSet) && (
           <section className="flex flex-col gap-4">
             {h2("This week")}
-            {m.lineup && m.lineupWeek != null && <LineupRowCard row={m.lineup} week={m.lineupWeek} href={lineupPagePath(leagueId, username)} />}
+            {(m.lineup ?? m.lineupSet) && m.lineupWeek != null && <LineupRowCard row={(m.lineup ?? m.lineupSet)!} week={m.lineupWeek} href={lineupPagePath(leagueId, username)} />}
             {m.claims.map((c) => (
               <ClaimCard key={c.id} item={c} focused={false} coachHref="#" />
             ))}

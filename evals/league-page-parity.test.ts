@@ -59,6 +59,7 @@ async function main() {
           now,
           emailedClaims: null,
           emailedTrades: [],
+          lineups: inputs.lineups,
         });
       // /home: every league at once.
       const homeInputs = await loadWeekInputs({ ...base, logTag: "parity:home", withCharacter: true });
@@ -92,6 +93,20 @@ async function main() {
         );
         check(`${name}: same trade or call`, callKey(homeMoves.call) === callKey(pageMoves.call), `home=${callKey(homeMoves.call)} page=${callKey(pageMoves.call)}`);
         check(`${name}: the page leads with a move whenever /home has one`, hasWeekMove(homeMoves) === hasWeekMove(pageMoves));
+        check(`${name}: same "no change needed" lineup verdict`, (homeMoves.lineupSet?.verdict ?? null) === (pageMoves.lineupSet?.verdict ?? null));
+        // QA on #395 (The Final Countdown): a league with no move still says what
+        // was checked: the lineup verdict and the waiver check, never a bare call.
+        const bestBall = Number((entry.league.settings as Record<string, unknown> | null | undefined)?.best_ball) === 1;
+        if (bestBall) {
+          check(`${name}: best ball gets no lineup advice (OR10)`, !pageMoves.lineup && !pageMoves.lineupSet);
+        } else if (!hasWeekMove(pageMoves) && pageInputs.lineups) {
+          check(`${name}: no move, so the page shows the lineup verdict`, !!pageMoves.lineupSet?.verdict, "missing lineupSet");
+          check(`${name}: no move, so the page shows the waiver check`, pageMoves.holds.length > 0, "missing checked-waivers line");
+        }
+        const verdicts = [pageMoves.lineup?.verdict, pageMoves.lineupSet?.verdict].filter(Boolean).join(" ");
+        check(`${name}: no "check the news" without a named move`, !/check the news/i.test(verdicts), verdicts);
+        check(`${name}: claim kicker counts this league's claims`, pageMoves.claims.every((c) => { const m = c.kicker.match(/(\d+) of (\d+)/); return !m || Number(m[2]) === pageMoves.claims.length; }));
+        check(`${name}: no "(Out) is out" wording`, !JSON.stringify(pageMoves.claims).includes(") is out"));
         // Every league /home lists in its lineup card has a row on its page.
         if (homeInputs.lineups?.rows.some((r) => r.leagueId === leagueId)) {
           check(`${name}: /home's lineup row is on the league page`, pageMoves.lineup != null);
