@@ -106,6 +106,13 @@ async function main() {
     const ph = (pinnedHold.claimHolds ?? []).find((h) => h.leagueId === withDrop.leagueId);
     check("the updated hold's Coach prefill says what the brief said, not 'the brief says no claim'", !!ph && holdAsk(ph).startsWith(`The brief said add ${withDrop.add.name}`), ph ? holdAsk(ph) : "");
     check("the hold says what the brief said", (pinnedHold.claimHolds ?? []).some((h) => h.leagueId === withDrop.leagueId && (h.changedFrom ?? "").startsWith(`add ${withDrop.add.name}, drop ${withDrop.drop!.name}`)), JSON.stringify(pinnedHold.claimHolds));
+    // Two emailed adds withdrawn by one merged hold: /home cites both, not the last one.
+    const second = { ...withDrop, add: { ...withDrop.add, id: "zz-second", name: "Second Add" } };
+    const merged = { ...hold, alsoAdds: [second.add] };
+    const both = pinEmailedClaims({ model: { ...live, claimHolds: [merged] }, emailed: { ...emailed!, claims: [...emailed!.claims, second] } });
+    const mh = (both.claimHolds ?? []).find((h) => h.leagueId === withDrop.leagueId);
+    check("a merged hold cites every emailed add it replaces", !!mh && (mh.changedFrom ?? "").includes(`add ${withDrop.add.name}`) && (mh.changedFrom ?? "").includes("add Second Add"), mh?.changedFrom ?? "");
+    check("neither withdrawn add is shown as a move", !(both.claims ?? []).some((c) => c.leagueId === withDrop.leagueId && [withDrop.add.id, "zz-second"].includes(c.add.id)));
   }
 
   console.log("\n4. No emailed claims: /home reads the live claims");

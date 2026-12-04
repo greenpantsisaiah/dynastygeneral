@@ -54,7 +54,7 @@ const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0
  * young stash projected for nothing, or a player who will not score but is
  * worth more than the add, is named with his own reason (reviewer on #358).
  */
-function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string } | null; id: string }[]): string {
+function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string } | null; id: string }[], adds = 1): string {
   const name = (p: (typeof pool)[number]) => p.f?.name ?? p.id;
   const plays = (p: (typeof pool)[number]) => !!p.projected && p.projected.weeks > 0;
   const worthMore = pool.filter((p) => !plays(p) && (p.lost_role || p.no_return)).map(name);
@@ -62,10 +62,13 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
   if (!worthMore.length && !young.length) return "everyone on your bench is projected to score";
   const parts: string[] = [];
   if (young.length) parts.push(`${nameList(young)} ${young.length > 1 ? "are young stashes" : "is a young stash"} to hold`);
-  if (worthMore.length) parts.push(`${nameList(worthMore)} will not score but ${worthMore.length > 1 ? "are" : "is"} worth more than him`);
+  if (worthMore.length) parts.push(`${nameList(worthMore)} will not score but ${worthMore.length > 1 ? "are" : "is"} worth more than ${adds === 1 ? "him" : adds === 2 ? "either of them" : "any of them"}`);
   if (pool.some(plays)) parts.push("everyone else is projected to score");
-  return `nobody on your bench should go for him: ${parts.join("; ")}`;
+  return `nobody on your bench should go for ${adds === 1 ? "him" : "them"}: ${parts.join("; ")}`;
 }
+
+const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null) =>
+  `No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}` : ""}.`;
 
 /**
  * A claim the engine checked and withdrew: the add would only be a stash and
@@ -77,6 +80,8 @@ export interface ClaimHold {
   leagueName: string;
   position: Position;
   add: { id: string; name: string; team: string | null; value: number };
+  /** Other stashes withdrawn in the same league; one line names them all. */
+  alsoAdds?: { id: string; name: string; team: string | null; value: number }[];
   keep: { id: string; name: string } | null;
   line: string;
   /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
@@ -180,6 +185,7 @@ export function waiverClaims(args: {
   const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean }[] = [];
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
+  const holdPools: P[][] = [];
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -221,8 +227,9 @@ export function waiverClaims(args: {
           position: pos,
           add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
           keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
-          line: `No claim in ${args.leagueName.trim()}: ${add.name} (${valuePts(addV)}) would not start for you, and ${holdReason(pool)}${keep ? `. Keep ${keep.f?.name ?? keep.id}` : ""}.`,
+          line: holdLine(args.leagueName, [{ name: add.name, value: addV }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null),
         });
+        holdPools.push([...pool]);
         continue;
       }
       pool.splice(0, pool.length, ...idlePool);
@@ -278,7 +285,24 @@ export function waiverClaims(args: {
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
   const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
   // A withdrawn stash is said out loud only when the league gets no claim at all.
-  if (!picked.length) holds.forEach((h) => args.onHold?.(h));
+  // One line per league, naming every withdrawn stash (live Dec 4: Europa
+  // printed two near-identical lines, Mac Jones and Pat Freiermuth), but only
+  // when every hold says the same thing: the reason is measured against each
+  // add ("worth more than him") and the keep can differ by position, so a
+  // merged line could be false for the second add. Otherwise one line each.
+  if (!picked.length && holds.length) {
+    const [first, ...rest] = holds;
+    const same = rest.every((h, i) => holdReason(holdPools[i + 1]) === holdReason(holdPools[0]) && h.keep?.id === first.keep?.id);
+    if (rest.length && same) {
+      args.onHold?.({
+        ...first,
+        alsoAdds: rest.map((h) => h.add),
+        line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null),
+      });
+    } else {
+      holds.forEach((h) => args.onHold?.(h));
+    }
+  }
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;
