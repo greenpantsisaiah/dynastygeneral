@@ -12,6 +12,11 @@ on:
   schedule:
     - cron: "0 14 * * 1" # Monday 8 AM Central, before the weekly review
   workflow_dispatch:
+    inputs:
+      probe:
+        description: 'Live Coach probe instead of scoring: one "League name|question" per line (scripts/coach-probe.ts)'
+        required: false
+        default: ""
   pull_request:
     types: [labeled]
 
@@ -31,7 +36,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Live Coach probe
+        if: github.event_name == 'workflow_dispatch' && inputs.probe != ''
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          COACH_PROBE: ${{ inputs.probe }}
+        run: npx tsx --tsconfig tsconfig.json scripts/coach-probe.ts
       - name: Score the Coach test set ($20 cap)
+        if: github.event_name != 'workflow_dispatch' || inputs.probe == ''
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         # pipefail: a failed run must fail the job, not pass through tee.

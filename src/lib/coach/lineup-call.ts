@@ -24,8 +24,13 @@ export interface CoachLineupCall {
   moves: string[];
   /** When the first move locks (CT), or null. */
   locks: string | null;
-  /** The starting lineup as read now, slot by slot (null name = empty slot). */
-  starters: Array<{ slot: string; name: string | null }>;
+  /**
+   * The starting lineup as read now, slot by slot (null name = empty slot).
+   * `injury_status` is Sleeper's tag (Out, IR, Doubtful, Questionable) and
+   * `cannot_play` names a non-injury reason (not on an active NFL roster), so
+   * Coach never reads an IR starter as healthy (Tank Bigsby, 2026-12-04).
+   */
+  starters: Array<{ slot: string; name: string | null; injury_status: string | null; cannot_play: string | null }>;
 }
 
 export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall {
@@ -35,7 +40,7 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
     verdict: rowLine(l),
     moves: lineupMoves(l),
     locks: l.lock ? ctWhen(l.lock, l.asOf) : null,
-    starters: (l.startersAtSend ?? []).map((s) => ({ slot: s.slot, name: s.name })),
+    starters: (l.startersAtSend ?? []).map((s) => ({ slot: s.slot, name: s.name, injury_status: s.injury ?? null, cannot_play: s.offRoster ?? null })),
   };
 }
 

@@ -7,6 +7,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/coach-lineup-call.test.ts
  */
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "../src/lib/sleeper/schemas";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, type LeagueLineup } from "../src/lib/email/game-day/lineup";
@@ -76,10 +77,43 @@ console.log("2. The prompt reads it and never refuses a lineup question");
 const src = readFileSync("src/lib/coach/build-prompt.ts", "utf8");
 check("me.lineup_call is in the payload", /lineup_call: coachLineup\.call/.test(src));
 check("the system prompt cites me.lineup_call by name", src.includes("## This week's lineup (read from \\`me.lineup_call\\`"));
-check("the unread-surface guard skips lineup / matchup questions when the call is present", /coachLineup\.call \? STILL_UNREAD_RE\.test\(message\) : UNREAD_SURFACE_RE\.test\(message\)/.test(src));
+check("the unread-surface guard skips lineup / matchup questions when the call is present or the league was skipped", /coachLineup\.call \|\| lineupSkipped \? STILL_UNREAD_RE\.test\(message\) : UNREAD_SURFACE_RE\.test\(message\)/.test(src));
 check("STILL_UNREAD_RE no longer names matchup or starting lineup", (() => { const m = src.match(/STILL_UNREAD_RE =\s*\n?\s*(\/.*\/i);/); return !!m && !/matchup|starting lineup|this week/.test(m[1]); })());
 check("STILL_UNREAD_RE still guards projected and live scores (lineup_call carries no projections)", (() => { const m = src.match(/STILL_UNREAD_RE =\s*\n?\s*(\/.*\/i);/); return !!m && /projected score/.test(m[1]) && /live score/.test(m[1]); })());
+check("a skipped league (best ball) answers a lineup question with the skip reason, not a refusal", /lineupSkipGuard =\s*\n\s*lineupSkipped && UNREAD_SURFACE_RE\.test\(message\)/.test(src) && src.includes("${unreadSurfaceGuard}${lineupSkipGuard}") && src.includes("that\nreason IS the answer"));
 check("every roster entry carries injury_status", readFileSync("src/lib/coach/my-roster.ts", "utf8").includes("injury_status:"));
+
+console.log("3. Real leagues (snapshot captured 2026-12-01, week 13): starters carry their injury tag");
+{
+  const snap = JSON.parse(readFileSync(join(process.cwd(), "evals/fixtures/look-back/izzydabomb-week12-final.json"), "utf8"));
+  const sched13 = parseNflSchedule(readFileSync(join(process.cwd(), "evals/fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), "2026", 13);
+  const pl = new Map<string, SleeperPlayer>(Object.entries(snap.players) as Array<[string, SleeperPlayer]>);
+  const byName: Record<string, ReturnType<typeof coachLineupCall> | string> = {};
+  for (const x of snap.leagues as Array<{ league: SleeperLeague; rosters: SleeperRoster[]; users: SleeperLeagueUser[]; matchups: Record<string, SleeperMatchup[]> }>) {
+    const m: Record<number, SleeperMatchup[]> = {};
+    for (const [k, v] of Object.entries(x.matchups)) m[Number(k)] = v;
+    const r = buildLeagueLineup({ input: { league: x.league, rosters: x.rosters, users: x.users, matchupsByWeek: m }, sleeperUserId: snap.user.user_id, week: 13, schedule: sched13, players: pl, now: new Date("2026-12-02T22:00:00Z"), playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7 });
+    byName[x.league.name.trim()] = "skip" in r ? r.skip : coachLineupCall(r as LeagueLineup, 13);
+  }
+  const dd = byName["Dynasty Disasters"];
+  const strange = typeof dd === "string" ? undefined : dd?.starters.find((s) => s.name === "Brenton Strange");
+  check("Dynasty Disasters: the Out starter carries his tag on the starter entry", strange?.injury_status === "Out", JSON.stringify(strange));
+  check("Dynasty Disasters: the tagged starter is the one a move replaces", typeof dd !== "string" && !!dd && dd.moves.some((mv) => mv.includes("Brenton Strange")));
+  const eu = byName["Europa"];
+  const watson = typeof eu === "string" ? undefined : eu?.starters.find((s) => s.name === "Deshaun Watson");
+  check("Europa: an IR starter reads IR and cannot play", watson?.injury_status === "IR" && !!watson.cannot_play, JSON.stringify(watson));
+  let tagged = 0;
+  let missing = 0;
+  for (const c of Object.values(byName)) {
+    if (typeof c === "string") continue;
+    for (const s of c.starters) {
+      const p = [...pl.values()].find((q) => (q as { full_name?: string }).full_name === s.name) as { injury_status?: string | null } | undefined;
+      if (p?.injury_status) { tagged++; if (s.injury_status !== p.injury_status) missing++; }
+    }
+  }
+  check("every tagged starter in every real league carries Sleeper's tag", tagged > 0 && missing === 0, `${tagged} tagged, ${missing} missing`);
+  check("best ball is skipped with the reason Coach quotes", byName["Smells like jabroni spirit"] === "best ball sets itself", String(byName["Smells like jabroni spirit"]));
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

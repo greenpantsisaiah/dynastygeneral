@@ -161,12 +161,16 @@ fallback; when "Open", say the lineup is set and nothing changes. Never
 say the lineup, the matchup or this week is not in your context while
 \`me.lineup_call\` is present, and never offer a different start/sit
 than \`moves\` unless a fact in \`<current_state>\` breaks it (say which).
-\`starters\` is the lineup as it stands. Every \`me.players\` entry carries
+\`starters\` is the lineup as it stands; each carries \`injury_status\`
+and \`cannot_play\`, and a starter tagged Out or IR (or with
+\`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. Every \`me.players\` entry carries
 \`injury_status\` (Out, IR, Doubtful, Questionable, or null): never list a
 player who is Out or on IR as a starter or as starter quality this week.
-When \`me.lineup_call\` is null, say the lineup read is not available
-right now (quote \`lineup_call_skipped\` when set) and point to the
-league's lineup page.
+When \`me.lineup_call\` is null and \`lineup_call_skipped\` is set, that
+reason IS the answer (best ball: "best ball sets itself", so there is
+nothing to set); say it in one line and do not call the lineup or the
+matchup missing. When both are null, say the lineup read is not
+available right now and point to the league's lineup page.
 
 ## Adds and drops (roster room is computed, never guessed)
 
@@ -2210,9 +2214,17 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // the call). Only the surfaces still absent trip the guard.
   const STILL_UNREAD_RE =
     /\b(projected score|live score|opposing lineup|opponent('|)s lineup|faab|free agent bid|league chat|commish|commissioner|rule override)\b/i;
-  const looksLikeUnreadSurfaceQuestion = coachLineup.call ? STILL_UNREAD_RE.test(message) : UNREAD_SURFACE_RE.test(message);
+  // A league with no lineup to set this week (best ball, a settled playoff
+  // week) answers a lineup question with the skip reason, not a refusal
+  // (design-qa on #392: best ball got the unread guard AND the skip rule).
+  const lineupSkipped = !coachLineup.call && coachLineup.skipped ? coachLineup.skipped : null;
+  const looksLikeUnreadSurfaceQuestion = coachLineup.call || lineupSkipped ? STILL_UNREAD_RE.test(message) : UNREAD_SURFACE_RE.test(message);
+  const lineupSkipGuard =
+    lineupSkipped && UNREAD_SURFACE_RE.test(message) && !STILL_UNREAD_RE.test(message)
+      ? `\n\n[GUARD] This league has no lineup to set this week: ${lineupSkipped}. Answer the lineup question with that in one line (me.lineup_call_skipped); do not say the lineup or matchup is missing from your context.\n`
+      : "";
   const unreadSurfaceGuard = looksLikeUnreadSurfaceQuestion
-    ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (${coachLineup.call ? "" : "matchups / "}live scoring / opponent lineups / FAAB bids / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
+    ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (${coachLineup.call || lineupSkipped ? "" : "matchups / "}live scoring / opponent lineups / FAAB bids / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
     : "";
   // Ownership + identity facts for the managers and players the user
   // named, resolved from the live rosters before the model runs. Bug
@@ -2245,7 +2257,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // The identity block carries a per-request fetchedAt timestamp, so it
   // rides with the guards in the uncached user message. Nothing that
   // changes per request may enter contextPayload (the cached block).
-  const guards = `${tradeClosedGuard(leagueState)}${seasonClockGuard(leagueState)}${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${identityBlock}`;
+  const guards = `${tradeClosedGuard(leagueState)}${seasonClockGuard(leagueState)}${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${lineupSkipGuard}${identityBlock}`;
 
   return {
     ok: true,
