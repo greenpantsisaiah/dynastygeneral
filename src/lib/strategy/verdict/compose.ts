@@ -113,6 +113,7 @@ export function buildContendOrSellVerdict(args: {
   const window: TradeWindow = args.tradeWindow ?? { open: true, deadline_week: null };
   const horizon = verdictHorizon(args.leagueType);
   const seasonOnly = horizon === "this_season";
+  const bestBall = !window.open && window.reason === "best_ball";
   const base = simulateSeason(args.sim, { sims: args.sims, seed: args.seed });
   if (!base.ok) return base;
   const mine = base.odds[args.rosterId];
@@ -176,6 +177,7 @@ export function buildContendOrSellVerdict(args: {
           value_kept_by_selling: decays.get(p.player_id)!.value_lost,
           roster_retained_share: retained,
           horizon,
+          best_ball: bestBall,
         },
         titleWorth,
         record ? { player: p.name, record } : undefined,
@@ -200,6 +202,7 @@ export function buildContendOrSellVerdict(args: {
     roster_retained_share: retained,
     horizon,
     record: record || undefined,
+    best_ball: bestBall,
   };
 
   return {

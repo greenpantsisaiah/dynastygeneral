@@ -11,15 +11,20 @@
  *  - and an unrostered player at that position, on an NFL team and not
  *    injured. For an upgrade his value must beat the drop's; for an empty
  *    slot any healthy starter beats nobody.
- * The drop is the lowest-value bench player at any skill position (never
- * one the lineup needs this week, never IR or taxi), with the reason, and a
- * close second named so the user can talk it through with Coach.
+ * The drop follows the ONE drop order (`compareDrops`, roster-room.ts): a
+ * veteran who has lost his job first (when the add outvalues him), then the
+ * least value; never one the lineup needs this week, never IR or taxi. The
+ * three analysts read the same list (`dropVoices`), and the card prints
+ * their split in one line, so the email and Coach argue from one call.
  *
  * No points projection and no FAAB amount: the bid is "your call" until
  * bids are graded. Pure: build-brief passes everything in.
  */
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
+import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
+import { compareDrops, dropRoleOf, wontScoreLine } from "@/lib/roster/roster-room";
+import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -36,6 +41,9 @@ export interface WaiverPlayerFact {
   status?: string | null;
   /** Sleeper depth chart slot (1 = starter); null when he is not on it. */
   depthOrder?: number | null;
+  /** Sleeper years_exp (0 = rookie). */
+  yearsExp?: number | null;
+  age?: number | null;
 }
 
 export interface WaiverClaim {
@@ -48,6 +56,10 @@ export interface WaiverClaim {
   dropWhy?: string | null;
   /** A second bench player within CLOSE_DROP value points: the drop is a judgment call. */
   dropAlt?: { name: string; value: number } | null;
+  /** The three analysts on this drop (dropVoices over the same ordered pool). */
+  dropVoices?: DropVoices | null;
+  /** /home only: the drops the brief named, when the engine's drop order has since changed (pinEmailedClaims). */
+  dropChangedFrom?: string[] | null;
   /** More drops when the roster is over its limit: one add then needs overLimit + 1 cuts. */
   extraDrops?: { id: string; name: string; value: number; position?: Position | null }[];
   /** Active players over the league's roster spots (0 when at or under). */
@@ -95,11 +107,18 @@ export function waiverClaims(args: {
   valueOf: (id: string) => number | undefined;
   /** Active roster spots (league.roster_positions length). Unknown means assume full. */
   rosterSpots?: number | null;
+  /** Recent weeks per player (recentProductionReader), so a veteran who lost his job reads as the drop. */
+  recentOf?: (id: string) => RecentProduction | null;
+  /** Sleeper projections for the coming weeks (loadProjectedReader). */
+  projectedOf?: (id: string) => ProjectedWeeks | null;
 }): WaiverClaim[] {
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
   const taxi = new Set(args.taxiIds);
-  const all = args.myPlayerIds.map((id) => ({ id, f: args.facts(id), v: args.valueOf(id) ?? 0 }));
+  const all = args.myPlayerIds.map((id) => {
+    const f = args.facts(id);
+    return { id, f, v: args.valueOf(id) ?? 0, ...dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, projected: args.projectedOf?.(id), recent: args.recentOf?.(id) }) };
+  });
   const healthy = (p: (typeof all)[number]) => !isOut(p.f?.injury) && !reserve.has(p.id) && !taxi.has(p.id);
   // Players a lineup needs this week: the best healthy ones up to the starter count at each position.
   const needed = new Set<string>();
@@ -136,7 +155,7 @@ export function waiverClaims(args: {
     // An upgrade takes a lineup spot at its own position, so the weakest player there may go.
     const sameSpot = (empty ? droppable : mine.filter((p) => !reserve.has(p.id) && !taxi.has(p.id))).filter((p) => p.f?.position === pos);
     const pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
-    const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0);
+    const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0); // pool is value-ordered here
     const add = args.available.find(
       (p) => p.position === pos && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active") && !usedAdds.has(p.id) && (args.valueOf(p.id) ?? 0) > floor,
     );
@@ -179,6 +198,14 @@ export function waiverClaims(args: {
   }
   // Every empty starting slot gets its claim; otherwise the league's best upgrade.
   const gainOf = (d: (typeof drafts)[number]) => Math.round(d.addV - Math.max(0, d.empty ? -1 : startSlack >= 1 ? 0 : (d.pool[0]?.v ?? 0)));
+  // The drop order (compareDrops): a veteran without a job goes first, but only when the add outvalues him.
+  const dropOrder = (d: (typeof drafts)[number]) =>
+    [...d.pool].sort((a, b) =>
+      compareDrops(
+        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV },
+        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV },
+      ),
+    );
   const emptyDrafts = drafts.filter((d) => d.empty);
   const picked = emptyDrafts.length ? emptyDrafts : [...drafts].sort((a, b) => gainOf(b) - gainOf(a)).slice(0, 1);
   let slack = startSlack;
@@ -189,7 +216,7 @@ export function waiverClaims(args: {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;
     const overLimit = Math.max(0, dropsNeeded - 1);
-    const free = d.pool.filter((p) => !usedDrops.has(p.id));
+    const free = dropOrder(d).filter((p) => !usedDrops.has(p.id));
     const cut = free.slice(0, dropsNeeded);
     cut.forEach((p) => usedDrops.add(p.id));
     const [drop, ...extra] = cut;
@@ -205,10 +232,31 @@ export function waiverClaims(args: {
           ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so adding ${d.claim.add.name} needs no drop.`
           : drop && extra.length
             ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
-            : drop
-              ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
-              : null,
-      dropAlt: drop && next && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
+            : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
+              ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
+              : drop
+                ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
+                : null,
+      dropAlt: drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
+      dropVoices:
+        dropsNeeded > 0
+          ? dropVoices(
+              free.map((p) => ({
+                id: p.id,
+                name: p.f?.name ?? p.id,
+                position: (p.f?.position ?? d.claim.position) as Position,
+                value: p.v,
+                out: p.out,
+                lost_role: p.lost_role && p.v < d.addV,
+                no_return: p.no_return && p.v < d.addV,
+                recent: p.recent,
+                projected: p.projected,
+                age: p.f?.age ?? null,
+                injury: p.f?.injury ?? null,
+              })),
+              dropsNeeded,
+            )
+          : null,
       gain: Math.round(d.addV - Math.max(0, floor)),
     };
   });

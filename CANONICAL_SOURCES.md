@@ -426,6 +426,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: estimating "you are a contender" from standings, record, or roster age in a surface; a second Monte Carlo; or a hardcoded odds band in copy. Read the simulator.
 - **Bug class avoided**: the mid-season keep-going-or-sell decision answered by vibes or by the draft-time win-now score, which never saw a single game result.
 
+### Printed odds (one rounding rule for every simulated chance)
+
+- **Canonical**: `formatOdds(p, { style? })` and `printedPct(p)` in `src/lib/strategy/verdict/format-odds.ts`; `formatShare(p)` for definitional shares.
+- **Returns**: `formatOdds` gives the printed chance: nearest 5, held inside 5..95, "under 2%" / "over 98%" at the ends (`style: "symbol"` gives "<2%" / ">98%"), and "under 5%" / "over 95%" for the 2.0 to 2.5% and 97.5 to 98% bands that would otherwise print as 5% / 95%. `printedPct` gives the same value as a 0..1 number for labels and arrows gated on what the reader sees. `formatShare` prints an average team's 1 in N or a retained-value share to the whole percent; those are definitions, not estimates.
+- **Consumers**: the brief (`fmtPct` / `printedPct` in `email/trade-desk/league-week.ts` delegate here; `playoffDelta` in `model.ts`), the three voices (`verdict/voices.ts`), game-day (`pctOf` in `email/game-day/panel.ts`, the game line and the weekend forecast in `games.ts`), and every UI that imports `fmtPct`.
+- **Words follow the printed numbers**: `titleVsFair(title_pct, teams)` in `verdict/voices.ts` compares the printed odds to the printed average-team share; every Gambler stance and the Strategist's "real window" key on it, so two lines that print the same numbers always get the same verdict (grid-checked in `evals/format-odds.test.ts`).
+- **Anti-pattern**: `Math.round(x.title_pct * 100)%` or any second rounding of a simulated chance, or a verdict word keyed on the raw chance while the line prints the rounded one. Lint "no inline odds percent (use formatOdds / printedPct)" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: issue #255 (2026-12-03). One card printed 777.'s league-win chance as "15%" in the headline (5-step) and "17%" in the Gambler line (1-step). The game-day forecast bar printed "52%" while the game line under it would say "50% to win". Locked by `evals/format-odds.test.ts`.
+
 ### Contend-or-sell verdict (sell package, buyers, three voices)
 
 - **Canonical**: `buildContendOrSellVerdict(args)` in `src/lib/strategy/verdict/compose.ts`, composed from `offseasonValueDecay` (`verdict/decay.ts`, reads `ageRetention`), `rankBuyers` (`verdict/buyers.ts`, reads `startable_counts` + realistic starter need) and `convene` (`verdict/voices.ts`).
@@ -513,6 +522,48 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: reading `settings.max_subs` inline to decide whether a league auto-subs.
 - **Bug class avoided**: owner rule OR10 (2026-11-28): the gameday4 email told Isaiah to swap Tez Johnson in Dynasty Disasters, a league with 3 auto-subs a week. Locked by `evals/owner-rules.test.ts` on the real-league snapshot.
 
+### Emailed claims on /home (one claim set per week)
+
+- **Canonical**: `claimItems(model, season)` in `src/lib/decisions/items.ts` (the email's "Worth claiming" copy as `ClaimItem`s), saved by `briefItemRows` (`decision_kind: "claim"`, deadline = `nextBriefSend`), read back by `loadEmailedClaims` / `emailedClaimsFromRows` and applied by `pinEmailedClaims` in `src/lib/decisions/emailed-claims.ts`.
+- **Rule**: once a brief names claims, /home shows those claims (headline and cards) until the next brief, each only while it can still be made (`claimStillOpen`: the add is on no roster, every drop is still the user's). No live claim replaces one until the next brief.
+- **Anti-pattern**: /home rebuilding claims live and showing a different add than the email, or a headline that counts claims the page never shows.
+- **Bug class avoided**: 2026-12-01 Isaiah: the email said add Dulcich and Shedeur Sanders, /home later named Sam Roush and Anthony Richardson Sr., and /home's headline counted claims it never rendered. Locked by `evals/emailed-claims.test.ts` (real-league snapshot) and `evals/decision-home.test.tsx` 2e.
+
+### Roster room + drop candidates (add/drop advice)
+
+- **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)`, `dropCandidates(args)` and THE drop order `compareDrops(a, b)` (with `dropRoleOf`) in `src/lib/roster/roster-room.ts`; "lost his job" is `lostRole({ recent, out, yearsExp })` in `src/lib/players/recent-production.ts`.
+- **Returns**: `RosterRoom` = `{ active, spots, over_by, open, drops_for_one_add }` (unknown spots assume a full roster: 1 drop); `dropCandidates` returns the lineup-safe drops (never this week's needed starters, IR / reserve, taxi, or K / DST) in the drop order, each flagged `out` and `lost_role`.
+- **The drop order**: a player who will not score goes first, in two tiers, each only when the add outvalues him (the brief gates on the add; Coach passes the best free agent's value as `addValue`). First `lost_role`: a healthy veteran (years_exp 2+) Sleeper projects for none of the next `PROJECTED_WEEKS` (2) weeks (`loadProjectedReader` / `projectedReader`), or, when projections are missing, one with no recent points (scored in at most 1 of his last 4 weeks, last 2 quiet). Then `no_return` (`noReturn`): a hurt veteran (Out / IR) projected for none of those weeks (Deshaun Watson, IR after ACL surgery, Dec 3). Projections only CLEAR a lost job for anyone else: a rookie or second-year stash or a hurt player is never flagged because he projects 0 (reviewer on #357), and anyone projected to play has a job (Jake Ferguson, DAL TE1 back from injury, Dec 3). The phrase every surface prints is `wontScoreLine`. Then the least scoring value.
+- **Inputs**: the user's rostered, reserve and taxi ids, `league.roster_positions`, realistic starter needs (`getHardStarterReqs`), a facts lookup (with `yearsExp`), `pricedPool.playerValuesById`, and `recentOf` = `recentProductionReader` over this season's matchups.
+- **Emailed claims**: /home keeps the email's add until the next brief but follows the engine's drop (`withLiveDrop` in `decisions/emailed-claims.ts`), printing "Updated since the brief, which said drop X."
+- **Consumers**: the brief's `waiverClaims` (`email/trade-desk/waivers.ts`, so the email and /home), and Coach `me.roster_room` + `me.drop_candidates` (system-prompt rule "Adds and drops", lint-mirrored in `REQUIRED_IN_COACH`).
+- **Anti-pattern**: sorting a drop list by value alone, deciding a drop count from a boolean "open spot or not", or letting Coach infer the roster limit or the drop from what the user typed.
+- **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: 1 over the limit, the brief named one drop and Coach re-derived two different pairs. 2026-12-03 Isaiah, Europa: the brief cut Jalen McMillan (IR, about to return) by value while Deshaun Watson sat healthy without a job; Coach hedged, then flipped. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts` (real-league fixture).
+
+### The three analysts on a drop (one engine path)
+
+- **Canonical**: `dropVoices(candidates, count)` in `src/lib/roster/drop-voices.ts`
+- **Returns**: `DropVoices` = `{ count, call, voices[], agree, summary }`. `call` is the list's own order (`compareDrops`), the call the brief prints and Coach opens with. Moneyballer: least trade value. Strategist: a lost job first, then value aged on `ageRetention` (`STRATEGIST_HORIZON_YEARS`). Gambler: a lost job first, then lowest points per game (a one-week Out tag never puts a player with a role first). `summary` is one line: "All three analysts agree." or who dissents and what they would cut instead.
+- **Inputs**: the `dropCandidates` list (plus age, injury status, optional ppg) and `rosterRoom(...).drops_for_one_add`. No analyst builds its own list.
+- **Rule (Isaiah, 2026-12-01)**: every decision runs all three analysts through one engine; the display collapses on agreement. No per-surface or per-item rule for which items get voices.
+- **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`) and the brief's claim card (`WaiverClaim.dropVoices`, printed by `claimDrop`). The card's Coach link pre-fills the brief's exact call (`claimAsk`).
+- **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
+- **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts`.
+
+### Coach reply hygiene (no field names on a phone)
+
+- **Canonical**: `scrubFieldNames(reply, keys)` + `contextKeys(payload)` in `src/lib/coach/reply-hygiene.ts`, run on every Coach reply; leaks log `[coach:field-leak]` (opens an incident). Prompt rule "Write for a phone" in the Coach route.
+- **Anti-pattern**: a reply that cites a context key (`taxi_advisable`) instead of plain words.
+- **Bug class avoided**: 2026-12-03 Isaiah, Europa: "it's almost incomprehensible". Locked by `evals/drop-call.test.ts`.
+
+### Trade window and season clock for Coach (league_state)
+
+- **Canonical**: `tradeWindow(rules, nflWeek)` in `src/lib/strategy/verdict/trade-window.ts`, wrapped for Coach by `buildLeagueState` + `tradeClosedGuard` / `seasonClockGuard` / `replyRecommendsClosedTrade` in `src/lib/coach/trade-closed.ts`.
+- **Returns**: `LeagueState` = `{ season, week, season_type, trade_window }`, shipped to Coach as `league_state` on every turn.
+- **Rule**: while `trade_window.open` is false, no surface recommends a trade, partner, offer or ask; Coach gets a pre-model [GUARD] on every turn and a post-model check logs `[coach:trade-closed]` (opens an incident) and appends a correction. During the season Coach never names training camp as the next checkpoint.
+- **Anti-pattern**: reading the trade window only from a flagged object (`contend_or_sell.trade_window`), or re-parsing `settings.trade_deadline` in a surface.
+- **Bug class avoided**: 2026-12-01 Isaiah, Europa: Coach said "offer Waller to jonfromchicago" after the week-12 deadline, and "hold through training camp" on December 1. Locked by `evals/coach-trade-closed.test.ts`, lint-mirrored in `REQUIRED_IN_COACH`, eval case r009.
+
 ### Waiver claims (weekly brief "Worth claiming")
 
 - **Canonical**: `waiverClaims(args)` and `topClaims(all)` in `src/lib/email/trade-desk/waivers.ts` (with `waiverRuns`, `isOut`, `MAX_EMAIL_CLAIMS`, `MAX_EMPTY_SLOT_CLAIMS`, `CLOSE_DROP`)
@@ -521,6 +572,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: a claim fires only from facts the engine has (an empty slot, a hurt top starter, or startable depth below need). An empty starting slot always gets a claim (owner rule OR13). The add is on an NFL team, healthy and Active. No FAAB amount or points projection until bids are graded.
 - **Anti-pattern**: a second pickup / waiver recommender for the brief or /home. `src/lib/decisions/pickups.ts` in PR #308 (also "desk19") is that duplicate: fold it onto `waiverClaims` rather than merging a parallel one.
 - **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: both TEs Out and the brief named no pickup; two pickup engines would let the email and /home disagree on the add and the drop. Locked by `evals/look-back.test.ts`.
+
+### Market-value credit (FantasyCalc attribution)
+
+- **Canonical**: `FANTASYCALC_URL`, `VALUES_CREDIT_TEXT`, `VALUES_CREDIT_PLAIN`, `valuesCreditHtml(color)` in `src/lib/attribution/values-credit.ts`
+- **Rule**: every page and email that shows a player value or a number built from one carries a visible "FantasyCalc" credit linking to fantasycalc.com, with at least one link outside login (the site footer, rendered on every page). FantasyCalc's terms (effective 2026-10-10) allow free use under 1,000 monthly active users on those conditions; at or above 1,000 needs written permission. Decision record: issue #360.
+- **Consumers**: the site footer (`components/landing/footer.tsx`), the weekly brief (`email/trade-desk/render.ts`), Game Day (`email/game-day/email.ts`), the welcome email (`email/welcome-brief.ts`).
+- **Anti-pattern**: a new email or value surface without the credit, or wording that implies FantasyCalc endorses Dynasty General.
+- **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
 
 ## Adding a new entry
 

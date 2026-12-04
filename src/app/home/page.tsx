@@ -22,6 +22,7 @@ import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
 import { buildTradeDeskModel } from "@/lib/email/trade-desk/model";
 import { buildDecisionItems, type TradeItem } from "@/lib/decisions/items";
+import { loadEmailedClaims, pinEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById, loadEmailedTrades, overlayEmailedTrades, type EmailedTradeLookup } from "@/lib/decisions/emailed";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { ClosedNote, TradeCard } from "@/components/home/decision-feed";
@@ -155,7 +156,9 @@ export default async function HomePage({
     // Same rule as the email: a trade whose trade-by time has passed is gone.
     now,
   });
-  const live = buildDecisionItems({ model, season: nfl.season });
+  // The email's claims stay until the next brief, while they can still be made (emailed-claims.ts).
+  const pinned = pinEmailedClaims({ model, emailed: user ? await loadEmailedClaims(supabase, user.id, now) : null });
+  const live = buildDecisionItems({ model: pinned, season: nfl.season });
   // A trade the email sent stays here as emailed until its trade-by time,
   // so the email and the app never name different buyers.
   const { items, digest } = overlayEmailedTrades({
@@ -194,7 +197,7 @@ export default async function HomePage({
           }).sort((a, b) => b.order - a.order)}
           hrefs={{
             offer: (t) => `/leagues/${t.league_id}/trade?${q}${tradeCheckParams(t)}`,
-            coach: (t) => `/leagues/${t.league_id}/coach?${q}&ask=${encodeURIComponent(`Talk me through this call: ${t.title}`)}`,
+            coach: (t) => `/leagues/${t.league_id}/coach?${q}&ask=${encodeURIComponent(t.kind === "claim" ? t.coach_ask : `Talk me through this call: ${t.title}`)}`,
             lineup: (id) => lineupPagePath(id, username),
             league: (id) => `/leagues/${id}?${q}`,
             item: (i) => `/home?item=${encodeURIComponent(i.id)}`,

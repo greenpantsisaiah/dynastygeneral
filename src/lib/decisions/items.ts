@@ -41,7 +41,13 @@ import {
   openingOffer,
   avgTeamLine,
   weekHeadline,
+  claimTitle,
+  claimValue,
+  claimDrop,
+  claimAsk,
+  CLAIM_NOTE,
 } from "@/lib/email/trade-desk/render";
+import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 
 export type DecisionKind =
   /** A trade worth trying before the league's trade deadline. */
@@ -57,7 +63,9 @@ export type DecisionKind =
   /** One row per league in the "Week n across your leagues" table. */
   | "week_row"
   /** App only: the analysts' call for a league with no trade worth trying, and why. */
-  | "league_call";
+  | "league_call"
+  /** A waiver claim the brief's "Worth claiming" card names (waivers.ts), same copy on /home. */
+  | "claim";
 
 /** Which surfaces an item is allowed on. */
 export interface DecisionDelivery {
@@ -174,6 +182,25 @@ export interface LineupItem extends BaseItem {
   cta_label: string;
 }
 
+export interface ClaimItem extends BaseItem {
+  kind: "claim";
+  /** "Worth claiming · 1 of 2 · 12 Man.", the email's kicker. */
+  kicker: string;
+  /** "Waivers run Wednesday", when the league says. */
+  runs_label: string | null;
+  faab: boolean;
+  reason: string;
+  value_line: string;
+  /** Why this drop, and the close second, or "" when no drop. */
+  drop_line: string;
+  /** The question the Coach button opens with (same as the email's). */
+  coach_ask: string;
+  coach_label: string;
+  note: string | null;
+  /** The claim exactly as the email built it, so /home can show the emailed claim (emailed.ts). */
+  claim: WaiverClaim;
+}
+
 export interface RootForItem extends BaseItem {
   kind: "rootfor";
   player_id: string;
@@ -226,7 +253,7 @@ export interface LeagueCallItem extends BaseItem {
   actionable?: boolean;
 }
 
-export type DecisionItem = TradeItem | ShiftItem | SwingItem | LineupItem | RootForItem | WeekRowItem | LeagueCallItem;
+export type DecisionItem = TradeItem | ShiftItem | SwingItem | LineupItem | RootForItem | WeekRowItem | LeagueCallItem | ClaimItem;
 
 export { decisionItemId, decisionItemHref, tradeItemId } from "./ids";
 
@@ -425,9 +452,42 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
  * the first MAX_SHIFT_ROWS are emailed, the rest are app-only) and one week
  * row per league, plus the digest lines.
  */
+/**
+ * The brief's "Worth claiming" cards as items, one per claim, with the
+ * email's own copy (render.ts), so /home shows the claims its headline
+ * names. Every claim in `m.claims` is in the email (topClaims caps it).
+ */
+export function claimItems(m: TradeDeskModel, season: string): ClaimItem[] {
+  const cs = m.claims ?? [];
+  return cs.map((c, i) => ({
+    id: decisionItemId("claim", season, m.aheadWeek, c.leagueId, c.add.id),
+    kind: "claim" as const,
+    season,
+    week: m.aheadWeek,
+    league_id: c.leagueId,
+    league_name: c.leagueName,
+    deadline: null,
+    deadline_label: null,
+    priority: 900 - i,
+    title: claimTitle(c),
+    delivery: { emailed: true, email: "tuesday_trade_desk" as const },
+    kicker: `Worth claiming${cs.length > 1 ? ` · ${i + 1} of ${cs.length}` : ""} · ${c.leagueName.trim()}`,
+    runs_label: c.runsLabel,
+    faab: c.faab,
+    reason: c.reason,
+    value_line: claimValue(c),
+    drop_line: claimDrop(c),
+    coach_ask: claimAsk(c),
+    coach_label: c.drop ? "Talk the drop through with Coach" : "Ask Coach about this claim",
+    note: i === cs.length - 1 ? CLAIM_NOTE : null,
+    claim: c,
+  }));
+}
+
 export function buildDecisionItems(args: { model: TradeDeskModel; season: string }): { items: DecisionItem[]; digest: DecisionDigest } {
   const m = args.model;
   const items: DecisionItem[] = m.cards.map((c, i) => tradeItem(c, i, m, args.season));
+  items.push(...claimItems(m, args.season));
   const shifts = allShifts(m, Number.POSITIVE_INFINITY);
   shifts.forEach((s, i) => {
     const move = s.from && s.to ? `${RANGE_LABEL[s.from]} to ${RANGE_LABEL[s.to]}` : `Key injury`;

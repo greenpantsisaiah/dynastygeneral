@@ -184,7 +184,7 @@ async function main() {
 
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
-  const { agreeLine, buildLineupDesk, fitsHeadline, headlineMove, lineupVerdict, panelHeadline } = await import("../src/lib/email/game-day/panel");
+  const { agreeLine, buildLineupDesk, fitsHeadline, headlineMove, lineupVerdict, panelHeadline, pendingChecks } = await import("../src/lib/email/game-day/panel");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
   const { nothingToSet } = await import("../src/lib/email/game-day/lineup");
   const { hasGameDayRead } = await import("../src/lib/email/trade-desk/render");
@@ -193,7 +193,7 @@ async function main() {
   const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
   const { buildDecisionItems } = await import("../src/lib/decisions/items");
-  const { DecisionHome } = await import("../src/components/home/decision-feed");
+  const { DecisionHome, LineupDeskCard } = await import("../src/components/home/decision-feed");
   const { teamTile } = await import("../src/lib/decisions/character");
   const { titleRivalIds, isContending } = await import("../src/lib/strategy/verdict/title-race");
   const { resolvePlayers } = await import("../src/lib/players/cache");
@@ -344,7 +344,18 @@ async function main() {
 
   const scenarios: Scenario[] = [
     { name: "saturday", now: SAT, lineups: true },
-    { name: "sunday_send", now: SUN_SEND, lineups: true, brief: true },
+    {
+      name: "sunday_send", now: SUN_SEND, lineups: true, brief: true,
+      // The rival rule below needs a contending dynasty team that can still sell. On the 2026-12-04 snapshot every
+      // contending dynasty league's deadline (week 12) has passed, so no sell candidate exists to test. Open the
+      // deadline on dynasty leagues here; the check still demands a contending seller with candidates.
+      mutate: (snap) => {
+        for (const l of snap.leagues) {
+          const st = l.league.settings as Record<string, unknown> | undefined;
+          if (st && st.type === 2 && st.best_ball !== 1) st.trade_deadline = 14;
+        }
+      },
+    },
     { name: "after_early_games", now: SUN_AFTER_EARLY, lineups: true },
     { name: "sunday_night", now: SUN_NIGHT, lineups: true },
     {
@@ -481,6 +492,22 @@ async function main() {
           panel, appUrl: "https://dynastygeneral.app", username: USERNAME, userNames: res.userNames,
           unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street (eval)", sendDate: now, preview: true,
         });
+        // /home lineup list (Isaiah 2026-12-01: a wall of text, every button orange): one short line per league,
+        // matchup notes left to the analysts' read, and the count headline matches the moves.
+        if (desk) {
+          dumpRender(`${sc.name}-homecard`, renderToStaticMarkup(LineupDeskCard({ desk, lineupHref: (id) => lineupPagePath(id, USERNAME) })), desk.rows.map((r) => `${r.leagueName}: ${r.verdict}`).join("\n"));
+          check(`${sc.name}: /home lineup rows are one short line each`, desk.rows.every((r) => !/Best matchup|Tough matchup/.test(r.verdict) && r.verdict.length <= 260), desk.rows.map((r) => r.verdict.length).join(","));
+          // design-qa on #383: "Then N more." never hides a move, and a row that fits keeps every waiting starter.
+          check(`${sc.name}: no /home row says "Then N more" without a named move`, desk.rows.every((r) => !/Then \d+ more\b/.test(r.verdict)), desk.rows.map((r) => r.verdict).join(" | "));
+          check(`${sc.name}: a /home row that names its checks keeps every waiting starter's clock`, desk.rows.every((r) => { const l = panel.leagues.find((x) => x.leagueId === r.leagueId); const n = l ? pendingChecks({ leagues: [l] }).length : 0; return /more to check/.test(r.verdict) || (r.verdict.match(/\b\d{1,2}:\d{2} (?:AM|PM) CT/g) ?? []).length >= n; }), desk.rows.map((r) => r.verdict).join(" | "));
+          check(`${sc.name}: /home lineup rows cover every action league`, desk.rows.length === desk.actions.length);
+          check(`${sc.name}: a lineup move count comes with its first move`, desk.count === 0 || !!desk.first);
+          // design-qa on #319 (AI7): a waiting row keeps its clock; every read league is accounted for.
+          check(`${sc.name}: a row that says to check news names a time`, desk.rows.every((r) => !/check the news|ruled out|unless he is out/.test(r.verdict) || / CT\b/.test(r.verdict)), desk.rows.map((r) => r.verdict).join(" | "));
+          check(`${sc.name}: every read league has a row or sits in the no-changes line`, panel.leagues.every((l) => desk.rows.some((r) => r.leagueId === l.leagueId) || (desk.settled ?? "").includes(l.leagueName.trim())));
+          // OR10: a league that auto-subs says so beside a waiting starter.
+          check(`${sc.name}: auto-sub leagues say so on a waiting row`, desk.rows.every((r) => { const l = panel.leagues.find((x) => x.leagueId === r.leagueId); return !l?.autoSub || !/ruled out|check the news|unless he is out/.test(r.verdict) || /Auto-subs are on/.test(r.verdict); }));
+        }
         if (effect.failLeague) {
           const name = snap.leagues.find((l) => l.league.league_id === effect.failLeague)!.league.name.trim();
           check(`${sc.name}: the failed league is named as not read`, panel.skipped.some((x) => x.leagueName === name) && /Not read/.test(desk?.skipped ?? ""), desk?.skipped ?? "no skipped line");

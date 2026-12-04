@@ -13,7 +13,8 @@ import { ClosedNote, DecisionHome, TradeCard } from "../src/components/home/deci
 import { readFileSync } from "node:fs";
 import { BRIEF_CRON, nextBriefSend } from "../src/lib/email/brief-schedule";
 import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById } from "../src/lib/decisions/emailed";
-import { decisionItemId, type DecisionDigest, type DecisionItem, type TradeItem } from "../src/lib/decisions/items";
+import { claimItems, decisionItemId, type DecisionDigest, type DecisionItem, type TradeItem } from "../src/lib/decisions/items";
+import type { TradeDeskModel } from "../src/lib/email/trade-desk/model";
 
 let passed = 0;
 let failed = 0;
@@ -137,12 +138,29 @@ const desk = {
   actions: [{ leagueId: "rd", leagueName: "777.", verb: "Fix" as const, when: "locks Sun 12:00 PM" }],
   hasFix: true,
   skipped: null,
+  count: 2,
+  first: "Put Dominic Zvada in your empty K in 777. by 12:00 PM CT.",
+  rows: [
+    { leagueId: "rd", leagueName: "777.", verb: "Fix" as const, when: "locks Sun 12:00 PM", verdict: "Make 1 change: put Dominic Zvada in your empty K." },
+    { leagueId: "eu", leagueName: "Europa", verb: "Fix" as const, when: "locks Sun 3:25 PM", verdict: "Make 1 change: start X over Y." },
+    { leagueId: "dd", leagueName: "Dynasty Disasters", verb: "Check" as const, when: "check inactives before kickoff", verdict: "No change yet, pending news." },
+  ],
+  settled: "No changes needed: 12 Man. and The Final Countdown.",
 };
 const noTrades = items.filter((i) => i.kind !== "trade");
 const lHtml = renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={desk} />);
-check("lineup headline becomes the page headline", lHtml.includes(desk.headline));
+// Isaiah 2026-12-01: an 8-line lineup headline was overwhelming. /home leads with the count, the first move under it.
+check("lineup count becomes the page headline", lHtml.includes(">2 lineup decisions today.<"));
+check("the first move sits right under it", lHtml.includes("First: Put Dominic Zvada in your empty K in 777. by 12:00 PM CT."));
 const escH = digest.headline.replace(/'/g, "&#x27;");
-check("trade headline moves into the subline", lHtml.includes(escH));
+check("one row per league that needs a look, with its verdict", lHtml.includes("Make 1 change: start X over Y.") && lHtml.includes("No change yet, pending news."));
+check("only the first fix is the filled button (2026-12-01: every button was orange)", (lHtml.match(/bg-accent px-4 font-semibold/g) ?? []).length === 1);
+check("every other league is named as needing no changes (design-qa #319)", lHtml.includes("No changes needed: 12 Man. and The Final Countdown."));
+{
+  const none = renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={null} />);
+  check("#lineups exists with no lineup read, so the email button never lands on nothing (design-qa #319)", none.includes('id="lineups"') && none.includes("No lineup read yet this week"));
+}
+check("the analysts' read is folded under one tap", /<details[^>]*>\s*<summary[^>]*>Why: the three analysts on this week<\/summary>/.test(lHtml));
 check("lineup card sits above the league calls", lHtml.indexOf('id="lineups"') > 0 && lHtml.indexOf('id="lineups"') < lHtml.indexOf("No trade move this week"));
 check("all three analysts read the lineups", (lHtml.match(/title="(Strategist|Moneyballer|Gambler): /g) ?? []).length >= 3 || ["Strategist", "Moneyballer", "Gambler"].every((n) => lHtml.includes(n)));
 check("each action opens that league's lineup page, never a raw Sleeper link (2026-11-29)", lHtml.includes('href="/lineup/rd?u=tester"') && lHtml.includes("Fix 777. →") && !/href="https:\/\/sleeper\.com/.test(lHtml));
@@ -174,6 +192,24 @@ check("level title race is not the favorite", (() => { const h = renderToStaticM
 check("tile leads with the odds numbers", cHtml.includes("70%") && cHtml.includes("Playoffs") && cHtml.includes("Win it all"));
 check("room meters: one dot per team, rank shown", cHtml.includes("5th/12") && cHtml.includes("10th/12") && (cHtml.match(/rounded-full bg-border-strong/g) ?? []).length >= 22);
 check("no em dash with lineups", !lHtml.includes("\u2014"));
+
+console.log("\n2e. The email's claims show on /home (Isaiah 2026-12-01: the headline named claims the page never showed)");
+{
+  const claimModel = {
+    aheadWeek: 13,
+    claims: [
+      { leagueId: "12m", leagueName: "12 Man.", position: "TE", add: { id: "p1", name: "Joe Dulcich", team: "MIA", value: 18 }, drop: { id: "p2", name: "Adam Randall", value: 5 }, dropWhy: "Adam Randall is Out this week.", dropAlt: null, reason: "Both your TEs are Out this week.", reasonKind: "thin", gain: 13, runsLabel: "Waivers run Wednesday", faab: false },
+    ],
+  } as unknown as TradeDeskModel;
+  const cs = claimItems(claimModel, "2026");
+  check("one claim item per emailed claim, marked emailed", cs.length === 1 && cs[0].kind === "claim" && cs[0].delivery.emailed);
+  check("claim item keeps the email's title", cs[0].title === "Add Joe Dulcich, drop Adam Randall.");
+  const h = renderToStaticMarkup(<DecisionHome digest={digest} items={[...noTrades, ...cs]} focusId={cs[0].id} hrefs={hrefs} lineups={desk} />);
+  check("claim card renders with its id so the email link lands", h.includes(`id="${cs[0].id}"`) && h.includes("Add Joe Dulcich, drop Adam Randall."));
+  check("claim card carries the reason and the waiver day", h.includes("Both your TEs are Out this week.") && h.includes("Waivers run Wednesday"));
+  check("claim button opens Coach on that league", h.includes('href="/leagues/12m?coach=1"') && h.includes("Talk the drop through with Coach"));
+  check("claims sit before the league calls", h.indexOf(cs[0].id) < h.indexOf("No trade move this week"));
+}
 
 console.log("\n3. Analysts");
 const dots = (html.match(/title="(Strategist|Moneyballer|Gambler): /g) ?? []).length;

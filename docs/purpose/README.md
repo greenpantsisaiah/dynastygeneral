@@ -28,6 +28,8 @@ Design note: docs/design/<file>.md   (or "not needed (<reason>)" for a small cha
 
 Non-trivial means more than 150 changed lines under `src/` or any new `src/` file; it needs a design note (`DESIGN_NOTE_TEMPLATE.md`) before the code. A pillar already at its WIP limit (2 open PRs) fails the check unless the PR says `WIP override: <reason>` and the reviewer agrees.
 
+Rollout: a PR opened on or after 2026-12-05 is blocked by the check from its first run. A PR opened before then gets the same findings as warnings on the CI run until 2026-12-14, then it is blocked too. The dates live in `ENFORCE_FROM` and `GRANDFATHER_ENDS` in `check-pr.ts`.
+
 ### 3. Browser journeys (`scripts/journeys/run.cjs`, workflow `journeys.yml`)
 
 Real Chromium at 390px and 1280px, real Sleeper data, walking what a user does: tap the league link from the email, find the signup, and next Coach on a phone. It runs on every PR's Vercel preview and nightly on production; a nightly failure opens an `incident`. Known bugs are listed as known-open with their issue number, and the run fails when a listed bug stops reproducing, so the list only shrinks. Screenshots for both widths are kept as a build artifact for the reviewer.

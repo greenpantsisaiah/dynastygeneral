@@ -12,6 +12,7 @@ import { placementName } from "@/lib/sleeper/playoff-status";
 import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
 import { actionVerb, lineupVerdict, pctOf, tidy } from "./panel";
+import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -51,7 +52,7 @@ export function stakesLine(g: WeekGame): string {
     return `Too few games scored to simulate this league yet.${median}`;
   }
   const first = /^0-/.test(g.myRecord) ? " Pull it off and it's your first win." : "";
-  const win = `${Math.round(g.win_pct * 100)}% to win.${first}`;
+  const win = `${pctOf(g.win_pct)} to win.${first}`;
   if (g.playoff_if_win < 0.02) return `${win} Playoff chance stays under 2% even with a win.${median}`;
   if (g.playoff_if_loss > 0.98) return `${win} Your playoff spot is all but locked; this one is for seeding.${median}`;
   if (g.playoff_if_win > 0.98) return `${win} Win and you're all but in (over 98%); lose and you're at ${pctOf(g.playoff_if_loss)}.${median}`;
@@ -240,21 +241,30 @@ export function renderGamesText(a: { leagues: LeagueLineup[]; lineupHref: (leagu
 // ---------- weekend forecast (Isaiah, 2026-11-28: show the simulated seasons) ----------
 const SIMS_LABEL = DEFAULT_SIMS.toLocaleString("en-US");
 
-function forecastRows(leagues: LeagueLineup[]): Array<{ l: LeagueLineup; g: WeekGame; pct: number; color: string }> {
+// One printed number per game (#255): the bar, its label and the game line
+// all read the canonical; expected wins sum the raw chances.
+function forecastRows(leagues: LeagueLineup[]): Array<{ l: LeagueLineup; g: WeekGame; p: number; pct: number; label: string; color: string }> {
   return gameLeagues(leagues)
     .filter(({ game }) => game.win_pct != null)
-    .map((x) => ({ l: x, g: x.game, pct: Math.round(x.game.win_pct! * 100), color: LEAGUE_COLORS[leagues.indexOf(x) % LEAGUE_COLORS.length] }))
-    .sort((a, b) => b.pct - a.pct);
+    .map((x) => ({
+      l: x,
+      g: x.game,
+      p: x.game.win_pct!,
+      pct: Math.round(printedPct(x.game.win_pct!) * 100),
+      label: formatOdds(x.game.win_pct!, { style: "symbol" }),
+      color: LEAGUE_COLORS[leagues.indexOf(x) % LEAGUE_COLORS.length],
+    }))
+    .sort((a, b) => b.p - a.p);
 }
 
 export function renderForecastHtml(leagues: LeagueLineup[]): string {
   const rows = forecastRows(leagues);
   if (rows.length < 2) return "";
-  const expected = rows.reduce((n, r) => n + r.pct / 100, 0);
+  const expected = rows.reduce((n, r) => n + r.p, 0);
   const body = rows
-    .map(({ l, g, pct, color }) => `<tr><td style="padding:5px 8px 5px 0;font:600 13px/1.3 ${SANS};color:${color};white-space:nowrap;">${esc(tidy(l.leagueName))}<div style="font:12px/1.3 ${SANS};color:${C.mute};">vs ${esc(g.opponent)}</div></td>
+    .map(({ l, g, pct, label, color }) => `<tr><td style="padding:5px 8px 5px 0;font:600 13px/1.3 ${SANS};color:${color};white-space:nowrap;">${esc(tidy(l.leagueName))}<div style="font:12px/1.3 ${SANS};color:${C.mute};">vs ${esc(g.opponent)}</div></td>
 <td width="45%" style="padding:5px 0;"><div style="background-color:#EEE9DF;border-radius:4px;height:12px;width:100%;"><div style="background-color:${pct >= 60 ? C.win : pct <= 40 ? C.loss : "#C08A1E"};border-radius:4px;height:12px;width:${Math.max(4, pct)}%;"></div></div></td>
-<td align="right" style="padding:5px 0 5px 8px;font:700 14px ${SANS};color:${C.ink};white-space:nowrap;">${pct}%</td></tr>`)
+<td align="right" style="padding:5px 0 5px 8px;font:700 14px ${SANS};color:${C.ink};white-space:nowrap;">${label}</td></tr>`)
     .join("");
   return card(`${kicker("Weekend forecast · chance to win")}<div style="margin-top:6px;font:14px/1.5 ${SANS};color:${C.ink2};">Each bar is the share of ${SIMS_LABEL} simulated seasons in which you win that game. Added up, that is about <b style="color:${C.ink};">${expected.toFixed(1)} expected wins</b> from your ${rows.length} games this weekend.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${body}</table>`);
 }
@@ -262,6 +272,6 @@ export function renderForecastHtml(leagues: LeagueLineup[]): string {
 export function renderForecastText(leagues: LeagueLineup[]): string {
   const rows = forecastRows(leagues);
   if (rows.length < 2) return "";
-  const expected = rows.reduce((n, r) => n + r.pct / 100, 0);
-  return [`WEEKEND FORECAST: about ${expected.toFixed(1)} expected wins from your ${rows.length} games this weekend (each chance is the share of ${SIMS_LABEL} simulated seasons you win that game)`, ...rows.map(({ l, g, pct }) => `  ${tidy(l.leagueName)} vs ${g.opponent}: ${pct}% to win`)].join("\n");
+  const expected = rows.reduce((n, r) => n + r.p, 0);
+  return [`WEEKEND FORECAST: about ${expected.toFixed(1)} expected wins from your ${rows.length} games this weekend (each chance is the share of ${SIMS_LABEL} simulated seasons you win that game)`, ...rows.map(({ l, g, label }) => `  ${tidy(l.leagueName)} vs ${g.opponent}: ${label} to win`)].join("\n");
 }

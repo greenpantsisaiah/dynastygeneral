@@ -23,6 +23,26 @@ import { PILLARS, WIP_LIMIT_PER_PILLAR, pillarsForFile, ancestry, type Pillar } 
 /** A change touching more src lines than this, or adding a src file, needs a design note. */
 export const DESIGN_NOTE_LINE_THRESHOLD = 150;
 
+/**
+ * Rollout. PRs opened before ENFORCE_FROM were written without the purpose
+ * lines, so turning the check on would turn every one of them red on its next
+ * push. They get the same findings as warnings (a ::warning annotation on the
+ * run) until GRANDFATHER_ENDS, then the check blocks them too. PRs opened on or
+ * after ENFORCE_FROM are blocked from their first run.
+ */
+export const ENFORCE_FROM = "2026-12-05T00:00:00Z";
+export const GRANDFATHER_ENDS = "2026-12-14T00:00:00Z";
+
+export type Enforcement = "enforce" | "warn";
+
+export function enforcementFor(prCreatedAt: string | null | undefined, now: Date): Enforcement {
+  if (!prCreatedAt) return "enforce";
+  const created = Date.parse(prCreatedAt);
+  if (Number.isNaN(created)) return "enforce";
+  if (created >= Date.parse(ENFORCE_FROM)) return "enforce";
+  return now.getTime() >= Date.parse(GRANDFATHER_ENDS) ? "enforce" : "warn";
+}
+
 export interface PrCheckInput {
   body: string;
   changedFiles: string[];
@@ -144,6 +164,7 @@ async function main() {
 
   let body = "";
   let prNumber = 0;
+  let prCreatedAt: string | null = null;
   let base = arg("--base") ?? "origin/main";
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (arg("--body-file")) body = readFileSync(arg("--body-file")!, "utf8");
@@ -155,6 +176,7 @@ async function main() {
     }
     body = ev.pull_request.body ?? "";
     prNumber = ev.pull_request.number;
+    prCreatedAt = ev.pull_request.created_at ?? null;
     base = `origin/${ev.pull_request.base.ref}`;
   }
 
@@ -187,6 +209,14 @@ async function main() {
   }
 
   for (const n of result.notes) console.log(`[purpose] ${n}`);
+  if (result.errors.length && enforcementFor(prCreatedAt, new Date()) === "warn") {
+    console.log(
+      `[purpose] PR opened before ${ENFORCE_FROM} (grandfathered): these findings block from ${GRANDFATHER_ENDS}. Add the lines now (docs/purpose/README.md).`,
+    );
+    for (const e of result.errors) console.log(`::warning title=Purpose check::${e}`);
+    console.log("[purpose] ok (warn only)");
+    return;
+  }
   if (result.errors.length) {
     console.error(`[purpose] PR does not meet the purpose check (docs/purpose/README.md):`);
     for (const e of result.errors) console.error(`  - ${e}`);

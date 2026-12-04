@@ -21,7 +21,7 @@ export const CALL_TO_ACT =
   /\b([Ss]pend your time on|[Ff]ocus on|[Yy]our priority is|[Ss]tart [A-Z]|[Bb]ench [A-Z]|[Ss]wap [A-Z]|[Pp]ut [A-Z][^.;]{0,40}? in\b|[Mm]ake \d+ (changes?|swaps?)|[Oo]ffer [A-Z]|[Cc]laim [A-Z]|[Ff]ix (the|your|lineup)\b|[Aa]ct now)/;
 
 /** A stance verdict word (an analyst's call). Counts as a verdict for AI1, not as a move. */
-const VERDICT = /\b(keep|sell|hold|buy|lean|pass|ride|bench|trade|start|swap|claim|offer)\b/i;
+const VERDICT = /\b(keep|sell|hold|buy|lean|pass|ride|bench|trade|start|swap|claim|offer|replace|put|fill)\b/i;
 
 /** Priority aimed at a place rather than a decision ("Spend your time on 12 Man."). */
 const PRIORITY_ON = /\b(?:spend your time on|focus on|your priority is)\s+([^.;:]+?)\s*(?:[.;:]|$)/i;

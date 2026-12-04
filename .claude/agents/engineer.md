@@ -16,7 +16,7 @@ Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel (targets and ow
 
 When a scheduled routine starts you as `engineer, lane A` or `lane B`:
 
-1. Read `docs/team/CHANNELS.md`, "The work pipeline". Count open PRs labelled `needs-review` or `design-qa-blocked`. If 4 or more, or if one of YOUR earlier PRs is `design-qa-blocked` or `reviewer-blocked`, fix that feedback instead of starting new work.
+1. Read `docs/team/CHANNELS.md`, "The work pipeline". Count open PRs labelled `needs-review` or `design-qa-blocked`, leaving out any also labelled `hold` or `parked`. If 4 or more, or if one of YOUR earlier PRs is `design-qa-blocked` or `reviewer-blocked`, fix that feedback instead of starting new work. Exception: you may always build a `ready` issue that a blocked PR is waiting on (its latest review names the issue), since landing it lowers WIP; say which PR it frees in your claiming comment.
 2. Otherwise claim the highest-priority open issue labelled `ready` in your lane (lane A = `lane:engine`, lane B = `lane:surfaces`; while lane B is off, lane A takes either). Skip issues already `in-progress`. Claim it: add `in-progress`, comment `Claimed by engineer lane <X>, branch <name>`.
 3. Build exactly that issue to its acceptance criteria, with the test it names, following "How you work" below. If the criteria are unclear or wrong, comment why, remove `in-progress`, put the issue back to `idea` for the product lead, and stop. Do not guess.
 4. Open the PR with `Fixes #<issue>`, label `agent` + `needs-review`. QA picks it up within hours.

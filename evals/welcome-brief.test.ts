@@ -157,6 +157,7 @@ async function main() {
       check(`${username}: every tile has odds`, b.tiles.every((t) => t.playoff && t.title));
       const again = composeWelcomeBrief({ ownerName: "x", leagues: [], items: [], appUrl: "https://a", unsubscribeUrl: unsub, mailingAddress: "1 St" });
       check("no leagues: connect nudge, still compliant", again.subject.startsWith("Connect") && again.lint.length === 0, again.lint.join("|"));
+      check("welcome: FantasyCalc credit links fantasycalc.com in html and text (issue #360)", again.html.includes('href="https://fantasycalc.com"') && again.text.includes("FantasyCalc (https://fantasycalc.com)"));
     } finally {
       restore();
     }

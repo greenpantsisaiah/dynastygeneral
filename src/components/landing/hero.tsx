@@ -13,7 +13,7 @@ import { SampleTeams } from "@/components/landing/sample-teams";
  * preview of those leagues. The right column is the real `YourTeams`
  * tile component with made-up leagues (sample-teams.tsx).
  */
-export function Hero() {
+export function Hero({ shortPhoneSub = false }: { shortPhoneSub?: boolean }) {
   return (
     <section className="relative overflow-hidden border-b border-border-soft">
       <div className="absolute inset-0 bg-grid opacity-50" />
@@ -26,7 +26,15 @@ export function Hero() {
             <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl">
               What type of team did you actually build?
             </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
+            {/* EXP-M1 (flag landing_hero_short_sub): one line at phone width. */}
+            {shortPhoneSub ? (
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">
+                Type your Sleeper username to see yours.
+              </p>
+            ) : null}
+            <p
+              className={`mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg ${shortPhoneSub ? "hidden sm:block" : ""}`}
+            >
               Advice on picks, trades and lineups across every dynasty league
               you&apos;re in. See how each opponent is building, what kind of
               team you built, and your chances to win the title, so you can

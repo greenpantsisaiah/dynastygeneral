@@ -37,6 +37,25 @@ import {
 } from "@/lib/engine/llm-contract";
 import { createClient } from "@/lib/supabase/server";
 import {
+  activeRosterSpots,
+  dropCandidates,
+  rosterRoom,
+  type DropCandidate,
+  type RosterRoom,
+  wontScoreLine,
+} from "@/lib/roster/roster-room";
+import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import {
+  buildLeagueState,
+  replyRecommendsClosedTrade,
+  seasonClockGuard,
+  tradeClosedCorrection,
+  tradeClosedGuard,
+} from "@/lib/coach/trade-closed";
+import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
+import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import {
   getLeague,
   getNflState,
   getLeagueUsers,
@@ -44,7 +63,10 @@ import {
   getUserByUsername,
 } from "@/lib/sleeper";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
-import { loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
+import { fetchSeasonMatchups, loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
+import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
+import { contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
+import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import {
@@ -150,6 +172,61 @@ a player whose name appears in the current turn's
 \`<current_state>.system_decision.recommendation.name\`. The
 recommendation is your standing position even if you have not typed
 the name yet in chat.
+
+## Adds and drops (roster room is computed, never guessed)
+
+Before naming any drop, read \`<current_state>.me.roster_room\`:
+\`drops_for_one_add\` is how many players must go for ONE add (it
+already counts \`over_by\`, players over the limit today). Name exactly
+that many drops; never one when it says two. Pick drops ONLY from
+\`me.drop_candidates\`, which is already in the engine's drop order: a
+player who will not score for you goes first, quoting \`why_no_points\`:
+\`lost_job: true\` (a healthy veteran Sleeper projects for no points the
+next weeks, or, when projections are missing, one with no recent points),
+then \`hurt_no_return: true\` (a hurt veteran not projected to play the
+next weeks), then the least value. Either flag is set only when a free
+agent outvalues the player. A hurt player projected to return is never
+cut ahead of one who will not score. Never invent a drop outside the list, and never re-decide
+the add the user brought from the brief unless a fact in
+\`<current_state>\` breaks it. Name why a player is out using his real
+status (Out, IR, bye week N); never write a generic "bye/injury week".
+
+\`me.drop_voices\` is the three analysts on that same drop, from one
+engine. \`call\` is the drop the weekly brief printed. OPEN every add/drop
+answer with the call in one sentence ("Add X, drop Y.") and the reason
+in one more, then the split in one line: "All three analysts agree." when
+\`agree\` is true, else who dissents, whom they would cut instead, and
+the number from their line. When the user's message names a different
+drop than \`call\` (an old email, their own idea), say which player the
+engine cuts now and why, in one sentence; do not hedge between two
+answers. Keep the analyst names (Moneyballer, Strategist, Gambler); no
+fourth view. When the user pushes back with a fact, side with the analyst
+whose reasoning that fact supports and say which one.
+
+## Write for a phone (every reply)
+
+The user reads Coach on a phone. Lead with the answer in the first line.
+Keep a normal reply under about 120 words: the call, the two or three
+facts behind it, and the one thing to watch. No section headers for a
+yes/no question, no "case for / case against" essays, no restating the
+question. Never write a context field name in a reply (anything in
+snake_case or backticks, like a flag or key from \`<current_state>\`):
+translate it into plain words ("his role projects to the active roster
+this year", not the field name). Numbers keep their units.
+
+## Trades closed and the season clock (read league_state every turn)
+
+\`<current_state>.league_state.trade_window\` says whether this league
+can trade right now (from the league's trade deadline and best-ball
+setting). When \`trade_window.open\` is false, never recommend a trade,
+a trade partner, an offer, an ask, or shopping a player, even when the
+user only asks "who should I get instead". State \`trade_window.label\`
+once and give what the user can do now: hold, cut, a waiver add, a
+lineup call, or a target to revisit when trades reopen in the offseason
+(say it is for then). \`league_state.week\` and \`season_type\` are the
+NFL clock: during the regular season or playoffs, never send the user to
+training camp or the preseason as the next checkpoint, and call usage
+numbers from the last completed season "last season", not this season.
 
 ## Truth source per turn
 
@@ -1141,16 +1218,49 @@ export async function POST(
   // cite identical title odds, sell package, buyers and voices. Flagged
   // dark (contend_or_sell_verdict); null when off or not computable.
   let contendOrSell: ContendOrSellVerdict | null = null;
+  // The NFL clock, fetched once per turn: the contend-or-sell loader and
+  // league_state (trade window + season clock) both read it.
+  const coachNflState = await getNflState().catch((err) => {
+    console.error("[coach:nfl-state]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return null;
+  });
+  // This season's matchups, fetched once per turn: the contend-or-sell
+  // loader and the drop list (recent production, roster-room.ts) both read
+  // them, so a veteran who lost his job reads the same here as in the brief.
+  const coachMatchups =
+    coachNflState?.season_type === "regular"
+      ? await fetchSeasonMatchups(league).catch((err) => {
+          console.error("[coach:matchups]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+          return null;
+        })
+      : null;
+  const coachResultsWeek = coachMatchups && coachNflState?.week != null
+    ? lastCompletedWeek({ nflWeek: coachNflState.week, matchupsByWeek: coachMatchups, now: new Date() })
+    : null;
+  // Sleeper's projections for the next weeks: the forward "will he score"
+  // fact the drop order reads (roster-room.ts). Best effort; unknown on failure.
+  const coachProjectedOf =
+    coachNflState?.season_type === "regular" && coachNflState?.week != null && coachNflState?.season
+      ? await loadProjectedReader({
+          season: String(coachNflState.season),
+          afterWeek: coachResultsWeek ?? Number(coachNflState.week) - 1,
+          rec: Number((league.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
+        }).catch((err) => {
+          console.error("[coach:projections]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+          return undefined;
+        })
+      : undefined;
   const contendOrSellOn = flagOn("contend_or_sell_verdict", sleeperUser?.username ?? null);
   if (contendOrSellOn) {
     try {
-      const nflState = await getNflState();
+      const nflState = coachNflState;
       const res = await loadContendOrSellVerdict({
         league,
         snapshot,
         nflWeek: nflState?.week ?? null,
         seasonType: nflState?.season_type ?? null,
         playerValuesById: pricedPool.playerValuesById,
+        ...(coachMatchups ? { matchupsByWeek: coachMatchups } : {}),
       });
       if (res.ok) contendOrSell = res.verdict;
     } catch (err) {
@@ -1502,6 +1612,15 @@ export async function POST(
     ),
   });
   const formatRules = opContext.format_rules;
+  // League state on EVERY turn (not only inside the flagged
+  // contend_or_sell verdict): trade window from the tradeWindow canonical
+  // plus the season clock. See src/lib/coach/trade-closed.ts.
+  const leagueState = buildLeagueState({
+    season: coachNflState?.season ?? null,
+    week: coachNflState?.week ?? null,
+    seasonType: coachNflState?.season_type ?? null,
+    tradeWindow: tradeWindow(formatRules, coachNflState?.week ?? null),
+  });
   const starterDemandRemaining = opContext.starter_demand_remaining;
   const pricedSchedule = opContext.pricing.pick_values;
 
@@ -1563,6 +1682,61 @@ export async function POST(
       projectionsByPlayerId: coachProjections.byPlayerId,
       adpFormatKey,
     });
+  }
+
+  // Roster room + lineup-safe drop candidates: the SAME canonical the
+  // weekly brief's "Worth claiming" card reads (roster-room.ts), on the
+  // same scoring values (pricedPool.playerValuesById). Without it Coach
+  // only knew the roster limit when the user typed it, and re-derived
+  // the drop from scratch (2026-12-01, 12 Man.: email said drop
+  // McMillan, Coach said McMillan + Rudolph, then Sutton + McMillan).
+  let coachRosterRoom: RosterRoom | null = null;
+  let coachDropCandidates: DropCandidate[] = [];
+  let coachDropVoices: DropVoices | null = null;
+  if (me) {
+    try {
+      const reserveIds = me.reserve_player_ids ?? [];
+      const taxiIds = me.taxi_player_ids ?? [];
+      coachRosterRoom = rosterRoom({
+        myPlayerIds: me.player_ids,
+        reserveIds,
+        taxiIds,
+        spots: activeRosterSpots(league.roster_positions as string[] | undefined),
+      });
+      coachDropCandidates = dropCandidates({
+        myPlayerIds: me.player_ids,
+        reserveIds,
+        taxiIds,
+        starterReqs: getHardStarterReqs(snapshot),
+        facts: (id) => {
+          const p = myRosterResolved.get(id);
+          if (!p) return undefined;
+          const name = p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id);
+          return { id, name, position: playerPosition(p), injury: p.injury_status ?? null, yearsExp: p.years_exp ?? null };
+        },
+        valueOf: (id) => pricedPool.playerValuesById[id],
+        recentOf:
+          coachMatchups && coachResultsWeek != null && coachResultsWeek >= 1
+            ? recentProductionReader({ matchupsByWeek: coachMatchups, throughWeek: coachResultsWeek })
+            : undefined,
+        projectedOf: coachProjectedOf,
+        // The add-value gate the brief uses: a player who will not score is
+        // the first drop only when a free agent outvalues him, so a hurt star
+        // or a valuable stash is never the call.
+        addValue: available.filter((p) => !!p.team).reduce((m, p) => Math.max(m, pricedPool.playerValuesById[p.id] ?? 0), 0) || null,
+      }).candidates.slice(0, 8);
+      // The three analysts on the drop, one engine path (drop-voices.ts):
+      // the same split the brief's claim card prints in one line.
+      coachDropVoices = dropVoices(
+        coachDropCandidates.map((c) => {
+          const p = myRosterResolved.get(c.id);
+          return { ...c, age: p?.age ?? null, injury: p?.injury_status ?? null };
+        }),
+        coachRosterRoom.drops_for_one_add,
+      );
+    } catch (err) {
+      console.error("[coach:roster-room]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
   }
 
   // Roster posture. The hub renders this as the PostureBanner; Coach
@@ -1631,6 +1805,8 @@ export async function POST(
       // In superflex (second_qb_starts === true), a second QB starts in
       // the SF slot. Hard-coded contract; bypassing it = engine bug.
       format_rules: formatRules,
+      // Trade window + season clock. See the "Trades closed" rule.
+      league_state: leagueState,
     },
     me: me
       ? {
@@ -1653,6 +1829,23 @@ export async function POST(
           // "How you read opportunity" rule. Built via the
           // buildMyRosterForCoach canonical (already value-enriched).
           players: myPlayersResolved,
+          // Roster limit math and the lineup-safe drop list, cheapest
+          // first (the brief's "Worth claiming" card reads the same
+          // canonical). See the "Adds and drops" system-prompt rule.
+          roster_room: coachRosterRoom,
+          drop_candidates: coachDropCandidates.map((c) => ({
+            name: c.name,
+            pos: c.position,
+            value: Math.round(c.value * 10) / 10,
+            out_this_week: c.out,
+            lost_job: c.lost_role,
+            hurt_no_return: !!c.no_return,
+            recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
+            why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
+          })),
+          // The three analysts' drop picks from drop_candidates (one
+          // engine path). See the "Adds and drops" rule.
+          drop_voices: coachDropVoices,
         }
       : null,
     // Trade pricing context (single source of truth via
@@ -2081,16 +2274,16 @@ export async function POST(
 
   // Unread-surface classifier. When the user asks about a league
   // surface Coach does not have in context (this week's matchup, live
-  // scoring, opponent lineups, recent waiver claims / FAAB bids, the
-  // league chat / commish notes), refuse speculation and name what to
+  // scoring, opponent lineups, FAAB bids, the league chat / commish
+  // notes), refuse speculation and name what to
   // consult. Same shape as the trade + taxi guards. Founder direction
   // 2026-05-27: "tell coach explicitly not to speculate on stuff it
   // doesn't have."
   const UNREAD_SURFACE_RE =
-    /\b(this week|current week|matchup|projected score|live score|opposing lineup|opponent('|)s lineup|starting lineup|waiver wire|waiver claim|faab|free agent (?:add|bid)|league chat|commish|commissioner|rule override)\b/i;
+    /\b(this week|current week|matchup|projected score|live score|opposing lineup|opponent('|)s lineup|starting lineup|faab|free agent bid|league chat|commish|commissioner|rule override)\b/i;
   const looksLikeUnreadSurfaceQuestion = UNREAD_SURFACE_RE.test(message);
   const unreadSurfaceGuard = looksLikeUnreadSurfaceQuestion
-    ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (matchups / live scoring / opponent lineups / waiver claims / FAAB / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
+    ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (matchups / live scoring / opponent lineups / FAAB bids / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
     : "";
 
   // Per-turn context injection. The fresh snapshot is wrapped with the
@@ -2142,7 +2335,7 @@ export async function POST(
   // The identity block carries a per-request fetchedAt timestamp, so it
   // rides with the guards in the uncached user message. Nothing that
   // changes per request may enter contextPayload (the cached block).
-  const guards = `${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${identityBlock}`;
+  const guards = `${tradeClosedGuard(leagueState)}${seasonClockGuard(leagueState)}${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${identityBlock}`;
   const cacheState = flagOn("coach_state_cache", gate.user.id);
   const legacyTurnContent = `${renderCurrentState(contextPayload)}${guards}\n\n${message}`;
   const turn = cacheState
@@ -2237,11 +2430,23 @@ export async function POST(
       JSON.stringify({ leagueId, issues: ownershipIssues.map((i) => i.kind) }),
     );
   }
-  const text = ownershipIssues.length
-    ? `${rawText}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
+  const closedTrade = replyRecommendsClosedTrade(rawText, leagueState);
+  if (closedTrade) {
+    console.error(
+      "[coach:trade-closed]",
+      JSON.stringify({ leagueId, reason: leagueState.trade_window.open ? null : leagueState.trade_window.reason }),
+    );
+  }
+  // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
+  const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
+  if (scrubbed.leaked.length > 0) {
+    console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: scrubbed.leaked }));
+  }
+  const text = `${ownershipIssues.length
+    ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : rawText;
+    : scrubbed.text}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is

@@ -5,6 +5,7 @@
  * here: the model decides, this file only writes it down once.
  */
 
+import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import { placementName } from "@/lib/sleeper/playoff-status";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
@@ -762,7 +763,7 @@ function lineupsCardHtml(m: TradeDeskModel, appUrl: string): string {
   return card(`${kicker("Lineups in hindsight · best possible lineup vs yours")}
 ${h(esc(head), 20, 8)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding:0 8px 6px 0;">${kicker("League")}</td><td style="padding:0 0 6px 0;">${kicker("Left on bench")}</td></tr>${rows}</table>
-${bb ? p(esc(bb), 12, C.mute, 8) : ""}${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("Set this week's lineups &rarr;", `${appUrl}/home`)}</div>
+${bb ? p(esc(bb), 12, C.mute, 8) : ""}${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("Set this week's lineups &rarr;", `${appUrl}/home#lineups`)}</div>
 ${checkedCalls(m).length ? p(esc(HOW_WE_GRADE), 11, C.mute, 14) : ""}`, C.gold);
 }
 /** Best ball sets its own lineup, so it has no hindsight row; say so instead of leaving it out silently. */
@@ -804,18 +805,35 @@ function lookBackText(m: TradeDeskModel): string[] {
 // ---------- worth claiming (waivers.ts) ----------
 /** Every player the add needs cut: one drop, plus more when the roster is over its limit. */
 const dropNames = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => d != null).map((d) => d.name).join(" and ");
-const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${dropNames(c)}.` : `Add ${c.add.name}.`);
-const claimValue = (c: WaiverClaim) =>
+export const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${dropNames(c)}.` : `Add ${c.add.name}.`);
+export const claimValue = (c: WaiverClaim) =>
   c.reasonKind === "empty_slot"
     ? `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the best healthy ${c.position} on waivers, ${valuePts(c.add.value)} on the 0-100 value scale.`
     : c.drop ? `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale to ${c.drop.name}'s ${c.drop.value < 1 ? "under 1" : c.drop.value}.` : `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale.`;
 /** Why this drop, and the close second when there is one (Isaiah, 2026-12-01: "which player to drop is agonizing"). */
-const claimDrop = (c: WaiverClaim) =>
-  [c.dropWhy, c.dropAlt ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null].filter(Boolean).join(" ");
-const claimAsk = (c: WaiverClaim) =>
-  c.drop
-    ? `Should I add ${c.add.name} and drop ${dropNames(c)}${c.dropAlt ? ` or ${c.dropAlt.name}` : ""}?${c.overLimit ? ` I'm ${c.overLimit} over the roster limit.` : ""} ${c.reason}`
-    : `Should I add ${c.add.name}? ${c.reason}`;
+export const claimDrop = (c: WaiverClaim) =>
+  [
+    c.dropChangedFrom?.length ? `Updated since the brief, which said drop ${c.dropChangedFrom.join(" and ")}.` : null,
+    c.dropWhy,
+    // The three analysts on the drop (dropVoices), one line: agreement or the named dissent.
+    c.dropVoices?.summary ?? null,
+    c.dropAlt && c.dropVoices?.agree !== false ? `Close call: ${c.dropAlt.name} (${c.dropAlt.value}) is the other option.` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+/**
+ * The Coach prefill: the brief's exact call, short enough to read and edit
+ * in a phone's input box. Coach's drop list and analysts run the same
+ * engine, so it opens from this call (Isaiah, 2026-12-03).
+ */
+export const claimAsk = (c: WaiverClaim) => {
+  const lg = c.leagueName.trim();
+  const end = lg.endsWith(".") ? "" : ".";
+  if (c.drop && c.dropChangedFrom?.length) return `Add ${c.add.name}, drop ${dropNames(c)} in ${lg}${end} Is that the right drop?`;
+  return c.drop
+    ? `The brief says add ${c.add.name}, drop ${dropNames(c)} in ${lg}${end} Is that the right drop?`
+    : `The brief says add ${c.add.name} in ${lg}${end} Should I?`;
+};
 export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim): string {
   const base = leagueHref(appUrl, m, c.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(claimAsk(c))}`;
@@ -865,7 +883,7 @@ ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 8px 14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· WEEKLY BRIEF · BETA</span></td><td align="right" style="padding:14px 16px 14px 8px;font-family:${MONO};font-size:11px;color:#AEB6C2;">${headerRight(m, a.sendDate)}</td></tr></table></td></tr>
 ${body}
-<tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(METHOD(m))}<br>You get this because you have a Dynasty General account. <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
+<tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(METHOD(m))}<br>${valuesCreditHtml(C.mute)}<br>You get this because you have a Dynasty General account. <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -919,7 +937,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
     out.push(RANGES_LEGEND);
   }
   out.push("", founderAsk(m), "Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", "Isaiah, founder", "");
-  out.push(METHOD(m), `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
+  out.push(METHOD(m), VALUES_CREDIT_PLAIN, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   return out.join("\n");
 }
 

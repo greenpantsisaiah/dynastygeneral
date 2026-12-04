@@ -12,7 +12,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { PILLARS, ancestry, pillarsForFile } from "./purpose/pillars";
-import { checkPr } from "../scripts/purpose/check-pr";
+import { checkPr, enforcementFor, ENFORCE_FROM, GRANDFATHER_ENDS } from "../scripts/purpose/check-pr";
 import { renderTree, TREE_PATH } from "../scripts/purpose/render-tree";
 import { readFileSync } from "node:fs";
 
@@ -113,6 +113,15 @@ const placeholder = checkPr({
 check("template placeholders do not count", placeholder.errors.length === 3);
 const docsOnly = checkPr({ body: "", changedFiles: ["docs/x.md"], srcLinesChanged: 0, srcFilesAdded: 0, fileExists: () => true });
 check("docs-only change needs no purpose lines", docsOnly.errors.length === 0);
+
+console.log("rollout");
+const before = "2026-12-03T10:00:00Z";
+const during = new Date("2026-12-08T00:00:00Z");
+check("an open PR from before the cutoff only warns", enforcementFor(before, during) === "warn");
+check("it blocks once the grace period ends", enforcementFor(before, new Date(GRANDFATHER_ENDS)) === "enforce");
+check("a PR opened on the cutoff blocks from its first run", enforcementFor(ENFORCE_FROM, during) === "enforce");
+check("an unknown open date blocks (fail closed)", enforcementFor(null, during) === "enforce" && enforcementFor("garbage", during) === "enforce");
+check("the grace period ends after enforcement starts", Date.parse(GRANDFATHER_ENDS) > Date.parse(ENFORCE_FROM));
 
 if (failures) {
   console.error(`\n${failures} purpose-tree check(s) failed`);

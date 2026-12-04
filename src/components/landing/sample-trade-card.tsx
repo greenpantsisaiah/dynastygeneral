@@ -1,4 +1,5 @@
 import { analyst, type AnalystKey } from "@/components/landing/analysts";
+import { sampleYears } from "@/lib/landing/sample-time";
 
 /**
  * A labeled SAMPLE of the weekly brief's trade card. Illustrative
@@ -31,11 +32,12 @@ const LINES: { key: AnalystKey; stance: string; text: string }[] = [
   {
     key: "gambler",
     stance: "Keep going",
-    text: "15% beats a fair share of 10%. Don't hand a rival the receiver who beats you in Week 16.",
+    text: "15% beats a fair share of 10%. Don't hand a rival the receiver who beats you in the title game.",
   },
 ];
 
 export function SampleTradeCard() {
+  const y = sampleYears(new Date());
   return (
     <div className="rounded-lg border border-border-soft bg-surface px-5 py-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -43,7 +45,7 @@ export function SampleTradeCard() {
           Sample · Worth trying · 1 of 2
         </div>
         <span className="rounded-full border border-border-strong px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-          Trade before Thu Dec 3, 7:15 PM CT
+          Trade before Thursday, 7:15 PM CT
         </span>
       </div>
       <p className="mt-3 text-lg font-semibold leading-snug text-foreground">
@@ -101,9 +103,7 @@ export function SampleTradeCard() {
           2 of 3 lean sell, if the price is right.
         </span>{" "}
         <span className="text-muted">
-          Ask him for a young RB off his bench plus his 2027 2nd, about even by the engine&apos;s
-          trade values. His 2027 1st would be a great return. If it doesn&apos;t
-          land, two other managers are short a WR.
+          {`Ask him for a young RB off his bench plus his ${y.nextDraft} 2nd, about even by the engine's trade values. His ${y.nextDraft} 1st would be a great return. If it doesn't land, two other managers are short a WR.`}
         </span>
       </div>
 
