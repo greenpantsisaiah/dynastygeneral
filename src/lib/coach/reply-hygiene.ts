@@ -59,5 +59,8 @@ export function scrubFieldNames(reply: string, keys: ReadonlySet<string>): { tex
   // Voice A has no em dashes; the model still writes one now and then (live
   // probe on #392, best ball: "No lineup moves needed or possible, the
   // platform..."). A comma keeps the sentence readable.
-  return { text: text.replace(/\s*\u2014\s*/g, ", "), leaked: [...leaked] };
+  // The chat renders plain text, so markdown bold printed as raw asterisks
+  // (live 390px check after #392: "**start LeQuint Allen Jr. for Tank Bigsby**").
+  const plain = text.replace(/\s*\u2014\s*/g, ", ").replace(/\*\*([^*\n]+)\*\*/g, "$1");
+  return { text: plain, leaked: [...leaked] };
 }
