@@ -67,6 +67,9 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
   return `nobody on your bench should go for him: ${parts.join("; ")}`;
 }
 
+const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null) =>
+  `No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}` : ""}.`;
+
 /**
  * A claim the engine checked and withdrew: the add would only be a stash and
  * no lineup-safe drop will not score and is worth less (Isaiah, Dec 3: keep Jalen
@@ -77,6 +80,8 @@ export interface ClaimHold {
   leagueName: string;
   position: Position;
   add: { id: string; name: string; team: string | null; value: number };
+  /** Other stashes withdrawn in the same league; one line names them all. */
+  alsoAdds?: { id: string; name: string; team: string | null; value: number }[];
   keep: { id: string; name: string } | null;
   line: string;
   /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
@@ -180,6 +185,7 @@ export function waiverClaims(args: {
   const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean }[] = [];
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
+  const holdReasons: string[] = [];
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -221,8 +227,9 @@ export function waiverClaims(args: {
           position: pos,
           add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
           keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
-          line: `No claim in ${args.leagueName.trim()}: ${add.name} (${valuePts(addV)}) would not start for you, and ${holdReason(pool)}${keep ? `. Keep ${keep.f?.name ?? keep.id}` : ""}.`,
+          line: holdLine(args.leagueName, [{ name: add.name, value: addV }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null),
         });
+        holdReasons.push(holdReason(pool));
         continue;
       }
       pool.splice(0, pool.length, ...idlePool);
@@ -278,7 +285,20 @@ export function waiverClaims(args: {
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
   const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
   // A withdrawn stash is said out loud only when the league gets no claim at all.
-  if (!picked.length) holds.forEach((h) => args.onHold?.(h));
+  // One line per league, naming every withdrawn stash (live Dec 4: Europa
+  // printed two near-identical lines, Mac Jones and Pat Freiermuth).
+  if (!picked.length && holds.length) {
+    const [first, ...rest] = holds;
+    args.onHold?.(
+      rest.length
+        ? {
+            ...first,
+            alsoAdds: rest.map((h) => h.add),
+            line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReasons[0], first.keep?.name ?? null),
+          }
+        : first,
+    );
+  }
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;

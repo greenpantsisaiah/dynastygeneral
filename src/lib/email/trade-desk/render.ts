@@ -855,10 +855,14 @@ ${i === cs.length - 1 ? p(CLAIM_NOTE, 11, C.mute, 10) : ""}`, C.green),
     .join("");
 }
 /** The Coach prefill for a withdrawn stash claim. */
+const holdAdds = (h: ClaimHold) => {
+  const n = [h.add, ...(h.alsoAdds ?? [])].map((a) => a.name);
+  return n.length <= 1 ? n.join("") : `${n.slice(0, -1).join(", ")} or ${n[n.length - 1]}`;
+};
 export const holdAsk = (h: ClaimHold) =>
   h.changedFrom
-    ? `The brief said ${h.changedFrom} in ${h.leagueName.trim()}; now the engine says no claim${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${h.add.name} worth a spot?`
-    : `The brief says no claim in ${h.leagueName.trim()}${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${h.add.name} worth a spot?`;
+    ? `The brief said ${h.changedFrom} in ${h.leagueName.trim()}; now the engine says no claim${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`
+    : `The brief says no claim in ${h.leagueName.trim()}${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`;
 export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): string {
   const base = leagueHref(appUrl, m, h.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(holdAsk(h))}`;

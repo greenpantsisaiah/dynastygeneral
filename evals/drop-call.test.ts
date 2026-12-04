@@ -232,6 +232,19 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   check("with projections: no 'add Mac Jones, drop Jalen McMillan'", !after || after.drop?.id !== "11618", after ? `${after.add.name} / ${after.drop?.name}` : "no claim");
   check("every drop candidate is projected to score, so the stash is not made", !after, after ? `${after.add.name} / ${after.drop?.name}` : "");
   check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan.", holds[0]?.line);
+  // Two stashes withdrawn in one league print one line (live Dec 4: Europa showed Mac Jones and Pat Freiermuth as two cards).
+  const FREI = "7600";
+  const v4: Record<string, number> = { ...v2, [FREI]: 12 };
+  const twoHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  // Loveland Out, as on Dec 4, so the TE slot is a hurt starter covered by Ferguson.
+  const f4 = (id: string): WaiverPlayerFact | undefined => {
+    if (id === FREI) return { id, name: "Pat Freiermuth", position: "TE", team: "PIT", injury: null, status: "Active", depthOrder: 1, yearsExp: 5, age: 27 };
+    const f = f2(id);
+    return id === "12517" && f ? { ...f, injury: "Out" } : f;
+  };
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: proj, onHold: (h) => twoHolds.push(h) });
+  check("two withdrawn stashes in one league make one hold line", twoHolds.length === 1, twoHolds.map((h) => h.line).join(" | "));
+  check("the line names both adds", /Mac Jones \(14 value points\) and Pat Freiermuth \(12 value points\) would not start for you/.test(twoHolds[0].line), twoHolds[0].line);
   // Same roster, but Shedeur Sanders is CLE's QB3 again (projected 0): he goes, McMillan stays.
   // Same roster, but Rico Dowdle (a healthy veteran) is projected for nothing: he goes, McMillan stays.
   const DOWDLE = "7021";

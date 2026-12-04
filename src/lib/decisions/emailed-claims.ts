@@ -130,7 +130,8 @@ export function pinEmailedClaims(args: {
   // drop is projected to score) is not shown as a move: /home says what the
   // engine found instead (Isaiah, Dec 3: keep Jalen McMillan).
   const holds = args.model.claimHolds ?? [];
-  const withdrawn = (c: WaiverClaim) => holds.find((h) => h.leagueId === c.leagueId && h.add.id === c.add.id);
+  const withdrawn = (c: WaiverClaim) =>
+    holds.find((h) => h.leagueId === c.leagueId && [h.add, ...(h.alsoAdds ?? [])].some((a) => a.id === c.add.id));
   const claims = open.filter((c) => !withdrawn(c)).map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
   const changed = new Map(open.filter(withdrawn).map((c) => [c.leagueId, `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`]));
   return { ...args.model, claims, claimHolds: holds.map((h) => (changed.has(h.leagueId) ? { ...h, changedFrom: changed.get(h.leagueId) } : h)) };
