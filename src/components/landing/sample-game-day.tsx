@@ -6,17 +6,27 @@
  * `renderRootHtml`): weekend forecast bars from 5,000 simulated seasons,
  * one row per game with the playoff swing and the revenge-game line, and
  * root for / root against across every lineup. League and manager names
- * are made up; players and numbers are illustrative.
+ * are made up; players and numbers are illustrative. Odds print through the
+ * email's own code (format-odds rounding, games.ts `stakesLine`), so the
+ * sample can never show a "64%" the email would print as "65%"
+ * (evals/marketing-samples.test.tsx).
  */
+
+import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
+import { stakesLine } from "@/lib/email/game-day/games";
+import type { WeekGame } from "@/lib/email/game-day/lineup";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823", mid: "#C08A1E" };
 const LEAGUE = { a: "#C2410C", b: "#1D4ED8", c: "#047857" };
 
 const FORECAST = [
-  { league: "Couch GMs Dynasty", opp: "Taco Tuesday", pct: 64, color: LEAGUE.a },
-  { league: "Bar League Dynasty", opp: "Dad Bod Squad", pct: 51, color: LEAGUE.b },
-  { league: "Superflex Startup", opp: "Gridiron Gurus", pct: 33, color: LEAGUE.c },
-];
+  { league: "Couch GMs Dynasty", opp: "Taco Tuesday", p: 0.64, color: LEAGUE.a },
+  { league: "Bar League Dynasty", opp: "Dad Bod Squad", p: 0.51, color: LEAGUE.b },
+  { league: "Superflex Startup", opp: "Gridiron Gurus", p: 0.33, color: LEAGUE.c },
+].map((r) => ({ ...r, pct: Math.round(printedPct(r.p) * 100), label: formatOdds(r.p, { style: "symbol" }) }));
+
+/** The featured game, in the shape the email reads. */
+const GAME = { win_pct: 0.64, playoff_now: 0.9, playoff_if_win: 0.95, playoff_if_loss: 0.8, myRecord: "8-4" } as WeekGame;
 
 const barColor = (pct: number) => (pct >= 60 ? C.win : pct <= 40 ? C.loss : C.mid);
 
@@ -39,7 +49,7 @@ function Dots({ n, color }: { n: number; color: string }) {
 }
 
 export function SampleGameDay() {
-  const expected = FORECAST.reduce((s, r) => s + r.pct / 100, 0);
+  const expected = FORECAST.reduce((s, r) => s + r.p, 0);
   return (
     <div className="rounded-2xl p-3 shadow-2xl sm:p-4" style={{ background: "#F1ECE3" }}>
       <div className="flex items-center justify-between rounded-lg px-4 py-3" style={{ background: "#15181D" }}>
@@ -65,7 +75,7 @@ export function SampleGameDay() {
               <span className="h-3 rounded" style={{ background: "#EEE9DF" }}>
                 <span className="block h-3 rounded" style={{ width: `${r.pct}%`, background: barColor(r.pct) }} />
               </span>
-              <span className="text-right text-sm font-bold tabular-nums" style={{ color: C.ink }}>{r.pct}%</span>
+              <span className="text-right text-sm font-bold tabular-nums" style={{ color: C.ink }}>{r.label}</span>
             </li>
           ))}
         </ul>
@@ -80,8 +90,7 @@ export function SampleGameDay() {
           You <span style={{ color: C.mute }}>(8-4)</span> vs Taco Tuesday <span style={{ color: C.mute }}>(9-3)</span>
         </div>
         <p className="mt-1 text-sm leading-relaxed" style={{ color: C.ink2 }}>
-          64% to win. Playoffs 90% now: 95% with a win, 80% with a loss. You
-          average 131.4 points a week; they average 124.9.{" "}
+          {stakesLine(GAME)} You average 131.4 points a week; they average 124.9.{" "}
           <b style={{ color: C.ink }}>Revenge game: they beat you 141.2 to 118.6 earlier this season.</b>
         </p>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: C.ink2 }}>
