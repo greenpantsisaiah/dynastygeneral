@@ -10,6 +10,7 @@ import {
   TuesdaySection,
 } from "@/components/landing/brief-sections";
 import { Waitlist } from "@/components/landing/waitlist";
+import { flagOn } from "@/lib/flags/server";
 
 const DESCRIPTION =
   "What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. Free during the beta.";
@@ -60,7 +61,7 @@ export default function HomePage() {
       />
       <SiteNav />
       <main className="flex-1">
-        <Hero />
+        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} />
         <GameDaySection />
         <TuesdaySection />
         <AnalystsSection />

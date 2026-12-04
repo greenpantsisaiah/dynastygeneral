@@ -28,6 +28,7 @@ Agents run in separate cloud sessions that share nothing but this repo and its G
 | `reviewer-blocked` | PR | Reviewer vetoed; the PR comment says why and what would fix it |
 | `claims-veto` | PR or issue | Claims steward vetoed public copy |
 | `design-qa-pass` / `design-qa-blocked` | PR | Design QA scored a user-facing change against `docs/team/QUALITY_BAR.md`; the scorecard is a PR comment |
+| `parked` | PR | No activity for 3 days after a nudge; out of the WIP cap until a new commit or the owner asks. Never closed or deleted by the parker |
 | `needs-isaiah` | PR | Passes the gate but is red tier (migration, price change, new public claim). Reviewer does not merge |
 
 ## The work pipeline (from 2026-11-28)
@@ -46,7 +47,9 @@ Rules that keep it from breaking:
 - **One backlog.** Every finding from every seat becomes an `idea` issue for the product lead, never a report. Only the product lead moves an issue to `ready`.
 - **No `ready` without acceptance criteria.** A `ready` issue states the why (which principle or user it serves), what done looks like, how QA will check it, and the test to add.
 - **One issue per engineer run.** Claim by adding `in-progress` and commenting the branch name. Lanes do not cross; an issue touching both lanes waits for one engineer.
-- **WIP cap.** When 4 or more PRs carry `needs-review` or `design-qa-blocked`, engineers fix review feedback on their own blocked PRs instead of starting new work.
+- **WIP cap.** When 4 or more PRs carry `needs-review` or `design-qa-blocked`, engineers fix review feedback on their own blocked PRs instead of starting new work. Not counted toward the 4 (adopted 2026-12-03, #372): PRs labelled `hold` (parked by decision) and PRs labelled `parked`.
+- **Stale blocked PRs get parked.** A PR with no commit and no comment for 3 days (72 hours) gets one nudge comment to its owning thread naming what would unblock it; if nothing changes by the next product-lead run, the product lead adds `parked`. Removing `parked` (a new commit, or the owner asking) puts it back in the cap.
+- **Unblocking work is always allowed.** At or over the cap, an engineer may still build a `ready` issue that a blocked PR is waiting on (the blocked PR's latest review comment names it), because landing it lowers WIP. The claiming comment names the blocked PR it frees.
 - **No agent grades its own work.** QA, reviewer and evaluator always run in a separate session from the author.
 - **Isaiah's word wins.** He can add `priority:1` to any issue, or comment on it, and the next product-lead run honors it.
 

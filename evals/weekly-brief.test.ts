@@ -184,6 +184,7 @@ console.log("\n── compliance + escaping ──");
 for (const [n, b] of [["free", free], ["pro", pro], ["none", none]] as const) {
   check(`${n}: unsubscribe + address in html and text`, b.html.includes("unsubscribe") && b.text.includes("PO Box 1, Chicago IL") && b.html.includes("PO Box 1, Chicago IL"));
   check(`${n}: beta + reply ask`, /BETA/.test(b.html) && b.text.includes("Hit reply") && b.text.includes("Isaiah, founder"));
+  check(`${n}: FantasyCalc credit links fantasycalc.com in html and text (issue #360)`, b.html.includes('href="https://fantasycalc.com"') && b.text.includes("FantasyCalc (https://fantasycalc.com)"));
 }
 // Design QA 2026-12-02: the week table scrolled 6 px sideways at 390 px because
 // three of its four columns refused to wrap. Only the result column may.

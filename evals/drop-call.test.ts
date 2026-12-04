@@ -9,8 +9,8 @@
  * order (`compareDrops`, roster-room.ts) read by `waiverClaims` (the brief
  * and /home) and by `dropCandidates` + `dropVoices` (Coach).
  *
- * Fixture: the real Europa roster (evals/fixtures/real-leagues, captured
- * week 12). McMillan joined the roster after capture, so he is added here
+ * Fixture: the real Europa roster (evals/fixtures/pinned, the 2026-11-26
+ * capture pinned so weekly snapshot refreshes cannot move it). McMillan joined the roster after capture, so he is added here
  * as he was on Dec 3 (WR, TB, IR). Watson's weeks 9 to 11 are his real
  * league points; weeks 12 and 13 are 0 as on Dec 3. Values are the scoring
  * values Coach cited in that chat (0-100).
@@ -39,7 +39,7 @@ type Fixture = {
   players: Record<string, SleeperPlayer>;
   leagues: Array<{ league: { name: string; league_id: string }; rosters: Array<{ roster_id: number; owner_id: string; players: string[]; reserve?: string[] | null; taxi?: string[] | null }>; matchups: Record<string, Row[]> }>;
 };
-const fx = JSON.parse(readFileSync("evals/fixtures/real-leagues/izzydabomb.json", "utf8")) as Fixture;
+const fx = JSON.parse(readFileSync("evals/fixtures/pinned/izzydabomb-2026-11-26-rosters.json", "utf8")) as Fixture;
 const L = fx.leagues.find((l) => l.league.name === "Europa")!;
 const me = L.rosters.find((x) => x.owner_id === fx.user.user_id)!;
 const FERGUSON_ID = "8110";
