@@ -11,7 +11,7 @@
 
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
-import type { KnownAbsence, SimInput, SimTeam } from "./season-sim";
+import { SHRINK_GAMES, type KnownAbsence, type SimInput, type SimTeam } from "./season-sim";
 
 export interface SleeperSimArgs {
   rosterIds: number[];
@@ -281,7 +281,7 @@ export function computeKnownAbsences(args: SleeperSimArgs & { players: Map<strin
         const coStarted = startedIn.filter((w) => (rowFor(w)?.starters ?? []).includes(o)).length;
         return coStarted * 2 < startedIn.length;
       });
-      const repl = replacementPpg(args.matchupsByWeek, rid, candidates, args.firstUnplayedWeek);
+      const repl = replacementPpg(args.matchupsByWeek, rid, candidates, args.firstUnplayedWeek, benchLevel(pos));
       const replacement = repl.player_id ? repl : { player_id: null, ppg: benchLevel(pos) };
 
       let weeksOut = KNOWN_ABSENCE_WEEKS[status];
@@ -352,12 +352,20 @@ export function startedPoints(
  * Best weekly average among the roster's other players at a position, a
  * stand-in for who starts if the player is sold. Counts every scored week
  * the replacement was on the roster, started or benched.
+ *
+ * `priorPpg` (the league bench level at the position) shrinks each average by
+ * SHRINK_GAMES pseudo-games before the best is picked, the same shrinkage the
+ * simulator applies to team means. Without it a 3-game fill-in who averaged
+ * 31 points beat the injured 26-point starter he was covering for, so the
+ * absence cost 0 (2026-12-04 fresh snapshot, 777.: Emmett Johnson over McCaffrey)
+ * and "best starter Out" left expected wins unchanged. Omit it to read raw averages.
  */
 export function replacementPpg(
   matchupsByWeek: Record<number, SleeperMatchup[]>,
   rosterId: number,
   candidateIds: string[],
   firstUnplayedWeek: number,
+  priorPpg?: number,
 ): { player_id: string | null; ppg: number } {
   let best: { player_id: string | null; ppg: number } = { player_id: null, ppg: 0 };
   for (const id of candidateIds) {
@@ -370,7 +378,7 @@ export function replacementPpg(
       total += pointsMap(row)[id] ?? 0;
       n++;
     }
-    const ppg = n > 0 ? total / n : 0;
+    const ppg = n > 0 ? (priorPpg == null ? total / n : (total + SHRINK_GAMES * priorPpg) / (n + SHRINK_GAMES)) : 0;
     if (ppg > best.ppg) best = { player_id: id, ppg };
   }
   return best;

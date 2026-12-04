@@ -344,7 +344,18 @@ async function main() {
 
   const scenarios: Scenario[] = [
     { name: "saturday", now: SAT, lineups: true },
-    { name: "sunday_send", now: SUN_SEND, lineups: true, brief: true },
+    {
+      name: "sunday_send", now: SUN_SEND, lineups: true, brief: true,
+      // The rival rule below needs a contending dynasty team that can still sell. On the 2026-12-04 snapshot every
+      // contending dynasty league's deadline (week 12) has passed, so no sell candidate exists to test. Open the
+      // deadline on dynasty leagues here; the check still demands a contending seller with candidates.
+      mutate: (snap) => {
+        for (const l of snap.leagues) {
+          const st = l.league.settings as Record<string, unknown> | undefined;
+          if (st && st.type === 2 && st.best_ball !== 1) st.trade_deadline = 14;
+        }
+      },
+    },
     { name: "after_early_games", now: SUN_AFTER_EARLY, lineups: true },
     { name: "sunday_night", now: SUN_NIGHT, lineups: true },
     {

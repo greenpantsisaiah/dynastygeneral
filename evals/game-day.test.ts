@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { ROW_MAX_CHARS, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
@@ -356,6 +356,13 @@ console.log("not playing");
   const p = { week: 12, leagues: [r], skipped: [] };
   const both = `${panelHeadline(p)} || ${agreeLine([r])}`;
   check("no-fit hole is a verb-first move with a clock: replace him with a free agent by the next kickoff", /replace Quinn Arm in Test League with a free agent by 12:00 PM CT \(he can't play, no bench fit\)/i.test(both), both);
+  // 2026-12-04 fresh snapshot: a long league name plus a free-agent tag ran 4 phone lines; the headline drops the tag and reason (the order box keeps both).
+  const longNo = { ...r, leagueName: "Dynasty Disasters" } as LeagueLineup;
+  const hLong = panelHeadline({ week: 12, leagues: [longNo], skipped: [] });
+  check("a long league name still fits 3 phone lines, move and clock kept", fitsHeadline(hLong) && /replace Arm in Dynasty Disasters with a free agent by 12:00 PM CT/.test(hLong) && !/no bench fit/.test(hLong), `${hLong.length}: ${hLong}`);
+  check("the order box keeps the full reason", /\(he can't play, no bench fit\)/.test(agreeLine([longNo])), agreeLine([longNo]));
+  check("a /home row stays one short line (ROW_MAX_CHARS)", rowLine(longNo).length <= ROW_MAX_CHARS, rowLine(longNo));
+  check("a list whose items carry commas uses semicolons", andList(["replace A (he is on bye, no bench fit)", "replace B (he can't play, no bench fit)"]) === "replace A (he is on bye, no bench fit); and replace B (he can't play, no bench fit)");
   const card = lineupVerdict(r);
   check("league card names the no-fit move verb-first, with the same clock", /^Make \d+ changes?: [a-z]/.test(card) && /replace Quinn Arm with a free agent by 12:00 PM CT/.test(card), card);
   const strat = strategistRead([r]).lines.join(" ");
