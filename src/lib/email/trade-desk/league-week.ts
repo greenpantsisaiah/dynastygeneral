@@ -9,7 +9,7 @@
  * No storage, no new model (CANONICAL_SOURCES "Season simulator").
  */
 
-import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
+import { EMPTY_LINEUP, inactiveRosterIds, isEmptyLineupWeek } from "@/lib/sleeper/manager-activity";
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { FAIR_BAND, offerablePieces, offerFairness, UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
@@ -195,11 +195,15 @@ export function buildLeagueWeek(args: {
     const opp = !args.bestBall && row.matchup_id != null
       ? rows.find((x) => x.matchup_id === row.matchup_id && x.roster_id !== rid)
       : undefined;
-    if (!opp) return [`Scored ${fmtScore(pts)}`, recNow].filter(Boolean).join(", ");
+    // A 0.0 from an unset lineup says so, never a bare "Scored 0.0" (#383 review).
+    const mineEmpty = isEmptyLineupWeek(rows, rid);
+    if (!opp) return [`Scored ${fmtScore(pts)}${mineEmpty ? ` (${EMPTY_LINEUP})` : ""}`, recNow].filter(Boolean).join(", ");
     const o = round1(opp.points ?? 0);
     const who = label.get(opp.roster_id) ?? "their opponent";
+    const oppEmpty = isEmptyLineupWeek(rows, opp.roster_id);
+    const tag = mineEmpty ? ` (${EMPTY_LINEUP})` : oppEmpty ? ` (${who}'s ${EMPTY_LINEUP})` : "";
     const res = pts === o ? `Tied ${who} ${fmtScore(pts)}-${fmtScore(o)}` : pts > o ? `Beat ${who} ${fmtScore(pts)}-${fmtScore(o)}` : `Lost ${fmtScore(pts)}-${fmtScore(o)} to ${who}`;
-    return [res, recNow].filter(Boolean).join(", ");
+    return [res + tag, recNow].filter(Boolean).join(", ");
   };
 
   const oddsNow: Record<number, TeamOdds> | null = now.ok ? now.odds : null;

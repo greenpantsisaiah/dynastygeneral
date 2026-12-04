@@ -74,9 +74,12 @@ export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
 
 function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
+  if (!r && f.freeAgent && f.benchNoRole) return `${f.benchNoRole.name}, your best healthy bench fit, ${f.benchNoRole.ppg != null ? `averages ${fmt1(f.benchNoRole.ppg)} points a game` : "has not played a role this season"}. Pick up ${faName(f.freeAgent)} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
+  // No role on the bench and none on the wire: he beats an empty slot, and the line says only that.
+  if (f.benchNoRole && f.benchNoRole.name === r.name) return `Nobody on that bench has a role, and no free agent with one is available. ${r.name}${rate} beats an empty slot, and he plays ${plays(r, asOf)}.`;
   return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.`;
 }
 
