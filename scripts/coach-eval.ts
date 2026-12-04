@@ -282,7 +282,7 @@ async function main() {
     const judgeMsg = await client.messages.create({
       model: JUDGE_MODEL,
       max_tokens: 300,
-      temperature: 0,
+      // No temperature: the judge model rejects it (400, Dec 4); the seeded A/B order keeps runs comparable.
       messages: [
         {
           role: "user",
