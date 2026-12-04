@@ -44,6 +44,10 @@ The founder now runs the product across several Warp terminal tabs (one tab per 
 - Never delete a branch that has unmerged commits.
 - After a PR merges, retire the worktree with `git worktree remove <path>` (only once merged).
 
+# Purpose first (enforced in CI, 2026-12-03)
+
+Every pillar of the product has a purpose, a parent purpose, an owner and named user journeys: `docs/purpose/PURPOSE_TREE.md` (source `evals/purpose/pillars.ts`). Before non-trivial code, write a design note from the pillar's purpose (`docs/purpose/DESIGN_NOTE_TEMPLATE.md`). Every PR that touches a pillar's code carries `Pillar:`, `Serves:`, `Journeys:` and `Design note:` lines or CI fails. Fix the system, not the symptom: if two surfaces can disagree, the fix is one source, not a patch on one surface. How and why: `docs/purpose/README.md`.
+
 # Production quality is every agent's job (prevent, detect, resolve)
 
 Founder standard (2026-11-26): "Automated testing and resolving errors isn't rocket science. We have to succeed and prevent issues and detect them." A user should never be the first to find a fault. Every agent, whether building, reviewing, or planning as product manager, owns this by default and proposes the guard without being asked. Work senior: name the structural flaw behind a symptom, guard the whole class, and look for where else it already shows. The standard (six principles, the flaw catalog, per-role questions): `docs/team/OPERATING_STANDARD.md`. Detect-and-resolve machinery: `docs/team/INCIDENTS.md`.

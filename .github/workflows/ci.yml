@@ -8,6 +8,8 @@ name: ci
 on:
   pull_request:
     branches: [main]
+    # `edited` re-runs the purpose check when the PR body is fixed.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   # The post-deploy tripwire dispatches this on its revert branch: PRs opened
@@ -25,10 +27,20 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Every PR that touches a pillar's code cites the pillar, how it serves
+      # the pillar's purpose, the journeys it ran, and a design note when it
+      # is non-trivial (docs/purpose/README.md). Skips on pushes to main.
+      - name: Purpose check
+        if: github.event_name == 'pull_request'
+        run: npm run check:purpose
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Test suites and em-dash check
         run: npm test
