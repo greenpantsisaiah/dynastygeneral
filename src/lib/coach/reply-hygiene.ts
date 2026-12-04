@@ -56,5 +56,8 @@ export function scrubFieldNames(reply: string, keys: ReadonlySet<string>): { tex
     leaked.add(key);
     return PLAIN[key] ?? key.replace(/_/g, " ");
   });
-  return { text, leaked: [...leaked] };
+  // Voice A has no em dashes; the model still writes one now and then (live
+  // probe on #392, best ball: "No lineup moves needed or possible, the
+  // platform..."). A comma keeps the sentence readable.
+  return { text: text.replace(/\s*\u2014\s*/g, ", "), leaked: [...leaked] };
 }

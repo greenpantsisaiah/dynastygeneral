@@ -581,6 +581,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new email or value surface without the credit, or wording that implies FantasyCalc endorses Dynasty General.
 - **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
 
+### Coach lineup call (this week's start/sit for Coach)
+
+- **Canonical**: `loadCoachLineupCall(args)` / `coachLineupCall(l, week)` in `src/lib/coach/lineup-call.ts`, a thin adapter over the game-day canonicals (`loadLineupPanel`, `rowLine`, `lineupMoves`, `actionVerb`).
+- **Returns**: `{ week, verb, verdict, moves, locks, starters }`, shipped to Coach as `me.lineup_call`; `verdict` is the exact line /home's lineup card prints beside the league's button, `moves` the Game Day email's moves.
+- **Rule**: Coach opens a lineup answer with this call and never says the lineup or matchup is out of its context while it is present; the unread-surface guard skips lineup questions then. Every `me.players` entry carries `injury_status`. Lint-mirrored in `REQUIRED_IN_COACH`.
+- **Anti-pattern**: Coach re-deriving a start/sit, or a Coach payload with no lineup call while /home shows one.
+- **Bug class avoided**: launch gate 2026-12-04 (Dynasty Disasters, 390px): /home said start LeQuint Allen over Tank Bigsby; Coach said the matchup was not in its context and listed Jayden Higgins (IR) as a starter. Locked by `evals/coach-lineup-call.test.ts`.
+
 ### Coach prompt (system prompt, current_state payload, guards)
 
 - **Canonical**: `buildCoachPrompt(args)` in `src/lib/coach/build-prompt.ts` (with `COACH_CONTRACT`, `CONTEND_OR_SELL_PROMPT`)
