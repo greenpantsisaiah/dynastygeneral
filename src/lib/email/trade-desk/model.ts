@@ -24,7 +24,7 @@ import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
-import { topClaims, type WaiverClaim } from "./waivers";
+import { topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 
@@ -51,6 +51,8 @@ export interface DeskLeague {
   lookBack?: DeskLookBack | null;
   /** "Worth claiming": waiver pickups for this league (waivers.ts): every empty starting slot, else the best upgrade. */
   waivers?: WaiverClaim[];
+  /** Stash claims the engine checked and withdrew (every drop projected to score): one "no claim" line each. */
+  waiverHolds?: ClaimHold[];
   /** Every player on any roster in this league now, so /home can drop an emailed claim someone already made (emailed-claims.ts). */
   rosteredIds?: string[];
   /** The user's own player ids in this league (taxi and reserve included). */
@@ -182,6 +184,8 @@ export interface TradeDeskModel {
   tradeByPassed?: Record<string, string>;
   /** "Worth claiming": the email's waiver pickups across leagues (empty slots first, waivers.ts topClaims). */
   claims?: WaiverClaim[];
+  /** Leagues where a stash claim was checked and withdrawn: "No claim in Europa: ... Keep Jalen McMillan." (OR16) */
+  claimHolds?: ClaimHold[];
   /** "Dec 6": the next game-day email, for the look-back's empty state. Null without a send time. */
   nextGameDay?: string | null;
 }
@@ -263,6 +267,7 @@ export function buildTradeDeskModel(args: {
     sims: DEFAULT_SIMS,
     cards,
     claims: topClaims(args.leagues.flatMap((l) => l.waivers ?? [])),
+    claimHolds: args.leagues.flatMap((l) => l.waiverHolds ?? []),
     leagues,
     recsByLeague,
     record,

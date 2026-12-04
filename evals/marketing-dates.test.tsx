@@ -110,7 +110,7 @@ const dated = text.match(new RegExp(DATE_RE.source, "g")) ?? [];
 check("rendered samples carry no calendar date", dated.length === 0, dated.join(", "));
 const glued = text.match(/\b20\d\d(?:st|nd|rd|th|[A-Za-z])|\b\d+(?:st|nd|rd|th)[a-z]/g) ?? [];
 check("no year or ordinal is glued to the next word", glued.length === 0, glued.join(", "));
-check("trade card names the pick with a space", text.includes(`his ${sampleYears(now).nextDraft} 2nd`) && text.includes(`His ${sampleYears(now).nextDraft} 1st`));
+check("trade card names the pick with a space", text.includes(`their ${sampleYears(now).nextDraft} 2nd`) && text.includes(`Their ${sampleYears(now).nextDraft} 1st`));
 check("trade chip is relative", text.includes("Trade before Thursday, 7:15 PM CT"));
 
 console.log("\n3. Season helper");

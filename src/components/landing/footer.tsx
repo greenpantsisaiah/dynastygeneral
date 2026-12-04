@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DynastyGeneralLogo } from "@/components/dynasty-general-logo";
+import { FANTASYCALC_URL, VALUES_CREDIT_TEXT } from "@/lib/attribution/values-credit";
 
 export function Footer() {
   return (
@@ -54,7 +55,16 @@ export function Footer() {
           <div className="text-[11px] leading-relaxed text-muted-2 sm:text-right sm:max-w-md">
             Dynasty General is an independent dynasty analytics tool. It is
             not affiliated with, endorsed by, or sponsored by Sleeper,
-            MyFantasyLeague, or the NFL.
+            MyFantasyLeague, or the NFL.{" "}
+            {VALUES_CREDIT_TEXT.replace(/FantasyCalc$/, "")}
+            <a
+              href={FANTASYCALC_URL}
+              className="underline hover:text-foreground"
+              rel="noopener"
+            >
+              FantasyCalc
+            </a>
+            .
           </div>
         </div>
       </div>

@@ -53,6 +53,8 @@ export type CoachMyRosterPlayer = {
   age: number | null;
   /** NFL years of experience. 0 = rookie. Drives taxi eligibility. */
   years_exp: number | null;
+  /** Sleeper injury status (Out, IR, Doubtful, Questionable) or null. */
+  injury_status: string | null;
   rank: number | null;
   /**
    * Prior-season earned-role read (snap share, targets/game, aDOT, RZ
@@ -195,6 +197,8 @@ export function buildMyRosterForCoach(args: {
       team: human.team,
       age: human.age,
       years_exp: human.yearsExp,
+      // Sleeper injury status (Out, IR, Doubtful, Questionable) or null; launch gate 2026-12-04 (Higgins on IR listed as a starter).
+      injury_status: typeof p.injury_status === "string" && p.injury_status ? p.injury_status : null,
       rank: typeof p.search_rank === "number" ? p.search_rank : null,
       opportunity: hasOpp ? opp : null,
       currently_on_taxi: onTaxi,

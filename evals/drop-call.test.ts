@@ -9,8 +9,8 @@
  * order (`compareDrops`, roster-room.ts) read by `waiverClaims` (the brief
  * and /home) and by `dropCandidates` + `dropVoices` (Coach).
  *
- * Fixture: the real Europa roster (evals/fixtures/real-leagues, captured
- * week 12). McMillan joined the roster after capture, so he is added here
+ * Fixture: the real Europa roster (evals/fixtures/pinned, the 2026-11-26
+ * capture pinned so weekly snapshot refreshes cannot move it). McMillan joined the roster after capture, so he is added here
  * as he was on Dec 3 (WR, TB, IR). Watson's weeks 9 to 11 are his real
  * league points; weeks 12 and 13 are 0 as on Dec 3. Values are the scoring
  * values Coach cited in that chat (0-100).
@@ -39,7 +39,7 @@ type Fixture = {
   players: Record<string, SleeperPlayer>;
   leagues: Array<{ league: { name: string; league_id: string }; rosters: Array<{ roster_id: number; owner_id: string; players: string[]; reserve?: string[] | null; taxi?: string[] | null }>; matchups: Record<string, Row[]> }>;
 };
-const fx = JSON.parse(readFileSync("evals/fixtures/real-leagues/izzydabomb.json", "utf8")) as Fixture;
+const fx = JSON.parse(readFileSync("evals/fixtures/pinned/izzydabomb-2026-11-26-rosters.json", "utf8")) as Fixture;
 const L = fx.leagues.find((l) => l.league.name === "Europa")!;
 const me = L.rosters.find((x) => x.owner_id === fx.user.user_id)!;
 const FERGUSON_ID = "8110";
@@ -191,6 +191,102 @@ for (const name of ["The Final Countdown ", "Dynasty Disasters"]) {
   check("a healthy backup QB projected 0 reads as no job...", qb2.lost_role);
   const qbOrder = dropCandidates({ myPlayerIds: ["Q2", BENCH], reserveIds: [], taxiIds: [], starterReqs: { QB: 0, WR: 0 }, facts: (id) => (id === "Q2" ? { id, name: "QB2", position: "QB" as const, injury: null, yearsExp: 6 } : facts(id)), valueOf: (id) => (id === "Q2" ? 35 : v[id]), projectedOf: proj, addValue: 20 }).candidates;
   check("...but a QB2 worth more than the add is never lifted to the front", qbOrder[0].name === "Bench" && !qbOrder.find((c) => c.name === "QB2")?.lost_role, qbOrder.map((c) => c.name).join());
+}
+
+console.log("live Dec 3, after the Watson drop: a value stash never costs a player projected to score");
+{
+  // Isaiah, Dec 3 (02:12): "I wanted to keep Jalen McMillan. He's finally about
+  // to play." After he dropped Watson and added Richardson, the live engine said
+  // "add Mac Jones, drop Jalen McMillan": a QB who would not start for him for a
+  // WR Sleeper projects back this week. Roster: live Sleeper Europa, Dec 3.
+  // Projections: live Sleeper weeks 14-15 for the six bench players the call
+  // turns on (Sanders, McMillan, Okonkwo, Dowdle, Meyers, Ferguson); every
+  // other rostered player is set to 10 a week (a starter's projection).
+  // Values: the snapshot's FantasyCalc superflex scale (0-100).
+  const roster = ["11565","11618","11631","12512","12517","12524","12530","13320","13424","2133","3163","5947","6794","6904","7021","8110","8150","8210","8228","9229","9488","9756"];
+  const res = ["2133", "6904"], tx = ["12530", "13320", "13424"];
+  const MAC = "7527";
+  const v2: Record<string, number> = { "6904": 30, "2133": 15, "9488": 100, "6794": 57.1, "12517": 40.1, "3163": 35.9, "8150": 28.6, "12512": 27.1, "8228": 24, "11565": 20.3, "9756": 16.2, "11631": 16.2, "9229": 13.9, "8210": 13.1, "8110": 11.9, "7021": 11.9, "5947": 11.8, "12524": 8.5, "11618": 6.8, [MAC]: 14 };
+  const w14 = new Map<string, number>(roster.map((id) => [id, 10])), w15 = new Map<string, number>(roster.map((id) => [id, 10]));
+  const live: Record<string, [number, number]> = { "12524": [14, 14.18], "11618": [3.13, 3.18], "8210": [9.28, 9.63], "7021": [8.23, 7.78], "5947": [8.79, 8.89], "8110": [0, 8.31] };
+  for (const [id, [a, b]] of Object.entries(live)) { w14.set(id, a); w15.set(id, b); }
+  w14.delete("6904"); w15.delete("6904"); w14.delete("2133"); w15.delete("2133");
+  const proj = projectedReader([w14, w15]);
+  const f2 = (id: string): WaiverPlayerFact | undefined => {
+    if (id === MAC) return { id, name: "Mac Jones", position: "QB", team: "SF", injury: null, status: "Active", depthOrder: 2, yearsExp: 5, age: 28 };
+    const f = fact(id); if (!f) return f;
+    if (id === "11618") return { ...f, injury: null }; // activated: projected back this week
+    if (id === "6904") return { ...f, injury: "IR" };
+    return f;
+  };
+  const sq = { QB: 2, RB: 2, WR: 2, TE: 1 } as const;
+  const args = {
+    leagueId: L.league.league_id, leagueName: "Europa", settings: { waiver_type: 2, waiver_day_of_week: 3 },
+    myPlayerIds: roster, reserveIds: res, taxiIds: tx, starterReqs: sq, startable: { QB: 2, RB: 2, WR: 2, TE: 1 },
+    available: [f2(MAC)!], facts: f2, valueOf: (id: string) => v2[id] ?? 0, rosterSpots: roster.length - res.length - tx.length,
+  };
+  const before = waiverClaims(args).find((x) => x.add.id === MAC);
+  check("without projections (old behavior) the stash cuts McMillan, the miss Isaiah reported", before?.drop?.id === "11618", before?.drop?.name);
+  const holds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  const after = waiverClaims({ ...args, projectedOf: proj, onHold: (h) => holds.push(h) }).find((x) => x.add.id === MAC);
+  check("with projections: no 'add Mac Jones, drop Jalen McMillan'", !after || after.drop?.id !== "11618", after ? `${after.add.name} / ${after.drop?.name}` : "no claim");
+  check("every drop candidate is projected to score, so the stash is not made", !after, after ? `${after.add.name} / ${after.drop?.name}` : "");
+  check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan.", holds[0]?.line);
+  // Two stashes withdrawn in one league print one line (live Dec 4: Europa showed Mac Jones and Pat Freiermuth as two cards).
+  const FREI = "7600";
+  const v4: Record<string, number> = { ...v2, [FREI]: 12 };
+  const twoHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  // Loveland Out, as on Dec 4, so the TE slot is a hurt starter covered by Ferguson.
+  const f4 = (id: string): WaiverPlayerFact | undefined => {
+    if (id === FREI) return { id, name: "Pat Freiermuth", position: "TE", team: "PIT", injury: null, status: "Active", depthOrder: 1, yearsExp: 5, age: 27 };
+    const f = f2(id);
+    return id === "12517" && f ? { ...f, injury: "Out" } : f;
+  };
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: proj, onHold: (h) => twoHolds.push(h) });
+  check("two withdrawn stashes in one league make one hold line", twoHolds.length === 1, twoHolds.map((h) => h.line).join(" | "));
+  check("the line names both adds", /Mac Jones \(14 value points\) and Pat Freiermuth \(12 value points\) would not start for you/.test(twoHolds[0].line), twoHolds[0].line);
+  // Live Dec 4: Loveland (Out) is projected 0, so both holds share the
+  // young-stash reason; the merged line speaks of both adds, never "him".
+  const noLov = (m: Map<string, number>) => new Map([...m].filter(([id]) => id !== "12517"));
+  const projLov = projectedReader([noLov(w14), noLov(w15)]);
+  const lovHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: projLov, onHold: (h) => lovHolds.push(h) });
+  check("Loveland projected 0: one merged line", lovHolds.length === 1 && lovHolds[0].alsoAdds?.length === 1, lovHolds.map((h) => h.line).join(" | "));
+  check("the merged young-stash line says 'them', never 'him'", !/\bhim\b/.test(lovHolds[0]?.line ?? "him") && /should go for them: Colston Loveland is a young stash to hold/.test(lovHolds[0]?.line ?? ""), lovHolds[0]?.line);
+  // A veteran without a job worth more than both adds: "worth more than either of them".
+  const projDow = projectedReader([new Map([...w14].filter(([id]) => id !== "7021")), new Map([...w15].filter(([id]) => id !== "7021"))]);
+  const dowHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => ({ ...v4, "7021": 20 })[id] ?? 0, projectedOf: projDow, onHold: (h) => dowHolds.push(h) });
+  check("worth-more case: one merged line", dowHolds.length === 1 && dowHolds[0].alsoAdds?.length === 1, dowHolds.map((h) => h.line).join(" | "));
+  check("the merged worth-more line says 'either of them', never 'him'", !/\bhim\b/.test(dowHolds[0]?.line ?? "him") && /Rico Dowdle will not score but is worth more than either of them/.test(dowHolds[0]?.line ?? ""), dowHolds[0]?.line);
+  const oneLov: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  waiverClaims({ ...args, available: [f4(MAC)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: projLov, onHold: (h) => oneLov.push(h) });
+  check("a single hold still reads 'him'", /should go for him: Colston Loveland is a young stash/.test(oneLov[0]?.line ?? ""), oneLov[0]?.line);
+  // A merged line must be true for every add: the keep is the lowest-value player
+  // in each position's pool, so when Chig Okonkwo (the healthy TE) is the cheapest
+  // TE option the two holds disagree on who stays, and each prints its own line.
+  const diffHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  const v5: Record<string, number> = { ...v4, "8210": 5 };
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v5[id] ?? 0, projectedOf: proj, onHold: (h) => diffHolds.push(h) });
+  check("holds that keep different players print one line each", diffHolds.length === 2 && diffHolds.every((h) => !h.alsoAdds), diffHolds.map((h) => h.line).join(" | "));
+  check("each separate line names only its own add", diffHolds.some((h) => /^No claim in Europa: Mac Jones \(14 value points\) would not start/.test(h.line)) && diffHolds.some((h) => /^No claim in Europa: Pat Freiermuth \(12 value points\) would not start/.test(h.line)), diffHolds.map((h) => h.line).join(" | "));
+  // Same roster, but Shedeur Sanders is CLE's QB3 again (projected 0): he goes, McMillan stays.
+  // Same roster, but Rico Dowdle (a healthy veteran) is projected for nothing: he goes, McMillan stays.
+  const DOWDLE = "7021";
+  const dowdleOff = projectedReader([new Map([...w14].filter(([id]) => id !== DOWDLE)), new Map([...w15].filter(([id]) => id !== DOWDLE))]);
+  const v3: Record<string, number> = { ...v2, [DOWDLE]: 9 };
+  const withDowdle = waiverClaims({ ...args, valueOf: (id: string) => v3[id] ?? 0, projectedOf: dowdleOff }).find((x) => x.add.id === MAC);
+  check("a veteran projected for nothing goes before McMillan", withDowdle?.drop?.id === DOWDLE, withDowdle?.drop?.name);
+  check("the card says why in plain words", !!withDowdle && /Rico Dowdle is not projected to play the next 2 weeks: he will not score for you/.test(claimDrop(withDowdle)), withDowdle ? claimDrop(withDowdle) : "");
+  const coach = dropCandidates({ myPlayerIds: roster, reserveIds: res, taxiIds: tx, starterReqs: sq, facts: f2, valueOf: (id) => v3[id] ?? 0, projectedOf: dowdleOff, addValue: 14 }).candidates;
+  check("Coach's list matches: Dowdle first, McMillan after", coach[0]?.id === DOWDLE && coach.findIndex((c) => c.id === "11618") > 0, coach.map((c) => c.name).slice(0, 3).join());
+  // A second-year stash (Shedeur Sanders) projected for nothing is never the stash drop (design-qa on #358).
+  const sandersOff = projectedReader([new Map([...w14].filter(([id]) => id !== "12524")), new Map([...w15].filter(([id]) => id !== "12524"))]);
+  const stashHolds: typeof holds = [];
+  const withStash = waiverClaims({ ...args, projectedOf: sandersOff, onHold: (h) => stashHolds.push(h) }).find((x) => x.add.id === MAC);
+  check("a second-year QB projected 0 is not cut for a stash; the claim is withdrawn", !withStash && stashHolds.length === 1, withStash ? withStash.drop?.name : "");
+  check("the hold names the true reason, not 'everyone is projected to score'", !/everyone on your bench is projected/.test(stashHolds[0]?.line ?? "") && /Shedeur Sanders is a young stash to hold; everyone else is projected to score/.test(stashHolds[0]?.line ?? ""), stashHolds[0]?.line);
+  check("Coach never flags Ferguson (projected week 15)", !coach.find((c) => c.id === "8110")?.lost_role && !coach.find((c) => c.id === "8110")?.no_return);
 }
 
 console.log("Coach replies never show field names (reply-hygiene.ts)");

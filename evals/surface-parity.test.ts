@@ -95,6 +95,8 @@ async function main() {
     // Monday (results week = nflWeek - 1) and Tuesday (lastCompletedWeek may
     // count the week that just finished): the drift window.
     const captured = new Date(snap.captured_at);
+    const captureDow = new Date(captured.getTime() - 6 * 3_600_000).getUTCDay();
+    const midWeekCapture = captureDow >= 3 || captureDow === 0;
     const at = (dow: number, weeksBack: number) => {
       const d = new Date(captured);
       d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - dow + 7) % 7) - 7 * weeksBack);
@@ -106,7 +108,11 @@ async function main() {
     // lastCompletedWeek and nflWeek - 1 disagree.
     const scenarios = [
       { nflWeek: nfl.week, now: at(1, 0) },
-      { nflWeek: nfl.week, now: at(2, 0) },
+      // A snapshot captured mid-week (Wednesday to Sunday, Chicago) already holds that week's first scores, so a Tuesday
+      // clock before it would read a half-played week as final and the leagues would disagree on the results week
+      // (2026-12-04 capture: Thursday night, week 13). Replay the live week at the capture time instead; the weekly
+      // Monday capture keeps the Tuesday clock.
+      { nflWeek: nfl.week, now: midWeekCapture ? captured : at(2, 0) },
       { nflWeek: nfl.week - 1, now: at(1, 1) },
       { nflWeek: nfl.week - 1, now: at(2, 1) },
     ];

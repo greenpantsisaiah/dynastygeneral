@@ -27,6 +27,7 @@ export const BANNED_PHRASES: ReadonlyArray<{ phrase: string; why: string }> = [
   { phrase: "check the inactives", why: "2026-12-02 design-qa on #329 (OR20): \"Check the inactives for X and Y\" recites status; say the move: \"if X is ruled out by 1:35 PM CT, start Y\"" },
   { phrase: "inactives news", why: "2026-12-02 design-qa on #329 (OR20): \"Check the inactives news for your 5 starters\" is a count with no move" },
   { phrase: "pending news", why: "2026-12-02 OR20: \"No change yet, pending news\" says nothing; the if-ruled-out move follows" },
+  { phrase: "worth monitoring", why: "2026-12-04 design-qa on #392 (OR20): a Questionable bench player \"worth monitoring\" is filler; say \"nothing changes\" or the if-ruled-out move" },
   { phrase: "lets you swap", why: "2026-12-02 Isaiah: \"Sleeper lets you swap each until kickoff\" is filler every Sleeper user knows" },
 ];
 

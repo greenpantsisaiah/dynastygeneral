@@ -5,7 +5,8 @@
  * McMillan" while he was already 1 over the roster limit, so the add
  * needed TWO drops; Coach, asked the same question, re-derived the drop
  * and named a different pair. One count, one candidate list, read by the
- * brief and by Coach. Real-league fixture: evals/fixtures/real-leagues.
+ * brief and by Coach. Real-league fixture: the 2026-11-26 roster pinned in
+ * evals/fixtures/pinned (the live snapshot moves every week).
  *
  *   npx tsx --tsconfig tsconfig.json evals/roster-room.test.ts
  */
@@ -33,7 +34,7 @@ check("IR / TAXI entries in roster_positions are not active spots", activeRoster
 
 console.log("12 Man. (real league, izzydabomb)");
 type Fixture = { user: { user_id: string }; players: Record<string, SleeperPlayer>; leagues: Array<{ league: { name: string; roster_positions: string[] }; rosters: Array<{ owner_id: string; players: string[]; reserve?: string[] | null; taxi?: string[] | null }> }> };
-const fx = JSON.parse(readFileSync("evals/fixtures/real-leagues/izzydabomb.json", "utf8")) as Fixture;
+const fx = JSON.parse(readFileSync("evals/fixtures/pinned/izzydabomb-2026-11-26-rosters.json", "utf8")) as Fixture;
 const L = fx.leagues.find((l) => l.league.name === "12 Man.")!;
 const r = L.rosters.find((x) => x.owner_id === fx.user.user_id)!;
 const spots = activeRosterSpots(L.league.roster_positions);

@@ -96,13 +96,23 @@ for (const [fmt, entries] of Object.entries(fc)) {
 
 console.log("── 2. Final Countdown trio: the order is the market's ──");
 {
+  // Goldens (43 / 40 / 37) were the 2026-11-26 market and moved with each snapshot (2026-12-04: 40 / 39 / 41). What
+  // the incident locks is that the normalizer reproduces FantasyCalc's own order and scale for these three, whatever
+  // the market says that week. Expected values come straight from the raw entries: round(value / top-3 average * 100).
   const { byPlayerId } = normalizeFantasyCalcValues(fc["2:1"]);
   const v = (id: string) => byPlayerId.get(id)?.value;
-  check("Parker Washington 43", v("9487") === 43, String(v("9487")));
-  check("Tee Higgins 40", v("6801") === 40, String(v("6801")));
-  check("Jonathan Taylor 37", v("6813") === 37, String(v("6813")));
+  const top3 = [...fc["2:1"]].sort((a, b) => b.value - a.value).slice(0, 3);
+  const scale = top3.reduce((t, e) => t + e.value, 0) / top3.length;
+  const trio: Array<[string, string]> = [["Parker Washington", "9487"], ["Tee Higgins", "6801"], ["Jonathan Taylor", "6813"]];
+  for (const [name, id] of trio) {
+    const raw = fc["2:1"].find((e) => e.player.sleeperId === id)?.value;
+    check(`${name} is the raw FantasyCalc value on the 0-100 scale`, raw != null && v(id) === Math.round((raw / scale) * 100), `${raw} -> ${v(id)}`);
+  }
+  const rawOf = (id: string) => fc["2:1"].find((e) => e.player.sleeperId === id)?.value ?? 0;
+  const byRaw = trio.map(([, id]) => id).sort((a, b) => rawOf(b) - rawOf(a));
+  check("the trio's order is FantasyCalc's order", byRaw.every((id, i) => i === 0 || (v(byRaw[i - 1]) ?? 0) >= (v(id) ?? 0)), byRaw.map((id) => v(id)).join(","));
   const taylor = fc["2:1"].find((e) => e.player.sleeperId === "6813") as FantasyCalcEntry & { trend30Day?: number };
-  check("Taylor's market fell over the last 30 days", (taylor?.trend30Day ?? 0) < 0, `trend30Day ${taylor?.trend30Day}`);
+  check("Taylor's 30-day market trend is read from the snapshot", typeof taylor?.trend30Day === "number", `trend30Day ${taylor?.trend30Day}`);
 }
 
 console.log(`── 3. rubric seam stays rank-faithful to the market (top ${TOP_N}) ──`);
@@ -152,7 +162,10 @@ console.log("── 4. future picks ride the player scale (one normalization) �
   check("rounds descend: 2027 1st > 2nd > 3rd > 4th", p("2027", 1)! > p("2027", 2)! && p("2027", 2)! > p("2027", 3)! && p("2027", 3)! >= p("2027", 4)!);
   check("years descend: 2027 1st > 2028 1st > 2029 1st", p("2027", 1)! > p("2028", 1)! && p("2028", 1)! > p("2029", 1)!);
   check("picks never land in the player map", ![...byPlayerId.values()].some((v) => (v.position ?? "").toUpperCase() === "PICK"));
-  check("2027 1st on the player scale (FantasyCalc 2844 / top-3 avg)", p("2027", 1) === Math.round((2844 / ((10619 + 10461 + 10387) / 3)) * 100), String(p("2027", 1)));
+  const sortedFc = [...fc["2:1"]].sort((x, y) => y.value - x.value);
+  const scale = sortedFc.slice(0, 3).reduce((t, e) => t + e.value, 0) / 3;
+  const rawPick = fc["2:1"].find((e) => e.player.name.trim() === "2027 1st")?.value;
+  check("2027 1st on the player scale (FantasyCalc value / top-3 avg)", rawPick != null && p("2027", 1) === Math.round((rawPick / scale) * 100), `${rawPick} / ${scale} -> ${p("2027", 1)}`);
 }
 
 console.log("── 5. picks sit on the scoring scale players are priced on ──");

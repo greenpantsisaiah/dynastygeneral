@@ -1,0 +1,49 @@
+name: capture-snapshot
+
+# Refreshes the committed real-league snapshot every Monday from GitHub's
+# runners, which can reach Sleeper and FantasyCalc, so tests and renders
+# never depend on Isaiah's Mac (evals/fixtures/real-leagues/README.md).
+# Opens a PR with the new capture; CI is dispatched on it because PRs
+# opened by the Actions token do not trigger pull_request runs.
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Capture
+        run: npx tsx scripts/capture-real-leagues.ts ${{ vars.SNAPSHOT_USERNAMES || 'izzydabomb' }}
+      - name: Open a PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- evals/fixtures/real-leagues; then echo "No change"; exit 0; fi
+          BRANCH="snapshot/$(date -u +%F)"
+          git config user.name "dg-snapshot-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add evals/fixtures/real-leagues
+          git commit -m "Refresh real-league snapshot $(date -u +%F)"
+          git push -u origin "$BRANCH"
+          gh api repos/${{ github.repository }}/pulls -f title="Refresh real-league snapshot $(date -u +%F)" \
+            -f head="$BRANCH" -f base=main \
+            -f body="Weekly capture from GitHub's runners. Author: engineer (automation). Tier: green. Data only, no pillar code. The reviewer merges once ci passes; a test that fails on fresh data is a real finding, not a reason to skip the refresh." \
+            --jq .number > pr.txt
+          gh api -X PUT "repos/${{ github.repository }}/issues/$(cat pr.txt)/labels" -f "labels[]=needs-review" -f "labels[]=agent" || true
+          gh workflow run ci.yml --ref "$BRANCH"
