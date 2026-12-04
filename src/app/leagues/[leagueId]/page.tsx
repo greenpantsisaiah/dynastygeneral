@@ -12,6 +12,8 @@ export const metadata: Metadata = {
 // can persist a half-round-stale snapshot for minutes, which makes the
 // "picks until you" count and Draft Watch unreliable.
 export const dynamic = "force-dynamic";
+// Same budget as /home: the page builds the same week inputs (every league's brief) for "This week's moves".
+export const maxDuration = 120;
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import {
