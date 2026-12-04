@@ -133,6 +133,13 @@ export function pinEmailedClaims(args: {
   const withdrawn = (c: WaiverClaim) =>
     holds.find((h) => h.leagueId === c.leagueId && [h.add, ...(h.alsoAdds ?? [])].some((a) => a.id === c.add.id));
   const claims = open.filter((c) => !withdrawn(c)).map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
-  const changed = new Map(open.filter(withdrawn).map((c) => [c.leagueId, `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`]));
-  return { ...args.model, claims, claimHolds: holds.map((h) => (changed.has(h.leagueId) ? { ...h, changedFrom: changed.get(h.leagueId) } : h)) };
+  // Per hold, not per league: a merged hold can replace two emailed adds, and
+  // two separate holds in one league each cite only the claim they replace.
+  const said = (c: WaiverClaim) => `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`;
+  const changedFrom = (h: (typeof holds)[number]) => {
+    const ids = new Set([h.add, ...(h.alsoAdds ?? [])].map((a) => a.id));
+    const was = open.filter((c) => c.leagueId === h.leagueId && ids.has(c.add.id)).map(said);
+    return was.length ? was.join(" and ") : null;
+  };
+  return { ...args.model, claims, claimHolds: holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; }) };
 }

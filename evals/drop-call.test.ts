@@ -245,6 +245,23 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: proj, onHold: (h) => twoHolds.push(h) });
   check("two withdrawn stashes in one league make one hold line", twoHolds.length === 1, twoHolds.map((h) => h.line).join(" | "));
   check("the line names both adds", /Mac Jones \(14 value points\) and Pat Freiermuth \(12 value points\) would not start for you/.test(twoHolds[0].line), twoHolds[0].line);
+  // Live Dec 4: Loveland (Out) is projected 0, so both holds share the
+  // young-stash reason; the merged line speaks of both adds, never "him".
+  const noLov = (m: Map<string, number>) => new Map([...m].filter(([id]) => id !== "12517"));
+  const projLov = projectedReader([noLov(w14), noLov(w15)]);
+  const lovHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: projLov, onHold: (h) => lovHolds.push(h) });
+  check("Loveland projected 0: one merged line", lovHolds.length === 1 && lovHolds[0].alsoAdds?.length === 1, lovHolds.map((h) => h.line).join(" | "));
+  check("the merged young-stash line says 'them', never 'him'", !/\bhim\b/.test(lovHolds[0]?.line ?? "him") && /should go for them: Colston Loveland is a young stash to hold/.test(lovHolds[0]?.line ?? ""), lovHolds[0]?.line);
+  // A veteran without a job worth more than both adds: "worth more than either of them".
+  const projDow = projectedReader([new Map([...w14].filter(([id]) => id !== "7021")), new Map([...w15].filter(([id]) => id !== "7021"))]);
+  const dowHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => ({ ...v4, "7021": 20 })[id] ?? 0, projectedOf: projDow, onHold: (h) => dowHolds.push(h) });
+  check("worth-more case: one merged line", dowHolds.length === 1 && dowHolds[0].alsoAdds?.length === 1, dowHolds.map((h) => h.line).join(" | "));
+  check("the merged worth-more line says 'either of them', never 'him'", !/\bhim\b/.test(dowHolds[0]?.line ?? "him") && /Rico Dowdle will not score but is worth more than either of them/.test(dowHolds[0]?.line ?? ""), dowHolds[0]?.line);
+  const oneLov: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  waiverClaims({ ...args, available: [f4(MAC)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: projLov, onHold: (h) => oneLov.push(h) });
+  check("a single hold still reads 'him'", /should go for him: Colston Loveland is a young stash/.test(oneLov[0]?.line ?? ""), oneLov[0]?.line);
   // A merged line must be true for every add: the keep is the lowest-value player
   // in each position's pool, so when Chig Okonkwo (the healthy TE) is the cheapest
   // TE option the two holds disagree on who stays, and each prints its own line.

@@ -54,7 +54,7 @@ const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0
  * young stash projected for nothing, or a player who will not score but is
  * worth more than the add, is named with his own reason (reviewer on #358).
  */
-function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string } | null; id: string }[]): string {
+function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string } | null; id: string }[], adds = 1): string {
   const name = (p: (typeof pool)[number]) => p.f?.name ?? p.id;
   const plays = (p: (typeof pool)[number]) => !!p.projected && p.projected.weeks > 0;
   const worthMore = pool.filter((p) => !plays(p) && (p.lost_role || p.no_return)).map(name);
@@ -62,9 +62,9 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
   if (!worthMore.length && !young.length) return "everyone on your bench is projected to score";
   const parts: string[] = [];
   if (young.length) parts.push(`${nameList(young)} ${young.length > 1 ? "are young stashes" : "is a young stash"} to hold`);
-  if (worthMore.length) parts.push(`${nameList(worthMore)} will not score but ${worthMore.length > 1 ? "are" : "is"} worth more than him`);
+  if (worthMore.length) parts.push(`${nameList(worthMore)} will not score but ${worthMore.length > 1 ? "are" : "is"} worth more than ${adds === 1 ? "him" : adds === 2 ? "either of them" : "any of them"}`);
   if (pool.some(plays)) parts.push("everyone else is projected to score");
-  return `nobody on your bench should go for him: ${parts.join("; ")}`;
+  return `nobody on your bench should go for ${adds === 1 ? "him" : "them"}: ${parts.join("; ")}`;
 }
 
 const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null) =>
@@ -185,7 +185,7 @@ export function waiverClaims(args: {
   const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean }[] = [];
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
-  const holdReasons: string[] = [];
+  const holdPools: P[][] = [];
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -229,7 +229,7 @@ export function waiverClaims(args: {
           keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
           line: holdLine(args.leagueName, [{ name: add.name, value: addV }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null),
         });
-        holdReasons.push(holdReason(pool));
+        holdPools.push([...pool]);
         continue;
       }
       pool.splice(0, pool.length, ...idlePool);
@@ -292,12 +292,12 @@ export function waiverClaims(args: {
   // merged line could be false for the second add. Otherwise one line each.
   if (!picked.length && holds.length) {
     const [first, ...rest] = holds;
-    const same = rest.every((h, i) => holdReasons[i + 1] === holdReasons[0] && h.keep?.id === first.keep?.id);
+    const same = rest.every((h, i) => holdReason(holdPools[i + 1]) === holdReason(holdPools[0]) && h.keep?.id === first.keep?.id);
     if (rest.length && same) {
       args.onHold?.({
         ...first,
         alsoAdds: rest.map((h) => h.add),
-        line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReasons[0], first.keep?.name ?? null),
+        line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null),
       });
     } else {
       holds.forEach((h) => args.onHold?.(h));
