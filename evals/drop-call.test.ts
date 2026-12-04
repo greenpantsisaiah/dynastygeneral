@@ -245,6 +245,14 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: proj, onHold: (h) => twoHolds.push(h) });
   check("two withdrawn stashes in one league make one hold line", twoHolds.length === 1, twoHolds.map((h) => h.line).join(" | "));
   check("the line names both adds", /Mac Jones \(14 value points\) and Pat Freiermuth \(12 value points\) would not start for you/.test(twoHolds[0].line), twoHolds[0].line);
+  // A merged line must be true for every add: the keep is the lowest-value player
+  // in each position's pool, so when Chig Okonkwo (the healthy TE) is the cheapest
+  // TE option the two holds disagree on who stays, and each prints its own line.
+  const diffHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  const v5: Record<string, number> = { ...v4, "8210": 5 };
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v5[id] ?? 0, projectedOf: proj, onHold: (h) => diffHolds.push(h) });
+  check("holds that keep different players print one line each", diffHolds.length === 2 && diffHolds.every((h) => !h.alsoAdds), diffHolds.map((h) => h.line).join(" | "));
+  check("each separate line names only its own add", diffHolds.some((h) => /^No claim in Europa: Mac Jones \(14 value points\) would not start/.test(h.line)) && diffHolds.some((h) => /^No claim in Europa: Pat Freiermuth \(12 value points\) would not start/.test(h.line)), diffHolds.map((h) => h.line).join(" | "));
   // Same roster, but Shedeur Sanders is CLE's QB3 again (projected 0): he goes, McMillan stays.
   // Same roster, but Rico Dowdle (a healthy veteran) is projected for nothing: he goes, McMillan stays.
   const DOWDLE = "7021";

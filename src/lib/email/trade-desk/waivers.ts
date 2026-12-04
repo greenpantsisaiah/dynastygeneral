@@ -286,18 +286,22 @@ export function waiverClaims(args: {
   const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
   // A withdrawn stash is said out loud only when the league gets no claim at all.
   // One line per league, naming every withdrawn stash (live Dec 4: Europa
-  // printed two near-identical lines, Mac Jones and Pat Freiermuth).
+  // printed two near-identical lines, Mac Jones and Pat Freiermuth), but only
+  // when every hold says the same thing: the reason is measured against each
+  // add ("worth more than him") and the keep can differ by position, so a
+  // merged line could be false for the second add. Otherwise one line each.
   if (!picked.length && holds.length) {
     const [first, ...rest] = holds;
-    args.onHold?.(
-      rest.length
-        ? {
-            ...first,
-            alsoAdds: rest.map((h) => h.add),
-            line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReasons[0], first.keep?.name ?? null),
-          }
-        : first,
-    );
+    const same = rest.every((h, i) => holdReasons[i + 1] === holdReasons[0] && h.keep?.id === first.keep?.id);
+    if (rest.length && same) {
+      args.onHold?.({
+        ...first,
+        alsoAdds: rest.map((h) => h.add),
+        line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReasons[0], first.keep?.name ?? null),
+      });
+    } else {
+      holds.forEach((h) => args.onHold?.(h));
+    }
   }
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
