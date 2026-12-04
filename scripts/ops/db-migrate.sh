@@ -25,7 +25,11 @@ export PGOPTIONS="-c client_min_messages=warning"
 
 : "${SUPABASE_DB_URL:?SUPABASE_DB_URL secret is not set}"
 HELPER="$(dirname "${BASH_SOURCE[0]}")/db-url.py"
-if ! secrets=$(python3 -I "$HELPER" secrets 2>/dev/null); then
+# Exit 3 = the template placeholder is still in the secret; the helper's
+# stdout is then a fixed sentence with no secret in it.
+rc=0; secrets=$(python3 -I "$HELPER" secrets 2>/dev/null) || rc=$?
+if [ "$rc" -eq 3 ]; then echo "$secrets"; exit 1; fi
+if [ "$rc" -ne 0 ]; then
   echo "SUPABASE_DB_URL could not be parsed (value not shown)"; exit 1
 fi
 while IFS= read -r s; do [ -n "$s" ] && echo "::add-mask::$s"; done <<<"$secrets"

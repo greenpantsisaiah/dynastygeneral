@@ -8,7 +8,9 @@ Reads the URL from the SUPABASE_DB_URL environment variable (never argv).
   diagnose   read psql stderr on stdin; print ONLY fixed words: the error
              category and the string's shape (host kind, port, user form,
              placeholder). Never any text from the URL or from stdin.
-On a parse failure it prints only a fixed message and exits 1.
+On a parse failure it prints only a fixed message and exits 1; on the
+untouched [YOUR-PASSWORD] template placeholder it prints a fixed message and
+exits 3.
 """
 import os
 import re
@@ -16,6 +18,32 @@ import sys
 from urllib.parse import quote, unquote
 
 FAIL = "SUPABASE_DB_URL could not be parsed (value not shown)"
+PLACEHOLDER = ("SUPABASE_DB_URL still holds the [YOUR-PASSWORD] placeholder"
+               " from the Supabase template (value not shown)")
+
+
+class Placeholder(ValueError):
+    pass
+
+
+def is_placeholder(raw):
+    return "YOUR-PASSWORD" in raw.upper()
+
+
+def is_wrapped(raw):
+    return len(raw) >= 2 and raw.startswith("[") and raw.endswith("]")
+
+
+def password_of(pw):
+    """The real password: percent-decoded once, then one enclosing [ ] pair
+    removed. Supabase's dashboard string is ":[YOUR-PASSWORD]@"; pasting the
+    password inside the brackets leaves them in the secret and Postgres
+    rejects "[pw]" (incident #386). The pair is the template's, never part of
+    a Supabase password."""
+    raw = unquote(pw)
+    if is_placeholder(raw):
+        raise Placeholder
+    return raw[1:-1] if is_wrapped(raw) else raw
 
 
 def parse(url):
@@ -39,8 +67,9 @@ def parse(url):
 def encode(url):
     scheme, user, pw, tail = parse(url)
     u = quote(unquote(user), safe="")
-    p = quote(unquote(pw), safe="")
-    return f"{scheme}://{u}:{p}@{tail}", pw, p
+    real = password_of(pw)
+    p = quote(real, safe="")
+    return f"{scheme}://{u}:{p}@{tail}", pw, p, real
 
 
 CATEGORIES = [
@@ -78,8 +107,8 @@ def diagnose(url, err):
     lines.append(f"port: {port if port in ('5432', '6543', 'default') else 'unusual'}")
     lines.append("user form: " + ("postgres.<project-ref>" if re.match(r"^postgres\.[a-z0-9]+$", unquote(user)) else ("postgres" if unquote(user) == "postgres" else "other")))
     raw = unquote(pw)
-    placeholder = "YOUR-PASSWORD" in raw.upper() or (raw.startswith("[") and raw.endswith("]"))
-    lines.append("password placeholder or brackets left in: " + ("yes" if placeholder else "no"))
+    lines.append("password placeholder text left in: " + ("yes" if is_placeholder(raw) else "no"))
+    lines.append("password wrapped in template brackets: " + ("yes (removed before connecting)" if is_wrapped(raw) else "no"))
     lines.append("password empty: " + ("yes" if not raw else "no"))
     # normalize() percent-decodes once; a literal % followed by two hex
     # digits in a raw password would be mangled by that step.
@@ -95,7 +124,13 @@ def main():
             print(line)
         return 0
     try:
-        norm, raw, enc = encode(url)
+        norm, raw, enc, real = encode(url)
+    except Placeholder:
+        if mode != "redact":
+            print(PLACEHOLDER)
+            return 3
+        print(sys.stdin.read(), end="")
+        return 0
     except Exception:
         if mode == "redact":
             text = sys.stdin.read()
@@ -106,12 +141,12 @@ def main():
     if mode == "normalize":
         print(norm)
     elif mode == "secrets":
-        for s in {raw, unquote(raw), enc}:
+        for s in {raw, unquote(raw), enc, real}:
             if s and "\n" not in s:
                 print(s)
     elif mode == "redact":
         text = sys.stdin.read()
-        for s in sorted({raw, unquote(raw), enc}, key=len, reverse=True):
+        for s in sorted({raw, unquote(raw), enc, real}, key=len, reverse=True):
             if s:
                 text = text.replace(s, "<redacted>")
         print(re.sub(r'[^ "]*@[^ "]*', "<redacted>", text), end="")
