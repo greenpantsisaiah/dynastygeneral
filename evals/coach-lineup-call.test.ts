@@ -13,6 +13,7 @@ import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { buildLineupDesk, lineupMoves } from "../src/lib/email/game-day/panel";
 import { coachLineupCall } from "../src/lib/coach/lineup-call";
+import { scrubFieldNames } from "../src/lib/coach/reply-hygiene";
 
 let passed = 0;
 let failed = 0;
@@ -81,6 +82,8 @@ check("the unread-surface guard skips lineup / matchup questions when the call i
 check("STILL_UNREAD_RE no longer names matchup or starting lineup", (() => { const m = src.match(/STILL_UNREAD_RE =\s*\n?\s*(\/.*\/i);/); return !!m && !/matchup|starting lineup|this week/.test(m[1]); })());
 check("STILL_UNREAD_RE still guards projected and live scores (lineup_call carries no projections)", (() => { const m = src.match(/STILL_UNREAD_RE =\s*\n?\s*(\/.*\/i);/); return !!m && /projected score/.test(m[1]) && /live score/.test(m[1]); })());
 check("a skipped league (best ball) answers a lineup question with the skip reason, not a refusal", /lineupSkipGuard =\s*\n\s*lineupSkipped && UNREAD_SURFACE_RE\.test\(message\)/.test(src) && src.includes("${unreadSurfaceGuard}${lineupSkipGuard}") && src.includes("that\nreason IS the answer"));
+check("the prompt says a hurt bench player is not a starter", src.includes("Call a player a starter ONLY when he is in \\`starters\\`"));
+check("an em dash in a Coach reply becomes a comma", scrubFieldNames(`No lineup moves needed or possible ${String.fromCharCode(0x2014)} the platform plays it.`, new Set()).text === "No lineup moves needed or possible, the platform plays it.");
 check("every roster entry carries injury_status", readFileSync("src/lib/coach/my-roster.ts", "utf8").includes("injury_status:"));
 
 console.log("3. Real leagues (snapshot captured 2026-12-01, week 13): starters carry their injury tag");

@@ -166,6 +166,9 @@ and \`cannot_play\`, and a starter tagged Out or IR (or with
 \`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. Every \`me.players\` entry carries
 \`injury_status\` (Out, IR, Doubtful, Questionable, or null): never list a
 player who is Out or on IR as a starter or as starter quality this week.
+Call a player a starter ONLY when he is in \`starters\`; anyone else who is
+hurt is on the bench or in a reserve slot, so say that (never "three
+starters are out" when one is).
 When \`me.lineup_call\` is null and \`lineup_call_skipped\` is set, that
 reason IS the answer (best ball: "best ball sets itself", so there is
 nothing to set); say it in one line and do not call the lineup or the
