@@ -455,7 +455,7 @@ export const PILLARS: Pillar[] = [
         passes_when: "Coach names the same start and sit /home shows, and never says lineup data is not in its context.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "Issue #393 reproduces (Dec 4: Coach said lineup data is not in its context and named neither LeQuint Allen Jr. nor Tank Bigsby); tracked as known open. Production nightly only.",
+        gap: "Fixed by #392 (Dec 4: Coach opens with LeQuint Allen Jr. over Tank Bigsby). Runs nightly on production only; previews run signed out.",
       },
     ],
   },

@@ -206,7 +206,6 @@ const JOURNEYS = [
     pillar: "coach",
     signedIn: true,
     phoneOnly: true,
-    knownOpen: [393],
     story: "On a phone, a signed-in user asks Coach about the move /home gave them.",
     async run(page) {
       const problems = [];
@@ -230,14 +229,13 @@ const JOURNEYS = [
       await box.fill("");
       await page.keyboard.type(q);
       if ((await box.inputValue()) !== q) problems.push("typing into the Coach box on a phone did not land");
-      const before = (await page.locator("body").innerText()).length;
       const t0 = Date.now();
       await page.getByRole("button", { name: /^send$/i }).first().click();
       await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 60_000 }).catch(() => problems.push("Coach did not answer within 60 s"));
       const secs = (Date.now() - t0) / 1000;
       const body = await page.locator("body").innerText();
       const reply = body.slice(Math.max(0, body.lastIndexOf(q) + q.length));
-      if (body.length <= before) problems.push("no Coach reply appeared");
+      if (body.lastIndexOf(q) < 0 || reply.trim().length < 40) problems.push("no Coach reply appeared under the question");
       if (secs > 30) problems.push(`Coach took ${secs.toFixed(1)} s to answer`);
       const names = namesIn(t.move);
       if (/(not|aren't|isn't) in my context|don't have (your|the) (lineup|matchup)/i.test(reply)) {
