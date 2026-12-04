@@ -154,6 +154,10 @@ async function main() {
   const layout = arg("layout") === "cached" ? "cached" : "legacy";
 
   const snap = loadRealLeagueSnapshot(SNAPSHOT_USER, { allowStale: true });
+  // The model calls go to the network; only Sleeper and the other league reads
+  // replay from the snapshot. The replay throws on any uncaptured URL, so the
+  // client keeps the real fetch (first CI run, Dec 4: "Connection error").
+  const liveFetch = globalThis.fetch;
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error };
   const { buildCoachPrompt, COACH_CONTRACT } = await import("../src/lib/coach/build-prompt");
@@ -176,7 +180,7 @@ async function main() {
     `Coach eval: ${runnable.length} questions on the ${snap.captured_at.slice(0, 10)} snapshot, ${skipped} skipped (synthetic or filtered). Prompt ${promptHash}, layout ${layout}.`,
   );
 
-  const client = dryRun ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  const client = dryRun ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, fetch: liveFetch });
   const results: Result[] = [];
   let spent = 0;
   let built = 0;
@@ -338,6 +342,8 @@ async function main() {
   const date = new Date().toISOString().slice(0, 10);
   const scoreRow = `| ${date} | ${n} | ${wins} | ${losses} | ${ties} | ${pct(rate)} (${pct(lo)} to ${pct(hi)}) | ${COACH_MODEL}, judge ${JUDGE_MODEL}, layout ${layout} | ${promptHash} | $${spent.toFixed(2)} |`;
 
+  // A run that scored nothing (cap too low, every call failed) is not a score.
+  if (!dryRun && n === 0) throw new Error("no question was scored, so no score row was written");
   mkdirSync(join(DIR, "runs"), { recursive: true });
   writeFileSync(join(DIR, "runs", `${date}.jsonl`), results.map((r) => JSON.stringify(r)).join("\n") + "\n");
   const spot = results.filter((r) => r.verdict !== "tie").slice(0, 5);
