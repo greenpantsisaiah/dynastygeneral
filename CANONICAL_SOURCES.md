@@ -529,6 +529,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: /home rebuilding claims live and showing a different add than the email, or a headline that counts claims the page never shows.
 - **Bug class avoided**: 2026-12-01 Isaiah: the email said add Dulcich and Shedeur Sanders, /home later named Sam Roush and Anthony Richardson Sr., and /home's headline counted claims it never rendered. Locked by `evals/emailed-claims.test.ts` (real-league snapshot) and `evals/decision-home.test.tsx` 2e.
 
+### The week's decisions (/home and the league page)
+
+- **Canonical**: `loadWeekInputs(args)`, `composeWeekDecisions(args)`, `leagueWeekMoves(args)` and `hasWeekMove(m)` in `src/lib/decisions/week-decisions.ts`
+- **Returns**: the brief leagues plus the lineup panel; the decision items (trade desk model, emailed claims pinned, `buildDecisionItems`, emailed trades overlaid) with the digest and the waiver check lines; one league's slice in page order (lineup row, claims, then the trade or the call).
+- **Rule**: the brief leagues are always all of the user's leagues, because claims and trade cards are ranked and capped across leagues (`topClaims`, `MAX_CARDS`); `onlyLeagueId` narrows only the lineup panel. On the league page a lineup change, a claim or a trade leads; "Nothing to trade" never does (the season strip's call line and the call card stand down). Outside the regular season the page keeps `leagueDecision` (the keep-or-sell call).
+- **Consumers**: `/home` (`app/home/page.tsx`) and the league page (`app/leagues/[leagueId]/page.tsx`).
+- **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
+
 ### Roster room + drop candidates (add/drop advice)
 
 - **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)`, `dropCandidates(args)` and THE drop order `compareDrops(a, b)` (with `dropRoleOf`) in `src/lib/roster/roster-room.ts`; "lost his job" is `lostRole({ recent, out, yearsExp })` in `src/lib/players/recent-production.ts`.

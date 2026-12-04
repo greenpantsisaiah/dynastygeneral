@@ -106,6 +106,25 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "decision-synthesis", "decision-bundle.ts"),
     ],
   },
+  // The week's decisions (lineup, claims, trades, the call) have ONE build for
+  // the app: week-decisions.ts. The league page once ran its own one-league
+  // model with no league week, so it never showed /home's lineup moves or
+  // claims and led with "Nothing to trade" (launch gate 2026-12-04). The
+  // email senders and the model itself are the other allowed callers.
+  {
+    name: "no app-side trade desk model outside week-decisions (use composeWeekDecisions)",
+    why: "/home and the league page must build the week's decisions through composeWeekDecisions in src/lib/decisions/week-decisions.ts. A page that calls buildTradeDeskModel itself drifts from /home (the league page parity bug, 2026-12-04). Per CANONICAL_SOURCES.md.",
+    pattern: /buildTradeDeskModel\(/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "email", "trade-desk", "model.ts"),
+      join(SRC, "lib", "email", "weekly-brief.ts"),
+      join(SRC, "lib", "email", "welcome-send.ts"),
+      join(SRC, "lib", "decisions", "week-decisions.ts"),
+      join(SRC, "lib", "decisions", "league-decision.ts"),
+    ],
+  },
   // Opponent pick-trade signature has ONE owner: buildOpponentTradeHistory.
   // detect.ts once carried a private fork (tradeSignatureFor) with a different
   // volume gate and no original_owner === current_owner skip, so the Trade
