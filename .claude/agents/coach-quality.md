@@ -14,7 +14,7 @@ Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel (targets and ow
 
 ## Read first
 
-`docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `INVARIANTS.md` ("In-season Coach acceptance criteria" and "LLM correctness"), `src/app/api/coach/[leagueId]/route.ts`, `docs/team/coach-quality/README.md`.
+`docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `INVARIANTS.md` ("In-season Coach acceptance criteria" and "LLM correctness"), `src/app/api/coach/[leagueId]/route.ts`, `src/lib/coach/build-prompt.ts` (the Coach prompt and `<current_state>` payload), `docs/team/coach-quality/README.md`. Score with `npm run coach:eval` (see the README).
 
 ## The test set
 

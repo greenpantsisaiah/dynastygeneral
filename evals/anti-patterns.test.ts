@@ -587,6 +587,8 @@ function run() {
   // user-visible decision field, add it to the Coach context AND to this
   // list. Per INVARIANTS.md "Coach consumes canonical engine outputs".
   const COACH_ROUTE = resolve(SRC, "app", "api", "coach", "[leagueId]", "route.ts");
+  // The Coach prompt and <current_state> payload are built in build-prompt.ts.
+  const COACH_PROMPT = resolve(SRC, "lib", "coach", "build-prompt.ts");
 const HUB_ROUTE = resolve(SRC, "app", "leagues", "[leagueId]", "page.tsx");
 const STRATEGY_SNAPSHOT = resolve(
   SRC,
@@ -717,7 +719,7 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
   {
     let coachContent = "";
     try {
-      coachContent = readFileSync(COACH_ROUTE, "utf-8");
+      coachContent = readFileSync(COACH_ROUTE, "utf-8") + "\n" + readFileSync(COACH_PROMPT, "utf-8");
     } catch {
       coachContent = "";
     }
@@ -780,7 +782,7 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
   {
     let coachContent = "";
     try {
-      coachContent = readFileSync(COACH_ROUTE, "utf-8");
+      coachContent = readFileSync(COACH_ROUTE, "utf-8") + "\n" + readFileSync(COACH_PROMPT, "utf-8");
     } catch {
       coachContent = "";
     }
@@ -808,7 +810,7 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
     let helperContent = "";
     let builderContent = "";
     try {
-      coachContent = readFileSync(COACH_ROUTE, "utf-8");
+      coachContent = readFileSync(COACH_ROUTE, "utf-8") + "\n" + readFileSync(COACH_PROMPT, "utf-8");
     } catch {
       coachContent = "";
     }

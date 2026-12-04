@@ -814,7 +814,10 @@ export function DecisionHome({
   lineups = null,
   teams = [],
   closedNote = null,
+  holds = [],
 }: {
+  /** "Checked waivers": stash claims the engine withdrew (every drop projected to score), one line each (OR16). */
+  holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string }[];
   digest: DecisionDigest;
   items: DecisionItem[];
   focusId: string | null;
@@ -918,6 +921,17 @@ export function DecisionHome({
 
         {claims.map((c) => (
           <ClaimCard key={c.id} item={c} focused={c.id === focusId} coachHref={hrefs.coach(c)} />
+        ))}
+
+        {holds.map((h) => (
+          <section key={`hold-${h.leagueId}`} className="flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
+            <Kicker>{`Checked waivers · ${h.leagueName.trim()}`}</Kicker>
+            {h.changedFrom && <p className="text-sm text-muted">{`Updated since the brief, which said ${h.changedFrom}.`}</p>}
+            <p className="text-base text-foreground">{h.line}</p>
+            <div className="mt-2">
+              <Button href={h.coachHref}>Ask Coach about this →</Button>
+            </div>
+          </section>
         ))}
 
         {!lineupsLead && lineupCard}
