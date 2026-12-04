@@ -77,12 +77,14 @@ export default async function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      {/* pb-16: room for the fixed bottom row (What's new + Feedback pills) so they never cover the last content, on phone and desktop. */}
-      <body className="min-h-full flex flex-col pb-16">
+      <body className="min-h-full flex flex-col">
         {children}
+        {/* The pill row: What's new + Feedback sit in the page flow above the footer at every width, so nothing floats over content (evals/floating-pills.test.ts, scripts/check-floating-overlap.tsx). */}
+        <div data-pill-row="" className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 pt-8 empty:hidden">
+          <WhatsNewRibbon />
+          <FeedbackWidget signedInEmail={user?.email ?? null} />
+        </div>
         <Footer />
-        <WhatsNewRibbon />
-        <FeedbackWidget signedInEmail={user?.email ?? null} />
         {cookieBannerOn && <CookieBanner />}
         <SignupTracker />
       </body>

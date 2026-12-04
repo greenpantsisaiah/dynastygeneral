@@ -880,8 +880,7 @@ export function DecisionHome({
   return (
     <div className="mx-auto grid max-w-6xl gap-7 px-4 py-7 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
       <div className="flex min-w-0 flex-col gap-5">
-        {/* #310: the What's new / Feedback pills step aside while the headline sits in their band (floating-pills.ts). */}
-        <section data-floating-avoid="">
+        <section>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">{digest.kicker}</p>
           <h1 className="mt-2 font-serif text-2xl font-semibold leading-tight sm:text-[42px]">{headline}</h1>
           <p className="mt-3 max-w-2xl text-base text-muted">{subline}</p>

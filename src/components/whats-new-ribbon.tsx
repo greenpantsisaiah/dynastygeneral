@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * "What's new" ribbon. Slim, dismissible, fixed near the bottom-left
- * corner of the viewport. Surfaces the LATEST release so testers
+ * "What's new" ribbon. Slim and dismissible, in the pill row above the
+ * footer (layout.tsx). Surfaces the LATEST release so testers
  * notice shipped changes without a manual changelog email.
  *
  * Source of truth is `src/lib/changelog/releases.ts`. The ribbon
@@ -17,7 +17,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useFloatingPillsHidden } from "@/components/floating-pills";
 import { LATEST_RELEASE } from "@/lib/changelog/releases";
 
 const LATEST_VERSION = LATEST_RELEASE.version;
@@ -30,12 +29,8 @@ export function WhatsNewRibbon() {
   const [expanded, setExpanded] = useState(false);
   // The homepage is for first-time visitors; a release note there sits
   // over the signup form on phones. Returning testers see it in the app.
-  // Hidden where a fixed overlay would cover a signup or sign-in form.
   const path = usePathname();
   const onHome = path === "/" || path === "/login" || path.startsWith("/lineup/");
-  // Phones: step aside while typing or while the Coach input sits under
-  // the pill row (floating-pills.ts). An expanded note stays put.
-  const pillsHidden = useFloatingPillsHidden();
 
   useEffect(() => {
     try {
@@ -55,19 +50,16 @@ export function WhatsNewRibbon() {
     setVisible(false);
   }
 
-  if (!visible || onHome || (pillsHidden && !expanded)) return null;
+  if (!visible || onHome) return null;
 
   return (
     <div
-      // Collapsed (phone AND desktop): a small pill on the bottom row,
-      // mirroring the Feedback pill (h-10, bottom-4 right-4), so neither
-      // pill masks a tile header or rival row (design-qa #227, Isaiah
-      // 2026-11-29). The body reserves the row (layout.tsx pb-16) so the
-      // last content always clears both pills. Expanded, it opens as a
-      // card above the row: full width on phone, 26rem on desktop.
-      className={`pointer-events-none fixed z-30 flex ${
-        expanded ? "inset-x-0 bottom-16 justify-center px-4 sm:inset-x-auto sm:left-4 sm:px-0" : "bottom-4 left-4"
-      }`}
+      // In the page flow, in the row above the footer (layout.tsx), at
+      // every width. As a fixed pill it covered tile headers (#227), the
+      // /home headline (#310), the Coach input, and at 1280px and 1536px
+      // the cards in the max-w-6xl column: no width has a gutter wider
+      // than the pill. Expanded, it opens as a card in the same row.
+      className={`flex ${expanded ? "w-full justify-center sm:w-auto sm:justify-start" : ""}`}
       role="status"
       aria-label="What's new"
     >

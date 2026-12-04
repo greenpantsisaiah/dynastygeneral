@@ -117,6 +117,7 @@
     "test:emailed-trade-real-league": "tsx --tsconfig tsconfig.json evals/emailed-trade-real-league.test.ts",
     "test:emailed-calls": "tsx --tsconfig tsconfig.json evals/emailed-calls.test.ts",
     "test:floating-pills": "tsx --tsconfig tsconfig.json evals/floating-pills.test.ts",
+    "check:floating-overlap": "tsx --tsconfig tsconfig.json scripts/check-floating-overlap.tsx",
     "test:sim-players": "tsx --tsconfig tsconfig.json evals/sim-players.test.ts",
     "test:look-back": "tsx --tsconfig tsconfig.json evals/look-back.test.ts"
   },
@@ -142,6 +143,7 @@
     "dotenv": "^17.4.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
+    "playwright": "^1.63.0",
     "tailwindcss": "^4",
     "tsx": "^4.21.0",
     "typescript": "^5"
