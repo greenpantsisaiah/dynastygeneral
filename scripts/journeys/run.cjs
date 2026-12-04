@@ -116,6 +116,51 @@ const JOURNEYS = [
     },
   },
   {
+    id: "lineup-page-stays-in-app",
+    pillar: "lineup-waivers",
+    story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more (2026-12-04).",
+    async run(page, width) {
+      const problems = [];
+      const id = process.env.JOURNEY_LINEUP_LEAGUE || "1360709342365519872"; // 12 Man.
+      await page.goto(url(`/lineup/${id}?u=${USER}`), { waitUntil: "networkidle", timeout: 90_000 });
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(`${width}: ${p}`);
+      }
+      const links = await page.locator("main a").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href") || "", text: (a.innerText || "").trim(), action: a.getAttribute("data-action") })));
+      const primary = links.find((l) => l.action === "primary");
+      if (!primary) problems.push("no main action on the lineup page");
+      else {
+        if (!primary.href.startsWith(`/leagues/${id}`)) problems.push(`main action opens ${primary.href}, not our league page`);
+        if (/sleeper/i.test(primary.text) || /sleeper\.(com|app)/.test(primary.href)) problems.push(`main action sends to Sleeper: "${primary.text}"`);
+      }
+      const firstMain = links.find((l) => l.action);
+      if (firstMain && firstMain.action !== "primary") problems.push(`first action on the page is "${firstMain.text}", not our league page`);
+      for (const l of links.filter((l) => /sleeper\.(com|app)/.test(l.href))) {
+        if (l.action !== "sleeper") problems.push(`a Sleeper link is not the secondary one: "${l.text}"`);
+        if (/12 Man/i.test(l.text) || /^open .* in sleeper/i.test(l.text)) problems.push(`Sleeper link promises a league: "${l.text}"`);
+      }
+      const body = await page.locator("main").innerText();
+      const promise = body.match(/open [^.\n]{0,40} in Sleeper/i);
+      if (promise) problems.push(`copy promises to open a league in Sleeper: "${promise[0]}"`);
+      if (primary) {
+        const btn = page.locator('main a[data-action="primary"]');
+        const box = await btn.boundingBox();
+        const vh = page.viewportSize().height;
+        if (!box || box.y + box.height > vh * 1.5) problems.push(`main action is ${box ? Math.round(box.y) : "?"}px down (viewport ${vh})`);
+        await btn.scrollIntoViewIfNeeded();
+        const p = await uncovered(page, btn, "main action");
+        if (p) problems.push(p);
+        await Promise.all([page.waitForURL(new RegExp(`/leagues/${id}`), { timeout: 90_000 }), btn.click()]);
+        await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+        const err = await noErrorBoundary(page);
+        if (err) problems.push(`after tapping the main action: ${err}`);
+        if (!/12 Man/.test(await page.locator("main, body").first().innerText())) problems.push("league page after the tap does not name 12 Man.");
+      }
+      return problems;
+    },
+  },
+  {
     id: "site-visit-to-signup",
     pillar: "marketing-site",
     story: "A visitor from an ad reads the homepage and finds the signup.",

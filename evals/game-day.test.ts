@@ -14,7 +14,7 @@ import { ROW_MAX_CHARS, pendingChecks, rowLine, actionLeagues, actionVerb, agree
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
-import { buildLineupLanding } from "../src/lib/email/game-day/landing";
+import { buildLineupLanding, SLEEPER_LINK_LABEL } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
 import type { WeekGame } from "../src/lib/email/game-day/lineup";
@@ -509,13 +509,21 @@ console.log("owner rules");
     const noUser = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "no_username" });
     check("OR7: a link with no username says the username is missing, not that something is down", /missing your Sleeper username/.test(noUser.call) && !/could not be read/.test(noUser.call), noUser.call);
     const skip = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, skipped: "best ball sets itself" });
-    check("OR7: a skipped league says why and points to Sleeper", /does not check this lineup \(best ball sets itself\)/.test(skip.call) && !/to set it/.test(skip.call) && skip.verb === "Open" && !skip.primary);
+    check("OR7: a skipped league says why", /does not check this lineup \(best ball sets itself\)/.test(skip.call) && !/to set it/.test(skip.call) && skip.verb === "Open");
     const bad = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "unknown_username" });
     check("OR7: an unknown username says so, not that something is down", /didn't return the username/.test(bad.call) && !/could not be read/.test(bad.call), bad.call);
     const notIn = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "not_member" });
     check("OR7: a username outside the league says so", /isn't in Test League/.test(notIn.call), notIn.call);
     const setL = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, fixes: [], swaps: [], matchups: [] } });
-    check("OR7: a set lineup gets a secondary Sleeper button; a lineup with a change gets the primary one", !setL.primary && (actionVerb(at10) === "Open" || land.primary), JSON.stringify({ set: setL.primary, verb: actionVerb(at10), land: land.primary }));
+    // Isaiah, 2026-12-04: "Open 12 Man. in Sleeper" opened a different league. Our own page is the main action; Sleeper never is, and its link names no league.
+    for (const v of [land, setL, unread, noUser, skip, bad, notIn]) {
+      check(`in-app first: the main action is our league page, not Sleeper (${v.call.slice(0, 30)})`, v.leagueHref.startsWith("/leagues/L1") && !/sleeper/i.test(v.leagueHref) && !/sleeper/i.test(v.leagueLabel), JSON.stringify(v));
+      check("in-app first: the Sleeper link names no league", v.sleeperLabel === SLEEPER_LINK_LABEL && !v.sleeperLabel.includes("Test League"), v.sleeperLabel);
+      check("in-app first: no copy promises to open a league in Sleeper", !/open [^.]{0,40} in Sleeper/i.test(`${v.call} ${v.handoff} ${v.leagueLabel}`), `${v.call} | ${v.handoff}`);
+    }
+    const withUser = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: at10, username: "izzy", season: "2026" });
+    check("in-app first: the league page reads this user's team and Coach opens on this lineup", withUser.leagueHref === "/leagues/L1?username=izzy" && /^\/leagues\/L1\/coach\?username=izzy&season=2026&ask=/.test(withUser.coachHref ?? "") && decodeURIComponent((withUser.coachHref ?? "").split("ask=")[1].replace(/\+/g, " ")).includes("week 12 lineup in Test League"), JSON.stringify(withUser));
+    check("in-app first: a bad username link does not carry it to the league page", buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "not_member", username: "x" }).leagueHref === "/leagues/L1");
     const after = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, allKickedOff: true } });
     const lateK = lineupVerdict({ ...at10, fixes: [], swaps: [], matchups: [], missedSlots: ["K"] }, true);
     check("an empty slot whose bench fits have kicked off is never called 'already optimal'", /Too late to fill the empty K/.test(lateK) && !/Already optimal/.test(lateK), lateK);

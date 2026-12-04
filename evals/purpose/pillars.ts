@@ -174,6 +174,7 @@ export const PILLARS: Pillar[] = [
       "Email and Coach name different drops for the same add.",
       "Picks up a player with no role (ranked by dynasty value, not production).",
       "Tells a manager to swap in an auto-sub league.",
+      "Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).",
     ],
     journeys: [
       {
@@ -189,6 +190,14 @@ export const PILLARS: Pillar[] = [
         passes_when: "The call reads the matchup and recent points, never names a player with zero recent snaps.",
         status: "live",
         test: "evals/game-day.test.ts",
+      },
+      {
+        id: "lineup-page-stays-in-app",
+        story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more.",
+        passes_when: "The lineup page's main button opens our 12 Man. league page as him, Coach opens on that lineup, and Sleeper is only a secondary link that names no league, at 390px and desktop.",
+        status: "live",
+        test: "evals/lineup-landing-in-app.test.ts",
+        gap: "The browser journey (scripts/journeys/run.cjs, lineup-page-stays-in-app) checks 390px and desktop on the preview; the eval checks the rendered page on the real-league snapshot. Neither proves a Sleeper deep link opens the right league on iOS or Android, which is why Sleeper stays secondary.",
       },
     ],
   },
