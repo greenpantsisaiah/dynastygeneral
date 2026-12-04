@@ -43,10 +43,14 @@ export function PrivacyPanel() {
         Privacy
       </div>
       <p className="mt-2 text-sm text-muted">
-        Export everything we have on you, or wipe every server-stored coach
-        chat and pinned briefing across all your leagues. Local copies in
-        this browser are not affected; clear site data in your browser
-        settings to remove those too. Wipes cannot be undone.
+        Export your profile, saved leagues, Coach chats and pinned
+        briefings, or wipe everything you typed or set across all your
+        leagues: Coach chats, pinned briefings, notes on other managers,
+        dial settings, plays and paths, shared trade links and feedback,
+        plus the notes you typed on logged calls.
+        Your account, your Sleeper data and the engine&apos;s own calls stay.
+        Local copies in this browser are not affected; clear site data in
+        your browser settings to remove those too. Wipes cannot be undone.
       </p>
 
       {status === "idle" && (
