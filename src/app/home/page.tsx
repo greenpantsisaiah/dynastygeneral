@@ -23,6 +23,7 @@ import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
 import { buildTradeDeskModel } from "@/lib/email/trade-desk/model";
 import { buildDecisionItems, type TradeItem } from "@/lib/decisions/items";
 import { loadEmailedClaims, pinEmailedClaims } from "@/lib/decisions/emailed-claims";
+import { holdAsk } from "@/lib/email/trade-desk/render";
 import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById, loadEmailedTrades, overlayEmailedTrades, type EmailedTradeLookup } from "@/lib/decisions/emailed";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { ClosedNote, TradeCard } from "@/components/home/decision-feed";
@@ -190,6 +191,13 @@ export default async function HomePage({
           items={items}
           focusId={item ?? null}
           closedNote={closedNote}
+          holds={(pinned.claimHolds ?? []).map((h) => ({
+            leagueId: h.leagueId,
+            leagueName: h.leagueName,
+            line: h.line,
+            changedFrom: h.changedFrom ?? null,
+            coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h))}`,
+          }))}
           lineups={lineups}
           teams={leagues.flatMap((l) => {
             const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;

@@ -46,6 +46,43 @@ export interface WaiverPlayerFact {
   age?: number | null;
 }
 
+const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);
+
+/**
+ * Why a stash claim was withdrawn, from the pool the engine checked. Says
+ * "everyone on your bench is projected to score" only when that is true; a
+ * young stash projected for nothing, or a player who will not score but is
+ * worth more than the add, is named with his own reason (reviewer on #358).
+ */
+function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string } | null; id: string }[]): string {
+  const name = (p: (typeof pool)[number]) => p.f?.name ?? p.id;
+  const plays = (p: (typeof pool)[number]) => !!p.projected && p.projected.weeks > 0;
+  const worthMore = pool.filter((p) => !plays(p) && (p.lost_role || p.no_return)).map(name);
+  const young = pool.filter((p) => !plays(p) && !p.lost_role && !p.no_return).map(name);
+  if (!worthMore.length && !young.length) return "everyone on your bench is projected to score";
+  const parts: string[] = [];
+  if (young.length) parts.push(`${nameList(young)} ${young.length > 1 ? "are young stashes" : "is a young stash"} to hold`);
+  if (worthMore.length) parts.push(`${nameList(worthMore)} will not score but ${worthMore.length > 1 ? "are" : "is"} worth more than him`);
+  if (pool.some(plays)) parts.push("everyone else is projected to score");
+  return `nobody on your bench should go for him: ${parts.join("; ")}`;
+}
+
+/**
+ * A claim the engine checked and withdrew: the add would only be a stash and
+ * no lineup-safe drop will not score and is worth less (Isaiah, Dec 3: keep Jalen
+ * McMillan). Printed as one line so the brief and /home say what was checked.
+ */
+export interface ClaimHold {
+  leagueId: string;
+  leagueName: string;
+  position: Position;
+  add: { id: string; name: string; team: string | null; value: number };
+  keep: { id: string; name: string } | null;
+  line: string;
+  /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
+  changedFrom?: string | null;
+}
+
 export interface WaiverClaim {
   leagueId: string;
   leagueName: string;
@@ -111,6 +148,8 @@ export function waiverClaims(args: {
   recentOf?: (id: string) => RecentProduction | null;
   /** Sleeper projections for the coming weeks (loadProjectedReader). */
   projectedOf?: (id: string) => ProjectedWeeks | null;
+  /** A stash claim withdrawn because every drop is projected to score: the line that says what was checked (OR16). */
+  onHold?: (h: ClaimHold) => void;
 }): WaiverClaim[] {
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
@@ -140,6 +179,7 @@ export function waiverClaims(args: {
   type P = (typeof all)[number];
   const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean }[] = [];
   const usedAdds = new Set<string>();
+  const holds: ClaimHold[] = [];
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -162,6 +202,31 @@ export function waiverClaims(args: {
     if (!add) continue;
     const addV = args.valueOf(add.id) ?? 0;
     if (!empty && addV < 1) continue;
+    // A value stash never costs a player who will score (Isaiah, Dec 3: "add Mac
+    // Jones, drop Jalen McMillan" cut a WR projected back this week for a QB who
+    // would not start). With projections known and no open spot, the drop must
+    // be someone Sleeper projects for none of the coming weeks, worth less than
+    // the add; if nobody fits, the stash is not worth a roster spot.
+    const stash = !empty && !!hurt;
+    const projKnown = pool.some((p) => p.projected && p.projected.of > 0);
+    if (stash && projKnown && startSlack < 1) {
+      const idlePool = pool.filter((p) => (p.lost_role || p.no_return) && p.v < addV);
+      if (!idlePool.length) {
+        // Say what was checked (OR16): the add, why it is a stash, and who stays.
+        const keep = [...pool].sort((a, b) => a.v - b.v)[0];
+        usedAdds.add(add.id);
+        holds.push({
+          leagueId: args.leagueId,
+          leagueName: args.leagueName,
+          position: pos,
+          add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
+          keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
+          line: `No claim in ${args.leagueName.trim()}: ${add.name} (${valuePts(addV)}) would not start for you, and ${holdReason(pool)}${keep ? `. Keep ${keep.f?.name ?? keep.id}` : ""}.`,
+        });
+        continue;
+      }
+      pool.splice(0, pool.length, ...idlePool);
+    }
     usedAdds.add(add.id);
     const statusOf = (p: P) => (reserve.has(p.id) && !isOut(p.f?.injury) ? "IR" : (p.f?.injury ?? "Out"));
     const best = starters[0]?.f?.name;
@@ -212,6 +277,8 @@ export function waiverClaims(args: {
   const usedDrops = new Set<string>();
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
   const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
+  // A withdrawn stash is said out loud only when the league gets no claim at all.
+  if (!picked.length) holds.forEach((h) => args.onHold?.(h));
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;

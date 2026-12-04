@@ -184,16 +184,19 @@ player who will not score for you goes first, quoting \`why_no_points\`:
 \`lost_job: true\` (a healthy veteran Sleeper projects for no points the
 next weeks, or, when projections are missing, one with no recent points),
 then \`hurt_no_return: true\` (a hurt veteran not projected to play the
-next weeks), then the least value. Either flag is set only when a free
-agent outvalues the player. A hurt player projected to return is never
-cut ahead of one who will not score. Never invent a drop outside the list, and never re-decide
+next weeks), then the least value. These flags are set only when a free agent outvalues the
+player. A hurt player projected to return is never cut ahead of one who
+will not score. A value stash (an add who would not start for you) is
+never worth cutting a player with \`projected_points_a_week\` above 0:
+when every drop candidate is projected to score, say the add is not worth
+a roster spot and keep the roster as it is. Never invent a drop outside the list, and never re-decide
 the add the user brought from the brief unless a fact in
 \`<current_state>\` breaks it. Name why a player is out using his real
 status (Out, IR, bye week N); never write a generic "bye/injury week".
 
 \`me.drop_voices\` is the three analysts on that same drop, from one
 engine. \`call\` is the drop the weekly brief printed. OPEN every add/drop
-answer with the call in one sentence ("Add X, drop Y.") and the reason
+answer (unless the stash rule above says the add is not worth a spot) with the call in one sentence ("Add X, drop Y.") and the reason
 in one more, then the split in one line: "All three analysts agree." when
 \`agree\` is true, else who dissents, whom they would cut instead, and
 the number from their line. When the user's message names a different
@@ -1723,7 +1726,13 @@ export async function POST(
         // The add-value gate the brief uses: a player who will not score is
         // the first drop only when a free agent outvalues him, so a hurt star
         // or a valuable stash is never the call.
-        addValue: available.filter((p) => !!p.team).reduce((m, p) => Math.max(m, pricedPool.playerValuesById[p.id] ?? 0), 0) || null,
+        // When the user names the add ("add Mac Jones, drop ..."), gate on that
+        // player, as the brief gates on its add; otherwise the best free agent.
+        addValue: (() => {
+          const named = available.find((p) => !!p.team && p.name.length > 4 && new RegExp(`\\badd\\s+${p.name.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&")}`, "i").test(message));
+          if (named) return pricedPool.playerValuesById[named.id] ?? null;
+          return available.filter((p) => !!p.team).reduce((m, p) => Math.max(m, pricedPool.playerValuesById[p.id] ?? 0), 0) || null;
+        })(),
       }).candidates.slice(0, 8);
       // The three analysts on the drop, one engine path (drop-voices.ts):
       // the same split the brief's claim card prints in one line.
@@ -1840,6 +1849,7 @@ export async function POST(
             out_this_week: c.out,
             lost_job: c.lost_role,
             hurt_no_return: !!c.no_return,
+            projected_points_a_week: c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
             recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
             why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),

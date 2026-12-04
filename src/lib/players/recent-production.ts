@@ -208,6 +208,8 @@ export function projectedReader(byWeek: readonly WeekPoints[]): (id: string) => 
   };
 }
 
+/** Fewer entries than this is a broken response, not a week of projections (a real week lists every rostered player). */
+export const MIN_PROJECTED_ENTRIES = 200;
 /** Projections move with injury news: a cached week is refetched after this long. */
 const PROJ_TTL_MS = 3 * 60 * 60 * 1000;
 const projCache = new Map<string, { at: number; p: Promise<WeekPoints> }>();
@@ -237,11 +239,13 @@ export function fetchWeekProjections(season: string, week: number, rec: number):
         console.error("[week-projections]", season, week, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         projCache.delete(key);
       }
-      if (out.size === 0) {
-        // A 200 with nothing in it: drop calls fall back to recent points (the
-        // read that once cut Jake Ferguson), so open an incident.
-        console.error("[week-projections:empty]", season, week);
+      if (out.size < MIN_PROJECTED_ENTRIES) {
+        // A 200 with nothing (or a fragment) in it: a player missing from a
+        // partial map would read as "projected for nothing", so the week is
+        // unknown and drop calls fall back to recent points. Open an incident.
+        console.error("[week-projections:empty]", season, week, out.size);
         projCache.delete(key);
+        return new Map() as WeekPoints;
       }
       return out;
     })() });
