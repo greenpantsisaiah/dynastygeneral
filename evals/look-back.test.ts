@@ -190,7 +190,7 @@ async function main() {
   const origError = console.error;
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
-  const { lookBackHeadline, lookBackRows } = await import("../src/lib/email/trade-desk/render");
+  const { lookBackHeadline, lookBackRows, swapAvgLine } = await import("../src/lib/email/trade-desk/render");
   type TradeItem = import("../src/lib/decisions/items").TradeItem;
   for (const username of listRealLeagueSnapshots()) {
     // izzydabomb reads the Dec 1 capture, where week 12 is final in every league
@@ -238,6 +238,13 @@ async function main() {
       const dd = leagues.find((l) => l.leagueName.startsWith("Dynasty Disasters"))?.lookBack?.lineup;
       check("Dynasty Disasters: week 12 final, 103.7-134.8, 5.7 left, no flip", dd?.actual === 103.7 && dd.opp === 134.8 && dd.left === 5.7 && dd.flipped === false, JSON.stringify(dd && { a: dd.actual, o: dd.opp, l: dd.left, f: dd.flipped }));
       check("Dynasty Disasters: Matt Hibner over Xavier Hutchinson leads the swaps", dd?.swaps[0]?.sat.name === "Matt Hibner" && dd.swaps[0].started?.name === "Xavier Hutchinson", dd?.swaps[0] && `${dd.swaps[0].sat.name} / ${dd.swaps[0].started?.name}`);
+      // Reviewer follow-up on #317: Loveland started, scored 0 and is listed Out; that miss was a tag, not "not visible".
+      const eu = leagues.find((l) => l.leagueName.startsWith("Europa"))?.lookBack?.lineup;
+      const lov = eu?.swaps.find((s) => s.started?.name === "Colston Loveland");
+      check("Europa: Loveland's 0 carries his Out tag", lov?.startedTag === "Out" && lov.started?.pts === 0, JSON.stringify(lov && { tag: lov.startedTag, pts: lov.started?.pts }));
+      check("Europa: the swap line says listed Out, never 'not visible'", !!lov && /Loveland is listed Out and scored 0: check tags before kickoff$/.test(swapAvgLine(lov) ?? "") && !/not visible/.test(swapAvgLine(lov) ?? ""), lov ? swapAvgLine(lov) ?? "null" : "no swap");
+      check("Europa: the brief never calls Loveland's miss 'not visible'", !/Loveland avg [\d.]+, \S+ [\d.]+: not visible/.test(brief.text));
+      check("the lineups action leads with the tagged starter", brief.text.includes("Check injury tags before kickoff. In Europa") && brief.text.includes("Colston Loveland scored 0 in your lineup and is listed Out"));
       const calls = leagues.flatMap((l) => l.lookBack?.calls ?? []);
       check("every emailed trade comes back as a checked call", calls.length === lastCalls.length, `${calls.length} of ${lastCalls.length}`);
       check("a kept call reads his results-week points", calls.every((c) => c.outcome === "gone" || c.points != null));
@@ -258,7 +265,7 @@ async function main() {
     const dm = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: first.resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
     const stripped = brief.html.replace(/Lineups in hindsight/gi, "").replace(/Worth claiming/gi, "");
     check("QA fails a preview that drops an approved section", approvedSections(dm, brief.html).length === 0 && approvedSections(dm, stripped).length > 0, approvedSections(dm, stripped).join(" | "));
-    check("lineups card ends in an action or an explicit no-action", /No lineup habit to change\.|Recheck \S+ vs \S+ before Sunday\./.test(brief.text));
+    check("lineups card ends in an action or an explicit no-action", /No lineup habit to change\.|Recheck \S+ vs \S+ before Sunday\.|Check injury tags before kickoff\./.test(brief.text));
     const claims = (leagues.flatMap((l) => l.waivers ?? []));
     if (claims.length) check("waiver claims render as 'Worth claiming' with add and drop", brief.html.includes("Worth claiming") && topClaims(claims).every((c) => brief.text.includes(`Add ${c.add.name}`)));
 
