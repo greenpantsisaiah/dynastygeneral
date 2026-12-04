@@ -50,7 +50,17 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
+        # One open incident per fault: a repeat failure comments on the open
+        # issue instead of opening a duplicate (Dec 4 had #382, #384, #386
+        # for one bad secret).
         run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" --label incident \
-            --title "[db-migrate] migration run failed" \
-            --body "The database migration job failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          TITLE="[db-migrate] migration run failed"
+          BODY="The database migration job failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          OPEN=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=incident&state=open&per_page=100" \
+            --jq "[.[] | select(.pull_request == null and .title == \"$TITLE\")] | sort_by(.number) | last | .number // empty")
+          if [ -n "$OPEN" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$OPEN/comments" -f body="Failed again: $BODY" >/dev/null
+            echo "Commented on open incident #$OPEN"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label incident --title "$TITLE" --body "$BODY"
+          fi
