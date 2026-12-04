@@ -869,7 +869,7 @@ export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): 
 }
 /** "Checked waivers": one line per league where a stash claim was withdrawn (OR16: say what was checked). */
 function holdsHtml(m: TradeDeskModel, appUrl: string): string {
-  return (m.claimHolds ?? [])
+  return (m.claimHolds ?? []).filter((h) => h.kind !== "checked")
     .map((h) =>
       card(`${kicker(`Checked waivers · ${esc(h.leagueName)}`, C.green)}
 ${p(esc(h.line), 15, C.ink, 6)}
@@ -878,7 +878,7 @@ ${p(esc(h.line), 15, C.ink, 6)}
     .join("");
 }
 function holdsText(m: TradeDeskModel, appUrl: string): string[] {
-  return (m.claimHolds ?? []).flatMap((h) => [`CHECKED WAIVERS · ${h.leagueName}`, h.line, `Ask Coach: ${holdCoachHref(appUrl, m, h)}`, ""]);
+  return (m.claimHolds ?? []).filter((h) => h.kind !== "checked").flatMap((h) => [`CHECKED WAIVERS · ${h.leagueName}`, h.line, `Ask Coach: ${holdCoachHref(appUrl, m, h)}`, ""]);
 }
 function claimsText(m: TradeDeskModel, appUrl: string): string[] {
   const cs = m.claims ?? [];

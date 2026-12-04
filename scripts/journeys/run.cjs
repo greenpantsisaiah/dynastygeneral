@@ -83,7 +83,7 @@ const JOURNEYS = [
   {
     id: "league-page-first-move",
     pillar: "league-page",
-    knownOpen: [298],
+    knownOpen: [],
     story: "A league-mate taps a league link from the email, signed out.",
     async run(page, width) {
       const problems = [];
@@ -102,7 +102,7 @@ const JOURNEYS = [
         if (/^nothing to (trade|do|change)/i.test(leadText)) {
           const card = await lead.locator("xpath=ancestor::*[self::section or self::article or self::div][1]").innerText().catch(() => "");
           if (!/\b(start|sit|add|drop|claim|offer|bench|swap)\b/i.test(card)) {
-            problems.push(`${id}: KNOWN_OPEN#298 leads with "${leadText}" and names no move`);
+            problems.push(`${id}: leads with "${leadText}" and names no move (issue #298)`);
           }
         }
         if (width === "phone") {

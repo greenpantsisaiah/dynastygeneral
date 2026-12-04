@@ -597,6 +597,42 @@ export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupH
   );
 }
 
+/** A claim the engine checked and did not make this week (OR16), one card on /home and the league page. */
+export function HoldCard({ leagueName, line, changedFrom, coachHref }: { leagueName: string; line: string; changedFrom: string | null; coachHref: string }) {
+  return (
+    <section className="flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
+      <Kicker>{`Checked waivers · ${leagueName.trim()}`}</Kicker>
+      {changedFrom && <p className="text-sm text-muted">{`Updated since the brief, which said ${changedFrom}.`}</p>}
+      <p className="text-base text-foreground">{line}</p>
+      <div className="mt-2">
+        <Button href={coachHref}>Ask Coach about this →</Button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * One league's row of the lineup panel, for the league page: the same row
+ * /home's lineup card shows for this league (verdict, kickoff, button).
+ */
+export function LineupRowCard({ row, week, href }: { row: LineupDesk["rows"][number] | NonNullable<LineupDesk["settledRows"]>[number]; week: number; href: string }) {
+  return (
+    <section id="lineup" className="scroll-mt-4 flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Kicker>{`Week ${week} lineup · ${row.when}`}</Kicker>
+        {row.verb === "Fix" && <Chip tone="deadline">Fix before kickoff</Chip>}
+      </div>
+      <p className="text-base text-foreground">{row.verdict}</p>
+      <div className="mt-1">
+        <Button href={href} primary={row.verb === "Fix"}>
+          {row.verb === "Fix" ? "Fix this lineup" : row.verb === "Set" ? "See this lineup" : "Check this lineup"} →
+        </Button>
+      </div>
+      <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you. The button opens the call, then Sleeper.</p>
+    </section>
+  );
+}
+
 /** The brief's "Worth claiming" card, same copy as the email (claimItems in items.ts). */
 export function ClaimCard({ item, focused, coachHref }: { item: ClaimItem; focused: boolean; coachHref: string }) {
   return (
@@ -924,14 +960,7 @@ export function DecisionHome({
         ))}
 
         {holds.map((h) => (
-          <section key={`hold-${h.leagueId}`} className="flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
-            <Kicker>{`Checked waivers · ${h.leagueName.trim()}`}</Kicker>
-            {h.changedFrom && <p className="text-sm text-muted">{`Updated since the brief, which said ${h.changedFrom}.`}</p>}
-            <p className="text-base text-foreground">{h.line}</p>
-            <div className="mt-2">
-              <Button href={h.coachHref}>Ask Coach about this →</Button>
-            </div>
-          </section>
+          <HoldCard key={`hold-${h.leagueId}`} leagueName={h.leagueName} line={h.line} changedFrom={h.changedFrom ?? null} coachHref={h.coachHref} />
         ))}
 
         {!lineupsLead && lineupCard}
