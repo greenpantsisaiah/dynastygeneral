@@ -13,7 +13,7 @@ import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { buildLineupDesk, lineupMoves } from "../src/lib/email/game-day/panel";
 import { coachLineupCall } from "../src/lib/coach/lineup-call";
-import { scrubFieldNames } from "../src/lib/coach/reply-hygiene";
+import { bannedPhrasesIn, scrubFieldNames } from "../src/lib/coach/reply-hygiene";
 
 let passed = 0;
 let failed = 0;
@@ -84,6 +84,12 @@ check("STILL_UNREAD_RE still guards projected and live scores (lineup_call carri
 check("a skipped league (best ball) answers a lineup question with the skip reason, not a refusal", /lineupSkipGuard =\s*\n\s*lineupSkipped && UNREAD_SURFACE_RE\.test\(message\)/.test(src) && src.includes("${unreadSurfaceGuard}${lineupSkipGuard}") && src.includes("that\nreason IS the answer"));
 check("the prompt says a hurt bench player is not a starter", src.includes("Call a player a starter ONLY when he is in \\`starters\\`"));
 check("an em dash in a Coach reply becomes a comma", scrubFieldNames(`No lineup moves needed or possible ${String.fromCharCode(0x2014)} the platform plays it.`, new Set()).text === "No lineup moves needed or possible, the platform plays it.");
+check("injury answers: counts match the list, and a hurt bench player gets 'nothing changes'", src.includes("In every injury answer, give a count only") && src.includes('never "worth monitoring"'));
+check("markdown bold never reaches the plain-text chat", scrubFieldNames("Make 1 change: **start LeQuint Allen Jr. for Tank Bigsby** by Sun 12:00 PM CT.", new Set()).text === "Make 1 change: start LeQuint Allen Jr. for Tank Bigsby by Sun 12:00 PM CT.");
+check("bold across a line break is unwrapped too", scrubFieldNames("**start LeQuint Allen Jr.\nfor Tank Bigsby** by Sun", new Set()).text === "start LeQuint Allen Jr.\nfor Tank Bigsby by Sun");
+check("a stray unpaired ** never reaches the chat", !scrubFieldNames("Make 1 change: **start Allen", new Set()).text.includes("*"));
+check("a banned voice phrase in a reply is found for [coach:voice]", JSON.stringify(bannedPhrasesIn("Strange is Questionable, worth monitoring.")) === '["worth monitoring"]' && bannedPhrasesIn("Nothing changes.").length === 0);
+check("the route logs [coach:voice]", readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8").includes('console.error("[coach:voice]"'));
 check("every roster entry carries injury_status", readFileSync("src/lib/coach/my-roster.ts", "utf8").includes("injury_status:"));
 
 console.log("3. Real leagues (snapshot captured 2026-12-01, week 13): starters carry their injury tag");

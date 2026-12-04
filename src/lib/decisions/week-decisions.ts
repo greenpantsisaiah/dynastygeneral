@@ -1,0 +1,200 @@
+/**
+ * The week's decisions, built once for /home and the league page.
+ *
+ * /home and the league page used to build the week through two paths: /home
+ * ran the brief build (league week, waiver claims, trades), the emailed
+ * overlays and the Game Day lineup panel; the league page ran a one-league
+ * model with no league week, so it only ever saw a trade or a "Nothing to
+ * trade" call and never a lineup move or a claim (launch gate 2026-12-04,
+ * issue #298 class). Both now read this module:
+ *
+ * - `loadWeekInputs`: the brief leagues plus the lineup panel. The brief
+ *   leagues are always all of the user's leagues, because the claims and
+ *   trade cards are ranked and capped across leagues (`topClaims`,
+ *   `MAX_CARDS`): a one-league build named a claim /home's cap left out.
+ *   `onlyLeagueId` (the league page) narrows only the lineup panel, whose
+ *   rows are per league.
+ * - `composeWeekDecisions`: the trade desk model, emailed claims pinned,
+ *   `buildDecisionItems`, emailed trades overlaid. Pure.
+ * - `leagueWeekMoves`: one league's slice of that output, in the order the
+ *   league page shows it (lineup, claims, then the trade or the call).
+ */
+
+import { buildBriefLeagues } from "@/lib/email/build-brief";
+import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
+import {
+  buildDecisionItems,
+  type ClaimItem,
+  type DecisionDigest,
+  type DecisionItem,
+  type LeagueCallItem,
+  type TradeItem,
+} from "@/lib/decisions/items";
+import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
+import { overlayEmailedTrades } from "@/lib/decisions/emailed";
+import { loadLineupPanel } from "@/lib/email/game-day/load";
+import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
+import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
+
+export interface WeekInputs {
+  leagues: DeskLeague[];
+  resultsWeek: number;
+  lineups: LineupDesk | null;
+}
+
+/** Most time a page waits on the lineup panel before rendering without it. */
+export const LINEUP_BUDGET_MS = 20_000;
+
+export async function loadWeekInputs(args: {
+  username: string;
+  season: string;
+  week: number;
+  seasonType: string;
+  /** Tag for error logs ("home", "hub:week"). */
+  logTag: string;
+  withCharacter?: boolean;
+  /** Lineup panel for this league only (the league page). */
+  onlyLeagueId?: string;
+  /** The clock (tests replay a snapshot); defaults to now. */
+  now?: Date;
+}): Promise<WeekInputs> {
+  const [{ leagues, resultsWeek }, lineups] = await Promise.all([
+    buildBriefLeagues({
+      username: args.username,
+      season: args.season,
+      nflWeek: args.week,
+      seasonType: args.seasonType,
+      logTag: args.logTag,
+      withCharacter: args.withCharacter,
+      now: args.now,
+    }),
+    args.seasonType === "regular"
+      ? loadLineupDesk({ username: args.username, season: args.season, week: args.week, logTag: `${args.logTag}:lineups`, onlyLeagueId: args.onlyLeagueId, now: args.now })
+      : Promise.resolve(null),
+  ]);
+  return { leagues, resultsWeek, lineups };
+}
+
+/**
+ * This week's lineup panel (the Game Day email's three-analyst read). A
+ * failure or a slow Sleeper never blocks the page: it renders without the
+ * card and the failure is logged with a tag, so it becomes an incident.
+ */
+export async function loadLineupDesk(args: {
+  username: string;
+  season: string;
+  week: number;
+  logTag: string;
+  onlyLeagueId?: string;
+  now?: Date;
+}): Promise<LineupDesk | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      console.error(`[${args.logTag}] lineup panel exceeded`, LINEUP_BUDGET_MS, "ms; rendering without it");
+      resolve(null);
+    }, LINEUP_BUDGET_MS);
+  });
+  const work = (async () => {
+    try {
+      const res = await loadLineupPanel({
+        username: args.username,
+        season: args.season,
+        week: args.week,
+        now: args.now ?? new Date(),
+        logTag: args.logTag,
+        onlyLeagueId: args.onlyLeagueId,
+      });
+      if ("error" in res) {
+        console.error(`[${args.logTag}]`, res.error);
+        return null;
+      }
+      return buildLineupDesk(res.panel);
+    } catch (err) {
+      console.error(`[${args.logTag}]`, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      return null;
+    }
+  })();
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function composeWeekDecisions(args: {
+  inputs: Pick<WeekInputs, "leagues" | "resultsWeek">;
+  ownerName: string;
+  tier: BriefTier;
+  season: string;
+  seasonStartDate?: string | null;
+  now: Date;
+  /** The email's claims stay until the next brief, while they can still be made. */
+  emailedClaims: EmailedClaims | null;
+  /** A trade the email sent stays as emailed until its trade-by time. */
+  emailedTrades: TradeItem[];
+  /** The lineup desk, so a "checked waivers" line shows only where nothing else moves. */
+  lineups?: LineupDesk | null;
+}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[] } {
+  const model = buildTradeDeskModel({
+    ownerName: args.ownerName,
+    tier: args.tier,
+    resultsWeek: args.inputs.resultsWeek,
+    leagues: args.inputs.leagues,
+    seasonStartDate: args.seasonStartDate,
+    // Same rule as the email: a trade whose trade-by time has passed is gone.
+    now: args.now,
+  });
+  const pinned = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  const live = buildDecisionItems({ model: pinned, season: args.season });
+  const { items, digest } = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
+  // A claim the engine checked and did not make ("Checked waivers"), OR16. A
+  // "checked" hold (no claim fired at all) shows only for a league with no
+  // other move, where it answers "did you look at waivers" (QA on #395).
+  const moved = (leagueId: string) =>
+    items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
+  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !moved(h.leagueId));
+  return { items, digest, holds };
+}
+
+export type LineupRow = LineupDesk["rows"][number];
+
+export interface LeagueWeekMoves {
+  /** The lineup panel's row for this league when it needs a look (a change, or a check before kickoff). */
+  lineup: LineupRow | null;
+  /** No lineup change this week: the verdict that says so and why ("Already optimal: ..."), never silence (QA on #395). */
+  lineupSet: NonNullable<LineupDesk["settledRows"]>[number] | null;
+  /** The week the lineup row is for. */
+  lineupWeek: number | null;
+  claims: ClaimItem[];
+  /** A claim the engine checked and did not make this week, with the reason. */
+  holds: ClaimHold[];
+  /** The trade card or the keep-or-sell call for this league. */
+  call: TradeItem | LeagueCallItem | null;
+}
+
+/** One league's slice of the week's decisions, the same objects /home renders. */
+export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold[]; lineups: LineupDesk | null; leagueId: string }): LeagueWeekMoves {
+  const lineup = args.lineups?.rows.find((r) => r.leagueId === args.leagueId) ?? null;
+  const lineupSet = lineup ? null : (args.lineups?.settledRows?.find((r) => r.leagueId === args.leagueId) ?? null);
+  const mine = args.items.filter((i) => i.league_id === args.leagueId);
+  return {
+    lineup,
+    lineupSet,
+    lineupWeek: lineup || lineupSet ? (args.lineups?.week ?? null) : null,
+    // The "N of M" in a claim kicker counts this league's claims, not the whole account's (QA on #395: "2 of 2" with one card).
+    claims: mine
+      .filter((i): i is ClaimItem => i.kind === "claim")
+      .map((c, i, all) => ({ ...c, kicker: c.kicker.replace(/ · \d+ of \d+/, all.length > 1 ? ` · ${i + 1} of ${all.length}` : "") })),
+    holds: (args.holds ?? []).filter((h) => h.leagueId === args.leagueId),
+    call: mine.find((i): i is TradeItem | LeagueCallItem => i.kind === "trade" || i.kind === "league_call") ?? null,
+  };
+}
+
+/**
+ * True when the league has something to do this week (a lineup change or
+ * check, a claim, or a trade). A "Nothing to trade" call never leads then.
+ */
+export function hasWeekMove(m: LeagueWeekMoves): boolean {
+  return !!m.lineup || m.claims.length > 0 || m.call?.kind === "trade";
+}

@@ -170,8 +170,11 @@ Call a player a starter ONLY when he is in \`starters\`; anyone else who is
 hurt is on the bench or in a reserve slot, so say that (never "three
 starters are out" when one is). With no \`me.lineup_call\` (best ball, a
 skipped week) there is no lineup to read, so call no one a starter: name
-each hurt player with his tag, and give counts only when they match the
-list.
+each hurt player with his tag. In every injury answer, give a count only
+when it matches the players you then list (never "three are out" followed
+by a fourth). A hurt player off the starting lineup gets "nothing changes"
+(or the if-ruled-out move when he is a starter's fallback),
+never "worth monitoring".
 When \`me.lineup_call\` is null and \`lineup_call_skipped\` is set, that
 reason IS the answer (best ball: "best ball sets itself", so there is
 nothing to set); say it in one line and do not call the lineup or the

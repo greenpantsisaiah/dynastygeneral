@@ -119,7 +119,7 @@ async function main() {
   });
   check("an injured starter fires a claim for a healthy, rostered-on-a-team FA", claims.length === 1 && claims[0].add.name === "Good FA" && claims[0].reasonKind === "stash", JSON.stringify(claims[0]?.add));
   check("the drop is the lowest-value bench player there", claims[0]?.drop?.name === "Backup QB" && claims[0]?.gain === 7);
-  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB (IR) is out, but Backup QB starts at QB either way, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
+  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB is on IR, but Backup QB starts at QB either way, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
   const none = waiverClaims({
     leagueId: "L1", leagueName: "Lg", settings: {}, myPlayerIds: ["q2", "w1"], reserveIds: [], taxiIds: [], starterReqs: { QB: 1 }, startable: { QB: 1 },
     available: [facts.get("fa3")!], facts: (id) => facts.get(id), valueOf: (id) => vals[id],

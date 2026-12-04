@@ -12,6 +12,18 @@
  */
 
 /** Plain words for the fields Coach is most tempted to cite. */
+import { BANNED_PHRASES } from "@/lib/voice/tagline-rules";
+
+/**
+ * Banned voice phrases (BANNED_PHRASES, OR20 and the voice rule) found in a
+ * Coach reply. The route logs `[coach:voice]` (opens an incident); the reply
+ * still ships, because a rewrite of a phrase could change its meaning.
+ */
+export function bannedPhrasesIn(reply: string): string[] {
+  const low = reply.toLowerCase();
+  return BANNED_PHRASES.filter((b) => low.includes(b.phrase)).map((b) => b.phrase);
+}
+
 const PLAIN: Record<string, string> = {
   taxi_advisable: "his role read",
   taxi_advisable_reason: "his role read",
@@ -59,5 +71,8 @@ export function scrubFieldNames(reply: string, keys: ReadonlySet<string>): { tex
   // Voice A has no em dashes; the model still writes one now and then (live
   // probe on #392, best ball: "No lineup moves needed or possible, the
   // platform..."). A comma keeps the sentence readable.
-  return { text: text.replace(/\s*\u2014\s*/g, ", "), leaked: [...leaked] };
+  // The chat renders plain text, so markdown bold printed as raw asterisks
+  // (live 390px check after #392: "**start LeQuint Allen Jr. for Tank Bigsby**").
+  const plain = text.replace(/\s*\u2014\s*/g, ", ").replace(/\*\*([^*]+?)\*\*/g, "$1").replace(/\*\*/g, "");
+  return { text: plain, leaked: [...leaked] };
 }
