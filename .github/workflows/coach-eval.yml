@@ -12,11 +12,16 @@ on:
   schedule:
     - cron: "0 14 * * 1" # Monday 8 AM Central, before the weekly review
   workflow_dispatch:
+    inputs:
+      probe:
+        description: 'Live Coach probe instead of scoring: one "League name|question" per line (scripts/coach-probe.ts)'
+        required: false
+        default: ""
   pull_request:
     types: [labeled]
 
 concurrency:
-  group: coach-eval-${{ github.ref }}
+  group: coach-eval-${{ github.ref }}-${{ inputs.probe != '' && 'probe' || 'score' }}
   cancel-in-progress: false
 
 jobs:
@@ -31,10 +36,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Score the Coach test set ($20 cap)
+      - name: Live Coach probe
+        if: github.event_name == 'workflow_dispatch' && inputs.probe != ''
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: npx tsx --tsconfig tsconfig.json scripts/coach-eval.ts --max-usd 20 --write | tee coach-eval.log
+          COACH_PROBE: ${{ inputs.probe }}
+        run: npx tsx --tsconfig tsconfig.json scripts/coach-probe.ts
+      - name: Score the Coach test set ($20 cap)
+        if: github.event_name != 'workflow_dispatch' || inputs.probe == ''
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        # pipefail: a failed run must fail the job, not pass through tee.
+        run: |
+          set -o pipefail
+          npx tsx --tsconfig tsconfig.json scripts/coach-eval.ts --max-usd 20 --write | tee coach-eval.log
       - name: Summary
         if: always()
         run: |
@@ -47,6 +62,9 @@ jobs:
             tail -40 coach-eval.log 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # Also in the job log, which agents can read when artifact downloads are blocked.
+          for f in docs/team/coach-quality/runs/*.md; do [ -f "$f" ] && { echo "=== $f"; cat "$f"; }; done
+          git diff -- docs/team/coach-quality/scores.md || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -660,6 +660,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "the three analysts' drop split comes from one engine path, the same line the brief prints",
     },
     {
+      field: "lineup_call",
+      derivedFrom: "loadCoachLineupCall(",
+      note: "this week's lineup call is the same game-day read /home's lineup card and the Game Day email print (launch gate 2026-12-04)",
+    },
+    {
       field: "league_state",
       derivedFrom: "tradeWindow(",
       note: "trades-closed state comes from the tradeWindow canonical on every turn, not only inside the flagged contend_or_sell verdict",
