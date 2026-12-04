@@ -3,6 +3,11 @@ Author: <role>
 Tier: green | yellow | red (and why)
 Flag: <flag name or "none">
 
+Pillar: <ids from docs/purpose/PURPOSE_TREE.md for every pillar whose code changed>
+Serves: <one sentence: how this serves that pillar's purpose>
+Journeys: <journey ids run or added>
+Design note: <docs/design/....md, or "not needed (<reason>)" for under 150 src lines and no new src file>
+
 ## What changed and why
 
 <30-second plain-language summary>
