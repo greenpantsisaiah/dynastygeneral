@@ -1,0 +1,29 @@
+# Dynasty General
+
+> Dynasty General reads your Sleeper fantasy football leagues and gives advice on picks, trades and lineups across every dynasty league you're in. It shows how each opponent is building, what kind of team you built, and your chances to win the title.
+
+Facts (each one traces to the product's claims register):
+
+- Sign up with an email and a Sleeper username. No password.
+- Type your Sleeper username and see every league you're in on one page: playoff and title odds, your best and thinnest position group against the league, and the rival you're chasing.
+- Reads each league's format off Sleeper: superflex, TE premium, kickers and defenses where the league rosters them.
+- Playoff and title odds come from 5,000 simulated seasons of each league.
+- Three analysts (the Moneyballer, the Strategist, the Gambler) weigh in on every keep-or-sell call, each on the same numbers.
+- Up to 3 trades worth trying per week, one per league; each names the player, the manager to ask, and what to ask for from their bench or picks.
+- Every Tuesday during the season: your odds in each league and the trades worth trying, by email.
+- Sunday before kickoff: your chance to win each matchup, your playoff chance with a win and with a loss, and lineup fixes.
+- During a draft: one call per pick with the reasoning and the odds the player is still there at your next turn.
+- Free during the beta.
+
+## Pages
+
+- [Home and signup](https://dynastygeneral.app/): what the product does, with a sample, and the signup form
+- [How it works](https://dynastygeneral.app/how-it-works): how the engine turns a league into one decision
+- [Methodology](https://dynastygeneral.app/methodology): how the engine is measured and what it is tested against
+- [Pricing](https://dynastygeneral.app/pricing): plans
+- [Library](https://dynastygeneral.app/library): long-form dynasty research articles
+
+## Optional
+
+- [Changelog](https://dynastygeneral.app/changelog): what shipped and when
+- [Privacy](https://dynastygeneral.app/privacy): what data is kept
