@@ -581,6 +581,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new email or value surface without the credit, or wording that implies FantasyCalc endorses Dynasty General.
 - **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
 
+### Coach prompt (system prompt, current_state payload, guards)
+
+- **Canonical**: `buildCoachPrompt(args)` in `src/lib/coach/build-prompt.ts` (with `COACH_CONTRACT`, `CONTEND_OR_SELL_PROMPT`)
+- **Returns**: `{ system, contextPayload, guards, identities, rosteredPlayers, leagueState, nextPickLabel, standingCallName }`, or `{ ok: false, status, error }` when the league is missing.
+- **Consumers**: the Coach route (`api/coach/[leagueId]/route.ts`, which keeps auth, caps, the model call and post-model checks) and the Coach eval harness (`scripts/coach-eval.ts`, CI `coach-eval.yml`).
+- **Anti-pattern**: building Coach context or prompt text inside the route, or a harness that re-creates the prompt. The scored prompt must be the shipped prompt. `evals/coach-prompt.test.ts` checks the route calls the builder, builds no payload of its own, and that the harness uses the route's model, sampling and tools.
+- **Bug class avoided**: 2026-12-01 Coach could not be scored: the route built the prompt inline, so nothing outside an HTTP request could produce it (PR #89 closed stale), and every Coach PR merged without a score.
+
 ## Adding a new entry
 
 Use this template:

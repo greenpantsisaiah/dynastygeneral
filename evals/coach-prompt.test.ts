@@ -1,0 +1,74 @@
+/**
+ * The Coach prompt has one builder (`buildCoachPrompt`, src/lib/coach/build-prompt.ts)
+ * that the route and the eval harness (scripts/coach-eval.ts) both call, so the
+ * scored prompt is the shipped prompt.
+ *
+ *   npx tsx --tsconfig tsconfig.json evals/coach-prompt.test.ts
+ */
+
+import { readFileSync } from "node:fs";
+import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+
+let passed = 0;
+let failed = 0;
+function check(name: string, ok: boolean, detail?: string) {
+  if (ok) passed++;
+  else failed++;
+  console.log(`  ${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
+}
+
+async function main() {
+  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  installSnapshotFetch(snap);
+  const quiet = { warn: console.warn, error: console.error };
+  const { buildCoachPrompt, COACH_CONTRACT } = await import("../src/lib/coach/build-prompt");
+  const { SYSTEM_PROMPT } = await import("../src/lib/engine/system-prompt");
+  const europa = snap.leagues.find((l) => l.league.name === "Europa");
+
+  console.log("1. The builder runs on the committed snapshot");
+  console.warn = () => {};
+  console.error = () => {};
+  const r = await buildCoachPrompt({
+    leagueId: europa!.league.league_id,
+    username: "izzydabomb",
+    message: "Add Mac Jones, drop Jalen McMillan?",
+    activePlays: [],
+    companionBeat: null,
+    userId: "anonymous-dev",
+  }).finally(() => Object.assign(console, quiet));
+  check("Europa prompt builds", r.ok, r.ok ? "" : `${r.status} ${r.error}`);
+  if (r.ok) {
+    check("system prompt is the shared prompt plus the Coach contract", r.system.startsWith(SYSTEM_PROMPT) && r.system.includes(COACH_CONTRACT));
+    const me = (r.contextPayload as { me?: { drop_candidates?: unknown[]; roster_room?: unknown } }).me;
+    check("payload carries the drop list and roster room", Array.isArray(me?.drop_candidates) && !!me?.roster_room);
+    check("guards carry the season clock", r.guards.length > 0);
+  }
+  const missing = await buildCoachPrompt({ leagueId: "1", username: "", message: "hi", activePlays: [], companionBeat: null, userId: "anonymous-dev" });
+  check("an unknown league returns 404, not a throw", !missing.ok && missing.status === 404);
+
+  console.log("2. The route and the harness send the same request");
+  const route = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
+  const harness = readFileSync("scripts/coach-eval.ts", "utf8");
+  check("the route builds its prompt with buildCoachPrompt", route.includes("await buildCoachPrompt("));
+  check("the route builds no payload of its own", !route.includes("const contextPayload = {"));
+  check("the harness calls the same builder", harness.includes("buildCoachPrompt("));
+  const model = route.match(/model: "([^"]+)",\n\s+max_tokens: (\d+),\n\s+temperature: ([\d.]+)/);
+  check(
+    "the harness uses the route's model, max tokens and temperature",
+    !!model &&
+      harness.includes(`COACH_MODEL = "${model[1]}"`) &&
+      harness.includes(`COACH_MAX_TOKENS = ${model[2]}`) &&
+      harness.includes(`COACH_TEMPERATURE = ${model[3]}`),
+    model ? model.slice(1).join(", ") : "route model not found",
+  );
+  check("the harness sends the route's web search tool", /max_uses: 3/.test(route) && /max_uses: 3/.test(harness));
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
