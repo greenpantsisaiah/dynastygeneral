@@ -32,7 +32,7 @@ async function main() {
   const { buildDecisionItems } = await import("../src/lib/decisions/items");
   const { briefItemRows } = await import("../src/lib/decisions/emailed-calls");
   const { emailedClaimsFromRows, pinEmailedClaims, withLiveDrop } = await import("../src/lib/decisions/emailed-claims");
-  const { claimDrop, claimAsk } = await import("../src/lib/email/trade-desk/render");
+  const { claimDrop, claimAsk, holdAsk } = await import("../src/lib/email/trade-desk/render");
   const { nextBriefSend } = await import("../src/lib/email/brief-schedule");
   type ClaimItem = import("../src/lib/decisions/items").ClaimItem;
 
@@ -95,8 +95,25 @@ async function main() {
     check("the card says what the brief said", /^Updated since the brief, which said drop /.test(claimDrop(moved)) && claimDrop(moved).includes(withDrop.drop!.name), claimDrop(moved));
     check("the Coach prefill names the new drop, not 'the brief says'", claimAsk(moved).startsWith(`Add ${withDrop.add.name}, drop Deshaun Watson`), claimAsk(moved));
     check("same drop: the emailed claim is untouched", withLiveDrop(withDrop, [{ ...liveClaim, drop: withDrop.drop }], lg) === withDrop);
-    check("a live drop no longer on the roster is ignored", withLiveDrop(withDrop, [liveClaim], { ...lg, myPlayerIds: [withDrop.drop!.id] }) === withDrop);
+    check("a live drop no longer on the roster is ignored", withLiveDrop(withDrop, [liveClaim], { ...lg, myPlayerIds: [withDrop.drop!.id] } as typeof lg) === withDrop);
   } else check("fixture has a one-drop emailed claim", false);
+
+  console.log("\n6. The engine withdrew an emailed stash (every drop projected to score): /home says so, no stale move");
+  if (withDrop) {
+    const hold = { leagueId: withDrop.leagueId, leagueName: withDrop.leagueName, position: withDrop.position, add: withDrop.add, keep: withDrop.drop ? { id: withDrop.drop.id, name: withDrop.drop.name } : null, line: `No claim in ${withDrop.leagueName.trim()}: keep ${withDrop.drop?.name}.` };
+    const pinnedHold = pinEmailedClaims({ model: { ...live, claimHolds: [hold] }, emailed });
+    check("the withdrawn claim is not shown as a move", !(pinnedHold.claims ?? []).some((c) => c.leagueId === withDrop.leagueId && c.add.id === withDrop.add.id));
+    const ph = (pinnedHold.claimHolds ?? []).find((h) => h.leagueId === withDrop.leagueId);
+    check("the updated hold's Coach prefill says what the brief said, not 'the brief says no claim'", !!ph && holdAsk(ph).startsWith(`The brief said add ${withDrop.add.name}`), ph ? holdAsk(ph) : "");
+    check("the hold says what the brief said", (pinnedHold.claimHolds ?? []).some((h) => h.leagueId === withDrop.leagueId && (h.changedFrom ?? "").startsWith(`add ${withDrop.add.name}, drop ${withDrop.drop!.name}`)), JSON.stringify(pinnedHold.claimHolds));
+    // Two emailed adds withdrawn by one merged hold: /home cites both, not the last one.
+    const second = { ...withDrop, add: { ...withDrop.add, id: "zz-second", name: "Second Add" } };
+    const merged = { ...hold, alsoAdds: [second.add] };
+    const both = pinEmailedClaims({ model: { ...live, claimHolds: [merged] }, emailed: { ...emailed!, claims: [...emailed!.claims, second] } });
+    const mh = (both.claimHolds ?? []).find((h) => h.leagueId === withDrop.leagueId);
+    check("a merged hold cites every emailed add it replaces", !!mh && (mh.changedFrom ?? "").includes(`add ${withDrop.add.name}`) && (mh.changedFrom ?? "").includes("add Second Add"), mh?.changedFrom ?? "");
+    check("neither withdrawn add is shown as a move", !(both.claims ?? []).some((c) => c.leagueId === withDrop.leagueId && [withDrop.add.id, "zz-second"].includes(c.add.id)));
+  }
 
   console.log("\n4. No emailed claims: /home reads the live claims");
   check("live claims pass through untouched", pinEmailedClaims({ model: live, emailed: null }) === live);

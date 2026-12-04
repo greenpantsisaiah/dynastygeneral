@@ -26,7 +26,7 @@ import type { DeskLookBack } from "@/lib/email/trade-desk/model";
 import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
-import { waiverClaims, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { waiverClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
 import { fetchNflSchedule } from "@/lib/email/game-day/schedule";
@@ -163,6 +163,7 @@ export async function buildBriefLeagues(args: {
       // Waiver pickups ("Worth claiming"): best ball sets itself, and a
       // finished season has no waivers worth naming.
       let waivers: WaiverClaim[] = [];
+      const waiverHolds: ClaimHold[] = [];
       try {
         const me = ctx.snapshot.rosters.find((r) => r.is_me);
         const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
@@ -190,6 +191,7 @@ export async function buildBriefLeagues(args: {
               afterWeek: resultsWeek,
               rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
             }),
+            onHold: (h) => waiverHolds.push(h),
           });
         }
       } catch (err) {
@@ -255,6 +257,7 @@ export async function buildBriefLeagues(args: {
         playoff,
         lookBack,
         waivers,
+        waiverHolds,
         rosteredIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids),
         myPlayerIds: ((m) => (m ? [...m.player_ids, ...(m.reserve_player_ids ?? []), ...(m.taxi_player_ids ?? [])] : undefined))(ctx.snapshot.rosters.find((r) => r.is_me)),
       });

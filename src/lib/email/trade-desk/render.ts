@@ -24,7 +24,7 @@ import {
   isShortAt,
 } from "./model";
 import type { CallGrade, CallReceipt, CheckedCall, LineupSwap } from "./look-back";
-import type { WaiverClaim } from "./waivers";
+import type { ClaimHold, WaiverClaim } from "./waivers";
 
 /** A league page link that identifies the reader's roster even when signed out. */
 export function leagueHref(appUrl: string, m: TradeDeskModel, leagueId: string, sub = ""): string {
@@ -838,7 +838,7 @@ export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim
   const base = leagueHref(appUrl, m, c.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(claimAsk(c))}`;
 }
-export const CLAIM_NOTE = "No points projection and no bid amount: the brief names a bid once bids can be graded.";
+export const CLAIM_NOTE = "No bid amount yet: the brief names one once bids can be graded.";
 function claimsHtml(m: TradeDeskModel, appUrl: string): string {
   const cs = m.claims ?? [];
   if (!cs.length) return "";
@@ -853,6 +853,32 @@ ${p(`<a href="${esc(leagueHref(appUrl, m, c.leagueId))}" style="color:${C.ink2};
 ${i === cs.length - 1 ? p(CLAIM_NOTE, 11, C.mute, 10) : ""}`, C.green),
     )
     .join("");
+}
+/** The Coach prefill for a withdrawn stash claim. */
+const holdAdds = (h: ClaimHold) => {
+  const n = [h.add, ...(h.alsoAdds ?? [])].map((a) => a.name);
+  return n.length <= 1 ? n.join("") : `${n.slice(0, -1).join(", ")} or ${n[n.length - 1]}`;
+};
+export const holdAsk = (h: ClaimHold) =>
+  h.changedFrom
+    ? `The brief said ${h.changedFrom} in ${h.leagueName.trim()}; now the engine says no claim${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`
+    : `The brief says no claim in ${h.leagueName.trim()}${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`;
+export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): string {
+  const base = leagueHref(appUrl, m, h.leagueId, "/coach");
+  return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(holdAsk(h))}`;
+}
+/** "Checked waivers": one line per league where a stash claim was withdrawn (OR16: say what was checked). */
+function holdsHtml(m: TradeDeskModel, appUrl: string): string {
+  return (m.claimHolds ?? [])
+    .map((h) =>
+      card(`${kicker(`Checked waivers · ${esc(h.leagueName)}`, C.green)}
+${p(esc(h.line), 15, C.ink, 6)}
+<div style="margin-top:14px;">${button("Ask Coach about this &rarr;", holdCoachHref(appUrl, m, h))}</div>`, C.green),
+    )
+    .join("");
+}
+function holdsText(m: TradeDeskModel, appUrl: string): string[] {
+  return (m.claimHolds ?? []).flatMap((h) => [`CHECKED WAIVERS · ${h.leagueName}`, h.line, `Ask Coach: ${holdCoachHref(appUrl, m, h)}`, ""]);
 }
 function claimsText(m: TradeDeskModel, appUrl: string): string[] {
   const cs = m.claims ?? [];
@@ -875,7 +901,7 @@ ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
   const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
   const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
-  const body = hero + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? weekHtml(m, a.appUrl) + lookBackHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
+  const body = hero + cards + claimsHtml(m, a.appUrl) + holdsHtml(m, a.appUrl) + (m.leagues.length ? weekHtml(m, a.appUrl) + lookBackHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -906,6 +932,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
     out.push(m.tier === "pro" ? `Open the offer to ${c.buyer.label}: ${tradeHref(a.appUrl, m, c, a.season)}` : `Pro: the ready-to-send offer and message. ${a.appUrl}/pricing`, "");
   });
   out.push(...claimsText(m, a.appUrl));
+  out.push(...holdsText(m, a.appUrl));
   if (m.leagues.length) out.push(`WEEK ${m.resultsWeek} ACROSS YOUR ${plural(m.leagues.length, "LEAGUE").toUpperCase()}`);
   const wh = playoffHeadline(m) ?? weekHeadline(m);
   if (m.leagues.length && wh) out.push(wh);

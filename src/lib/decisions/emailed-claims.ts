@@ -125,8 +125,21 @@ export function pinEmailedClaims(args: {
 }): TradeDeskModel {
   if (!args.emailed || !args.emailed.claims.length) return args.model;
   const byId = new Map(args.model.leagues.map((l) => [l.leagueId, l]));
-  const claims = args.emailed.claims
-    .filter((c) => claimStillOpen(c, byId.get(c.leagueId)))
-    .map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
-  return { ...args.model, claims };
+  const open = args.emailed.claims.filter((c) => claimStillOpen(c, byId.get(c.leagueId)));
+  // An emailed claim the engine has since checked and withdrawn (a stash whose
+  // drop is projected to score) is not shown as a move: /home says what the
+  // engine found instead (Isaiah, Dec 3: keep Jalen McMillan).
+  const holds = args.model.claimHolds ?? [];
+  const withdrawn = (c: WaiverClaim) =>
+    holds.find((h) => h.leagueId === c.leagueId && [h.add, ...(h.alsoAdds ?? [])].some((a) => a.id === c.add.id));
+  const claims = open.filter((c) => !withdrawn(c)).map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
+  // Per hold, not per league: a merged hold can replace two emailed adds, and
+  // two separate holds in one league each cite only the claim they replace.
+  const said = (c: WaiverClaim) => `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`;
+  const changedFrom = (h: (typeof holds)[number]) => {
+    const ids = new Set([h.add, ...(h.alsoAdds ?? [])].map((a) => a.id));
+    const was = open.filter((c) => c.leagueId === h.leagueId && ids.has(c.add.id)).map(said);
+    return was.length ? was.join(" and ") : null;
+  };
+  return { ...args.model, claims, claimHolds: holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; }) };
 }

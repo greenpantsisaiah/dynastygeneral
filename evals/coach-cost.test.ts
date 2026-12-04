@@ -130,7 +130,7 @@ console.log("Cached prefix is stable across requests");
   );
   // Route wiring: the identity block joins the guards (uncached) and the
   // cached contextPayload never reads the per-request timestamp.
-  const route = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
+  const route = readFileSync("src/lib/coach/build-prompt.ts", "utf8");
   check("route passes identityBlock through guards", /const guards = `[^`]*\$\{identityBlock\}`/.test(route));
   const payloadStart = route.indexOf("const contextPayload = {");
   const payloadEnd = route.indexOf("\n  };", payloadStart);
