@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { ROW_MAX_CHARS, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { ROW_MAX_CHARS, ifOutClause, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
@@ -21,6 +21,7 @@ import type { WeekGame } from "../src/lib/email/game-day/lineup";
 import { resolveSendMode } from "../src/lib/email/send-guard";
 import { weekGuard } from "../src/lib/email/game-day/week-guard";
 import { gameDayFrom } from "../src/lib/email/sender";
+import { gameDayRows } from "../src/lib/decisions/emailed-calls";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
@@ -409,11 +410,30 @@ console.log("not playing");
   sp.set("t1", { player_id: "t1", full_name: "Ty Q", position: "TE", team: "SEA", injury_status: "Questionable", status: "Active" } as unknown as SleeperPlayer);
   sp.set("t2", { player_id: "t2", full_name: "Tad Hurt", position: "TE", team: "BAL", injury_status: null, status: "Active" } as unknown as SleeperPlayer);
   const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
-  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 20, t2: 4 });
+  // A close call (10 vs 8 a game): keeping the starter is a real choice, so the keep line stays.
+  for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 10, t2: 8 });
   const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
   const lines = strategistRead([r]).lines.join(" ");
   const m = /keep Ty Q in[^.]*\.[^.]*Ty Q outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
   check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
+  check("a close keep call is not a stud keep", r.fixes.find((f) => f.starter?.id === "t1")?.studKeep === false);
+
+  // OR18 (#316): "Obviously I'll play JSN." A starter who clearly outscores his fallback (20 vs 4 a game)
+  // is a stud keep: every surface names only the fallback and its clock, never "keep him in".
+  const mw2 = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw2)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 20, t2: 4 });
+  const stud = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw2 }, now: sunday10 }) as LeagueLineup;
+  const sf = stud.fixes.find((f) => f.starter?.id === "t1");
+  check("a 20-a-game starter over a 4-a-game fallback is a stud keep", sf?.studKeep === true && !sf.startFallback, JSON.stringify(sf && { stud: sf.studKeep, sfb: sf.startFallback }));
+  const studLines = strategistRead([stud]).lines.join(" ");
+  const studHead = panelHeadline({ week: 12, leagues: [stud], skipped: [] });
+  const studRow = rowLine(stud);
+  const surfaces = `${studLines} | ${studHead} | ${studRow} | ${pendingChecks({ leagues: [stud] }).map((c) => ifOutClause(c, true)).join(" ")}`;
+  check("stud keep: no surface says 'keep Ty Q in'", !/keep Ty Q/i.test(surfaces), surfaces);
+  check("stud keep: the fallback and its clock are named", /if Ty Q is ruled out before [^,]*12:00 PM CT, start Tad Hurt/i.test(studLines) && /If Ty Q is ruled out before 12:00 PM CT, start Tad Hurt/.test(studRow), surfaces);
+  const saved = gameDayRows({ userId: "u", panel: { week: 12, leagues: [stud], skipped: [] } as never, season: "2026", templateVersion: "t", sendMode: "preview", sentAt: sunday10 })
+    .find((x) => x.kind === "lineup_fallback" && (x.item as { fix?: string }).fix === "game_time");
+  check("the saved game-day row carries stud_keep for the look-back", (saved?.item as { stud_keep?: boolean } | undefined)?.stud_keep === true);
 }
 
 {
@@ -702,8 +722,8 @@ console.log("send guard");
   {
     // Clauses that share a league, a deadline and a move merge into one (design-qa on #330).
     const pend = [
-      { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
-      { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
+      { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, keep: false, at: 1 },
+      { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, keep: false, at: 1 },
     ];
     check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, pick up the best free-agent RB for each one and start them. Nobody on that bench fits.", ifOutSentence(pend));
   }

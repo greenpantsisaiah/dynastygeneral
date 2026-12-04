@@ -726,7 +726,7 @@ export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string 
   };
 }
 const CALLS_ACTION = "No action this week. Every call above is settled or locked. This week's calls are at the top of this email.";
-const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more or the call was based on a stale read. Open marks a sell call you did not take; its value is checked in January. \"Left on bench\" is your best legal lineup minus your score, from final Sleeper points. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded.";
+const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more or the call was based on a stale read. Open marks a sell call you did not take; its value is checked in January. \"Left on bench\" is your best legal lineup minus your score, from Sleeper's points for last week's games. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded, and a call to keep a clear starter in is left out.";
 const actionBox = (lead: string, rest: string) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td style="background-color:${C.amberBg};border-radius:8px;padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(lead)}</b> ${esc(rest)}</td></tr></table>`;
 function callsCardHtml(m: TradeDeskModel): string {
