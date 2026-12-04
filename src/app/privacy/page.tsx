@@ -317,14 +317,22 @@ export default function PrivacyPage() {
                   launch, then deleted.
                 </li>
                 <li>
-                  League records listed above (emailed calls, logged
-                  calls, plays and paths, notes, dial settings): kept
-                  while your account exists and deleted with it. Emailed
-                  calls stay after their deadline so later briefs can
-                  check how they played out.
+                  Emailed calls and logged calls: kept while your account
+                  exists and deleted with it. Emailed calls stay after their
+                  deadline so later briefs can check how they played out.
                 </li>
-                <li>Shared trade verdicts: expire 365 days after sharing.</li>
-                <li>Feedback: kept until you ask us to delete it.</li>
+                <li>
+                  Plays and paths, notes and dial settings: kept until you
+                  use &quot;Wipe my server data&quot; or delete your account.
+                </li>
+                <li>
+                  Shared trade verdicts: expire 365 days after sharing, or
+                  sooner if you use &quot;Wipe my server data&quot;.
+                </li>
+                <li>
+                  Feedback: kept until you use &quot;Wipe my server data&quot;
+                  (feedback sent while signed in) or ask us to delete it.
+                </li>
                 <li>Trade screenshots: not retained server-side.</li>
                 <li>
                   Chat history (signed in), pinned briefings and everything
@@ -360,7 +368,8 @@ export default function PrivacyPage() {
                 &quot;Wipe my server data&quot; deletes right away everything you
                 typed or set: chat history, pinned briefings, notes on other
                 managers, dial settings, plays and paths, shared trade links
-                and feedback. It keeps your account, data that came from
+                and feedback, and clears the notes you typed on logged calls.
+                It keeps your account, data that came from
                 Sleeper and the calls the engine made. For anything else,
                 email us.
               </p>
