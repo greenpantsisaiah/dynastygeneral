@@ -1712,6 +1712,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         myCurrentValueRank: valueRank,
         totalTeams: snapshot.total_teams,
         championHistory: coachChampionHistory,
+        season: contendOrSell ? { title_pct: contendOrSell.odds.title_pct, teams: snapshot.total_teams } : null,
       });
     }
   }

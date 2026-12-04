@@ -71,6 +71,7 @@ export function buildLeagueCharacter(args: {
       myCurrentValueRank: rosterValueRank({ snap, rosterId: mine.roster_id, valueOf }),
       totalTeams: snap.total_teams,
       championHistory: args.championHistory ?? null,
+      season: args.verdict ? { title_pct: args.verdict.odds.title_pct, teams: snap.total_teams } : null,
     });
     posture = { category: p.category, headline: p.headline };
   }

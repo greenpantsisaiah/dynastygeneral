@@ -826,13 +826,22 @@ export const claimDrop = (c: WaiverClaim) =>
  * in a phone's input box. Coach's drop list and analysts run the same
  * engine, so it opens from this call (Isaiah, 2026-12-03).
  */
-export const claimAsk = (c: WaiverClaim) => {
+/**
+ * `from: "app"`: the prefill opened from /home or a league page. A claim
+ * there may never have been emailed (a new signup has no brief yet), so it
+ * states the call without "The brief says" (ad funnel audit 2026-12-04:
+ * a first-visit Coach box opened "The brief says no claim in 777.").
+ */
+export type AskFrom = { from?: "brief" | "app" };
+export const claimAsk = (c: WaiverClaim, opts: AskFrom = {}) => {
   const lg = c.leagueName.trim();
   const end = lg.endsWith(".") ? "" : ".";
+  const says = opts.from === "app" ? "" : "The brief says ";
+  const cap = (x: string) => (says ? x : x.charAt(0).toUpperCase() + x.slice(1));
   if (c.drop && c.dropChangedFrom?.length) return `Add ${c.add.name}, drop ${dropNames(c)} in ${lg}${end} Is that the right drop?`;
   return c.drop
-    ? `The brief says add ${c.add.name}, drop ${dropNames(c)} in ${lg}${end} Is that the right drop?`
-    : `The brief says add ${c.add.name} in ${lg}${end} Should I?`;
+    ? `${says}${cap(`add ${c.add.name}, drop ${dropNames(c)} in ${lg}${end}`)} Is that the right drop?`
+    : `${says}${cap(`add ${c.add.name} in ${lg}${end}`)} Should I?`;
 };
 export function claimCoachHref(appUrl: string, m: TradeDeskModel, c: WaiverClaim): string {
   const base = leagueHref(appUrl, m, c.leagueId, "/coach");
@@ -859,10 +868,10 @@ const holdAdds = (h: ClaimHold) => {
   const n = [h.add, ...(h.alsoAdds ?? [])].map((a) => a.name);
   return n.length <= 1 ? n.join("") : `${n.slice(0, -1).join(", ")} or ${n[n.length - 1]}`;
 };
-export const holdAsk = (h: ClaimHold) =>
+export const holdAsk = (h: ClaimHold, opts: AskFrom = {}) =>
   h.changedFrom
     ? `The brief said ${h.changedFrom} in ${h.leagueName.trim()}; now the engine says no claim${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`
-    : `The brief says no claim in ${h.leagueName.trim()}${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`;
+    : `${opts.from === "app" ? "No claim" : "The brief says no claim"} in ${h.leagueName.trim()}${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`;
 export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): string {
   const base = leagueHref(appUrl, m, h.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(holdAsk(h))}`;

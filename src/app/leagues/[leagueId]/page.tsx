@@ -1021,6 +1021,12 @@ export default async function LeagueHubPage({
   let lastVisitPositionCountDeltas: Partial<Record<string, number>> = {};
   let lastVisitLeagueRankDelta: number | null = null;
   let rosterPosture: RosterPosture | null = null;
+  // Re-runs the posture classifier with this season's title odds once the
+  // contend-or-sell verdict has loaded (it loads further down), so the
+  // banner never calls a title contender "Tank".
+  let classifyPostureWithSeason:
+    | ((season: { title_pct: number; teams: number }) => RosterPosture)
+    | null = null;
   let upcomingDraft: UpcomingDraftSummary | null = null;
   let classStrength: ClassStrength | null = null;
   let draftPathProjection: DraftPathProjection | null = null;
@@ -1300,15 +1306,18 @@ export default async function LeagueHubPage({
             (leagueSnapshot.draft.rounds ?? 0) > 6;
           const inActiveStartup =
             draftActive && isStartupDraft;
-          rosterPosture = inActiveStartup
-            ? null
-            : classifyRosterPosture({
-                snap: leagueSnapshot,
-                myRosterId: myRoster.roster_id,
-                myCurrentValueRank: valueRank,
-                totalTeams: leagueSnapshot.total_teams,
-                championHistory,
-              });
+          if (!inActiveStartup) {
+            const postureArgs = {
+              snap: leagueSnapshot,
+              myRosterId: myRoster.roster_id,
+              myCurrentValueRank: valueRank,
+              totalTeams: leagueSnapshot.total_teams,
+              championHistory,
+            };
+            rosterPosture = classifyRosterPosture(postureArgs);
+            classifyPostureWithSeason = (season) =>
+              classifyRosterPosture({ ...postureArgs, season });
+          }
 
           // Upcoming-draft summary. Only meaningful in pre-draft state
           // for now; we compute it always for cheap access by the
@@ -2066,6 +2075,12 @@ export default async function LeagueHubPage({
       if (res.ok) {
         contendOrSell = res.verdict;
         contendResultsWeek = res.resultsWeek;
+        if (classifyPostureWithSeason) {
+          rosterPosture = classifyPostureWithSeason({
+            title_pct: res.verdict.odds.title_pct,
+            teams: leagueSnapshot.total_teams,
+          });
+        }
       }
     } catch (err) {
       captureError(issues, "hub:contend-or-sell", err);
@@ -2740,7 +2755,7 @@ export default async function LeagueHubPage({
                       leagueName={h.leagueName}
                       line={h.line}
                       changedFrom={h.changedFrom ?? null}
-                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: holdAsk(h) })}`}
+                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: holdAsk(h, { from: "app" }) })}`}
                     />
                   ))}
                   {weekCall?.kind === "trade" && (
