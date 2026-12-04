@@ -198,7 +198,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 **Journeys.**
 
 - `league-page-first-move` (partly checked, `scripts/journeys/run.cjs`): A league-mate taps a league link from the email on a phone, signed out. Passes when: No sideways scroll, no error text, the lead decision is not covered by floating pills, and it names a move or a hold. Gap: Runs nightly on production and on every PR preview once the Vercel bypass secret is set. Issue #298 reproduces today (12 Man. and Europa lead with 'Nothing to trade this week.' and no move) and is tracked as known open.
-- `league-page-same-call` (not checked): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Issue #298. No test renders the league page's lead item against /home's.
+- `league-page-same-call` (partly checked, `scripts/journeys/run.cjs`): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Signed-in journey `league-page-matches-home` (production, nightly) compares each /home lineup move with its league page. Issue #298 reproduces (Dec 4: Dynasty Disasters omits LeQuint Allen Jr. over Tank Bigsby; Finders Keepers leads with 'Nothing to trade this week') and is tracked as known open. Previews run signed out.
 
 **Code.** `src/app/leagues/**`, `src/components/league/**`
 
@@ -219,8 +219,9 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Journeys.**
 
-- `coach-mobile-ask` (not checked): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: No browser test of the chat UI at any width. The mobile input bug was found by Isaiah.
+- `coach-mobile-ask` (partly checked, `scripts/journeys/run.cjs`): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: Signed-in journey `coach-knows-home-move` types and sends at 390px nightly on production (box visible, uncovered, 16px+, typing lands, answer within 30 s). The on-screen keyboard is not simulated.
 - `coach-matches-engine` (partly checked, `evals/coach-league-identity.test.ts`): Isaiah asks Coach 'who should I drop for the TE add?' in 12 Man. Passes when: Coach's answer names the engine's add and drop, and a post-answer check flags any contradiction. Gap: Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.
+- `coach-knows-home-move` (partly checked, `scripts/journeys/run.cjs`): On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged. Passes when: Coach names the same start and sit /home shows, and never says lineup data is not in its context. Gap: Issue #393 reproduces (Dec 4: Coach said lineup data is not in its context and named neither LeQuint Allen Jr. nor Tank Bigsby); tracked as known open. Production nightly only.
 
 **Code.** `src/app/api/coach/**`, `src/lib/coach/**`, `src/components/league/coach-chat.tsx`, `src/components/league/ask-coach-button.tsx`
 

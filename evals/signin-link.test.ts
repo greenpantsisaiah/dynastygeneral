@@ -18,6 +18,7 @@ import {
 import { safeNextPath } from "../src/lib/auth/safe-next";
 import { csrfMatches, renderConfirmHtml, sameOriginPost } from "../src/lib/auth/confirm-page";
 import { buildConfirmUrl, composeSignInEmail } from "../src/lib/auth/signin-link";
+import { bearerMatches, journeyAccount, JOURNEY_TEST_ACCOUNTS } from "../src/lib/auth/journey-signin";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -126,6 +127,15 @@ check("login no longer promises first-sign-in account creation", !login.includes
 for (const [n, s] of [["login", login], ["form", form], ["banner", banner]] as const) {
   check(`${n} copy has no em dash`, !/—/.test(s));
 }
+
+// Signed-in journeys (launch gate 2026-12-04): the ops route mints a link
+// only for the fixed test account and only with the health token.
+check("journey sign-in defaults to the test account", journeyAccount(null) === JOURNEY_TEST_ACCOUNTS[0]);
+check("journey sign-in refuses any other address", journeyAccount("someone@example.com") === null && journeyAccount("isaiah@nextupleader.com") === null);
+check("journey sign-in needs the bearer token", bearerMatches("Bearer abc", "abc") && !bearerMatches("Bearer abc", "") && !bearerMatches(null, "abc") && !bearerMatches("Bearer abd", "abc"));
+const journeyRoute = read("src/app/api/ops/journey-signin/route.ts");
+check("journey route checks the token before minting", journeyRoute.indexOf("bearerMatches(") < journeyRoute.indexOf("generateLink("));
+check("journey route never sends mail", !/resend|emails\.send/i.test(journeyRoute));
 
 if (failed) {
   console.log(`\n${failed} failed`);

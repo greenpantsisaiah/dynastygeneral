@@ -79,7 +79,175 @@ async function uncovered(page, locator, label) {
   return hit ? `${label} is covered by a floating element ("${hit}")` : null;
 }
 
+// Signed-in journeys (launch gate, 2026-12-04). With HEALTH_TOKEN set, the
+// runner signs in as the fixed test account through /api/ops/journey-signin
+// (src/lib/auth/journey-signin.ts) and walks /home, every league page and
+// Coach the way a new user does. Without it they are skipped with a notice.
+const HEALTH_TOKEN = process.env.HEALTH_TOKEN || "";
+// Local runs can reuse a saved signed-in browser state instead.
+const STORAGE_STATE = process.env.JOURNEY_STORAGE_STATE || "";
+const CAN_SIGN_IN = Boolean(HEALTH_TOKEN || STORAGE_STATE);
+
+async function signIn(page) {
+  if (STORAGE_STATE) {
+    await page.goto(url("/home"), { waitUntil: "networkidle", timeout: 90_000 });
+    return;
+  }
+  const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
+    headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
+  });
+  if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
+  const { confirm_url } = await res.json();
+  await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.locator("button, input[type=submit]").first().click();
+  await page.waitForURL(/\/home/, { timeout: 60_000 });
+  await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+}
+
+/**
+ * /home lineup moves: each "Make N change: start X for Y" line with the
+ * "Fix <league>" link under it (/lineup/<leagueId>?u=<username>). Returns the
+ * league page href the same user would open.
+ */
+async function homeMoves(page) {
+  return page.evaluate(() => {
+    const text = document.body.innerText;
+    const fixes = [...document.querySelectorAll("a[href*='/lineup/']")]
+      .map((a) => ({ label: a.innerText.replace(/^fix\s+/i, "").replace(/\s*\u2192\s*$/, "").trim(), href: a.getAttribute("href") }))
+      .filter((f) => /^\/lineup\/\d+/.test(f.href));
+    const out = [];
+    for (const f of fixes) {
+      const at = text.indexOf(`Fix ${f.label}`);
+      if (at < 0) continue;
+      const before = text.slice(0, at);
+      const m = [...before.matchAll(/Make \d+ changes?: ([^\n]+)/g)].pop();
+      const u = new URL(f.href, location.origin);
+      const leagueId = u.pathname.split("/")[2];
+      const username = u.searchParams.get("u") || "";
+      out.push({
+        league: f.label,
+        leagueId,
+        move: m ? m[1].trim() : null,
+        href: `/leagues/${leagueId}${username ? `?username=${encodeURIComponent(username)}` : ""}`,
+      });
+    }
+    return out;
+  });
+}
+
+/** /home renders at least one league tile. */
+async function homeTileCount(page) {
+  return page.locator("a[href*='/leagues/']").count();
+}
+
+/** Player-like names in a move line ("Start LeQuint Allen over Tank Bigsby"). */
+function namesIn(move) {
+  const stop = /^(Start|Sit|Add|Drop|Claim|Offer|Bench|Swap|Trade|Set|Check|Fix|Talk|First|By|PM|AM|CT|Sun|Sat|Mon|Tue|Wed|Thu|Fri)$/;
+  const words = (move || "").match(/[A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+/g) || [];
+  return words
+    .map((w) => w.split(/\s+/).filter((x) => !stop.test(x)).join(" "))
+    .filter((w) => w.split(" ").length >= 2);
+}
+
 const JOURNEYS = [
+  {
+    id: "signed-in-home",
+    pillar: "home",
+    signedIn: true,
+    story: "A new user signs in from the email link and lands on /home.",
+    async run(page) {
+      const problems = [];
+      const t0 = Date.now();
+      await signIn(page);
+      const secs = (Date.now() - t0) / 1000;
+      if (secs > 20) problems.push(`sign-in to a loaded /home took ${secs.toFixed(1)} s`);
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(p);
+      }
+      if ((await homeTileCount(page)) === 0) problems.push("/home shows no league tiles");
+      return problems;
+    },
+  },
+  {
+    id: "league-page-matches-home",
+    pillar: "league-page",
+    signedIn: true,
+    knownOpen: [298],
+    story: "A signed-in user sees a lineup move on /home, opens that league, and sees the same move.",
+    async run(page, width) {
+      const problems = [];
+      await signIn(page);
+      const tiles = (await homeMoves(page)).filter((t) => t.move);
+      if (tiles.length === 0) return []; // no lineup move on /home this week: nothing to compare
+      for (const t of tiles) {
+        await page.goto(url(t.href), { waitUntil: "networkidle", timeout: 90_000 });
+        for (const check of [noHorizontalScroll, noErrorBoundary]) {
+          const p = await check(page);
+          if (p) problems.push(`${t.league}: ${p}`);
+        }
+        const body = await page.locator("main, body").first().innerText();
+        const names = namesIn(t.move);
+        const missing = names.filter((n) => !body.includes(n));
+        if (names.length && missing.length === names.length) {
+          problems.push(`${t.league}: KNOWN_OPEN#298 /home says "${t.move}" but the league page names none of ${names.join(", ")}`);
+        }
+        const leadWindow = body.slice(0, 1500);
+        if (/nothing to trade this week/i.test(leadWindow) && !names.some((n) => leadWindow.includes(n))) {
+          problems.push(`${t.league}: KNOWN_OPEN#298 leads with "Nothing to trade this week" while /home has "${t.move}"`);
+        }
+        if (width === "phone") break; // phone checks the first league only; desktop walks every one
+      }
+      return problems;
+    },
+  },
+  {
+    id: "coach-knows-home-move",
+    pillar: "coach",
+    signedIn: true,
+    phoneOnly: true,
+    knownOpen: [393],
+    story: "On a phone, a signed-in user asks Coach about the move /home gave them.",
+    async run(page) {
+      const problems = [];
+      await signIn(page);
+      const t = (await homeMoves(page)).find((x) => x.move && namesIn(x.move).length);
+      if (!t) return []; // no lineup move on /home this week
+      const u = new URL(t.href, BASE);
+      const coachPath = `${u.pathname.replace(/\/$/, "")}/coach${u.search}`;
+      await page.goto(url(coachPath), { waitUntil: "networkidle", timeout: 90_000 });
+      const box = page.locator("textarea").first();
+      if ((await box.count()) === 0) return [`${t.league}: no Coach box on ${coachPath}`];
+      await box.waitFor({ state: "visible", timeout: 60_000 });
+      await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 90_000 });
+      await box.scrollIntoViewIfNeeded();
+      const cover = await uncovered(page, box, "Coach box");
+      if (cover) problems.push(cover);
+      const font = await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+      if (font < 16) problems.push(`Coach box font is ${font}px, so iOS zooms on tap`);
+      const q = "What lineup change should I make this week?";
+      await box.tap();
+      await box.fill("");
+      await page.keyboard.type(q);
+      if ((await box.inputValue()) !== q) problems.push("typing into the Coach box on a phone did not land");
+      const before = (await page.locator("body").innerText()).length;
+      const t0 = Date.now();
+      await page.getByRole("button", { name: /^send$/i }).first().click();
+      await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 60_000 }).catch(() => problems.push("Coach did not answer within 60 s"));
+      const secs = (Date.now() - t0) / 1000;
+      const body = await page.locator("body").innerText();
+      const reply = body.slice(Math.max(0, body.lastIndexOf(q) + q.length));
+      if (body.length <= before) problems.push("no Coach reply appeared");
+      if (secs > 30) problems.push(`Coach took ${secs.toFixed(1)} s to answer`);
+      const names = namesIn(t.move);
+      if (/(not|aren't|isn't) in my context|don't have (your|the) (lineup|matchup)/i.test(reply)) {
+        problems.push(`${t.league}: KNOWN_OPEN#393 Coach says lineup data is not in its context`);
+      } else if (names.length && !names.some((n) => reply.includes(n))) {
+        problems.push(`${t.league}: KNOWN_OPEN#393 /home says "${t.move}" but Coach names none of ${names.join(", ")}`);
+      }
+      return problems;
+    },
+  },
   {
     id: "league-page-first-move",
     pillar: "league-page",
@@ -144,9 +312,10 @@ const JOURNEYS = [
   const report = [];
   let failed = 0;
   const only = process.env.JOURNEY_IDS ? process.env.JOURNEY_IDS.split(",") : null;
-  for (const j of JOURNEYS.filter((j) => !only || only.includes(j.id))) {
-    for (const w of WIDTHS) {
-      const ctx = await browser.newContext({ viewport: w.viewport, isMobile: w.isMobile, hasTouch: w.hasTouch });
+  if (!CAN_SIGN_IN) console.log("::notice::HEALTH_TOKEN is not set, so the signed-in journeys are skipped.");
+  for (const j of JOURNEYS.filter((j) => (!only || only.includes(j.id)) && (!j.signedIn || CAN_SIGN_IN))) {
+    for (const w of WIDTHS.filter((w) => !j.phoneOnly || w.name === "phone")) {
+      const ctx = await browser.newContext({ viewport: w.viewport, isMobile: w.isMobile, hasTouch: w.hasTouch, ...(j.signedIn && STORAGE_STATE ? { storageState: STORAGE_STATE } : {}) });
       const page = await ctx.newPage();
       const consoleErrors = [];
       page.on("pageerror", (e) => consoleErrors.push(e.message));

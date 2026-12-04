@@ -10,6 +10,10 @@ name: journeys
 #   for Automation). Without it the preview run is skipped with a notice.
 # - Nightly against production, so a journey that breaks from data alone
 #   (a new week, a deadline passing) opens an incident before a user sees it.
+# - Signed in (nightly and on demand): with the HEALTH_TOKEN secret, the
+#   runner signs in as the fixed test account (/api/ops/journey-signin) and
+#   walks /home, every league page against /home's moves, and Coach typed on
+#   a phone (the launch gate, 2026-12-04).
 # Screenshots for both widths are uploaded as the `journeys` artifact.
 
 on:
@@ -64,6 +68,9 @@ jobs:
         env:
           BASE_URL: ${{ steps.site.outputs.base }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          # Signed-in journeys (launch gate): production only, where the
+          # HEALTH_TOKEN the site checks is set. Previews run signed out.
+          HEALTH_TOKEN: ${{ github.event_name != 'deployment_status' && secrets.HEALTH_TOKEN || '' }}
       - uses: actions/upload-artifact@v4
         if: always() && steps.site.outputs.skip != 'true'
         with:
