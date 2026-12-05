@@ -85,7 +85,7 @@ jobs:
           path: journeys-out/
           retention-days: 14
       - name: Open an incident when production breaks a journey
-        if: failure() && github.event_name != 'deployment_status'
+        if: failure() && github.event_name != 'deployment_status' && steps.site.outputs.base == 'https://www.dynastygeneral.app'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -126,10 +126,12 @@ jobs:
       - name: League-page screenshots
         run: |
           mkdir -p "$DIR"
-          for f in journeys-out/league-*.png; do [ -e "$f" ] && cp "$f" "$DIR/$LABEL-$(basename "$f")"; done || true
+          for f in journeys-out/league-[0-9]*.png; do [ -e "$f" ] && cp "$f" "$DIR/$LABEL-$(basename "$f")"; done || true
       - name: Capture the user's leagues live
+        if: env.LABEL == 'after'
         run: npx tsx scripts/capture-real-leagues.ts "$USERNAME"
       - name: Render /home and the welcome email, main vs this branch
+        if: env.LABEL == 'after'
         run: |
           WEEK=$(node -e 'const s=require("./evals/fixtures/real-leagues/'"$USERNAME"'.json");console.log(s.nfl_state.week)')
           DAY=$(awk -F, -v w="$WEEK" '$3=="REG" && $4==w && $6=="Sunday"{print $5; exit}' evals/fixtures/real-leagues/nflverse-games-2026.csv)
