@@ -1,5 +1,7 @@
 /**
  * The per-league lineup page every Game Day button opens (/lineup/{id}).
+ * Its main action is our own league page (and Coach), never Sleeper; Sleeper
+ * is a secondary link whose label names no league.
  * Pure: turns one league's lineup read into the copy the page shows, from
  * the same functions the email uses, so the page and the email never word
  * a lineup call differently.
@@ -20,17 +22,43 @@ export interface LineupLanding {
   /** The league's own lineup call: the moves, or why nothing changes. */
   call: string;
   verb: "Fix" | "Check" | "Open";
-  /** False when there is nothing to do in Sleeper (lineup already set, skipped league, every game kicked off): the button is secondary. */
-  primary: boolean;
+  /**
+   * The main next step: our own league page for this league, where the
+   * whole week (lineup, waivers, trades, odds) is read. Never Sleeper:
+   * Sleeper has no link that opens a chosen league in its phone app, it opens
+   * the last league viewed (Isaiah, 2026-12-04, 12 Man.).
+   */
+  leagueHref: string;
+  leagueLabel: string;
+  /** Coach opened on this lineup, or null when the link has no username to read the team. */
+  coachHref: string | null;
+  /** Secondary only. Its label never names a league: we can't promise which one Sleeper opens. */
   sleeperHref: string;
+  sleeperLabel: string;
   /** How to land on this league in the Sleeper app on a phone. */
   handoff: string;
 }
 
+/** The Sleeper link's label. It never names a league (Sleeper picks which league it opens). */
+export const SLEEPER_LINK_LABEL = "Make the change in Sleeper";
+
 export function handoffLine(leagueName: string): string {
   const n = tidy(leagueName.trim());
   const q = `"${n.replace(/\.+$/, "")}"`;
-  return `On a phone, Sleeper opens the last league you looked at. If the league name at the top of Sleeper isn't ${q}, go back to your league list and pick ${q}.`;
+  return `Sleeper opens whichever league you looked at last, not always this one. Check that the name at the top of Sleeper says ${q} before you change anything; if not, pick ${q} from your league list.`;
+}
+
+/** Our league page for this league, read as this user when the link has a username. */
+export function leaguePageHref(leagueId: string, username?: string | null): string {
+  const u = (username ?? "").trim();
+  return `/leagues/${encodeURIComponent(leagueId)}${u ? `?${new URLSearchParams({ username: u })}` : ""}`;
+}
+
+/** Coach opened on this league's lineup call. */
+export function lineupCoachHref(a: { leagueId: string; leagueName: string; week: number | null; username: string; season?: string | null }): string {
+  const ask = `Walk me through my ${a.week ? `week ${a.week} ` : ""}lineup in ${tidy(a.leagueName.trim()).replace(/\.+$/, "")}.`;
+  const q = new URLSearchParams({ username: a.username, ...(a.season ? { season: a.season } : {}), ask });
+  return `/leagues/${encodeURIComponent(a.leagueId)}/coach?${q}`;
 }
 
 /** Why the page could not read a lineup, when it could not. */
@@ -41,13 +69,13 @@ function callFor(l: LeagueLineup | null, name: string, week: number | null, skip
   // The short form is the exact line the email row shows for this league.
   if (l) return lineupVerdict(l, true);
   if (skipped) return `Nothing to do here: Dynasty General does not check this lineup (${skipped}).`;
-  if (miss === "no_username") return `This link is missing your Sleeper username, so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
-  if (miss === "unknown_username") return `Sleeper didn't return the username in this link (it may be mistyped, or Sleeper may be slow right now), so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
-  if (miss === "not_member") return `The Sleeper username in this link isn't in ${name}, so Dynasty General can't read your lineup here. Use the button in your Game Day email, or open ${name} in Sleeper.`;
-  return `This lineup could not be read right now. Open ${name} in Sleeper and check for anyone marked Out, on bye or Questionable.`;
+  if (miss === "no_username") return `This link is missing your Sleeper username, so Dynasty General can't read your lineup here. Use the button in your Game Day email, or check your ${name} lineup for anyone marked Out, on bye or Questionable.`;
+  if (miss === "unknown_username") return `Sleeper didn't return the username in this link (it may be mistyped, or Sleeper may be slow right now), so Dynasty General can't read your lineup here. Use the button in your Game Day email, or check your ${name} lineup for anyone marked Out, on bye or Questionable.`;
+  if (miss === "not_member") return `The Sleeper username in this link isn't in ${name}, so Dynasty General can't read your lineup here. Use the button in your Game Day email.`;
+  return `This lineup could not be read right now. Check your ${name} lineup for anyone marked Out, on bye or Questionable.`;
 }
 
-export function buildLineupLanding(a: { leagueId: string; leagueName: string; week: number | null; lineup: LeagueLineup | null; skipped?: string | null; miss?: LandingMiss }): LineupLanding {
+export function buildLineupLanding(a: { leagueId: string; leagueName: string; week: number | null; lineup: LeagueLineup | null; skipped?: string | null; miss?: LandingMiss; username?: string | null; season?: string | null }): LineupLanding {
   const l = a.lineup;
   const name = tidy((l?.leagueName ?? a.leagueName).trim());
   const g = l?.game ?? null;
@@ -59,9 +87,11 @@ export function buildLineupLanding(a: { leagueId: string; leagueName: string; we
     stakes: g && !l?.allKickedOff ? stakesLine(g) : null,
     call: callFor(l, name, a.week, a.skipped, a.miss),
     verb: l && !l.allKickedOff ? actionVerb(l) : "Open",
-    // Primary only when there is something to do in Sleeper: a change, an inactives check, or a lineup we could not read.
-    primary: l ? !l.allKickedOff && actionVerb(l) !== "Open" : !a.skipped,
+    leagueHref: leaguePageHref(a.leagueId, a.miss === "unknown_username" || a.miss === "not_member" ? null : a.username),
+    leagueLabel: `See your full ${name} breakdown`,
+    coachHref: l && a.username ? lineupCoachHref({ leagueId: a.leagueId, leagueName: name, week: a.week, username: a.username, season: a.season }) : null,
     sleeperHref: sleeperWebLineupHref(a.leagueId),
+    sleeperLabel: SLEEPER_LINK_LABEL,
     handoff: handoffLine(name),
   };
 }
