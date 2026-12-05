@@ -1,6 +1,6 @@
 /**
  * Game Day email cron (BUILD_SPEC PR 3, first slice: the three-analyst
- * lineup panel), Sunday 10 AM CT with an 11 AM CT catch-up run (vercel.json).
+ * lineup panel), Saturday 10 AM CT with an 11 AM CT catch-up run (vercel.json; Sunday until 2026-12-05).
  *
  * Gates (all must hold or the route sends nothing):
  * - RESEND_API_KEY, the mailing address, EMAIL_REPLY_TO and an unsubscribe
@@ -128,7 +128,7 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: true, note: "not_regular_season" });
   }
   const sendMode = preview ? "preview" : "broadcast";
-  // The notice run logs under the notice kind: that row is what lets Sunday broadcast.
+  // The notice run logs under the notice kind: that row is what lets the send broadcast.
   const sendKind = notice ? noticeKind(slot) : briefSendKind(`game_day_${nfl.season}_w${nfl.week}`, GAME_DAY_TEMPLATE_VERSION, sendMode);
   const forceResend = honorForce(force, sendMode);
 

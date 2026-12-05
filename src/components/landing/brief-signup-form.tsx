@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
 
@@ -130,7 +131,7 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
           You&apos;re in
         </div>
         <p className="mt-2 text-base text-foreground">
-          Opening your teams now. Your emails come Sunday before kickoff
+          Opening your teams now. Your emails come {GAME_DAY_WEEKDAY} before kickoff
           and Tuesday during the season.
         </p>
         <Link
@@ -165,7 +166,7 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
           type="email"
           required
           autoComplete="email"
-          placeholder="Email (for the Sunday and Tuesday emails)"
+          placeholder={`Email (for the ${GAME_DAY_WEEKDAY} and Tuesday emails)`}
           className={inputCls}
         />
       </label>
