@@ -72,14 +72,25 @@ function clock(m: Move, p: LineupPanel): string {
   return `${wd}${ctTime(d)} CT`;
 }
 
-/** The if-out table, one row per starter (a player started in two leagues is one row). */
-export function ifOutRows(checks: PendingCheck[]): Array<{ starter: string; by: string; acts: Array<{ league: string; act: string }> }> {
+/**
+ * The if-out table, one row per starter (a player started in two leagues is one row).
+ * OR10: in a league that auto-subs, a bench fit is swapped in by Sleeper itself, so
+ * the action says so (pass the league names with auto-subs on). A no-fit pickup is
+ * unchanged: an auto-sub has nobody to swap in.
+ */
+export function autoSubLeagues(p: LineupPanel): Set<string> {
+  return new Set(p.leagues.filter((l) => l.autoSub).map((l) => l.leagueName));
+}
+
+export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set()): Array<{ starter: string; by: string; acts: Array<{ league: string; act: string }> }> {
   const rows: Array<{ starter: string; by: string; acts: Array<{ league: string; act: string }> }> = [];
   for (const c of checks) {
     const act = c.early
       ? `keep him in unless he is out before ${c.by} CT, when ${c.replacement} kicks off`
       : c.replacement
-        ? `start ${c.replacement}`
+        ? autoSub.has(c.league)
+          ? `start ${c.replacement} (auto-subs are on, so Sleeper can swap him in if ${c.starter} is ruled inactive)`
+          : `start ${c.replacement}`
         : ifOutMove(c);
     const row = rows.find((r) => r.starter === c.starter && r.by === c.by);
     if (row) row.acts.push({ league: c.league, act });
@@ -184,7 +195,7 @@ export function renderMovesHtml(a: MovesArgs): string {
 <div style="margin-top:2px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(m.why)}</div>${btn}</td></tr>`;
     })
     .join("");
-  const rows = ifOutRows(s.checks);
+  const rows = ifOutRows(s.checks, autoSubLeagues(p));
   const firstBy = s.checks[0]?.by;
   const checkLeagues = [...new Set(s.checks.map((c) => c.league))].filter((name) => !buttoned.has(p.leagues.find((l) => l.leagueName === name)?.leagueId ?? ""));
   const ifOut = rows.length
@@ -242,7 +253,7 @@ export function renderMovesText(a: MovesArgs): string {
     out.push(`  ${i + 1}) ${tidy((m.league ?? "").trim())}, by ${clock(m, a.panel)}: ${m.row}. ${m.why}`);
     if (m.leagueId) out.push(`     Fix ${tidy((m.league ?? "").trim())} lineup: ${a.lineupHref(m.leagueId)}`);
   });
-  const rows = ifOutRows(s.checks);
+  const rows = ifOutRows(s.checks, autoSubLeagues(a.panel));
   if (rows.length) {
     out.push(`  Inactives check, ${s.checks[0].by} CT (act only if a player is ruled out):`);
     for (const r of rows) out.push(`    If ${r.starter} is ruled out${r.by !== s.checks[0].by ? ` (by ${r.by} CT)` : ""}: ${r.acts.map((x) => `${tidy(x.league.trim())}, ${tidy(x.act)}`).join("; ")}.`);

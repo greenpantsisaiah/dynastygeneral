@@ -711,6 +711,23 @@ console.log("send guard");
     for (const m of collectMoves(p13)) check(`option A: move "${m.row}" is listed once`, movesTxt.split(m.row).length - 1 === 1);
     check("option A: 'already optimal' is said at most once in Your moves", (movesTxt.match(/already optimal/g) ?? []).length <= 2 && (movesTxt.match(/No changes needed/g) ?? []).length <= 1);
     check("option A: inactives check carries a calendar link", s13checks === 0 || /calendar\.google\.com\/calendar\/render\?action=TEMPLATE/.test(h));
+    // OR10 (design-qa on #431): in an auto-sub league, an if-out action with a bench fit says auto-subs are on;
+    // a no-fit pickup does not (an auto-sub has nobody to swap in). Real snapshot: 12 Man. auto-subs.
+    const autoChecks = pendingChecks(p13).filter((c) => c.replacement && !c.early && all13.find((l) => l.leagueName === c.league)?.autoSub);
+    for (const c of autoChecks) check(`OR10: ${c.league} if-out for ${c.starter} says auto-subs are on (HTML and text)`, h.includes(`start ${c.replacement} (auto-subs are on`) && em.text.includes(`start ${c.replacement} (auto-subs are on`));
+    // Keep the guard live on the snapshot: turn auto-subs on for a league with a bench-fit check.
+    const fitLeague = all13.find((l) => pendingChecks({ leagues: [l] }).some((c) => c.replacement && !c.early));
+    check("OR10: the snapshot has a league with a bench-fit if-out check", !!fitLeague);
+    if (fitLeague) {
+      const pa = { week: 13, leagues: all13.map((l) => (l === fitLeague ? { ...l, autoSub: true } : l)), skipped: [] };
+      const ea = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: pa, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
+      for (const c of pendingChecks({ leagues: [fitLeague] }).filter((x) => x.replacement && !x.early)) {
+        check(`OR10: auto-sub ${c.league}, if ${c.starter} is ruled out says auto-subs are on (HTML and text)`, ea.html.includes(`start ${c.replacement} (auto-subs are on`) && ea.text.includes(`start ${c.replacement} (auto-subs are on`), ea.text.split("\n").find((x) => x.includes(c.starter)));
+      }
+      check("OR10: the auto-sub note passes the send lint", ea.lint.length === 0, ea.lint.join(" | "));
+    }
+    const noFitAuto = pendingChecks(p13).filter((c) => !c.replacement && all13.find((l) => l.leagueName === c.league)?.autoSub);
+    for (const c of noFitAuto) check(`OR10: a no-fit pickup in ${c.league} never claims an auto-sub`, !new RegExp(`${c.starter}[^\n]*auto-subs are on`).test(em.text));
     // Waivers show only claims that change a lineup (a stale stash drop never resurfaces on game day).
     const stash = { leagueId: all13[0].leagueId, leagueName: all13[0].leagueName, position: "QB", add: { id: "x1", name: "Stash Guy", team: "NE", value: 10 }, drop: { id: "d1", name: "Jalen McMillan", value: 6 }, reason: "value stash", reasonKind: "stash", gain: 4, runsLabel: null, faab: false } as unknown as WaiverClaim;
     check("option A: a stash claim is not shown on game day", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: ["d1"] }]])).length === 0);
