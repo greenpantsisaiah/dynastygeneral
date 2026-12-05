@@ -335,14 +335,12 @@ export function classifyRosterPosture(args: {
         : season.bracket === "bye"
           ? "This season outranks the roster value: a playoff bye, still in the title race."
           : "This season outranks the roster value: still alive in the playoff bracket.";
-  if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown")) {
+  // Balanced flips too: its lens ("neither the roster nor the picks lead,
+  // pick one direction") would tell a title favorite to hedge, and /home
+  // and the league page must give one label for one team.
+  if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown" || category === "balanced")) {
     category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
     confidence = 0.7;
-    signals.length = 0;
-    signals.push(seasonLine);
-  } else if (seasonLine && category === "balanced") {
-    // The fallback line ("neither a contender nor a stocked rebuild")
-    // would contradict a team in the title race; say the season instead.
     signals.length = 0;
     signals.push(seasonLine);
   }
