@@ -37,7 +37,7 @@ async function main() {
   const origError = console.error;
   console.warn = () => {};
   console.error = () => {};
-  const { loadWeekInputs, composeWeekDecisions, leagueWeekMoves, hasWeekMove } = await import("../src/lib/decisions/week-decisions");
+  const { loadWeekInputs, composeWeekDecisions, leagueWeekMoves, hasWeekMove, weekLeads } = await import("../src/lib/decisions/week-decisions");
 
   let leaguesChecked = 0;
   let movesSeen = 0;
@@ -106,6 +106,8 @@ async function main() {
         } else if (!hasWeekMove(pageMoves) && pageInputs.lineups) {
           check(`${name}: no move, so the page shows the lineup verdict`, !!pageMoves.lineupSet?.verdict, "missing lineupSet");
           check(`${name}: no move, so the page shows the waiver check`, pageMoves.holds.length > 0, "missing checked-waivers line");
+          // Europa, Dec 5: a hold week still led with "Nothing to trade this week."
+          check(`${name}: a hold week leads with the hold, not the call line`, weekLeads(pageMoves));
         }
         const verdicts = [pageMoves.lineup?.verdict, pageMoves.lineupSet?.verdict].filter(Boolean).join(" ");
         check(`${name}: no "check the news" without a named move`, !/check the news/i.test(verdicts), verdicts);
@@ -131,7 +133,7 @@ async function main() {
   const callAt = pageSrc.indexOf('aria-label="This week\'s call"');
   check("league page renders the moves section before the call", movesAt > 0 && callAt > movesAt);
   check("league page reads week-decisions (one build with /home)", /composeWeekDecisions\(/.test(pageSrc) && /leagueWeekMoves\(/.test(pageSrc));
-  check("season strip call line stands down when there is a move", /showContendOrSellCard && !weekHasMove/.test(pageSrc));
+  check("season strip call line stands down when there is a move or a hold", /showContendOrSellCard && !weekHasLead/.test(pageSrc) && /weekLeads\(weekMoves\)/.test(pageSrc));
   check("the trade or call card stands down when the moves section carries it", /weekCall\.kind === "trade" \? !weekHasMove/.test(pageSrc));
   const homeSrc = readFileSync(join(__dirname, "..", "src", "app", "home", "page.tsx"), "utf8");
   check("/home reads week-decisions", /loadWeekInputs\(/.test(homeSrc) && /composeWeekDecisions\(/.test(homeSrc));

@@ -20,7 +20,7 @@ import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-
 import type { DeskLeague } from "@/lib/email/trade-desk/model";
 import { VOICE_COLOR, VOICE_NAME } from "@/lib/email/trade-desk/model";
 import { esc, ordinal } from "@/lib/email/trade-desk/render";
-import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
+import { BANNED, userSuppliedNames, visibleText, withoutNames } from "@/lib/email/trade-desk/lint";
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
@@ -306,7 +306,7 @@ ${hero}${teams}${call}${founder}
   out.push(METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
 
-  const lint = lintWelcomeBrief({ subject, html, text, unsubscribeUrl: a.unsubscribeUrl, mailingAddress: a.mailingAddress, leagues: a.leagues });
+  const lint = lintWelcomeBrief({ subject, html, text, unsubscribeUrl: a.unsubscribeUrl, mailingAddress: a.mailingAddress, leagues: a.leagues, ownerName: a.ownerName });
   if (a.preview && lint.length > 0) {
     const banner = `<div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content lint would block this send:<br>${lint.map(esc).join("<br>")}</div>`;
     html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
@@ -323,10 +323,17 @@ export function lintWelcomeBrief(a: {
   unsubscribeUrl: string;
   mailingAddress: string;
   leagues: DeskLeague[];
+  /** The account's display name, shown in the hero kicker (user text). */
+  ownerName?: string | null;
 }): string[] {
   const out: string[] = [];
   const visible = `${a.subject}\n${visibleText(a.html)}\n${a.text}`;
-  for (const [re, what] of BANNED) if (re.test(visible)) out.push(`contains ${what}`);
+  // The copy rules police OUR words. A league, team, manager or player name
+  // is the user's text ("Dynasty \u2014 2024", "Push It!"), the same carve-out the
+  // weekly brief lint makes through userSuppliedNames (incident #414).
+  const names = userSuppliedNames({ ownerName: a.ownerName ?? "", leagues: a.leagues });
+  const ours = withoutNames(visible, names);
+  for (const [re, what] of BANNED) if (re.test(ours)) out.push(`contains ${what}`);
   if (!a.html.includes(esc(a.unsubscribeUrl)) || !a.text.includes(a.unsubscribeUrl)) out.push("missing unsubscribe link");
   if (!a.mailingAddress.trim() || !a.text.includes(a.mailingAddress)) out.push("missing mailing address");
   // Every league is named somewhere (a row, or the "no read yet" line); nothing silently dropped.

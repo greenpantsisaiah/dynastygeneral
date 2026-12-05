@@ -30,6 +30,20 @@ export function isFounderProLookupKey(key: string | null | undefined): boolean {
   return key != null && Object.values(FOUNDER_PRO_LOOKUP_KEYS).includes(key);
 }
 
+type PriceLike = Parameters<typeof stripePriceMismatch>[1] & { lookup_key?: string | null };
+
+/**
+ * Whether a Stripe price is a trusted Founder Pro price: it carries a Founder
+ * Pro lookup key AND charges exactly the decided amount for that plan (the
+ * same check checkout runs). A wrong-amount price under the key is refused.
+ */
+export function founderProPriceCheck(price: PriceLike): { ok: true; plan: ProPlan } | { ok: false; reason: string } | null {
+  const plan = (Object.keys(FOUNDER_PRO_LOOKUP_KEYS) as ProPlan[]).find((p) => FOUNDER_PRO_LOOKUP_KEYS[p] === price.lookup_key);
+  if (!plan) return null;
+  const mismatch = stripePriceMismatch(plan, price);
+  return mismatch ? { ok: false, reason: `${plan}: ${mismatch}` } : { ok: true, plan };
+}
+
 export type FounderProPriceSource = "lookup_key" | "env" | "created";
 
 export interface FounderProPrice {

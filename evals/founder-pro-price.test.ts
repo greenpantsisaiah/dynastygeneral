@@ -28,6 +28,7 @@ import {
   FOUNDER_PRO_LOOKUP_KEYS,
   ensureFounderProPrice,
   findFounderProPrice,
+  founderProPriceCheck,
   isFounderProLookupKey,
 } from "../src/lib/billing/founder-pro-stripe";
 
@@ -148,7 +149,15 @@ check(
 check("checkout enforces the seat cap", route.includes("founderProFull("));
 
 const webhook = readFileSync("src/app/api/stripe/webhook/route.ts", "utf8");
-check("webhook knows Founder Pro prices by lookup key", webhook.includes("isFounderProLookupKey(price.lookup_key)"));
+check("webhook checks Founder Pro prices by key and amount", webhook.includes("founderProPriceCheck(price)"));
+{
+  const good = { lookup_key: "founder_pro_monthly_v1", unit_amount: FOUNDER_PRO.monthlyUsd * 100, currency: "usd", recurring: { interval: "month" } };
+  const goodYear = { lookup_key: "founder_pro_annual_v1", unit_amount: FOUNDER_PRO.annualUsd * 100, currency: "usd", recurring: { interval: "year" } };
+  check("webhook trusts a right-amount Founder Pro price", founderProPriceCheck(good)?.ok === true && founderProPriceCheck(goodYear)?.ok === true);
+  check("webhook refuses a wrong-amount price under the key", founderProPriceCheck({ ...good, unit_amount: 1400 })?.ok === false);
+  check("webhook refuses a monthly key on a yearly price", founderProPriceCheck({ ...good, recurring: { interval: "year" } })?.ok === false);
+  check("a price with no Founder key is left to the env list", founderProPriceCheck({ ...good, lookup_key: null }) === null);
+}
 
 // Resolve-or-create against a fake Stripe (no network).
 type FakePrice = {

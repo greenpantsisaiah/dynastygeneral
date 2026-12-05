@@ -20,7 +20,7 @@ import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe/client";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { grantDayPass } from "@/lib/consumption/track";
-import { isFounderProLookupKey } from "@/lib/billing/founder-pro-stripe";
+import { founderProPriceCheck } from "@/lib/billing/founder-pro-stripe";
 
 export const runtime = "nodejs";
 // Stripe webhooks need raw body for signature verification.
@@ -190,9 +190,16 @@ const PRO_STATUSES = new Set(["trialing", "active"]);
 // can't insert rogue prices into our billing records.
 // Founder Pro prices are also known by lookup key (checkout resolves or
 // creates them by key, src/lib/billing/founder-pro-stripe.ts).
-function knownPriceId(price: { id: string; lookup_key?: string | null } | null | undefined): string | null {
+// A price under a Founder Pro key must also charge the decided amount, the
+// same check checkout runs (founderProPriceCheck), or it is refused.
+function knownPriceId(price: Stripe.Price | null | undefined): string | null {
   if (!price?.id) return null;
-  if (isFounderProLookupKey(price.lookup_key)) return price.id;
+  const founder = founderProPriceCheck(price);
+  if (founder?.ok) return price.id;
+  if (founder && !founder.ok) {
+    console.error("[stripe-webhook:price-mismatch]", price.id, founder.reason);
+    return null;
+  }
   const known = new Set([
     process.env.STRIPE_PRICE_ID_PRO_MONTHLY,
     process.env.STRIPE_PRICE_ID_PRO_ANNUAL,

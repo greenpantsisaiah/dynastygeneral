@@ -36,6 +36,50 @@ function url(path) {
   return `${BASE}${path}${sep}x-vercel-protection-bypass=${BYPASS}&x-vercel-set-bypass-cookie=true`;
 }
 
+const BASE_ORIGIN = new URL(BASE).origin;
+
+/**
+ * Every request to our own origin carries the bypass header, so client-side
+ * navigations and data fetches after the first page load get through Vercel
+ * Deployment Protection too (the query param only covers the first load).
+ * Third-party origins never see it.
+ */
+async function sendBypassHeader(ctx) {
+  if (!BYPASS) return;
+  await ctx.route(
+    (u) => u.origin === BASE_ORIGIN,
+    (route) => route.continue({ headers: { ...route.request().headers(), "x-vercel-protection-bypass": BYPASS } }),
+  );
+}
+
+/**
+ * A journey that lands on Vercel's login or protection page, or anywhere off
+ * our site, is a failure, never a pass. Without this, a protected preview
+ * with no working bypass secret showed "Log in to Vercel" and a journey whose
+ * checks found nothing to object to passed (2026-12-05).
+ */
+async function onOurSite(page) {
+  const here = new URL(page.url());
+  if (here.protocol === "about:") return null; // never loaded (a timeout is reported on its own)
+  const title = await page.title().catch(() => "");
+  const text = (await page.locator("body").innerText().catch(() => "")) || "";
+  const wall = /log in to vercel|authentication required|vercel authentication|deployment protection|this deployment is protected/i;
+  if (here.origin !== BASE_ORIGIN || /(^|\.)vercel\.com$/.test(here.hostname)) {
+    return `left our site for ${here.origin}${here.pathname} (Vercel login or protection page; check VERCEL_AUTOMATION_BYPASS_SECRET)`;
+  }
+  if (wall.test(title) || wall.test(text.slice(0, 2000))) {
+    return `landed on Vercel's login or protection page ("${(title.match(wall) || text.match(wall))[0]}"); check VERCEL_AUTOMATION_BYPASS_SECRET`;
+  }
+  return null;
+}
+
+/** Goes to a path on our site and throws if it lands anywhere else. */
+async function open(page, path, opts) {
+  await page.goto(url(path), opts);
+  const p = await onOurSite(page);
+  if (p) throw new Error(p);
+}
+
 async function noHorizontalScroll(page) {
   const w = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   return w <= 1 ? null : `page scrolls sideways by ${w}px`;
@@ -90,7 +134,7 @@ const CAN_SIGN_IN = Boolean(HEALTH_TOKEN || STORAGE_STATE);
 
 async function signIn(page) {
   if (STORAGE_STATE) {
-    await page.goto(url("/home"), { waitUntil: "networkidle", timeout: 90_000 });
+    await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
     return;
   }
   const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
@@ -181,7 +225,7 @@ const JOURNEYS = [
       const tiles = (await homeMoves(page)).filter((t) => t.move);
       if (tiles.length === 0) return []; // no lineup move on /home this week: nothing to compare
       for (const t of tiles) {
-        await page.goto(url(t.href), { waitUntil: "networkidle", timeout: 90_000 });
+        await open(page, t.href, { waitUntil: "networkidle", timeout: 90_000 });
         for (const check of [noHorizontalScroll, noErrorBoundary]) {
           const p = await check(page);
           if (p) problems.push(`${t.league}: ${p}`);
@@ -214,7 +258,7 @@ const JOURNEYS = [
       if (!t) return []; // no lineup move on /home this week
       const u = new URL(t.href, BASE);
       const coachPath = `${u.pathname.replace(/\/$/, "")}/coach${u.search}`;
-      await page.goto(url(coachPath), { waitUntil: "networkidle", timeout: 90_000 });
+      await open(page, coachPath, { waitUntil: "networkidle", timeout: 90_000 });
       const box = page.locator("textarea").first();
       if ((await box.count()) === 0) return [`${t.league}: no Coach box on ${coachPath}`];
       await box.waitFor({ state: "visible", timeout: 60_000 });
@@ -254,7 +298,7 @@ const JOURNEYS = [
     async run(page, width) {
       const problems = [];
       for (const id of LEAGUES) {
-        await page.goto(url(`/leagues/${id}?username=${USER}`), { waitUntil: "networkidle", timeout: 90_000 });
+        await open(page, `/leagues/${id}?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
         for (const check of [noHorizontalScroll, noErrorBoundary]) {
           const p = await check(page);
           if (p) problems.push(`${id}: ${p}`);
@@ -282,12 +326,57 @@ const JOURNEYS = [
     },
   },
   {
+    id: "lineup-page-stays-in-app",
+    pillar: "lineup-waivers",
+    story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more (2026-12-04).",
+    async run(page, width) {
+      const problems = [];
+      const id = process.env.JOURNEY_LINEUP_LEAGUE || "1360709342365519872"; // 12 Man.
+      await open(page, `/lineup/${id}?u=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(`${width}: ${p}`);
+      }
+      const links = await page.locator("main a").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href") || "", text: (a.innerText || "").trim(), action: a.getAttribute("data-action") })));
+      const primary = links.find((l) => l.action === "primary");
+      if (!primary) problems.push("no main action on the lineup page");
+      else {
+        if (!primary.href.startsWith(`/leagues/${id}`)) problems.push(`main action opens ${primary.href}, not our league page`);
+        if (/sleeper/i.test(primary.text) || /sleeper\.(com|app)/.test(primary.href)) problems.push(`main action sends to Sleeper: "${primary.text}"`);
+      }
+      const firstMain = links.find((l) => l.action);
+      if (firstMain && firstMain.action !== "primary") problems.push(`first action on the page is "${firstMain.text}", not our league page`);
+      for (const l of links.filter((l) => /sleeper\.(com|app)/.test(l.href))) {
+        if (l.action !== "sleeper") problems.push(`a Sleeper link is not the secondary one: "${l.text}"`);
+        if (/12 Man/i.test(l.text) || /^open .* in sleeper/i.test(l.text)) problems.push(`Sleeper link promises a league: "${l.text}"`);
+      }
+      const body = await page.locator("main").innerText();
+      const promise = body.match(/open [^.\n]{0,40} in Sleeper/i);
+      if (promise) problems.push(`copy promises to open a league in Sleeper: "${promise[0]}"`);
+      if (primary) {
+        const btn = page.locator('main a[data-action="primary"]');
+        const box = await btn.boundingBox();
+        const vh = page.viewportSize().height;
+        if (!box || box.y + box.height > vh * 1.5) problems.push(`main action is ${box ? Math.round(box.y) : "?"}px down (viewport ${vh})`);
+        await btn.scrollIntoViewIfNeeded();
+        const p = await uncovered(page, btn, "main action");
+        if (p) problems.push(p);
+        await Promise.all([page.waitForURL(new RegExp(`/leagues/${id}`), { timeout: 90_000 }), btn.click()]);
+        await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+        const err = await noErrorBoundary(page);
+        if (err) problems.push(`after tapping the main action: ${err}`);
+        if (!/12 Man/.test(await page.locator("main, body").first().innerText())) problems.push("league page after the tap does not name 12 Man.");
+      }
+      return problems;
+    },
+  },
+  {
     id: "site-visit-to-signup",
     pillar: "marketing-site",
     story: "A visitor from an ad reads the homepage and finds the signup.",
     async run(page) {
       const problems = [];
-      await page.goto(url("/"), { waitUntil: "networkidle", timeout: 60_000 });
+      await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
       for (const check of [noHorizontalScroll, noErrorBoundary]) {
         const p = await check(page);
         if (p) problems.push(p);
@@ -314,6 +403,7 @@ const JOURNEYS = [
   for (const j of JOURNEYS.filter((j) => (!only || only.includes(j.id)) && (!j.signedIn || CAN_SIGN_IN))) {
     for (const w of WIDTHS.filter((w) => !j.phoneOnly || w.name === "phone")) {
       const ctx = await browser.newContext({ viewport: w.viewport, isMobile: w.isMobile, hasTouch: w.hasTouch, ...(j.signedIn && STORAGE_STATE ? { storageState: STORAGE_STATE } : {}) });
+      await sendBypassHeader(ctx);
       const page = await ctx.newPage();
       const consoleErrors = [];
       page.on("pageerror", (e) => consoleErrors.push(e.message));
@@ -323,6 +413,9 @@ const JOURNEYS = [
       } catch (err) {
         problems = [`journey crashed: ${err.message}`];
       }
+      // Wherever the journey ended, it must still be on our site.
+      const wall = await onOurSite(page);
+      if (wall && !problems.some((p) => p.includes(wall))) problems.unshift(wall);
       // Known-open failures (tracked issues) are reported but do not fail the
       // run; a known-open entry that stops appearing fails it, so the list
       // shrinks as fixes land (same ratchet as evals/scenario-matrix.test.ts).

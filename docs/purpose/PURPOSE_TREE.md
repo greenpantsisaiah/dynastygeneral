@@ -58,11 +58,13 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - Email and Coach name different drops for the same add.
 - Picks up a player with no role (ranked by dynasty value, not production).
 - Tells a manager to swap in an auto-sub league.
+- Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).
 
 **Journeys.**
 
 - `waiver-same-drop` (not checked): 12 Man.: both TEs are out. The email names an add and a drop; Isaiah asks Coach who to drop. Passes when: Coach names the same add and drop as the email, in every turn. Gap: No test compares Coach's drop to the email's. PR #319 (one drop rule) is blocked.
 - `lineup-who-is-playing` (checked in CI, `evals/game-day.test.ts`): Game-day email for a manager with a Questionable starter and a hot backup. Passes when: The call reads the matchup and recent points, never names a player with zero recent snaps.
+- `lineup-page-stays-in-app` (checked in CI, `evals/lineup-landing-in-app.test.ts`): Isaiah taps "Check 12 Man." on /home, reads the lineup call, and wants more. Passes when: The lineup page's main button opens our 12 Man. league page as him, Coach opens on that lineup, and Sleeper is only a secondary link that names no league, at 390px and desktop. Gap: The browser journey (scripts/journeys/run.cjs, lineup-page-stays-in-app) checks 390px and desktop nightly on production (preview runs are skipped until the Vercel bypass secret is set); the eval checks the rendered page on the real-league snapshot. Neither proves a Sleeper deep link opens the right league on iOS or Android, which is why Sleeper stays secondary.
 
 **Code.** `src/lib/email/trade-desk/waivers.ts`, `src/lib/email/trade-desk/waiver-pool.ts`, `src/lib/email/game-day/lineup.ts`, `src/lib/sleeper/auto-sub.ts`, `src/app/lineup/**`, `src/components/lineup/**`
 
