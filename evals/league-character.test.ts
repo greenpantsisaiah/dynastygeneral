@@ -8,6 +8,7 @@
  */
 import { titleRace, attachFirstMove, characterChip, characterLine, characterSentence, rivalLine, teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
 import { classifyRosterPosture, rosterValueRank } from "../src/lib/strategy/posture/detect";
+import { postureSeason } from "../src/lib/strategy/posture/season";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
 
 let passed = 0;
@@ -131,6 +132,23 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   check("signal names the season odds against the fair share", contending.signals.some((x) => x.includes("30% to win the league") && x.includes("8%")), contending.signals.join(" | "));
   const longShot = classifyRosterPosture({ ...base, season: { title_pct: 0.02, teams: 12 } });
   check("long shot keeps the multi-year read", longShot.category === "tank", longShot.category);
+  // Fantasy playoffs: the simulator declines mid-bracket, so the bracket is the fact (design-qa on #412).
+  for (const kind of ["alive", "bye", "champion"] as const) {
+    const p = classifyRosterPosture({ ...base, season: { bracket: kind } });
+    check(`playoffs, ${kind} in the bracket: never tank`, p.category === "win_now", p.category);
+    check(`playoffs, ${kind}: the signal names the bracket`, p.signals.some((x) => /bracket|bye|champion/.test(x)), p.signals.join(" | "));
+  }
+  for (const kind of ["eliminated", "consolation"] as const) {
+    const p = classifyRosterPosture({ ...base, season: { bracket: kind } });
+    check(`playoffs, ${kind}: keeps the multi-year read`, p.category === "tank", p.category);
+  }
+  // A balanced roster in the title race: the fallback "neither a contender" line would contradict it.
+  const mid = classifyRosterPosture({ snap: { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot, myRosterId: 1, myCurrentValueRank: 5, totalTeams: 12, season: { title_pct: 0.25, teams: 12 } });
+  check("balanced + contending: stays balanced", mid.category === "balanced", mid.category);
+  check("balanced + contending: no 'neither a contender' line", !mid.signals.some((x) => /neither a contender/.test(x)), `${mid.category}: ${mid.signals.join(" | ")}`);
+  // postureSeason: the odds when the verdict loaded, else the bracket, else nothing.
+  check("postureSeason: bracket used when no verdict", JSON.stringify(postureSeason({ verdict: null, teams: 12, bracket: { kind: "alive", round: 1, opponentRosterId: 2, final: false } })) === JSON.stringify({ bracket: "alive" }));
+  check("postureSeason: unknown bracket gives nothing", postureSeason({ verdict: null, teams: 12, bracket: { kind: "unknown", round: 1, opponentRosterId: null, final: false } }) === null);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

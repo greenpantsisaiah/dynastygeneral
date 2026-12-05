@@ -140,7 +140,7 @@ jobs:
       - name: Capture the user's leagues live
         if: env.LABEL == 'after'
         run: npx tsx scripts/capture-real-leagues.ts "$USERNAME"
-      - name: Render /home and the welcome email, main vs this branch
+      - name: Render /home, the league banner and the welcome email, main vs this branch
         if: env.LABEL == 'after'
         run: |
           WEEK=$(node -e 'const s=require("./evals/fixtures/real-leagues/'"$USERNAME"'.json");console.log(s.nfl_state.week)')
@@ -156,6 +156,7 @@ jobs:
             out=/tmp/render-$side
             (cd "$root" && npx tsx scripts/render-app-from-snapshot.tsx "$USERNAME" "$out" ${CSS:+--css=$CSS} --games=evals/fixtures/real-leagues/nflverse-games-2026.csv --lineups-now="$NOW") || echo "::warning::$side app render failed"
             (cd "$root" && npx tsx scripts/render-welcome-from-snapshot.ts "$USERNAME" "$out") || echo "::warning::$side welcome render failed"
+            (cd "$root" && npx tsx scripts/render-posture-from-snapshot.tsx "$USERNAME" "$out/league_banner.html" ${CSS:+--css=$CSS}) || echo "::warning::$side league banner render failed"
             rm -f $out/home_live.html $out/home_emailed.html $out/home_after_deadline.html $out/league_card.html $out/brief_no_leagues.html
             node scripts/journeys/shoot-html.cjs "$out" "$DIR" "$side-$USERNAME-"
           done

@@ -15,7 +15,8 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { BUILD_STEPS, STEP_MS, stepAt } from "../src/components/home/building-page";
+import { HOME_BUILD_STEPS, LEAGUE_BUILD_STEPS, STEP_MS, stepAt } from "../src/components/home/building-page";
+import { existsSync } from "node:fs";
 
 let passed = 0;
 let failed = 0;
@@ -29,12 +30,19 @@ function check(name: string, cond: boolean, detail?: string) {
 const read = (p: string) => readFileSync(p, "utf8");
 
 console.log("\n2. /home and league pages show progress while they render");
-check("/home has a loading screen", read("src/app/home/loading.tsx").includes("BuildingPage"));
-check("league page has a loading screen", read("src/app/leagues/[leagueId]/loading.tsx").includes("BuildingPage"));
-check("steps start at Sleeper", stepAt(0) === 0 && /Sleeper/.test(BUILD_STEPS[0]));
-check("steps advance on the clock", stepAt(STEP_MS + 1) === 1);
-check("the last step holds, never past the end", stepAt(10 * 60_000) === BUILD_STEPS.length - 1);
-check("the sim step cites the C-007 count", BUILD_STEPS.some((s) => s.includes("5,000 seasons")));
+check("/home has a loading screen", read("src/app/home/loading.tsx").includes("HOME_BUILD_STEPS"));
+const hub = read("src/app/leagues/[leagueId]/page.tsx");
+check("league page shows its own building screen", /<Suspense fallback=\{<BuildingPage[^>]*steps=\{LEAGUE_BUILD_STEPS\}/.test(hub));
+// design-qa on #412: a segment loading.tsx also wrapped /coach, /pick, /trade and /aar.
+check("no league-segment loading.tsx wrapping the league subpages", !existsSync("src/app/leagues/[leagueId]/loading.tsx"));
+check("league copy is about one league", !/Several leagues/.test(hub) && /Building your league/.test(hub) && LEAGUE_BUILD_STEPS.every((s) => !/each league|your leagues/.test(s)));
+for (const [name, steps] of [["home", HOME_BUILD_STEPS], ["league", LEAGUE_BUILD_STEPS]] as const) {
+  check(`${name}: steps start at Sleeper`, stepAt(0, steps.length) === 0 && /Sleeper/.test(steps[0]));
+  check(`${name}: steps advance on the clock`, stepAt(STEP_MS + 1, steps.length) === 1);
+  check(`${name}: the last step holds, never past the end`, stepAt(10 * 60_000, steps.length) === steps.length - 1);
+  // C-007: the simulator declines before week 2 and in the playoffs, so no step claims it runs every load.
+  check(`${name}: no always-on simulation claim`, steps.every((s) => !/simulat|5,000|seasons/i.test(s)));
+}
 
 console.log("\n3. sign-in page greets a new account");
 const login = read("src/app/login/page.tsx");

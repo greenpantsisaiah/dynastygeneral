@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { TrackEvent } from "@/components/track-event";
+import { BuildingPage, LEAGUE_BUILD_STEPS } from "@/components/home/building-page";
 
 export const metadata: Metadata = {
   title: "League Hub",
@@ -148,6 +150,7 @@ import {
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
+import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import type { RosterPosture } from "@/lib/strategy/posture/types";
@@ -282,7 +285,18 @@ function captureError(
   if (bag) bag.push({ stage, message, stack });
 }
 
-export default async function LeagueHubPage({
+// The building screen lives here, not in a loading.tsx: a segment
+// loading.tsx would also wrap /coach, /pick, /trade, /strategy and /aar
+// under this league (design-qa on #412).
+export default function LeagueHubPage(props: PageProps) {
+  return (
+    <Suspense fallback={<BuildingPage title="Building your league" note="One league takes a few seconds." steps={LEAGUE_BUILD_STEPS} />}>
+      <LeagueHub {...props} />
+    </Suspense>
+  );
+}
+
+async function LeagueHub({
   params,
   searchParams,
 }: PageProps) {
@@ -1025,8 +1039,9 @@ export default async function LeagueHubPage({
   // contend-or-sell verdict has loaded (it loads further down), so the
   // banner never calls a title contender "Tank".
   let classifyPostureWithSeason:
-    | ((season: { title_pct: number; teams: number }) => RosterPosture)
+    | ((season: PostureSeason) => RosterPosture)
     | null = null;
+  let postureRosterId: number | null = null;
   let upcomingDraft: UpcomingDraftSummary | null = null;
   let classStrength: ClassStrength | null = null;
   let draftPathProjection: DraftPathProjection | null = null;
@@ -1315,6 +1330,7 @@ export default async function LeagueHubPage({
               championHistory,
             };
             rosterPosture = classifyRosterPosture(postureArgs);
+            postureRosterId = myRoster.roster_id;
             classifyPostureWithSeason = (season) =>
               classifyRosterPosture({ ...postureArgs, season });
           }
@@ -2075,12 +2091,20 @@ export default async function LeagueHubPage({
       if (res.ok) {
         contendOrSell = res.verdict;
         contendResultsWeek = res.resultsWeek;
-        if (classifyPostureWithSeason) {
-          rosterPosture = classifyPostureWithSeason({
-            title_pct: res.verdict.odds.title_pct,
-            teams: leagueSnapshot.total_teams,
-          });
-        }
+      }
+      // The banner's label reads this season: the verdict's odds, or the
+      // bracket once the playoffs start (posture/season.ts).
+      if (classifyPostureWithSeason && postureRosterId != null) {
+        const season = await loadPostureSeason({
+          league,
+          rosterId: postureRosterId,
+          teams: leagueSnapshot.total_teams,
+          nflWeek: nflState?.week ?? null,
+          seasonType: nflState?.season_type ?? null,
+          verdict: res.ok ? res.verdict : null,
+          logTag: "hub",
+        });
+        if (season) rosterPosture = classifyPostureWithSeason(season);
       }
     } catch (err) {
       captureError(issues, "hub:contend-or-sell", err);

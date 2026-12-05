@@ -67,6 +67,7 @@ import { buildPickApproach } from "@/lib/strategy/pick-approach/predict";
 import { resolveStandingDecision } from "@/lib/strategy/decision-synthesis/decision-bundle";
 import { dialsForSynthesisFrom } from "@/lib/strategy/decision-synthesis/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
+import { loadPostureSeason } from "@/lib/strategy/posture/season";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import {
   getSeasonStats,
@@ -1174,8 +1175,13 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           return undefined;
         })
       : undefined;
+  // The verdict always loads: its title odds set the posture label below
+  // (posture/season.ts), the same label /home and the league page show.
+  // Only the contend_or_sell payload field and its prompt stay behind the
+  // flag (design-qa on #412: with the flag dark, Coach called a 9-3 title
+  // favorite "tank").
   const contendOrSellOn = flagOn("contend_or_sell_verdict", sleeperUser?.username ?? null);
-  if (contendOrSellOn) {
+  {
     try {
       const nflState = coachNflState;
       const res = await loadContendOrSellVerdict({
@@ -1712,7 +1718,15 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         myCurrentValueRank: valueRank,
         totalTeams: snapshot.total_teams,
         championHistory: coachChampionHistory,
-        season: contendOrSell ? { title_pct: contendOrSell.odds.title_pct, teams: snapshot.total_teams } : null,
+        season: await loadPostureSeason({
+          league,
+          rosterId: me.roster_id,
+          teams: snapshot.total_teams,
+          nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null,
+          seasonType: coachNflState?.season_type ?? null,
+          verdict: contendOrSell,
+          logTag: "coach",
+        }),
       });
     }
   }

@@ -197,6 +197,29 @@ export async function buildBriefLeagues(args: {
       } catch (err) {
         console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
+      // Fantasy playoffs: when the week ahead is a bracket week, say where this
+      // team stands in the bracket (and how its last playoff game went) in
+      // place of the season odds (#238; design-qa PR #241).
+      let note: string | undefined = res.ok ? undefined : `No read this week (${res.reason}).`;
+      let playoff: DeskPlayoff | null = null;
+      if (args.seasonType === "regular" && resultsWeek + 1 >= playoffWeekStart) {
+        const me = ctx.snapshot.rosters.find((r) => r.is_me);
+        if (me) {
+          const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
+          const played = resultsWeek >= playoffWeekStart;
+          const [winners, losers, rows] = await Promise.all([
+            getWinnersBracket(lg.league_id),
+            getLosersBracket(lg.league_id),
+            played ? getMatchups(lg.league_id, resultsWeek) : Promise.resolve([]),
+          ]);
+          const bracket = { playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers };
+          const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
+          const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
+          const line = playoffStatusLine(st, opp?.owner_name ?? null);
+          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null };
+          note = line;
+        }
+      }
       let character: LeagueCharacter | null = null;
       if (args.withCharacter) {
         try {
@@ -220,32 +243,10 @@ export async function buildBriefLeagues(args: {
             },
             verdict: res.ok ? res.verdict : null,
             championHistory,
+            bracket: playoff?.status ?? null,
           });
         } catch (err) {
           console.error(`[${args.logTag}:character]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
-        }
-      }
-      // Fantasy playoffs: when the week ahead is a bracket week, say where this
-      // team stands in the bracket (and how its last playoff game went) in
-      // place of the season odds (#238; design-qa PR #241).
-      let note: string | undefined = res.ok ? undefined : `No read this week (${res.reason}).`;
-      let playoff: DeskPlayoff | null = null;
-      if (args.seasonType === "regular" && resultsWeek + 1 >= playoffWeekStart) {
-        const me = ctx.snapshot.rosters.find((r) => r.is_me);
-        if (me) {
-          const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
-          const played = resultsWeek >= playoffWeekStart;
-          const [winners, losers, rows] = await Promise.all([
-            getWinnersBracket(lg.league_id),
-            getLosersBracket(lg.league_id),
-            played ? getMatchups(lg.league_id, resultsWeek) : Promise.resolve([]),
-          ]);
-          const bracket = { playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers };
-          const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
-          const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
-          const line = playoffStatusLine(st, opp?.owner_name ?? null);
-          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null };
-          note = line;
         }
       }
       leagues.push({

@@ -15,6 +15,7 @@
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import { isContending } from "@/lib/strategy/verdict/title-race";
 import { formatOdds, formatShare } from "@/lib/strategy/verdict/format-odds";
+import { TITLE_RACE_BRACKET, type PostureSeason } from "@/lib/strategy/posture/season";
 import {
   computeOwnedFuturePicks,
   totalFuturePickValue,
@@ -168,13 +169,14 @@ export function classifyRosterPosture(args: {
     peak_score: number | null;
   } | null;
   /**
-   * This season's simulated title odds (the contend-or-sell verdict's
-   * `odds.title_pct`) and league size. Roster value and picks are the
-   * multi-year read; a team still in the title race this season is never
-   * labeled tank, rebuilder or teardown. Every caller that has the verdict
-   * passes it (/home tile, league page banner, Coach posture).
+   * This season's standing (posture/season.ts): the verdict's simulated
+   * title odds in the regular season, the bracket state in the fantasy
+   * playoffs. Roster value and picks are the multi-year read; a team still
+   * in the title race this season is never labeled tank, rebuilder or
+   * teardown. Every caller passes it (/home tile, welcome email, league
+   * page banner, Coach posture) via loadPostureSeason / postureSeason.
    */
-  season?: { title_pct: number; teams: number } | null;
+  season?: PostureSeason | null;
 }): RosterPosture {
   const {
     snap,
@@ -318,17 +320,31 @@ export function classifyRosterPosture(args: {
   // favorite" on /home (ad funnel audit 2026-12-04, ladovina11, Sunday
   // Empire). Still contending (title odds at or above an average team's
   // share, the same line the analysts draw) means the push is this season.
-  if (
-    args.season &&
-    (category === "tank" || category === "rebuilder" || category === "teardown") &&
-    isContending(args.season.title_pct, args.season.teams)
-  ) {
+  const season = args.season ?? null;
+  const contendingNow = season
+    ? "title_pct" in season
+      ? isContending(season.title_pct, season.teams)
+      : TITLE_RACE_BRACKET.includes(season.bracket)
+    : false;
+  const seasonLine = !season || !contendingNow
+    ? null
+    : "title_pct" in season
+      ? `This season outranks the roster value: ${formatOdds(season.title_pct, { style: "symbol" })} to win the league, against an average team's ${formatShare(1 / Math.max(2, season.teams))}.`
+      : season.bracket === "champion"
+        ? "This season outranks the roster value: league champion."
+        : season.bracket === "bye"
+          ? "This season outranks the roster value: a playoff bye, still in the title race."
+          : "This season outranks the roster value: still alive in the playoff bracket.";
+  if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown")) {
     category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
     confidence = 0.7;
     signals.length = 0;
-    signals.push(
-      `This season outranks the roster value: ${formatOdds(args.season.title_pct, { style: "symbol" })} to win the league, against an average team's ${formatShare(1 / Math.max(2, args.season.teams))}.`,
-    );
+    signals.push(seasonLine);
+  } else if (seasonLine && category === "balanced") {
+    // The fallback line ("neither a contender nor a stocked rebuild")
+    // would contradict a team in the title race; say the season instead.
+    signals.length = 0;
+    signals.push(seasonLine);
   }
 
   // Contender window. Use the forecast peak_year when available; for
