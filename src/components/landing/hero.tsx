@@ -82,6 +82,12 @@ export function Hero({
  * directly, and the detail sits under the form. Text is the approved
  * register wording, word for word where it is a claim.
  */
+/** Ad hero lines. Headline C-031 and subhead C-032 in docs/team/claims-register.md. */
+export const AD_HERO_HEADLINE = "Your title odds in every league you're in, on one page.";
+export const AD_HERO_SUBHEAD = "Redraft or dynasty, any Sleeper league.";
+/** The ads sell odds; the button names what the visitor gets next (/home odds tiles). */
+export const AD_HERO_BUTTON = "Show my odds";
+
 function AdLeaguesHero() {
   return (
     <section className="relative overflow-hidden border-b border-border-soft">
@@ -93,13 +99,13 @@ function AdLeaguesHero() {
         <div className="mt-4 grid items-start gap-10 sm:mt-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
           <div>
             <h1 className="text-[28px] font-semibold leading-[1.1] tracking-tight text-foreground sm:text-5xl">
-              Every league you&apos;re in, on one page.
+              {AD_HERO_HEADLINE}
             </h1>
-            <p className="mt-3 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-              Type your Sleeper username to see yours.
+            <p className="mt-2 max-w-xl whitespace-nowrap text-[15px] leading-snug text-muted sm:mt-3 sm:whitespace-normal sm:text-lg">
+              {AD_HERO_SUBHEAD}
             </p>
 
-            <BriefSignupForm />
+            <BriefSignupForm submitLabel={AD_HERO_BUTTON} />
 
             <p className="mt-6 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
               Type your Sleeper username and see every league you&apos;re in

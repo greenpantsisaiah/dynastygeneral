@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Hero } from "../src/components/landing/hero";
+import { AD_HERO_BUTTON, AD_HERO_HEADLINE, AD_HERO_SUBHEAD, Hero } from "../src/components/landing/hero";
 import { FLAGS } from "../src/lib/flags/registry";
 
 let passed = 0;
@@ -42,7 +42,19 @@ for (const id of ["C-018", "C-007"]) {
   check(`${id} approved`, /^approved/.test(r.status), r.status);
   check(`${id} printed word for word`, r.text.length > 0 && ad.includes(r.text), r.text);
 }
-check("headline repeats the ad", ad.includes("Every league you're in, on one page."));
+// The hero's own lines are register rows too (C-031 headline, C-032
+// subhead). Approval is the claims steward's: until then the row is
+// "draft" and the reviewer holds the PR (merge gate, not this test).
+for (const [id, line] of [["C-031", AD_HERO_HEADLINE], ["C-032", AD_HERO_SUBHEAD]] as const) {
+  const r = row(id);
+  check(`${id} is the hero line`, r.text === line, `${r.text} vs ${line}`);
+  check(`${id} printed`, ad.includes(line));
+  check(`${id} approved or awaiting the steward`, /^(approved|draft)/.test(r.status), r.status);
+}
+check("headline promises odds, like the ads", /title odds/i.test(AD_HERO_HEADLINE));
+check("subhead names redraft and dynasty", /redraft/i.test(AD_HERO_SUBHEAD) && /dynasty/i.test(AD_HERO_SUBHEAD));
+check("button says what the ads promise", ad.includes(AD_HERO_BUTTON) && /odds/i.test(AD_HERO_BUTTON));
+check("no line above the form repeats the username field", !ad.includes("Type your Sleeper username to see yours"));
 
 console.log("\n2. Form before the long description");
 const html = renderToStaticMarkup(<Hero adLeagues />);
@@ -53,7 +65,7 @@ check("form comes before the description", formAt > 0 && formAt < descAt, `${for
 
 console.log("\n3. Default visitors keep the default hero");
 const def = text(renderToStaticMarkup(<Hero />));
-check("default hero unchanged", def.includes("What type of team did you actually build?") && !def.includes("on one page."));
+check("default hero unchanged", def.includes("What type of team did you actually build?") && def.includes("Show me what I built") && !def.includes("on one page."));
 const page = readFileSync("src/app/page.tsx", "utf8");
 check("page gates on the campaign and the flag", /AD_LEAGUES_CAMPAIGNS/.test(page) && /flagOn\("ad_landing_leagues_hero"/.test(page));
 check("flag control is off", FLAGS.ad_landing_leagues_hero.variants[0] === "off");
