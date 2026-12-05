@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FounderProCheckout } from "@/components/billing/founder-pro-checkout";
 import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
 
 /**
@@ -6,7 +7,8 @@ import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
  * while the offer is on sale (`founderProOpen()`) and the account is not
  * already Pro; the parent decides. Copy is the approved claim rows
  * (C-028, C-029) word for word, so /home, /pricing and the welcome email
- * say the same thing.
+ * say the same thing. The buttons go straight to Stripe (one tap); the
+ * link under them is for the full plan page.
  */
 export function FounderProStrip() {
   return (
@@ -18,11 +20,14 @@ export function FounderProStrip() {
             {l.text}
           </p>
         ))}
+        <div className="mt-4">
+          <FounderProCheckout where="elsewhere" />
+        </div>
         <Link
           href="/pricing"
-          className="mt-3 inline-block text-sm font-semibold text-accent hover:underline"
+          className="mt-2 inline-block font-mono text-xs uppercase tracking-[0.16em] text-muted-2 hover:text-accent"
         >
-          See Founder Pro
+          What Founder Pro adds →
         </Link>
       </section>
     </div>

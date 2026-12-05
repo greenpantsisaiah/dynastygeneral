@@ -194,7 +194,7 @@ export function HonestySection() {
             </li>
             <li>
               <span className="font-semibold">No ads, no affiliate banners.</span>{" "}
-              {priceLine(founderProOpen())} Replies to the brief go to the founder.
+              Replies to the brief go to the founder.
             </li>
           </ul>
         </div>

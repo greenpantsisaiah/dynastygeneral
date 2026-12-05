@@ -27,9 +27,31 @@ export const FOUNDER_PRO = {
  * FTC ROSCA, California; claims steward 2026-12-05). Checkout's trial length
  * reads FOUNDER_PRO.trialDays, so the words and the charge cannot drift.
  */
-export function founderProRenewalTerms(): string {
-  return `${FOUNDER_PRO.trialDays}-day free trial, then $${FOUNDER_PRO.annualUsd} a year or $${FOUNDER_PRO.monthlyUsd} a month. Renews until you cancel. Cancel anytime from Manage billing on this page.`;
+export function founderProRenewalTerms(where: "account" | "elsewhere" = "account"): string {
+  const cancel = where === "account" ? "on this page" : "on your account page";
+  return `${FOUNDER_PRO.trialDays}-day free trial, then $${FOUNDER_PRO.annualUsd} a year or $${FOUNDER_PRO.monthlyUsd} a month. Renews until you cancel. Cancel anytime from Manage billing ${cancel}.`;
 }
+
+/**
+ * Why /api/checkout turned a form POST away, and the line /account prints
+ * for it (/account?checkout=<reason>). Every refusal promises no charge.
+ */
+export const CHECKOUT_REFUSALS = {
+  full: "All 100 Founder Pro seats are taken. No charge was made.",
+  closed: "Founder Pro is not on sale right now. No charge was made.",
+  already: "You already have Founder Pro. Manage billing below.",
+  error: "Checkout could not start. No charge was made; try again in a minute.",
+} as const;
+export type CheckoutRefusal = keyof typeof CHECKOUT_REFUSALS;
+
+export function checkoutRefusal(v: string | undefined): string | null {
+  return v && Object.prototype.hasOwnProperty.call(CHECKOUT_REFUSALS, v)
+    ? CHECKOUT_REFUSALS[v as CheckoutRefusal]
+    : null;
+}
+
+/** The price-lock sentence of C-028, printed beside the checkout buttons on /account. */
+export const FOUNDER_PRO_PRICE_LOCK = "Your price stays the same for as long as you keep it.";
 
 /** /account note while the offer is open (claims steward 2026-12-05, replaces the beta note). */
 export const FOUNDER_PRO_ACCOUNT_NOTE =

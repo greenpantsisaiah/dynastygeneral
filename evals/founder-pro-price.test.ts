@@ -15,6 +15,9 @@ import { join } from "node:path";
 import {
   FOUNDER_PRO,
   FOUNDER_PRO_FLAG_UNIT,
+  FOUNDER_PRO_PRICE_LOCK,
+  CHECKOUT_REFUSALS,
+  checkoutRefusal,
   founderProFull,
   founderProPrice,
   founderProRenewalTerms,
@@ -227,7 +230,7 @@ console.log("Renewal terms and cancel path on /account (claims steward 2026-12-0
   const acct = readFileSync("src/app/account/page.tsx", "utf8");
   const co = readFileSync("src/app/api/checkout/route.ts", "utf8");
   const portal = readFileSync("src/app/api/billing-portal/route.ts", "utf8");
-  check("/account prints the renewal terms", acct.includes("founderProRenewalTerms()"));
+  check("/account prints the renewal terms", acct.includes('<FounderProCheckout where="account" priceLock />'));
   check(
     "renewal terms are built from FOUNDER_PRO",
     founderProRenewalTerms() ===
@@ -237,6 +240,54 @@ console.log("Renewal terms and cancel path on /account (claims steward 2026-12-0
   check("billing portal turns cancellation on", portal.includes("ensurePortalCancellation(stripe)"));
   check("/account names no retired feature", !/Multi-pick/i.test(acct));
   check("/account Founder Pro note is the approved text", acct.includes("FOUNDER_PRO_ACCOUNT_NOTE"));
+}
+
+console.log("One tap to Stripe, the price once per page (design-qa on #394, 2026-12-05)");
+{
+  const pricing = readFileSync("src/app/pricing/page.tsx", "utf8");
+  const body = pricing.slice(pricing.indexOf("export default function"));
+  const btns = readFileSync("src/components/billing/founder-pro-checkout.tsx", "utf8");
+  const strip = readFileSync("src/components/home/founder-pro-strip.tsx", "utf8");
+  check("checkout buttons post both Founder Pro plans", /name="plan" value="pro_annual"/.test(btns) && /name="plan" value="pro_monthly"/.test(btns) && btns.includes('action="/api/checkout"'));
+  check("checkout buttons print the renewal terms", btns.includes("founderProRenewalTerms(where)"));
+  check("/pricing carries the checkout buttons", body.includes('<FounderProCheckout where="elsewhere" />'));
+  check("/home strip carries the checkout buttons (one tap to Stripe)", strip.includes('<FounderProCheckout where="elsewhere" />'));
+  check("renewal terms off /account do not say 'this page'", founderProRenewalTerms("elsewhere").endsWith("on your account page.") && founderProRenewalTerms("account").endsWith("on this page."));
+  check("/pricing card says what Founder Pro adds", body.includes("FOUNDER_PRO_ACCOUNT_NOTE"));
+  check("/pricing headline is the short line, not C-030", !/priceLine\((founderPro|true)\)/.test(body));
+  check("/pricing ticker does not repeat 'first 100'", !/Ticker[^>]*first 100/.test(body));
+  check("/pricing drops the stale 'not purchasable' note", !/not purchasable/i.test(pricing));
+
+  // C-030 (priceLine with the offer open) at most once per rendered page.
+  const calls = (files: string[]) =>
+    files.map((f) => readFileSync(f, "utf8")).map((src) => {
+      const b = src.includes("export const metadata") || src.includes("generateMetadata")
+        ? src.slice(src.indexOf("export default function"))
+        : src;
+      return (b.match(/priceLine\(/g) ?? []).length;
+    }).reduce((a, n) => a + n, 0);
+  const home = calls([
+    "src/app/page.tsx",
+    "src/components/landing/hero.tsx",
+    "src/components/landing/brief-sections.tsx",
+    "src/components/landing/brief-signup-form.tsx",
+  ]);
+  check(`homepage prints C-030 at most once (found ${home})`, home <= 1);
+  const how = calls(["src/app/how-it-works/page.tsx"]);
+  check(`/how-it-works prints C-030 at most once (found ${how})`, how <= 1);
+
+  const acct = readFileSync("src/app/account/page.tsx", "utf8");
+  check("C-028 ends with the price-lock sentence", FOUNDER_PRO_LINES.find((l) => l.claim === "C-028")!.text.endsWith(FOUNDER_PRO_PRICE_LOCK));
+  check("/account states the price lock beside the buttons", acct.includes("priceLock") && btns.includes("FOUNDER_PRO_PRICE_LOCK"));
+  check("/account banner names Founder Pro", acct.includes("on Founder Pro. Your subscription is active") && !/on Pro!/.test(acct));
+
+  const co = readFileSync("src/app/api/checkout/route.ts", "utf8");
+  check("checkout answers JSON in one place only (the refuse helper)", (co.match(/NextResponse\.json\(/g) ?? []).length === 1);
+  check("a form POST refusal redirects to /account", co.includes("/account?checkout=${reason}"));
+  check("checkout refuses a second subscription for a Pro user", co.includes('user.tier === "pro"'));
+  check("every refusal line is plain words", Object.values(CHECKOUT_REFUSALS).every((l) => !/[{}"]/.test(l)));
+  check("failed checkout refusals say no charge was made", ["full", "closed", "error"].every((k) => /No charge was made/.test(CHECKOUT_REFUSALS[k as keyof typeof CHECKOUT_REFUSALS])));
+  check("unknown checkout reasons print nothing", checkoutRefusal("success") === null && checkoutRefusal(undefined) === null && checkoutRefusal("full") !== null);
 }
 
 stripeChecks().then(

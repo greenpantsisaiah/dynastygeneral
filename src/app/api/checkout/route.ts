@@ -8,6 +8,9 @@
  * Stripe-hosted checkout. On success they return to /account.
  *
  * Auth required. Anonymous users get bounced to /login?next=/pricing.
+ * A refusal answers a JSON caller with JSON and a form POST (the /pricing
+ * and /account buttons) with a redirect to /account?checkout=<reason>,
+ * which prints the reason in plain words (CHECKOUT_REFUSALS).
  */
 
 import { NextResponse } from "next/server";
@@ -16,7 +19,7 @@ import { getStripe, isOneShotPlan, isPlan, priceIdForPlan } from "@/lib/stripe/c
 import { createClient } from "@/lib/supabase/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { FOUNDER_PRO, founderProFull, isProPlan } from "@/lib/billing/founder-pro";
+import { FOUNDER_PRO, founderProFull, isProPlan, type CheckoutRefusal } from "@/lib/billing/founder-pro";
 import { ensureFounderProPrice } from "@/lib/billing/founder-pro-stripe";
 
 export const runtime = "nodejs";
@@ -33,7 +36,13 @@ export async function POST(req: Request) {
   // Accept either form-encoded (from a <form> POST) or JSON.
   let plan: unknown;
   const contentType = req.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
+  const isJson = contentType.includes("application/json");
+  // A form POST gets a page, never raw JSON (design-qa on #394).
+  const refuse = (reason: CheckoutRefusal, error: string, status: number) =>
+    isJson
+      ? NextResponse.json({ error }, { status })
+      : NextResponse.redirect(new URL(`/account?checkout=${reason}`, req.url), { status: 303 });
+  if (isJson) {
     const body = await req.json().catch(() => ({}));
     plan = body.plan;
   } else {
@@ -42,10 +51,7 @@ export async function POST(req: Request) {
   }
 
   if (!isPlan(plan)) {
-    return NextResponse.json(
-      { error: "invalid plan" },
-      { status: 400 },
-    );
+    return refuse("error", "invalid plan", 400);
   }
 
   const stripe = getStripe();
@@ -55,11 +61,11 @@ export async function POST(req: Request) {
   // on sale, the Stripe price must charge exactly the decided amount, and
   // the 100 seats must not be taken. Each refusal is specific and logged.
   if (isProPlan(plan)) {
+    // A second subscription would double-bill; the /pricing buttons are
+    // on a static page that cannot hide them from a Pro user.
+    if (user.tier === "pro") return refuse("already", "You already have Founder Pro.", 409);
     if (!founderProOpen()) {
-      return NextResponse.json(
-        { error: "Founder Pro is not on sale yet." },
-        { status: 403 },
-      );
+      return refuse("closed", "Founder Pro is not on sale yet.", 403);
     }
     try {
       // Resolve (or create) the price by lookup key, so the charge is the
@@ -68,10 +74,7 @@ export async function POST(req: Request) {
     } catch (err) {
       const e = err as Error;
       console.error("[checkout:price-lookup]", plan, e.message, e.stack);
-      return NextResponse.json(
-        { error: "Checkout could not confirm the plan price. No charge was made; retry shortly." },
-        { status: 503 },
-      );
+      return refuse("error", "Checkout could not confirm the plan price. No charge was made; retry shortly.", 503);
     }
     const { count, error: countErr } = await getAdminClient()
       .from("subscriptions")
@@ -80,16 +83,10 @@ export async function POST(req: Request) {
       .in("status", ["active", "trialing"]);
     if (countErr) {
       console.error("[checkout:seat-count]", countErr.message);
-      return NextResponse.json(
-        { error: "Checkout could not confirm a Founder Pro seat. No charge was made; retry shortly." },
-        { status: 503 },
-      );
+      return refuse("error", "Checkout could not confirm a Founder Pro seat. No charge was made; retry shortly.", 503);
     }
     if (founderProFull(count ?? 0)) {
-      return NextResponse.json(
-        { error: "All 100 Founder Pro seats are taken." },
-        { status: 409 },
-      );
+      return refuse("full", "All 100 Founder Pro seats are taken.", 409);
     }
   }
 
@@ -136,10 +133,8 @@ export async function POST(req: Request) {
   });
 
   if (!session.url) {
-    return NextResponse.json(
-      { error: "checkout session missing URL" },
-      { status: 502 },
-    );
+    console.error("[checkout:no-url]", plan);
+    return refuse("error", "checkout session missing URL", 502);
   }
 
   return NextResponse.redirect(session.url, { status: 303 });

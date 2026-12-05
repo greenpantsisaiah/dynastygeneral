@@ -16,7 +16,8 @@ import {
   isDynastyLeague,
 } from "@/lib/sleeper";
 import { TrackEvent } from "@/components/track-event";
-import { FOUNDER_PRO, FOUNDER_PRO_ACCOUNT_NOTE, founderProPrice, founderProRenewalTerms } from "@/lib/billing/founder-pro";
+import { FOUNDER_PRO, FOUNDER_PRO_ACCOUNT_NOTE, checkoutRefusal } from "@/lib/billing/founder-pro";
+import { FounderProCheckout } from "@/components/billing/founder-pro-checkout";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const metadata = {
@@ -84,8 +85,13 @@ export default async function AccountPage({
             {(params.checkout === "success" || params.upgraded === "1") && (
               <div className="mt-4 rounded-md border border-success/50 bg-success/10 px-4 py-3 text-sm text-foreground">
                 {isPro
-                  ? "You\u2019re on Pro! Your subscription is active. Manage billing below anytime."
+                  ? "You\u2019re on Founder Pro. Your subscription is active. Manage billing below anytime."
                   : "Payment received. Your account is being upgraded; refresh in a moment."}
+              </div>
+            )}
+            {checkoutRefusal(params.checkout) && (
+              <div className="mt-4 rounded-md border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-foreground">
+                {checkoutRefusal(params.checkout)}
               </div>
             )}
             {params.checkout === "success" && params.plan === "day_pass" && (
@@ -118,7 +124,7 @@ export default async function AccountPage({
               </div>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
                 <div className="text-xl font-semibold text-foreground">
-                  {isPro ? "Pro" : "Free"}
+                  {isPro ? "Founder Pro" : "Free"}
                   {user.is_trialing && (
                     <span className="ml-2 font-mono text-xs uppercase tracking-[0.16em] text-accent">
                       Trialing
@@ -161,29 +167,9 @@ export default async function AccountPage({
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 {!isPro && founderProOpenNow && (
-                  <>
-                    <form action="/api/checkout" method="POST" className="contents">
-                      <input type="hidden" name="plan" value="pro_annual" />
-                      <button
-                        type="submit"
-                        className="inline-flex h-10 items-center rounded-md bg-accent px-4 text-sm font-semibold text-black transition hover:brightness-110"
-                      >
-                        Founder Pro · {founderProPrice("pro_annual")}/yr
-                      </button>
-                    </form>
-                    <form action="/api/checkout" method="POST" className="contents">
-                      <input type="hidden" name="plan" value="pro_monthly" />
-                      <button
-                        type="submit"
-                        className="inline-flex h-10 items-center rounded-md border border-border-strong bg-background px-4 text-xs font-medium text-muted transition hover:border-accent/60 hover:text-foreground"
-                      >
-                        Or monthly · {founderProPrice("pro_monthly")}
-                      </button>
-                    </form>
-                    <p className="basis-full text-xs leading-relaxed text-muted">
-                      {founderProRenewalTerms()}
-                    </p>
-                  </>
+                  <div className="basis-full">
+                    <FounderProCheckout where="account" priceLock />
+                  </div>
                 )}
                 {isPro && (
                   <form

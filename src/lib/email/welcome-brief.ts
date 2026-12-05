@@ -224,7 +224,9 @@ const METHOD =
   "Playoff and league-winning chances come from simulated seasons of each league built from this season's scores. They are model estimates with no graded track record yet. Rooms rank the total player value you hold at each position against every team in the league.";
 const WHY = "You get this because you signed up for the Dynasty General weekly brief at dynastygeneral.app.";
 const founderLine = (n: number) =>
-  n === 1
+  n === 0
+    ? "Once your league is connected, hit reply and tell me which team you care about most. I read every reply myself."
+    : n === 1
     ? "What do you want to know about this team? Hit reply and tell me. I read every reply myself."
     : "Which of these teams do you care about most? Hit reply and tell me. I read every reply myself.";
 
