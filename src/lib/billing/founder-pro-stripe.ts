@@ -123,3 +123,41 @@ export async function ensureFounderProPrice(
   console.info("[stripe-prices:created]", plan, created.id, created.livemode ? "live" : "test");
   return summary(plan, created, "created");
 }
+
+/**
+ * The Stripe customer portal ("Manage billing" on /account) must let a
+ * subscriber cancel: the renewal terms next to the checkout buttons promise
+ * it (auto-renewal rules, claims steward 2026-12-05). Finds the default
+ * portal configuration, turns cancellation on when it is off, and creates
+ * one when the account has none. Returns its id for the portal session.
+ */
+export async function ensurePortalCancellation(
+  stripe: Stripe,
+): Promise<{ configuration_id: string; changed: "none" | "enabled_cancel" | "created" }> {
+  const list = await stripe.billingPortal.configurations.list({ is_default: true, active: true, limit: 1 });
+  const current = list.data[0];
+  if (current) {
+    if (current.features.subscription_cancel.enabled) return { configuration_id: current.id, changed: "none" };
+    const updated = await stripe.billingPortal.configurations.update(current.id, {
+      features: { subscription_cancel: { enabled: true, mode: "at_period_end" } },
+    });
+    console.info("[stripe-portal:enabled-cancel]", updated.id);
+    return { configuration_id: updated.id, changed: "enabled_cancel" };
+  }
+  const created = await stripe.billingPortal.configurations.create({
+    business_profile: { headline: "Dynasty General billing" },
+    features: {
+      subscription_cancel: { enabled: true, mode: "at_period_end" },
+      payment_method_update: { enabled: true },
+      invoice_history: { enabled: true },
+    },
+  });
+  console.info("[stripe-portal:created]", created.id);
+  return { configuration_id: created.id, changed: "created" };
+}
+
+/** Read-only: whether the default portal configuration lets subscribers cancel. */
+export async function portalCancellationOn(stripe: Stripe): Promise<boolean> {
+  const list = await stripe.billingPortal.configurations.list({ is_default: true, active: true, limit: 1 });
+  return Boolean(list.data[0]?.features.subscription_cancel.enabled);
+}

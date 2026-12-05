@@ -16,10 +16,7 @@ import { getStripe, isOneShotPlan, isPlan, priceIdForPlan } from "@/lib/stripe/c
 import { createClient } from "@/lib/supabase/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import {
-  founderProFull,
-  isProPlan,
-} from "@/lib/billing/founder-pro";
+import { FOUNDER_PRO, founderProFull, isProPlan } from "@/lib/billing/founder-pro";
 import { ensureFounderProPrice } from "@/lib/billing/founder-pro-stripe";
 
 export const runtime = "nodejs";
@@ -131,7 +128,7 @@ export async function POST(req: Request) {
         }
       : {
           subscription_data: {
-            trial_period_days: 14,
+            trial_period_days: FOUNDER_PRO.trialDays,
             metadata: { user_id: user.id },
           },
         }),

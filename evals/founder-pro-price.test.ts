@@ -17,6 +17,7 @@ import {
   FOUNDER_PRO_FLAG_UNIT,
   founderProFull,
   founderProPrice,
+  founderProRenewalTerms,
   isProPlan,
   stripePriceMismatch,
 } from "../src/lib/billing/founder-pro";
@@ -210,6 +211,23 @@ async function stripeChecks() {
     check("a wrong price under the key is replaced and loses the key", m.unit_amount === 1000 && wrongKeyed.lookup_key === null);
   }
   check("lookup keys are recognised", isFounderProLookupKey("founder_pro_annual_v1") && !isFounderProLookupKey("pro") && !isFounderProLookupKey(null));
+}
+
+console.log("Renewal terms and cancel path on /account (claims steward 2026-12-05)");
+{
+  const acct = readFileSync("src/app/account/page.tsx", "utf8");
+  const co = readFileSync("src/app/api/checkout/route.ts", "utf8");
+  const portal = readFileSync("src/app/api/billing-portal/route.ts", "utf8");
+  check("/account prints the renewal terms", acct.includes("founderProRenewalTerms()"));
+  check(
+    "renewal terms are built from FOUNDER_PRO",
+    founderProRenewalTerms() ===
+      `${FOUNDER_PRO.trialDays}-day free trial, then $${FOUNDER_PRO.annualUsd} a year or $${FOUNDER_PRO.monthlyUsd} a month. Renews until you cancel. Cancel anytime from Manage billing on this page.`,
+  );
+  check("checkout trial reads FOUNDER_PRO.trialDays", co.includes("trial_period_days: FOUNDER_PRO.trialDays"));
+  check("billing portal turns cancellation on", portal.includes("ensurePortalCancellation(stripe)"));
+  check("/account names no retired feature", !/Multi-pick/i.test(acct));
+  check("/account Founder Pro note is the approved text", acct.includes("FOUNDER_PRO_ACCOUNT_NOTE"));
 }
 
 stripeChecks().then(

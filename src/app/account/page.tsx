@@ -16,7 +16,7 @@ import {
   isDynastyLeague,
 } from "@/lib/sleeper";
 import { TrackEvent } from "@/components/track-event";
-import { FOUNDER_PRO, founderProPrice } from "@/lib/billing/founder-pro";
+import { FOUNDER_PRO, FOUNDER_PRO_ACCOUNT_NOTE, founderProPrice, founderProRenewalTerms } from "@/lib/billing/founder-pro";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const metadata = {
@@ -139,15 +139,23 @@ export default async function AccountPage({
                 )}
               </div>
 
-              {beta && !isPro && (
+              {!isPro && founderProOpenNow && (
+                <p className="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-foreground">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
+                    Founder Pro ·
+                  </span>{" "}
+                  {FOUNDER_PRO_ACCOUNT_NOTE}
+                </p>
+              )}
+              {beta && !isPro && !founderProOpenNow && (
                 <p className="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-foreground">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
                     Beta is open ·
                   </span>{" "}
-                  You already have full access to Coach, Briefings,
-                  Multi-pick rollout, and Contender Outlook. The Pro upgrade
-                  adds cross-device sync (chat history + War Room) and
-                  supports hosting + AI engine costs.
+                  You already have full access to Coach, Briefings and
+                  Contender Outlook. The Pro upgrade adds cross-device sync
+                  (chat history + War Room) and supports hosting + AI engine
+                  costs.
                 </p>
               )}
 
@@ -172,6 +180,9 @@ export default async function AccountPage({
                         Or monthly · {founderProPrice("pro_monthly")}
                       </button>
                     </form>
+                    <p className="basis-full text-xs leading-relaxed text-muted">
+                      {founderProRenewalTerms()}
+                    </p>
                   </>
                 )}
                 {isPro && (

@@ -19,7 +19,21 @@ export const FOUNDER_PRO = {
   monthlyUsd: 10,
   annualUsd: 90,
   seats: 100,
+  trialDays: 14,
 } as const;
+
+/**
+ * The renewal terms printed next to the checkout buttons (auto-renewal rules:
+ * FTC ROSCA, California; claims steward 2026-12-05). Checkout's trial length
+ * reads FOUNDER_PRO.trialDays, so the words and the charge cannot drift.
+ */
+export function founderProRenewalTerms(): string {
+  return `${FOUNDER_PRO.trialDays}-day free trial, then $${FOUNDER_PRO.annualUsd} a year or $${FOUNDER_PRO.monthlyUsd} a month. Renews until you cancel. Cancel anytime from Manage billing on this page.`;
+}
+
+/** /account note while the offer is open (claims steward 2026-12-05, replaces the beta note). */
+export const FOUNDER_PRO_ACCOUNT_NOTE =
+  "Everything you use today stays free. Founder Pro adds your Coach chats and War Room pins on every device, and pays for hosting and the AI engine.";
 
 /** The flag unit every Founder Pro surface reads, so they flip together. */
 export const FOUNDER_PRO_FLAG_UNIT = "pricing";

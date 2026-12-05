@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { getOptionalUser } from "@/lib/auth/session";
 import { getStripe } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
+import { ensurePortalCancellation } from "@/lib/billing/founder-pro-stripe";
 
 export const runtime = "nodejs";
 
@@ -36,8 +37,17 @@ export async function POST(req: Request) {
   const origin =
     process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
   const stripe = getStripe();
+  // The portal must offer cancellation (the renewal terms on /account say so).
+  let configuration: string | undefined;
+  try {
+    configuration = (await ensurePortalCancellation(stripe)).configuration_id;
+  } catch (err) {
+    const e = err as Error;
+    console.error("[billing-portal:config]", e.message, e.stack);
+  }
   const session = await stripe.billingPortal.sessions.create({
     customer: sub.stripe_customer_id,
+    ...(configuration ? { configuration } : {}),
     return_url: `${origin}/account`,
   });
 
