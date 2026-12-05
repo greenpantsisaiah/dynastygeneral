@@ -28,6 +28,7 @@ import { briefRenderTier } from "@/lib/email/weekly-brief";
 import { parseEmailList, resolveSendMode } from "@/lib/email/send-guard";
 import { WELCOME_SLOT, holdUrl, readSendGate, recordNotice, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { briefFrom } from "@/lib/email/sender";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
@@ -101,6 +102,7 @@ export function composeWelcomeFromLeagues(args: {
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
     preview: args.preview,
+    founderPro: founderProOpen(),
   });
 }
 

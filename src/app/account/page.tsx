@@ -16,6 +16,9 @@ import {
   isDynastyLeague,
 } from "@/lib/sleeper";
 import { TrackEvent } from "@/components/track-event";
+import { FOUNDER_PRO, FOUNDER_PRO_ACCOUNT_NOTE, checkoutRefusal } from "@/lib/billing/founder-pro";
+import { FounderProCheckout } from "@/components/billing/founder-pro-checkout";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const metadata = {
   title: "Account",
@@ -49,6 +52,9 @@ export default async function AccountPage({
 
   const isPro = user.tier === "pro";
   const beta = isBetaOpenMode();
+  // Checkout buttons show only while Founder Pro is on sale, so /account,
+  // /pricing and /api/checkout flip together (one flag, one unit).
+  const founderProOpenNow = founderProOpen();
   const trialDaysLeft =
     user.is_trialing && user.trial_end
       ? Math.max(
@@ -79,8 +85,13 @@ export default async function AccountPage({
             {(params.checkout === "success" || params.upgraded === "1") && (
               <div className="mt-4 rounded-md border border-success/50 bg-success/10 px-4 py-3 text-sm text-foreground">
                 {isPro
-                  ? "You\u2019re on Pro! Your subscription is active. Manage billing below anytime."
+                  ? "You\u2019re on Founder Pro. Your subscription is active. Manage billing below anytime."
                   : "Payment received. Your account is being upgraded; refresh in a moment."}
+              </div>
+            )}
+            {checkoutRefusal(params.checkout) && (
+              <div className="mt-4 rounded-md border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-foreground">
+                {checkoutRefusal(params.checkout)}
               </div>
             )}
             {params.checkout === "success" && params.plan === "day_pass" && (
@@ -93,7 +104,7 @@ export default async function AccountPage({
                 payload={
                   user.is_trialing
                     ? { event: "trial_started", plan: "pro" }
-                    : { event: "pro_subscribed", plan: "pro_annual", value: 99, currency: "USD" }
+                    : { event: "pro_subscribed", plan: "pro_annual", value: FOUNDER_PRO.annualUsd, currency: "USD" }
                 }
               />
             )}
@@ -102,7 +113,7 @@ export default async function AccountPage({
                 payload={
                   user.is_trialing
                     ? { event: "trial_started", plan: "pro" }
-                    : { event: "pro_subscribed", plan: "pro_monthly", value: 14, currency: "USD" }
+                    : { event: "pro_subscribed", plan: "pro_monthly", value: FOUNDER_PRO.monthlyUsd, currency: "USD" }
                 }
               />
             )}
@@ -113,7 +124,7 @@ export default async function AccountPage({
               </div>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
                 <div className="text-xl font-semibold text-foreground">
-                  {isPro ? "Pro" : "Free"}
+                  {isPro ? "Founder Pro" : "Free"}
                   {user.is_trialing && (
                     <span className="ml-2 font-mono text-xs uppercase tracking-[0.16em] text-accent">
                       Trialing
@@ -134,40 +145,31 @@ export default async function AccountPage({
                 )}
               </div>
 
-              {beta && !isPro && (
+              {!isPro && founderProOpenNow && (
+                <p className="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-foreground">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
+                    Founder Pro ·
+                  </span>{" "}
+                  {FOUNDER_PRO_ACCOUNT_NOTE}
+                </p>
+              )}
+              {beta && !isPro && !founderProOpenNow && (
                 <p className="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-foreground">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
                     Beta is open ·
                   </span>{" "}
-                  You already have full access to Coach, Briefings,
-                  Multi-pick rollout, and Contender Outlook. The Pro upgrade
-                  adds cross-device sync (chat history + War Room) and
-                  supports hosting + AI engine costs.
+                  You already have full access to Coach, Briefings and
+                  Contender Outlook. The Pro upgrade adds cross-device sync
+                  (chat history + War Room) and supports hosting + AI engine
+                  costs.
                 </p>
               )}
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                {!isPro && (
-                  <>
-                    <form action="/api/checkout" method="POST" className="contents">
-                      <input type="hidden" name="plan" value="pro_annual" />
-                      <button
-                        type="submit"
-                        className="inline-flex h-10 items-center rounded-md bg-accent px-4 text-sm font-semibold text-black transition hover:brightness-110"
-                      >
-                        {beta ? "Support annual · $99/yr" : "Get Pro · $99/yr"}
-                      </button>
-                    </form>
-                    <form action="/api/checkout" method="POST" className="contents">
-                      <input type="hidden" name="plan" value="pro_monthly" />
-                      <button
-                        type="submit"
-                        className="inline-flex h-10 items-center rounded-md border border-border-strong bg-background px-4 text-xs font-medium text-muted transition hover:border-accent/60 hover:text-foreground"
-                      >
-                        Or monthly · $14
-                      </button>
-                    </form>
-                  </>
+                {!isPro && founderProOpenNow && (
+                  <div className="basis-full">
+                    <FounderProCheckout where="account" priceLock />
+                  </div>
                 )}
                 {isPro && (
                   <form

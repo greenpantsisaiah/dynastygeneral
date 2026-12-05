@@ -288,6 +288,32 @@ async function main() {
     incidents.push({ fingerprint: fnv1a(`email-notice|${a.email}|${a.deployed}|${a.slot}`), source: "email_approval", key: a.email, message: `${a.email}: the preview notice with the Hold button for ${a.deployed} never went out, so ${when} goes to Isaiah only as a preview. Fix: run the notice (${a.email === "welcome" ? "/api/cron/welcome-notice" : `/api/cron/${a.email}/notice`}) with the cron secret, then let the send run; no owner action needed.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
   }
 
+  // Founder Pro prices (src/lib/billing/founder-pro-stripe.ts): POST makes
+  // sure Stripe has the $10 a month and $90 a year prices (created by lookup
+  // key when missing), then reports them. Not ready, or a test-mode key, is
+  // an incident: checkout would refuse or could not take real money.
+  if (HEALTH_TOKEN) {
+    try {
+      const res = await fetchT(`${PROD_URL}/api/ops/stripe-prices?t=${Date.now()}`, { method: "POST", headers: { authorization: `Bearer ${HEALTH_TOKEN}` } });
+      const body = res.ok ? await res.json() : null;
+      const now = Date.now();
+      if (!body) {
+        console.log(`stripe prices: /api/ops/stripe-prices returned ${res.status}`);
+      } else {
+        for (const [plan, p] of Object.entries(body.prices ?? {})) {
+          console.log(`stripe ${plan}: ${p ? `${p.price_id} ${p.unit_amount} per ${p.interval} (${p.source}, ${p.livemode ? "live" : "test"})` : "missing"}`);
+        }
+        if (!body.ready) {
+          incidents.push({ fingerprint: fnv1a("stripe-prices|not-ready"), source: "billing", key: "/api/checkout", message: `Founder Pro prices are not ready in Stripe, so checkout refuses Pro plans. Errors: ${JSON.stringify(body.errors ?? {})}`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+        } else if (body.livemode === false) {
+          incidents.push({ fingerprint: fnv1a("stripe-prices|test-mode"), source: "billing", key: "/api/checkout", message: "Founder Pro prices exist, but production's Stripe key is in test mode, so checkout cannot take real payments. Production needs a live STRIPE_SECRET_KEY before the offer turns on.", context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+        }
+      }
+    } catch (err) {
+      console.log(`stripe prices unreachable: ${err?.message ?? err}`);
+    }
+  }
+
   if (log.failed) {
     const now = Date.now();
     incidents.push({ fingerprint: fnv1a("watch|incident-log"), source: "probe", key: "/api/ops/incidents", message: log.note, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });

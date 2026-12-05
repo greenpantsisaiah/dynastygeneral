@@ -200,7 +200,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 **Journeys.**
 
 - `league-page-first-move` (partly checked, `scripts/journeys/run.cjs`): A league-mate taps a league link from the email on a phone, signed out. Passes when: No sideways scroll, no error text, the lead decision is not covered by floating pills, and it names a move or a hold. Gap: Runs nightly on production and on every PR preview once the Vercel bypass secret is set. Issue #298 (a league page leading with 'Nothing to trade this week.' while /home names a move) is fixed by the shared week build (week-decisions.ts), so the journey now fails on it outright.
-- `league-page-same-call` (partly checked, `evals/league-page-parity.test.ts`): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Offline on the real-league snapshot: every league's page moves match /home's and lead before the call. The signed-in browser journey against a deployed build is still to come.
+- `league-page-same-call` (partly checked, `evals/league-page-parity.test.ts`): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Offline on the real-league snapshot (evals/league-page-parity.test.ts): every league's page moves match /home's and lead before the call (#395). Signed-in browser journey `league-page-matches-home` in scripts/journeys/run.cjs checks the same against production nightly; previews run signed out.
 
 **Code.** `src/app/leagues/**`, `src/components/league/**`
 
@@ -221,8 +221,9 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Journeys.**
 
-- `coach-mobile-ask` (not checked): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: No browser test of the chat UI at any width. The mobile input bug was found by Isaiah.
+- `coach-mobile-ask` (partly checked, `scripts/journeys/run.cjs`): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: Signed-in journey `coach-knows-home-move` types and sends at 390px nightly on production (box visible, uncovered, 16px+, typing lands, answer within 30 s). The on-screen keyboard is not simulated.
 - `coach-matches-engine` (partly checked, `evals/coach-league-identity.test.ts`): Isaiah asks Coach 'who should I drop for the TE add?' in 12 Man. Passes when: Coach's answer names the engine's add and drop, and a post-answer check flags any contradiction. Gap: Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.
+- `coach-knows-home-move` (partly checked, `scripts/journeys/run.cjs`): On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged. Passes when: Coach names the same start and sit /home shows, and never says lineup data is not in its context. Gap: Fixed by #392 (Dec 4: Coach opens with LeQuint Allen Jr. over Tank Bigsby). Runs nightly on production only; previews run signed out.
 
 **Code.** `src/app/api/coach/**`, `src/lib/coach/**`, `src/components/league/coach-chat.tsx`, `src/components/league/ask-coach-button.tsx`
 
@@ -265,5 +266,6 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 **Journeys.**
 
 - `billing-cap-then-pay` (not checked): A free user hits the daily Coach cap and buys a Day Pass. Passes when: The cap message names the price, checkout completes in Stripe test mode, and the cap lifts immediately. Gap: Billing is off until the 2027 rookie draft; nothing tests the path.
+- `founder-pro-one-price` (partly checked, `evals/founder-pro-price.test.ts`): A user deciding on Founder Pro sees one price everywhere and is charged exactly that. Passes when: /pricing, /account and checkout read $10 a month / $90 a year from one module; checkout refuses a Stripe price that charges anything else, a closed offer, and a 101st seat. Gap: Checked in code and on the price guard; not yet walked through Stripe test-mode checkout in a browser.
 
 **Code.** `src/lib/billing/**`, `src/lib/stripe/**`, `src/lib/consumption/**`, `src/app/api/checkout/**`, `src/app/api/stripe/**`, `src/app/api/billing-portal/**`, `src/components/billing/**`

@@ -92,6 +92,10 @@ async function main() {
           JSON.stringify(homeMoves.holds.map((h) => h.line)) === JSON.stringify(pageMoves.holds.map((h) => h.line)),
         );
         check(`${name}: same trade or call`, callKey(homeMoves.call) === callKey(pageMoves.call), `home=${callKey(homeMoves.call)} page=${callKey(pageMoves.call)}`);
+        // A hold says why (AI1): the call is never a bare "Nothing to trade" (launch gate 2026-12-04, Europa).
+        if (pageMoves.call?.kind === "league_call") {
+          check(`${name}: the call names why there is no trade`, !/^nothing to/i.test(pageMoves.call.title), pageMoves.call.title);
+        }
         check(`${name}: the page leads with a move whenever /home has one`, hasWeekMove(homeMoves) === hasWeekMove(pageMoves));
         check(`${name}: same "no change needed" lineup verdict`, (homeMoves.lineupSet?.verdict ?? null) === (pageMoves.lineupSet?.verdict ?? null));
         // QA on #395 (The Final Countdown): a league with no move still says what
