@@ -48,6 +48,12 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
       if (err) {
         setError(err.message);
       } else {
+        // A route handler (the checkout redirect to Stripe) needs a full
+        // page load; a client-router push would fetch it as a page.
+        if (next.startsWith("/api/")) {
+          window.location.assign(next);
+          return;
+        }
         router.push(next);
         router.refresh();
       }

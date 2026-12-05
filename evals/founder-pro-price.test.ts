@@ -312,6 +312,8 @@ console.log("Sold out and signed-out buyers (design-qa follow-ups on #394)");
   check("signed-out buyer signs in straight into checkout", checkoutLoginPath("pro_annual") === "/login?next=%2Fapi%2Fcheckout%3Fplan%3Dpro_annual" && checkoutLoginPath("nope") === "/login?next=%2Fpricing");
   check("the next path passes the open-redirect guard", safeNextPath("/api/checkout?plan=pro_monthly") === "/api/checkout?plan=pro_monthly");
   check("checkout accepts the sign-in GET", co.includes("export async function GET(") && co.includes("checkoutLoginPath(plan)"));
+  const signIn = readFileSync("src/components/auth/email-sign-in.tsx", "utf8");
+  check("password sign-in loads an /api/ next as a full page (one checkout session)", /next\.startsWith\("\/api\/"\)[\s\S]*window\.location\.assign\(next\)/.test(signIn));
 }
 
 stripeChecks().then(
