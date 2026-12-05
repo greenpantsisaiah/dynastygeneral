@@ -392,6 +392,7 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Raw engine terms on the default view.",
       "Says 'nothing to trade' with no move while /home has one.",
+      "Names a team's build with a label most of its league shares, or one whose claim is false (every team read 'QB Volume Replacement', 2026-12-05).",
     ],
     journeys: [
       {
@@ -409,6 +410,13 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/league-page-parity.test.ts",
         gap: "Offline on the real-league snapshot: every league's page moves match /home's and lead before the call. The signed-in browser journey against a deployed build is still to come.",
+      },
+      {
+        id: "league-page-true-build",
+        story: "Isaiah opens each of his 7 league pages and reads the Team Identity build label.",
+        passes_when: "Each label's claim is true of that roster (an injury build only with the starter out), labels differ across his teams, and no team is named a build more than half its league also fits.",
+        status: "live",
+        test: "evals/archetype-fit-real-league.test.ts",
       },
     ],
   },

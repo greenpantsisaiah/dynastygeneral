@@ -76,9 +76,11 @@ export function TeamIdentityPanel({
             {data.build.description}
           </p>
         )}
-        <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          {Math.round(data.build.primary_confidence * 100)}% archetype fit
-        </div>
+        {data.build.others_fitting != null && (
+          <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
+            {buildRarityLine(data.build.others_fitting, data.build.others_total)}
+          </div>
+        )}
       </div>
 
       {/* Position fingerprint */}
@@ -121,7 +123,8 @@ export function TeamIdentityPanel({
         </div>
       )}
 
-      {/* Risk fingerprint */}
+      {/* Risk fingerprint (null when inflection windows were not resolved) */}
+      {data.risk && (
       <div className="border-t border-border-soft px-5 py-4">
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-2">
@@ -148,6 +151,7 @@ export function TeamIdentityPanel({
           </p>
         )}
       </div>
+      )}
 
       {/* Comparator team narrative. Renders the closest NFL-team
           shape match from the comparator library when one clears
@@ -212,4 +216,10 @@ export function TeamIdentityPanel({
       </div>
     </section>
   );
+}
+
+/** "No other team in the league fits this build" / "2 of 11 other teams fit it too". */
+export function buildRarityLine(fitting: number, total: number): string {
+  if (fitting <= 0) return "No other team in the league fits this build";
+  return `${fitting} of ${total} other teams ${fitting === 1 ? "fits" : "fit"} it too`;
 }

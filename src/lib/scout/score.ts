@@ -65,7 +65,7 @@ export type ScoutPlayerSummary = {
 };
 
 // Strategy intelligence derived from the same engine that powers the
-// active league hub. Lets the scout cards say "Productive Tank, 78%
+// active league hub. Lets the scout cards say "Youth Movement, 78%
 // drift" instead of just "score 1490."
 export type ScoutStrategy = {
   // Top archetype the team is drifting toward, with drift % and phase.

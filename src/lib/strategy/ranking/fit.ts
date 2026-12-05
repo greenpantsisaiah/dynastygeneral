@@ -17,6 +17,7 @@
 import type {
   Archetype,
   FitSignal,
+  LeagueRankMetric,
   Position,
 } from "../archetypes/schema";
 import {
@@ -66,12 +67,67 @@ function partialPositionScore(
   return clamp01(score);
 }
 
+/**
+ * The user's 1-based rank in the league on a measure (1 = most players /
+ * youngest / oldest). Ties share the better rank. Infinity when the
+ * roster does not beat the league median (see below).
+ */
+function leagueRank(
+  measure: LeagueRankMetric,
+  me: RosterSnapshot,
+  snap: LeagueSnapshot,
+): number | null {
+  const valueOf = (r: RosterSnapshot): number | null => {
+    switch (measure.metric) {
+      case "count_at_position":
+        return measure.rank_threshold != null
+          ? r.position_ranks[measure.position].filter(
+              (x) => x <= (measure.rank_threshold ?? Infinity),
+            ).length
+          : r.position_counts[measure.position];
+      case "youngest":
+        return r.avg_age == null ? null : -r.avg_age;
+      case "oldest":
+        return r.avg_age;
+    }
+  };
+  const mine = valueOf(me);
+  if (mine == null) return null;
+  let better = 0;
+  const others: number[] = [];
+  for (const r of snap.rosters) {
+    if (r.roster_id === me.roster_id) continue;
+    const v = valueOf(r);
+    if (v == null) continue;
+    others.push(v);
+    if (v > mine) better += 1;
+  }
+  // Standing out means beating the typical team, not tying it: when most
+  // rosters carry the same count they all share rank 1, so a roster at or
+  // below the league median never counts as leading (no rank).
+  others.sort((a, b) => a - b);
+  const median = others.length ? others[Math.floor(others.length / 2)] : mine;
+  if (mine <= median) return Infinity;
+  return better + 1;
+}
+
 function signalScore(
   signal: FitSignal,
   me: RosterSnapshot | null,
   snap: LeagueSnapshot,
 ): number {
   switch (signal.kind) {
+    case "user_league_rank": {
+      if (!me) return 0;
+      const rank = leagueRank(signal.measure, me, snap);
+      if (rank == null) return 0.5; // unknown (no ages) reads neutral
+      if (rank <= signal.top) return 1;
+      return clamp01(1 - (rank - signal.top) / 3);
+    }
+    case "user_top_player_unavailable": {
+      if (!me) return 0;
+      return me.top_unavailable?.[signal.position] ? 1 : 0;
+    }
     case "user_owns_top_n_at_position": {
       if (!me) return 0;
       // When `rank_threshold` is set, count only players whose
@@ -114,6 +170,10 @@ function signalScore(
         return clamp01(me.wins / signal.wins_min);
       if (signal.wins_max != null && me.wins > signal.wins_max)
         return clamp01(1 - (me.wins - signal.wins_max) * 0.25);
+      if (signal.win_pct_max != null && games > 0) {
+        const pct = (me.wins + me.ties / 2) / games;
+        if (pct > signal.win_pct_max) return clamp01(1 - (pct - signal.win_pct_max) * 4);
+      }
       return 1;
     }
     case "user_roster_avg_age": {
@@ -139,11 +199,20 @@ export type FitResult = {
   signal_breakdown: Array<{ kind: string; score: number; weight: number }>;
 };
 
+/**
+ * Score one archetype against a roster (default: the user's). Drift is the
+ * weighted average of the fit signals times the score of every `required`
+ * signal, so a gate the roster fails (no hurt QB for an injury-response
+ * build) zeroes the archetype instead of being outvoted by signals every
+ * roster satisfies. Pass `roster` to score another team in the league
+ * (rankArchetypes does, to tell a distinctive build from a common one).
+ */
 export function scoreFit(
   archetype: Archetype,
   snap: LeagueSnapshot,
+  roster?: RosterSnapshot,
 ): FitResult {
-  const me = getMyRoster(snap);
+  const me = roster ?? getMyRoster(snap);
   if (archetype.fit_signals.length === 0) {
     return {
       archetype_id: archetype.id,
@@ -159,18 +228,20 @@ export function scoreFit(
   let matched = 0;
   const breakdown: Array<{ kind: string; score: number; weight: number }> = [];
 
+  let gate = 1;
   for (const signal of archetype.fit_signals) {
     const w = signal.weight ?? 1;
     const s = signalScore(signal, me, snap);
     weightedSum += w * s;
     weightTotal += w;
+    if (signal.required) gate *= s;
     if (s >= 0.5) matched += 1;
     breakdown.push({ kind: signal.kind, score: s, weight: w });
   }
 
   return {
     archetype_id: archetype.id,
-    drift_score: weightTotal > 0 ? weightedSum / weightTotal : 0,
+    drift_score: weightTotal > 0 ? (weightedSum / weightTotal) * gate : 0,
     matched_signals: matched,
     total_signals: archetype.fit_signals.length,
     signal_breakdown: breakdown,

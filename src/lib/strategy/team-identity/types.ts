@@ -16,13 +16,20 @@ import type { Position } from "../archetypes/schema";
 
 export type BuildArchetypeReadout = {
   // Top archetype name from rankArchetypes (e.g., "QB Cartel",
-  // "WR Wall", "Locked Contender").
+  // "WR Wall", "Stacked Starters").
   primary_name: string;
   // Optional secondary archetype when total_score is close (a real
   // hybrid pattern). Some teams genuinely are QB Cartel + WR Wall.
   secondary_name: string | null;
   // 0..1 confidence in the primary archetype's fit.
   primary_confidence: number;
+  // How many of the OTHER rosters in the league also fit the primary
+  // build (league_share x others), and how many others there are. The
+  // panel prints this instead of a fit percent: once every build gates
+  // on its own claim, a named build nearly always fits at 100%, which
+  // says nothing (design QA on PR #430). null when no build is named.
+  others_fitting: number | null;
+  others_total: number;
   // Plain-English description from the archetype catalog or our
   // own composition.
   description: string;
@@ -104,7 +111,9 @@ export type TeamIdentity = {
   headline: string;
   build: BuildArchetypeReadout;
   position_room: PositionRoomFingerprint;
-  risk: RiskFingerprint;
+  // null when the caller did not resolve inflection windows (unknown, not
+  // zero).
+  risk: RiskFingerprint | null;
   forward: ForwardProjection;
   // Closest NFL team comparator for the roster shape. Null when no
   // match clears the confidence floor; the panel hides the line

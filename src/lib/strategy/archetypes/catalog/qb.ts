@@ -94,14 +94,17 @@ const qbCartelAnchor: Archetype = {
   // win when they're the real defining feature. A true Cartel hits
   // both and pegs at 1.0 honestly.
   fit_signals: [
-    { kind: "user_owns_top_n_at_position", position: "QB", min: 3, weight: 1.0 },
+    // Cornering a market means holding more starting-calibre QBs than the
+    // rest of THIS league (required), not a fixed count: three QBs is a
+    // normal dynasty room (bug 2026-12-05).
     {
-      kind: "user_owns_top_n_at_position",
-      position: "QB",
-      min: 2,
-      rank_threshold: 24,
+      kind: "user_league_rank",
+      measure: { metric: "count_at_position", position: "QB", rank_threshold: 32 },
+      top: 2,
+      required: true,
       weight: 1.0,
     },
+    { kind: "user_owns_top_n_at_position", position: "QB", min: 3, rank_threshold: 32, weight: 1.0 },
   ],
 
   opening_signals: [
@@ -286,19 +289,18 @@ const qbLateStreamer: Archetype = {
   ],
 
   fit_signals: [
-    // Exclusion gate. "Spend nothing on QB" means literally zero
-    // top-12 QBs on roster. Raw count max:1 was wrong: a roster
-    // with Allen alone fully satisfied it, even though Allen IS
-    // the QB you'd "spend on." Per archetype audit 2026-04-24.
+    // "Spend nothing on QB" is a 1QB build; in superflex an empty QB room
+    // is a hole, not a strategy. Both gates required (2026-12-05 audit).
     {
       kind: "user_owns_top_n_at_position",
       position: "QB",
       max: 0,
       rank_threshold: 12,
+      required: true,
       weight: 1.5,
     },
     { kind: "user_position_count", position: "QB", max: 1, weight: 0.6 },
-    { kind: "league_format", format: "1qb", weight: 0.6 },
+    { kind: "league_format", format: "1qb", required: true, weight: 0.6 },
   ],
 
   required_moves: [
@@ -414,8 +416,17 @@ const qbVolumeReplacement: Archetype = {
   // mid-season but below the "I have 2 QBs" floor that previously made
   // it indistinguishable from QB Cartel during drafts.
   fit_signals: [
+    // The tagline is "Anchor went down": the user's best QB must be
+    // unavailable right now (required). Without this gate any roster with
+    // two QBs after week 4 read 100% QB Volume Replacement, the build label
+    // on all 7 of Isaiah's teams on 2026-12-05. The record signal keeps it
+    // off pre-season reads (0.5 until four games are played).
+    { kind: "user_top_player_unavailable", position: "QB", required: true, weight: 1.0 },
     { kind: "user_owns_top_n_at_position", position: "QB", min: 2, weight: 0.5 },
-    { kind: "user_record", games_min: 4, weight: 0.4 },
+    // Riding volume to season end is a contender's response; a team
+    // already out of it (its own pivot: Productive Tank) is not running
+    // this build. Required, neutral until four games are played.
+    { kind: "user_record", wins_min: 4, games_min: 4, required: true, weight: 0.4 },
   ],
 
   required_moves: [

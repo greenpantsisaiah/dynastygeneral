@@ -91,7 +91,54 @@ export type ArchetypeCategory =
 // weights and combines them.
 // =====================================================================
 
-export type FitSignal =
+// `required: true` makes a signal a GATE: the archetype's drift is the
+// weighted average of its signals MULTIPLIED by each required signal's
+// score. Use it for the condition an archetype's tagline asserts ("Anchor
+// went down", "No anchor at RB", "Lose this season"): without the gate a
+// weighted average lets the archetype's other, commonly true signals
+// (two QBs on a dynasty roster, four games played) carry it to 100%.
+// Bug 2026-12-05: "QB Volume Replacement" (an injury response) was the
+// build label on all 7 of Isaiah's teams at 100% because nothing checked
+// that a QB was hurt. Every archetype must keep at least one signal most
+// rosters fail; evals/archetype-fit-real-league.test.ts enforces it on the
+// real-league snapshot.
+export type FitSignal = FitSignalBody & { required?: boolean };
+
+/**
+ * League-relative measures for `user_league_rank`. Rank-based, not an
+ * absolute threshold (INVARIANTS "Rank-based, not absolute thresholds"):
+ * "hoards WRs" means more than the rest of THIS league, which a fixed
+ * count ("6+ WRs") cannot say on a 30-man dynasty roster where every
+ * team carries 9 to 12.
+ */
+export type LeagueRankMetric =
+  | {
+      metric: "count_at_position";
+      position: Position;
+      // Count only players inside this position rank (e.g. 32 = top-32
+      // QBs). Omit to count every rostered player at the position.
+      rank_threshold?: number;
+    }
+  | { metric: "youngest" }
+  | { metric: "oldest" };
+
+type FitSignalBody =
+  | {
+      kind: "user_league_rank";
+      measure: LeagueRankMetric;
+      // Full credit when the user's rank (1 = most / youngest / oldest,
+      // ties share the better rank) is at or inside this; each place
+      // beyond it docks a third.
+      top: number;
+      weight?: number;
+    }
+  | {
+      // The user's best player at this position is unavailable right now
+      // (snapshot `top_unavailable`). 1 or 0.
+      kind: "user_top_player_unavailable";
+      position: Position;
+      weight?: number;
+    }
   | {
       kind: "user_owns_top_n_at_position";
       position: Position;
@@ -121,6 +168,9 @@ export type FitSignal =
       kind: "user_record";
       wins_min?: number;
       wins_max?: number;
+      // Share of games won, 0..1. Docks 4% of credit per point above it, so
+      // a .500 cap scores 10-2 at 0 and 7-5 at 0.67.
+      win_pct_max?: number;
       games_min?: number;
       weight?: number;
     }
@@ -456,6 +506,10 @@ export type RankedArchetype = {
   drift_score: number; // 0..1. partial fit, "how much you're drifting toward this"
   opening_boost: number; // 0..1, additive
   total_score: number; // 0..1, used for sort
+  // Share (0..1) of the OTHER rosters in the league this build also fits
+  // (drift >= 0.75). Breaks ties toward the more distinctive build and
+  // lets a reader say how common a label is. Set by rankArchetypes.
+  league_share?: number;
   trajectory: DriftTrajectory; // increasing or decreasing
   live_gamble: LiveLikelihood;
   live_risks: Array<{ statement: string; live: LiveLikelihood }>;

@@ -30,11 +30,13 @@ const rbBellcow: Archetype = {
   ],
 
   fit_signals: [
+    // The anchor is the claim: a top-12 RB is required.
     {
       kind: "user_owns_top_n_at_position",
       position: "RB",
       min: 1,
       rank_threshold: 12,
+      required: true,
       weight: 1.0,
     },
     { kind: "user_owns_top_n_at_position", position: "RB", min: 4, weight: 0.5 },
@@ -101,14 +103,18 @@ const rbCommittee: Archetype = {
   ],
 
   fit_signals: [
-    { kind: "user_owns_top_n_at_position", position: "RB", min: 5, weight: 1.0 },
+    // "No anchor at RB" is the claim (required). The volume half reads
+    // mid-tier backs (top 36), not bodies: every dynasty roster carries
+    // five RBs (2026-12-05 audit).
     {
       kind: "user_owns_top_n_at_position",
       position: "RB",
       max: 0,
       rank_threshold: 12,
+      required: true,
       weight: 0.5,
     },
+    { kind: "user_owns_top_n_at_position", position: "RB", min: 3, rank_threshold: 36, weight: 1.0 },
   ],
 
   required_moves: [
@@ -174,12 +180,14 @@ const rbRobust: Archetype = {
   ],
 
   fit_signals: [
+    // Two top-24 RBs is the claim ("the position is solved"); required.
     // 2+ top-24 RBs is the floor for this archetype.
     {
       kind: "user_owns_top_n_at_position",
       position: "RB",
       min: 2,
       rank_threshold: 24,
+      required: true,
       weight: 1.0,
     },
     // 3+ top-12 RBs is the extreme version (the Final Countdown user case).
@@ -259,6 +267,7 @@ const rbZeroRBRecovery: Archetype = {
       position: "RB",
       max: 0,
       rank_threshold: 24,
+      required: true,
       weight: 2.0,
     },
     { kind: "user_position_count", position: "RB", max: 3, weight: 1.0 },

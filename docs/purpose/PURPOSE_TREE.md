@@ -194,11 +194,13 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - Raw engine terms on the default view.
 - Says 'nothing to trade' with no move while /home has one.
+- Names a team's build with a label most of its league shares, or one whose claim is false (every team read 'QB Volume Replacement', 2026-12-05).
 
 **Journeys.**
 
 - `league-page-first-move` (partly checked, `scripts/journeys/run.cjs`): A league-mate taps a league link from the email on a phone, signed out. Passes when: No sideways scroll, no error text, the lead decision is not covered by floating pills, and it names a move or a hold. Gap: Runs nightly on production and on every PR preview once the Vercel bypass secret is set. Issue #298 (a league page leading with 'Nothing to trade this week.' while /home names a move) is fixed by the shared week build (week-decisions.ts), so the journey now fails on it outright.
 - `league-page-same-call` (partly checked, `evals/league-page-parity.test.ts`): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Offline on the real-league snapshot: every league's page moves match /home's and lead before the call. The signed-in browser journey against a deployed build is still to come.
+- `league-page-true-build` (checked in CI, `evals/archetype-fit-real-league.test.ts`): Isaiah opens each of his 7 league pages and reads the Team Identity build label. Passes when: Each label's claim is true of that roster (an injury build only with the starter out), labels differ across his teams, and no team is named a build more than half its league also fits.
 
 **Code.** `src/app/leagues/**`, `src/components/league/**`
 

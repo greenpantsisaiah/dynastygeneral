@@ -1,4 +1,5 @@
 import { sleeperPlayerSchema, type SleeperPlayer } from "@/lib/sleeper/schemas";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
 
 /**
  * Player metadata cache.
@@ -35,6 +36,8 @@ const BASE = "https://api.sleeper.app/v1";
 type CacheEntry = {
   players: Map<string, SleeperPlayer>;
   fetchedAt: number;
+  /** Lazily built by `positionalSearchRanks`, once per cache entry. */
+  positionalRanks?: Map<string, number>;
 };
 
 let cache: CacheEntry | null = null;
@@ -134,6 +137,37 @@ export async function resolvePlayer(
 ): Promise<SleeperPlayer | null> {
   const { players } = await getCache();
   return players.get(id) ?? null;
+}
+
+/**
+ * Position rank by Sleeper search_rank across the WHOLE player pool:
+ * 1 = the best-ranked QB (or RB, WR, ...) in the NFL, not in one league.
+ * `search_rank` is a global rank over every position, so "search_rank <=
+ * 12" is NOT "a top-12 RB" (no TE ever ranks inside the top 6 overall).
+ * The archetype fit signals read "top N at position" through this map
+ * (snapshot `position_ranks`). Bug 2026-12-05: the global rank made every
+ * "no elite TE" gate pass for every team and every "elite TE" signal fail,
+ * so TE Tandem / TE Streamer labeled nearly every roster. Players with no
+ * positive search_rank or no fantasy position get no rank.
+ */
+export async function positionalSearchRanks(): Promise<Map<string, number>> {
+  const entry = await getCache();
+  if (entry.positionalRanks) return entry.positionalRanks;
+  const byPos = new Map<string, Array<{ id: string; rank: number }>>();
+  for (const [id, p] of entry.players) {
+    const pos = playerPosition(p);
+    if (!pos || typeof p.search_rank !== "number" || p.search_rank <= 0) continue;
+    const list = byPos.get(pos) ?? [];
+    list.push({ id, rank: p.search_rank });
+    byPos.set(pos, list);
+  }
+  const out = new Map<string, number>();
+  for (const list of byPos.values()) {
+    list.sort((a, b) => a.rank - b.rank);
+    list.forEach((x, i) => out.set(x.id, i + 1));
+  }
+  entry.positionalRanks = out;
+  return out;
 }
 
 /**

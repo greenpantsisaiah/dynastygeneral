@@ -2,7 +2,7 @@ import type { Archetype } from "../schema";
 
 const macroProductiveTank: Archetype = {
   id: "macro-productive-tank",
-  name: "Productive Tank",
+  name: "Youth Movement",
   category: "Macro Posture",
   tagline:
     "Lose this season on purpose, but build assets that win the next one. Hide intent from the league.",
@@ -44,7 +44,7 @@ const macroProductiveTank: Archetype = {
   ],
 
   fit_signals: [
-    { kind: "user_record", wins_max: 3, games_min: 6, weight: 1.0 },
+    { kind: "user_record", wins_max: 3, games_min: 6, required: true, weight: 1.0 },
     { kind: "user_roster_avg_age", max: 26, weight: 0.4 },
   ],
 
@@ -142,7 +142,7 @@ const macroProductiveTank: Archetype = {
 
 const macroAgingCoreLastRun: Archetype = {
   id: "macro-aging-core-last-run",
-  name: "Aging Core Last Run",
+  name: "Veteran Core",
   category: "Macro Posture",
   tagline:
     "Push every chip in for THIS season. The window closes after; consequences are next year's problem.",
@@ -179,6 +179,9 @@ const macroAgingCoreLastRun: Archetype = {
   ],
 
   fit_signals: [
+    // "Aging core" is relative: one of the three oldest rosters
+    // (required). 2026-12-05 audit.
+    { kind: "user_league_rank", measure: { metric: "oldest" }, top: 3, required: true, weight: 1.0 },
     { kind: "user_roster_avg_age", min: 28, weight: 1.0 },
     { kind: "user_record", wins_min: 5, weight: 0.6 },
   ],

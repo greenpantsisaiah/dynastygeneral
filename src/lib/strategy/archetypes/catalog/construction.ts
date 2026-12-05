@@ -10,7 +10,7 @@ import type { Archetype } from "../schema";
 
 const fullRebuild: Archetype = {
   id: "construction-full-rebuild",
-  name: "Full Rebuild",
+  name: "Youngest Core",
   category: "Roster Construction",
   tagline:
     "Young across the board. You are not chasing this year. You are stacking the next two.",
@@ -39,6 +39,13 @@ const fullRebuild: Archetype = {
   ],
 
   fit_signals: [
+    // "Young across the board" is relative: one of the three youngest
+    // rosters in the league (required). Most dynasty rosters average 24
+    // to 26, so an absolute age band fit nearly everyone (2026-12-05).
+    { kind: "user_league_rank", measure: { metric: "youngest" }, top: 3, required: true, weight: 1.0 },
+    // A rebuild is not contending: a 10-2 young team is a contender that
+    // happens to be young (design QA on #430, The Final Countdown).
+    { kind: "user_record", win_pct_max: 0.5, games_min: 4, required: true, weight: 1.0 },
     { kind: "user_roster_avg_age", max: 24, weight: 1.0 },
     {
       kind: "user_owns_top_n_at_position",
@@ -81,7 +88,7 @@ const fullRebuild: Archetype = {
 
 const lockedContender: Archetype = {
   id: "construction-locked-contender",
-  name: "Locked Contender",
+  name: "Stacked Starters",
   category: "Roster Construction",
   tagline:
     "Top-tier starters at every position. The window is open right now. Spend picks on certainty.",
@@ -110,11 +117,14 @@ const lockedContender: Archetype = {
   ],
 
   fit_signals: [
+    // "Top-tier starters at every position": each one is required, so a
+    // roster missing any of them does not read Locked Contender.
     {
       kind: "user_owns_top_n_at_position",
       position: "RB",
       min: 1,
       rank_threshold: 12,
+      required: true,
       weight: 0.6,
     },
     {
@@ -122,6 +132,7 @@ const lockedContender: Archetype = {
       position: "WR",
       min: 2,
       rank_threshold: 24,
+      required: true,
       weight: 0.6,
     },
     {
@@ -129,6 +140,7 @@ const lockedContender: Archetype = {
       position: "QB",
       min: 1,
       rank_threshold: 12,
+      required: true,
       weight: 0.6,
     },
     { kind: "user_roster_avg_age", min: 26, max: 29, weight: 0.6 },
@@ -174,7 +186,9 @@ const bridgeYear: Archetype = {
 
   fit_signals: [
     { kind: "user_roster_avg_age", min: 25, max: 27, weight: 1.0 },
-    { kind: "user_record", wins_min: 4, wins_max: 8, weight: 0.4 },
+    // A middling record is the claim (required, neutral until six games):
+    // a 10-2 team is not resolving its identity (2026-12-05 audit).
+    { kind: "user_record", wins_min: 4, wins_max: 8, games_min: 6, required: true, weight: 0.4 },
   ],
 
   required_moves: [

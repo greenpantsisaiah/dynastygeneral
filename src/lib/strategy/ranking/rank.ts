@@ -26,7 +26,10 @@ import { detectOpenings } from "./opportunity";
 import { computeTrajectory } from "./trajectory";
 
 const TOP_N = 6;
-const MIN_DRIFT_VISIBLE = 0.1; // hide noise; archetypes below this aren't even partially fitting
+const MIN_DRIFT_VISIBLE = 0.1;
+// A build "fits" another team for the tie-break when its drift clears this.
+const SHARED_FIT = 0.75;
+const TIE_EPSILON = 0.001; // hide noise; archetypes below this aren't even partially fitting
 // Once drift is this strong AND all auto-checkable required moves are
 // done, the archetype is in "executing" phase rather than "acquisition."
 const EXECUTING_DRIFT_THRESHOLD = 0.85;
@@ -132,6 +135,24 @@ export function rankArchetypes(snap: LeagueSnapshot): RankedArchetype[] {
     });
   }
 
-  ranked.sort((a, b) => b.total_score - a.total_score);
+  // Ties (several builds the roster fits fully) break toward the build
+  // FEWER teams in this league also fit: a label every team earns says
+  // nothing about this one. Before 2026-12-05 the tie fell to catalog
+  // order, so a QB archetype (listed first) named every tied roster.
+  const others = snap.rosters.filter((r) => !r.is_me);
+  for (const r of ranked) {
+    r.league_share =
+      others.length === 0
+        ? 0
+        : others.filter(
+            (o) => scoreFit(r.archetype, snap, o).drift_score >= SHARED_FIT,
+          ).length / others.length;
+  }
+  ranked.sort(
+    (a, b) =>
+      Math.abs(b.total_score - a.total_score) > TIE_EPSILON
+        ? b.total_score - a.total_score
+        : (a.league_share ?? 0) - (b.league_share ?? 0),
+  );
   return ranked.slice(0, TOP_N);
 }
