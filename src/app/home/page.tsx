@@ -29,6 +29,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { ClosedNote, TradeCard } from "@/components/home/decision-feed";
 import { FounderProStrip } from "@/components/home/founder-pro-strip";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { FocusScroll } from "@/components/home/focus-scroll";
 import { DecisionHome } from "@/components/home/decision-feed";
 import { lineupPagePath } from "@/lib/email/game-day/links";
@@ -164,6 +165,8 @@ export default async function HomePage({
     : null;
 
   const q = new URLSearchParams({ username, season: nfl.season }).toString();
+  const showFounderPro = founderProOpen() && user?.tier !== "pro" && !previewUsername;
+  const founderProSoldOutNow = showFounderPro ? await founderProSoldOut() : false;
   return (
     <>
       <SiteNav />
@@ -195,7 +198,7 @@ export default async function HomePage({
             allLeagues: "/leagues",
           }}
         />
-        {founderProOpen() && user?.tier !== "pro" && !previewUsername ? <FounderProStrip /> : null}
+        {showFounderPro ? <FounderProStrip soldOut={founderProSoldOutNow} /> : null}
       </main>
     </>
   );

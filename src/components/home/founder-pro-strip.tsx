@@ -10,7 +10,7 @@ import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
  * say the same thing. The buttons go straight to Stripe (one tap); the
  * link under them is for the full plan page.
  */
-export function FounderProStrip() {
+export function FounderProStrip({ soldOut = false }: { soldOut?: boolean }) {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-10 sm:px-6">
       <section className="max-w-2xl rounded-xl border border-border-soft bg-surface p-4">
@@ -21,7 +21,7 @@ export function FounderProStrip() {
           </p>
         ))}
         <div className="mt-4">
-          <FounderProCheckout where="elsewhere" />
+          <FounderProCheckout where="elsewhere" soldOut={soldOut} />
         </div>
         <Link
           href="/pricing"

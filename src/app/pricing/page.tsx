@@ -3,7 +3,8 @@ import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { FOUNDER_PRO_LINES, PRICING_INCLUDES, priceLine, priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { FOUNDER_PRO_ACCOUNT_NOTE } from "@/lib/billing/founder-pro";
+import { FOUNDER_PRO_ADDS } from "@/lib/billing/founder-pro";
+import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { FounderProCheckout } from "@/components/billing/founder-pro-checkout";
 
 export const metadata = {
@@ -21,18 +22,24 @@ export const metadata = {
 // each one. While flag founder_pro_offer is on, the Founder Pro card
 // carries the checkout buttons, so a tap from /home or the welcome email
 // reaches Stripe in one step (design-qa on #394, 2026-12-05). The price
-// prints once on this page: the card's C-028 line.
+// prints once on this page: the card's C-028 line. C-029 already says free
+// stays free, so the card adds only what Founder Pro adds.
 //
 // The page stays at this URL because paywall fallback paths
 // (lib/auth/paywall.ts, billing/paywall-modal.tsx) route 4xx responses
 // here as the upgrade target.
 
-export default function PricingPage() {
+// Re-read the seat count every 5 minutes so the buttons come down once the
+// 100 seats are taken (checkout refuses past 100 either way).
+export const revalidate = 300;
+
+export default async function PricingPage() {
   // Founder Pro shows only once checkout is live (flag founder_pro_offer).
   // Until then the paid plan reads "Coming", so the page never offers a
   // plan nobody can buy. Static page: an override takes effect on the
   // next build.
   const founderPro = founderProOpen();
+  const soldOut = founderPro ? await founderProSoldOut() : false;
   return (
     <>
       <SiteNav />
@@ -54,10 +61,10 @@ export default function PricingPage() {
                     {FOUNDER_PRO_LINES.map((item) => (
                       <li key={item.claim}>{item.text}</li>
                     ))}
-                    <li>{FOUNDER_PRO_ACCOUNT_NOTE}</li>
+                    <li>{FOUNDER_PRO_ADDS}</li>
                   </ul>
                   <div className="mt-5">
-                    <FounderProCheckout where="elsewhere" />
+                    <FounderProCheckout where="elsewhere" soldOut={soldOut} />
                   </div>
                 </div>
               <div className="mt-6 rounded-lg border border-border-soft bg-surface px-6 py-6">

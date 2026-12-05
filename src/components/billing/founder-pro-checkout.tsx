@@ -1,5 +1,6 @@
 import {
   FOUNDER_PRO_PRICE_LOCK,
+  FOUNDER_PRO_SOLD_OUT,
   founderProPrice,
   founderProRenewalTerms,
 } from "@/lib/billing/founder-pro";
@@ -14,12 +15,18 @@ import {
  */
 export function FounderProCheckout({
   priceLock = false,
+  soldOut = false,
   where,
 }: {
   priceLock?: boolean;
+  /** All seats taken (`founderProSoldOut()`): print that instead of buttons. */
+  soldOut?: boolean;
   /** Where the buttons sit; /account says "on this page" for the cancel path. */
   where: "account" | "elsewhere";
 }) {
+  if (soldOut) {
+    return <p className="text-sm leading-relaxed text-muted">{FOUNDER_PRO_SOLD_OUT}</p>;
+  }
   return (
     <div className="flex flex-wrap items-center gap-3">
       <form action="/api/checkout" method="POST" className="contents">

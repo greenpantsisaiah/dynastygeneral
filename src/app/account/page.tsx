@@ -18,6 +18,7 @@ import {
 import { TrackEvent } from "@/components/track-event";
 import { FOUNDER_PRO, FOUNDER_PRO_ACCOUNT_NOTE, checkoutRefusal } from "@/lib/billing/founder-pro";
 import { FounderProCheckout } from "@/components/billing/founder-pro-checkout";
+import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const metadata = {
@@ -55,6 +56,7 @@ export default async function AccountPage({
   // Checkout buttons show only while Founder Pro is on sale, so /account,
   // /pricing and /api/checkout flip together (one flag, one unit).
   const founderProOpenNow = founderProOpen();
+  const soldOut = founderProOpenNow && !isPro ? await founderProSoldOut() : false;
   const trialDaysLeft =
     user.is_trialing && user.trial_end
       ? Math.max(
@@ -168,7 +170,7 @@ export default async function AccountPage({
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 {!isPro && founderProOpenNow && (
                   <div className="basis-full">
-                    <FounderProCheckout where="account" priceLock />
+                    <FounderProCheckout where="account" priceLock soldOut={soldOut} />
                   </div>
                 )}
                 {isPro && (

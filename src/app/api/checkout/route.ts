@@ -7,7 +7,8 @@
  * free trial (no card required to start). Redirects the user to the
  * Stripe-hosted checkout. On success they return to /account.
  *
- * Auth required. Anonymous users get bounced to /login?next=/pricing.
+ * Auth required. A signed-out buyer goes to /login with next set to
+ * GET /api/checkout?plan=<plan>, so sign-in lands them in Stripe.
  * A refusal answers a JSON caller with JSON and a form POST (the /pricing
  * and /account buttons) with a redirect to /account?checkout=<reason>,
  * which prints the reason in plain words (CHECKOUT_REFUSALS).
@@ -17,7 +18,8 @@ import { NextResponse } from "next/server";
 import { getOptionalUser } from "@/lib/auth/session";
 import { getStripe, isOneShotPlan, isPlan, priceIdForPlan } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminClient } from "@/lib/supabase/admin";
+import { founderProSeatsTaken } from "@/lib/billing/founder-pro-seats";
+import { checkoutLoginPath } from "@/lib/billing/checkout-path";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { FOUNDER_PRO, founderProFull, isProPlan, type CheckoutRefusal } from "@/lib/billing/founder-pro";
 import { ensureFounderProPrice } from "@/lib/billing/founder-pro-stripe";
@@ -25,30 +27,42 @@ import { ensureFounderProPrice } from "@/lib/billing/founder-pro-stripe";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const user = await getOptionalUser();
-  if (!user) {
-    return NextResponse.redirect(
-      new URL(`/login?next=${encodeURIComponent("/pricing")}`, req.url),
-      { status: 303 },
-    );
-  }
-
   // Accept either form-encoded (from a <form> POST) or JSON.
-  let plan: unknown;
   const contentType = req.headers.get("content-type") ?? "";
   const isJson = contentType.includes("application/json");
+  let plan: unknown;
+  if (isJson) {
+    const body = await req.json().catch(() => ({}));
+    plan = body.plan;
+  } else {
+    const form = await req.formData().catch(() => null);
+    plan = form?.get("plan");
+  }
+  return startCheckout(req, plan, isJson);
+}
+
+/**
+ * GET /api/checkout?plan=pro_annual: where sign-in sends a buyer who tapped
+ * a checkout button signed out, so they land in Stripe without tapping
+ * again (design-qa on #394). Same guards as the POST. Nothing is charged
+ * until the buyer completes the Stripe page.
+ */
+export async function GET(req: Request) {
+  const plan = new URL(req.url).searchParams.get("plan");
+  return startCheckout(req, plan, false);
+}
+
+async function startCheckout(req: Request, plan: unknown, isJson: boolean) {
+  const user = await getOptionalUser();
+  if (!user) {
+    return NextResponse.redirect(new URL(checkoutLoginPath(plan), req.url), { status: 303 });
+  }
+
   // A form POST gets a page, never raw JSON (design-qa on #394).
   const refuse = (reason: CheckoutRefusal, error: string, status: number) =>
     isJson
       ? NextResponse.json({ error }, { status })
       : NextResponse.redirect(new URL(`/account?checkout=${reason}`, req.url), { status: 303 });
-  if (isJson) {
-    const body = await req.json().catch(() => ({}));
-    plan = body.plan;
-  } else {
-    const form = await req.formData();
-    plan = form.get("plan");
-  }
 
   if (!isPlan(plan)) {
     return refuse("error", "invalid plan", 400);
@@ -76,16 +90,11 @@ export async function POST(req: Request) {
       console.error("[checkout:price-lookup]", plan, e.message, e.stack);
       return refuse("error", "Checkout could not confirm the plan price. No charge was made; retry shortly.", 503);
     }
-    const { count, error: countErr } = await getAdminClient()
-      .from("subscriptions")
-      .select("user_id", { count: "exact", head: true })
-      .eq("tier", "pro")
-      .in("status", ["active", "trialing"]);
-    if (countErr) {
-      console.error("[checkout:seat-count]", countErr.message);
+    const count = await founderProSeatsTaken();
+    if (count == null) {
       return refuse("error", "Checkout could not confirm a Founder Pro seat. No charge was made; retry shortly.", 503);
     }
-    if (founderProFull(count ?? 0)) {
+    if (founderProFull(count)) {
       return refuse("full", "All 100 Founder Pro seats are taken.", 409);
     }
   }
