@@ -22,6 +22,7 @@ import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason } from "@/lib/strategy/posture/season";
 import { buildPlanRead, type PlanRead } from "@/lib/strategy/posture/plan-read";
+import { isBuildPlan } from "@/lib/strategy/posture/plan";
 import { managerLabel } from "@/lib/coach/league-identity";
 import type { TradeItem } from "@/lib/decisions/items";
 import { callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, type GameDayCallRow } from "@/lib/email/trade-desk/look-back";
@@ -99,7 +100,8 @@ export async function buildBriefLeagues(args: {
       });
       const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(lg);
       const resultRows = matchupsByWeek[resultsWeek] ?? [];
-      const week =
+      // Built after the plan (below), so a seller line never offers a build plan's young core (design-qa #438).
+      const weekFor = async (protectedIds: Set<string>) =>
         args.seasonType === "regular" && resultsWeek >= 1 && resultsWeek < playoffWeekStart
           ? buildLeagueWeek({
               rosters: ctx.snapshot.rosters.map((r) => ({
@@ -127,6 +129,7 @@ export async function buildBriefLeagues(args: {
               players,
               valueById: ctx.pricedPool.playerValuesById,
               leagueType: ctx.snapshot.league_type,
+              protectedIds,
               playingTeams: await playingTeamsFor(resultsWeek + 1),
             })
           : null;
@@ -280,6 +283,8 @@ export async function buildBriefLeagues(args: {
           console.error(`[${args.logTag}:character]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         }
       }
+      const protectedIds = new Set(plan && isBuildPlan(plan.category) ? plan.keep.map((p) => p.id).filter((id): id is string => !!id) : []);
+      const week = await weekFor(protectedIds);
       leagues.push({
         ...base,
         verdict: res.ok ? res.verdict : null,

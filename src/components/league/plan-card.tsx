@@ -46,6 +46,8 @@ export function PlanCardView({
   plan,
   leagueId,
   leagueName,
+  kind,
+  dot,
   coachHref,
   otherPlans,
 }: {
@@ -53,6 +55,10 @@ export function PlanCardView({
   plan: PlanRead;
   leagueId: string;
   leagueName: string;
+  /** Dynasty or keeper: the kicker never calls a keeper league dynasty (design-qa #438). */
+  kind: "dynasty" | "keeper" | "redraft" | "best_ball";
+  /** The league's dot color in the brief (plans.ts planDots), so the email and the page match (OR9). */
+  dot: string | null;
   coachHref: string;
   /** The "Your other plans" footer line, built by the page from each league's plan name. */
   otherPlans: string | null;
@@ -69,7 +75,12 @@ export function PlanCardView({
   const middle = plan.category === "balanced";
   return (
     <section id="plan" aria-label="Your plan" className="mt-6 scroll-mt-4 rounded-xl border bg-surface p-4" style={{ borderColor: ACCENT }}>
-      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">Your plan · {leagueName} · dynasty</div>
+      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
+        {dot && <span aria-hidden className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: dot }} />}
+        <span>
+          Your plan · {leagueName} · {kind === "keeper" ? "keeper" : "dynasty"}
+        </span>
+      </div>
       <div className="mt-2">
         <span className="inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wider" style={{ backgroundColor: ACCENT, color: "#120a26" }}>
           {card.name}
@@ -86,7 +97,7 @@ export function PlanCardView({
         </div>
       )}
       <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
-        <b>{card.move.kind === "move" ? "Move." : "Hold."}</b> {card.move.text.replace(/^(Hold|Move): /, "")}
+        <b>{card.move.kind === "move" ? "Move." : "Hold."}</b> {card.move.text.replace(/^(Hold|Move): /, "").replace(/^./, (c) => c.toUpperCase())}
         {card.rootLine && <> {card.rootLine}</>}
       </div>
       <div className="mt-3 flex flex-wrap items-start gap-2">

@@ -150,7 +150,7 @@ import {
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
 import { PlanCardView } from "@/components/league/plan-card";
-import { planCardFor } from "@/lib/email/trade-desk/plans";
+import { planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
@@ -2273,7 +2273,12 @@ async function LeagueHub({
     contendOrSell && weekCall?.kind === "trade" && weekCall.direction === "sell" && contendOrSell.candidates[0]
       ? { player: contendOrSell.candidates[0].player.name, buyer: weekCall.manager }
       : null;
-  const planCard = planLeague && planRead ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false) : null;
+  // Same clock and claim as the email: the next brief (or trades locking first) and this league's add.
+  const planCard =
+    planLeague && planRead
+      ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null })
+      : null;
+  const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = (() => {
     const others = (weekInputs?.leagues ?? []).filter((l) => l.leagueId !== leagueId && l.plan && l.plan.category !== "balanced");
     if (!others.length || !planRead) return null;
@@ -2856,6 +2861,8 @@ async function LeagueHub({
                   plan={planRead}
                   leagueId={leagueId}
                   leagueName={league.name.trim()}
+                  kind={planLeague?.kind ?? "dynasty"}
+                  dot={planDot}
                   coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: `Walk me through my ${planCard.name.toLowerCase()} plan` })}`}
                   otherPlans={planOthers}
                 />

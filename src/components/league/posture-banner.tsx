@@ -83,7 +83,7 @@ const LENS_COPY: Record<
   collect_picks: {
     label: "Collect picks and young players",
     instruction:
-      "Roster value and future picks both sit in the bottom third of the league. Sell aging starters for picks and young players. Your lineup is still set to win every week.",
+      "Roster value and future picks both sit in the bottom third of the league. Sell aging starters for picks and young players. Keep playing your best lineup every week.",
   },
 };
 

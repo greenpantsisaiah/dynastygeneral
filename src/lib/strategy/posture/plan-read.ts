@@ -20,6 +20,8 @@ import { peakPosition } from "@/lib/players/age-curve";
 import { distanceToNextPlan, planDefinition, planName, type PlanDistance } from "./plan";
 
 export interface PlanPlayer {
+  /** Sleeper id, on the keep and sell lists (league shifts never offer a build's young core: design-qa #438). */
+  id?: string;
   name: string;
   position: string | null;
   age: number | null;
@@ -135,8 +137,8 @@ export function buildPlanRead(args: {
     .map((id) => ({ id, p: args.playerOf(id), v: args.valueOf(id) ?? 0 }))
     .filter((x): x is { id: string; p: PlanPlayer; v: number } => x.p != null && !!x.p.position);
   const byValue = (a: { v: number }, b: { v: number }) => b.v - a.v;
-  const keep = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "early").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => x.p);
-  const sell = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "past").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => x.p);
+  const keep = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "early").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => ({ ...x.p, id: x.id }));
+  const sell = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "past").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => ({ ...x.p, id: x.id }));
 
   let title: PlanRead["title"] = null;
   if (args.odds) {

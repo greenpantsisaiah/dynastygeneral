@@ -11,7 +11,10 @@ import { PLAN_NAME, PLAN_ORDER, isBuildPlan, ordinal, planMap, planName, type Pl
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
 import type { PostureCategory } from "@/lib/strategy/posture/types";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
+import { nextBriefDayLabel, nextBriefSend } from "@/lib/email/brief-schedule";
+import { tradeBy } from "./deadline";
 import type { DeskLeague, LeagueKind, TradeCard } from "./model";
+import type { WaiverClaim } from "./waivers";
 
 /** League dot colors in the map and on each plan card, by order of appearance. */
 export const PLAN_DOTS = ["#B91C1C", "#047857", "#A16207", "#0E7490", "#C2410C", "#6D28D9", "#2A5BA3", "#7C5CC4"];
@@ -49,6 +52,15 @@ export const PLANS_KICKER = "Your dynasty plans";
 const list = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const isPlanLeague = (l: DeskLeague): l is DeskLeague & { plan: PlanRead } => (l.kind === "dynasty" || l.kind === "keeper") && !!l.plan;
 
+/**
+ * Each plan league's dot color, by its order among the reader's plan leagues.
+ * The brief's map and cards and the league page's card all read this, so a
+ * league wears one color everywhere (OR9).
+ */
+export function planDots(leagues: DeskLeague[]): Map<string, string> {
+  return new Map(leagues.filter(isPlanLeague).map((l, i) => [l.leagueId, PLAN_DOTS[i % PLAN_DOTS.length]]));
+}
+
 /** Counts by plan, then the future 1sts they hold through the last pick season. */
 export function plansHeadline(plans: PlanRead[]): string {
   const build = plans.filter((p) => isBuildPlan(p.category)).length;
@@ -77,12 +89,19 @@ export function planCardFor(
   seasonStartDate: string | null | undefined,
   sale: PlanClock["sale"],
   named: boolean,
+  /** The send or page time (the next brief and whether trades lock first), and this week's claim in this league. */
+  opts: { now?: Date | null; claim?: string | null } = {},
 ): PlanCard {
   const v = l.verdict;
   const tw = v?.trade_window;
   const rules = l.playoffRules;
   const reopen = rules ? tradeReopens({ playoffWeekStart: rules.playoffWeekStart, playoffTeams: rules.playoffTeams, playoffRoundType: rules.playoffRoundType, seasonStartDate }) : null;
+  const by = tw?.open ? tradeBy(tw.deadline_week, seasonStartDate) : null;
+  const now = opts.now ?? null;
   return buildPlanCard(plan, {
+    tradeBy: by ? { label: by.label, iso: by.iso } : null,
+    nextBrief: now ? { label: nextBriefDayLabel(now), iso: nextBriefSend(now).toISOString() } : null,
+    claim: opts.claim ?? null,
     leagueName: named ? l.leagueName : null,
     noRead: !v,
     tradesClosed: !!tw && !tw.open,
@@ -100,22 +119,28 @@ export function buildPlansSection(args: {
   cards: TradeCard[];
   seasonStartDate: string | null | undefined;
   aheadWeek: number;
+  /** Send time: the hold line names the next brief, or says trades lock first. */
+  now?: Date | null;
+  /** The email's claims (topClaims), so a plan names its league's add instead of "nothing to do" (OR16). */
+  claims?: WaiverClaim[];
 }): PlansSection | null {
   const planLeagues = args.leagues.filter(isPlanLeague);
   if (planLeagues.length === 0) return null;
   const n = Math.max(...planLeagues.map((l) => l.plan.totalTeams));
-  const dotOf = new Map(planLeagues.map((l, i) => [l.leagueId, PLAN_DOTS[i % PLAN_DOTS.length]]));
+  const dotOf = planDots(args.leagues);
 
   const entries: PlansEntry[] = [];
   const middles: PlansSection["middles"] = [];
   for (const l of planLeagues) {
     const plan = l.plan;
+    const tradeCard = args.cards.find((c) => c.leagueId === l.leagueId);
+    const claim = args.claims?.find((c) => c.leagueId === l.leagueId)?.add.name ?? null;
+    const card = planCardFor(l, plan, args.seasonStartDate, tradeCard ? { player: tradeCard.lead.player.name, buyer: tradeCard.buyer.label } : null, true, { now: args.now, claim });
     if (plan.category === "balanced") {
-      middles.push({ leagueName: l.leagueName, kind: l.kind, line: `${plan.name}: ${plan.valueRank != null ? ordinal(plan.valueRank) : "unranked"} of ${plan.totalTeams} in roster value, ${plan.futureRank != null ? ordinal(plan.futureRank) : "unranked"} in picks.` });
+      // A Middle row still ends in the move or hold the page prints (design-qa #438, AI1).
+      middles.push({ leagueName: l.leagueName, kind: l.kind, line: `${plan.name}: ${plan.valueRank != null ? ordinal(plan.valueRank) : "unranked"} of ${plan.totalTeams} in roster value, ${plan.futureRank != null ? ordinal(plan.futureRank) : "unranked"} in picks. ${card.move.text}` });
       continue;
     }
-    const tradeCard = args.cards.find((c) => c.leagueId === l.leagueId);
-    const card = planCardFor(l, plan, args.seasonStartDate, tradeCard ? { player: tradeCard.lead.player.name, buyer: tradeCard.buyer.label } : null, true);
     entries.push({ leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind, dot: dotOf.get(l.leagueId)!, plan, card });
   }
 

@@ -44,7 +44,7 @@ const PLAN_DEFINITION: Record<PostureCategory, string> = {
   balanced: "anywhere the other five plans do not fit, such as the top half in roster value without the top 3",
   rebuilder: "bottom half in roster value, top half in future picks",
   teardown: "a title in the last 2 seasons, bottom half in roster value, top half in future picks",
-  tank: "bottom third in both roster value and future picks",
+  tank: "bottom 3 in roster value with future picks in the bottom half, or the bottom third in both roster value and future picks",
 };
 
 /** What the plan asks of the manager, in one line (the "All six plans" list). */
@@ -59,12 +59,12 @@ const PLAN_JOB: Record<PostureCategory, string> = {
 
 /** The reassurance under the definition: no plan is a decision to stop playing. */
 const PLAN_LINEUP_NOTE: Record<PostureCategory, string> = {
-  contender: "A contender protects its picks and still plays the lineup to win every week.",
-  win_now: "A win-now push can spend picks, and the lineup is set to win every week.",
-  balanced: "Middle does not ask for a sale. Your lineup is set to win every week while you choose.",
-  rebuilder: "A patient build does not mean losing on purpose. Your lineup is still set to win every week.",
-  teardown: "A teardown sells for picks. Your lineup is still set to win every week.",
-  tank: "Tank does not mean losing on purpose. Your lineup is still set to win every week.",
+  contender: "A contender protects its picks. Keep playing your best lineup every week.",
+  win_now: "A win-now push can spend picks. Keep playing your best lineup every week.",
+  balanced: "Middle does not ask for a sale. Keep playing your best lineup every week while you choose.",
+  rebuilder: "A patient build does not mean losing on purpose. Keep playing your best lineup every week.",
+  teardown: "A teardown sells for picks. Keep playing your best lineup every week.",
+  tank: "Tank does not mean losing on purpose. Keep playing your best lineup every week.",
 };
 
 export function planName(category: PostureCategory): string {

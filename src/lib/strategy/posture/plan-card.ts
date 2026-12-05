@@ -11,7 +11,7 @@
 
 import type { PlanRead } from "./plan-read";
 import { isBuildPlan, ordinal, planDefinition, planJob, planLineupNote, planMeans, planName, planVerdict, type PlanVerdict } from "./plan";
-import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
+import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
 
 /** What the week's league state says about trading, read from the contend-or-sell verdict and the schedule. */
@@ -37,6 +37,12 @@ export interface PlanClock {
   playoffPct: number | null;
   /** A trade this week's card or call names: a sale the user can make now. */
   sale: { player: string; buyer: string } | null;
+  /** When trades lock (the safe trade-by: the deadline week's first kickoff), while they are open. */
+  tradeBy?: { label: string; iso: string } | null;
+  /** The next weekly brief ("Tue Dec 15"), the plan's next check. */
+  nextBrief?: { label: string; iso: string } | null;
+  /** This week's waiver claim in this league (the add's name), so a hold never reads as "nothing to do" beside it (OR16). */
+  claim?: string | null;
 }
 
 export interface PlanCard {
@@ -49,7 +55,7 @@ export interface PlanCard {
   ranks: string;
   /** Definition and ranks as ONE sentence (the email: two leagues on one plan never repeat a sentence). */
   definitionLine: string;
-  /** "Tank does not mean losing on purpose. Your lineup is still set to win every week." */
+  /** "Tank does not mean losing on purpose. Keep playing your best lineup every week." */
   lineupNote: string;
   verdict: PlanVerdict | null;
   verdictLine: string | null;
@@ -80,18 +86,23 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   const verdict = planVerdict({
     category,
     tradesClosed: clock.tradesClosed,
-    playoffPct: clock.playoffPct != null && !clock.inBracket ? printedPct(clock.playoffPct) : null,
+    // The raw chance: a 49% team is not ahead of plan because 49% prints as 50% (design-qa #438).
+    playoffPct: clock.playoffPct != null && !clock.inBracket ? clock.playoffPct : null,
     titleRace: p.title?.rival ? share : p.title ? "lead" : null,
     contending: p.title ? isContending(p.title.pct, p.totalTeams) : null,
     leaks: p.leaks.length,
   });
 
   // Verdict line: the one fact that earns the verdict word.
+  const inLeague = clock.leagueName ? ` in ${clock.leagueName.trim()}` : "";
   let verdictLine: string | null = null;
   if (verdict) {
     switch (verdict.kind) {
       case "waiting":
-        verdictLine = `Nothing to do yet: the first chance to ${category === "teardown" ? "sell for picks" : "collect picks"} is when trades reopen.`;
+        // Trades are the plan's moves, but the week can still hold a claim (OR16: never "nothing to do" beside an add).
+        verdictLine = clock.claim
+          ? `No trade to make${inLeague} until trades reopen. This week's move is the claim: add ${clock.claim}.`
+          : `No trade to make${inLeague} until trades reopen, when ${category === "teardown" ? "selling for picks" : "collecting picks"} starts.`;
         break;
       case "leak": {
         const lead = p.mostFirsts ? "The most future 1sts in the league" : plural(p.firsts, "future 1st");
@@ -111,7 +122,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
         verdictLine = build
           ? `The picks are in place: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
           : clock.inBracket
-            ? "Built to win: the bracket is this week's test."
+            ? `Built to win: the bracket${clock.leagueName ? ` in ${clock.leagueName.trim()}` : ""} is this week's test.`
             : `Built to win, not yet the favorite: ${formatOdds(p.title?.pct ?? 0)} for the title${p.title ? `, ${ordinal(p.title.rank)} best` : ""}${p.title?.rival ? ` (${p.title.rival.manager} ${formatOdds(p.title.rival.pct)})` : ""}.`;
         break;
     }
@@ -119,15 +130,19 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
 
   // Stat line: the numbers behind it.
   const stat: string[] = [];
-  const firstsClause = `${plural(p.firsts, "future 1st")}${p.mostFirsts ? `, the most of ${p.totalTeams}` : p.futureRank != null ? ` (${nth(p.futureRank, p.totalTeams)} in picks)` : ""}`;
-  stat.push(`${firstsClause}.`);
+  // The verdict line already counts the 1sts for a leak and a build on plan: the stat line keeps only the rank (design-qa #438).
+  const firstsSaid = verdict?.kind === "leak" || (verdict?.kind === "on_plan" && build);
+  if (!firstsSaid) {
+    stat.push(`${plural(p.firsts, "future 1st")}${p.mostFirsts ? `, the most of ${p.totalTeams}` : p.futureRank != null ? ` (${nth(p.futureRank, p.totalTeams)} in picks)` : ""}.`);
+  } else if (!p.mostFirsts && p.futureRank != null) {
+    stat.push(`${nth(p.futureRank, p.totalTeams)} in future picks.`);
+  }
   if (build && p.heldFirsts.length > 0) {
     stat.push(`${p.heldFirsts.length === 1 ? "One comes" : `${p.heldFirsts.length} come`} from other teams, so their losses help you.`);
   }
   if (category === "rebuilder" && p.keep.length) stat.push(`Young core: ${list(p.keep.map(person))}.`);
   if (build && category !== "rebuilder" && p.strongest) stat.push(`Your ${p.strongest.position} room is ${ordinal(p.strongest.rank)} in the league: that is what you sell.`);
   if (!build && p.weakest) stat.push(`Weakest room: ${p.weakest.position}, ${nth(p.weakest.rank, p.weakest.total)}.`);
-  if (!build && p.firsts > 0 && category === "contender") stat.push("The plan is not spending the future.");
 
   // Move or hold.
   let move: PlanCard["move"];
@@ -140,12 +155,15 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   } else if (clock.tradesClosed) {
     const closed = clock.deadlineWeek != null ? `${lg}trades closed after week ${clock.deadlineWeek}` : `${lg}trades are closed`;
     // One sentence, so a second league past the same deadline never repeats this one word for word.
-    const reopen = clock.reopenLabel ? ` and reopen after ${clock.leagueName ? "the" : "your"} league's last game, ${clock.reopenLabel}` : "";
+    // Sleeper does not document the reopen moment, so the date is "about" (tradeReopens).
+    const reopen = clock.reopenLabel ? ` and reopen after ${clock.leagueName ? "the" : "your"} league's last game, about ${clock.reopenLabel}` : "";
     const lever = !build ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
-    const keepAll = verdict?.kind === "ahead" && build ? " A playoff run costs nothing; keep every pick." : "";
-    move = { kind: "hold", text: `Hold: ${closed}${reopen}.${lever}${keepAll}${sellTail}` };
+    move = { kind: "hold", text: `Hold: ${closed}${reopen}.${lever}${sellTail}` };
+  } else if (clock.tradeBy && clock.nextBrief && Date.parse(clock.tradeBy.iso) < Date.parse(clock.nextBrief.iso)) {
+    // Trades lock before the next brief, so that brief is no check at all (design-qa #438: Dynasty Disasters closes Thu Dec 10, the next brief is Tue Dec 15).
+    move = { kind: "hold", text: `Hold: ${lg}no sale clears the bar, and trades close ${clock.tradeBy.label}, before the next brief, so this is the season's last trade check.` };
   } else {
-    move = { kind: "hold", text: `Hold: ${lg}no sale clears the bar this week. The next check is the next brief.` };
+    move = { kind: "hold", text: `Hold: ${lg}no sale clears the bar this week, and the next check is ${clock.nextBrief ? `the brief on ${clock.nextBrief.label}` : "the next brief"}.` };
   }
 
   const rootLine = p.rootAgainst.length
@@ -167,7 +185,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   };
 }
 
-/** The "All six plans" line: "Tank: bottom third in both roster value and future picks. Collect picks and young players." */
+/** The "All six plans" line: "Tank: bottom third in both roster value and future picks (or bottom 3 in value). Collect picks and young players." */
 export function planLine(category: Parameters<typeof planName>[0]): string {
   return `${planName(category)}: ${planDefinition(category)}. ${planJob(category)}`;
 }

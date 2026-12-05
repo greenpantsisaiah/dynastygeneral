@@ -242,6 +242,7 @@ export function buildTradeDeskModel(args: {
     );
     return { ...l, week: { ...l.week, shifts } };
   });
+  const claims = topClaims(args.leagues.flatMap((l) => l.waivers ?? []));
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -274,7 +275,7 @@ export function buildTradeDeskModel(args: {
     aheadWeek: args.resultsWeek + 1,
     sims: DEFAULT_SIMS,
     cards,
-    claims: topClaims(args.leagues.flatMap((l) => l.waivers ?? [])),
+    claims,
     claimHolds: args.leagues.flatMap((l) => l.waiverHolds ?? []),
     leagues,
     recsByLeague,
@@ -283,7 +284,7 @@ export function buildTradeDeskModel(args: {
     fell,
     tradeByPassed,
     nextGameDay: args.now ? nextGameDayLabel(args.now) : null,
-    plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1 }),
+    plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1, now: args.now ?? null, claims }),
   };
 }
 

@@ -36,18 +36,22 @@ async function main() {
   console.log("1. The vocabulary");
   const expected: Record<PostureCategory, string> = { contender: "Contender", win_now: "Win-now push", balanced: "Middle", rebuilder: "Patient build", teardown: "Teardown", tank: "Tank" };
   check("plan names are the approved six", PLAN_ORDER.every((c) => planName(c) === expected[c]) && PLAN_ORDER.length === 6);
-  check("tank is defined by the classifier's rule", planDefinition("tank") === "bottom third in both roster value and future picks");
+  check("tank is defined by the classifier's rule", planDefinition("tank") === "bottom 3 in roster value with future picks in the bottom half, or the bottom third in both roster value and future picks");
   check("every plan has a definition, a job and a lineup note without em dashes or exclamation points", PLAN_ORDER.every((c) => [planDefinition(c), planJob(c), planLineupNote(c), planMeans(c)].every((t) => t.length > 10 && !/\u2014|!/.test(t))));
-  check("the tank line says tank is not losing on purpose", planLineupNote("tank") === "Tank does not mean losing on purpose. Your lineup is still set to win every week.");
+  check("the tank line says tank is not losing on purpose", planLineupNote("tank") === "Tank does not mean losing on purpose. Keep playing your best lineup every week.");
   check("no plan name is a raw category id", PLAN_ORDER.every((c) => planName(c) !== c && !/_/.test(planName(c))));
 
   console.log("2. The definitions match detect.ts (every league size 6 to 16)");
+  let tankConverseOk = true;
   let tankOk = true, contenderOk = true, winNowOk = true, rebuilderOk = true, teardownOk = true;
   for (let n = 6; n <= 16; n++) {
     for (let v = 1; v <= n; v++) {
       for (let f = 1; f <= n; f++) {
         const read = (champ = false) => postureFromRanks({ valueRank: v, futureRank: f, totalTeams: n, recentChampion: champ }).category;
-        if (v > (2 * n) / 3 && f > (2 * n) / 3 && read() !== "tank") tankOk = false;
+        const tankRule = (v > n - 3 && f > Math.ceil(n / 2)) || (v > (2 * n) / 3 && f > (2 * n) / 3);
+        if (tankRule && read() !== "tank") tankOk = false;
+        // The converse (design-qa #438): every team the classifier calls Tank fits the printed definition.
+        if (read() === "tank" && !tankRule) tankConverseOk = false;
         if (v <= 3 && f <= Math.ceil(n / 2) && read() !== "contender") contenderOk = false;
         if (v <= 3 && f > Math.ceil(n / 2) && read() !== "win_now") winNowOk = false;
         if (v > Math.ceil(n / 2) && f <= Math.ceil(n / 2) && v <= n && read(false) !== "rebuilder") rebuilderOk = false;
@@ -55,7 +59,8 @@ async function main() {
       }
     }
   }
-  check("bottom third in both is Tank", tankOk);
+  check("bottom 3 with bottom-half picks, or bottom third in both, is Tank", tankOk);
+  check("every Tank fits the printed definition (converse)", tankConverseOk);
   check("top 3 with top-half picks is Contender", contenderOk);
   check("top 3 with bottom-half picks is Win-now push", winNowOk);
   check("bottom half with top-half picks is Patient build", rebuilderOk);
@@ -167,15 +172,57 @@ async function main() {
   const { planCardFor } = await import("../src/lib/email/trade-desk/plans");
   const { PlanCardView } = await import("../src/components/league/plan-card");
   const { PostureBanner } = await import("../src/components/league/posture-banner");
-  void buildPlanCard;
   const eu = byName("Europa")!;
   const card = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, false);
-  const html = renderToStaticMarkup(React.createElement(PlanCardView, { card, plan: eu.plan!, leagueId: eu.leagueId, leagueName: eu.leagueName, coachHref: "/c", otherPlans: null }));
+  const html = renderToStaticMarkup(React.createElement(PlanCardView, { card, plan: eu.plan!, leagueId: eu.leagueId, leagueName: eu.leagueName, kind: eu.kind, dot: "#B91C1C", coachHref: "/c", otherPlans: null }));
   check("the league card has id plan and the Tank name", html.includes('id="plan"') && html.includes(">Tank<") && /Walk me through my tank plan/.test(html));
-  check("the league card says tank is not losing on purpose", html.includes("Tank does not mean losing on purpose. Your lineup is still set to win every week."));
+  check("the league card says tank is not losing on purpose", html.includes("Tank does not mean losing on purpose. Keep playing your best lineup every week."));
   check("the league card shows the verdict and the hold date", html.includes("Waiting on the offseason") && /Hold\./.test(html) && html.includes("Mon Jan 4"), card.move.text);
   check("the league card has the three folded parts", html.includes("How you&#x27;ll move up") && html.includes("All six plans") && html.includes("Wrong read? Say why"));
   check("the card's distance lines match detect.ts", html.includes("6th in roster value reads Middle, 2 spots up") || !eu.plan!.distance.value || html.includes(distanceLine(eu.plan!.distance.value)));
+  check("the page card carries the league's dot", html.includes("background-color:#B91C1C"));
+  check("the hold after the bold Hold. starts with a capital letter", /<b>Hold\.<\/b> [A-Z]/.test(html), html.match(/<b>Hold\.<\/b> .{0,30}/)?.[0]);
+  const keeperHtml = renderToStaticMarkup(React.createElement(PlanCardView, { card, plan: eu.plan!, leagueId: eu.leagueId, leagueName: eu.leagueName, kind: "keeper", dot: null, coachHref: "/c", otherPlans: null }));
+  check("a keeper league's card says keeper, never dynasty", /Your plan · .* · keeper/.test(keeperHtml) && !/· dynasty/.test(keeperHtml));
+
+  console.log("7. Design-qa #438 blockers on the real snapshot");
+  // 1. A hold never points at a brief that lands after trades lock.
+  const dd = byName("Dynasty Disasters")!;
+  const ddTw = dd.verdict?.trade_window;
+  const tue = new Date("2026-12-08T13:00:00Z");
+  const ddLast = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: tue });
+  if (ddTw?.open && ddTw.deadline_week === 14) {
+    check("Dynasty Disasters on the Tue Dec 8 brief: trades close Thu Dec 10, so no 'next brief' check", ddLast.move.text.includes("trades close Thu Dec 10") && !/next check/.test(ddLast.move.text), ddLast.move.text);
+    const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now });
+    check("before that, the hold names the next brief's day", /the next check is the brief on Tue Dec 8\./.test(ddEarly.move.text), ddEarly.move.text);
+  } else {
+    check("Dynasty Disasters' trade window is open through week 14 in the snapshot", false, JSON.stringify(ddTw));
+  }
+  // 2. A waiting plan names the league's claim instead of "nothing to do".
+  const euClaim = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, true, { now, claim: "Jacoby Brissett" });
+  check("a waiting plan with a claim names the add", euClaim.verdictLine?.includes("add Jacoby Brissett") === true && !/Nothing to do/.test(euClaim.verdictLine ?? ""), euClaim.verdictLine ?? "");
+  const euBrief = brief.claims.find((c) => c.leagueId === eu.leagueId);
+  check("the brief never says 'Nothing to do' anywhere", !/Nothing to do/.test(brief.text));
+  if (euBrief) check("the brief's Europa plan names the Europa claim", brief.text.includes(`add ${euBrief.add.name}`), euBrief.add.name);
+  // 3. League shifts never offer a build plan's young core.
+  for (const l of leagues.filter((x) => x.plan && ["rebuilder", "teardown", "tank"].includes(x.plan.category))) {
+    const keep = l.plan!.keep.map((k) => k.name);
+    const offers = (l.week?.shifts ?? []).map((s) => s.action ?? "").filter((a) => /Offer /.test(a));
+    check(`${l.leagueName.trim()}: no seller line offers the young core`, offers.every((a) => keep.every((k) => !a.includes(`Offer ${k} (`))), offers.join(" | "));
+  }
+  // 4. The Middle row ends in a move or a hold.
+  const mids = brief.text.split("\n").filter((x) => / reads Middle: /.test(x));
+  check("every Middle row ends in a move or a hold", mids.length > 0 && mids.every((x) => /(Hold|Move): /.test(x)), mids.join(" | "));
+  // 5. No plan prints its future 1st count twice.
+  for (const l of leagues.filter((x) => x.plan && x.plan.category !== "balanced")) {
+    const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now });
+    const n = (`${c.verdictLine ?? ""} ${c.statLine}`.match(new RegExp(`\\b${l.plan!.firsts} future 1st`, "g")) ?? []).length;
+    check(`${l.leagueName.trim()}: the 1st count prints once`, n <= 1, `${c.verdictLine} / ${c.statLine}`);
+  }
+  // The "ahead" verdict reads the raw chance: 49% is not ahead even though it prints as 50%.
+  const near = buildPlanCard({ ...dd.plan!, leaks: [] }, { tradesClosed: true, deadlineWeek: 12, reopenLabel: null, playoffWeekStart: 15, playoffPct: 0.49, sale: null });
+  check("a build at a raw 49% playoff chance is not ahead of plan", near.verdict?.kind !== "ahead", near.verdict?.label);
+
   check("the card shows no confidence percent", !/confidence|%/.test(html.replace(/width:[\d.]+%|left:[\d.]+%/g, "")));
   // The posture banner prints plan names, never the raw labels, and no confidence percent.
   const posture = (category: PostureCategory, lens: string) => ({

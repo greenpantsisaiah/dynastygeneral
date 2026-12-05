@@ -31,7 +31,7 @@ export function PlanFeedback({ leagueName, planName }: { leagueName: string; pla
     }
   }
 
-  if (status === "sent") return <p className="mt-3 text-xs text-muted">Logged. The read is checked against what you said.</p>;
+  if (status === "sent") return <p className="mt-3 text-xs text-muted">Sent. The founder reads every note.</p>;
   return (
     <>
       <button
