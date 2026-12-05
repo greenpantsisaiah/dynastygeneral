@@ -28,7 +28,7 @@ export interface BuildMapLeague {
 
 const W = 520;
 const H = 380;
-const PAD = { l: 56, r: 8, t: 8, b: 34 };
+const PAD = { l: 70, r: 8, t: 8, b: 36 };
 const PW = W - PAD.l - PAD.r;
 const PH = H - PAD.t - PAD.b;
 
@@ -51,6 +51,17 @@ type Pick = { leagueId: string; rosterId: number };
  * `othersTappable` is false on the signed-out view of an emailed map, which
  * knows where the other rosters sit but carries nothing else about them.
  */
+/** Where the /home map puts each of the reader's labels (exported for the real-league label test). */
+export const HOME_LABEL = { CHAR_W: 10.6, LINE: 24, GAP: 14, DOT_R: 10, MAX: 12 } as const;
+export function homeLabelLayout(pts: Array<{ x: number; y: number; name: string }>) {
+  const labelPts = pts.map((d) => ({ x: d.x, y: d.y, label: mapLabelText(d.name, HOME_LABEL.MAX) }));
+  return placeLabels(labelPts, { left: PAD.l + 2, top: PAD.t + 2, right: PAD.l + PW - 2, bottom: PAD.t + PH - 2 }, HOME_LABEL.CHAR_W, HOME_LABEL.LINE, HOME_LABEL.GAP, HOME_LABEL.DOT_R).map((p, i) => ({ ...p, label: labelPts[i].label }));
+}
+export function homeMapPoint(age: number, topShare: number) {
+  const q = mapPoint(age, topShare);
+  return { x: PAD.l + q.x * PW, y: PAD.t + q.y * PH };
+}
+
 export function BuildMap({ leagues, othersTappable = true, footer = null }: { leagues: BuildMapLeague[]; othersTappable?: boolean; footer?: ReactNode }) {
   const [only, setOnly] = useState<string | null>(null);
   const mineFirst = leagues.find((l) => l.builds.some((b) => b.isMe));
@@ -73,8 +84,7 @@ export function BuildMap({ leagues, othersTappable = true, footer = null }: { le
   const selBuild = sel?.builds.find((b) => b.rosterId === picked!.rosterId) ?? null;
   const others = dots.filter((d) => !d.b.isMe);
   const mine = dots.filter((d) => d.b.isMe);
-  const labelPts = mine.map((d) => ({ x: d.x, y: d.y, label: mapLabelText(d.l.leagueName, 14) }));
-  const labels = placeLabels(labelPts, { left: PAD.l + 2, top: PAD.t + 2, right: PAD.l + PW - 2, bottom: PAD.t + PH - 2 }, 7.6, 17, 13).map((p, i) => ({ ...p, label: labelPts[i].label }));
+  const labels = homeLabelLayout(mine.map((d) => ({ x: d.x, y: d.y, name: d.l.leagueName })));
 
   return (
     <section id="builds" data-floating-avoid="" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-soft bg-surface p-5">
@@ -117,7 +127,7 @@ export function BuildMap({ leagues, othersTappable = true, footer = null }: { le
           ["Prime", (lines.ageX[0] + lines.ageX[1]) / 2],
           ["Veteran", (lines.ageX[1] + 1) / 2],
         ].map(([t, x]) => (
-          <text key={t as string} x={PAD.l + (x as number) * PW} y={H - 10} textAnchor="middle" fontSize="15" fill="currentColor" fillOpacity={0.6}>
+          <text key={t as string} x={PAD.l + (x as number) * PW} y={H - 10} textAnchor="middle" fontSize="20" fill="currentColor" fillOpacity={0.6}>
             {t}
           </text>
         ))}
@@ -126,7 +136,7 @@ export function BuildMap({ leagues, othersTappable = true, footer = null }: { le
           ["Even", (lines.starY[0] + lines.starY[1]) / 2],
           ["Deep", (lines.starY[1] + 1) / 2],
         ].map(([t, y]) => (
-          <text key={t as string} x={PAD.l - 8} y={PAD.t + (y as number) * PH + 6} textAnchor="end" fontSize="15" fill="currentColor" fillOpacity={0.6}>
+          <text key={t as string} x={PAD.l - 8} y={PAD.t + (y as number) * PH + 6} textAnchor="end" fontSize="20" fill="currentColor" fillOpacity={0.6}>
             {t}
           </text>
         ))}
@@ -148,8 +158,11 @@ export function BuildMap({ leagues, othersTappable = true, footer = null }: { le
             </g>
           );
         })}
+        {labels.map((t, i) =>
+          t.moved ? <line key={`ld${i}`} x1={mine[i].x} y1={mine[i].y} x2={t.x + (t.align === "left" ? -3 : 3)} y2={t.y} stroke={mine[i].l.dot} strokeWidth={1.5} className="pointer-events-none" /> : null,
+        )}
         {labels.map((t, i) => (
-          <text key={`lab${i}`} x={t.x} y={t.y + 5} textAnchor={t.align === "left" ? "start" : "end"} fontSize="14" fontWeight={600} fill="currentColor" className="pointer-events-none">
+          <text key={`lab${i}`} x={t.x} y={t.y + 7} textAnchor={t.align === "left" ? "start" : "end"} fontSize="20" fontWeight={600} fill="currentColor" className="pointer-events-none">
             {t.label}
           </text>
         ))}

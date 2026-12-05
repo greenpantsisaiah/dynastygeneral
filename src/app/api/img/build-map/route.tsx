@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
-import { readMapQuery } from "@/lib/strategy/build/map-image";
-import { BUILD_DOTS, mapBandLines, mapPoint, placeLabels } from "@/lib/strategy/build/geometry";
+import { readMapQuery, type MapPayload } from "@/lib/strategy/build/map-image";
+import { IMAGE_MAP, imageMapLayout, leaderLine, mapBandLines } from "@/lib/strategy/build/geometry";
 
 /**
  * The brief's build map (Isaiah, 2026-12-05): a PNG of the reader's leagues,
@@ -10,9 +10,15 @@ import { BUILD_DOTS, mapBandLines, mapPoint, placeLabels } from "@/lib/strategy/
 
 export const runtime = "nodejs";
 
-const W = 1104;
-const H = 820;
-const PAD = { l: 120, r: 20, t: 20, b: 130 };
+const PROBE_PAYLOAD: MapPayload = {
+  o: [[240, 380], [255, 420], [262, 460], [270, 400], [281, 350]],
+  m: [
+    [250, 470, 0, "Probe League", "Young, WR-led, stars, light at RB", "e1,s4,m6,l10"],
+    [268, 390, 1, "Probe Two", "Prime, deep, no Elite room", "m5,m6,s3,m7"],
+  ],
+};
+
+const { W, H, PAD, LINE } = IMAGE_MAP;
 const PW = W - PAD.l - PAD.r;
 const PH = H - PAD.t - PAD.b;
 const INK = "#1F2937";
@@ -21,20 +27,15 @@ const RULE = "#D6D3CC";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const p = readMapQuery(url.searchParams.get("d"), url.searchParams.get("s"));
+  // The hourly incident watch draws a fixed sample (no user data) to prove the renderer and its fonts still work.
+  const p = url.searchParams.get("probe") === "1" ? PROBE_PAYLOAD : readMapQuery(url.searchParams.get("d"), url.searchParams.get("s"));
   if (!p) {
     console.error("[build-map:img]", "bad or unsigned payload", url.searchParams.get("d")?.length ?? 0);
     return new Response("Bad map", { status: 400 });
   }
   try {
-    const at = (a10: number, s1000: number) => {
-      const q = mapPoint(a10 / 10, s1000 / 1000);
-      return { x: PAD.l + q.x * PW, y: PAD.t + q.y * PH };
-    };
     const lines = mapBandLines();
-    const mine = p.m.map(([a, s, c, label]) => ({ ...at(a, s), color: BUILD_DOTS[c] ?? BUILD_DOTS[0], label }));
-    const LINE = 44;
-    const spots = placeLabels(mine, { left: PAD.l + 4, top: PAD.t + 2, right: PAD.l + PW - 4, bottom: PAD.t + PH - 2 }, 20.5, LINE, 30);
+    const { at, mine, spots } = imageMapLayout(p.m);
     return new ImageResponse(
       (
         <div style={{ width: W, height: H, display: "flex", position: "relative", backgroundColor: "#FBFAF7", fontFamily: "sans-serif" }}>
@@ -63,6 +64,14 @@ export async function GET(req: Request) {
             const q = at(a, s);
             return <div key={`o${i}`} style={{ position: "absolute", left: q.x - 10, top: q.y - 10, width: 20, height: 20, borderRadius: 10, backgroundColor: "#C9C6BE", display: "flex" }} />;
           })}
+          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0 }}>
+            {mine.map((q, i) => {
+              if (!spots[i].moved) return null;
+              const ln = leaderLine(q, spots[i], IMAGE_MAP.DOT_R);
+              const rad = (ln.deg * Math.PI) / 180;
+              return <line key={`ld${i}`} x1={ln.x} y1={ln.y} x2={ln.x + Math.cos(rad) * ln.len} y2={ln.y + Math.sin(rad) * ln.len} stroke={q.color} strokeWidth={3} />;
+            })}
+          </svg>
           {mine.map((q, i) => (
             <div key={`m${i}`} style={{ position: "absolute", left: q.x - 20, top: q.y - 20, width: 40, height: 40, borderRadius: 20, backgroundColor: q.color, border: "4px solid #FFFFFF", display: "flex" }} />
           ))}

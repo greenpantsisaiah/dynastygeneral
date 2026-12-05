@@ -868,8 +868,9 @@ async function main() {
             check(`${sc.name}: rendered brief shows the playoff result for ${name}`, /\b[WL] 1[03]0\.0-1[03]0\.0 in /.test(line), line);
           }
         }
-        const homeIds = new Set(items.map((i) => i.id));
-        const linked = [...brief.html.matchAll(/\/home\?item=([^"&]+)/g)].map((m) => decodeURIComponent(m[1]));
+        // The builds map is not a decision item: /home renders it (#builds) whenever the model has builds.
+        const homeIds = new Set([...items.map((i) => i.id), ...(model.builds ? ["builds"] : [])]);
+        const linked = [...brief.html.matchAll(/\/home\?item=([^"&#]+)/g)].map((m) => decodeURIComponent(m[1]));
         const dead = linked.filter((id) => !homeIds.has(id));
         check(`${sc.name}: every brief item link opens an item /home shows`, dead.length === 0, `${dead.length} of ${linked.length}: ${dead.slice(0, 2).join(", ")}`);
         for (const re of BANNED_COPY) check(`weekly brief copy is free of "${re.source}"`, !re.test(brief.text));

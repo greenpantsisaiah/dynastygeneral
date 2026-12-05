@@ -28,6 +28,10 @@ function check(name: string, ok: boolean, detail?: string) {
   console.log(`  ${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
 }
 
+function fs0Watch(): string {
+  return require("node:fs").readFileSync("scripts/ops/incident-watch.mjs", "utf8");
+}
+
 async function main() {
   process.env.CRON_SECRET = process.env.CRON_SECRET || "eval-secret";
 
@@ -125,6 +129,47 @@ async function main() {
   check("a plan league keeps its plan color on the map", [...pd].every(([id, c]) => bd.get(id) === c));
   check("every league on the map has its own color", new Set(bd.values()).size === bd.size && bd.size === 8);
 
+  // Edge cases: no leagues, and only one-season leagues (best ball, redraft).
+  const { buildBuildsSection } = await import("../src/lib/email/trade-desk/builds");
+  check("no leagues, no builds section", buildBuildsSection([]) === null);
+  check("leagues without builds, no builds section", buildBuildsSection(leagues.map((l) => ({ ...l, builds: undefined }))) === null);
+  const oneSeason = leagues.filter((l) => l.kind === "redraft" || l.kind === "best_ball").map((l) => ({ ...l, kind: "best_ball" as const }));
+  const bb = oneSeason.length ? buildBuildsSection(oneSeason) : null;
+  check("best ball only: the headline names a build line, never an age comparison", !!bb && !/Youngest core|Oldest/.test(bb.headline) && bb.headline.includes(oneSeason.find((l) => l.builds?.some((b) => b.isMe))!.builds!.find((b) => b.isMe)!.nameLine), bb?.headline);
+
+  // Each label sits by its own dot (design-qa #441, 2026-12-05): no label box covers another named dot or label,
+  // an unmoved label's nearest named dot is its own, and a moved label has a leader that crosses nothing named.
+  const { imageMapLayout, IMAGE_MAP } = await import("../src/lib/strategy/build/geometry");
+  const { homeLabelLayout, homeMapPoint, HOME_LABEL } = await import("../src/components/home/build-map");
+  type Box = { l: number; t: number; r: number; b: number };
+  const labelBoxes = (spots: Array<{ x: number; y: number; align: string }>, labels: string[], charW: number, lineH: number): Box[] =>
+    spots.map((s, i) => { const w = labels[i].length * charW; const l = s.align === "left" ? s.x : s.x - w; return { l, t: s.y - lineH / 2, r: l + w, b: s.y + lineH / 2 }; });
+  const hit = (a: Box, b: Box) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+  const segHits = (x0: number, y0: number, x1: number, y1: number, q: Box) => Array.from({ length: 24 }, (_, k) => (k + 0.5) / 24).some((f) => { const x = x0 + (x1 - x0) * f; const y = y0 + (y1 - y0) * f; return x > q.l && x < q.r && y > q.t && y < q.b; });
+  function labelsOk(dots: Array<{ x: number; y: number }>, spots: Array<{ x: number; y: number; align: string; moved: boolean }>, labels: string[], charW: number, lineH: number, dotR: number): string[] {
+    const boxes = labelBoxes(spots, labels, charW, lineH);
+    const dotBoxes = dots.map((d) => ({ l: d.x - dotR, t: d.y - dotR, r: d.x + dotR, b: d.y + dotR }));
+    const bad: string[] = [];
+    boxes.forEach((bx, i) => {
+      if (boxes.some((o, j) => j !== i && hit(bx, o))) bad.push(`${labels[i]} overlaps a label`);
+      if (dotBoxes.some((d, j) => j !== i && hit(bx, d))) bad.push(`${labels[i]} covers another team's dot`);
+      const near = (j: number) => Math.hypot(Math.max(bx.l - dots[j].x, 0, dots[j].x - bx.r), Math.max(bx.t - dots[j].y, 0, dots[j].y - bx.b));
+      if (!spots[i].moved && dots.some((_, j) => j !== i && near(j) < near(i))) bad.push(`${labels[i]} sits nearer another team's dot`);
+      if (spots[i].moved) {
+        const ex = spots[i].align === "left" ? bx.l - 4 : bx.r + 4;
+        if (boxes.some((o, j) => j !== i && segHits(dots[i].x, dots[i].y, ex, spots[i].y, o)) || dotBoxes.some((d, j) => j !== i && segHits(dots[i].x, dots[i].y, ex, spots[i].y, d))) bad.push(`${labels[i]} leader crosses another team`);
+      }
+    });
+    return bad;
+  }
+  const img = imageMapLayout(payload!.m);
+  const imgBad = labelsOk(img.mine, img.spots, img.mine.map((m) => m.label), IMAGE_MAP.CHAR_W, IMAGE_MAP.LINE, IMAGE_MAP.DOT_R);
+  check("image: each label sits by its own dot, a moved one has a clear leader", imgBad.length === 0, imgBad.join("; "));
+  const homeMine = leagues.flatMap((l) => (l.builds ?? []).filter((b) => b.isMe).map((b) => ({ ...homeMapPoint(b.age, b.topShare), name: l.leagueName })));
+  const homeSpots = homeLabelLayout(homeMine);
+  const homeBad = labelsOk(homeMine, homeSpots, homeSpots.map((s) => s.label), HOME_LABEL.CHAR_W, HOME_LABEL.LINE, HOME_LABEL.DOT_R);
+  check("/home: each label sits by its own dot, a moved one has a clear leader", homeBad.length === 0, homeBad.join("; "));
+
   console.log("5. The image route");
   const { GET } = await import("../src/app/api/img/build-map/route");
   const ok = await GET(new Request(`https://dynastygeneral.app/api/img/build-map?${src![0].split("?")[1].replace(/&amp;/g, "&")}`));
@@ -135,6 +180,10 @@ async function main() {
   const bad = await GET(new Request(`https://dynastygeneral.app/api/img/build-map?d=${src![1]}&s=AAAAAAAAAAAAAAAAAAAAAA`));
   console.error = quiet.error;
   check("the route refuses a bad signature", bad.status === 400);
+  const probe = await GET(new Request("https://dynastygeneral.app/api/img/build-map?probe=1"));
+  check("the incident watch's probe draws the fixed sample as a PNG", probe.status === 200 && (probe.headers.get("content-type") ?? "").includes("image/png") && Buffer.from(await probe.arrayBuffer()).length > 5000);
+  const watch = fs0Watch();
+  check("the hourly incident watch probes the map image and the emailed map link", watch.includes('"/api/img/build-map?probe=1"') && watch.includes('"/home?item=builds"'));
 
   console.log("6. /home");
   const fs0 = await import("node:fs");
