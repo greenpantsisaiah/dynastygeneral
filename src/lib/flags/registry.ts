@@ -107,6 +107,15 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [0],
   },
+  ad_landing_leagues_hero: {
+    description:
+      "Homepage hero for paid-ad visitors (utm_campaign=launch-test-1, the $200 Meta test, Dec 4 to about Dec 14). 'on' leads with the ad's own promise (C-018: every league on one page, odds, best and thinnest group, the rival; C-007: 5,000 simulated seasons) and puts the signup form above the fold at 390px. Visitors without that campaign tag always get the default hero. Kill switch: FLAG_OVERRIDES=ad_landing_leagues_hero=off.",
+    owner: "marketing lead",
+    created: "2026-12-05",
+    expires: "2027-01-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   // example_experiment: {
   //   description: "Lead the first-run Team Card with the verdict line.",
   //   owner: "product steward",
