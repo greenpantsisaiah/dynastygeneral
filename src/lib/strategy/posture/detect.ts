@@ -138,8 +138,13 @@ export function headlineFor(
   switch (category) {
     case "contender":
       return `${value}, ${future}: ${year ? `a ${year}` : "a"} contender that keeps its picks.`;
-    case "win_now":
-      return `${value} but ${future}: ${year ? `the title push is ${year}` : "the title push is this season"}.`;
+    case "win_now": {
+      // "but" only when the two ranks pull apart (strong now, thin later).
+      // A season-driven win-now can be weak on both (design-qa #412:
+      // "9th of 12 in roster value but 7th in future picks").
+      const joiner = v != null && f != null && v <= n / 2 && f > n / 2 ? " but " : ", ";
+      return `${value}${joiner}${future}: ${year ? `the title push is ${year}` : "the title push is this season"}.`;
+    }
     case "balanced":
       // The classifier's mixed-signal fallback also lands here (e.g. 5th
       // now, 11th in picks), so each axis is described on its own

@@ -92,17 +92,38 @@ const LENS_COPY: Record<
   },
 };
 
+/**
+ * The lens once trades are closed (deadline passed or best ball). Every
+ * open-window instruction above names a trade; after the deadline that is
+ * advice the user cannot act on (design-qa #412: "Defend window: target
+ * proven win-now adds" on 12 Man. after its deadline). Same rule as Coach's
+ * trade-closed guard: no trade, partner or ask while the window is shut.
+ */
+export const LENS_CLOSED: Record<RosterPosture["recommended_lens"], string> = {
+  defend_window: "Trades are closed for the season. Set the strongest lineup each week and use waivers to cover injuries; the window is open now.",
+  complete_contender: "Trades are closed for the season. Cover gaps from waivers and set the strongest lineup; the missing pieces wait until trading reopens.",
+  balance_both: "Trades are closed for the season. Neither the roster nor the picks lead this league; choose a direction before trading reopens.",
+  patient_build: "Trades are closed for the season. Play the young players to learn what you have; selling aging starters waits until trading reopens.",
+  preserve_capital: "Trades are closed for the season. The banked picks are safe until trading reopens; play the young players.",
+  evaluate_teardown: "Trades are closed for the season. Use the break to decide between a deliberate teardown and holding to stack rookie value.",
+};
+
 export function PostureBanner({
   posture,
   longTerm = false,
+  tradesOpen = true,
 }: {
   posture: RosterPosture;
+  /** False after the trade deadline or in best ball (`tradeWindow`). */
+  tradesOpen?: boolean;
   /** In-season: the weekly call leads the page, so this reads as the
    * multi-year build, not this week's stance. */
   longTerm?: boolean;
 }) {
   const tone = POSTURE_TONE[posture.category];
-  const lens = LENS_COPY[posture.recommended_lens];
+  const lens = tradesOpen
+    ? LENS_COPY[posture.recommended_lens]
+    : { ...LENS_COPY[posture.recommended_lens], instruction: LENS_CLOSED[posture.recommended_lens] };
   const confidencePct = Math.round(posture.confidence * 100);
   // The pick horizon, so "5 future R1s" reads as "through 2030", not as a
   // contradiction of "9 of 10" (design-qa #227).

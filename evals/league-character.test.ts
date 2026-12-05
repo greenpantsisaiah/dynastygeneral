@@ -146,6 +146,10 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   const mid = classifyRosterPosture({ snap: { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot, myRosterId: 1, myCurrentValueRank: 5, totalTeams: 12, season: { title_pct: 0.25, teams: 12 } });
   check("balanced + contending: labeled for this season", mid.category === "win_now" || mid.category === "contender", mid.category);
   check("balanced + contending: no 'neither a contender' line", !mid.signals.some((x) => /neither a contender/.test(x)), `${mid.category}: ${mid.signals.join(" | ")}`);
+  // design-qa #412 follow-up: no "but" when both ranks are weak.
+  check("win-now headline: no 'but' when both ranks are weak", !/in roster value but/.test(mid.headline) || mid.category !== "win_now", mid.headline);
+  const weak = classifyRosterPosture({ snap: { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot, myRosterId: 1, myCurrentValueRank: 9, totalTeams: 12, season: { title_pct: 0.3, teams: 12 } });
+  check("season-driven win-now on weak ranks reads without 'but'", !/ but /.test(weak.headline), weak.headline);
   // postureSeason: the odds when the verdict loaded, else the bracket, else nothing.
   check("postureSeason: bracket used when no verdict", JSON.stringify(postureSeason({ verdict: null, teams: 12, bracket: { kind: "alive", round: 1, opponentRosterId: 2, final: false } })) === JSON.stringify({ bracket: "alive" }));
   check("postureSeason: unknown bracket gives nothing", postureSeason({ verdict: null, teams: 12, bracket: { kind: "unknown", round: 1, opponentRosterId: null, final: false } }) === null);

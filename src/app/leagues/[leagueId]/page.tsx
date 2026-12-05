@@ -175,6 +175,7 @@ import type { Play, PlayCommitment } from "@/lib/strategy/plays/types";
 import type { DismissedSuggestion } from "@/lib/plays-storage";
 import type { OppHolder } from "@/lib/strategy/plays/coverage";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import type { TradeOpportunity } from "@/lib/strategy/trade-opportunities/detect";
 import {
   summarizeUpcomingDraft,
@@ -287,8 +288,13 @@ function captureError(
 
 // The building screen lives here, not in a loading.tsx: a segment
 // loading.tsx would also wrap /coach, /pick, /trade, /strategy and /aar
-// under this league (design-qa on #412).
-export default function LeagueHubPage(props: PageProps) {
+// under this league (design-qa on #412). The league lookup runs before
+// the boundary so a bad league id still answers 404: notFound() inside a
+// streamed Suspense boundary renders the not-found page with HTTP 200.
+// getLeague is fetch-cached (300s), so LeagueHub's own call is a cache hit.
+export default async function LeagueHubPage(props: PageProps) {
+  const { leagueId } = await props.params;
+  if (!(await getLeague(leagueId))) notFound();
   return (
     <Suspense fallback={<BuildingPage title="Building your league" note="One league takes a few seconds." steps={LEAGUE_BUILD_STEPS} />}>
       <LeagueHub {...props} />
@@ -2353,6 +2359,12 @@ async function LeagueHub({
                 </DashboardSection>
     ) : null;
 
+  // The posture lens names trades; after the deadline (or in best ball) it
+  // switches to trade-free copy. Canonical window: tradeWindow.
+  const postureTradesOpen = leagueSnapshot
+    ? tradeWindow(buildFormatRulesFromSnapshot(leagueSnapshot), typeof nflState?.week === "number" ? nflState.week : null).open
+    : true;
+
   return (
     <>
       <SiteNav />
@@ -2387,7 +2399,7 @@ async function LeagueHub({
                 latestPick={companionLatestPick}
                 snipes={companionSnipes}
               />
-              {rosterPosture && <PostureBanner posture={rosterPosture} />}
+              {rosterPosture && <PostureBanner posture={rosterPosture} tradesOpen={postureTradesOpen} />}
             </>
           )}
 
@@ -3225,7 +3237,7 @@ async function LeagueHub({
                         here under the team, and only in leagues that
                         carry rosters into next year. */}
                     {inSeasonLayout && rosterPosture && !thisSeasonOnly && (
-                      <PostureBanner posture={rosterPosture} longTerm />
+                      <PostureBanner posture={rosterPosture} longTerm tradesOpen={postureTradesOpen} />
                     )}
                     {teamIdentity && (
                       <TeamIdentityPanel
