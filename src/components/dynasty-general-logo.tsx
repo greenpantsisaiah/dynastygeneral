@@ -1,5 +1,5 @@
 /**
- * Dynasty General — Logomark
+ * Dynasty General: Logomark
  * "The Lean" · branching paths converging on one chosen route.
  *
  * Single self-contained React component. No dependencies beyond React.
@@ -59,7 +59,7 @@ export const DynastyGeneralLogo: React.FC<DynastyGeneralLogoProps> = ({
   const nodeR = stroke * 0.7;
   const junctionR = stroke * 0.55;
 
-  // Geometry — viewBox 0..200, square.
+  // Geometry, viewBox 0..200, square.
   const options = [
     { x: 18, y: 36 },
     { x: 18, y: 72 },
@@ -103,7 +103,7 @@ export const DynastyGeneralLogo: React.FC<DynastyGeneralLogoProps> = ({
             <path d={`M ${options[2].x} ${options[2].y} L ${fork.x} ${fork.y}`} />
             <path d={`M ${jUpper.x} ${jUpper.y} L ${fork.x} ${fork.y}`} />
             <path d={`M ${jLower.x} ${jLower.y} L ${fork.x} ${fork.y}`} />
-            {/* Ghost branch — the road not taken, with hairline X terminal */}
+            {/* Ghost branch, the road not taken, with hairline X terminal */}
             <path d={`M ${fork.x} ${fork.y} L ${ghostEnd.x} ${ghostEnd.y}`} />
             <path d={`M ${ghostEnd.x - 6} ${ghostEnd.y - 6} L ${ghostEnd.x + 6} ${ghostEnd.y + 6}`} />
             <path d={`M ${ghostEnd.x - 6} ${ghostEnd.y + 6} L ${ghostEnd.x + 6} ${ghostEnd.y - 6}`} />
@@ -118,7 +118,7 @@ export const DynastyGeneralLogo: React.FC<DynastyGeneralLogoProps> = ({
         </>
       )}
 
-      {/* The Lean — chosen branch, full weight */}
+      {/* The Lean, chosen branch, full weight */}
       <g
         fill="none"
         stroke={color}
@@ -145,7 +145,7 @@ export const DynastyGeneralLogo: React.FC<DynastyGeneralLogoProps> = ({
 
 /**
  * Simplified mark for very small surfaces (16px favicon, dense UI).
- * Drops the network entirely — just the fork node + chosen arrow.
+ * Drops the network entirely, just the fork node + chosen arrow.
  */
 export const DynastyGeneralFavicon: React.FC<DynastyGeneralLogoProps> = (props) => (
   <DynastyGeneralLogo {...props} ghostOpacity={0} />
@@ -153,7 +153,7 @@ export const DynastyGeneralFavicon: React.FC<DynastyGeneralLogoProps> = (props) 
 
 /**
  * Optional: horizontal lockup with the wordmark.
- * Uses your existing font stack — no font import needed.
+ * Uses your existing font stack, no font import needed.
  */
 export const DynastyGeneralLockup: React.FC<{
   className?: string;
