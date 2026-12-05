@@ -65,16 +65,18 @@ export default async function PricingPage() {
                   <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
                     Founder Pro
                   </div>
+                  {/* Sold out: no sales copy, only the sold-out line plus C-029
+                      (nothing free moves behind Pro). design-qa on #435. */}
                   {soldOut ? (
                     <div className="mt-3">
                       <FounderProCheckout where="elsewhere" soldOut />
                     </div>
                   ) : null}
                   <ul className="mt-3 space-y-3 text-sm leading-relaxed text-foreground">
-                    {FOUNDER_PRO_LINES.map((item) => (
+                    {FOUNDER_PRO_LINES.filter((item) => !soldOut || item.claim === "C-029").map((item) => (
                       <li key={item.claim}>{item.text}</li>
                     ))}
-                    <li>{FOUNDER_PRO_ADDS}</li>
+                    {soldOut ? null : <li>{FOUNDER_PRO_ADDS}</li>}
                   </ul>
                   {soldOut ? null : (
                     <div className="mt-5">
