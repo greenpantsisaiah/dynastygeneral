@@ -25,6 +25,8 @@ import {
 } from "./model";
 import type { CallGrade, CallReceipt, CheckedCall, LineupSwap } from "./look-back";
 import type { ClaimHold, WaiverClaim } from "./waivers";
+import { PLANS_KICKER, type PlansEntry, type PlansSection } from "./plans";
+import { planName } from "@/lib/strategy/posture/plan";
 
 /** A league page link that identifies the reader's roster even when signed out. */
 export function leagueHref(appUrl: string, m: TradeDeskModel, leagueId: string, sub = ""): string {
@@ -85,7 +87,7 @@ const h = (t: string, size = 22, mt = 8) =>
 const p = (t: string, size = 14, color = C.ink2, mt = 8) =>
   `<p style="margin:${mt}px 0 0;font-family:${SANS};font-size:${size}px;line-height:1.55;color:${color};">${t}</p>`;
 const card = (inner: string, border?: string) =>
-  `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;${border ? `border-top:4px solid ${border};` : ""}"><tr><td style="padding:20px 18px;">${inner}</td></tr></table></td></tr>`;
+  `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.card}" style="background-color:${C.card};border-radius:10px;${border ? `border-top:4px solid ${border};` : ""}"><tr><td style="padding:20px 18px;">${inner}</td></tr></table></td></tr>`;
 const button = (t: string, href: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${C.ink}" style="background-color:${C.ink};border:1px solid ${C.ink};border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 16px;font-family:${SANS};font-size:13px;font-weight:600;color:#ffffff;background-color:${C.ink};border-radius:6px;text-decoration:none;">${t}</a></td></tr></table>`;
 
@@ -903,6 +905,60 @@ function claimsText(m: TradeDeskModel, appUrl: string): string[] {
   ]);
 }
 
+
+// ---------- Your dynasty plans ----------
+const PLAN_PURPLE = "#6D28D9";
+const PLAN_TINT = "#F3EEFF";
+const PLAN_CELL = "#F7F5F0";
+const dot = (color: string) => `<span style="display:inline-block;width:8px;height:8px;border-radius:4px;background-color:${color};margin-right:6px;vertical-align:1px;"></span>`;
+/** The map: 3 columns of roster value, 2 rows of future picks, Middle spanning both. Laid out from planMap (the classifier's rules). */
+function plansMapHtml(s: PlansSection): string {
+  const cell = (c: PlansSection["map"][number]) => {
+    const tint = c.plan === "rebuilder" || c.plan === "tank" ? PLAN_TINT : PLAN_CELL;
+    const names = c.leagues.map((l) => `<div style="margin-top:3px;font:600 12px/1.3 ${SANS};color:${C.ink};">${dot(l.dot)}${esc(l.name)}${l.note ? ` <span style="font-weight:400;color:${C.mute};">(${esc(l.note)})</span>` : ""}</div>`).join("");
+    return `<td valign="top" rowspan="${c.rows.length}" width="33%" bgcolor="${tint}" style="padding:8px;background-color:${tint};border:2px solid #FFFFFF;"><div style="font:700 12px ${SANS};color:${PLAN_PURPLE};">${esc(planName(c.plan))}</div>${c.rowNote ? `<div style="font:11px/1.3 ${SANS};color:${C.mute};">${c.rowNote}</div>` : ""}${names}</td>`;
+  };
+  const at = (col: number, row: 0 | 1) => s.map.find((c) => c.col === col && c.rows[0] === row);
+  const rowHtml = (row: 0 | 1) => [0, 1, 2].map((col) => { const c = at(col, row); return c ? cell(c) : ""; }).join("");
+  const head = ["Roster value: low", "middle", "top 3"].map((t) => `<td align="center" style="font:600 10px ${SANS};color:${C.mute};padding-bottom:3px;">${t}</td>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;table-layout:fixed;"><tr>${head}</tr><tr>${rowHtml(0)}</tr><tr>${rowHtml(1)}</tr></table>
+<div style="margin-top:4px;font:11px/1.4 ${SANS};color:${C.mute};">Rows: future picks. Left column: bottom half in roster value.</div>`;
+}
+function plansEntryHtml(e: PlansEntry, m: TradeDeskModel, appUrl: string): string {
+  const c = e.card;
+  const href = `${leagueHref(appUrl, m, e.leagueId)}#plan`;
+  const planChip = `<span style="display:inline-block;padding:2px 8px;border-radius:10px;background-color:${PLAN_PURPLE};font:700 11px ${SANS};color:#fff;">${esc(c.chip).replace(" \u00b7 ", " &middot; ")}</span>`;
+  const verdict = c.verdict ? `<div style="margin-top:8px;"><span style="display:inline-block;padding:1px 7px;border-radius:10px;border:1px solid ${C.mute};font:600 11px ${SANS};color:${C.ink2};">${esc(c.verdict.label)}</span></div>` : "";
+  return `<div style="padding:14px 0;border-top:1px solid ${C.rule};"><span style="font:700 11px ${SANS};letter-spacing:.04em;text-transform:uppercase;color:${C.ink};">${dot(e.dot)}${esc(e.leagueName)}</span>
+<div style="margin-top:6px;">${planChip}</div>
+<div style="margin-top:4px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.definitionLine)}</div>
+${verdict}${c.verdictLine ? `<div style="margin-top:4px;font:700 16px/1.35 ${SERIF};color:${C.ink};">${esc(c.verdictLine)}</div>` : ""}
+${c.statLine ? `<div style="margin-top:3px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.statLine)}</div>` : ""}
+<div style="margin-top:6px;font:14px/1.45 ${SANS};color:${C.ink};">${esc(c.move.text)}${c.rootLine ? ` ${esc(c.rootLine)}` : ""}</div>
+<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">${esc(e.leagueName)}: your plan &rarr;</a></div></div>`;
+}
+function plansHtml(m: TradeDeskModel, appUrl: string): string {
+  const s = m.plans;
+  if (!s) return "";
+  const mids = s.middles.map((x) => `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};border-top:1px solid ${C.rule};margin-top:6px;">${esc(x.leagueName)} (${esc(KIND_LABEL[x.kind].toLowerCase())}) reads ${esc(x.line)}</div>`).join("");
+  const tail = s.oneSeasonLine ? `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(s.oneSeasonLine)}</div>` : "";
+  return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">Week ${s.week}</span>${PLANS_KICKER}</div>
+${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${plansMapHtml(s)}${s.entries.map((e) => plansEntryHtml(e, m, appUrl)).join("")}${mids}${tail}`, PLAN_PURPLE);
+}
+function plansText(m: TradeDeskModel, appUrl: string): string[] {
+  const s = m.plans;
+  if (!s) return [];
+  const out = [PLANS_KICKER.toUpperCase(), s.headline, ""];
+  for (const e of s.entries) {
+    const c = e.card;
+    out.push(`${e.leagueName}: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.rootLine ? ` ${c.rootLine}` : ""}`, `${e.leagueName}: your plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
+  }
+  for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${x.line}`);
+  if (s.oneSeasonLine) out.push(s.oneSeasonLine);
+  out.push("");
+  return out;
+}
+
 export function renderDeskHtml(a: DeskRenderArgs): string {
   const m = a.model;
   const hero = card(`${kicker([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).map(esc).join(" · "))}
@@ -910,7 +966,7 @@ ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
   const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
   const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
-  const body = hero + cards + claimsHtml(m, a.appUrl) + holdsHtml(m, a.appUrl) + (m.leagues.length ? weekHtml(m, a.appUrl) + lookBackHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
+  const body = hero + cards + claimsHtml(m, a.appUrl) + holdsHtml(m, a.appUrl) + plansHtml(m, a.appUrl) + (m.leagues.length ? weekHtml(m, a.appUrl) + lookBackHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -942,6 +998,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
   });
   out.push(...claimsText(m, a.appUrl));
   out.push(...holdsText(m, a.appUrl));
+  out.push(...plansText(m, a.appUrl));
   if (m.leagues.length) out.push(`WEEK ${m.resultsWeek} ACROSS YOUR ${plural(m.leagues.length, "LEAGUE").toUpperCase()}`);
   const wh = playoffHeadline(m) ?? weekHeadline(m);
   if (m.leagues.length && wh) out.push(wh);

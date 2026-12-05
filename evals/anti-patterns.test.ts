@@ -271,6 +271,19 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "verdict", "format-odds.ts"),
     ],
   },
+  // Plan names print through planName (strategy/posture/plan.ts): the six
+  // postures have ONE vocabulary (Isaiah, 2026-12-05). A literal "Patient
+  // build" or "Win-now push" in another file is a copy of it that drifts.
+  {
+    name: "no hardcoded plan name literal (use planName)",
+    why: "The brief, the league card, the banner, /home and Coach print plan names through planName (strategy/posture/plan.ts). A string literal for Patient build or Win-now push elsewhere drifts the next time a name changes. Per CANONICAL_SOURCES.md \"Plan vocabulary\".",
+    pattern: /["'`](?:Patient build|Win-now push)\b/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "strategy", "posture", "plan.ts"),
+    ],
+  },
   // Player position must normalize through normalizePosition, which
   // merges DEF -> DST. An inline `position.toUpperCase() === "DEF"`
   // normalizer is the duplicate shape that drifts (code checking
