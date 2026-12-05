@@ -138,7 +138,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     stat.push(`${nth(p.futureRank, p.totalTeams)} in future picks.`);
   }
   if (build && p.heldFirsts.length > 0) {
-    stat.push(`${p.heldFirsts.length === 1 ? "One comes" : `${p.heldFirsts.length} come`} from other teams, so their losses help you.`);
+    stat.push(p.heldFirsts.length === 1 ? "One comes from another team, so its losses help you." : `${p.heldFirsts.length} come from other teams, so their losses help you.`);
   }
   if (category === "rebuilder" && p.keep.length) stat.push(`Young core: ${list(p.keep.map(person))}.`);
   if (build && category !== "rebuilder" && p.strongest) stat.push(`Your ${p.strongest.position} room is ${ordinal(p.strongest.rank)} in the league: that is what you sell.`);
