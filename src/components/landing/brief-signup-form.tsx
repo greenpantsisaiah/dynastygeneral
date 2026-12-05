@@ -173,7 +173,7 @@ export function BriefSignupForm() {
         disabled={submitting}
         className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-60"
       >
-        {submitting ? "Finding your leagues…" : "Show me what I built"}
+        {submitting ? "Finding your leagues…" : "Show my odds"}
       </button>
       {state.kind === "error" && (
         <p role="alert" className="mt-3 text-sm text-danger">

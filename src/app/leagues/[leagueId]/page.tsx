@@ -3331,16 +3331,18 @@ export default async function LeagueHubPage({
                           return null;
                         }
                         return (
-                          <details className="rounded-lg border border-border-soft bg-surface px-4 py-3 sm:px-5">
+                          <details id="scout" className="scroll-mt-4 rounded-lg border border-border-soft bg-surface px-4 py-3 sm:px-5">
+                            {/* Ad 3 promises "Scout every team in the league" (ad funnel audit 2026-12-05):
+                                the scouting reads are named for what they are and lead the panel. */}
                             <summary className="cursor-pointer text-sm text-foreground">
-                              Roster value and preseason reads
+                              {opponentCharacterizations.length > 0 ? "Scout every team: how each one is building" : "Roster value and preseason reads"}
                               <span className="ml-2 text-xs text-muted-2">
-                                ranked by player value, not this season&apos;s results; written at the draft
+                                ranked by player value, not this season&apos;s results
                               </span>
                             </summary>
                             <div className="mt-4 space-y-6">
-                              {rosterValue}
                               {opponentReads}
+                              {rosterValue}
                               {preseasonSwot}
                             </div>
                           </details>

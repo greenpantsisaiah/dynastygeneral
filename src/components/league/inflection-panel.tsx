@@ -56,7 +56,7 @@ export function InflectionPanel({
           Inflection windows on your roster
         </span>
         <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-          {rows.length} {rows.length === 1 ? "alert" : "alerts"} · v1 prototype
+          {rows.length} {rows.length === 1 ? "alert" : "alerts"}
         </span>
       </div>
 
@@ -175,7 +175,7 @@ export function InflectionPanel({
                             isMissing ? "text-muted-2" : confidenceColor
                           }`}
                         >
-                          [{isMissing ? "data missing" : s.confidence}]
+                          [{isMissing ? "no data yet" : s.confidence}]
                         </span>{" "}
                         <span className="font-medium text-foreground">{s.name}</span>
                         {arrow ? (

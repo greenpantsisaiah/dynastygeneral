@@ -98,15 +98,6 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [0],
   },
-  landing_hero_short_sub: {
-    description:
-      "Homepage hero at phone width: 'on' replaces the 7-line subhead with the one line 'Type your Sleeper username to see yours.' so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage').",
-    owner: "marketing lead",
-    created: "2026-12-03",
-    expires: "2027-01-31",
-    variants: ["off", "on"],
-    rollout: [0],
-  },
   // example_experiment: {
   //   description: "Lead the first-run Team Card with the verdict line.",
   //   owner: "product steward",

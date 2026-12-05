@@ -90,7 +90,7 @@ export function FinalCta() {
           href="#start"
           className="mt-6 inline-flex h-12 items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110"
         >
-          Show me what I built
+          Show my odds
         </Link>
       </div>
     </section>

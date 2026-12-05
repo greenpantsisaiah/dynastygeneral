@@ -8,12 +8,17 @@ import { SampleTeams } from "@/components/landing/sample-teams";
  * said it characterizes where your team stands, never showed the best
  * visuals, and gave nobody a reason to just type a username and see).
  *
+ * Ad funnel audit (Dec 5): the headline now matches the three Meta
+ * ads (odds, every league, one page) and names redraft as well as dynasty;
+ * copy is register rows C-018 + C-007. Phones get a one-line subhead so the
+ * form is above the fold at 390px.
+ *
  * One promise: type your Sleeper username, see every team you have. The
  * username field comes first; the signup lands straight on the /home
  * preview of those leagues. The right column is the real `YourTeams`
  * tile component with made-up leagues (sample-teams.tsx).
  */
-export function Hero({ shortPhoneSub = false }: { shortPhoneSub?: boolean }) {
+export function Hero() {
   return (
     <section className="relative overflow-hidden border-b border-border-soft">
       <div className="absolute inset-0 bg-grid opacity-50" />
@@ -24,21 +29,19 @@ export function Hero({ shortPhoneSub = false }: { shortPhoneSub?: boolean }) {
         <div className="mt-6 grid items-start gap-10 sm:mt-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
           <div>
             <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl">
-              What type of team did you actually build?
+              Your title odds in every league you&apos;re in, on one page.
             </h1>
-            {/* EXP-M1 (flag landing_hero_short_sub): one line at phone width. */}
-            {shortPhoneSub ? (
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">
-                Type your Sleeper username to see yours.
-              </p>
-            ) : null}
-            <p
-              className={`mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg ${shortPhoneSub ? "hidden sm:block" : ""}`}
-            >
-              Advice on picks, trades and lineups across every dynasty league
-              you&apos;re in. See how each opponent is building, what kind of
-              team you built, and your chances to win the title, so you can
-              make sharp decisions. Type your Sleeper username to see yours.
+            {/* Phones get one line so the signup form sits above the fold at
+                390px (ad funnel audit; EXP-M1 retired into this). */}
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">
+              Redraft or dynasty. Type your Sleeper username to see yours.
+            </p>
+            <p className="mt-4 hidden max-w-xl text-base leading-relaxed text-muted sm:block sm:text-lg">
+              Redraft or dynasty. Type your Sleeper username and see every
+              league you&apos;re in on one page: playoff and title odds from
+              5,000 simulated seasons, your best and thinnest position group
+              against the league, and the rival you&apos;re chasing. Then see
+              how each opponent is building.
             </p>
 
             <BriefSignupForm />
