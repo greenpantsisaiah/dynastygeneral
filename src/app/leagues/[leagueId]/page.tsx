@@ -76,7 +76,7 @@ import { forLeaguePage, leagueDecision } from "@/lib/decisions/league-decision";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import type { LeagueCallItem, TradeItem } from "@/lib/decisions/items";
-import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, type LeagueWeekMoves } from "@/lib/decisions/week-decisions";
+import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, weekLeads, type LeagueWeekMoves } from "@/lib/decisions/week-decisions";
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { holdAsk } from "@/lib/email/trade-desk/render";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
@@ -2136,6 +2136,7 @@ export default async function LeagueHubPage({
   }
   // A lineup change, a claim or a trade leads; "Nothing to trade" never does.
   const weekHasMove = !!weekMoves && hasWeekMove(weekMoves);
+  const weekHasLead = !!weekMoves && weekLeads(weekMoves);
 
   // Draft journal entries: user's own picks_made with player names
   // resolved + pick label formatted. Powers the post-Quadrant
@@ -2553,7 +2554,7 @@ export default async function LeagueHubPage({
               totalTeams={totalRosters}
               verdict={contendOrSell}
               call={
-                weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasMove
+                weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
                   : null
               }
@@ -2733,7 +2734,7 @@ export default async function LeagueHubPage({
               {/* This week: the same moves /home names for this league, in
                   one order (lineup, claims, then the trade or the call), so
                   "Nothing to trade" never leads when there is a move. */}
-              {inSeasonLayout && weekMoves && (weekHasMove || weekMoves.holds.length > 0 || !!weekMoves.lineupSet) && (
+              {inSeasonLayout && weekMoves && weekHasLead && (
                 <section aria-label="This week's moves" className="mt-6 flex flex-col gap-4">
                   <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
                     This week

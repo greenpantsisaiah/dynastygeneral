@@ -49,7 +49,7 @@ export function taglineProblem(line: string): string | null {
   const low = line.toLowerCase();
   for (const b of BANNED_PHRASES) if (low.includes(b.phrase)) return `banned phrase "${b.phrase}" (${b.why})`;
   for (const b of BANNED_PATTERNS) if (b.pattern.test(line)) return `banned shape ${b.pattern} (${b.why})`;
-  if (line.includes("—")) return "em dash";
+  if (line.includes("\u2014")) return "em dash";
   if (!/\d/.test(line) && !POSITION.test(line)) return "no fact: a tagline must carry a number or a position";
   return null;
 }
