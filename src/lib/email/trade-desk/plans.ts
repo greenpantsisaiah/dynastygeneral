@@ -6,6 +6,7 @@
  * formatOdds); this file only gathers the leagues and orders them.
  */
 
+import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { buildPlanCard, planLine, ranksLine, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
 import { PLAN_NAME, PLAN_ORDER, isBuildPlan, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
@@ -17,7 +18,8 @@ import type { DeskLeague, LeagueKind, TradeCard } from "./model";
 import type { WaiverClaim } from "./waivers";
 
 /** League dot colors in the map and on each plan card, by order of appearance. */
-export const PLAN_DOTS = ["#B91C1C", "#047857", "#A16207", "#0E7490", "#C2410C", "#6D28D9", "#2A5BA3", "#7C5CC4"];
+/** One palette for the plan and build sections, so a league keeps its color (geometry.ts). */
+export const PLAN_DOTS = BUILD_DOTS;
 
 export interface PlansEntry {
   leagueId: string;

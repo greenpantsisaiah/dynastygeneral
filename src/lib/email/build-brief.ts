@@ -29,6 +29,7 @@ import { callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, type 
 import type { DeskLookBack } from "@/lib/email/trade-desk/model";
 import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import { waiverClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
@@ -283,6 +284,20 @@ export async function buildBriefLeagues(args: {
           console.error(`[${args.logTag}:character]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         }
       }
+      let builds: TeamBuild[] = [];
+      try {
+        builds = classifyLeagueBuilds({
+          snap: ctx.snapshot,
+          valueOf: (id) => ctx.pricedPool.playerValuesById[id],
+          playerOf: (id) => {
+            const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; age?: number } | undefined;
+            if (!p) return null;
+            return { name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "), position: playerPosition(p as Parameters<typeof playerPosition>[0]), age: typeof p.age === "number" ? p.age : null };
+          },
+        });
+      } catch (err) {
+        console.error(`[${args.logTag}:builds]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
       const protectedIds = new Set(plan && isBuildPlan(plan.category) ? plan.keep.map((p) => p.id).filter((id): id is string => !!id) : []);
       const week = await weekFor(protectedIds);
       leagues.push({
@@ -292,6 +307,7 @@ export async function buildBriefLeagues(args: {
         note,
         character: args.withCharacter ? character : null,
         plan,
+        builds,
         playoffRules: planKind ? ((t) => ({ playoffWeekStart, playoffTeams, playoffRoundType: typeof t === "number" ? t : 0 }))((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type) : null,
         playoff,
         lookBack,
