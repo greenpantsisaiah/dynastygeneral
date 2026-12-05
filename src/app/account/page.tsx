@@ -16,6 +16,12 @@ import {
   isDynastyLeague,
 } from "@/lib/sleeper";
 import { TrackEvent } from "@/components/track-event";
+import { flagOn } from "@/lib/flags/server";
+import {
+  FOUNDER_PRO,
+  FOUNDER_PRO_FLAG_UNIT,
+  founderProPrice,
+} from "@/lib/billing/founder-pro";
 
 export const metadata = {
   title: "Account",
@@ -49,6 +55,9 @@ export default async function AccountPage({
 
   const isPro = user.tier === "pro";
   const beta = isBetaOpenMode();
+  // Checkout buttons show only while Founder Pro is on sale, so /account,
+  // /pricing and /api/checkout flip together (one flag, one unit).
+  const founderProOpen = flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT);
   const trialDaysLeft =
     user.is_trialing && user.trial_end
       ? Math.max(
@@ -93,7 +102,7 @@ export default async function AccountPage({
                 payload={
                   user.is_trialing
                     ? { event: "trial_started", plan: "pro" }
-                    : { event: "pro_subscribed", plan: "pro_annual", value: 99, currency: "USD" }
+                    : { event: "pro_subscribed", plan: "pro_annual", value: FOUNDER_PRO.annualUsd, currency: "USD" }
                 }
               />
             )}
@@ -102,7 +111,7 @@ export default async function AccountPage({
                 payload={
                   user.is_trialing
                     ? { event: "trial_started", plan: "pro" }
-                    : { event: "pro_subscribed", plan: "pro_monthly", value: 14, currency: "USD" }
+                    : { event: "pro_subscribed", plan: "pro_monthly", value: FOUNDER_PRO.monthlyUsd, currency: "USD" }
                 }
               />
             )}
@@ -147,7 +156,7 @@ export default async function AccountPage({
               )}
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                {!isPro && (
+                {!isPro && founderProOpen && (
                   <>
                     <form action="/api/checkout" method="POST" className="contents">
                       <input type="hidden" name="plan" value="pro_annual" />
@@ -155,7 +164,7 @@ export default async function AccountPage({
                         type="submit"
                         className="inline-flex h-10 items-center rounded-md bg-accent px-4 text-sm font-semibold text-black transition hover:brightness-110"
                       >
-                        {beta ? "Support annual · $99/yr" : "Get Pro · $99/yr"}
+                        Founder Pro · {founderProPrice("pro_annual")}/yr
                       </button>
                     </form>
                     <form action="/api/checkout" method="POST" className="contents">
@@ -164,7 +173,7 @@ export default async function AccountPage({
                         type="submit"
                         className="inline-flex h-10 items-center rounded-md border border-border-strong bg-background px-4 text-xs font-medium text-muted transition hover:border-accent/60 hover:text-foreground"
                       >
-                        Or monthly · $14
+                        Or monthly · {founderProPrice("pro_monthly")}
                       </button>
                     </form>
                   </>

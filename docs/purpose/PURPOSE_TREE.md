@@ -264,5 +264,6 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 **Journeys.**
 
 - `billing-cap-then-pay` (not checked): A free user hits the daily Coach cap and buys a Day Pass. Passes when: The cap message names the price, checkout completes in Stripe test mode, and the cap lifts immediately. Gap: Billing is off until the 2027 rookie draft; nothing tests the path.
+- `founder-pro-one-price` (partly checked, `evals/founder-pro-price.test.ts`): A user deciding on Founder Pro sees one price everywhere and is charged exactly that. Passes when: /pricing, /account and checkout read $10 a month / $90 a year from one module; checkout refuses a Stripe price that charges anything else, a closed offer, and a 101st seat. Gap: Checked in code and on the price guard; not yet walked through Stripe test-mode checkout in a browser.
 
 **Code.** `src/lib/billing/**`, `src/lib/stripe/**`, `src/lib/consumption/**`, `src/app/api/checkout/**`, `src/app/api/stripe/**`, `src/app/api/billing-portal/**`, `src/components/billing/**`

@@ -14,6 +14,14 @@ import { NextResponse } from "next/server";
 import { getOptionalUser } from "@/lib/auth/session";
 import { getStripe, isOneShotPlan, isPlan, priceIdForPlan } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
+import { getAdminClient } from "@/lib/supabase/admin";
+import { flagOn } from "@/lib/flags/server";
+import {
+  FOUNDER_PRO_FLAG_UNIT,
+  founderProFull,
+  isProPlan,
+  stripePriceMismatch,
+} from "@/lib/billing/founder-pro";
 
 export const runtime = "nodejs";
 
@@ -44,9 +52,58 @@ export async function POST(req: Request) {
     );
   }
 
+  const stripe = getStripe();
+
+  // Founder Pro guards (src/lib/billing/founder-pro.ts): the offer must be
+  // on sale, the Stripe price must charge exactly the decided amount, and
+  // the 100 seats must not be taken. Each refusal is specific and logged.
+  if (isProPlan(plan)) {
+    if (!flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT)) {
+      return NextResponse.json(
+        { error: "Founder Pro is not on sale yet." },
+        { status: 403 },
+      );
+    }
+    try {
+      const price = await stripe.prices.retrieve(priceIdForPlan(plan));
+      const mismatch = stripePriceMismatch(plan, price);
+      if (mismatch) {
+        console.error("[checkout:price-mismatch]", plan, price.id, mismatch);
+        return NextResponse.json(
+          { error: "Checkout is paused while the plan price is corrected. No charge was made." },
+          { status: 503 },
+        );
+      }
+    } catch (err) {
+      const e = err as Error;
+      console.error("[checkout:price-lookup]", plan, e.message, e.stack);
+      return NextResponse.json(
+        { error: "Checkout could not confirm the plan price. No charge was made; retry shortly." },
+        { status: 503 },
+      );
+    }
+    const { count, error: countErr } = await getAdminClient()
+      .from("subscriptions")
+      .select("user_id", { count: "exact", head: true })
+      .eq("tier", "pro")
+      .in("status", ["active", "trialing"]);
+    if (countErr) {
+      console.error("[checkout:seat-count]", countErr.message);
+      return NextResponse.json(
+        { error: "Checkout could not confirm a Founder Pro seat. No charge was made; retry shortly." },
+        { status: 503 },
+      );
+    }
+    if (founderProFull(count ?? 0)) {
+      return NextResponse.json(
+        { error: "All 100 Founder Pro seats are taken." },
+        { status: 409 },
+      );
+    }
+  }
+
   const origin =
     process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
-  const stripe = getStripe();
 
   // Reuse existing Stripe customer if we have one; else let Checkout
   // create one and the webhook will write it to subscriptions.

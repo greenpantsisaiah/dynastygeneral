@@ -545,6 +545,14 @@ export const PILLARS: Pillar[] = [
         status: "missing",
         gap: "Billing is off until the 2027 rookie draft; nothing tests the path.",
       },
+      {
+        id: "founder-pro-one-price",
+        story: "A user deciding on Founder Pro sees one price everywhere and is charged exactly that.",
+        passes_when: "/pricing, /account and checkout read $10 a month / $90 a year from one module; checkout refuses a Stripe price that charges anything else, a closed offer, and a 101st seat.",
+        status: "partial",
+        test: "evals/founder-pro-price.test.ts",
+        gap: "Checked in code and on the price guard; not yet walked through Stripe test-mode checkout in a browser.",
+      },
     ],
   },
 ];
