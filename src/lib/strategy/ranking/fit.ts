@@ -170,6 +170,10 @@ function signalScore(
         return clamp01(me.wins / signal.wins_min);
       if (signal.wins_max != null && me.wins > signal.wins_max)
         return clamp01(1 - (me.wins - signal.wins_max) * 0.25);
+      if (signal.win_pct_max != null && games > 0) {
+        const pct = (me.wins + me.ties / 2) / games;
+        if (pct > signal.win_pct_max) return clamp01(1 - (pct - signal.win_pct_max) * 4);
+      }
       return 1;
     }
     case "user_roster_avg_age": {

@@ -29,6 +29,24 @@ const SCORING_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Most of the other rosters a build may also fit and still name this one. */
 export const MAX_LEAGUE_SHARE = 0.5;
 
+/**
+ * The rooms a build claims as strengths: every required signal that says
+ * the user owns a top-N player at a position (min >= 1), or leads the
+ * league in count at a position. Absence claims (max) are not strengths.
+ */
+export function claimedStrongRooms(a: RankedArchetype): Position[] {
+  const out = new Set<Position>();
+  for (const s of a.archetype.fit_signals) {
+    if (!s.required) continue;
+    if (s.kind === "user_owns_top_n_at_position" && (s.min ?? 0) >= 1 && s.max == null) {
+      out.add(s.position);
+    } else if (s.kind === "user_league_rank" && s.measure.metric === "count_at_position") {
+      out.add(s.measure.position);
+    }
+  }
+  return [...out];
+}
+
 export function analyzeTeamIdentity(args: {
   snap: LeagueSnapshot;
   rankedArchetypes: RankedArchetype[];
@@ -53,116 +71,6 @@ export function analyzeTeamIdentity(args: {
   const { snap, rankedArchetypes, inflections, playerValueMap, playerNameLookup, playerAges } = args;
   const myRoster = snap.rosters.find((r) => r.is_me);
   if (!myRoster) return null;
-
-  // ─── Build archetype readout ────────────────────────────────────
-  // Pick-budget gate: archetypes that fit by ABSENCE (TE Streamer
-  // fits because you have 0 TEs; QB Late Streamer fits because you
-  // have 0 QBs) will fire at 100% confidence in the early rounds
-  // before the user has had a chance to address those positions.
-  // Bug surfaced 2026-05-08: 3 picks in, no TE drafted yet, top
-  // archetype was "TE Streamer" at 100% fit purely because of the
-  // absence. The user is being TOLD to draft RB next AND being
-  // told their identity is TE Streamer. Contradictory framing.
-  //
-  // Fix: require minimum picks before any archetype can be named.
-  // Also detect absence-based archetypes (those whose name contains
-  // "Streamer" / "Late" / "Punt") and require an even higher pick
-  // threshold for those.
-  // Count the players the roster owns (live picks included during a
-  // draft, via ownedPlayerIds), not this draft's picks: in-season and in
-  // a rookie draft the roster is already built, and a manager who traded
-  // away rookie picks read "Forming" all season (2026-12-05 audit).
-  const totalPicks = myRoster.player_ids.length;
-  const MIN_PICKS_FOR_ANY_ARCHETYPE = 4;
-  const MIN_PICKS_FOR_ABSENCE_ARCHETYPE = 7;
-
-  // A build label characterizes a team only if it sets the team apart. A
-  // build that more than half of the OTHER rosters in the league also fit
-  // (league_share, set by rankArchetypes) is the league's norm, not this
-  // team's identity: skip it. Bug 2026-12-05: every one of Isaiah's 7
-  // teams read "QB Volume Replacement" at 100%, a label that fit nearly
-  // every roster in every league. When nothing distinctive is left, the
-  // Well-Rounded fallback below names it honestly.
-  const distinctive = rankedArchetypes.filter(
-    (a) => (a.league_share ?? 0) <= MAX_LEAGUE_SHARE,
-  );
-  let top: RankedArchetype | null = distinctive[0] ?? null;
-  let second: RankedArchetype | null = distinctive[1] ?? null;
-
-  // If the top archetype is absence-based, require more picks before
-  // we let it claim the identity slot. Otherwise demote to the next
-  // archetype in line that ISN'T absence-based.
-  function isAbsenceBased(name: string): boolean {
-    const lower = name.toLowerCase();
-    return (
-      lower.includes("streamer") ||
-      lower.includes("late") ||
-      lower.includes("punt") ||
-      lower.includes("zero")
-    );
-  }
-
-  if (top && isAbsenceBased(top.archetype.name) && totalPicks < MIN_PICKS_FOR_ABSENCE_ARCHETYPE) {
-    // Find first non-absence-based archetype with reasonable score
-    const fallback = distinctive.find(
-      (a) => !isAbsenceBased(a.archetype.name) && a.total_score >= 0.4,
-    );
-    if (fallback) {
-      top = fallback;
-      const secondCandidate = distinctive.find(
-        (a) => a !== fallback && !isAbsenceBased(a.archetype.name) && a.total_score >= 0.4,
-      );
-      second = secondCandidate ?? null;
-    } else {
-      top = null;
-      second = null;
-    }
-  }
-
-  // No archetype clears the real-signal floor (0.4, the same floor the
-  // secondary-name logic uses). The roster sits in the middle with no
-  // dominant lean. Founder request 2026-05-16: name that honestly as a
-  // "Well-Rounded" build instead of forcing an ill-fitting archetype on
-  // a balanced team. This is a fallback LABEL, not a competing archetype
-  // in the ranking (perspectives, not horizon lanes); the engine still
-  // ranks the real archetypes underneath.
-  const WELL_ROUNDED_CEILING = 0.4;
-
-  let build: BuildArchetypeReadout;
-  if (!top || totalPicks < MIN_PICKS_FOR_ANY_ARCHETYPE) {
-    build = {
-      primary_name: "Forming",
-      secondary_name: null,
-      primary_confidence: 0,
-      description: "Build pattern still forming. More picks needed for the engine to read your direction.",
-      phase: null,
-    };
-  } else if (top.total_score < WELL_ROUNDED_CEILING) {
-    build = {
-      primary_name: "Well-Rounded",
-      secondary_name: null,
-      primary_confidence: top.total_score,
-      description:
-        "Balanced across positions with no dominant lean. A flexible roster that can pivot win-now or future as the board breaks.",
-      phase: top.phase ?? null,
-    };
-  } else {
-    // Treat the secondary as a real hybrid only when its score is
-    // within 0.10 of the primary. Otherwise it's noise.
-    const secondaryName: string | null =
-      second != null &&
-      top.total_score - second.total_score <= 0.1 &&
-      second.total_score >= 0.4
-        ? second.archetype.name
-        : null;
-    build = {
-      primary_name: top.archetype.name,
-      secondary_name: secondaryName,
-      primary_confidence: top.total_score,
-      description: top.archetype.tagline ?? "",
-      phase: top.phase ?? null,
-    };
-  }
 
   // ─── Position room fingerprint ──────────────────────────────────
   // Per position: sum of values across each roster's player_ids,
@@ -276,6 +184,140 @@ export function analyzeTeamIdentity(args: {
           }
         : null,
   };
+
+  // ─── Build archetype readout ────────────────────────────────────
+  // Pick-budget gate: archetypes that fit by ABSENCE (TE Streamer
+  // fits because you have 0 TEs; QB Late Streamer fits because you
+  // have 0 QBs) will fire at 100% confidence in the early rounds
+  // before the user has had a chance to address those positions.
+  // Bug surfaced 2026-05-08: 3 picks in, no TE drafted yet, top
+  // archetype was "TE Streamer" at 100% fit purely because of the
+  // absence. The user is being TOLD to draft RB next AND being
+  // told their identity is TE Streamer. Contradictory framing.
+  //
+  // Fix: require minimum picks before any archetype can be named.
+  // Also detect absence-based archetypes (those whose name contains
+  // "Streamer" / "Late" / "Punt") and require an even higher pick
+  // threshold for those.
+  // Count the players the roster owns (live picks included during a
+  // draft, via ownedPlayerIds), not this draft's picks: in-season and in
+  // a rookie draft the roster is already built, and a manager who traded
+  // away rookie picks read "Forming" all season (2026-12-05 audit).
+  const totalPicks = myRoster.player_ids.length;
+  const MIN_PICKS_FOR_ANY_ARCHETYPE = 4;
+  const MIN_PICKS_FOR_ABSENCE_ARCHETYPE = 7;
+
+  // A build label characterizes a team only if it sets the team apart. A
+  // build that more than half of the OTHER rosters in the league also fit
+  // (league_share, set by rankArchetypes) is the league's norm, not this
+  // team's identity: skip it. Bug 2026-12-05: every one of Isaiah's 7
+  // teams read "QB Volume Replacement" at 100%, a label that fit nearly
+  // every roster in every league. When nothing distinctive is left, the
+  // Well-Rounded fallback below names it honestly.
+  //
+  // One rank source per card: a build that claims a strong room (TE
+  // Premium Anchor, QB Cartel, WR Stockpiler...) is named only when the
+  // card's own room read (league rank by value, below) agrees: that room
+  // ranks in the top half and is not the "address next" room. Design QA
+  // 2026-12-05 (PR #430): The Final Countdown read "TE Premium Anchor"
+  // over "Address next: TE, rank 9/12", because the gate read the NFL
+  // positional rank of one TE while the room read summed the room's value.
+  const roomAgrees = (a: RankedArchetype): boolean =>
+    claimedStrongRooms(a).every(
+      (pos) =>
+        myPosRanks[pos].rank > 0 &&
+        myPosRanks[pos].rank <= Math.ceil(myPosRanks[pos].total / 2) &&
+        pos !== position_room.weakest?.position,
+    );
+  const distinctive = rankedArchetypes.filter(
+    (a) => (a.league_share ?? 0) <= MAX_LEAGUE_SHARE && roomAgrees(a),
+  );
+  let top: RankedArchetype | null = distinctive[0] ?? null;
+  let second: RankedArchetype | null = distinctive[1] ?? null;
+
+  // If the top archetype is absence-based, require more picks before
+  // we let it claim the identity slot. Otherwise demote to the next
+  // archetype in line that ISN'T absence-based.
+  function isAbsenceBased(name: string): boolean {
+    const lower = name.toLowerCase();
+    return (
+      lower.includes("streamer") ||
+      lower.includes("late") ||
+      lower.includes("punt") ||
+      lower.includes("zero")
+    );
+  }
+
+  if (top && isAbsenceBased(top.archetype.name) && totalPicks < MIN_PICKS_FOR_ABSENCE_ARCHETYPE) {
+    // Find first non-absence-based archetype with reasonable score
+    const fallback = distinctive.find(
+      (a) => !isAbsenceBased(a.archetype.name) && a.total_score >= 0.4,
+    );
+    if (fallback) {
+      top = fallback;
+      const secondCandidate = distinctive.find(
+        (a) => a !== fallback && !isAbsenceBased(a.archetype.name) && a.total_score >= 0.4,
+      );
+      second = secondCandidate ?? null;
+    } else {
+      top = null;
+      second = null;
+    }
+  }
+
+  // No archetype clears the real-signal floor (0.4, the same floor the
+  // secondary-name logic uses). The roster sits in the middle with no
+  // dominant lean. Founder request 2026-05-16: name that honestly as a
+  // "Well-Rounded" build instead of forcing an ill-fitting archetype on
+  // a balanced team. This is a fallback LABEL, not a competing archetype
+  // in the ranking (perspectives, not horizon lanes); the engine still
+  // ranks the real archetypes underneath.
+  const WELL_ROUNDED_CEILING = 0.4;
+
+  let build: BuildArchetypeReadout;
+  // A built roster with no distinctive build that its own rooms back
+  // (every candidate is the league's norm or claims a room the card calls
+  // weak) is Well-Rounded, not "Forming": Forming hides the whole panel.
+  if (totalPicks < MIN_PICKS_FOR_ANY_ARCHETYPE || (!top && totalPicks < MIN_PICKS_FOR_ABSENCE_ARCHETYPE)) {
+    build = {
+      primary_name: "Forming",
+      secondary_name: null,
+      primary_confidence: 0,
+      others_fitting: null,
+      others_total: snap.rosters.length - 1,
+      description: "Build pattern still forming. More picks needed for the engine to read your direction.",
+      phase: null,
+    };
+  } else if (!top || top.total_score < WELL_ROUNDED_CEILING) {
+    build = {
+      primary_name: "Well-Rounded",
+      secondary_name: null,
+      primary_confidence: top?.total_score ?? 0,
+      others_fitting: null,
+      others_total: snap.rosters.length - 1,
+      description:
+        "Balanced across positions with no dominant lean. A flexible roster that can pivot win-now or future as the board breaks.",
+      phase: top?.phase ?? null,
+    };
+  } else {
+    // Treat the secondary as a real hybrid only when its score is
+    // within 0.10 of the primary. Otherwise it's noise.
+    const secondaryName: string | null =
+      second != null &&
+      top.total_score - second.total_score <= 0.1 &&
+      second.total_score >= 0.4
+        ? second.archetype.name
+        : null;
+    build = {
+      primary_name: top.archetype.name,
+      secondary_name: secondaryName,
+      primary_confidence: top.total_score,
+      others_fitting: Math.round((top.league_share ?? 0) * (snap.rosters.length - 1)),
+      others_total: snap.rosters.length - 1,
+      description: top.archetype.tagline ?? "",
+      phase: top.phase ?? null,
+    };
+  }
 
   // ─── Risk fingerprint ───────────────────────────────────────────
   let aging_cliff_count = 0;

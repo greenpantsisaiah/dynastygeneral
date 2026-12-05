@@ -23,6 +23,13 @@ export type BuildArchetypeReadout = {
   secondary_name: string | null;
   // 0..1 confidence in the primary archetype's fit.
   primary_confidence: number;
+  // How many of the OTHER rosters in the league also fit the primary
+  // build (league_share x others), and how many others there are. The
+  // panel prints this instead of a fit percent: once every build gates
+  // on its own claim, a named build nearly always fits at 100%, which
+  // says nothing (design QA on PR #430). null when no build is named.
+  others_fitting: number | null;
+  others_total: number;
   // Plain-English description from the archetype catalog or our
   // own composition.
   description: string;

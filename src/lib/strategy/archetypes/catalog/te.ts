@@ -91,9 +91,9 @@ const teTandem: Archetype = {
   ],
 
   fit_signals: [
-    // "Two TE2s": two TEs inside the top 24, not two bodies. No elite TE
-    // is the claim (required). 2026-12-05 audit.
-    { kind: "user_owns_top_n_at_position", position: "TE", min: 2, rank_threshold: 24, weight: 1.0 },
+    // "Two TE2s": two TEs inside the top 24, not two bodies, and no elite
+    // TE. Both are the claim (required). 2026-12-05 audit.
+    { kind: "user_owns_top_n_at_position", position: "TE", min: 2, rank_threshold: 24, required: true, weight: 1.0 },
     {
       kind: "user_owns_top_n_at_position",
       position: "TE",

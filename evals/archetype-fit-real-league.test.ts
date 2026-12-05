@@ -40,7 +40,7 @@ async function main() {
   const { ARCHETYPES } = await import("../src/lib/strategy/archetypes");
   const { scoreFit } = await import("../src/lib/strategy/ranking/fit");
   const { rankArchetypes } = await import("../src/lib/strategy/ranking/rank");
-  const { analyzeTeamIdentity, MAX_LEAGUE_SHARE } = await import("../src/lib/strategy/team-identity/analyze");
+  const { analyzeTeamIdentity, MAX_LEAGUE_SHARE, claimedStrongRooms } = await import("../src/lib/strategy/team-identity/analyze");
   const { getLeague, getRosters, getLeagueUsers } = await import("../src/lib/sleeper/client");
   const { resolveDraftState } = await import("../src/lib/sleeper/draft-state");
   const { buildLeagueContext } = await import("../src/lib/engine/league-context");
@@ -79,7 +79,7 @@ async function main() {
         console.log(`\n${username} / ${leagueName}`);
         const [league, rosters, users] = await Promise.all([getLeague(leagueId), getRosters(leagueId), getLeagueUsers(leagueId)]);
         const draftState = await resolveDraftState(leagueId, fixture.user.user_id);
-        const ctx = await buildLeagueContext({ league, rosters, users, draftState, mySleeperUserId: fixture.user.user_id });
+        const ctx = await buildLeagueContext({ league: league!, rosters, users, draftState, mySleeperUserId: fixture.user.user_id });
         const snap = ctx.snapshot;
         const valueMap = new Map(Object.entries(ctx.pricedPool.playerValuesById).map(([id, v]) => [id, { value: v }]));
 
@@ -96,6 +96,7 @@ async function main() {
         let volumeWrong = 0;
         let commonLabel = 0;
         const commonDetail: string[] = [];
+        const roomClash: string[] = [];
         for (const r of snap.rosters) {
           const view = asMe(snap, r.roster_id);
           const fit = scoreFit(volume, view, r);
@@ -107,6 +108,27 @@ async function main() {
             commonLabel++;
             commonDetail.push(`${r.owner_name}: ${named.archetype.name} ${(named.league_share ?? 0).toFixed(2)}`);
           }
+          // One rank source per card: a named build never claims the room the
+          // same card says to address next, or a bottom-half room (design QA
+          // on #430: The Final Countdown "TE Premium Anchor" over "Address
+          // next: TE, rank 9/12").
+          if (identity) {
+            for (const name of [identity.build.primary_name, identity.build.secondary_name]) {
+              const a = ranked.find((x) => x.archetype.name === name);
+              if (!a) continue;
+              for (const pos of claimedStrongRooms(a)) {
+                const weakest = identity.position_room.weakest?.position;
+                if (pos === weakest) roomClash.push(`${r.owner_name}: ${name} claims ${pos}, the address-next room`);
+              }
+            }
+          }
+          if (r.is_me) {
+            check(
+              `${leagueName}: a built roster gets a build read, not "Forming" (which hides the panel)`,
+              r.player_ids.length < 7 || (identity != null && identity.build.primary_name !== "Forming"),
+              identity?.build.primary_name,
+            );
+          }
           if (r.is_me && identity) labels.push({ league: leagueName, name: identity.build.primary_name });
           if (r.is_me) {
             check("identity built without inflections reports no risk read (unknown, not zero)", identity?.risk === null);
@@ -115,6 +137,11 @@ async function main() {
             }
           }
         }
+        check(
+          `no named build claims the room its own card says to address next`,
+          roomClash.length === 0,
+          roomClash.join("; ") || undefined,
+        );
         check(`no roster fits QB Volume Replacement without its best QB unavailable`, volumeWrong === 0, `${volumeWrong} wrong`);
         check(
           `no roster is named a build most of the league also fits`,

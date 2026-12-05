@@ -168,6 +168,9 @@ type FitSignalBody =
       kind: "user_record";
       wins_min?: number;
       wins_max?: number;
+      // Share of games won, 0..1. Docks 4% of credit per point above it, so
+      // a .500 cap scores 10-2 at 0 and 7-5 at 0.67.
+      win_pct_max?: number;
       games_min?: number;
       weight?: number;
     }

@@ -43,6 +43,9 @@ const fullRebuild: Archetype = {
     // rosters in the league (required). Most dynasty rosters average 24
     // to 26, so an absolute age band fit nearly everyone (2026-12-05).
     { kind: "user_league_rank", measure: { metric: "youngest" }, top: 3, required: true, weight: 1.0 },
+    // A rebuild is not contending: a 10-2 young team is a contender that
+    // happens to be young (design QA on #430, The Final Countdown).
+    { kind: "user_record", win_pct_max: 0.5, games_min: 4, required: true, weight: 1.0 },
     { kind: "user_roster_avg_age", max: 24, weight: 1.0 },
     {
       kind: "user_owns_top_n_at_position",
