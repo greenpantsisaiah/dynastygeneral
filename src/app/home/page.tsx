@@ -32,6 +32,7 @@ import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { FocusScroll } from "@/components/home/focus-scroll";
 import { DecisionHome } from "@/components/home/decision-feed";
+import { buildDots } from "@/lib/email/trade-desk/builds";
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { attachFirstMove, teamTile } from "@/lib/decisions/character";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
@@ -185,6 +186,7 @@ export default async function HomePage({
             coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h, { from: "app" }))}`,
           }))}
           lineups={lineups}
+          builds={((dots) => leagues.filter((l) => l.builds?.length).map((l) => ({ leagueId: l.leagueId, leagueName: l.leagueName.trim(), oneSeason: l.kind === "redraft" || l.kind === "best_ball", dot: dots.get(l.leagueId) ?? "#6B7280", builds: l.builds ?? [] })))(buildDots(leagues))}
           teams={leagues.flatMap((l) => {
             const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
             return t ? [attachFirstMove(t, { lineupMove: lineups?.firstMoves?.[l.leagueId] ?? null, items })] : [];

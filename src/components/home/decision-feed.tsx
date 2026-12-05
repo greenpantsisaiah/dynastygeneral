@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 import { ClientCopy } from "@/components/decision/client-copy";
 import { FocusScroll } from "@/components/home/focus-scroll";
+import { BuildMap, type BuildMapLeague } from "@/components/home/build-map";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import type {
   ClaimItem,
@@ -851,7 +852,10 @@ export function DecisionHome({
   teams = [],
   closedNote = null,
   holds = [],
+  builds = [],
 }: {
+  /** The build map (classifyLeagueBuilds per league), shown under the team tiles. */
+  builds?: Omit<BuildMapLeague, "href">[];
   /** "Checked waivers": stash claims the engine withdrew (every drop projected to score), one line each (OR16). */
   holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string }[];
   digest: DecisionDigest;
@@ -930,6 +934,7 @@ export function DecisionHome({
         <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : null} />
 
         <YourTeams teams={teams} leagueHref={hrefs.league} />
+        <BuildMap leagues={builds.map((b) => ({ ...b, href: hrefs.league(b.leagueId) }))} />
 
         {lineupsLead && lineupCard}
 
