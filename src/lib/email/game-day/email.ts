@@ -9,11 +9,14 @@ import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-
 import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
 import { nothingToSet, type LineupPanel } from "./lineup";
-import { actionLeagues, gameDaySubject, heroSubLine, panelHeadline, renderPanelHtml, renderPanelText } from "./panel";
+import { gameDaySubject, heroSubLine, panelHeadline, swingLeague, tidy } from "./panel";
+import { renderMovesHtml, renderMovesText, type TradeState } from "./moves";
+import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import type { TradeItem } from "@/lib/decisions/items";
 import { lineupPageHref, lintLineupLinks } from "./links";
-import { renderForecastHtml, renderForecastText, renderGamesHtml, renderGamesText, renderRootHtml } from "./games";
+import { renderForecastHtml, renderForecastText, renderRootHtml, renderRootText } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-11-30.gameday14";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-12-05.gameday15";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -34,7 +37,9 @@ export function methodLine(p: LineupPanel): string {
   const bracket = p.leagues.some((l) => l.playoffWeek) ? "Playoff games come from each league's Sleeper bracket. " : "";
   return `${simmed ? SIM_METHOD : ""}${bracket}${REST_METHOD}`;
 }
-const ASK = "Which game are you sweating today? Hit reply and tell me. I read every one.";
+/** Isaiah, 2026-12-05: ask about the decision he is stuck on, with Coach one tap away. */
+const ASK = "What's one decision you're stuck on before kickoff?";
+const ASK_SUB = "Hit reply and I'll read it, or ask Coach now for an answer in a minute.";
 
 export interface GameDayEmail {
   subject: string;
@@ -64,6 +69,12 @@ export function composeGameDayEmail(args: {
   preview?: boolean;
   /** Names users chose (leagues, managers, players), exempt from the copy rules. */
   userNames?: string[];
+  /** Claims the last brief emailed that can still be made (claimStillOpen). */
+  claims?: WaiverClaim[];
+  /** Trades the last brief emailed whose deadline has not passed. */
+  trades?: TradeItem[];
+  /** Each read league's trade window (tradeWindow canonical). */
+  tradeStates?: TradeState[];
 }): GameDayEmail {
   const p = args.panel;
   const href = (leagueId: string) => lineupPageHref(args.appUrl, leagueId, args.username);
@@ -73,11 +84,15 @@ export function composeGameDayEmail(args: {
   // With no league to read, the body already lists every league and why (design-qa on #244), so the footer does not repeat it.
   const skippedText = p.skipped.length && p.leagues.length ? `Not in this email: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : "";
   const hero = `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;border-top:4px solid ${C.gold};"><tr><td style="padding:22px;"><div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${kick}</div><h2 style="margin:10px 0 0;font-family:${SERIF};font-size:22px;line-height:1.25;font-weight:700;color:${C.ink};">${esc(headline)}</h2><p style="margin:8px 0 0;font:15px/1.55 ${SANS};color:${C.ink2};">${esc(heroSub(p))}</p></td></tr></table></td></tr>`;
-  // Every league with a fix or the big game gets its button in the games rows.
-  const gameIds = new Set(p.leagues.filter((l) => l.game).map((l) => l.leagueId));
-  const buttons = !actionLeagues(p).every((l) => gameIds.has(l.leagueId));
-  const panel = renderPanelHtml({ panel: p, lineupHref: href, buttons }) + renderForecastHtml(p.leagues) + renderGamesHtml({ leagues: p.leagues, lineupHref: href }) + renderRootHtml(p.leagues);
-  const ask = `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;border-left:4px solid ${C.gold};"><tr><td style="padding:16px 20px;font:15px/1.5 ${SANS};color:${C.ink};">${esc(ASK)}<div style="margin-top:4px;font:13px ${SANS};color:${C.mute};">Isaiah, founder</div></td></tr></table></td></tr>`;
+  const coachHref = (leagueId: string, ask: string) =>
+    `${args.appUrl.replace(/\/+$/, "")}/leagues/${encodeURIComponent(leagueId)}/coach?username=${encodeURIComponent(args.username)}&ask=${encodeURIComponent(ask)}`;
+  const movesArgs = { panel: p, lineupHref: href, claims: args.claims, trades: args.trades, tradeStates: args.tradeStates, briefLabel: "this week's brief", coachHref };
+  // Isaiah, 2026-12-05 (option A): the forecast right after the headline, then one "Your moves" panel, then root for and against.
+  const panel = renderForecastHtml(p.leagues) + renderMovesHtml(movesArgs) + renderRootHtml(p.leagues);
+  const askLeague = swingLeague(p.leagues) ?? p.leagues[0];
+  const askHref = askLeague ? `${args.appUrl.replace(/\/+$/, "")}/leagues/${encodeURIComponent(askLeague.leagueId)}/coach?username=${encodeURIComponent(args.username)}` : null;
+  const askBtn = askHref ? `<div style="margin-top:10px;"><a href="${esc(askHref)}" style="display:inline-block;font:700 13px ${SANS};color:#fff;background-color:${C.ink};padding:9px 14px;border-radius:7px;text-decoration:none;">Ask Coach about ${esc(tidy(askLeague!.leagueName.trim()))} &rarr;</a></div>` : "";
+  const ask = `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.card}" style="background-color:${C.card};border-radius:10px;border-left:4px solid ${C.gold};"><tr><td style="padding:16px 20px;"><div style="font:600 16px/1.4 ${SANS};color:${C.ink};">${esc(ASK)}</div><div style="margin-top:4px;font:14px/1.5 ${SANS};color:${C.ink2};">${esc(ASK_SUB)}</div>${askBtn}<div style="margin-top:8px;font:13px ${SANS};color:${C.mute};">Isaiah, founder</div></td></tr></table></td></tr>`;
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General game day</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(headline)}</div>
@@ -94,12 +109,13 @@ ${hero}${panel}${ask}
     headline,
     heroSub(p),
     "",
-    renderPanelText({ panel: p, lineupHref: href, buttons }),
-    "",
     ...(renderForecastText(p.leagues) ? [renderForecastText(p.leagues), ""] : []),
-    renderGamesText({ leagues: p.leagues, lineupHref: href }),
+    renderMovesText(movesArgs),
     "",
+    ...(renderRootText(p.leagues) ? [renderRootText(p.leagues), ""] : []),
     ASK,
+    ASK_SUB,
+    ...(askHref ? [`Ask Coach: ${askHref}`] : []),
     "Isaiah, founder",
     "",
     ...(skippedText ? [skippedText] : []),

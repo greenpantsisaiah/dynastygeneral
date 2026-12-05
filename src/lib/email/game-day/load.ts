@@ -15,6 +15,16 @@ import { buildLeagueContext } from "@/lib/engine/league-context";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
 import { fetchWeekPoints, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { fetchNflSchedule, type WeekSchedule } from "./schedule";
+import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
+import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import type { TradeState } from "./moves";
+
+/** Who rosters what in one league, so an emailed claim is shown only while it can still be made (claimStillOpen). */
+export interface LeagueRosterState {
+  leagueId: string;
+  rosteredIds: string[];
+  myPlayerIds: string[];
+}
 
 export async function loadLineupPanel(args: {
   username: string;
@@ -26,7 +36,7 @@ export async function loadLineupPanel(args: {
   logTag: string;
   /** Read only this league (the per-league lineup page); the user must be in it. */
   onlyLeagueId?: string;
-}): Promise<{ panel: LineupPanel; userNames: string[] } | { error: string }> {
+}): Promise<{ panel: LineupPanel; userNames: string[]; tradeStates: TradeState[]; rosterStates: LeagueRosterState[] } | { error: string }> {
   const su = await getUserByUsername(args.username);
   if (!su) return { error: "Sleeper user not found" };
   const schedule = args.schedule ?? (await fetchNflSchedule(args.season, args.week));
@@ -34,6 +44,8 @@ export async function loadLineupPanel(args: {
   const leagues: LeagueLineup[] = [];
   const skipped: LineupPanel["skipped"] = [];
   const userNames = new Set<string>();
+  const tradeStates: TradeState[] = [];
+  const rosterStates: LeagueRosterState[] = [];
   for (const lg of await getLeaguesForUser(su.user_id, args.season)) {
     if (args.onlyLeagueId && lg.league_id !== args.onlyLeagueId) continue;
     const name = lg.name.trim();
@@ -41,6 +53,12 @@ export async function loadLineupPanel(args: {
     try {
       const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg)]);
       for (const u of users) if (u.display_name) userNames.add(u.display_name);
+      const myRoster = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
+      rosterStates.push({
+        leagueId: lg.league_id,
+        rosteredIds: rosters.flatMap((r) => (r.players as string[] | undefined) ?? []),
+        myPlayerIds: (myRoster?.players as string[] | undefined) ?? [],
+      });
       // The simulator's one players map (#297): rostered plus every past
       // matchup player, so points allowed counts players since dropped and
       // the swing odds match the email, /home and the league page.
@@ -83,6 +101,7 @@ export async function loadLineupPanel(args: {
       try {
         const draftState = await resolveDraftState(lg.league_id, su.user_id);
         const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
+        tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week).open });
         freeAgents = (await loadWaiverPool({ available: ctx.pricedPool.available, valueOf: (id) => ctx.pricedPool.playerValuesById[id] })).pool;
       } catch (err) {
         console.error(`[${args.logTag}:free-agents]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -106,5 +125,5 @@ export async function loadLineupPanel(args: {
       skipped.push({ leagueName: name, reason: "could not load" });
     }
   }
-  return { panel: { week: args.week, leagues, skipped }, userNames: [...userNames] };
+  return { panel: { week: args.week, leagues, skipped }, userNames: [...userNames], tradeStates, rosterStates };
 }

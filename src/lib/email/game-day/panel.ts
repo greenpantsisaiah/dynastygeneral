@@ -237,13 +237,13 @@ export function ifOutClause(c: PendingCheck, where = false): string {
 }
 
 /** ifOutMove's short form: the free agent by name only ("start free agent Emanuel Wilson"). */
-function ifOutMoveShort(c: PendingCheck): string {
+export function ifOutMoveShort(c: PendingCheck): string {
   if (c.replacement) return ifOutMove(c);
   return c.freeAgentName ? `start free agent ${c.freeAgentName}` : `start a free-agent ${c.pos ?? "player"}`;
 }
 
 /** What to do if he is ruled out: start the bench fit, pick up the named free agent, or any free agent at his position. */
-function ifOutMove(c: PendingCheck, many = false): string {
+export function ifOutMove(c: PendingCheck, many = false): string {
   if (c.replacement) return `start ${c.replacement}`;
   if (c.freeAgent) return `pick up free agent ${c.freeAgent} and start him`;
   return many ? `pick up the best free-agent ${c.pos ?? "player"} for each one and start them` : `pick up the best free-agent ${c.pos ?? "player"} and start him`;
@@ -542,7 +542,21 @@ function stakesWeight(l: LeagueLineup | undefined): number {
 }
 
 /** 0 = a hole (empty, bye, Out), 1 = a start-the-fallback-now swap, 2 = a rate or matchup swap. */
-type Move = { at: number; clause: string; /** The same move with surnames, for a headline that would run past 3 phone lines. */ short: string; kind: 0 | 1 | 2; swing?: number; league?: string; by: "strategist" | "moneyball" };
+export type Move = {
+  at: number;
+  clause: string;
+  /** The same move with surnames, for a headline that would run past 3 phone lines. */
+  short: string;
+  kind: 0 | 1 | 2;
+  swing?: number;
+  league?: string;
+  leagueId?: string;
+  by: "strategist" | "moneyball";
+  /** The move without its league and clock, for a row that prints both beside it ("Start X for Y"). */
+  row: string;
+  /** Why, as one plain fact from the same read ("Bigsby is on IR in Sleeper."). */
+  why: string;
+};
 
 /**
  * Every lineup move the email asks for, in ONE order shared by the headline
@@ -561,25 +575,46 @@ function movesWhen(p: LineupPanel, at: number): string {
   return isSameCtDay(new Date(at), asOf) ? " today" : " this week";
 }
 
-function collectMoves(p: LineupPanel): Move[] {
+/** Why a hole needs filling, from the Sleeper read the fix came from. */
+function fixWhy(f: StrategistFix): string {
+  const st = f.starter;
+  const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${st!.name} is on bye.` : `${st!.name} ${st!.offRoster ? `is ${st!.offRoster}` : `is listed ${st!.injury ?? "out"}`} in Sleeper.`;
+  const r = f.replacement;
+  const fill = r ? ` ${r.name} is your best healthy fit on the bench.` : f.freeAgent ? ` Nobody on your bench fits; ${f.freeAgent.name}: ${f.freeAgent.reason}.` : "";
+  return `${lead}${fill}`;
+}
+const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
+function fallbackWhy(f: StrategistFix): string {
+  const st = f.starter!, r = f.replacement!;
+  const a = ppgOf(r), b = ppgOf(st);
+  return `${st.name} is ${st.injury ?? "a game-time call"} and ${r.name} plays first${a && b ? `; ${r.name} averages ${a} to his ${b}` : ""}.`;
+}
+function rateWhy(bench: LineupPlayer, starter: LineupPlayer): string {
+  const a = ppgOf(bench), b = ppgOf(starter);
+  return a && b ? `${bench.name} averages ${a}; ${starter.name} averages ${b}.` : `${bench.name} has the higher scoring rate this season.`;
+}
+
+export function collectMoves(p: LineupPanel): Move[] {
   const moves: Move[] = [];
-  const add = (l: LeagueLineup, at: number, kind: Move["kind"], by: Move["by"], mk: (nm: (n: string) => string, tight: boolean) => string) =>
-    moves.push({ at, kind, by, league: l.leagueName, clause: mk((n) => n, false), short: mk(surname, true) });
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const add = (l: LeagueLineup, at: number, kind: Move["kind"], by: Move["by"], why: string, mk: (nm: (n: string) => string, tight: boolean, bare: boolean) => string) =>
+    moves.push({ at, kind, by, league: l.leagueName, leagueId: l.leagueId, clause: mk((n) => n, false, false), short: mk(surname, true, false), row: tidy(cap(mk((n) => n, false, true))), why: tidy(why) });
   for (const l of p.leagues) {
     const by = (d: Date | null) => (d ? ` by ${ctWhen(d, l.asOf)} CT` : "");
+    const where = (bare: boolean, d: Date | null) => (bare ? "" : ` in ${l.leagueName}${by(d)}`);
     for (const f of l.fixes) {
       if (f.kind === "game_time") continue;
       const r = f.replacement;
-      add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", (nm, tight) => f.kind === "empty"
-        ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}` : `fill the empty ${slotLabel(f.slot)} in ${l.leagueName} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by(f.lock)}${tight ? "" : " (no bench fit)"}`
-        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)} in ${l.leagueName}${by(f.lock)}` : `replace ${nm(f.starter!.name)} in ${l.leagueName} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by(f.lock)}${tight ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
+      add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", fixWhy(f), (nm, tight, bare) => f.kind === "empty"
+        ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${bare ? "" : by(f.lock)}${tight || bare ? "" : " (no bench fit)"}`
+        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${bare ? "" : by(f.lock)}${tight || bare ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
     }
     for (const f of l.fixes) {
       const r = f.replacement;
-      if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", (nm) => `start ${nm(r.name)} over ${nm(f.starter!.name)} in ${l.leagueName}${by(r.kickoff!.at)}`);
+      if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", fallbackWhy(f), (nm, _t, bare) => `start ${nm(r.name)} over ${nm(f.starter!.name)}${where(bare, r.kickoff!.at)}`);
     }
-    for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", (nm) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)} in ${l.leagueName}${by(s.lock)}`);
-    for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", (nm, tight) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)} in ${l.leagueName}${by(m.lock)}${tight ? "" : " (better matchup)"}`);
+    for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", rateWhy(s.bench, s.starter), (nm, _t, bare) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)}${where(bare, s.lock)}`);
+    for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
   }
   for (const m of moves) m.swing = stakesWeight(p.leagues.find((x) => x.leagueName === m.league));
   moves.sort((a, b) => a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0) || a.kind - b.kind);

@@ -75,7 +75,7 @@ export async function loadEmailedClaims(db: unknown, userId: string, now: Date):
 }
 
 /** True while the claim can still be made: the add is unrostered and every drop is still on the user's team. */
-export function claimStillOpen(c: WaiverClaim, league: DeskLeague | undefined): boolean {
+export function claimStillOpen(c: WaiverClaim, league: Pick<DeskLeague, "rosteredIds" | "myPlayerIds"> | undefined): boolean {
   if (league?.rosteredIds?.includes(c.add.id)) return false;
   const mine = league?.myPlayerIds;
   if (!mine) return true;
