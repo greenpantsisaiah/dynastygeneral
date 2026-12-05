@@ -12,6 +12,8 @@ export const metadata: Metadata = {
 // can persist a half-round-stale snapshot for minutes, which makes the
 // "picks until you" count and Draft Watch unreliable.
 export const dynamic = "force-dynamic";
+// Same budget as /home: the page builds the same week inputs (every league's brief) for "This week's moves".
+export const maxDuration = 120;
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import {
@@ -72,9 +74,14 @@ import { SeasonStandings, type SeasonStandingsRow } from "@/components/league/se
 import { loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
 import { forLeaguePage, leagueDecision } from "@/lib/decisions/league-decision";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
+import { loadEmailedClaims } from "@/lib/decisions/emailed-claims";
+import type { LeagueCallItem, TradeItem } from "@/lib/decisions/items";
+import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, type LeagueWeekMoves } from "@/lib/decisions/week-decisions";
+import { lineupPagePath } from "@/lib/email/game-day/links";
+import { holdAsk } from "@/lib/email/trade-desk/render";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
 import { leagueKind } from "@/lib/email/build-brief";
-import { TradeCard as WeekTradeCard, LeagueCallCard } from "@/components/home/decision-feed";
+import { TradeCard as WeekTradeCard, LeagueCallCard, ClaimCard, LineupRowCard, HoldCard } from "@/components/home/decision-feed";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { flagOn } from "@/lib/flags/server";
 import { computeContenderForecast } from "@/lib/strategy/contender-outlook/forecast";
@@ -355,6 +362,25 @@ export default async function LeagueHubPage({
     "Your team";
 
   const totalRosters = league.total_rosters ?? rosters.length;
+
+  // This week's moves (lineup, claims, the trade or the call): the same
+  // build /home runs, read for this league only (week-decisions.ts), so the
+  // page and /home never disagree (launch gate 2026-12-04). Started here so
+  // it runs alongside the rest of the page; awaited where the week renders.
+  const weekInputsPromise =
+    myRoster && cleanedUsername && nflState?.week && nflState.season_type === "regular"
+      ? loadWeekInputs({
+          username: cleanedUsername,
+          season: nflState.season,
+          week: nflState.week,
+          seasonType: nflState.season_type,
+          logTag: "hub:week",
+          onlyLeagueId: leagueId,
+        }).catch((err) => {
+          captureError(issues, "hub:week", err);
+          return null;
+        })
+      : Promise.resolve(null);
 
   // Pull the user's other leagues for the switcher dropdown. Best-
   // effort: header falls back to a static title if the call fails or
@@ -2046,32 +2072,55 @@ export default async function LeagueHubPage({
     }
   }
 
-  // This week's call: the same decision item /home and the weekly email
-  // build for this league (one builder), so the three never disagree.
-  const liveWeekCall =
-    contendOrSell && nflState?.week
-      ? leagueDecision({
-          league,
-          verdict: contendOrSell,
-          season: nflState.season,
-          resultsWeek: contendResultsWeek ?? Math.max(0, nflState.week - 1),
-          tier: authUser?.tier ?? "free",
-          seasonStartDate: nflState.season_start_date ?? null,
-        })
-      : null;
-  // A trade the email sent for this league stays as emailed until its
-  // trade-by time, so the page, /home and the email name the same buyer.
-  let weekCall = liveWeekCall;
-  if (authUser) {
+  // This week's moves: one build with /home (composeWeekDecisions over
+  // this league's brief inputs), the email's claims and trades overlaid the
+  // same way, then this league's slice in page order.
+  let weekMoves: LeagueWeekMoves | null = null;
+  const weekInputs = await weekInputsPromise;
+  if (weekInputs && weekInputs.leagues.some((l) => l.leagueId === leagueId)) {
     try {
-      const emailed = (await loadEmailedTrades(await createClient(), authUser.id, new Date())).find(
-        (t) => t.league_id === leagueId,
-      );
-      if (emailed) weekCall = forLeaguePage(emailed);
+      const now = new Date();
+      // The signed-in user's emailed items apply only to their own team.
+      const db = authUser && !isViewingOther ? await createClient() : null;
+      const composed = composeWeekDecisions({
+        inputs: weekInputs,
+        ownerName: "",
+        tier: authUser?.tier ?? "free",
+        season: nflState!.season,
+        seasonStartDate: nflState?.season_start_date ?? null,
+        now,
+        emailedClaims: authUser && db ? await loadEmailedClaims(db, authUser.id, now) : null,
+        emailedTrades: authUser && db ? await loadEmailedTrades(db, authUser.id, now) : [],
+        lineups: weekInputs.lineups,
+      });
+      weekMoves = leagueWeekMoves({ items: composed.items, holds: composed.holds, lineups: weekInputs.lineups, leagueId });
     } catch (err) {
-      captureError(issues, "hub:emailed-trade", err);
+      captureError(issues, "hub:week", err);
     }
   }
+  // Outside the regular season (or when the week could not be read) the
+  // page keeps the one-league keep-or-sell call, still one builder.
+  let weekCall: TradeItem | LeagueCallItem | null = weekMoves?.call ? (weekMoves.call.kind === "trade" ? forLeaguePage(weekMoves.call) : weekMoves.call) : null;
+  if (!weekMoves && contendOrSell && nflState?.week) {
+    weekCall = leagueDecision({
+      league,
+      verdict: contendOrSell,
+      season: nflState.season,
+      resultsWeek: contendResultsWeek ?? Math.max(0, nflState.week - 1),
+      tier: authUser?.tier ?? "free",
+      seasonStartDate: nflState.season_start_date ?? null,
+    });
+    if (authUser) {
+      try {
+        const emailed = (await loadEmailedTrades(await createClient(), authUser.id, new Date())).find((t) => t.league_id === leagueId);
+        if (emailed) weekCall = forLeaguePage(emailed);
+      } catch (err) {
+        captureError(issues, "hub:emailed-trade", err);
+      }
+    }
+  }
+  // A lineup change, a claim or a trade leads; "Nothing to trade" never does.
+  const weekHasMove = !!weekMoves && hasWeekMove(weekMoves);
 
   // Draft journal entries: user's own picks_made with player names
   // resolved + pick label formatted. Powers the post-Quadrant
@@ -2489,7 +2538,7 @@ export default async function LeagueHubPage({
               totalTeams={totalRosters}
               verdict={contendOrSell}
               call={
-                weekCall?.kind === "league_call" && showContendOrSellCard
+                weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasMove
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
                   : null
               }
@@ -2666,14 +2715,49 @@ export default async function LeagueHubPage({
                   and league-win chances, trade window), then the
                   keep-or-sell call with the three analysts. Both read the
                   contend-or-sell verdict; neither computes anything. */}
-              {/* This week's call. A trade gets its own card; otherwise
-                  the call is one line in the season strip and the
-                  keep-or-sell card below carries the reason and the
-                  analysts, so nothing is said twice. */}
-              {inSeasonLayout && weekCall && (weekCall.kind === "trade" || !showContendOrSellCard) && (
+              {/* This week: the same moves /home names for this league, in
+                  one order (lineup, claims, then the trade or the call), so
+                  "Nothing to trade" never leads when there is a move. */}
+              {inSeasonLayout && weekMoves && (weekHasMove || weekMoves.holds.length > 0 || !!weekMoves.lineupSet) && (
+                <section aria-label="This week's moves" className="mt-6 flex flex-col gap-4">
+                  <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
+                    This week
+                  </h2>
+                  {(weekMoves.lineup ?? weekMoves.lineupSet) && weekMoves.lineupWeek != null && (
+                    <LineupRowCard row={(weekMoves.lineup ?? weekMoves.lineupSet)!} week={weekMoves.lineupWeek} href={lineupPagePath(leagueId, cleanedUsername)} />
+                  )}
+                  {weekMoves.claims.map((c) => (
+                    <ClaimCard
+                      key={c.id}
+                      item={c}
+                      focused={false}
+                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: c.coach_ask })}`}
+                    />
+                  ))}
+                  {weekMoves.holds.map((h, i) => (
+                    <HoldCard
+                      key={`hold-${i}`}
+                      leagueName={h.leagueName}
+                      line={h.line}
+                      changedFrom={h.changedFrom ?? null}
+                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: holdAsk(h) })}`}
+                    />
+                  ))}
+                  {weekCall?.kind === "trade" && (
+                    <WeekTradeCard
+                      item={weekCall}
+                      open={false}
+                      focused={false}
+                      offerHref={tradeIncomingHref}
+                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: `Talk me through this call: ${weekCall.title}` })}`}
+                    />
+                  )}
+                </section>
+              )}
+              {inSeasonLayout && weekCall && (weekCall.kind === "trade" ? !weekHasMove : !showContendOrSellCard) && (
                 <section aria-label="This week's call" className="mt-6">
                   <h2 className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
-                    This week&apos;s call
+                    {weekHasMove ? "Keep or sell" : "This week's call"}
                   </h2>
                   {weekCall.kind === "trade" ? (
                     <WeekTradeCard
