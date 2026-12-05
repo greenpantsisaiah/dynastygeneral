@@ -52,7 +52,19 @@ const jsonLd = {
 // Re-render daily so a statically built page never shows last season.
 export const revalidate = 86400;
 
-export default function HomePage() {
+/** Paid-ad campaigns whose visitors get the ad-matched hero (flag ad_landing_leagues_hero). */
+const AD_LEAGUES_CAMPAIGNS = new Set(["launch-test-1"]);
+
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const campaign = (await searchParams).utm_campaign;
+  const adLeagues =
+    typeof campaign === "string" &&
+    AD_LEAGUES_CAMPAIGNS.has(campaign.toLowerCase()) &&
+    flagOn("ad_landing_leagues_hero", "homepage");
   return (
     <>
       <script
@@ -61,7 +73,7 @@ export default function HomePage() {
       />
       <SiteNav />
       <main className="flex-1">
-        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} />
+        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} adLeagues={adLeagues} />
         <GameDaySection />
         <TuesdaySection />
         <AnalystsSection />

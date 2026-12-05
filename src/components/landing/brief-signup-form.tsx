@@ -56,7 +56,7 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
  * button opens a view-only /home preview of those leagues (public Sleeper
  * data, no session); signing in keeps it. There is no confirm click.
  */
-export function BriefSignupForm() {
+export function BriefSignupForm({ submitLabel = "Show me what I built" }: { submitLabel?: string } = {}) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
 
@@ -173,7 +173,7 @@ export function BriefSignupForm() {
         disabled={submitting}
         className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-60"
       >
-        {submitting ? "Finding your leagues…" : "Show me what I built"}
+        {submitting ? "Finding your leagues…" : submitLabel}
       </button>
       {state.kind === "error" && (
         <p role="alert" className="mt-3 text-sm text-danger">
