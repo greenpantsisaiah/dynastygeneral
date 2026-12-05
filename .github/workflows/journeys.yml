@@ -21,6 +21,12 @@ on:
       base_url:
         description: "Site to check"
         default: "https://www.dynastygeneral.app"
+      username:
+        description: "Sleeper username for the league pages (default izzydabomb)"
+        required: false
+      leagues:
+        description: "Comma-separated league ids (default: the real-league fixture's two)"
+        required: false
 
 permissions:
   contents: read
@@ -63,6 +69,8 @@ jobs:
         run: npm run journeys
         env:
           BASE_URL: ${{ steps.site.outputs.base }}
+          JOURNEY_USERNAME: ${{ inputs.username || 'izzydabomb' }}
+          JOURNEY_LEAGUES: ${{ inputs.leagues || '1360709342365519872,1392780792911888384' }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       - uses: actions/upload-artifact@v4
         if: always() && steps.site.outputs.skip != 'true'

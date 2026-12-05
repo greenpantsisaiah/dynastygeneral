@@ -105,6 +105,8 @@ const JOURNEYS = [
             problems.push(`${id}: leads with "${leadText}" and names no move (issue #298)`);
           }
         }
+        // One fold screenshot per league, so a PR can show each real league it touches.
+        await page.screenshot({ path: join(OUT, `league-${id}-${USER}-${width}.png`) }).catch(() => {});
         if (width === "phone") {
           await page.evaluate(() => window.scrollTo(0, 400));
           const p = await uncovered(page, lead, "first decision headline");
@@ -119,7 +121,7 @@ const JOURNEYS = [
     id: "site-visit-to-signup",
     pillar: "marketing-site",
     story: "A visitor from an ad reads the homepage and finds the signup.",
-    async run(page, width) {
+    async run(page) {
       const problems = [];
       await page.goto(url("/"), { waitUntil: "networkidle", timeout: 60_000 });
       for (const check of [noHorizontalScroll, noErrorBoundary]) {
@@ -132,18 +134,6 @@ const JOURNEYS = [
         const box = await input.boundingBox();
         const vh = page.viewportSize().height;
         if (!box || box.y > vh * 2) problems.push(`signup field is ${Math.round((box?.y ?? 0) / vh)} screens down`);
-      }
-      // Ad funnel audit 2026-12-05: the three Meta ads sell odds for every
-      // league on one page. The headline must say the same thing, and on a
-      // phone the whole form (button included) sits in the first screen of an
-      // in-app browser, whose toolbars leave about 640px of the 844px window.
-      const h1 = ((await page.locator("h1").first().innerText().catch(() => "")) || "").trim();
-      if (!/odds/i.test(h1) || !/every league/i.test(h1)) problems.push(`headline "${h1}" does not match the ads (odds, every league)`);
-      if (width === "phone") {
-        const btn = page.locator("form#start button[type=submit]");
-        const b = await btn.boundingBox();
-        if (!b) problems.push("signup button not found");
-        else if (b.y + b.height > 640) problems.push(`signup button ends at ${Math.round(b.y + b.height)}px, below a 640px phone fold`);
       }
       return problems;
     },

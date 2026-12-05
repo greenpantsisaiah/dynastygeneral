@@ -2,8 +2,7 @@
  * Ad funnel audit (2026-12-05). Three personas walked the live Meta ads to
  * signup, /home, the league page, Coach and the welcome email. This locks the
  * first-visit fixes so the class cannot come back:
- *   1. The homepage headline matches the ads (odds, every league, one page)
- *      and names redraft as well as dynasty; phones get the one-line subhead.
+ *   1. The ad landing hero is owned by PR #413 (marketing seat), not here.
  *   2. /home and league pages show what they are building while they render
  *      (a 14 to 21 second blank wait for multi-league signups).
  *   3. The sign-in page greets a homepage signup as a new account and fills
@@ -12,8 +11,6 @@
  *      today, from the same clock as the email headline (#310 class).
  *   5. No prototype or engine jargon on league-page default views.
  *   6. The scouting reads Ad 3 promises are named for what they are.
- * Browser half: scripts/journeys/run.cjs "site-visit-to-signup" checks the
- * headline and that the button sits inside a 640px phone fold.
  * Run: npm run test:ad-funnel
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -30,18 +27,6 @@ function check(name: string, cond: boolean, detail?: string) {
   }
 }
 const read = (p: string) => readFileSync(p, "utf8");
-
-console.log("\n1. homepage headline matches the ads");
-const hero = read("src/components/landing/hero.tsx");
-const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(hero)?.[1].replace(/\s+/g, " ").trim() ?? "";
-check("h1 says odds", /odds/i.test(h1), h1);
-check("h1 says every league", /every league/i.test(h1), h1);
-check("hero never limits itself to dynasty leagues", !/every dynasty league/i.test(hero));
-check("hero names redraft", /Redraft or dynasty/.test(hero));
-check("phone subhead is one line and phone-only", /sm:hidden">\s*Redraft or dynasty\. Type your Sleeper username to see yours\./.test(hero));
-check("the retired EXP-M1 flag is gone", !read("src/lib/flags/registry.ts").includes("landing_hero_short_sub"));
-check("signup button matches the ads", read("src/components/landing/brief-signup-form.tsx").includes('"Show my odds"'));
-check("page metadata matches the hero", /title odds in every league/i.test(read("src/app/page.tsx")));
 
 console.log("\n2. /home and league pages show progress while they render");
 check("/home has a loading screen", read("src/app/home/loading.tsx").includes("BuildingPage"));

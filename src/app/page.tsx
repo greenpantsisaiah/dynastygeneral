@@ -10,12 +10,13 @@ import {
   TuesdaySection,
 } from "@/components/landing/brief-sections";
 import { Waitlist } from "@/components/landing/waitlist";
+import { flagOn } from "@/lib/flags/server";
 
 const DESCRIPTION =
-  "Your title odds in every league you're in, on one page. Redraft or dynasty: type your Sleeper username and see playoff and title odds from 5,000 simulated seasons, your best and thinnest position group against the league, the rival you're chasing, and how each opponent is building. Free during the beta.";
+  "What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. Free during the beta.";
 
 export const metadata: Metadata = {
-  title: "Dynasty General: your title odds in every league, on one page",
+  title: "Dynasty General: what type of team did you actually build?",
   description: DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: {
@@ -60,7 +61,7 @@ export default function HomePage() {
       />
       <SiteNav />
       <main className="flex-1">
-        <Hero />
+        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} />
         <GameDaySection />
         <TuesdaySection />
         <AnalystsSection />
