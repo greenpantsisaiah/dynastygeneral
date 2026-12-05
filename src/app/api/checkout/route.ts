@@ -20,8 +20,8 @@ import {
   FOUNDER_PRO_FLAG_UNIT,
   founderProFull,
   isProPlan,
-  stripePriceMismatch,
 } from "@/lib/billing/founder-pro";
+import { ensureFounderProPrice } from "@/lib/billing/founder-pro-stripe";
 
 export const runtime = "nodejs";
 
@@ -53,6 +53,7 @@ export async function POST(req: Request) {
   }
 
   const stripe = getStripe();
+  let proPriceId: string | null = null;
 
   // Founder Pro guards (src/lib/billing/founder-pro.ts): the offer must be
   // on sale, the Stripe price must charge exactly the decided amount, and
@@ -65,15 +66,9 @@ export async function POST(req: Request) {
       );
     }
     try {
-      const price = await stripe.prices.retrieve(priceIdForPlan(plan));
-      const mismatch = stripePriceMismatch(plan, price);
-      if (mismatch) {
-        console.error("[checkout:price-mismatch]", plan, price.id, mismatch);
-        return NextResponse.json(
-          { error: "Checkout is paused while the plan price is corrected. No charge was made." },
-          { status: 503 },
-        );
-      }
+      // Resolve (or create) the price by lookup key, so the charge is the
+      // decided amount whatever the env price id says.
+      proPriceId = (await ensureFounderProPrice(stripe, plan)).price_id;
     } catch (err) {
       const e = err as Error;
       console.error("[checkout:price-lookup]", plan, e.message, e.stack);
@@ -120,7 +115,7 @@ export async function POST(req: Request) {
   const oneShot = isOneShotPlan(plan);
   const session = await stripe.checkout.sessions.create({
     mode: oneShot ? "payment" : "subscription",
-    line_items: [{ price: priceIdForPlan(plan), quantity: 1 }],
+    line_items: [{ price: proPriceId ?? priceIdForPlan(plan), quantity: 1 }],
     success_url: `${origin}/account?checkout=success&plan=${plan}`,
     cancel_url: `${origin}/pricing?checkout=canceled`,
     customer: sub?.stripe_customer_id ?? undefined,

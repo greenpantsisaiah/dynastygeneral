@@ -20,6 +20,13 @@ import {
   stripePriceMismatch,
 } from "../src/lib/billing/founder-pro";
 import { FOUNDER_PRO_LINES } from "../src/lib/landing/pricing-includes";
+import type Stripe from "stripe";
+import {
+  FOUNDER_PRO_LOOKUP_KEYS,
+  ensureFounderProPrice,
+  findFounderProPrice,
+  isFounderProLookupKey,
+} from "../src/lib/billing/founder-pro-stripe";
 
 let passed = 0;
 let failed = 0;
@@ -114,10 +121,84 @@ check(
   route.includes(`flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT)`),
 );
 check(
-  "checkout verifies the Stripe price",
-  route.includes("stripePriceMismatch(") && route.includes("[checkout:price-mismatch]"),
+  "checkout charges the resolved Founder Pro price",
+  route.includes("ensureFounderProPrice(stripe, plan)") && route.includes("proPriceId ?? priceIdForPlan(plan)"),
 );
 check("checkout enforces the seat cap", route.includes("founderProFull("));
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+const webhook = readFileSync("src/app/api/stripe/webhook/route.ts", "utf8");
+check("webhook knows Founder Pro prices by lookup key", webhook.includes("isFounderProLookupKey(price.lookup_key)"));
+
+// Resolve-or-create against a fake Stripe (no network).
+type FakePrice = {
+  id: string; active: boolean; livemode: boolean; product: string; lookup_key: string | null;
+  unit_amount: number | null; currency: string; recurring: { interval: string; interval_count?: number } | null;
+};
+function fakeStripe(prices: FakePrice[]) {
+  let n = 0;
+  const created: FakePrice[] = [];
+  const stripe = {
+    prices: {
+      list: async (q: { lookup_keys: string[] }) => ({
+        data: prices.filter((p) => p.active && p.lookup_key != null && q.lookup_keys.includes(p.lookup_key)),
+      }),
+      retrieve: async (id: string) => {
+        const p = prices.find((x) => x.id === id);
+        if (!p) throw new Error(`no price ${id}`);
+        return p;
+      },
+      create: async (a: { product: string; unit_amount: number; currency: string; recurring: { interval: string }; lookup_key: string; transfer_lookup_key: boolean }) => {
+        for (const p of prices) if (a.transfer_lookup_key && p.lookup_key === a.lookup_key) p.lookup_key = null;
+        const p: FakePrice = { id: `price_new_${++n}`, active: true, livemode: true, product: a.product, lookup_key: a.lookup_key, unit_amount: a.unit_amount, currency: a.currency, recurring: a.recurring };
+        prices.push(p);
+        created.push(p);
+        return p;
+      },
+    },
+    products: { create: async () => ({ id: "prod_new" }) },
+  };
+  return { stripe: stripe as unknown as Stripe, created };
+}
+const oldMonthly: FakePrice = { id: "price_old_m", active: true, livemode: true, product: "prod_pro", lookup_key: null, unit_amount: 1400, currency: "usd", recurring: { interval: "month" } };
+const oldAnnual: FakePrice = { id: "price_old_a", active: true, livemode: true, product: "prod_pro", lookup_key: null, unit_amount: 9900, currency: "usd", recurring: { interval: "year" } };
+process.env.STRIPE_PRICE_ID_PRO_MONTHLY = "price_old_m";
+process.env.STRIPE_PRICE_ID_PRO_ANNUAL = "price_old_a";
+
+async function stripeChecks() {
+  {
+    const { stripe, created } = fakeStripe([{ ...oldMonthly }, { ...oldAnnual }]);
+    check("missing price is not found before ensure", (await findFounderProPrice(stripe, "pro_monthly")) === null);
+    const m = await ensureFounderProPrice(stripe, "pro_monthly");
+    const a = await ensureFounderProPrice(stripe, "pro_annual");
+    check("ensure creates $10 a month on the Pro product", m.source === "created" && m.unit_amount === 1000 && m.interval === "month" && created[0]?.product === "prod_pro");
+    check("ensure creates $90 a year", a.source === "created" && a.unit_amount === 9000 && a.interval === "year");
+    const again = await ensureFounderProPrice(stripe, "pro_monthly");
+    check("second ensure finds by lookup key, creates nothing", again.source === "lookup_key" && again.price_id === m.price_id && created.length === 2);
+  }
+  {
+    const right: FakePrice = { ...oldMonthly, id: "price_env_ok", unit_amount: 1000 };
+    process.env.STRIPE_PRICE_ID_PRO_MONTHLY = "price_env_ok";
+    const { stripe, created } = fakeStripe([right]);
+    const m = await ensureFounderProPrice(stripe, "pro_monthly");
+    check("a correct env price is used, nothing created", m.source === "env" && m.price_id === "price_env_ok" && created.length === 0);
+    process.env.STRIPE_PRICE_ID_PRO_MONTHLY = "price_old_m";
+  }
+  {
+    const wrongKeyed: FakePrice = { ...oldMonthly, id: "price_keyed_wrong", lookup_key: FOUNDER_PRO_LOOKUP_KEYS.pro_monthly };
+    const { stripe } = fakeStripe([wrongKeyed, { ...oldMonthly }]);
+    const m = await ensureFounderProPrice(stripe, "pro_monthly");
+    check("a wrong price under the key is replaced and loses the key", m.unit_amount === 1000 && wrongKeyed.lookup_key === null);
+  }
+  check("lookup keys are recognised", isFounderProLookupKey("founder_pro_annual_v1") && !isFounderProLookupKey("pro") && !isFounderProLookupKey(null));
+}
+
+stripeChecks().then(
+  () => {
+    console.log(`\n${passed} passed, ${failed} failed`);
+    if (failed > 0) process.exit(1);
+  },
+  (err) => {
+    console.error(err);
+    process.exit(1);
+  },
+);

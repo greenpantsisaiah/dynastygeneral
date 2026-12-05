@@ -23,3 +23,13 @@ The 2026-12-04 funnel audit found /account offering "$99/yr" and "$14" while Isa
 
 - Founder Pro mention on /home and in the welcome email: needs claims C-028 / C-029 approved and design-qa; it will read the same module and flag.
 - A browser walk through Stripe test mode (journey `founder-pro-one-price` stays partial).
+
+## Update: Stripe prices without the dashboard (2026-12-05)
+
+Checkout no longer trusts the env price id. `ensureFounderProPrice` finds the
+$10 a month and $90 a year prices by lookup key, or creates them on the
+existing Pro product with the server key production already has. The hourly
+incident watch POSTs `/api/ops/stripe-prices`, so the prices exist within an
+hour of deploy, and it opens an incident if they cannot be made or if the
+Stripe key is in test mode (no real money). Nobody sets a price id or opens
+the Stripe dashboard.
