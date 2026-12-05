@@ -54,8 +54,12 @@ export function checkoutRefusal(v: string | undefined): string | null {
 export const FOUNDER_PRO_PRICE_LOCK = "Your price stays the same for as long as you keep it.";
 
 /** /account note while the offer is open (claims steward 2026-12-05, replaces the beta note). */
-export const FOUNDER_PRO_ACCOUNT_NOTE =
-  "Everything you use today stays free. Founder Pro adds your Coach chats and War Room pins on every device, and pays for hosting and the AI engine.";
+export const FOUNDER_PRO_ADDS =
+  "Founder Pro adds your Coach chats and War Room pins on every device, and pays for hosting and the AI engine.";
+export const FOUNDER_PRO_ACCOUNT_NOTE = `Everything you use today stays free. ${FOUNDER_PRO_ADDS}`;
+
+/** Printed in place of the checkout buttons once every seat is taken. */
+export const FOUNDER_PRO_SOLD_OUT = `All ${FOUNDER_PRO.seats} Founder Pro seats are taken.`;
 
 /** The flag unit every Founder Pro surface reads, so they flip together. */
 export const FOUNDER_PRO_FLAG_UNIT = "pricing";
