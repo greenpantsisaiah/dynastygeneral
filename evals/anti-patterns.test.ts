@@ -262,6 +262,13 @@ const RULES: Rule[] = [
   // headline rounded to 5 ("15%") while the Gambler line rounded to 1
   // ("17%") for the same number on the same card.
   {
+    name: "replacementPpg shrinks toward the bench level (no raw null prior outside tests)",
+    why: "A replacement average must shrink by SHRINK_GAMES toward the league bench level (leagueBenchLevels in strategy/verdict/from-sleeper.ts), or a 3-game fill-in's hot average makes a sold or injured starter cost nothing (#383: absences; then the sell package in verdict/load.ts). Pass the bench level; `null` is for tests.",
+    pattern: /replacementPpg\([^)]*,\s*null\s*\)/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [EVALS],
+  },
+  {
     name: "no inline odds percent (use formatOdds / printedPct)",
     why: "A simulated chance must print through formatOdds (strategy/verdict/format-odds.ts), the one rounding rule. An inline `Math.round(x_pct * 100)%` prints the same probability two ways on one card (#255). Per CANONICAL_SOURCES.md \"Printed odds\".",
     pattern: /Math\.round\(\s*[\w.!?]*(?:playoff|title|win)_pct[\w.!?]*\s*\*\s*100\s*\)/,

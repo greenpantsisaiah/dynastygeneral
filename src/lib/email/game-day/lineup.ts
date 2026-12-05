@@ -27,7 +27,7 @@ import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import type { Kickoff, WeekSchedule } from "./schedule";
 import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead } from "./matchup";
 import { managerLabel } from "@/lib/coach/league-identity";
-import { hasRecentRole, recentProductionReader } from "@/lib/players/recent-production";
+import { hasRecentRole, recentProductionReader, SCORED_WEEK_PTS } from "@/lib/players/recent-production";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
 
@@ -155,6 +155,12 @@ export interface StrategistFix {
    * value-ranked pool as the brief's "Worth claiming" (waiver-pool.ts).
    */
   freeAgent?: FreeAgentPick | null;
+  /**
+   * The best healthy bench fit has no role (see noRole; `ppg` is null under
+   * 3 games): passed over for `freeAgent`, or, with no free agent, the
+   * `replacement` himself.
+   */
+  benchNoRole?: { name: string; ppg: number | null; games: number } | null;
 }
 
 export interface FreeAgentPick {
@@ -559,11 +565,29 @@ export function buildLeagueLineup(args: {
   const healthy = (p: LineupPlayer) => !p.injury && !p.offRoster && !p.bye && !p.locked && !!p.kickoff;
   const used = new Set<string>();
   const fits = (slot: string, p: LineupPlayer) => !!p.pos && (SLOT_ELIGIBLE[slot] ?? []).includes(p.pos);
-  /** Best healthy bench fit; with `after`, a fit whose game starts after that time comes first (red team 2026-11-28). */
-  const bestFor = (slot: string, after?: Date): LineupPlayer | null => {
-    const c = bench.filter((p) => healthy(p) && !used.has(p.id) && fits(slot, p));
+  const recent = recentProductionReader({ matchupsByWeek, throughWeek: args.week - 1, statsByWeek: args.statsByWeek });
+  /**
+   * A bench player has a role when he is his team's depth-chart starter, averages SCORED_WEEK_PTS (the
+   * canonical "he scored this week" bar) or more over at least 3 games this season, or scored in recent
+   * weeks (hasRecentRole, the bar the free-agent pick uses). Without one he is never "your best healthy
+   * fit" while a free agent with a role sits on the wire (#383 review: LeQuint Allen Jr., JAX RB4 at 0.8 a
+   * game; Robert Henry Jr., WAS RB4 with no games, is no better).
+   */
+  const noRole = (p: LineupPlayer): boolean => {
+    const depth = (args.players.get(p.id) as { depth_chart_order?: number | null } | undefined)?.depth_chart_order ?? null;
+    if (depth === 1) return false;
+    if (p.ppg && p.ppg.games >= 3 && p.ppg.raw >= SCORED_WEEK_PTS) return false;
+    return !hasRecentRole(recent(p.id));
+  };
+  /**
+   * Best healthy bench fit; with `after`, a fit whose game starts after that time comes first (red team
+   * 2026-11-28). A fit with a role always ranks ahead of one without; `withRole` drops the role-less ones.
+   */
+  const bestFor = (slot: string, after?: Date, withRole = false): LineupPlayer | null => {
+    const c = bench.filter((p) => healthy(p) && !used.has(p.id) && fits(slot, p) && !(withRole && noRole(p)));
     const late = (p: LineupPlayer) => (after && p.kickoff!.at.getTime() >= after.getTime() ? 1 : 0);
-    c.sort((a, b) => late(b) - late(a) || (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
+    const role = (p: LineupPlayer) => (noRole(p) ? 0 : 1);
+    c.sort((a, b) => role(b) - role(a) || late(b) - late(a) || (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
     return c[0] ?? null;
   };
   /**
@@ -575,7 +599,6 @@ export function buildLeagueLineup(args: {
    * SCORED_WEEKS_FOR_ROLE of the last RECENT_WEEKS, by recent points.
    * Nobody clears that bar: null, and the move says "a free agent".
    */
-  const recent = recentProductionReader({ matchupsByWeek, throughWeek: args.week - 1, statsByWeek: args.statsByWeek });
   const usedFa = new Set<string>();
   const freeAgentFor = (slot: string, after: Date, starter?: LineupPlayer | null): FreeAgentPick | null => {
     const fmtPts = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
@@ -605,6 +628,20 @@ export function buildLeagueLineup(args: {
     usedFa.add(best.c.id);
     return { id: best.c.id, name: best.c.name, pos: best.c.position!, team: best.c.team!, kickoff: best.k.at, reason: best.reason };
   };
+  /**
+   * Who fills a slot: a bench fit with a role, else a free agent with a role, else any healthy bench fit.
+   * The bench player is reserved (`used`) only when he is the pick.
+   */
+  const fillFor = (slot: string, faAfter: Date, starter?: LineupPlayer | null, after?: Date): { rep: LineupPlayer | null; fa: FreeAgentPick | null; benchNoRole: StrategistFix["benchNoRole"] } => {
+    let rep = bestFor(slot, after, true);
+    const fa = rep ? null : freeAgentFor(slot, faAfter, starter);
+    const skipped = rep ? null : bestFor(slot, after);
+    if (!rep && !fa) rep = skipped;
+    if (rep) used.add(rep.id);
+    // Passed over for a free agent, or started only because nobody better exists: either way the copy says he has no role.
+    const flagged = skipped && (fa || rep === skipped) ? { name: skipped.name, ppg: skipped.ppg && skipped.ppg.games >= 3 ? skipped.ppg.raw : null, games: skipped.ppg?.games ?? 0 } : null;
+    return { rep, fa, benchNoRole: flagged };
+  };
   const minTime = (...ds: Array<Date | null | undefined>): Date | null => {
     const t = ds.filter((d): d is Date => !!d).map((d) => d.getTime());
     return t.length ? new Date(Math.min(...t)) : null;
@@ -622,12 +659,10 @@ export function buildLeagueLineup(args: {
     const id = starters[i];
     if (isEmpty(id)) {
       owned.add(i);
-      const rep = bestFor(slot);
-      if (rep) used.add(rep.id);
       // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
-      if (!rep && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
-      const fa = rep ? null : freeAgentFor(slot, args.now);
-      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa });
+      if (!bestFor(slot) && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
+      const { rep, fa, benchNoRole } = fillFor(slot, args.now);
+      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, benchNoRole });
       return;
     }
     const p = read(id);
@@ -635,10 +670,8 @@ export function buildLeagueLineup(args: {
     const cant = (p.injury && CANT_PLAY[p.injury]) || p.offRoster;
     if (cant || p.bye) {
       owned.add(i);
-      const rep = bestFor(slot);
-      if (rep) used.add(rep.id);
-      const fa = rep ? null : freeAgentFor(slot, args.now, p);
-      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa });
+      const { rep, fa, benchNoRole } = fillFor(slot, args.now, p);
+      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, benchNoRole });
       return;
     }
     starterReads.push({ i, slot, p });
@@ -647,13 +680,13 @@ export function buildLeagueLineup(args: {
     if (!p.injury || !GAME_TIME.has(p.injury) || !p.kickoff) continue;
     owned.add(i);
     const at = new Date(p.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000);
-    const rep = bestFor(slot, at);
-    if (rep) used.add(rep.id);
+    const { rep, fa, benchNoRole } = fillFor(slot, at, p, at);
     fixes.push({
       kind: "game_time", slot, starter: p, replacement: rep,
       lock: minTime(p.kickoff.at, rep?.kickoff?.at),
       inactives: { at, label: inactivesLabel(at, args.now) },
-      freeAgent: rep ? null : freeAgentFor(slot, at, p),
+      freeAgent: fa,
+      benchNoRole,
       startFallback:
         !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime() &&
         (p.injury === "Doubtful" || (rep.ppg?.shrunk ?? -Infinity) > (p.ppg?.shrunk ?? Infinity)),

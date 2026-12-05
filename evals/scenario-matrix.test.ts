@@ -638,7 +638,9 @@ async function main() {
           // design-qa on #244: a list always names every move, and "by lock time" means lock times never go backwards.
           check(`${sc.name}: order box never points at a list it does not show`, !/in the order above/.test(box), box);
           if (/^In this order, by lock time[.;]/.test(box)) {
-            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? "Sun"] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
+            // A clock with no day is today's (a Thursday send prints "by 7:15 PM CT" for tonight's game).
+            const today = new Date(sc.now).toLocaleDateString("en-US", { weekday: "short", timeZone: "America/Chicago" });
+            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => (({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? today] ?? 2) * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
             check(`${sc.name}: "by lock time" list is in lock-time order`, mins.every((x, i) => i === 0 || mins[i - 1] <= x), box);
           }
           // design-qa on #244 round 2: every league card's moves open with a verb (no "evan McPherson"), every
@@ -731,6 +733,10 @@ async function main() {
             check(`${sc.name}: a manager who set no lineup is never named as a trade partner`, named.length === 0, named.slice(0, 2).join(" | "));
             const buyers = leagues.flatMap((l) => (l.verdict?.candidates ?? []).flatMap((c) => c.buyers.filter((b) => zero.has(`${l.leagueId}:${b.roster_id}`)).map((b) => b.label)));
             check(`${sc.name}: a manager who set no lineup is never a buyer`, buyers.length === 0, buyers.join(", "));
+            // A 0.0 from an unset lineup is labeled, never a bare "Scored 0.0" (#383 review).
+            const whys = leagues.flatMap((l) => (l.week?.shifts ?? []).map((x) => x.why));
+            const bare = whys.filter((w) => /\b0\.0\b/.test(w) && !/empty lineup/.test(w));
+            check(`${sc.name}: every 0.0 score in the league week says empty lineup`, bare.length === 0, bare.slice(0, 2).join(" | "));
           }
           check(`${sc.name}: week ${effect.expectResultsWeek} counts as final on Tuesday`, resultsWeek === effect.expectResultsWeek, `resultsWeek ${resultsWeek}`);
         }

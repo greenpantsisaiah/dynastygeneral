@@ -124,7 +124,7 @@ check("points for summed", t1.points_for === 210);
 check("unplayed week becomes remaining schedule", sin.remaining.length === 1 && sin.remaining[0].length === 1);
 const sp = startedPoints(byWeek, 1, "p1", 3);
 check("started ppg averages started weeks only", sp.weeks_started === 2 && sp.ppg_started === 15, JSON.stringify(sp));
-const rp = replacementPpg(byWeek, 1, ["bench1"], 3);
+const rp = replacementPpg(byWeek, 1, ["bench1"], 3, null);
 check("replacement ppg reads bench points", rp.ppg === 7.5, JSON.stringify(rp));
 
 console.log("\n── decay reads the canonical age curve ──");

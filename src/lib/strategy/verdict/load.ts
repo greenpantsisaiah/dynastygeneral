@@ -25,7 +25,7 @@ import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import { normalizePosition, playerPosition, type Position } from "../archetypes/schema";
 import type { LeagueSnapshot } from "../league-state/snapshot";
 import { buildContendOrSellVerdict, type VerdictPlayer, type VerdictResult } from "./compose";
-import { buildSimInputFromSleeper, replacementPpg, simPlayerIds, startedPoints } from "./from-sleeper";
+import { buildSimInputFromSleeper, leagueBenchLevels, replacementPpg, scoredRegularWeeks, simPlayerIds, startedPoints } from "./from-sleeper";
 import type { BuyerInput, BuyerRead } from "./buyers";
 import { buildAskLadder, type AskRung } from "./ask";
 import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
@@ -151,13 +151,17 @@ export async function loadContendOrSellVerdict(args: {
     };
   });
   const players: VerdictPlayer[] = [];
+  // Same shrinkage as the absence math: a 3-game fill-in's hot average is
+  // pulled toward the league bench level before it stands in for a sold
+  // starter (#383 review), so the sell package never reads "no loss" off a fluke.
+  const benchLevel = leagueBenchLevels(matchupsByWeek, scoredRegularWeeks(matchupsByWeek, firstUnplayedWeek, playoffWeekStart), (id) => playerPosition(playersMap.get(id)));
   for (const m of meta) {
     if (!m.position || !SKILL.includes(m.position)) continue;
     const value = args.playerValuesById[m.id];
     if (typeof value !== "number" || value <= 0) continue;
     const started = startedPoints(matchupsByWeek, me.roster_id, m.id, firstUnplayedWeek);
     const others = meta.filter((o) => o.id !== m.id && o.position === m.position).map((o) => o.id);
-    const repl = replacementPpg(matchupsByWeek, me.roster_id, others, firstUnplayedWeek);
+    const repl = replacementPpg(matchupsByWeek, me.roster_id, others, firstUnplayedWeek, benchLevel(m.position));
     players.push({
       player_id: m.id,
       name: m.name,
