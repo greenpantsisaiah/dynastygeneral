@@ -133,7 +133,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
     return (
       <span
         className="inline-flex items-center gap-1 rounded-sm border border-border-strong px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted"
-        title={`${usage.used} ${LABELS[feature].toLowerCase()} ${capWindowCopy(usage.window ?? "day").period}. Tracked, not limited.`}
+        title={`${usage.used} ${LABELS[feature].toLowerCase()} ${capWindowCopy(usage.window ?? "day").period}. Tracked, no usage cap.`}
       >
         {usage.used} used {capWindowCopy(usage.window ?? "day").period}
       </span>
@@ -198,12 +198,12 @@ export function UsageDetail() {
             {windowCopy.adjective} usage
           </div>
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-            {windowCopy.resetShort} · tier: {data.tier}
+            tier: {data.tier}
           </span>
         </div>
         <p className="mt-2 text-xs text-muted">
-          Counted so you can see your use. No limits apply right now, and
-          the weekly email is never counted.
+          Counted so you can see your use. No usage caps apply right now,
+          and the weekly email is never counted.
         </p>
         <ul className="mt-4 space-y-2">
           {data.features.map((f) => (

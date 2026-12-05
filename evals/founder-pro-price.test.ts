@@ -335,7 +335,7 @@ console.log("Sold out and signed-out buyers (design-qa follow-ups on #394)");
     return start >= 0 && end > start ? meter.slice(start, end) : "";
   })();
   check("usage API says whether caps are enforced (from isBetaOpenMode)", /enforced:\s*!isBetaOpenMode\(\)/.test(usageRoute));
-  check("usage meter never mentions Pro or 'left' while caps are not enforced (design-qa #435)", detailUnenforced.length > 0 && chipUnenforced.length > 0 && !/\bPro\b|left|cap/i.test(detailUnenforced.replace(/tier: \{data\.tier\}/, "")) && !/\bPro\b|left/.test(chipUnenforced) && meter.includes("data.enforced === true"));
+  check("usage meter never mentions Pro or 'left' while caps are not enforced (design-qa #435)", detailUnenforced.length > 0 && chipUnenforced.length > 0 && !/\bPro\b|left|f\.cap|remaining|near_cap|resetShort/.test(detailUnenforced.replace(/tier: \{data\.tier\}/, "")) && !/\bPro\b|left/.test(chipUnenforced) && meter.includes("data.enforced === true"));
   const pricingSoldOut = readFileSync("src/app/pricing/page.tsx", "utf8");
   check("sold-out /pricing card keeps only C-029, no sales line", pricingSoldOut.includes('!soldOut || item.claim === "C-029"') && pricingSoldOut.includes("{soldOut ? null : <li>{FOUNDER_PRO_ADDS}</li>}"));
 }
