@@ -56,7 +56,17 @@ jobs:
             fi
             echo "base=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
           else
-            echo "base=${INPUT_URL:-https://www.dynastygeneral.app}" >> "$GITHUB_OUTPUT"
+            BASE="${INPUT_URL:-https://www.dynastygeneral.app}"
+            # A preview without a working bypass shows Vercel's login page; fail
+            # loudly instead of walking journeys against it.
+            case "$BASE" in
+              *.vercel.app*)
+                if [ "$HAS_BYPASS" != "true" ]; then
+                  echo "::error::$BASE is a protected Vercel preview and VERCEL_AUTOMATION_BYPASS_SECRET is not set for this repo's Actions, so every page would be Vercel's login page."
+                  exit 1
+                fi ;;
+            esac
+            echo "base=$BASE" >> "$GITHUB_OUTPUT"
           fi
       - name: Walk the journeys
         if: steps.site.outputs.skip != 'true'
