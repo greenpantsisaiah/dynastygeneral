@@ -198,3 +198,15 @@ export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold
 export function hasWeekMove(m: LeagueWeekMoves): boolean {
   return !!m.lineup || m.claims.length > 0 || m.call?.kind === "trade";
 }
+
+/**
+ * True when the week has something to lead the league page with: a move, or
+ * a hold the engine checked (a settled lineup, a "Checked waivers" line).
+ * The season strip's "Nothing to trade" call line stands down whenever this
+ * is true, so the page leads with what was checked, not with a non-move
+ * (actionable intelligence AI1; Europa, Dec 5: lineup set, waivers checked,
+ * and the page still led with "Nothing to trade this week.").
+ */
+export function weekLeads(m: LeagueWeekMoves): boolean {
+  return hasWeekMove(m) || m.holds.length > 0 || !!m.lineupSet;
+}
