@@ -177,7 +177,7 @@ export default async function HomePage({
             leagueName: h.leagueName,
             line: h.line,
             changedFrom: h.changedFrom ?? null,
-            coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h))}`,
+            coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h, { from: "app" }))}`,
           }))}
           lineups={lineups}
           teams={leagues.flatMap((l) => {

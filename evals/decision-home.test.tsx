@@ -127,6 +127,7 @@ check("the actionable card comes before the quiet list", playCard > 0 && playCar
 console.log("\n2d. Lineups lead the page when no trade is worth trying");
 const desk = {
   week: 12,
+  countWhen: "today" as const,
   headline: "2 lineup fixes before Sun 12:00 PM. 777. is the game that moves your season.",
   sub: "Your three analysts read all 7 lineups as they stand now. They agree on the holes and split on what matters most.",
   reads: [
@@ -151,6 +152,9 @@ const noTrades = items.filter((i) => i.kind !== "trade");
 const lHtml = renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={desk} />);
 // Isaiah 2026-12-01: an 8-line lineup headline was overwhelming. /home leads with the count, the first move under it.
 check("lineup count becomes the page headline", lHtml.includes(">2 lineup decisions today.<"));
+// Ad funnel audit 2026-12-05: "25 lineup decisions today" on a Friday when the first move locked Sunday.
+const weekHtml = renderToStaticMarkup(<DecisionHome digest={digest} items={noTrades} focusId={null} hrefs={hrefs} lineups={{ ...desk, countWhen: "this week" }} />);
+check("a first move that locks later in the week says this week", weekHtml.includes(">2 lineup decisions this week.<") && !weekHtml.includes("decisions today."));
 check("the first move sits right under it", lHtml.includes("First: Put Dominic Zvada in your empty K in 777. by 12:00 PM CT."));
 const escH = digest.headline.replace(/'/g, "&#x27;");
 check("one row per league that needs a look, with its verdict", lHtml.includes("Make 1 change: start X over Y.") && lHtml.includes("No change yet, pending news."));

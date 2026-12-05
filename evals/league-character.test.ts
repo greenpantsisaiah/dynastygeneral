@@ -7,7 +7,7 @@
  * Run: npm run test:league-character
  */
 import { titleRace, attachFirstMove, characterChip, characterLine, characterSentence, rivalLine, teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
-import { rosterValueRank } from "../src/lib/strategy/posture/detect";
+import { classifyRosterPosture, rosterValueRank } from "../src/lib/strategy/posture/detect";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
 
 let passed = 0;
@@ -111,6 +111,27 @@ for (const [a, b, pa, pb] of [[0.152, 0.148, 0.99, 0.99], [0.11, 0.09, 0.6, 0.6]
   check("every team sentence carries a label at any odds", unlabeled === 0, `${unlabeled} unlabeled, e.g. ${sample}`);
 }
 check("777 case reads as a tie", characterSentence({ ...red, strongest: { position: "QB", rank: 1, total: 12 }, weakest: { position: "WR", rank: 9, total: 12 }, me: { wins: 6, losses: 5, ties: 0, title_pct: 0.152, playoff_pct: 0.99 }, rival: { manager: "Shhhh777", wins: 7, losses: 4, ties: 0, title_pct: 0.148 } }) === "Best QB room in the league, thin at WR (9th of 12): a 6-5 title threat, 1 game back of Shhhh777, level at 15% each to win it all.");
+
+console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-04: a 9-3 title favorite wore \"Tank\")");
+{
+  // 12 teams; roster 1 (me) traded its 2027 and 2028 firsts and seconds to roster 2,
+  // so it sits in the bottom third on future picks; value rank 11 of 12.
+  const traded = ["2027", "2028"].flatMap((season) => [1, 2].map((round) => ({ season, round, original_owner: 1, current_owner: 2 })));
+  const s12 = {
+    season: "2026", format: "1qb", total_teams: 12,
+    rosters: Array.from({ length: 12 }, (_, i) => ({ roster_id: i + 1, player_ids: [], is_me: i === 0 })),
+    draft: { rounds: 4, traded_picks: traded },
+  } as unknown as LeagueSnapshot;
+  const base = { snap: s12, myRosterId: 1, myCurrentValueRank: 11, totalTeams: 12 };
+  const noSeason = classifyRosterPosture(base);
+  check("without season odds: bottom on both axes reads tank", noSeason.category === "tank", noSeason.category);
+  const contending = classifyRosterPosture({ ...base, season: { title_pct: 0.3, teams: 12 } });
+  check("title favorite (30% of 12): never tank, reads win-now", contending.category === "win_now", contending.category);
+  check("win-now headline carries the facts, no 'no window'", !/no window/.test(contending.headline) && /title push/.test(contending.headline), contending.headline);
+  check("signal names the season odds against the fair share", contending.signals.some((x) => x.includes("30% to win the league") && x.includes("8%")), contending.signals.join(" | "));
+  const longShot = classifyRosterPosture({ ...base, season: { title_pct: 0.02, teams: 12 } });
+  check("long shot keeps the multi-year read", longShot.category === "tank", longShot.category);
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

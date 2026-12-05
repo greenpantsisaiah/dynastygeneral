@@ -122,6 +122,14 @@ check("each bench player used once", new Set(usedBench).size === usedBench.lengt
 check("a hole's slot is never also a swap", !at10.swaps.some((s) => s.starter.id === "r1"));
 check("league locks at the first fix's kickoff", at10.lock?.toISOString() === "2026-11-29T18:00:00.000Z");
 check("Gambler swing game read", !!at10.swing && at10.swing.playoff_if_win >= at10.swing.playoff_if_loss);
+{
+  // Ad funnel audit 2026-12-04: an empty roster (a chopped guillotine team, a
+  // league whose draft never ran) was told to "fill the empty QB" 15 times.
+  const emptyRow = { roster_id: 1, matchup_id: 1, points: 0, starters: SLOTS.filter((x) => x !== "BN").map(() => "0"), players: [] };
+  const emptyInput = { ...base.input, rosters: rosters.map((r) => (r.roster_id === 1 ? { ...r, players: [], starters: emptyRow.starters } : r)) as unknown as SleeperRoster[], matchupsByWeek: { ...matchupsByWeek, 12: [emptyRow, ...matchupsByWeek[12].slice(1)] as unknown as SleeperMatchup[] } };
+  const e = buildLeagueLineup({ ...base, now: sunday10, input: emptyInput });
+  check("a roster with no players gets no lineup moves", "skip" in e && e.skip === "no players on this roster" && e.settled === true, JSON.stringify(e).slice(0, 120));
+}
 check("best ball is skipped", "skip" in buildLeagueLineup({ ...base, now: sunday10, input: { ...base.input, league: { ...league, settings: { best_ball: 1 } } as unknown as SleeperLeague } }));
 check("after kickoff nothing in that game is judged", (buildLeagueLineup({ ...base, now: new Date("2026-11-30T05:00:00Z") }) as LeagueLineup).swaps.length === 0);
 

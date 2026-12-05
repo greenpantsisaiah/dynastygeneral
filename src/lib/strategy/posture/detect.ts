@@ -13,6 +13,8 @@
  */
 
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
+import { isContending } from "@/lib/strategy/verdict/title-race";
+import { formatOdds, formatShare } from "@/lib/strategy/verdict/format-odds";
 import {
   computeOwnedFuturePicks,
   totalFuturePickValue,
@@ -165,6 +167,14 @@ export function classifyRosterPosture(args: {
     peak_year: number | null;
     peak_score: number | null;
   } | null;
+  /**
+   * This season's simulated title odds (the contend-or-sell verdict's
+   * `odds.title_pct`) and league size. Roster value and picks are the
+   * multi-year read; a team still in the title race this season is never
+   * labeled tank, rebuilder or teardown. Every caller that has the verdict
+   * passes it (/home tile, league page banner, Coach posture).
+   */
+  season?: { title_pct: number; teams: number } | null;
 }): RosterPosture {
   const {
     snap,
@@ -300,6 +310,24 @@ export function classifyRosterPosture(args: {
       currentTier === "top_half"
         ? "Top half in roster value but bottom 3 in future picks: competitive now, thin later."
         : "Bottom half in roster value without top-half future picks: neither a contender nor a stocked rebuild.",
+    );
+  }
+
+  // Season results outrank the roster-value read. A 9-3 title favorite
+  // with an old, low-value roster wore "Tank" beside "the 9-3 title
+  // favorite" on /home (ad funnel audit 2026-12-04, ladovina11, Sunday
+  // Empire). Still contending (title odds at or above an average team's
+  // share, the same line the analysts draw) means the push is this season.
+  if (
+    args.season &&
+    (category === "tank" || category === "rebuilder" || category === "teardown") &&
+    isContending(args.season.title_pct, args.season.teams)
+  ) {
+    category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
+    confidence = 0.7;
+    signals.length = 0;
+    signals.push(
+      `This season outranks the roster value: ${formatOdds(args.season.title_pct, { style: "symbol" })} to win the league, against an average team's ${formatShare(1 / Math.max(2, args.season.teams))}.`,
     );
   }
 

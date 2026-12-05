@@ -829,6 +829,8 @@ export interface LineupDesk {
   skipped: string | null;
   /** Named lineup moves this week (the "N decisions today" count), for the /home short headline. */
   count: number;
+  /** "today" only when the first move locks today (CT), as the email headline says (movesWhen; #310). */
+  countWhen?: "today" | "this week";
   /** The first move as a sentence ("Put X in your empty K in 777. by 12:00 PM CT."), or null. */
   first: string | null;
   /** One row per league that needs a look, in kickoff order: the short verdict beside its button (/home). */
@@ -934,6 +936,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   return {
     week: p.week,
     count: moves.length,
+    countWhen: moves[0] ? (movesWhen(p, moves[0].at) === " today" ? "today" : "this week") : "this week",
     first: moves[0] ? tidy(`${cap(moves[0].clause)}.`) : null,
     rows: actionLeagues(p).map((l) => ({
       leagueId: l.leagueId,
