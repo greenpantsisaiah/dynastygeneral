@@ -15,6 +15,7 @@ import { FAIR_BAND, offerablePieces, offerFairness, UNAVAILABLE_STATUSES } from 
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { recentProductionReader, type RecentProduction } from "@/lib/players/recent-production";
 import { simulateSeason, type TeamOdds } from "@/lib/strategy/verdict/season-sim";
+import { formatOdds, printedPct as printedPctCanonical } from "@/lib/strategy/verdict/format-odds";
 
 export type PlayoffRange = "favorite" | "in_the_hunt" | "bubble" | "long_shot" | "no_chance";
 
@@ -400,21 +401,10 @@ export function shiftAction(a: {
   return null;
 }
 
-/**
- * The probability the reader sees, as a number: fmtPct's rounding (steps of
- * 5, floors at <2% / >98%). Labels gated on odds read this, so two teams
- * that both print "15%" get the same label (design-qa #249 F2).
- */
-export function printedPct(p: number): number {
-  if (p < 0.02) return 0;
-  if (p > 0.98) return 1;
-  return Math.min(95, Math.max(5, Math.round((p * 100) / 5) * 5)) / 100;
-}
+/** The printed probability as a number; the one canonical lives in format-odds.ts. */
+export const printedPct = printedPctCanonical;
 
-/** Probabilities as printed in the brief: rounded to 5, clamped to "<2%" / ">98%". */
+/** Probabilities as printed in the brief: the canonical with "<2%" / ">98%" ends. */
 export function fmtPct(p: number): string {
-  if (p < 0.02) return "<2%";
-  if (p > 0.98) return ">98%";
-  const r = Math.round((p * 100) / 5) * 5;
-  return `${Math.min(95, Math.max(5, r))}%`;
+  return formatOdds(p, { style: "symbol" });
 }

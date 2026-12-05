@@ -48,15 +48,15 @@ export const RELEASES: Release[] = [
       },
       {
         tag: "WORTH CLAIMING",
-        text: "When a starting spot is empty, a top starter is Out or on IR, or you are short of startable players at a position, the brief names a healthy free agent on an NFL team and the bench player to drop, with a close second. It does not suggest a bid amount.",
+        text: "When a starting spot is empty, a top starter is Out or on IR, or you are short of startable players at a position, the brief names a healthy free agent on an NFL team and, when your roster is full, the player to drop, with a second option when the call is close. It does not suggest a bid amount.",
       },
       {
         tag: "TRADE OFFERS",
-        text: "Offers in the brief now come from the same builder as the sell cards. In redraft leagues they never include a player listed Out, on IR or suspended, and each one says how fair it is and when to send it before the trade deadline.",
+        text: "Offers in the brief now follow the same fairness and injury rules as the sell cards. In redraft leagues they never include a player listed Out, on IR or suspended, and each one says how fair it is and when to send it before the trade deadline.",
       },
       {
         tag: "LINEUP CALLS",
-        text: "A backup's points a game no longer count the games he started while the starter ahead of him was out. When that starter is back, the lineup call says so and keeps your lineup as it is.",
+        text: "For a QB, RB or TE, a backup's points a game no longer count the games he filled in while the starter ahead of him was out. When that starter is back, the lineup call says so and holds your lineup.",
       },
     ],
   },

@@ -69,7 +69,7 @@ export function SuggestForm() {
             onChange={(e) => setProposal(e.target.value)}
             placeholder="A dial that does X for Y reason."
             rows={3}
-            className="mt-3 w-full rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-sm text-foreground outline-none focus:border-accent"
+            className="mt-3 w-full rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-base sm:text-sm text-foreground outline-none focus:border-accent"
           />
           {error && (
             <div className="mt-2 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-foreground">

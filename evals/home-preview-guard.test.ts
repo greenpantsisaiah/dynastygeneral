@@ -74,7 +74,7 @@ async function main() {
   const rl = readFileSync(join(__dirname, "../src/lib/ratelimit.ts"), "utf8");
   check("buckets registered", /"home-preview": \{ requests: \d+, window: "10 m" \}/.test(rl) && /"home-preview-daily": \{ requests: \d+, window: "1 d" \}/.test(rl));
   const limitAt = page.indexOf('checkRateLimit("home-preview"');
-  const buildAt = page.indexOf("buildBriefLeagues({");
+  const buildAt = page.indexOf("loadWeekInputs({");
   check("signed-out path checks both limits before building", limitAt > 0 && page.includes('checkRateLimit("home-preview-daily"') && limitAt < buildAt);
   check("limits apply only to the preview", /if \(previewUsername\) \{\s*const ip = clientIpFromHeaders/.test(page));
   check("preview reads the cache, signed-in builds fresh", /previewUsername\s*\?\s*await cachedPreview\(previewCacheKey\(username, season, week\), load\)\s*:\s*await load\(\)/.test(page));

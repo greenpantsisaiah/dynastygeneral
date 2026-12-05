@@ -106,6 +106,25 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "decision-synthesis", "decision-bundle.ts"),
     ],
   },
+  // The week's decisions (lineup, claims, trades, the call) have ONE build for
+  // the app: week-decisions.ts. The league page once ran its own one-league
+  // model with no league week, so it never showed /home's lineup moves or
+  // claims and led with "Nothing to trade" (launch gate 2026-12-04). The
+  // email senders and the model itself are the other allowed callers.
+  {
+    name: "no app-side trade desk model outside week-decisions (use composeWeekDecisions)",
+    why: "/home and the league page must build the week's decisions through composeWeekDecisions in src/lib/decisions/week-decisions.ts. A page that calls buildTradeDeskModel itself drifts from /home (the league page parity bug, 2026-12-04). Per CANONICAL_SOURCES.md.",
+    pattern: /buildTradeDeskModel\(/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "email", "trade-desk", "model.ts"),
+      join(SRC, "lib", "email", "weekly-brief.ts"),
+      join(SRC, "lib", "email", "welcome-send.ts"),
+      join(SRC, "lib", "decisions", "week-decisions.ts"),
+      join(SRC, "lib", "decisions", "league-decision.ts"),
+    ],
+  },
   // Opponent pick-trade signature has ONE owner: buildOpponentTradeHistory.
   // detect.ts once carried a private fork (tradeSignatureFor) with a different
   // volume gate and no original_owner === current_owner skip, so the Trade
@@ -236,6 +255,20 @@ const RULES: Rule[] = [
     allowFilePrefixes: [
       EVALS,
       join(SRC, "lib", "strategy", "verdict", "ask.ts"),
+    ],
+  },
+  // Simulated odds (playoff, league-win, game-win) print through the one
+  // canonical in strategy/verdict/format-odds.ts. Issue #255: the brief
+  // headline rounded to 5 ("15%") while the Gambler line rounded to 1
+  // ("17%") for the same number on the same card.
+  {
+    name: "no inline odds percent (use formatOdds / printedPct)",
+    why: "A simulated chance must print through formatOdds (strategy/verdict/format-odds.ts), the one rounding rule. An inline `Math.round(x_pct * 100)%` prints the same probability two ways on one card (#255). Per CANONICAL_SOURCES.md \"Printed odds\".",
+    pattern: /Math\.round\(\s*[\w.!?]*(?:playoff|title|win)_pct[\w.!?]*\s*\*\s*100\s*\)/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "strategy", "verdict", "format-odds.ts"),
     ],
   },
   // Player position must normalize through normalizePosition, which
@@ -573,6 +606,8 @@ function run() {
   // user-visible decision field, add it to the Coach context AND to this
   // list. Per INVARIANTS.md "Coach consumes canonical engine outputs".
   const COACH_ROUTE = resolve(SRC, "app", "api", "coach", "[leagueId]", "route.ts");
+  // The Coach prompt and <current_state> payload are built in build-prompt.ts.
+  const COACH_PROMPT = resolve(SRC, "lib", "coach", "build-prompt.ts");
 const HUB_ROUTE = resolve(SRC, "app", "leagues", "[leagueId]", "page.tsx");
 const STRATEGY_SNAPSHOT = resolve(
   SRC,
@@ -629,6 +664,31 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "the trade-pricing block is the canonical operational pricing, not a Coach-local price map",
     },
     {
+      field: "roster_room",
+      derivedFrom: "rosterRoom(",
+      note: "roster limit math is the roster-room canonical the weekly brief reads, not the user's typed count",
+    },
+    {
+      field: "drop_candidates",
+      derivedFrom: "dropCandidates(",
+      note: "drops come from the same lineup-safe list as the brief's Worth claiming card",
+    },
+    {
+      field: "drop_voices",
+      derivedFrom: "dropVoices(",
+      note: "the three analysts' drop split comes from one engine path, the same line the brief prints",
+    },
+    {
+      field: "lineup_call",
+      derivedFrom: "loadCoachLineupCall(",
+      note: "this week's lineup call is the same game-day read /home's lineup card and the Game Day email print (launch gate 2026-12-04)",
+    },
+    {
+      field: "league_state",
+      derivedFrom: "tradeWindow(",
+      note: "trades-closed state comes from the tradeWindow canonical on every turn, not only inside the flagged contend_or_sell verdict",
+    },
+    {
       field: "posture",
       derivedFrom: "classifyRosterPosture",
       note: "posture mirrors the hub PostureBanner via the canonical classifier",
@@ -683,7 +743,7 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
   {
     let coachContent = "";
     try {
-      coachContent = readFileSync(COACH_ROUTE, "utf-8");
+      coachContent = readFileSync(COACH_ROUTE, "utf-8") + "\n" + readFileSync(COACH_PROMPT, "utf-8");
     } catch {
       coachContent = "";
     }
@@ -746,7 +806,7 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
   {
     let coachContent = "";
     try {
-      coachContent = readFileSync(COACH_ROUTE, "utf-8");
+      coachContent = readFileSync(COACH_ROUTE, "utf-8") + "\n" + readFileSync(COACH_PROMPT, "utf-8");
     } catch {
       coachContent = "";
     }
@@ -774,7 +834,7 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
     let helperContent = "";
     let builderContent = "";
     try {
-      coachContent = readFileSync(COACH_ROUTE, "utf-8");
+      coachContent = readFileSync(COACH_ROUTE, "utf-8") + "\n" + readFileSync(COACH_PROMPT, "utf-8");
     } catch {
       coachContent = "";
     }
