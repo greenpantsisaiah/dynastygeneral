@@ -44,7 +44,7 @@ const macroProductiveTank: Archetype = {
   ],
 
   fit_signals: [
-    { kind: "user_record", wins_max: 3, games_min: 6, weight: 1.0 },
+    { kind: "user_record", wins_max: 3, games_min: 6, required: true, weight: 1.0 },
     { kind: "user_roster_avg_age", max: 26, weight: 0.4 },
   ],
 
@@ -179,6 +179,9 @@ const macroAgingCoreLastRun: Archetype = {
   ],
 
   fit_signals: [
+    // "Aging core" is relative: one of the three oldest rosters
+    // (required). 2026-12-05 audit.
+    { kind: "user_league_rank", measure: { metric: "oldest" }, top: 3, required: true, weight: 1.0 },
     { kind: "user_roster_avg_age", min: 28, weight: 1.0 },
     { kind: "user_record", wins_min: 5, weight: 0.6 },
   ],

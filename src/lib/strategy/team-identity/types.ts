@@ -104,7 +104,9 @@ export type TeamIdentity = {
   headline: string;
   build: BuildArchetypeReadout;
   position_room: PositionRoomFingerprint;
-  risk: RiskFingerprint;
+  // null when the caller did not resolve inflection windows (unknown, not
+  // zero).
+  risk: RiskFingerprint | null;
   forward: ForwardProjection;
   // Closest NFL team comparator for the roster shape. Null when no
   // match clears the confidence floor; the panel hides the line

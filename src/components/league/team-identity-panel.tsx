@@ -121,7 +121,8 @@ export function TeamIdentityPanel({
         </div>
       )}
 
-      {/* Risk fingerprint */}
+      {/* Risk fingerprint (null when inflection windows were not resolved) */}
+      {data.risk && (
       <div className="border-t border-border-soft px-5 py-4">
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-2">
@@ -148,6 +149,7 @@ export function TeamIdentityPanel({
           </p>
         )}
       </div>
+      )}
 
       {/* Comparator team narrative. Renders the closest NFL-team
           shape match from the comparator library when one clears

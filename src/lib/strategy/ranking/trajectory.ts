@@ -41,6 +41,9 @@ function preferredPositions(archetype: Archetype): Set<Position> {
       // the archetype is fine without picks at that position.
       if (sig.min != null && sig.min >= 1) out.add(sig.position);
     }
+    if (sig.kind === "user_league_rank" && sig.measure.metric === "count_at_position") {
+      out.add(sig.measure.position);
+    }
   }
   for (const sig of archetype.opening_signals ?? []) {
     if (

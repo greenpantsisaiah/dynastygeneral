@@ -30,12 +30,13 @@ const tePremiumAnchor: Archetype = {
   ],
 
   fit_signals: [
-    { kind: "league_scoring", includes: "TE-premium", weight: 1.0 },
+    { kind: "league_scoring", includes: "TE-premium", required: true, weight: 1.0 },
     {
       kind: "user_owns_top_n_at_position",
       position: "TE",
       min: 1,
       rank_threshold: 6,
+      required: true,
       weight: 1.0,
     },
   ],
@@ -90,16 +91,15 @@ const teTandem: Archetype = {
   ],
 
   fit_signals: [
-    { kind: "user_position_count", position: "TE", min: 2, weight: 1.0 },
-    // Exclusion gate. "No elite TE" means literally zero top-6
-    // TEs. Bumped from weight 0.5 to 1.5 so a roster with Bowers
-    // (or any other top-6 TE) collapses out of TE Tandem instead
-    // of fitting at ~67%. Per archetype audit 2026-04-24.
+    // "Two TE2s": two TEs inside the top 24, not two bodies. No elite TE
+    // is the claim (required). 2026-12-05 audit.
+    { kind: "user_owns_top_n_at_position", position: "TE", min: 2, rank_threshold: 24, weight: 1.0 },
     {
       kind: "user_owns_top_n_at_position",
       position: "TE",
       max: 0,
       rank_threshold: 6,
+      required: true,
       weight: 1.5,
     },
   ],
@@ -151,6 +151,7 @@ const teStreamer: Archetype = {
       position: "TE",
       max: 0,
       rank_threshold: 6,
+      required: true,
       weight: 1.0,
     },
     { kind: "league_scoring", includes: ["PPR", "half-PPR", "standard"], weight: 0.4 },

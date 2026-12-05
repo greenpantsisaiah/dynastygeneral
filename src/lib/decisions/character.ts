@@ -76,7 +76,7 @@ export function buildLeagueCharacter(args: {
   }
 
   const valueMap = new Map(Object.entries(args.valuesById).map(([id, value]) => [id, { value }]));
-  const identity = analyzeTeamIdentity({ snap, rankedArchetypes: args.ranked, inflections: [], playerValueMap: valueMap, playerNameLookup: args.nameOf });
+  const identity = analyzeTeamIdentity({ snap, rankedArchetypes: args.ranked, inflections: null, playerValueMap: valueMap, playerNameLookup: args.nameOf });
   const room = identity?.position_room;
   const strongest = room?.strongest ? { position: room.strongest.position, rank: room.strongest.rank, total: room.strongest.total } : null;
   const weakest =

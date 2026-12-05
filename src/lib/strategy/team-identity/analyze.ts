@@ -26,10 +26,17 @@ import type {
 
 const SCORING_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 
+/** Most of the other rosters a build may also fit and still name this one. */
+export const MAX_LEAGUE_SHARE = 0.5;
+
 export function analyzeTeamIdentity(args: {
   snap: LeagueSnapshot;
   rankedArchetypes: RankedArchetype[];
-  inflections: InflectionContext[];
+  // null = the caller did not resolve inflection windows. The risk read is
+  // then null, never "zero inflection risk": /home and the brief built
+  // identity with `[]` and would have printed "Low variance" for every
+  // team (2026-12-05).
+  inflections: InflectionContext[] | null;
   // FantasyCalc-normalized per-player value (0-100). Same map used
   // by trade pricing.
   playerValueMap: Map<string, { value: number }>;
@@ -61,14 +68,26 @@ export function analyzeTeamIdentity(args: {
   // Also detect absence-based archetypes (those whose name contains
   // "Streamer" / "Late" / "Punt") and require an even higher pick
   // threshold for those.
-  const totalPicks = snap.draft.picks_made.filter(
-    (p) => p.roster_id === myRoster.roster_id,
-  ).length;
+  // Count the players the roster owns (live picks included during a
+  // draft, via ownedPlayerIds), not this draft's picks: in-season and in
+  // a rookie draft the roster is already built, and a manager who traded
+  // away rookie picks read "Forming" all season (2026-12-05 audit).
+  const totalPicks = myRoster.player_ids.length;
   const MIN_PICKS_FOR_ANY_ARCHETYPE = 4;
   const MIN_PICKS_FOR_ABSENCE_ARCHETYPE = 7;
 
-  let top: RankedArchetype | null = rankedArchetypes[0] ?? null;
-  let second: RankedArchetype | null = rankedArchetypes[1] ?? null;
+  // A build label characterizes a team only if it sets the team apart. A
+  // build that more than half of the OTHER rosters in the league also fit
+  // (league_share, set by rankArchetypes) is the league's norm, not this
+  // team's identity: skip it. Bug 2026-12-05: every one of Isaiah's 7
+  // teams read "QB Volume Replacement" at 100%, a label that fit nearly
+  // every roster in every league. When nothing distinctive is left, the
+  // Well-Rounded fallback below names it honestly.
+  const distinctive = rankedArchetypes.filter(
+    (a) => (a.league_share ?? 0) <= MAX_LEAGUE_SHARE,
+  );
+  let top: RankedArchetype | null = distinctive[0] ?? null;
+  let second: RankedArchetype | null = distinctive[1] ?? null;
 
   // If the top archetype is absence-based, require more picks before
   // we let it claim the identity slot. Otherwise demote to the next
@@ -85,12 +104,12 @@ export function analyzeTeamIdentity(args: {
 
   if (top && isAbsenceBased(top.archetype.name) && totalPicks < MIN_PICKS_FOR_ABSENCE_ARCHETYPE) {
     // Find first non-absence-based archetype with reasonable score
-    const fallback = rankedArchetypes.find(
+    const fallback = distinctive.find(
       (a) => !isAbsenceBased(a.archetype.name) && a.total_score >= 0.4,
     );
     if (fallback) {
       top = fallback;
-      const secondCandidate = rankedArchetypes.find(
+      const secondCandidate = distinctive.find(
         (a) => a !== fallback && !isAbsenceBased(a.archetype.name) && a.total_score >= 0.4,
       );
       second = secondCandidate ?? null;
@@ -263,7 +282,7 @@ export function analyzeTeamIdentity(args: {
   let post_injury_count = 0;
   let rookie_debut_count = 0;
   const namedPlayers: string[] = [];
-  for (const ctx of inflections) {
+  for (const ctx of inflections ?? []) {
     for (const r of ctx.resolutions) {
       if (
         r.window === "aging_cliff_rb" ||
@@ -290,7 +309,7 @@ export function analyzeTeamIdentity(args: {
   if (aging_cliff_count > 0) riskParts.push(`${aging_cliff_count} aging cliff${aging_cliff_count === 1 ? "" : "s"}`);
   if (post_injury_count > 0) riskParts.push(`${post_injury_count} post-injury return${post_injury_count === 1 ? "" : "s"}`);
   if (rookie_debut_count > 0) riskParts.push(`${rookie_debut_count} rookie debut${rookie_debut_count === 1 ? "" : "s"}`);
-  const risk: RiskFingerprint = {
+  const risk: RiskFingerprint | null = inflections == null ? null : {
     aging_cliff_count,
     post_injury_count,
     rookie_debut_count,
@@ -416,9 +435,9 @@ export function analyzeTeamIdentity(args: {
   if (position_room.strongest && position_room.strongest.rank === 1) {
     headlineParts.push(`league's best ${position_room.strongest.position}`);
   }
-  if (risk.tier === "low" && total_inflection_windows === 0) {
+  if (risk?.tier === "low" && total_inflection_windows === 0) {
     headlineParts.push("zero inflection risk");
-  } else if (risk.tier === "high") {
+  } else if (risk?.tier === "high") {
     headlineParts.push(`${risk.total_inflection_windows} inflection windows to manage`);
   }
 

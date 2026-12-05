@@ -14,7 +14,8 @@ import type {
   SleeperRoster,
   SleeperLeagueUser,
 } from "@/lib/sleeper/schemas";
-import { resolvePlayers } from "@/lib/players/cache";
+import { positionalSearchRanks, resolvePlayers } from "@/lib/players/cache";
+import { UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
 import {
   productionScore,
   type PlayerSeasonStats,
@@ -58,14 +59,21 @@ export type RosterSnapshot = {
   co_manager_names?: string[];
   is_me: boolean;
   position_counts: Record<Position, number>;
-  // Per-position list of Sleeper search_rank values for this roster's
-  // players, sorted ascending (best ranks first). Used by the
-  // archetype evaluator's `rank_threshold` signal so "I own 2+ TOP-12
-  // QBs" is a tighter signal than "I own 2+ QBs at all." Players with
-  // missing search_rank are excluded from these lists. search_rank is
-  // a proxy for dynasty value; refining to a true dynasty rank is a
-  // future quality lift.
+  // Per-position list of POSITION ranks (1 = the best-ranked player at
+  // that position in the NFL by Sleeper search_rank, via
+  // `positionalSearchRanks`) for this roster's players, sorted ascending.
+  // Used by the archetype evaluator's `rank_threshold` signal so "I own
+  // 2+ TOP-12 QBs" means twelve QBs, not a top-12 overall rank. Players
+  // with no rank are excluded. Bug 2026-12-05: this held the raw global
+  // search_rank, so "top 6 TE" never matched anyone and the "no elite TE"
+  // archetypes fit every roster.
   position_ranks: Record<Position, number[]>;
+  // Positions where this roster's best player (lowest position rank) is
+  // unavailable right now: Sleeper injury_status Out / IR / PUP /
+  // Suspended (UNAVAILABLE_STATUSES) or parked on the roster's IR. The
+  // defining condition of the in-season replacement archetypes ("Anchor
+  // went down"). Optional: synthetic snapshots omit it (read as none).
+  top_unavailable?: Partial<Record<Position, boolean>>;
   // Value-calibrated depth, populated by annotateStartableDepth
   // (roster-fit.ts) at the entry points that have a FantasyCalc value
   // map + position lookup (hub, Coach). Counts the roster's players who
@@ -516,6 +524,7 @@ export async function buildLeagueSnapshot(args: {
   }
 
   const playerMap = await resolvePlayers([...allPlayerIds]);
+  const posRankOf = await positionalSearchRanks();
 
   // Owner name lookup
   const userById = new Map<string, string>();
@@ -587,6 +596,7 @@ export async function buildLeagueSnapshot(args: {
     const counts = emptyPositionCounts();
     const ranks = emptyPositionRanks();
     const ages: number[] = [];
+    const bestAtPos = new Map<Position, { id: string; rank: number }>();
     // Per-player (rank, age, position, prodScore, redraftAdp) tuples
     // for starter selection. Players without rank+age are excluded
     // (cannot contribute a defensible starter average); prodScore and
@@ -607,6 +617,12 @@ export async function buildLeagueSnapshot(args: {
       const p = playerMap.get(id);
       const pos = playerPosition(p);
       if (pos) counts[pos] += 1;
+      const posRank = posRankOf.get(id);
+      if (pos && posRank != null) {
+        ranks[pos].push(posRank);
+        const best = bestAtPos.get(pos);
+        if (!best || posRank < best.rank) bestAtPos.set(pos, { id, rank: posRank });
+      }
       // search_rank is Sleeper's positional/global ranking. Treat
       // missing or non-positive as "no rank known" and skip; only real
       // ranks contribute to rank_threshold signals.
@@ -616,7 +632,6 @@ export async function buildLeagueSnapshot(args: {
         typeof p.search_rank === "number" &&
         p.search_rank > 0
       ) {
-        ranks[pos].push(p.search_rank);
         if (typeof p.age === "number") {
           const stats = lastSeasonStats?.get(id);
           const adpEntry = projections?.get(id);
@@ -639,6 +654,14 @@ export async function buildLeagueSnapshot(args: {
     // count" check is `arr.filter(r => r <= N).length`.
     for (const pos of FANTASY_POSITIONS) {
       ranks[pos].sort((a, b) => a - b);
+    }
+    const reserve = new Set(r.reserve ?? []);
+    const top_unavailable: Partial<Record<Position, boolean>> = {};
+    for (const [pos, best] of bestAtPos) {
+      const status = playerMap.get(best.id)?.injury_status ?? null;
+      if (reserve.has(best.id) || (status != null && UNAVAILABLE_STATUSES.has(status))) {
+        top_unavailable[pos] = true;
+      }
     }
     const avg_age =
       ages.length > 0 ? ages.reduce((a, b) => a + b, 0) / ages.length : null;
@@ -758,6 +781,7 @@ export async function buildLeagueSnapshot(args: {
       is_me: isRosterOwnedBy(r, mySleeperUserId),
       position_counts: counts,
       position_ranks: ranks,
+      top_unavailable,
       player_ids: merged,
       avg_age,
       starter_avg_age,

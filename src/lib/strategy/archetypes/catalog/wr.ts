@@ -43,14 +43,17 @@ const wrAnchorAndVolume: Archetype = {
   ],
 
   fit_signals: [
+    // One elite WR is the claim (required); the "volume bets" are WRs in
+    // the top 48, not bodies (2026-12-05 audit).
     {
       kind: "user_owns_top_n_at_position",
       position: "WR",
       min: 1,
       rank_threshold: 12,
+      required: true,
       weight: 1.0,
     },
-    { kind: "user_position_count", position: "WR", min: 5, weight: 0.6 },
+    { kind: "user_owns_top_n_at_position", position: "WR", min: 4, rank_threshold: 48, weight: 0.6 },
   ],
 
   required_moves: [
@@ -176,7 +179,17 @@ const wrStockpiler: Archetype = {
   ],
 
   fit_signals: [
-    { kind: "user_position_count", position: "WR", min: 6, weight: 1.0 },
+    // Hoarding is relative to the league: more rosterable WRs (top 72,
+    // six a team in a 12-team league) than all but two other teams
+    // (required). "6+ WRs" alone fit every dynasty roster (2026-12-05).
+    {
+      kind: "user_league_rank",
+      measure: { metric: "count_at_position", position: "WR", rank_threshold: 72 },
+      top: 3,
+      required: true,
+      weight: 1.0,
+    },
+    { kind: "user_owns_top_n_at_position", position: "WR", min: 6, rank_threshold: 72, weight: 0.5 },
   ],
 
   required_moves: [

@@ -266,6 +266,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a surface that reads `player_signals` / `team_signals` / `player_health` directly, calls `resolvePlayerValues` outside the priced-pool canonical, or builds an `InflectionInputs` inline. One resolver, one cache, one missing-field contract. Phase G's lockdown lint enforces this once the remaining consumers migrate.
 - **Bug class avoided**: the audit's Leak 4 (the `engine/context.ts` inflection call passed only 2 of 10 args; the other 8 were null even when the underlying maps existed). The Phase D / G migration also closes the "8 disagreeing `resolvePlayerValues` consumers" (A5 inventory). Locked by `evals/enriched-player.test.ts`.
 
+### Archetype fit and the team build label
+
+- **Canonical**: `scoreFit(archetype, snap, roster?)` in `src/lib/strategy/ranking/fit.ts`, ranked by `rankArchetypes(snap)` (`ranking/rank.ts`, which also sets `league_share`), named by `analyzeTeamIdentity` (`team-identity/analyze.ts`).
+- **Rule**: an archetype's tagline is a claim; the fit signal that tests it carries `required: true` (drift = weighted average x every required score). "Top N at position" reads position ranks (`positionalSearchRanks` in `players/cache.ts`, snapshot `position_ranks`), never the global search_rank. Hoarding / youth / age are league-relative (`user_league_rank`, must beat the league median). An injury build reads `top_unavailable`. The identity never names a build more than `MAX_LEAGUE_SHARE` (half) of the other rosters also fit.
+- **Anti-pattern**: an archetype whose signals every roster meets (a body count on a 30-man roster, "two QBs", "four games played"), a "top N" check against global search_rank, or a tie settled by catalog order.
+- **Bug class avoided**: 2026-12-05, all 7 of Isaiah's teams read "QB Volume Replacement" at 100% (no injury check; 5 to 6 builds tied at 100% on every roster). Locked by `evals/archetype-fit-real-league.test.ts` (every archetype has a required gate; checked on every roster of every real league).
+
 ### Strategy windows + archetype lean
 
 - **Canonical**: `buildLeagueSnapshot → rankArchetypes → computeWindows`
