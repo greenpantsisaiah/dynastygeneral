@@ -153,7 +153,9 @@ check("Gambler reads a game or says none matters", gamblerRead(panel.leagues).li
   const head = panelHeadline(panel);
   const box = agreeLine(panel.leagues);
   const firstMove = box.match(/^First, (.+?)\.(?: Check the|$)/)?.[1] ?? box.match(/ 1\. (.+?)\.(?: 2\. | Check the|$)/)?.[1] ?? "";
-  check("order box's first move is the headline's first move", !!firstMove && head.toLowerCase().includes(firstMove.toLowerCase()), `${head} || ${box}`);
+  // The box carries the reason a starter comes out ("(he is out)"); the headline names the move alone.
+  const firstMoveNoWhy = firstMove.replace(/ \(he is [^)]*\)$/, "");
+  check("order box's first move is the headline's first move", !!firstMove && head.toLowerCase().includes(firstMoveNoWhy.toLowerCase()), `${head} || ${box}`);
 }
 check("order box never claims a consensus nobody stated", !/All 3 agree/.test(agreeLine(panel.leagues)));
 {

@@ -259,3 +259,13 @@ export async function loadProjectedReader(args: { season: string; afterWeek: num
   for (let w = args.afterWeek + 1; w <= args.afterWeek + PROJECTED_WEEKS && w <= (args.lastWeek ?? 18); w++) weeks.push(w);
   return projectedReader(await Promise.all(weeks.map((w) => fetchWeekProjections(args.season, w, args.rec))));
 }
+
+/**
+ * One week's projections as a per-player reader: points (0 when Sleeper lists
+ * him for nothing), or null for everyone when the week did not load (an empty
+ * map from fetchWeekProjections is unknown, never "projected for nothing").
+ */
+export function weekProjectionReader(week: WeekPoints): ((id: string) => number | null) | null {
+  if (week.size === 0) return null;
+  return (id) => week.get(id) ?? 0;
+}

@@ -97,6 +97,13 @@ export interface LineupPlayer {
   locked: boolean;
   ppg: PpgRead | null;
   /**
+   * Sleeper's projection for THIS week, league scoring (0 when the source
+   * lists him for nothing, e.g. no game). Null when projections did not load.
+   * It ranks bench fits for a hole (Isaiah, 2026-12-05: the email told him to
+   * start a 1.1-a-game RB because only roster-season scoring was read).
+   */
+  projected?: number | null;
+  /**
    * Set when some of his games came while a teammate ahead of him at his
    * position was out, and that teammate plays this week. `ppg` then counts
    * only the games the teammate played (Isaiah, 2026-12-02: Emmett Johnson's
@@ -485,6 +492,8 @@ export function buildLeagueLineup(args: {
   freeAgents?: FreeAgentCandidate[];
   /** Sleeper weekly stats for finished weeks, scored for this league (fetchWeekPoints): free agents' recent production. */
   statsByWeek?: Map<number, Map<string, number>>;
+  /** This week's Sleeper projections, league scoring (weekProjectionReader). Absent or null: unknown. */
+  projectedThisWeek?: ((id: string) => number | null) | null;
 }): LeagueLineup | { skip: string; settled?: boolean } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
@@ -547,6 +556,7 @@ export function buildLeagueLineup(args: {
       kickoff, bye,
       locked: !!kickoff && kickoff.at.getTime() <= args.now.getTime(),
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
+      projected: args.projectedThisWeek ? args.projectedThisWeek(id) : null,
       roleShift,
     };
   };
@@ -563,7 +573,11 @@ export function buildLeagueLineup(args: {
   const bestFor = (slot: string, after?: Date): LineupPlayer | null => {
     const c = bench.filter((p) => healthy(p) && !used.has(p.id) && fits(slot, p));
     const late = (p: LineupPlayer) => (after && p.kickoff!.at.getTime() >= after.getTime() ? 1 : 0);
-    c.sort((a, b) => late(b) - late(a) || (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
+    // This week's projection ranks first when it loaded: a deep backup's few roster games say less than who
+    // Sleeper expects to play (2026-12-05, Dynasty Disasters: LeQuint Allen Jr., 1.1 a game, was the only bench RB
+    // with a scored game, so he outranked every RB with none). Season rate breaks ties and covers an unknown week.
+    const proj = (p: LineupPlayer) => p.projected ?? -1;
+    c.sort((a, b) => late(b) - late(a) || proj(b) - proj(a) || (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
     return c[0] ?? null;
   };
   /**
