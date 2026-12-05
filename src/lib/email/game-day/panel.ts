@@ -370,9 +370,9 @@ export function swingLeague(leagues: LeagueLineup[]): LeagueLineup | null {
   return ranked[0] && swingSize(ranked[0].swing) >= MIN_SWING ? ranked[0] : null;
 }
 
-export function nextLine(top: LeagueLineup, leagues: LeagueLineup[]): string {
+export function nextLine(top: LeagueLineup, leagues: LeagueLineup[], when: " today" | " this week" = " this week"): string {
   const next = leagues.filter((l) => l !== top && l.swing).sort((a, b) => swingSize(b.swing) - swingSize(a.swing))[0];
-  if (!next || swingSize(next.swing) < MIN_SWING) return "No other game today moves your playoff chance by 5 percentage points or more.";
+  if (!next || swingSize(next.swing) < MIN_SWING) return `No other game${when} moves your playoff chance by 5 percentage points or more.`;
   const n = next.swing!;
   return `Next biggest: ${next.leagueName}. A win takes your playoff chance from ${pctOf(n.playoff_now)} to ${pctOf(n.playoff_if_win)}; a loss drops it to ${pctOf(n.playoff_if_loss)}.`;
 }
@@ -569,6 +569,18 @@ export type Move = {
  * else " this week". A lock on Thursday read on Tuesday is not a decision
  * "today" (#310). An unknown lock (no kickoff) reads as this week.
  */
+/**
+ * The day word for a line with no move to anchor it ("No decisions today"):
+ * " today" only when one of your unplayed starters kicks off on the read's
+ * Central day, else " this week". The Saturday send reads Sunday's games, so
+ * it never says "today" for them (design-qa #440).
+ */
+export function slateWhen(p: LineupPanel): " today" | " this week" {
+  const asOf = p.leagues[0]?.asOf;
+  if (!asOf) return " this week";
+  return p.leagues.some((l) => (l.game?.mine ?? []).some((r) => !!r.kickoff && isSameCtDay(r.kickoff.at, asOf))) ? " today" : " this week";
+}
+
 function movesWhen(p: LineupPanel, at: number): string {
   const asOf = p.leagues[0]?.asOf;
   if (!asOf || !Number.isFinite(at)) return " this week";
@@ -706,10 +718,11 @@ export function panelHeadline(p: LineupPanel): string {
     // A slot nobody can fill any more is stated, never covered by "every lineup is set" (#239).
     const missed = missedLeagues(p.leagues);
     if (missed.length) return tidy(`No decisions left today. ${missed.length === 1 ? missedLine(missed[0]) : `${andList(missed.map((l) => l.leagueName))} play with an empty slot: every bench fit has kicked off.`}`);
-    if (!top) return "No decisions today: every lineup is already your best.";
+    const day = slateWhen(p);
+    if (!top) return `No decisions${day}: every lineup is already your best.`;
     const v = lineupVerdict(top);
     const state = v.startsWith("No change yet") ? ", so check its inactives before kickoff" : "";
-    return tidy(`No decisions today: every lineup is set. ${top.leagueName} is your big game, ${stakes}${state}.`);
+    return tidy(`No decisions${day}: every lineup is set. ${top.leagueName} is your big game, ${stakes}${state}.`);
   }
   const first = moves[0];
   // Count plus the first move with its lock time, nothing else (#243: a 9-line headline at 390 px). Every other move is
@@ -741,7 +754,7 @@ export function gameDaySubject(p: LineupPanel): string {
   const all = collectMoves(p);
   const n = all.length;
   const pend = n === 0 ? pendingChecks(p) : [];
-  const count = n === 0 ? (pend.length ? `Decide on ${pend.length === 1 ? surname(pend[0].starter) : plural(pend.length, "starter")} by ${pend[0].by} CT.` : "No decisions today.") : `${plural(n, "decision")}${movesWhen(p, all[0].at)}.`;
+  const count = n === 0 ? (pend.length ? `Decide on ${pend.length === 1 ? surname(pend[0].starter) : plural(pend.length, "starter")} by ${pend[0].by} CT.` : `No decisions${slateWhen(p)}.`) : `${plural(n, "decision")}${movesWhen(p, all[0].at)}.`;
   const top = swingLeague(p.leagues);
   if (top) return `${count} ${top.leagueName} is your big game.`;
   const big = p.leagues.filter((l) => l.swing).sort((a, b) => swingSize(b.swing) - swingSize(a.swing) || Math.abs(a.swing!.win_pct - 0.5) - Math.abs(b.swing!.win_pct - 0.5))[0];

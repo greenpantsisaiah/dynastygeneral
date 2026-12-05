@@ -131,7 +131,7 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
           You&apos;re in
         </div>
         <p className="mt-2 text-base text-foreground">
-          Opening your teams now. Your emails come {GAME_DAY_WEEKDAY} before kickoff
+          Opening your teams now. Your emails come {GAME_DAY_WEEKDAY}, before the weekend&apos;s games,
           and Tuesday during the season.
         </p>
         <Link

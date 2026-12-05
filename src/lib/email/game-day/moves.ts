@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, collectMoves, ifOutMove, lineupMoves, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, type Move, type PendingCheck } from "./panel";
+import { andList, slateWhen, collectMoves, ifOutMove, lineupMoves, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", gold: "#F2A93B", goldBg: "#FFF3DB", loss: "#AE3823" };
@@ -162,7 +162,7 @@ export function movesSummary(a: MovesArgs) {
   const lineupSummary = moves.length || checks.length
     ? [moves.length ? `${plural(moves.length, "move")} now` : "", checks.length ? `${plural(ifOutRows(checks).length, "check")} at ${firstCheck} CT` : ""].filter(Boolean).join(", ")
     : "every lineup is set";
-  const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing for today";
+  const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : `nothing${slateWhen(p)}`;
   const tradeSummary = trades.length
     ? `${plural(trades.length, "offer")} worth sending`
     : open.length
@@ -231,7 +231,7 @@ export function renderMovesHtml(a: MovesArgs): string {
       return `<tr><td style="padding:9px 0;border-bottom:1px solid ${C.rule};">${leagueTag(c.leagueName, colorOf(p, c.leagueId))}<div style="margin-top:3px;font:600 15px/1.4 ${SANS};color:${C.ink};">${esc(r.title)}</div><div style="margin-top:2px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(r.why)}</div>${coach}</td></tr>`;
     })
     .join("");
-  const waivers = `${partHead(2, "Waivers", s.waiverSummary)}${claimRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${claimRows}</table><div style="margin-top:8px;font:13px/1.5 ${SANS};color:${C.ink2};">Free agents lock at each player's kickoff. Injury pickups for today are in the inactives check above.</div>` : `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">No claim changes a lineup today; value stashes wait for the next brief. Injury pickups for today are in the inactives check above.</div>`}`;
+  const waivers = `${partHead(2, "Waivers", s.waiverSummary)}${claimRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${claimRows}</table><div style="margin-top:8px;font:13px/1.5 ${SANS};color:${C.ink2};">Free agents lock at each player's kickoff. Injury pickups are in the inactives check above.</div>` : `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">No claim changes a lineup${slateWhen(a.panel)}; value stashes wait for the next brief. Injury pickups are in the inactives check above.</div>`}`;
 
   const tradeRows = s.trades
     .map((t) => `<tr><td style="padding:9px 0;border-bottom:1px solid ${C.rule};">${leagueTag(t.league_name ?? "", colorOf(p, t.league_id ?? undefined))}${t.deadline_label ? ` <span style="font:11px ${MONO};color:${C.mute};">&middot; ${esc(t.deadline_label.toUpperCase())}</span>` : ""}<div style="margin-top:3px;font:600 15px/1.4 ${SANS};color:${C.ink};">${esc(tidy(t.title))}</div><div style="margin-top:2px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(tidy(t.verdict))}</div>${a.coachHref && t.league_id ? `<div style="margin-top:6px;font:600 13px ${SANS};"><a href="${esc(a.coachHref(t.league_id, `Should I still send this: ${tidy(t.title)}?`))}" style="color:${C.ink};">Talk it through with Coach &rarr;</a></div>` : ""}</td></tr>`)
@@ -267,7 +267,7 @@ export function renderMovesText(a: MovesArgs): string {
     const r = claimRow(c);
     out.push(`  ${tidy(c.leagueName.trim())}: ${r.title}. ${r.why}`);
   }
-  if (!s.claims.length) out.push("  No claim changes a lineup today; value stashes wait for the next brief.");
+  if (!s.claims.length) out.push(`  No claim changes a lineup${slateWhen(a.panel)}; value stashes wait for the next brief.`);
   out.push("", `3. TRADES: ${s.tradeSummary}`);
   for (const t of s.trades) out.push(`  ${tidy((t.league_name ?? "").trim())}${t.deadline_label ? ` (${t.deadline_label})` : ""}: ${tidy(t.title)}. ${tidy(t.verdict)}`);
   if (s.tradeNote) out.push(`  ${s.tradeNote}`);

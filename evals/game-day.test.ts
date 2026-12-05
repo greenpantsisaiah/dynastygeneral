@@ -289,6 +289,19 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
       check(`headline (${name}) passes the send lint (BANNED)`, banned.length === 0, `${h} :: ${banned.join("; ")}`);
     }
     {
+      // Saturday send (design-qa #440): read the day before Sunday's games, a zero-move line never says "today".
+      const sat = (l: LeagueLineup) => ({ ...l, asOf: new Date("2026-11-28T16:00:00Z") }) as LeagueLineup;
+      const satBig = panelHeadline({ week: 12, leagues: [sat(bigSet), sat(quiet(1))], skipped: [] });
+      check("Saturday: zero moves reads 'this week', never 'today'", /^No decisions this week: every lineup is set\. 12 Man\. is your big game/.test(satBig), satBig);
+      const satQuiet = panelHeadline({ week: 12, leagues: [sat(quiet(1)), sat(quiet(2))], skipped: [] });
+      check("Saturday: no big game reads 'No decisions this week'", satQuiet === "No decisions this week: every lineup is already your best.", satQuiet);
+      const satSub = gameDaySubject({ week: 12, leagues: [sat(bigSet)], skipped: [] });
+      check("Saturday: subject reads 'No decisions this week.'", /^No decisions this week\. /.test(satSub), satSub);
+      const satEm = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: { week: 12, leagues: [sat(bigSet), sat(quiet(1))], skipped: [] }, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: new Date("2026-11-28T16:00:00Z"), userNames: ["Test League"] });
+      check("Saturday: no 'today' in a zero-move email read the day before the games", !/\btoday\b/i.test(satEm.text), satEm.text.split("\n").find((x) => /\btoday\b/i.test(x)));
+      check("Saturday: problems check accepts 'this week'", problems(satBig.replace("this week", "today"), [bigSet]).length === 0);
+    }
+    {
       // #243 (design-qa on #224, product lead 2026-11-30): the multi-league headline is the count plus the first move,
       // at most 3 phone lines; the big game moves to the line below; one ordering rule for headline and order box.
       const many = { week: 12, leagues: [{ ...base, swing: null } as LeagueLineup, { ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], skipped: [] };
