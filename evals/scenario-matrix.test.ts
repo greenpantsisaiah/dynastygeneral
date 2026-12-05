@@ -670,7 +670,8 @@ async function main() {
           const stepTime = (t: string) => t.match(/ by ((?:(?:Sun|Mon|Thu|Sat) )?\d+:\d+ (?:AM|PM)) CT/)?.[1] ?? "";
           const tieBad = steps.filter((t, i) => i > 0 && !!stepTime(t) && stepTime(t) === stepTime(steps[i - 1]) && rankOf(stepLeague(t)) > rankOf(stepLeague(steps[i - 1])));
           check(`${sc.name}: same-time moves list the higher-stakes playoff game first`, tieBad.length === 0, `${tieBad.join(" | ")} || ${box}`);
-          check(`${sc.name}: a no-fit fix is a free agent everywhere, never a waiver pickup`, !/waiver/i.test(email.text));
+          // The lineup part names a no-fit fix as a free agent; "Waivers" is its own part (option A, 2026-12-05).
+          check(`${sc.name}: a no-fit fix is a free agent everywhere, never a waiver pickup`, !/waiver/i.test(email.text.split(/\n2\. WAIVERS/)[0]));
           check(`${sc.name}: "That is your big game" never follows a list of other leagues`, !/Then [^.]*\. That is your big game/.test(panelHeadline(panel)), panelHeadline(panel));
           // A keep-in claim never says "outscores" with numbers that show the opposite (live week 16:
           // "Woody Marks outscores him this season (7.8 points a game to his 8.2)").

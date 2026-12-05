@@ -44,6 +44,7 @@ import { nothingToSet } from "@/lib/email/game-day/lineup";
 import { saveEmailedTrades } from "@/lib/decisions/emailed";
 import { gameDayRows } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
+import { loadGameDayDecisions } from "@/lib/email/game-day/moves";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -228,7 +229,11 @@ async function handleCron(request: Request): Promise<Response> {
       return;
     }
     result.eligible++;
+    const decided = await loadGameDayDecisions({ db: admin, userId, now, tradeStates: res.tradeStates, rosterStates: res.rosterStates });
     const out = composeGameDayEmail({
+      claims: decided.claims,
+      trades: decided.trades,
+      tradeStates: res.tradeStates,
       ownerName: briefOwnerName(profile.display_name as string | null, username),
       panel: res.panel,
       appUrl,
