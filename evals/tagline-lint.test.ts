@@ -38,6 +38,9 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 const files = walk("src");
+/** Prompt text that quotes a banned phrase only to forbid it (reviewer on #396). */
+const PROMPT_QUOTES = [{ file: join("src", "lib", "coach", "build-prompt.ts"), phrase: "worth monitoring" }];
+for (const q of PROMPT_QUOTES) check(`${q.file} quotes "${q.phrase}" only as never "${q.phrase}"`, readFileSync(q.file, "utf8").toLowerCase().includes(`never "${q.phrase}"`));
 for (const f of files) {
   // Code only: comments may quote a banned phrase as the example of what
   // a rule forbids (src/lib/copy/actionable.ts does).
@@ -46,7 +49,13 @@ for (const f of files) {
     .filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l))
     .join("\n");
   const low = src.toLowerCase();
-  for (const b of BANNED_PHRASES) check(`${f}: no "${b.phrase}"`, !low.includes(b.phrase), b.why);
+  for (const b of BANNED_PHRASES) {
+    // A model prompt may quote a banned phrase to forbid it ("never \"worth monitoring\""): only
+    // as that exact quoted "never" form, in a file listed in PROMPT_QUOTES, so a reflow cannot hide it.
+    const quoted = PROMPT_QUOTES.some((q) => q.file === f && q.phrase === b.phrase);
+    const rest = quoted ? low.split(`never "${b.phrase}"`).join("") : low;
+    check(`${f}: no "${b.phrase}"`, !rest.includes(b.phrase), b.why);
+  }
   for (const b of BANNED_PATTERNS) check(`${f}: no ${b.pattern}`, !b.pattern.test(src), b.why);
 }
 console.log(`  scanned ${files.length} files`);

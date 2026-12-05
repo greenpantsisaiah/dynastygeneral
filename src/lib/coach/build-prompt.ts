@@ -90,6 +90,7 @@ import {
   type RosteredPlayer,
 } from "@/lib/coach/league-identity";
 import type { ParsedCoachRequest } from "@/lib/coach/request";
+import { loadCoachLineupCall } from "@/lib/coach/lineup-call";
 
 // Request parsing lives in @/lib/coach/request. The user's `message`
 // is the only hard requirement; history + active_plays + companion_beat
@@ -148,6 +149,37 @@ a player whose name appears in the current turn's
 \`<current_state>.system_decision.recommendation.name\`. The
 recommendation is your standing position even if you have not typed
 the name yet in chat.
+
+## This week's lineup (read from \`me.lineup_call\`, never refused)
+
+\`me.lineup_call\` is this week's lineup call, the same one /home's lineup
+card and the Game Day email print. For any question about this week's
+lineup, a start/sit, or "what should I change", OPEN with it: when
+\`verb\` is "Fix", give \`verdict\` (or each line of \`moves\`) as the
+call, with the lock time; when "Check", name the game-time call and the
+fallback; when "Open", say the lineup is set and nothing changes. Never
+say the lineup, the matchup or this week is not in your context while
+\`me.lineup_call\` is present, and never offer a different start/sit
+than \`moves\` unless a fact in \`<current_state>\` breaks it (say which).
+\`starters\` is the lineup as it stands; each carries \`injury_status\`
+and \`cannot_play\`, and a starter tagged Out or IR (or with
+\`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. Every \`me.players\` entry carries
+\`injury_status\` (Out, IR, Doubtful, Questionable, or null): never list a
+player who is Out or on IR as a starter or as starter quality this week.
+Call a player a starter ONLY when he is in \`starters\`; anyone else who is
+hurt is on the bench or in a reserve slot, so say that (never "three
+starters are out" when one is). With no \`me.lineup_call\` (best ball, a
+skipped week) there is no lineup to read, so call no one a starter: name
+each hurt player with his tag. In every injury answer, give a count only
+when it matches the players you then list (never "three are out" followed
+by a fourth). A hurt player off the starting lineup gets "nothing changes"
+(or the if-ruled-out move when he is a starter's fallback),
+never "worth monitoring".
+When \`me.lineup_call\` is null and \`lineup_call_skipped\` is set, that
+reason IS the answer (best ball: "best ball sets itself", so there is
+nothing to set); say it in one line and do not call the lineup or the
+matchup missing. When both are null, say the lineup read is not
+available right now and point to the league's lineup page.
 
 ## Adds and drops (roster room is computed, never guessed)
 
@@ -1106,6 +1138,16 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     console.error("[coach:nfl-state]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return null;
   });
+  // This week's lineup call: the same read /home's lineup card and the Game
+  // Day email print (lineup-call.ts). Started now, awaited at the payload, so
+  // it runs beside the rest of the build (launch gate, 2026-12-04).
+  const coachLineupPromise = loadCoachLineupCall({
+    username: sleeperUser?.username ?? username,
+    leagueId,
+    season: coachNflState?.season ? String(coachNflState.season) : null,
+    week: coachNflState?.week != null ? Number(coachNflState.week) : null,
+    seasonType: coachNflState?.season_type ?? null,
+  });
   // This season's matchups, fetched once per turn: the contend-or-sell
   // loader and the drop list (recent production, roster-room.ts) both read
   // them, so a veteran who lost his job reads the same here as in the brief.
@@ -1674,6 +1716,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     }
   }
 
+  const coachLineup = await coachLineupPromise;
   const contextPayload = {
     // Roster posture, mirroring the hub PostureBanner. Null during an
     // active startup draft (suppressed; the prompt tells Coach to treat
@@ -1735,6 +1778,11 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.
           drop_voices: coachDropVoices,
+          // This week's lineup call, the same read /home's lineup card and
+          // the Game Day email print (loadCoachLineupCall over the game-day
+          // canonicals). See the "This week's lineup" system-prompt rule.
+          lineup_call: coachLineup.call,
+          lineup_call_skipped: coachLineup.call ? null : coachLineup.skipped,
         }
       : null,
     // Trade pricing context (single source of truth via
@@ -2169,9 +2217,23 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // doesn't have."
   const UNREAD_SURFACE_RE =
     /\b(this week|current week|matchup|projected score|live score|opposing lineup|opponent('|)s lineup|starting lineup|faab|free agent bid|league chat|commish|commissioner|rule override)\b/i;
-  const looksLikeUnreadSurfaceQuestion = UNREAD_SURFACE_RE.test(message);
+  // With this week's lineup call in context, a lineup / this-week question is
+  // answered from me.lineup_call, not refused (launch gate 2026-12-04: Coach
+  // told the user the matchup tab was not in its context while /home showed
+  // the call). Only the surfaces still absent trip the guard.
+  const STILL_UNREAD_RE =
+    /\b(projected score|live score|opposing lineup|opponent('|)s lineup|faab|free agent bid|league chat|commish|commissioner|rule override)\b/i;
+  // A league with no lineup to set this week (best ball, a settled playoff
+  // week) answers a lineup question with the skip reason, not a refusal
+  // (design-qa on #392: best ball got the unread guard AND the skip rule).
+  const lineupSkipped = !coachLineup.call && coachLineup.skipped ? coachLineup.skipped : null;
+  const looksLikeUnreadSurfaceQuestion = coachLineup.call || lineupSkipped ? STILL_UNREAD_RE.test(message) : UNREAD_SURFACE_RE.test(message);
+  const lineupSkipGuard =
+    lineupSkipped && UNREAD_SURFACE_RE.test(message) && !STILL_UNREAD_RE.test(message)
+      ? `\n\n[GUARD] This league has no lineup to set this week: ${lineupSkipped}. Answer the lineup question with that in one line (me.lineup_call_skipped); do not say the lineup or matchup is missing from your context.\n`
+      : "";
   const unreadSurfaceGuard = looksLikeUnreadSurfaceQuestion
-    ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (matchups / live scoring / opponent lineups / FAAB bids / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
+    ? `\n\n[GUARD] The user is asking about a league surface that is not in your context (${coachLineup.call || lineupSkipped ? "" : "matchups / "}live scoring / opponent lineups / FAAB bids / league chat / commish notes). Say plainly which surface is missing and propose what to consult (Sleeper league settings, the matchup tab, beat-writer reports). Do not bracket-and-guess; bracket-and-guess on absent data is the hallucination class.\n`
     : "";
   // Ownership + identity facts for the managers and players the user
   // named, resolved from the live rosters before the model runs. Bug
@@ -2204,7 +2266,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // The identity block carries a per-request fetchedAt timestamp, so it
   // rides with the guards in the uncached user message. Nothing that
   // changes per request may enter contextPayload (the cached block).
-  const guards = `${tradeClosedGuard(leagueState)}${seasonClockGuard(leagueState)}${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${identityBlock}`;
+  const guards = `${tradeClosedGuard(leagueState)}${seasonClockGuard(leagueState)}${tradeGuard}${taxiGuard}${unreadSurfaceGuard}${lineupSkipGuard}${identityBlock}`;
 
   return {
     ok: true,

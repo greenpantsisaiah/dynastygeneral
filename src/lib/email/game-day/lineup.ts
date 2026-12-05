@@ -277,7 +277,7 @@ export interface LeagueLineup {
   /** Earliest time any fix or swap in this league locks. */
   lock: Date | null;
   /** The starting lineup as read at send time, slot by slot (null id = empty slot). Saved with the emailed calls. */
-  startersAtSend?: Array<{ slot: string; id: string | null; name: string | null }>;
+  startersAtSend?: Array<{ slot: string; id: string | null; name: string | null; injury?: string | null; offRoster?: string | null }>;
   /** Bracket state when this is a fantasy playoff week (null in the regular season). */
   playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
@@ -838,7 +838,9 @@ export function buildLeagueLineup(args: {
     asOf: args.now,
     startersAtSend: slots.map((slot, i) => {
       const id = starters[i];
-      return isEmpty(id) ? { slot, id: null, name: null } : { slot, id, name: read(id)?.name ?? null };
+      if (isEmpty(id)) return { slot, id: null, name: null, injury: null, offRoster: null };
+      const p = read(id);
+      return { slot, id, name: p?.name ?? null, injury: p?.injury ?? null, offRoster: p?.offRoster ?? null };
     }),
     playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };

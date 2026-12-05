@@ -292,7 +292,7 @@ export interface CheckedCall {
   grade: CallGrade;
   /** Under the pill: "+4.1 pts", "no credit", "graded Jan". */
   sub: string;
-  /** The why, from final scores. */
+  /** The why, from final scores. Empty for a stale call: `did` already says it in one sentence. */
   why: string;
 }
 
@@ -346,7 +346,7 @@ export function gradeGameDayCalls(args: {
       // "Fill the empty K" when the lineup at send already had a K (or had the fill-in starting): a hole
       // that was not there. Graded Wrong, no credit (OR18: "I had Zvada in the K spot").
       if (r.item.fix === "empty" && rep && sentStarters.length && (atSend.has(rep.id) || (slot != null && !sentStarters.some((x) => x.slot === slot && !x.id)))) {
-        checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote: `Fill the empty ${slot ?? "slot"} with ${rep.name}.`, did: `Your ${slot ?? "slot"} was already filled.`, grade: "stale", sub: "no credit", why: `Your lineup at send time had no empty ${slot ?? "slot"}, so this was a stale read, not a move.` });
+        checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote: `Fill the empty ${slot ?? "slot"} with ${rep.name}.`, did: `Your ${slot ?? "slot"} was already filled when the email went out.`, grade: "stale", sub: "no credit", why: "" });
         continue;
       }
       if (r.item.fix === "game_time" && !r.item.start_fallback && st && rep && studKeep(r, st, rep)) continue;
@@ -359,7 +359,7 @@ export function gradeGameDayCalls(args: {
     if (!bench || !starter) continue;
     const quote = `Start ${bench.name} over ${starter.name}.`;
     if (atSend.has(bench.id)) {
-      checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote, did: `You already had ${bench.name} in.`, grade: "stale", sub: "no credit", why: "The email read your lineup before you set it and never rechecked, so this was a move you had already made." });
+      checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote, did: `You already had ${bench.name} in when the email went out.`, grade: "stale", sub: "no credit", why: "" });
       continue;
     }
     const b = ptsOf(bench.id);

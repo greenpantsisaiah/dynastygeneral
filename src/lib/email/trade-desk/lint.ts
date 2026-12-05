@@ -15,7 +15,7 @@ import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
 export const MAX_HTML_BYTES = 95 * 1024;
 
 export const BANNED: Array<[RegExp, string]> = [
-  [/—/, "em dash"],
+  [/\u2014/, "em dash"],
   [/!/, "exclamation point"],
   [/\bpush/i, "the word \"push\""],
   [/title odds/i, "the phrase \"title odds\""],
@@ -58,7 +58,7 @@ export function visibleText(html: string): string {
  * The copy rules police OUR words: a team called "Pushkin" or "100% Juice"
  * must never block that user's brief every week (coordinator, 2026-11-26).
  */
-export function userSuppliedNames(m: TradeDeskModel): string[] {
+export function userSuppliedNames(m: Pick<TradeDeskModel, "ownerName" | "leagues">): string[] {
   const names = new Set<string>();
   const add = (n: string | null | undefined) => {
     const t = n?.trim();
@@ -67,6 +67,8 @@ export function userSuppliedNames(m: TradeDeskModel): string[] {
   add(m.ownerName);
   for (const l of m.leagues) {
     add(l.leagueName);
+    // The welcome tile and /home name the top rival from the team character.
+    add(l.character?.rival?.manager);
     const r = l.week?.result;
     if (r?.kind === "h2h") add(r.opp_label);
     for (const sh of l.week?.shifts ?? []) {

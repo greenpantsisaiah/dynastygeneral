@@ -1,4 +1,4 @@
-import { lookBackResult } from "@/lib/email/trade-desk/render";
+import { callsHeadline, lookBackResult } from "@/lib/email/trade-desk/render";
 /**
  * The weekly brief's look-back (Isaiah, 2026-12-01: "some reflection on the
  * last week"): lineups in hindsight and last week's trade calls, checked.
@@ -110,17 +110,25 @@ async function main() {
   const zv = gradeGameDayCalls({
     rows: [
       it("lineup_verdict", { status: "changes", starters: [{ slot: "QB", id: "s1" }, { slot: "K", id: "kz" }] }),
-      it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz2", name: "Matt Zvada" } }),
-      it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz", name: "Matt Zvada" } }),
+      it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz2", name: "Dominic Zvada" } }),
+      it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz", name: "Dominic Zvada" } }),
     ],
     week: 13, leagueId: "L1", leagueName: "777.", myRow: gdRow, lineup: null,
   });
   check("an empty-slot call when the slot was filled at send is Wrong (stale), never Right", zv.checked.length === 2 && zv.checked.every((c) => c.grade === "stale" && c.sub === "no credit") && zv.notGraded.length === 0, JSON.stringify(zv));
+  // design-qa #391: a stale call reads as one sentence, and the headline never calls it a "real call".
+  check("a stale call is one sentence, no repeated why", zv.checked.every((c) => c.why === "" && /^Your K was already filled when the email went out\.$/.test(c.did)), zv.checked.map((c) => c.did).join(" | "));
+  const staleModel = { resultsWeek: 12, leagues: [{ lookBack: { checked: [zv.checked[0]], notGraded: [] } }] } as unknown as Parameters<typeof callsHeadline>[0];
+  const staleHead = callsHeadline(staleModel);
+  check("headline: an all-stale week never says 'real call' or 'It was wrong'", !/real call|It was wrong/.test(staleHead) && /1 call, and it was a move you had already made/.test(staleHead), staleHead);
+  const mixedModel = { resultsWeek: 12, leagues: [{ lookBack: { checked: [zv.checked[0], { ...zv.checked[0], grade: "right", sub: "+4.1 pts" }], notGraded: [] } }] } as unknown as Parameters<typeof callsHeadline>[0];
+  const mixedHead = callsHeadline(mixedModel);
+  check("headline: real calls counted apart from stale ones", /made 1 real call\. It was right\. 1 call was a move you had already made/.test(mixedHead), mixedHead);
   const realHole = gradeGameDayCalls({
-    rows: [it("lineup_verdict", { status: "changes", starters: [{ slot: "QB", id: "s1" }, { slot: "K", id: null }] }), it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz", name: "Matt Zvada" } })],
+    rows: [it("lineup_verdict", { status: "changes", starters: [{ slot: "QB", id: "s1" }, { slot: "K", id: null }] }), it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz", name: "Dominic Zvada" } })],
     week: 13, leagueId: "L1", leagueName: "777.", myRow: gdRow, lineup: null,
   });
-  check("a real empty slot stays a listed fix, not graded", realHole.checked.length === 0 && realHole.notGraded.join() === '"start Matt Zvada"', JSON.stringify(realHole));
+  check("a real empty slot stays a listed fix, not graded", realHole.checked.length === 0 && realHole.notGraded.join() === '"start Dominic Zvada"', JSON.stringify(realHole));
   // (b) "Obviously I'll play JSN": a stud keep is neither graded nor listed; a close keep stays listed.
   const jsn = { id: "jsn", name: "Jaxon Smith-Njigba", pos: "WR" };
   const fb = { id: "fb", name: "Fallback WR", pos: "WR" };
@@ -163,7 +171,7 @@ async function main() {
   });
   check("an injured starter fires a claim for a healthy, rostered-on-a-team FA", claims.length === 1 && claims[0].add.name === "Good FA" && claims[0].reasonKind === "stash", JSON.stringify(claims[0]?.add));
   check("the drop is the lowest-value bench player there", claims[0]?.drop?.name === "Backup QB" && claims[0]?.gain === 7);
-  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB (IR) is out, but Backup QB starts at QB either way, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
+  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB is on IR, but Backup QB starts at QB either way, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
   const none = waiverClaims({
     leagueId: "L1", leagueName: "Lg", settings: {}, myPlayerIds: ["q2", "w1"], reserveIds: [], taxiIds: [], starterReqs: { QB: 1 }, startable: { QB: 1 },
     available: [facts.get("fa3")!], facts: (id) => facts.get(id), valueOf: (id) => vals[id],

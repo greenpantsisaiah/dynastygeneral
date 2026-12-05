@@ -1,0 +1,90 @@
+name: journeys
+
+# Browser journeys (docs/purpose/README.md): opens the real site in Chromium
+# at 390px and 1280px and walks the named user journeys in
+# scripts/journeys/run.cjs, with real Sleeper data, signed out.
+#
+# - On every Vercel preview deployment of a PR: checks the PR's own build.
+#   Protected previews need the repo secret VERCEL_AUTOMATION_BYPASS_SECRET
+#   (Vercel > Project > Settings > Deployment Protection > Protection Bypass
+#   for Automation). Without it the preview run is skipped with a notice.
+# - Nightly against production, so a journey that breaks from data alone
+#   (a new week, a deadline passing) opens an incident before a user sees it.
+# Screenshots for both widths are uploaded as the `journeys` artifact.
+
+on:
+  deployment_status:
+  schedule:
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Site to check"
+        default: "https://www.dynastygeneral.app"
+
+permissions:
+  contents: read
+  issues: write
+  statuses: write
+
+jobs:
+  journeys:
+    if: >-
+      github.event_name != 'deployment_status' ||
+      github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Pick the site
+        id: site
+        env:
+          DEPLOY_URL: ${{ github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
+          INPUT_URL: ${{ inputs.base_url }}
+          HAS_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET != '' }}
+        run: |
+          if [ "${{ github.event_name }}" = "deployment_status" ]; then
+            if [ "$HAS_BYPASS" != "true" ]; then
+              echo "::notice::VERCEL_AUTOMATION_BYPASS_SECRET is not set, so preview journeys cannot open the protected preview. Skipping."
+              echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "base=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
+          else
+            BASE="${INPUT_URL:-https://www.dynastygeneral.app}"
+            # A preview without a working bypass shows Vercel's login page; fail
+            # loudly instead of walking journeys against it.
+            case "$BASE" in
+              *.vercel.app*)
+                if [ "$HAS_BYPASS" != "true" ]; then
+                  echo "::error::$BASE is a protected Vercel preview and VERCEL_AUTOMATION_BYPASS_SECRET is not set for this repo's Actions, so every page would be Vercel's login page."
+                  exit 1
+                fi ;;
+            esac
+            echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Walk the journeys
+        if: steps.site.outputs.skip != 'true'
+        run: npm run journeys
+        env:
+          BASE_URL: ${{ steps.site.outputs.base }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.site.outputs.skip != 'true'
+        with:
+          name: journeys
+          path: journeys-out/
+          retention-days: 14
+      - name: Open an incident when production breaks a journey
+        if: failure() && github.event_name != 'deployment_status'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create --title "Incident: a production journey failed ($(date -u +%F))" \
+            --label incident \
+            --body "The nightly browser journeys failed against production. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (screenshots in the journeys artifact). Owner: the pillar named in the failing journey, see evals/purpose/pillars.ts." || true

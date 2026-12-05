@@ -666,13 +666,20 @@ export function callsHeadline(m: TradeDeskModel): string {
   const cs = checkedCalls(m);
   // Game day sends Sunday (vercel.json "0 16,17 * * 0"); Saturday is only the Hold notice (design-qa #317).
   if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. Grading starts with Sunday's game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and shows here the Tuesday after.`;
-  const right = cs.filter((c) => c.grade === "right").length;
-  const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
-  const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;
+  // A stale call (a move you had already made when the email went out) is Wrong with no credit, but it
+  // was never a real call: the headline counts real calls and names the stale ones apart (design-qa #391).
+  const stale = cs.filter((c) => c.grade === "stale").length;
+  const real = cs.filter((c) => c.grade !== "stale");
+  const staleLine = stale ? `${stale === 1 ? "1 call was" : `${stale} calls were`} a move you had already made when the email went out: no credit.` : "";
+  if (real.length === 0) return `Last week's emails made ${plural(stale, "call")}, and ${stale === 1 ? "it was" : "each was"} a move you had already made when the email went out: no credit.`;
+  const right = real.filter((c) => c.grade === "right").length;
+  const wrong = real.filter((c) => c.grade === "wrong").length;
+  const later = real.filter((c) => c.grade === "jan" || c.grade === "gone").length;
   const graded = right + wrong;
-  const parts = [`Last week's emails made ${plural(cs.length, "real call")}.`];
+  const parts = [`Last week's emails made ${plural(real.length, "real call")}.`];
   if (graded) parts.push(wrong === 0 ? `${right === 1 ? "It was" : `All ${right} were`} right.` : right === 0 ? `${wrong === 1 ? "It was" : `${graded === wrong && graded > 1 ? "All " : ""}${wrong} were`} wrong.` : `${right} right, ${wrong} wrong.`);
-  if (later) parts.push(later === cs.length ? (later === 1 ? "It is a sell call January decides." : "Each is a sell call January decides.") : `${later === 1 ? "The other is a sell call" : `${later} are sell calls`} January decides.`);
+  if (later) parts.push(later === real.length ? (later === 1 ? "It is a sell call January decides." : "Each is a sell call January decides.") : `${later === 1 ? "The other is a sell call" : `${later} are sell calls`} January decides.`);
+  if (staleLine) parts.push(staleLine);
   return parts.join(" ");
 }
 const callChips = (cs: CheckedCall[]) => {
@@ -735,7 +742,7 @@ function callsCardHtml(m: TradeDeskModel): string {
   const rows = cs
     .map((c) => {
       const g = GRADE[c.grade];
-      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div><div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div></td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}<div style="margin-top:6px;font:11px ${SANS};color:${C.mute};white-space:nowrap;">${esc(c.sub)}</div></td></tr>`;
+      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div>${c.why ? `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div>` : ""}</td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}<div style="margin-top:6px;font:11px ${SANS};color:${C.mute};white-space:nowrap;">${esc(c.sub)}</div></td></tr>`;
     })
     .join("");
   return card(`${kicker(`Week ${m.resultsWeek}, checked · the calls that could have changed something`)}
@@ -780,7 +787,7 @@ function lookBackText(m: TradeDeskModel): string[] {
   if (!hasLookBack(m)) return [];
   const out = ["", `WEEK ${m.resultsWeek}, CHECKED`, callsHeadline(m)];
   for (const c of checkedCalls(m)) {
-    out.push(`  - ${c.leagueName} · ${c.source}: "${c.quote}" ${GRADE[c.grade].label} (${c.sub}).`, `    ${c.did} ${c.why}`);
+    out.push(`  - ${c.leagueName} · ${c.source}: "${c.quote}" ${GRADE[c.grade].label} (${c.sub}).`, `    ${c.did}${c.why ? ` ${c.why}` : ""}`);
   }
   const ng = notGradedAll(m);
   if (ng.length) out.push(`Not graded: ${ng.join(" and ")}.`);
@@ -869,7 +876,7 @@ export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): 
 }
 /** "Checked waivers": one line per league where a stash claim was withdrawn (OR16: say what was checked). */
 function holdsHtml(m: TradeDeskModel, appUrl: string): string {
-  return (m.claimHolds ?? [])
+  return (m.claimHolds ?? []).filter((h) => h.kind !== "checked")
     .map((h) =>
       card(`${kicker(`Checked waivers · ${esc(h.leagueName)}`, C.green)}
 ${p(esc(h.line), 15, C.ink, 6)}
@@ -878,7 +885,7 @@ ${p(esc(h.line), 15, C.ink, 6)}
     .join("");
 }
 function holdsText(m: TradeDeskModel, appUrl: string): string[] {
-  return (m.claimHolds ?? []).flatMap((h) => [`CHECKED WAIVERS · ${h.leagueName}`, h.line, `Ask Coach: ${holdCoachHref(appUrl, m, h)}`, ""]);
+  return (m.claimHolds ?? []).filter((h) => h.kind !== "checked").flatMap((h) => [`CHECKED WAIVERS · ${h.leagueName}`, h.line, `Ask Coach: ${holdCoachHref(appUrl, m, h)}`, ""]);
 }
 function claimsText(m: TradeDeskModel, appUrl: string): string[] {
   const cs = m.claims ?? [];

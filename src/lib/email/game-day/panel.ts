@@ -240,6 +240,12 @@ export function ifOutClause(c: PendingCheck, where = false): string {
   return `if ${c.starter} is ruled out by ${c.by} CT, ${ifOutMove(c)}${inL}`;
 }
 
+/** ifOutMove's short form: the free agent by name only ("start free agent Emanuel Wilson"). */
+function ifOutMoveShort(c: PendingCheck): string {
+  if (c.replacement) return ifOutMove(c);
+  return c.freeAgentName ? `start free agent ${c.freeAgentName}` : `start a free-agent ${c.pos ?? "player"}`;
+}
+
 /** What to do if he is ruled out: start the bench fit, pick up the named free agent, or any free agent at his position. */
 function ifOutMove(c: PendingCheck, many = false): string {
   if (c.replacement) return `start ${c.replacement}`;
@@ -602,6 +608,8 @@ export interface PendingCheck {
   replacement: string | null;
   /** No bench fit: the free agent to pick up ("Kenneth Gainwell (PIT RB)"), from the waiver pool. */
   freeAgent?: string | null;
+  /** The same free agent, name only, for a line that has to fit a phone headline or a short row. */
+  freeAgentName?: string | null;
   league: string;
   /** "in 777." form of the league, as the Strategist card writes it. */
   inLeague: string;
@@ -629,7 +637,7 @@ function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
   const early = !!rk && rk.getTime() < f.inactives!.at.getTime();
   const by = early ? ctWhen(rk!, l.asOf) : f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
   const fa = !f.replacement && f.freeAgent ? faTag(f.freeAgent) : null;
-  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, league: l.leagueName, inLeague: inLeague(l), by, early, keep: early && !f.studKeep, at: (early ? rk! : f.inactives!.at).getTime() };
+  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? f.freeAgent!.name : null, league: l.leagueName, inLeague: inLeague(l), by, early, keep: early && !f.studKeep, at: (early ? rk! : f.inactives!.at).getTime() };
 }
 
 export function pendingChecks(p: { leagues: LeagueLineup[] }): PendingCheck[] {
@@ -657,14 +665,18 @@ export function panelHeadline(p: LineupPanel): string {
       // Only the move, with the computed inactives time; the big game and the count live on the line below (heroSubLine).
       const first = pending[0];
       // Full names first; surnames when the line would run past 3 phone lines (a long league name plus a clock).
-      const moveOf = (nm: (n: string) => string) => !first.replacement
-        ? `${nm(first.starter)} has no healthy bench fit in ${first.league}: check the news by ${first.by} CT.`
+      const moveOf = (nm: (n: string) => string, short = false) => !first.replacement
+        ? `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, nobody on your bench in ${first.league} fits: ${short ? ifOutMoveShort(first) : ifOutMove(first)}.`
         : first.keep
           ? `Keep ${nm(first.starter)} in ${first.league} unless he is out before ${first.by} CT.`
           : first.early
             ? `If ${nm(first.starter)} is ruled out before ${first.by} CT, start ${nm(first.replacement)} in ${first.league}.`
             : `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, start ${nm(first.replacement)} in ${first.league}.`;
-      const tries = [tidy(moveOf((n) => n)), tidy(moveOf(surname))];
+      // Tightest: no bench clause, the free agent by name (the row and the lineup page carry the rest).
+      const bare = !first.replacement && first.freeAgentName
+        ? `If ${surname(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT in ${first.league}, add ${first.freeAgentName}.`
+        : null;
+      const tries = [tidy(moveOf((n) => n)), tidy(moveOf(surname)), tidy(moveOf(surname, true)), ...(bare ? [tidy(bare)] : [])];
       return tries.find(fitsHeadline) ?? tries[tries.length - 1];
     }
     // A slot nobody can fill any more is stated, never covered by "every lineup is set" (#239).
@@ -834,6 +846,8 @@ export interface LineupDesk {
   rows: Array<{ leagueId: string; leagueName: string; verb: "Fix" | "Check"; when: string; verdict: string }>;
   /** Every other read league, named in one line, so no league goes unaccounted for ("No changes: A, B and C."), or null. */
   settled: string | null;
+  /** One row per league with nothing to change, carrying its verdict ("Already optimal: ..."), for the league page (QA on #395). */
+  settledRows?: Array<{ leagueId: string; leagueName: string; verb: "Set"; when: string; verdict: string }>;
 }
 
 /**
@@ -901,7 +915,7 @@ export function rowLine(l: LeagueLineup): string {
     // Each waiting starter keeps its clock and its fallback: the same if-then the headline prints (pendingChecks).
     const all = pendingChecks({ leagues: [l] }).map((c) =>
       !c.replacement
-        ? `${nm(c.starter)} has no healthy bench fit: check the news by ${c.by} CT.`
+        ? `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, ${tight ? "" : "nobody on your bench fits: "}${tight ? ifOutMoveShort(c) : ifOutMove(c)}.`
         : c.keep
           ? `Keep ${nm(c.starter)} in unless he is out before ${c.by} CT, when ${nm(c.replacement)} kicks off.`
           : c.early
@@ -910,7 +924,8 @@ export function rowLine(l: LeagueLineup): string {
     );
     const checks = countChecks && all.length > 1 ? [all[0], `${all.length - 1} more to check after inactives.`] : all;
     // OR10: a league that auto-subs swaps an inactive starter itself; say so beside the check.
-    const auto = checks.length && l.autoSub ? (tight ? " Auto-subs are on." : " Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive.") : "";
+    // Only when a bench player fits: with no bench fit, an auto-sub has nobody to swap in (QA on #395, 12 Man.).
+    const auto = checks.length && l.autoSub && pendingChecks({ leagues: [l] }).some((c) => c.replacement) ? (tight ? " Auto-subs are on." : " Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive.") : "";
     const head = moves.length ? `Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}` : "";
     return tidy([head, ...checks].filter(Boolean).join(" ") + auto);
   };
@@ -938,6 +953,13 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       leagueName: l.leagueName,
       verb: actionVerb(l) as "Fix" | "Check",
       when: l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff",
+      verdict: rowLine(l),
+    })),
+    settledRows: p.leagues.filter((l) => !actionLeagues(p).includes(l)).map((l) => ({
+      leagueId: l.leagueId,
+      leagueName: l.leagueName,
+      verb: "Set" as const,
+      when: "no change needed",
       verdict: rowLine(l),
     })),
     settled: ((rest) => (rest.length ? `No changes needed: ${andList(rest)}.` : null))(
