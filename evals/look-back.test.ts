@@ -1,4 +1,4 @@
-import { lookBackResult } from "@/lib/email/trade-desk/render";
+import { callsHeadline, lookBackResult } from "@/lib/email/trade-desk/render";
 /**
  * The weekly brief's look-back (Isaiah, 2026-12-01: "some reflection on the
  * last week"): lineups in hindsight and last week's trade calls, checked.
@@ -12,7 +12,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { bestLineup, callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, tradeItemPlayerId } from "../src/lib/email/trade-desk/look-back";
+import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
+import { bestLineup, callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, scoresFinal, tradeItemPlayerId } from "../src/lib/email/trade-desk/look-back";
+import { shrinkPpg } from "../src/lib/email/game-day/lineup";
 import { topClaims, waiverClaims, waiverRuns, type WaiverClaim } from "../src/lib/email/trade-desk/waivers";
 
 let passed = 0;
@@ -103,6 +105,56 @@ async function main() {
   check("a tied call you ignored reads 'same score', never '0 pts left'", tie.checked.find((c) => c.quote.includes("Bench One"))?.sub === "same score", tie.checked.map((c) => c.sub).join());
   check("a tied call you followed reads 'same score', never '0 pts'", tie.checked.find((c) => c.quote.includes("Bench Two"))?.sub === "same score", tie.checked.map((c) => c.sub).join());
   check("no graded call sub trips the zero value lint", tie.checked.every((c) => !zeroLine.test(c.sub)));
+  console.log("OR18 (#316): calls already made, stud keeps, final scores only");
+  // (a) Zvada: "fill the empty K" when the lineup saved at send already had a K.
+  const zv = gradeGameDayCalls({
+    rows: [
+      it("lineup_verdict", { status: "changes", starters: [{ slot: "QB", id: "s1" }, { slot: "K", id: "kz" }] }),
+      it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz2", name: "Dominic Zvada" } }),
+      it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz", name: "Dominic Zvada" } }),
+    ],
+    week: 13, leagueId: "L1", leagueName: "777.", myRow: gdRow, lineup: null,
+  });
+  check("an empty-slot call when the slot was filled at send is Wrong (stale), never Right", zv.checked.length === 2 && zv.checked.every((c) => c.grade === "stale" && c.sub === "no credit") && zv.notGraded.length === 0, JSON.stringify(zv));
+  // design-qa #391: a stale call reads as one sentence, and the headline never calls it a "real call".
+  check("a stale call is one sentence, no repeated why", zv.checked.every((c) => c.why === "" && /^Your K was already filled when the email went out\.$/.test(c.did)), zv.checked.map((c) => c.did).join(" | "));
+  const staleModel = { resultsWeek: 12, leagues: [{ lookBack: { checked: [zv.checked[0]], notGraded: [] } }] } as unknown as Parameters<typeof callsHeadline>[0];
+  const staleHead = callsHeadline(staleModel);
+  check("headline: an all-stale week never says 'real call' or 'It was wrong'", !/real call|It was wrong/.test(staleHead) && /1 call, and it was a move you had already made/.test(staleHead), staleHead);
+  const mixedModel = { resultsWeek: 12, leagues: [{ lookBack: { checked: [zv.checked[0], { ...zv.checked[0], grade: "right", sub: "+4.1 pts" }], notGraded: [] } }] } as unknown as Parameters<typeof callsHeadline>[0];
+  const mixedHead = callsHeadline(mixedModel);
+  check("headline: real calls counted apart from stale ones", /made 1 real call\. It was right\. 1 call was a move you had already made/.test(mixedHead), mixedHead);
+  const realHole = gradeGameDayCalls({
+    rows: [it("lineup_verdict", { status: "changes", starters: [{ slot: "QB", id: "s1" }, { slot: "K", id: null }] }), it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz", name: "Dominic Zvada" } })],
+    week: 13, leagueId: "L1", leagueName: "777.", myRow: gdRow, lineup: null,
+  });
+  check("a real empty slot stays a listed fix, not graded", realHole.checked.length === 0 && realHole.notGraded.join() === '"start Dominic Zvada"', JSON.stringify(realHole));
+  // (b) "Obviously I'll play JSN": a stud keep is neither graded nor listed; a close keep stays listed.
+  const jsn = { id: "jsn", name: "Jaxon Smith-Njigba", pos: "WR" };
+  const fb = { id: "fb", name: "Fallback WR", pos: "WR" };
+  const keepRow = (extra: Record<string, unknown>) => it("lineup_fallback", { fix: "game_time", slot: "WR", starter: jsn, replacement: fb, start_fallback: false, ...extra });
+  const studSaved = gradeGameDayCalls({ rows: [keepRow({ stud_keep: true })], week: 13, leagueId: "L1", leagueName: "Lg", myRow: gdRow, lineup: null });
+  check("a saved stud keep is not graded and not listed", studSaved.checked.length === 0 && studSaved.notGraded.length === 0, JSON.stringify(studSaved));
+  const rates: Record<string, ReturnType<typeof shrinkPpg>> = { jsn: shrinkPpg("WR", 11, 21), fb: shrinkPpg("WR", 9, 6) };
+  const studOld = gradeGameDayCalls({ rows: [keepRow({})], week: 13, leagueId: "L1", leagueName: "Lg", myRow: gdRow, lineup: null, ppgOf: (id) => rates[id] ?? null });
+  check("an older row with no stud_keep is judged from season rates (21 vs 6 a game: left out)", studOld.notGraded.length === 0 && studOld.checked.length === 0, JSON.stringify(studOld));
+  const close = gradeGameDayCalls({ rows: [keepRow({ stud_keep: false })], week: 13, leagueId: "L1", leagueName: "Lg", myRow: gdRow, lineup: null });
+  check("a close keep call stays listed with its condition", close.notGraded.join() === '"start Fallback WR if Jaxon Smith-Njigba sits"', close.notGraded.join());
+  // (c) Final scores only.
+  const sched = parseNflSchedule(readFileSync(join(__dirname, "fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), "2026", 12);
+  const teams = [...sched.byTeam.keys()];
+  const lastKick = Math.max(...[...sched.byTeam.values()].map((k) => k.at.getTime()));
+  const fRow = { roster_id: 1, starters: ["p1", "p2", "p3", "p4"], players: ["p1", "p2", "p3", "p4"], players_points: { p1: 12.4, p2: 8, p3: 0, p4: 15.2 } } as never;
+  const teamOf = (id: string) => (id === "byeguy" ? "BYE" : teams[Number(id.slice(1)) % teams.length]);
+  const tue = new Date(lastKick + 30 * 3_600_000);
+  check("a week with every starter scored is final", scoresFinal({ myRow: fRow, schedule: sched, teamOf, now: tue }).final === true);
+  check("Monday night still on: not final", scoresFinal({ myRow: fRow, schedule: sched, teamOf, now: new Date(lastKick + 3_600_000) }).final === false);
+  const missing = { ...(fRow as object), players_points: { p1: 12.4, p2: 8, p3: 0 } } as never;
+  check("a started player in a completed game with no score: not final", scoresFinal({ myRow: missing, schedule: sched, teamOf, now: tue }).final === false);
+  const mostZero = { ...(fRow as object), players_points: { p1: 3.1, p2: 0, p3: 0, p4: 0 } } as never;
+  check("Dynasty Disasters at 14.4 with most starters at 0: not final", scoresFinal({ myRow: mostZero, schedule: sched, teamOf, now: tue }).final === false);
+  check("no schedule: still refuses an unscored starter", scoresFinal({ myRow: missing, schedule: null, teamOf, now: tue }).final === false);
+
   check("a kept trade call reads 'You passed', graded Jan", checkedTradeCall(kept).did === "You passed on it." && checkedTradeCall(kept).grade === "jan");
   check("a traded player is 'gone', graded Jan", checkedTradeCall(gone).grade === "gone" && checkedTradeCall(gone).sub === "graded Jan");
 
@@ -243,6 +295,31 @@ async function main() {
       check("a kept call reads his results-week points", calls.every((c) => c.outcome === "gone" || c.points != null));
       const checked = leagues.flatMap((l) => l.lookBack?.checked ?? []);
       check("trade calls show up in 'Week N, checked'", checked.filter((c) => c.source === "Weekly brief").length === calls.length);
+
+      // OR18 (#316) test (c) on the real snapshot: blank one Dynasty Disasters starter's week-12 score.
+      // The brief must withhold that league's look-back, log [lookback:not-final], and never print "not final".
+      const broken = JSON.parse(JSON.stringify(snap)) as typeof snap;
+      const ddLeague = (broken.leagues as unknown as Array<{ league: { name: string }; rosters: Array<{ roster_id: number; owner_id: string | null; co_owners?: string[] | null }>; matchups: Record<string, Array<{ roster_id: number; starters?: string[]; players_points?: Record<string, number> }>> }>).find((x) => x.league.name.startsWith("Dynasty Disasters"))!;
+      const myRid = ddLeague.rosters.find((r) => r.owner_id === (snap.user as { user_id: string }).user_id || (r.co_owners ?? []).includes((snap.user as { user_id: string }).user_id))!.roster_id;
+      const myWeek = ddLeague.matchups[String(first.resultsWeek)].find((r) => r.roster_id === myRid)!;
+      const victim = (myWeek.starters ?? []).find((id) => id && id !== "0" && !/^[A-Z]+$/.test(id))!;
+      delete myWeek.players_points![victim];
+      const restore2 = installSnapshotFetch(broken);
+      const errs2: string[] = [];
+      console.warn = () => {};
+      console.log = () => {};
+      console.error = (...a: unknown[]) => void errs2.push(a.map(String).join(" "));
+      const nf = await buildBriefLeagues({ ...args, lastCalls });
+      const nfBrief = compose(nf.leagues);
+      console.warn = origWarn;
+      console.log = origLog;
+      console.error = origError;
+      restore2();
+      const ddNf = nf.leagues.find((l) => l.leagueName.startsWith("Dynasty Disasters"));
+      check("not final: Dynasty Disasters look-back is withheld", ddNf != null && ddNf.lookBack == null, JSON.stringify(ddNf?.lookBack?.lineup ?? null));
+      check("not final: [lookback:not-final] is logged (opens an incident)", errs2.some((e) => e.startsWith("[lookback:not-final]") && e.includes(victim)), errs2.filter((e) => e.includes("lookback")).join(" | "));
+      check("not final: the other leagues still get their look-back", nf.leagues.filter((l) => !l.leagueName.startsWith("Dynasty Disasters") && l.lookBack?.lineup).length === leagues.filter((l) => !l.leagueName.startsWith("Dynasty Disasters") && l.lookBack?.lineup).length);
+      check("not final: the brief never prints 'not final' and lint stays clean", !/not final|final games/i.test(nfBrief.text) && nfBrief.lint.length === 0, nfBrief.lint.join(" | "));
     }
     const m = { leagues, resultsWeek: first.resultsWeek } as never;
     const head = lookBackHeadline(m);
@@ -250,6 +327,8 @@ async function main() {
     check("both approved look-back sections render in HTML and text", brief.html.includes(`Week ${wk}, checked`) && brief.html.includes("Lineups in hindsight") && brief.text.includes(`WEEK ${wk}, CHECKED`) && brief.text.includes("LINEUPS IN HINDSIGHT"));
     check("headline leads with the points left", head != null && (lookBackRows(m).length === 0 || /^\d+(\.\d)? points? sat on your benches/.test(head)), head ?? "null");
     check("brief lint stays clean with the look-back", brief.lint.length === 0, brief.lint.join(" | "));
+    check("look-back copy says games, never 'final games' or 'not final' (OR18)", !/final games|not final/i.test(brief.text));
+    check("the final-scores check passes every league in this capture", !errors.some((e) => e.startsWith("[lookback:not-final]")), errors.find((e) => e.startsWith("[lookback:not-final]")));
     check("every button is legible in Gmail (own fill, 4.5:1, a label)", buttonContrast(brief.html).length === 0, buttonContrast(brief.html).join(" | "));
     const sellers = leagues.flatMap((l) => l.week?.shifts ?? []).filter((x) => x.role === "seller" && x.action);
     check("a seller line names a player to get, one to give, and who he replaces", sellers.every((x) => /^(At [<>]?\d+% to make the playoffs, .+ is worth more to them as a trade chip\. )?Offer .+ \(\d+(, [a-z A-Z]+)?\) for .+ \(\d+\), (about even by the engine's trade values|you add \d+% by the engine's trade values|\d+% under his value, so expect a counter): he would start over your .+ \(\d+\)\.$/.test(x.action!)), sellers.map((x) => x.action).join(" | "));

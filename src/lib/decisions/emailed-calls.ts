@@ -95,6 +95,10 @@ export function gameDayRows(args: Common & { panel: LineupPanel; season: string 
         starter: brief(f.starter),
         replacement: brief(f.replacement),
         start_fallback: !!f.startFallback,
+        // OR18 (#316): a keep-your-stud call is neither graded nor listed in the look-back.
+        stud_keep: !!f.studKeep,
+        starter_ppg: f.starter?.ppg?.raw ?? null,
+        replacement_ppg: f.replacement?.ppg?.raw ?? null,
         inactives_at: iso(f.inactives?.at),
       });
     }
