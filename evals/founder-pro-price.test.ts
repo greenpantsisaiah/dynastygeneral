@@ -320,6 +320,8 @@ console.log("Sold out and signed-out buyers (design-qa follow-ups on #394)");
   check("/pricing leads the card with the sold-out line", /soldOut \? \([\s\S]*soldOut \/>[\s\S]*\) : null\}\s*<ul/.test(pricingSrc));
   check("checkout refuses (no raw 500) when Stripe is not configured", co.includes('"[checkout:stripe-config]"') && /try \{\s*stripe = getStripe\(\);/.test(co));
   check("a new account's signup flag rides through Stripe's return URLs", co.includes("SIGNUP_FLAG_PARAM") && co.includes("returnPath(`/account?checkout=success") && co.includes('returnPath("/pricing?checkout=canceled")'));
+  const og = readFileSync("src/app/opengraph-image.tsx", "utf8");
+  check("share image drops 'Private beta' once Founder Pro is on sale (per request, so the kill switch flips it)", og.includes('founderProOpen() ? "Free to use" : "Private beta"') && og.includes('export const dynamic = "force-dynamic"') && !/>\s*Private beta\s*</.test(og));
 }
 
 stripeChecks().then(
