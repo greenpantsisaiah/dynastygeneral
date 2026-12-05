@@ -14,6 +14,10 @@ import { NextResponse } from "next/server";
 import { getOptionalUser } from "@/lib/auth/session";
 import { getStripe, isOneShotPlan, isPlan, priceIdForPlan } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
+import { getAdminClient } from "@/lib/supabase/admin";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { FOUNDER_PRO, founderProFull, isProPlan } from "@/lib/billing/founder-pro";
+import { ensureFounderProPrice } from "@/lib/billing/founder-pro-stripe";
 
 export const runtime = "nodejs";
 
@@ -44,9 +48,53 @@ export async function POST(req: Request) {
     );
   }
 
+  const stripe = getStripe();
+  let proPriceId: string | null = null;
+
+  // Founder Pro guards (src/lib/billing/founder-pro.ts): the offer must be
+  // on sale, the Stripe price must charge exactly the decided amount, and
+  // the 100 seats must not be taken. Each refusal is specific and logged.
+  if (isProPlan(plan)) {
+    if (!founderProOpen()) {
+      return NextResponse.json(
+        { error: "Founder Pro is not on sale yet." },
+        { status: 403 },
+      );
+    }
+    try {
+      // Resolve (or create) the price by lookup key, so the charge is the
+      // decided amount whatever the env price id says.
+      proPriceId = (await ensureFounderProPrice(stripe, plan)).price_id;
+    } catch (err) {
+      const e = err as Error;
+      console.error("[checkout:price-lookup]", plan, e.message, e.stack);
+      return NextResponse.json(
+        { error: "Checkout could not confirm the plan price. No charge was made; retry shortly." },
+        { status: 503 },
+      );
+    }
+    const { count, error: countErr } = await getAdminClient()
+      .from("subscriptions")
+      .select("user_id", { count: "exact", head: true })
+      .eq("tier", "pro")
+      .in("status", ["active", "trialing"]);
+    if (countErr) {
+      console.error("[checkout:seat-count]", countErr.message);
+      return NextResponse.json(
+        { error: "Checkout could not confirm a Founder Pro seat. No charge was made; retry shortly." },
+        { status: 503 },
+      );
+    }
+    if (founderProFull(count ?? 0)) {
+      return NextResponse.json(
+        { error: "All 100 Founder Pro seats are taken." },
+        { status: 409 },
+      );
+    }
+  }
+
   const origin =
     process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
-  const stripe = getStripe();
 
   // Reuse existing Stripe customer if we have one; else let Checkout
   // create one and the webhook will write it to subscriptions.
@@ -63,7 +111,7 @@ export async function POST(req: Request) {
   const oneShot = isOneShotPlan(plan);
   const session = await stripe.checkout.sessions.create({
     mode: oneShot ? "payment" : "subscription",
-    line_items: [{ price: priceIdForPlan(plan), quantity: 1 }],
+    line_items: [{ price: proPriceId ?? priceIdForPlan(plan), quantity: 1 }],
     success_url: `${origin}/account?checkout=success&plan=${plan}`,
     cancel_url: `${origin}/pricing?checkout=canceled`,
     customer: sub?.stripe_customer_id ?? undefined,
@@ -80,7 +128,7 @@ export async function POST(req: Request) {
         }
       : {
           subscription_data: {
-            trial_period_days: 14,
+            trial_period_days: FOUNDER_PRO.trialDays,
             metadata: { user_id: user.id },
           },
         }),

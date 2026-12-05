@@ -27,6 +27,8 @@ import { holdAsk } from "@/lib/email/trade-desk/render";
 import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById, loadEmailedTrades, type EmailedTradeLookup } from "@/lib/decisions/emailed";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { ClosedNote, TradeCard } from "@/components/home/decision-feed";
+import { FounderProStrip } from "@/components/home/founder-pro-strip";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { FocusScroll } from "@/components/home/focus-scroll";
 import { DecisionHome } from "@/components/home/decision-feed";
 import { lineupPagePath } from "@/lib/email/game-day/links";
@@ -193,6 +195,7 @@ export default async function HomePage({
             allLeagues: "/leagues",
           }}
         />
+        {founderProOpen() && user?.tier !== "pro" && !previewUsername ? <FounderProStrip /> : null}
       </main>
     </>
   );

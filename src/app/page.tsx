@@ -11,9 +11,11 @@ import {
 } from "@/components/landing/brief-sections";
 import { Waitlist } from "@/components/landing/waitlist";
 import { flagOn } from "@/lib/flags/server";
+import { priceLine } from "@/lib/landing/pricing-includes";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 const DESCRIPTION =
-  "What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. Free during the beta.";
+  `What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. ${priceLine(founderProOpen())}`;
 
 export const metadata: Metadata = {
   title: "Dynasty General: what type of team did you actually build?",
@@ -44,7 +46,7 @@ const jsonLd = {
     "@type": "Offer",
     price: "0",
     priceCurrency: "USD",
-    description: "Free during the beta.",
+    description: priceLine(founderProOpen()),
   },
 };
 

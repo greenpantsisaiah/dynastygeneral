@@ -505,6 +505,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: an ad-hoc `process.env.SOMETHING_ENABLED` toggle, a `Math.random()` split, or a client-only experiment assignment that can flicker between renders. Register the flag instead.
 - **Bug class avoided**: experiments that cannot be turned off without a revert, users flipping between arms, and stale experiments piling up.
 
+### Founder Pro price (every surface that prints or charges a Pro price)
+
+- **Canonical**: `FOUNDER_PRO`, `founderProPrice(plan)`, `stripePriceMismatch(plan, price)`, `founderProFull(n)` and `FOUNDER_PRO_FLAG_UNIT` in `src/lib/billing/founder-pro.ts`
+- **Returns**: the decided offer ($10 a month, $90 a year, 100 seats; Isaiah decision card 2026-12-02), button labels, and the reason a Stripe price does not charge exactly that.
+- **Rule**: /account buttons, /pricing (C-028 text) and `/api/checkout` read these numbers and the one flag `founder_pro_offer` (unit "pricing"), so every surface flips together. Checkout refuses a closed offer (403) and a full set of seats (409). The Stripe price is resolved by `ensureFounderProPrice(stripe, plan)` in `src/lib/billing/founder-pro-stripe.ts`: the active price under lookup key `founder_pro_{monthly,annual}_v1` that passes `stripePriceMismatch`, else the env price if it passes, else a new price created on the Pro product with that key. The webhook knows these prices by `isFounderProLookupKey`. `/api/ops/stripe-prices` (HEALTH_TOKEN; GET reports, POST ensures) is called hourly by the incident watch, which opens an incident when the prices are not ready or the key is in test mode.
+- **Anti-pattern**: a literal Pro price in a page, email or tracking event, a checkout that trusts the Stripe price id without checking the amount, or a price made by hand in the Stripe dashboard.
+- **Bug class avoided**: 2026-12-04 funnel audit. /account offered "$99/yr" and "$14" while the decided offer was $90 / $10. Locked by `evals/founder-pro-price.test.ts`.
+
 ### Model spend accounting (cost per call, per user)
 
 - **Canonical**: `costUsd(args)` and `recordSpend(args)` in `src/lib/budget.ts`; per-user month total via `getUserMonthSpend(userId)`.

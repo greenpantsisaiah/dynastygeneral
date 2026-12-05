@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Ticker } from "@/components/ui/ticker";
 import { BriefSignupForm } from "@/components/landing/brief-signup-form";
 import { SampleTeams } from "@/components/landing/sample-teams";
+import { priceShort } from "@/lib/landing/pricing-includes";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 /**
  * Hero, rebuilt 2026-11-29 around the payoff (Isaiah: the page never
@@ -41,7 +43,7 @@ export function Hero({ shortPhoneSub = false }: { shortPhoneSub?: boolean }) {
               make sharp decisions. Type your Sleeper username to see yours.
             </p>
 
-            <BriefSignupForm />
+            <BriefSignupForm priceTag={priceShort(founderProOpen())} />
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-2">
               <Link href="/how-it-works" className="hover:text-foreground">

@@ -16,6 +16,8 @@ import {
   isDynastyLeague,
 } from "@/lib/sleeper";
 import { TrackEvent } from "@/components/track-event";
+import { FOUNDER_PRO, FOUNDER_PRO_ACCOUNT_NOTE, founderProPrice, founderProRenewalTerms } from "@/lib/billing/founder-pro";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const metadata = {
   title: "Account",
@@ -49,6 +51,9 @@ export default async function AccountPage({
 
   const isPro = user.tier === "pro";
   const beta = isBetaOpenMode();
+  // Checkout buttons show only while Founder Pro is on sale, so /account,
+  // /pricing and /api/checkout flip together (one flag, one unit).
+  const founderProOpenNow = founderProOpen();
   const trialDaysLeft =
     user.is_trialing && user.trial_end
       ? Math.max(
@@ -93,7 +98,7 @@ export default async function AccountPage({
                 payload={
                   user.is_trialing
                     ? { event: "trial_started", plan: "pro" }
-                    : { event: "pro_subscribed", plan: "pro_annual", value: 99, currency: "USD" }
+                    : { event: "pro_subscribed", plan: "pro_annual", value: FOUNDER_PRO.annualUsd, currency: "USD" }
                 }
               />
             )}
@@ -102,7 +107,7 @@ export default async function AccountPage({
                 payload={
                   user.is_trialing
                     ? { event: "trial_started", plan: "pro" }
-                    : { event: "pro_subscribed", plan: "pro_monthly", value: 14, currency: "USD" }
+                    : { event: "pro_subscribed", plan: "pro_monthly", value: FOUNDER_PRO.monthlyUsd, currency: "USD" }
                 }
               />
             )}
@@ -134,20 +139,28 @@ export default async function AccountPage({
                 )}
               </div>
 
-              {beta && !isPro && (
+              {!isPro && founderProOpenNow && (
+                <p className="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-foreground">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
+                    Founder Pro ·
+                  </span>{" "}
+                  {FOUNDER_PRO_ACCOUNT_NOTE}
+                </p>
+              )}
+              {beta && !isPro && !founderProOpenNow && (
                 <p className="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-foreground">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
                     Beta is open ·
                   </span>{" "}
-                  You already have full access to Coach, Briefings,
-                  Multi-pick rollout, and Contender Outlook. The Pro upgrade
-                  adds cross-device sync (chat history + War Room) and
-                  supports hosting + AI engine costs.
+                  You already have full access to Coach, Briefings and
+                  Contender Outlook. The Pro upgrade adds cross-device sync
+                  (chat history + War Room) and supports hosting + AI engine
+                  costs.
                 </p>
               )}
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                {!isPro && (
+                {!isPro && founderProOpenNow && (
                   <>
                     <form action="/api/checkout" method="POST" className="contents">
                       <input type="hidden" name="plan" value="pro_annual" />
@@ -155,7 +168,7 @@ export default async function AccountPage({
                         type="submit"
                         className="inline-flex h-10 items-center rounded-md bg-accent px-4 text-sm font-semibold text-black transition hover:brightness-110"
                       >
-                        {beta ? "Support annual · $99/yr" : "Get Pro · $99/yr"}
+                        Founder Pro · {founderProPrice("pro_annual")}/yr
                       </button>
                     </form>
                     <form action="/api/checkout" method="POST" className="contents">
@@ -164,9 +177,12 @@ export default async function AccountPage({
                         type="submit"
                         className="inline-flex h-10 items-center rounded-md border border-border-strong bg-background px-4 text-xs font-medium text-muted transition hover:border-accent/60 hover:text-foreground"
                       >
-                        Or monthly · $14
+                        Or monthly · {founderProPrice("pro_monthly")}
                       </button>
                     </form>
+                    <p className="basis-full text-xs leading-relaxed text-muted">
+                      {founderProRenewalTerms()}
+                    </p>
                   </>
                 )}
                 {isPro && (

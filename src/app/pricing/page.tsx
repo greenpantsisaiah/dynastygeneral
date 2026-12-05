@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
-import { FOUNDER_PRO_LINES, PRICING_INCLUDES } from "@/lib/landing/pricing-includes";
-import { flagOn } from "@/lib/flags/server";
+import { FOUNDER_PRO_LINES, PRICING_INCLUDES, priceLine } from "@/lib/landing/pricing-includes";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const metadata = {
   title: "Pricing",
-  description:
-    "Free during the beta. Type your Sleeper username and see every league you're in on one page.",
+  description: `${priceLine(founderProOpen())} Type your Sleeper username and see every league you're in on one page.`,
   alternates: { canonical: "/pricing" },
 };
 
@@ -29,16 +28,16 @@ export default function PricingPage() {
   // Until then the paid plan reads "Coming", so the page never offers a
   // plan nobody can buy. Static page: an override takes effect on the
   // next build.
-  const founderPro = flagOn("founder_pro_offer", "pricing");
+  const founderPro = founderProOpen();
   return (
     <>
       <SiteNav />
       <main className="flex-1 bg-background">
         <section>
           <div className="mx-auto max-w-3xl px-6 py-20 sm:py-28">
-            <Ticker label="Beta · every feature open" />
+            <Ticker label={founderPro ? "Founder Pro · first 100 accounts" : "Beta · every feature open"} />
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
-              Free during the beta.
+              {priceLine(founderPro)}
             </h1>
 
             <div className="mt-10 rounded-lg border border-border-soft bg-surface px-6 py-6">
