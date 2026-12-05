@@ -1,5 +1,6 @@
 import { YourTeams, type TeamTile } from "@/components/home/decision-feed";
 import { teamTile, type LeagueCharacter } from "@/lib/decisions/character";
+import { sampleYears } from "@/lib/landing/sample-time";
 
 /**
  * Homepage sample of the "Your teams" tiles on /home (2026-11-29).
@@ -11,13 +12,18 @@ import { teamTile, type LeagueCharacter } from "@/lib/decisions/character";
  * headlines from `classifyRosterPosture`, the fact sentence from
  * `characterSentence`, one dot per team in the group strip.
  */
-export const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueCharacter; move?: string }> = [
+type SampleCharacter = { id: string; name: string; c: LeagueCharacter; move?: string };
+
+/** Years come from the current season (`sampleYears`), never literals, so the sample never ages. */
+export function sampleCharacters(now: Date): SampleCharacter[] {
+  const y = sampleYears(now);
+  return [
   {
     id: "sample-1",
     name: "Couch GMs Dynasty",
     c: {
       kind: "dynasty",
-      posture: { category: "contender", headline: "1st of 12 in roster value, 4th in future picks: a 2026 contender that keeps its picks." },
+      posture: { category: "contender", headline: `1st of 12 in roster value, 4th in future picks: a ${y.season} contender that keeps its picks.` },
       strongest: { position: "WR", rank: 1, total: 12 },
       weakest: { position: "TE", rank: 10, total: 12 },
       me: { wins: 8, losses: 4, ties: 0, playoff_pct: 0.9, title_pct: 0.25 },
@@ -33,7 +39,7 @@ export const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueChara
     name: "Bar League Dynasty",
     c: {
       kind: "dynasty",
-      posture: { category: "win_now", headline: "3rd of 10 in roster value but 9th in future picks: the title push is 2026." },
+      posture: { category: "win_now", headline: `3rd of 10 in roster value but 9th in future picks: the title push is ${y.season}.` },
       strongest: { position: "RB", rank: 3, total: 10 },
       weakest: { position: "QB", rank: 10, total: 10 },
       me: { wins: 7, losses: 5, ties: 0, playoff_pct: 0.8, title_pct: 0.15 },
@@ -45,20 +51,27 @@ export const SAMPLE_CHARACTERS: Array<{ id: string; name: string; c: LeagueChara
     name: "Superflex Startup",
     c: {
       kind: "dynasty",
-      posture: { category: "rebuilder", headline: "Patient build: 11th of 12 in roster value, 4 future firsts through 2030. Title window opens 2028." },
+      posture: { category: "rebuilder", headline: `Patient build: 11th of 12 in roster value, 4 future firsts through ${y.fourthDraft}. Title window opens ${y.plus2}.` },
       strongest: { position: "QB", rank: 2, total: 12 },
       weakest: { position: "RB", rank: 12, total: 12 },
       me: { wins: 3, losses: 9, ties: 0, playoff_pct: 0.05, title_pct: 0.01 },
       rival: null,
     },
   },
-];
+  ];
+}
 
 /** Built by the app's own `teamTile`, so the sample copy follows the real tile rules. */
-export const SAMPLE_TILES: TeamTile[] = SAMPLE_CHARACTERS.flatMap(({ id, name, c, move }) => {
-  const t = teamTile(id, name, c);
-  return t ? [{ ...t, move: move ?? null }] : [];
-});
+export function sampleTiles(now: Date): TeamTile[] {
+  return sampleCharacters(now).flatMap(({ id, name, c, move }) => {
+    const t = teamTile(id, name, c);
+    return t ? [{ ...t, move: move ?? null }] : [];
+  });
+}
+
+/** Today's sample, for tests and lints. Components call `sampleTiles(new Date())` at render. */
+export const SAMPLE_CHARACTERS = sampleCharacters(new Date());
+export const SAMPLE_TILES = sampleTiles(new Date());
 
 export function SampleTeams() {
   return (
@@ -73,7 +86,7 @@ export function SampleTeams() {
       </div>
       {/* minmax(0,1fr) lets the tiles shrink to a phone column. */}
       <div className="[&_ul]:grid-cols-[minmax(0,1fr)]">
-        <YourTeams teams={SAMPLE_TILES} leagueHref={() => "#start"} />
+        <YourTeams teams={sampleTiles(new Date())} leagueHref={() => "#start"} />
       </div>
     </div>
   );

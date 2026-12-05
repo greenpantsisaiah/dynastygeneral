@@ -8,7 +8,7 @@
  */
 
 import fx from "./fixtures/real-leagues/izzydabomb.json";
-import { buildSimInputFromSleeper, computeKnownAbsences, KNOWN_ABSENCE_WEEKS } from "../src/lib/strategy/verdict/from-sleeper";
+import { buildSimInputFromSleeper, computeKnownAbsences, replacementPpg, KNOWN_ABSENCE_WEEKS } from "../src/lib/strategy/verdict/from-sleeper";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { playoffSettings } from "../src/lib/strategy/verdict/load";
 import type { SleeperMatchup, SleeperPlayer } from "../src/lib/sleeper/schemas";
@@ -124,6 +124,20 @@ console.log("\n── real-league snapshot ──");
   check("snapshot has injured starters to correct", total > 0, String(total));
   check("every absence is bounded and every league's title odds sum to 1", sane);
   check("the correction moves some teams' playoff odds by 2+ points", moved > 0, String(moved));
+}
+
+console.log("\n── a short hot streak is not the replacement (2026-12-04, 777.) ──");
+{
+  // McMillan-style case: a fill-in scored 31 over 3 games and "beat" the 26-point starter he covered for, so the
+  // absence cost 0 and the best starter going Out left expected wins unchanged. Shrunk toward the bench level,
+  // 3 games at 31 against a bench of 8 read 19.5, below the starter.
+  const mk = (pts: Record<string, number>) => ({ roster_id: 1, matchup_id: 1, points: 0, players: Object.keys(pts), starters: [], players_points: pts }) as unknown as SleeperMatchup;
+  const weeks: Record<number, SleeperMatchup[]> = { 1: [mk({ hot: 31 })], 2: [mk({ hot: 31 })], 3: [mk({ hot: 31, steady: 12 })], 4: [mk({ steady: 12 })] };
+  const raw = replacementPpg(weeks, 1, ["hot", "steady"], 5);
+  check("raw averages pick the 3-game streak", raw.player_id === "hot" && near(raw.ppg, 31));
+  const shrunk = replacementPpg(weeks, 1, ["hot", "steady"], 5, 8);
+  check("shrunk toward the bench level, the streak reads 19.5", shrunk.player_id === "hot" && near(shrunk.ppg, (3 * 31 + 3 * 8) / 6), JSON.stringify(shrunk));
+  check("and stays under a 26-point starter", shrunk.ppg < 26);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -128,7 +128,7 @@ export function PickForm({
             rows={hasPrefill ? 12 : 6}
             defaultValue={hasPrefill ? defaultPlayers.join("\n") : ""}
             placeholder="Jordan Addison&#10;DK Metcalf&#10;RJ Harvey&#10;Derrick Henry"
-            className={`${inputCls} resize-y font-mono text-sm`}
+            className={`${inputCls} resize-y font-mono text-base sm:text-sm`}
           />
         </Field>
         <Field label="Context (optional: constraints, trade-back interest, anything else)">

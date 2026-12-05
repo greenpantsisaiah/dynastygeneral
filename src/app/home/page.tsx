@@ -19,17 +19,17 @@ import { isAdminEmail } from "@/lib/auth/admin";
 import { flagOn } from "@/lib/flags/server";
 import { createClient } from "@/lib/supabase/server";
 import { getNflState } from "@/lib/sleeper";
-import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
-import { buildTradeDeskModel } from "@/lib/email/trade-desk/model";
-import { buildDecisionItems, type TradeItem } from "@/lib/decisions/items";
-import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById, loadEmailedTrades, overlayEmailedTrades, type EmailedTradeLookup } from "@/lib/decisions/emailed";
+import { briefOwnerName } from "@/lib/email/build-brief";
+import { type TradeItem } from "@/lib/decisions/items";
+import { composeWeekDecisions, loadWeekInputs } from "@/lib/decisions/week-decisions";
+import { loadEmailedClaims } from "@/lib/decisions/emailed-claims";
+import { holdAsk } from "@/lib/email/trade-desk/render";
+import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById, loadEmailedTrades, type EmailedTradeLookup } from "@/lib/decisions/emailed";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { ClosedNote, TradeCard } from "@/components/home/decision-feed";
 import { FocusScroll } from "@/components/home/focus-scroll";
 import { DecisionHome } from "@/components/home/decision-feed";
-import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { lineupPagePath } from "@/lib/email/game-day/links";
-import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 import { attachFirstMove, teamTile } from "@/lib/decisions/character";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { cachedPreview, previewCacheKey, previewLimitLine } from "@/lib/home/preview-cache";
@@ -126,42 +126,27 @@ export default async function HomePage({
   const season = nfl.season;
   const week = nfl.week;
   const seasonType = nfl.season_type;
-  const load = () =>
-    Promise.all([
-      buildBriefLeagues({
-        username,
-        season,
-        nflWeek: week,
-        seasonType,
-        logTag: "home",
-        withCharacter: true,
-      }),
-      seasonType === "regular" ? loadLineupDesk(username, season, week) : Promise.resolve(null),
-    ]);
-  const [{ leagues, resultsWeek }, lineups] = previewUsername
-    ? await cachedPreview(previewCacheKey(username, season, week), load)
-    : await load();
+  const load = () => loadWeekInputs({ username, season, week, seasonType, logTag: "home", withCharacter: true });
+  const inputs = previewUsername ? await cachedPreview(previewCacheKey(username, season, week), load) : await load();
+  const { leagues, lineups } = inputs;
   if (leagues.length === 0) {
     const trade = item?.startsWith("trade:") ? "That trade from your email is off: this account has no league to make it in. " : "";
     return <EmptyHome line={`${trade}No ${nfl.season} Sleeper leagues found for ${username}. Join or connect one and its decisions land here.`} />;
   }
   const now = new Date();
-  const model = buildTradeDeskModel({
+  // One build for /home and the league page (week-decisions.ts): the trade
+  // desk model, the email's claims pinned until the next brief, and a trade
+  // the email sent kept as emailed until its trade-by time.
+  const { items, digest, holds } = composeWeekDecisions({
+    inputs,
     ownerName: briefOwnerName(displayName, username),
     tier: user?.tier ?? "free",
-    resultsWeek,
-    leagues,
+    season: nfl.season,
     seasonStartDate: nfl.season_start_date,
-    // Same rule as the email: a trade whose trade-by time has passed is gone.
     now,
-  });
-  const live = buildDecisionItems({ model, season: nfl.season });
-  // A trade the email sent stays here as emailed until its trade-by time,
-  // so the email and the app never name different buyers.
-  const { items, digest } = overlayEmailedTrades({
-    ...live,
-    emailed: user ? await loadEmailedTrades(supabase, user.id, now) : [],
-    now,
+    emailedClaims: user ? await loadEmailedClaims(supabase, user.id, now) : null,
+    emailedTrades: user ? await loadEmailedTrades(supabase, user.id, now) : [],
+    lineups,
   });
 
   // An email link whose trade is no longer on the page (trade-by time
@@ -187,6 +172,13 @@ export default async function HomePage({
           items={items}
           focusId={item ?? null}
           closedNote={closedNote}
+          holds={holds.map((h) => ({
+            leagueId: h.leagueId,
+            leagueName: h.leagueName,
+            line: h.line,
+            changedFrom: h.changedFrom ?? null,
+            coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h))}`,
+          }))}
           lineups={lineups}
           teams={leagues.flatMap((l) => {
             const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
@@ -194,7 +186,7 @@ export default async function HomePage({
           }).sort((a, b) => b.order - a.order)}
           hrefs={{
             offer: (t) => `/leagues/${t.league_id}/trade?${q}${tradeCheckParams(t)}`,
-            coach: (t) => `/leagues/${t.league_id}/coach?${q}&ask=${encodeURIComponent(`Talk me through this call: ${t.title}`)}`,
+            coach: (t) => `/leagues/${t.league_id}/coach?${q}&ask=${encodeURIComponent(t.kind === "claim" ? t.coach_ask : `Talk me through this call: ${t.title}`)}`,
             lineup: (id) => lineupPagePath(id, username),
             league: (id) => `/leagues/${id}?${q}`,
             item: (i) => `/home?item=${encodeURIComponent(i.id)}`,
@@ -274,42 +266,6 @@ async function EmailedTradeView({ found, loginHref, now }: { found: EmailedTrade
       </main>
     </>
   );
-}
-
-/** Most time /home waits on the lineup panel before rendering without it. */
-const LINEUP_BUDGET_MS = 20_000;
-
-/**
- * This week's lineup panel (the Game Day email's three-analyst read). A
- * failure or a slow Sleeper never blocks /home: the page renders without
- * the card and the failure is logged with a tag, so it becomes an incident.
- */
-async function loadLineupDesk(username: string, season: string, week: number): Promise<LineupDesk | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
-      console.error("[home:lineups] lineup panel exceeded", LINEUP_BUDGET_MS, "ms; rendering without it");
-      resolve(null);
-    }, LINEUP_BUDGET_MS);
-  });
-  const work = (async () => {
-    try {
-      const res = await loadLineupPanel({ username, season, week, now: new Date(), logTag: "home:lineups" });
-      if ("error" in res) {
-        console.error("[home:lineups]", res.error);
-        return null;
-      }
-      return buildLineupDesk(res.panel);
-    } catch (err) {
-      console.error("[home:lineups]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
-      return null;
-    }
-  })();
-  try {
-    return await Promise.race([work, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /**

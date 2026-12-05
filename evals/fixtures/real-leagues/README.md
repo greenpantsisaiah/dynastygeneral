@@ -4,7 +4,7 @@ Committed captures of real Sleeper leagues, so cloud sessions (which cannot reac
 
 ## Refresh (weekly, before the Monday brief)
 
-On a machine that can reach Sleeper (Isaiah's Mac), from the repo root:
+The `capture-snapshot` workflow (`.github/workflows/capture-snapshot.yml`) now does this every Monday from GitHub's runners and opens a PR; dispatch it by hand from the Actions tab at any time. To capture manually, on a machine that can reach Sleeper, from the repo root:
 
 ```
 npx tsx scripts/capture-real-leagues.ts <sleeper_username>

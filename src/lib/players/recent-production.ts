@@ -38,6 +38,8 @@ export interface RecentProduction {
   /** The most recent known week and its points. */
   lastWeek: number;
   last: number;
+  /** His most recent known weeks in a row under SCORED_WEEK_PTS (0 when he scored last week). */
+  quiet: number;
 }
 
 type WeekPoints = Map<string, number>;
@@ -79,6 +81,7 @@ export function recentProductionReader(args: {
       perGame: pts.some((x) => x.p !== 0) ? pts.filter((x) => x.p !== 0).reduce((s, x) => s + x.p, 0) / pts.filter((x) => x.p !== 0).length : null,
       lastWeek: pts[0].week,
       last: pts[0].p,
+      quiet: (() => { let q = 0; for (const x of pts) { if (x.p >= SCORED_WEEK_PTS) break; q++; } return q; })(),
     };
   };
 }
@@ -86,6 +89,55 @@ export function recentProductionReader(args: {
 /** Scored in SCORED_WEEKS_FOR_ROLE of the last weeks: he has a role, not just a roster spot. */
 export function hasRecentRole(r: RecentProduction | null): boolean {
   return !!r && r.scored >= SCORED_WEEKS_FOR_ROLE;
+}
+
+/** Known weeks needed before "he has lost his job" is a fact, not a guess: the full window. */
+export const LOST_ROLE_MIN_KNOWN = RECENT_WEEKS;
+/** Latest weeks in a row without scoring: a bye plus one quiet game is not a lost job. */
+export const LOST_ROLE_MIN_QUIET = 2;
+/** Most scored weeks (of RECENT_WEEKS) a player can have and still read as out of a job. */
+export const LOST_ROLE_MAX_SCORED = 1;
+
+/**
+ * A veteran who has lost his job: healthy (not Out / IR), in his third
+ * season or later (years_exp 2+), and scoring in at most LOST_ROLE_MAX_SCORED of his last
+ * RECENT_WEEKS known weeks, with his last LOST_ROLE_MIN_QUIET weeks in a row
+ * quiet (a bye counts as 0, so one quiet week never flips a starter). He holds a roster spot and returns nothing this
+ * season, so he is the first drop ahead of a hurt player who has a role to
+ * come back to (Isaiah, 2026-12-03, Europa: the brief said drop Jalen
+ * McMillan, on IR and about to return, while Deshaun Watson sat healthy with
+ * no points in 3 of 4 weeks). Rookies and sophomores waiting for a job are not
+ * this: a development stash is a dynasty bet, not a lost job. When Sleeper's
+ * projections for the next PROJECTED_WEEKS weeks are in, they decide (see the
+ * body): recent points cannot tell a starter back from injury from a backup
+ * without a job (live Coach, Dec 3, told Isaiah to cut Jake Ferguson,
+ * Dallas's TE1, as "healthy, scored in 1 of 4").
+ */
+export function lostRole(args: { recent: RecentProduction | null; out: boolean; yearsExp: number | null | undefined; projected?: ProjectedWeeks | null }): boolean {
+  // Sleeper's projections for the coming weeks may CLEAR a lost job for anyone
+  // (projected to play = he has a job, whatever his recent weeks say: Jake
+  // Ferguson, DAL TE1 back from a knee injury, Dec 3). They may SET it only for
+  // a healthy veteran (years_exp 2+): a rookie or second-year stash and a
+  // hurt player are not "without a job" because they project 0 (reviewer on
+  // #357). A hurt veteran with no projected week is `noReturn`, its own tier.
+  const pj = args.projected;
+  if (pj && pj.of > 0 && pj.weeks > 0) return false;
+  if (pj && pj.of > 0 && pj.weeks === 0 && !args.out && args.yearsExp != null && args.yearsExp >= 2) return true;
+  const r = args.recent;
+  if (args.out || r == null || args.yearsExp == null || args.yearsExp < 2) return false;
+  return r.known >= LOST_ROLE_MIN_KNOWN && r.scored <= LOST_ROLE_MAX_SCORED && r.quiet >= LOST_ROLE_MIN_QUIET;
+}
+
+/**
+ * A hurt veteran (Out / IR, years_exp 2+) whom Sleeper projects for none of
+ * the coming weeks: nothing to return to soon (Deshaun Watson, IR after ACL
+ * surgery, Dec 3). Cut after a healthy veteran without a job and before
+ * anyone else, but only when the add outvalues him (the caller's gate), so a
+ * star out for a few weeks is never the drop.
+ */
+export function noReturn(args: { out: boolean; yearsExp: number | null | undefined; projected?: ProjectedWeeks | null }): boolean {
+  const pj = args.projected;
+  return args.out && args.yearsExp != null && args.yearsExp >= 2 && !!pj && pj.of > 0 && pj.weeks === 0;
 }
 
 const weekStatsSchema = z.array(
@@ -125,4 +177,85 @@ export function fetchWeekPoints(season: string, week: number, rec: number): Prom
     })());
   }
   return cache.get(key)!;
+}
+
+/** Coming weeks read for "will he score": the next two games. */
+export const PROJECTED_WEEKS = 2;
+/** A projection at or above this is a week he is expected to play. */
+export const PROJECTED_PLAYS_PTS = 1;
+
+export interface ProjectedWeeks {
+  /** Coming weeks (of PROJECTED_WEEKS) the source answered for anyone. */
+  of: number;
+  /** Of those, weeks he is projected to play (PROJECTED_PLAYS_PTS+). */
+  weeks: number;
+  /** Mean projected points over the weeks the source answered (0 when none). */
+  perWeek: number;
+}
+
+/**
+ * A reader over Sleeper's projections for the coming weeks (one map per
+ * week, fetchWeekProjections). A week whose map is empty (the source was
+ * down) is unknown and not counted, so a failed fetch never reads as
+ * "projected for nothing".
+ */
+export function projectedReader(byWeek: readonly WeekPoints[]): (id: string) => ProjectedWeeks | null {
+  const weeks = byWeek.filter((w) => w.size > 0);
+  if (weeks.length === 0) return () => null;
+  return (id) => {
+    const pts = weeks.map((w) => w.get(id) ?? 0);
+    return { of: weeks.length, weeks: pts.filter((p) => p >= PROJECTED_PLAYS_PTS).length, perWeek: pts.reduce((s, p) => s + p, 0) / weeks.length };
+  };
+}
+
+/** Fewer entries than this is a broken response, not a week of projections (a real week lists every rostered player). */
+export const MIN_PROJECTED_ENTRIES = 200;
+/** Projections move with injury news: a cached week is refetched after this long. */
+const PROJ_TTL_MS = 3 * 60 * 60 * 1000;
+const projCache = new Map<string, { at: number; p: Promise<WeekPoints> }>();
+
+/**
+ * Sleeper's projections for one coming week, with the league's reception
+ * points. Best effort: a failure logs `[week-projections]` and returns an
+ * empty map (unknown).
+ */
+export function fetchWeekProjections(season: string, week: number, rec: number): Promise<WeekPoints> {
+  const field = rec >= 1 ? "pts_ppr" : rec >= 0.5 ? "pts_half_ppr" : "pts_std";
+  const key = `${season}:${week}:${field}`;
+  const hit = projCache.get(key);
+  if (!hit || Date.now() - hit.at > PROJ_TTL_MS) {
+    projCache.set(key, { at: Date.now(), p: (async () => {
+      const out: WeekPoints = new Map();
+      try {
+        const res = await fetch(`https://api.sleeper.com/projections/nfl/${encodeURIComponent(season)}/${week}?season_type=regular`, { headers: { accept: "application/json" }, cache: "no-store" });
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        const parsed = weekStatsSchema.safeParse(await res.json());
+        if (!parsed.success) throw new Error(`schema: ${parsed.error.issues[0]?.message ?? "unknown"}`);
+        for (const e of parsed.data) {
+          const p = e.stats?.[field];
+          if (e.player_id && typeof p === "number") out.set(e.player_id, p);
+        }
+      } catch (err) {
+        console.error("[week-projections]", season, week, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        projCache.delete(key);
+      }
+      if (out.size < MIN_PROJECTED_ENTRIES) {
+        // A 200 with nothing (or a fragment) in it: a player missing from a
+        // partial map would read as "projected for nothing", so the week is
+        // unknown and drop calls fall back to recent points. Open an incident.
+        console.error("[week-projections:empty]", season, week, out.size);
+        projCache.delete(key);
+        return new Map() as WeekPoints;
+      }
+      return out;
+    })() });
+  }
+  return projCache.get(key)!.p;
+}
+
+/** The next PROJECTED_WEEKS weeks after `afterWeek`, fetched in parallel, as a reader. */
+export async function loadProjectedReader(args: { season: string; afterWeek: number; rec: number; lastWeek?: number }): Promise<(id: string) => ProjectedWeeks | null> {
+  const weeks: number[] = [];
+  for (let w = args.afterWeek + 1; w <= args.afterWeek + PROJECTED_WEEKS && w <= (args.lastWeek ?? 18); w++) weeks.push(w);
+  return projectedReader(await Promise.all(weeks.map((w) => fetchWeekProjections(args.season, w, args.rec))));
 }

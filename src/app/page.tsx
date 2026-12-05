@@ -10,6 +10,7 @@ import {
   TuesdaySection,
 } from "@/components/landing/brief-sections";
 import { Waitlist } from "@/components/landing/waitlist";
+import { flagOn } from "@/lib/flags/server";
 
 const DESCRIPTION =
   "What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. Free during the beta.";
@@ -47,6 +48,10 @@ const jsonLd = {
   },
 };
 
+// The samples compute their years from today (src/lib/landing/sample-time.ts).
+// Re-render daily so a statically built page never shows last season.
+export const revalidate = 86400;
+
 export default function HomePage() {
   return (
     <>
@@ -56,7 +61,7 @@ export default function HomePage() {
       />
       <SiteNav />
       <main className="flex-1">
-        <Hero />
+        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} />
         <GameDaySection />
         <TuesdaySection />
         <AnalystsSection />

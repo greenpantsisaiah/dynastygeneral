@@ -72,8 +72,9 @@ export function TuesdaySection() {
             It also looks back at the week: the points your lineup left on
             the bench and the swap that cost the most, and how last
             week&apos;s trade calls played out. When a starting spot is
-            empty or a starter is out, it names the free agent worth
-            claiming and the player to drop.
+            empty or a starter is out, it checks the waiver wire: it names
+            the free agent worth claiming and, when your roster is full, the
+            player to drop, or says why no claim is worth a roster spot.
           </p>
         </div>
         <SampleTradeCard />

@@ -11,15 +11,20 @@
  *  - and an unrostered player at that position, on an NFL team and not
  *    injured. For an upgrade his value must beat the drop's; for an empty
  *    slot any healthy starter beats nobody.
- * The drop is the lowest-value bench player at any skill position (never
- * one the lineup needs this week, never IR or taxi), with the reason, and a
- * close second named so the user can talk it through with Coach.
+ * The drop follows the ONE drop order (`compareDrops`, roster-room.ts): a
+ * veteran who has lost his job first (when the add outvalues him), then the
+ * least value; never one the lineup needs this week, never IR or taxi. The
+ * three analysts read the same list (`dropVoices`), and the card prints
+ * their split in one line, so the email and Coach argue from one call.
  *
  * No points projection and no FAAB amount: the bid is "your call" until
  * bids are graded. Pure: build-brief passes everything in.
  */
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
+import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
+import { compareDrops, dropRoleOf, wontScoreLine } from "@/lib/roster/roster-room";
+import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -36,6 +41,53 @@ export interface WaiverPlayerFact {
   status?: string | null;
   /** Sleeper depth chart slot (1 = starter); null when he is not on it. */
   depthOrder?: number | null;
+  /** Sleeper years_exp (0 = rookie). */
+  yearsExp?: number | null;
+  age?: number | null;
+}
+
+const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);
+
+/**
+ * Why a stash claim was withdrawn, from the pool the engine checked. Says
+ * "everyone on your bench is projected to score" only when that is true; a
+ * young stash projected for nothing, or a player who will not score but is
+ * worth more than the add, is named with his own reason (reviewer on #358).
+ */
+function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string } | null; id: string }[], adds = 1): string {
+  const name = (p: (typeof pool)[number]) => p.f?.name ?? p.id;
+  const plays = (p: (typeof pool)[number]) => !!p.projected && p.projected.weeks > 0;
+  const worthMore = pool.filter((p) => !plays(p) && (p.lost_role || p.no_return)).map(name);
+  const young = pool.filter((p) => !plays(p) && !p.lost_role && !p.no_return).map(name);
+  if (!worthMore.length && !young.length) return "everyone on your bench is projected to score";
+  const parts: string[] = [];
+  if (young.length) parts.push(`${nameList(young)} ${young.length > 1 ? "are young stashes" : "is a young stash"} to hold`);
+  if (worthMore.length) parts.push(`${nameList(worthMore)} will not score but ${worthMore.length > 1 ? "are" : "is"} worth more than ${adds === 1 ? "him" : adds === 2 ? "either of them" : "any of them"}`);
+  if (pool.some(plays)) parts.push("everyone else is projected to score");
+  return `nobody on your bench should go for ${adds === 1 ? "him" : "them"}: ${parts.join("; ")}`;
+}
+
+const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null) =>
+  `No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}` : ""}.`;
+
+/**
+ * A claim the engine checked and withdrew: the add would only be a stash and
+ * no lineup-safe drop will not score and is worth less (Isaiah, Dec 3: keep Jalen
+ * McMillan). Printed as one line so the brief and /home say what was checked.
+ */
+export interface ClaimHold {
+  leagueId: string;
+  leagueName: string;
+  position: Position;
+  add: { id: string; name: string; team: string | null; value: number };
+  /** Other stashes withdrawn in the same league; one line names them all. */
+  alsoAdds?: { id: string; name: string; team: string | null; value: number }[];
+  keep: { id: string; name: string } | null;
+  line: string;
+  /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
+  changedFrom?: string | null;
+  /** "stash": a claim the engine withdrew. "checked": no claim fired, and the line says what was checked (OR16). */
+  kind?: "stash" | "checked";
 }
 
 export interface WaiverClaim {
@@ -48,6 +100,10 @@ export interface WaiverClaim {
   dropWhy?: string | null;
   /** A second bench player within CLOSE_DROP value points: the drop is a judgment call. */
   dropAlt?: { name: string; value: number } | null;
+  /** The three analysts on this drop (dropVoices over the same ordered pool). */
+  dropVoices?: DropVoices | null;
+  /** /home only: the drops the brief named, when the engine's drop order has since changed (pinEmailedClaims). */
+  dropChangedFrom?: string[] | null;
   /** More drops when the roster is over its limit: one add then needs overLimit + 1 cuts. */
   extraDrops?: { id: string; name: string; value: number; position?: Position | null }[];
   /** Active players over the league's roster spots (0 when at or under). */
@@ -95,11 +151,20 @@ export function waiverClaims(args: {
   valueOf: (id: string) => number | undefined;
   /** Active roster spots (league.roster_positions length). Unknown means assume full. */
   rosterSpots?: number | null;
+  /** Recent weeks per player (recentProductionReader), so a veteran who lost his job reads as the drop. */
+  recentOf?: (id: string) => RecentProduction | null;
+  /** Sleeper projections for the coming weeks (loadProjectedReader). */
+  projectedOf?: (id: string) => ProjectedWeeks | null;
+  /** A stash claim withdrawn because every drop is projected to score: the line that says what was checked (OR16). */
+  onHold?: (h: ClaimHold) => void;
 }): WaiverClaim[] {
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
   const taxi = new Set(args.taxiIds);
-  const all = args.myPlayerIds.map((id) => ({ id, f: args.facts(id), v: args.valueOf(id) ?? 0 }));
+  const all = args.myPlayerIds.map((id) => {
+    const f = args.facts(id);
+    return { id, f, v: args.valueOf(id) ?? 0, ...dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, projected: args.projectedOf?.(id), recent: args.recentOf?.(id) }) };
+  });
   const healthy = (p: (typeof all)[number]) => !isOut(p.f?.injury) && !reserve.has(p.id) && !taxi.has(p.id);
   // Players a lineup needs this week: the best healthy ones up to the starter count at each position.
   const needed = new Set<string>();
@@ -121,6 +186,8 @@ export function waiverClaims(args: {
   type P = (typeof all)[number];
   const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean }[] = [];
   const usedAdds = new Set<string>();
+  const holds: ClaimHold[] = [];
+  const holdPools: P[][] = [];
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -136,13 +203,39 @@ export function waiverClaims(args: {
     // An upgrade takes a lineup spot at its own position, so the weakest player there may go.
     const sameSpot = (empty ? droppable : mine.filter((p) => !reserve.has(p.id) && !taxi.has(p.id))).filter((p) => p.f?.position === pos);
     const pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
-    const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0);
+    const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0); // pool is value-ordered here
     const add = args.available.find(
       (p) => p.position === pos && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active") && !usedAdds.has(p.id) && (args.valueOf(p.id) ?? 0) > floor,
     );
     if (!add) continue;
     const addV = args.valueOf(add.id) ?? 0;
     if (!empty && addV < 1) continue;
+    // A value stash never costs a player who will score (Isaiah, Dec 3: "add Mac
+    // Jones, drop Jalen McMillan" cut a WR projected back this week for a QB who
+    // would not start). With projections known and no open spot, the drop must
+    // be someone Sleeper projects for none of the coming weeks, worth less than
+    // the add; if nobody fits, the stash is not worth a roster spot.
+    const stash = !empty && !!hurt;
+    const projKnown = pool.some((p) => p.projected && p.projected.of > 0);
+    if (stash && projKnown && startSlack < 1) {
+      const idlePool = pool.filter((p) => (p.lost_role || p.no_return) && p.v < addV);
+      if (!idlePool.length) {
+        // Say what was checked (OR16): the add, why it is a stash, and who stays.
+        const keep = [...pool].sort((a, b) => a.v - b.v)[0];
+        usedAdds.add(add.id);
+        holds.push({
+          leagueId: args.leagueId,
+          leagueName: args.leagueName,
+          position: pos,
+          add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
+          keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
+          line: holdLine(args.leagueName, [{ name: add.name, value: addV }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null),
+        });
+        holdPools.push([...pool]);
+        continue;
+      }
+      pool.splice(0, pool.length, ...idlePool);
+    }
     usedAdds.add(add.id);
     const statusOf = (p: P) => (reserve.has(p.id) && !isOut(p.f?.injury) ? "IR" : (p.f?.injury ?? "Out"));
     const best = starters[0]?.f?.name;
@@ -159,7 +252,7 @@ export function waiverClaims(args: {
       ? `${empty === need ? "No healthy" : `Only ${fit.length} healthy`} ${pos}${empty === need ? `${need > 1 ? "s" : ""} to start` : `${fit.length !== 1 ? "s" : ""} for ${need} starting spots`}${hurtText ? `: ${hurtText}` : "."}`
       : hurt
         ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317: Hurts on IR, Goff and McCarthy start).
-          `${hurt.f?.name ?? "A starter"} (${statusOf(hurt)}) is out, but ${joinNames(fit.slice(0, need).map((p) => p.f?.name ?? p.id))} start${need === 1 ? "s" : ""} at ${pos} either way, so ${add.name} is a value stash, not a lineup fix.`
+          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but ${joinNames(fit.slice(0, need).map((p) => p.f?.name ?? p.id))} start${need === 1 ? "s" : ""} at ${pos} either way, so ${add.name} is a value stash, not a lineup fix.`
         : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
     drafts.push({
       claim: {
@@ -179,17 +272,69 @@ export function waiverClaims(args: {
   }
   // Every empty starting slot gets its claim; otherwise the league's best upgrade.
   const gainOf = (d: (typeof drafts)[number]) => Math.round(d.addV - Math.max(0, d.empty ? -1 : startSlack >= 1 ? 0 : (d.pool[0]?.v ?? 0)));
+  // The drop order (compareDrops): a veteran without a job goes first, but only when the add outvalues him.
+  const dropOrder = (d: (typeof drafts)[number]) =>
+    [...d.pool].sort((a, b) =>
+      compareDrops(
+        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV },
+        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV },
+      ),
+    );
   const emptyDrafts = drafts.filter((d) => d.empty);
   const picked = emptyDrafts.length ? emptyDrafts : [...drafts].sort((a, b) => gainOf(b) - gainOf(a)).slice(0, 1);
   let slack = startSlack;
   const usedDrops = new Set<string>();
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
   const why = (p: P) => `${p.f?.name ?? p.id} (${valuePts(p.v)}${isOut(p.f?.injury) ? `, ${p.f?.injury}` : ""})`;
+  // A withdrawn stash is said out loud only when the league gets no claim at all.
+  // One line per league, naming every withdrawn stash (live Dec 4: Europa
+  // printed two near-identical lines, Mac Jones and Pat Freiermuth), but only
+  // when every hold says the same thing: the reason is measured against each
+  // add ("worth more than him") and the keep can differ by position, so a
+  // merged line could be false for the second add. Otherwise one line each.
+  if (!picked.length && holds.length) {
+    const [first, ...rest] = holds;
+    const same = rest.every((h, i) => holdReason(holdPools[i + 1]) === holdReason(holdPools[0]) && h.keep?.id === first.keep?.id);
+    if (rest.length && same) {
+      args.onHold?.({
+        ...first,
+        alsoAdds: rest.map((h) => h.add),
+        line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null),
+      });
+    } else {
+      holds.forEach((h) => args.onHold?.(h));
+    }
+  }
+  // No claim and no withdrawn stash: still say what was checked (OR16, QA on #395:
+  // The Final Countdown led with "Nothing to trade" and no word on waivers).
+  if (!picked.length && !holds.length && args.onHold) {
+    const eligible = args.available.filter(
+      (p) => p.position != null && WAIVER_POSITIONS.includes(p.position) && (args.starterReqs[p.position] ?? 0) > 0 && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active"),
+    );
+    const best = [...eligible].sort((a, b) => (args.valueOf(b.id) ?? 0) - (args.valueOf(a.id) ?? 0))[0];
+    const weakest = droppable[0];
+    if (best) {
+      const bv = args.valueOf(best.id) ?? 0;
+      const wName = weakest ? weakest.f?.name ?? weakest.id : null;
+      const tail = weakest && bv <= weakest.v
+        ? `is worth ${Math.round(weakest.v - bv) < 1 ? "no more than" : `${valuePts(weakest.v - bv)} less than`} your weakest bench player, ${wName} (${valuePts(weakest.v)})`
+        : "would not start for you, and no starting spot is empty, hurt or thin";
+      args.onHold({
+        leagueId: args.leagueId,
+        leagueName: args.leagueName,
+        position: best.position!,
+        add: { id: best.id, name: best.name, team: best.team, value: Math.round(bv) },
+        keep: weakest ? { id: weakest.id, name: wName! } : null,
+        kind: "checked",
+        line: `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${tail}.`,
+      });
+    }
+  }
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;
     const overLimit = Math.max(0, dropsNeeded - 1);
-    const free = d.pool.filter((p) => !usedDrops.has(p.id));
+    const free = dropOrder(d).filter((p) => !usedDrops.has(p.id));
     const cut = free.slice(0, dropsNeeded);
     cut.forEach((p) => usedDrops.add(p.id));
     const [drop, ...extra] = cut;
@@ -205,10 +350,31 @@ export function waiverClaims(args: {
           ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so adding ${d.claim.add.name} needs no drop.`
           : drop && extra.length
             ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
-            : drop
-              ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
-              : null,
-      dropAlt: drop && next && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
+            : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
+              ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
+              : drop
+                ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
+                : null,
+      dropAlt: drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
+      dropVoices:
+        dropsNeeded > 0
+          ? dropVoices(
+              free.map((p) => ({
+                id: p.id,
+                name: p.f?.name ?? p.id,
+                position: (p.f?.position ?? d.claim.position) as Position,
+                value: p.v,
+                out: p.out,
+                lost_role: p.lost_role && p.v < d.addV,
+                no_return: p.no_return && p.v < d.addV,
+                recent: p.recent,
+                projected: p.projected,
+                age: p.f?.age ?? null,
+                injury: p.f?.injury ?? null,
+              })),
+              dropsNeeded,
+            )
+          : null,
       gain: Math.round(d.addV - Math.max(0, floor)),
     };
   });
