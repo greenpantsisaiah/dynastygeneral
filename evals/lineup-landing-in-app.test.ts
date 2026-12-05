@@ -37,7 +37,7 @@ async function main() {
   const snap = loadRealLeagueSnapshot(USER);
   installSnapshotFetch(snap);
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
-  const { buildLineupLanding, SLEEPER_LINK_LABEL } = await import("../src/lib/email/game-day/landing");
+  const { buildLineupLanding, SLEEPER_CHANGE_LABEL, SLEEPER_OPEN_LABEL } = await import("../src/lib/email/game-day/landing");
   const { LineupLandingView } = await import("../src/components/lineup/lineup-landing");
   const ns = snap.nfl_state as { season: string; week: number };
   const leagues = (snap.leagues as Array<{ league: { league_id: string; name: string } }>).map((l) => l.league);
@@ -73,7 +73,11 @@ async function main() {
     if (lineup) {
       check(`${name}: Coach opens on this lineup`, !!coach && coach.href.startsWith(`/leagues/${lg.league_id}/coach?username=${USER}&season=${ns.season}&ask=`), coach?.href);
     }
-    check(`${name}: Sleeper is a secondary link whose label names no league`, !!sleeper && sleeper.text.startsWith(SLEEPER_LINK_LABEL) && !sleeper.text.includes(name) && !/bg-accent/.test(sleeper.attrs), JSON.stringify(sleeper));
+    check(`${name}: Sleeper is a secondary link whose label names no league`, !!sleeper && !sleeper.text.includes(name) && !/bg-accent/.test(sleeper.attrs), JSON.stringify(sleeper));
+    // design-qa on #400: "Make the change" only when the call has a change; skipped, kicked off, optimal and unread states just open Sleeper.
+    const expected = v.verb === "Fix" ? SLEEPER_CHANGE_LABEL : SLEEPER_OPEN_LABEL;
+    check(`${name}: the Sleeper label follows the call (${v.verb})`, !!sleeper && sleeper.text.startsWith(expected), `${v.verb} | ${sleeper?.text}`);
+    check(`${name}: a call with nothing to change never says to change anything`, v.verb === "Fix" || !/make the change|before you change/i.test(text), text.match(/[^.]*(make the change|before you change)[^.]*/i)?.[0]);
     check(`${name}: no link sends the main path to sleeper.com`, anchors.filter((a) => /sleeper\.(com|app)/.test(a.href)).every((a) => a.action === "sleeper"), anchors.map((a) => a.href).join(" "));
     check(`${name}: no copy promises to open a league in Sleeper`, !/open [^.]{0,40} in Sleeper/i.test(text), text.match(/open [^.]{0,40} in Sleeper/i)?.[0]);
   }

@@ -14,7 +14,7 @@ import { ROW_MAX_CHARS, pendingChecks, rowLine, actionLeagues, actionVerb, agree
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
-import { buildLineupLanding, SLEEPER_LINK_LABEL } from "../src/lib/email/game-day/landing";
+import { buildLineupLanding, SLEEPER_CHANGE_LABEL, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
 import type { WeekGame } from "../src/lib/email/game-day/lineup";
@@ -515,10 +515,17 @@ console.log("owner rules");
     const notIn = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: null, miss: "not_member" });
     check("OR7: a username outside the league says so", /isn't in Test League/.test(notIn.call), notIn.call);
     const setL = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, fixes: [], swaps: [], matchups: [] } });
+    check("a lineup with changes is a Fix, an optimal one is not", land.verb === "Fix" && setL.verb !== "Fix", `${land.verb} ${setL.verb}`);
+    check("a could-not-read page names the league page, not 'your' breakdown", [unread, noUser, bad, notIn].every((v) => v.leagueLabel === "See the Test League league page"), unread.leagueLabel);
     // Isaiah, 2026-12-04: "Open 12 Man. in Sleeper" opened a different league. Our own page is the main action; Sleeper never is, and its link names no league.
-    for (const v of [land, setL, unread, noUser, skip, bad, notIn]) {
+    for (const v of [land, setL, unread, noUser, skip, bad, notIn, buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: { ...at10, allKickedOff: true } })]) {
       check(`in-app first: the main action is our league page, not Sleeper (${v.call.slice(0, 30)})`, v.leagueHref.startsWith("/leagues/L1") && !/sleeper/i.test(v.leagueHref) && !/sleeper/i.test(v.leagueLabel), JSON.stringify(v));
-      check("in-app first: the Sleeper link names no league", v.sleeperLabel === SLEEPER_LINK_LABEL && !v.sleeperLabel.includes("Test League"), v.sleeperLabel);
+      check("in-app first: the Sleeper link names no league", !v.sleeperLabel.includes("Test League"), v.sleeperLabel);
+      // design-qa on #400: only a call with a change to make says "Make the change"; every other state just opens Sleeper.
+      const hasChange = v.verb === "Fix";
+      check(`the Sleeper label follows the state (${v.verb}: ${v.call.slice(0, 30)})`, v.sleeperLabel === (hasChange ? SLEEPER_CHANGE_LABEL : SLEEPER_OPEN_LABEL), `${v.verb} ${v.sleeperLabel}`);
+      check(`no state without a change tells the user to change anything (${v.call.slice(0, 30)})`, hasChange || !/make the change|before you change/i.test(`${v.sleeperLabel} ${v.handoff}`), `${v.sleeperLabel} | ${v.handoff}`);
+      check(`every state names the league in the Sleeper handoff (${v.call.slice(0, 30)})`, v.handoff.includes("Test League"), v.handoff);
       check("in-app first: no copy promises to open a league in Sleeper", !/open [^.]{0,40} in Sleeper/i.test(`${v.call} ${v.handoff} ${v.leagueLabel}`), `${v.call} | ${v.handoff}`);
     }
     const withUser = buildLineupLanding({ leagueId: "L1", leagueName: "Test League", week: 12, lineup: at10, username: "izzy", season: "2026" });

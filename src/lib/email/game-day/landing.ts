@@ -39,12 +39,23 @@ export interface LineupLanding {
   handoff: string;
 }
 
-/** The Sleeper link's label. It never names a league (Sleeper picks which league it opens). */
-export const SLEEPER_LINK_LABEL = "Make the change in Sleeper";
+/**
+ * The Sleeper link's labels. Neither names a league (Sleeper picks which league
+ * it opens). "Make the change" only when the call above has a change to make;
+ * every other state (already optimal, best ball, kicked off, could not read)
+ * just opens Sleeper (design-qa on #400, 2026-12-05).
+ */
+export const SLEEPER_CHANGE_LABEL = "Make the change in Sleeper";
+export const SLEEPER_OPEN_LABEL = "Open Sleeper";
 
-export function handoffLine(leagueName: string): string {
+export function sleeperLabelFor(verb: LineupLanding["verb"]): string {
+  return verb === "Fix" ? SLEEPER_CHANGE_LABEL : SLEEPER_OPEN_LABEL;
+}
+
+export function handoffLine(leagueName: string, verb: LineupLanding["verb"] = "Fix"): string {
   const n = tidy(leagueName.trim());
   const q = `"${n.replace(/\.+$/, "")}"`;
+  if (verb !== "Fix") return `Sleeper opens whichever league you looked at last, not always this one. If the name at the top isn't ${q}, pick it from your league list.`;
   return `Sleeper opens whichever league you looked at last, not always this one. Check that the name at the top of Sleeper says ${q} before you change anything; if not, pick ${q} from your league list.`;
 }
 
@@ -79,6 +90,9 @@ export function buildLineupLanding(a: { leagueId: string; leagueName: string; we
   const l = a.lineup;
   const name = tidy((l?.leagueName ?? a.leagueName).trim());
   const g = l?.game ?? null;
+  const verb: LineupLanding["verb"] = l && !l.allKickedOff ? actionVerb(l) : "Open";
+  // A could-not-read link has no trusted username, so the page is the league's, not "your" breakdown.
+  const missed = !l && !a.skipped;
   return {
     leagueId: a.leagueId,
     leagueName: name,
@@ -86,12 +100,12 @@ export function buildLineupLanding(a: { leagueId: string; leagueName: string; we
     matchup: g ? `${g.myTeam} (${g.myRecord}) vs ${g.opponent} (${g.oppRecord})` : null,
     stakes: g && !l?.allKickedOff ? stakesLine(g) : null,
     call: callFor(l, name, a.week, a.skipped, a.miss),
-    verb: l && !l.allKickedOff ? actionVerb(l) : "Open",
+    verb,
     leagueHref: leaguePageHref(a.leagueId, a.miss === "unknown_username" || a.miss === "not_member" ? null : a.username),
-    leagueLabel: `See your full ${name} breakdown`,
+    leagueLabel: missed ? `See the ${name} league page` : `See your full ${name} breakdown`,
     coachHref: l && a.username ? lineupCoachHref({ leagueId: a.leagueId, leagueName: name, week: a.week, username: a.username, season: a.season }) : null,
     sleeperHref: sleeperWebLineupHref(a.leagueId),
-    sleeperLabel: SLEEPER_LINK_LABEL,
-    handoff: handoffLine(name),
+    sleeperLabel: sleeperLabelFor(verb),
+    handoff: handoffLine(name, verb),
   };
 }

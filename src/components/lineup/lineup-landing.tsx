@@ -14,11 +14,22 @@ export function LineupLandingView({ v }: { v: LineupLanding }) {
         {v.week ? `Week ${v.week} lineup` : "Lineup"} · {v.leagueName}
       </p>
       <h1 className="mt-2 font-serif text-2xl font-semibold leading-snug">
-        {/* Keep each side together so a record never breaks as "(2-" / "9)". */}
+        {/* A long team name must not scroll the page sideways at 390px (Dynasty Disasters measured 435px). */}
         {(v.matchup ?? v.leagueName).split(" vs ").map((side, i) => (
           <span key={i}>
             {i > 0 && " vs "}
-            <span className="whitespace-nowrap">{side}</span>
+            {/* The team name wraps on its words; the record stays whole so it never breaks as "(2-" / "9)". */}
+            {(() => {
+              const m = side.match(/^(.*?)(\s\([^)]*\))$/);
+              return m ? (
+                <>
+                  <span className="break-words">{m[1]}</span>
+                  <span className="whitespace-nowrap">{m[2]}</span>
+                </>
+              ) : (
+                <span className="break-words">{side}</span>
+              );
+            })()}
           </span>
         ))}
       </h1>
@@ -28,11 +39,11 @@ export function LineupLandingView({ v }: { v: LineupLanding }) {
         <p className="mt-1">{v.call}</p>
       </div>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Link href={v.leagueHref} data-action="primary" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 font-semibold text-background">
+        <Link href={v.leagueHref} data-action="primary" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 text-center font-semibold text-background">
           {v.leagueLabel} →
         </Link>
         {v.coachHref && (
-          <Link href={v.coachHref} data-action="coach" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border-strong px-4 font-semibold text-foreground">
+          <Link href={v.coachHref} data-action="coach" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border-strong px-4 text-center font-semibold text-foreground">
             Ask Coach about this lineup →
           </Link>
         )}
