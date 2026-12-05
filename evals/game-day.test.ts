@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { ROW_MAX_CHARS, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
@@ -25,6 +25,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { buildSimInputFromSleeper } from "../src/lib/strategy/verdict/from-sleeper";
+import { openClaims, openTrades } from "../src/lib/email/game-day/moves";
+import type { WaiverClaim } from "../src/lib/email/trade-desk/waivers";
+import type { TradeItem } from "../src/lib/decisions/items";
 
 let failed = 0;
 function check(name: string, cond: boolean, detail?: string) {
@@ -483,8 +486,10 @@ console.log("owner rules");
   // OR1: the big-game section ends in a move or an explicit lineup verdict.
   if (/biggest game/i.test(txt)) check("OR1: biggest game carries a lineup verdict or move", /lineup (is already your best|: (Make \d+ change|No change|Already optimal|Check it))/.test(txt));
   // OR2: every per-league lineup line is a verdict, and the first analyst rules on the key lineup.
-  const lineupLines = txt.split("\n").filter((l) => /^\s+Lineup:/.test(l));
-  check("OR2: every league card carries a Lineup line", lineupLines.length > 0 && lineupLines.every((l) => /Lineup: (Make \d+ change|No change|Already optimal|Check it)/.test(l)));
+  // Option A (Isaiah, 2026-12-05): no per-league cards. Every read league is accounted for once in "Your moves":
+  // a move row, an inactives-check row, or the "already optimal" line.
+  const movesPart = txt.slice(txt.indexOf("1. LINEUPS"), txt.indexOf("2. WAIVERS"));
+  check("OR2: every read league has a lineup call in Your moves", panel.leagues.every((l) => movesPart.includes(l.leagueName.trim())), panel.leagues.map((l) => l.leagueName).filter((n) => !movesPart.includes(n.trim())).join(", "));
   // Owner feedback 2026-11-29: "Lineup: See the Gambler above" is a non-answer. Every league states its own call.
   check("OR2b: no league card defers its lineup call to another section", !/see the (gambler|strategist|moneyballer)/i.test(txt) && !/see the (gambler|strategist|moneyballer)/i.test(em.html));
   // OR6 (Isaiah, twice on 2026-11-28): the hero opens with the decision count. Mirrors heroOpensWithDecisionCount (#184).
@@ -622,6 +627,7 @@ console.log("send guard");
       return "skip" in r ? [] : [r];
     }) as LeagueLineup[];
     const p13 = { week: 13, leagues: all13, skipped: [] };
+    const s13checks = pendingChecks(p13).length;
     const txt = [...reads(p13).flatMap((v) => v.lines), agreeLine(all13), ...all13.map((l) => lineupVerdict(l)), ...all13.map((l) => lineupVerdict(l, true))].join(" ");
     check("real week 13: no status roll call on any card", !statusRecital(txt), statusRecital(txt) ?? "");
     check("real week 13: no 'No healthy bench player can replace' line without a move", !/No healthy bench player can replace/.test(txt), txt.match(/No healthy bench[^.]*\./)?.[0] ?? "");
@@ -684,13 +690,31 @@ console.log("send guard");
       }
     }
     const p13 = { week: 13, leagues: all13, skipped: [] };
+    const s13checks = pendingChecks(p13).length;
     const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
     // A hole whose free agent was found says his name; "a free-agent RB" is left only where nobody with a role was.
     check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(`${fa.name} (${fa.team} ${fa.pos}, ${fa.reason})`)), named.map(({ fa }) => fa.name).join(", "));
     for (const c of all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter))) {
-      const n = em.text.split(`${c.starter!.name} is ruled out by`).length - 1;
-      check(`if-out move for ${c.starter!.name} is said at most twice in the email (Strategist + league card)`, n >= 1 && n <= 2, String(n));
+      const n = em.text.split(`If ${c.starter!.name} is ruled out`).length - 1;
+      check(`if-out move for ${c.starter!.name} is said at most twice in the email (headline + inactives table)`, n >= 1 && n <= 2, String(n));
     }
+    // Option A (Isaiah approved 2026-12-05): forecast right after the headline, then ONE "Your moves" panel with
+    // Lineups, Waivers, Trades in that order, then root for/against, then the decision ask with a Coach button.
+    const h = em.html;
+    const at = (t: string) => h.indexOf(t);
+    check("option A: forecast sits right after the hero, before Your moves", at("Weekend forecast") > 0 && at("Weekend forecast") < at("Your moves"));
+    check("option A: Lineups, Waivers, Trades in that order", at("1. Lineups") > at("Your moves") && at("1. Lineups") < at("2. Waivers") && at("2. Waivers") < at("3. Trades"));
+    check("option A: root for comes after Your moves", at("Root for, root against") > at("3. Trades"));
+    check("option A: no three-analyst panel and no per-league game cards", !/your (three|two) analysts/i.test(h) && !/Your \d+ games? this week/.test(h));
+    check("option A: the ask is about a decision and offers Coach", em.text.includes("What's one decision you're stuck on before kickoff?") && /\/coach\?username=/.test(h));
+    const movesTxt = em.text.slice(em.text.indexOf("1. LINEUPS"), em.text.indexOf("2. WAIVERS"));
+    for (const m of collectMoves(p13)) check(`option A: move "${m.row}" is listed once`, movesTxt.split(m.row).length - 1 === 1);
+    check("option A: 'already optimal' is said at most once in Your moves", (movesTxt.match(/already optimal/g) ?? []).length <= 2 && (movesTxt.match(/No changes needed/g) ?? []).length <= 1);
+    check("option A: inactives check carries a calendar link", s13checks === 0 || /calendar\.google\.com\/calendar\/render\?action=TEMPLATE/.test(h));
+    // Waivers show only claims that change a lineup (a stale stash drop never resurfaces on game day).
+    const stash = { leagueId: all13[0].leagueId, leagueName: all13[0].leagueName, position: "QB", add: { id: "x1", name: "Stash Guy", team: "NE", value: 10 }, drop: { id: "d1", name: "Jalen McMillan", value: 6 }, reason: "value stash", reasonKind: "stash", gain: 4, runsLabel: null, faab: false } as unknown as WaiverClaim;
+    check("option A: a stash claim is not shown on game day", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: ["d1"] }]])).length === 0);
+    check("option A: a closed trade window hides an emailed trade", openTrades([{ id: "t1", league_id: "L", kind: "trade" } as unknown as TradeItem], [{ leagueId: "L", leagueName: "L", open: false }]).length === 0);
     // One starter used in two leagues is named once in the order box (render review: "Derrick Henry, Derrick Henry").
     const dup = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter).map((f) => ({ ...l, fixes: [f] })));
     const twice = dup.length ? [dup[0], { ...dup[0], leagueId: "dup-league", leagueName: "Dup League" }] : [];

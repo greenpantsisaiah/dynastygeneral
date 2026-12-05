@@ -19,7 +19,7 @@ const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-s
 const MONO = "'SFMono-Regular',Menlo,Consolas,monospace";
 
 /** One color per league so cards are easy to tell apart (Isaiah, 2026-11-28; OR9). */
-const LEAGUE_COLORS = ["#C2410C", "#1D4ED8", "#047857", "#7C3AED", "#B91C1C", "#0E7490", "#A16207", "#BE185D"];
+export const LEAGUE_COLORS = ["#C2410C", "#1D4ED8", "#047857", "#7C3AED", "#B91C1C", "#0E7490", "#A16207", "#BE185D"];
 
 /** Most names shown on each side of root for / root against. */
 export const MAX_ROOT = 5;
@@ -235,6 +235,18 @@ export function renderGamesText(a: { leagues: LeagueLineup[]; lineupHref: (leagu
     if (forYou.length) out.push("  Root for:", ...forYou.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, true, asOf)}`), ...more(forYou));
     if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`), ...more(against));
   }
+  return out.join("\n");
+}
+
+/** Root for and against as plain text (the text twin of renderRootHtml). */
+export function renderRootText(leagues: LeagueLineup[]): string {
+  const { forYou, against } = rootRows(leagues);
+  if (!forYou.length && !against.length) return "";
+  const asOf = leagues[0]?.asOf ?? new Date();
+  const more = (rs: RootRow[]) => (rs.length > MAX_ROOT ? [`    and ${rs.length - MAX_ROOT} more`] : []);
+  const out = ["ROOT FOR, ROOT AGAINST (games not yet started)"];
+  if (forYou.length) out.push("  Root for:", ...forYou.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, true, asOf)}`), ...more(forYou));
+  if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`), ...more(against));
   return out.join("\n");
 }
 
