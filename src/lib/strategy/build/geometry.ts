@@ -30,7 +30,8 @@ export function mapBandLines(): { ageX: [number, number]; starY: [number, number
 }
 
 /** Each league's dot color: the plan leagues keep their plan-section color, the rest take the next unused ones. */
-export const BUILD_DOTS = ["#B91C1C", "#047857", "#A16207", "#0E7490", "#C2410C", "#6D28D9", "#2A5BA3", "#7C5CC4"];
+/** Eight hues that stay apart on a phone (design-qa #441: two purples, two blues and two oranges read as pairs). */
+export const BUILD_DOTS = ["#B91C1C", "#047857", "#D97706", "#1D4ED8", "#DB2777", "#6D28D9", "#0891B2", "#57534E"];
 
 /**
  * Label boxes for the image's named dots: right of the dot, else left, else
@@ -42,6 +43,7 @@ export function placeLabels(
   box: { left: number; top: number; right: number; bottom: number },
   charW: number,
   lineH: number,
+  gap = 20,
 ): Array<{ x: number; y: number; align: "left" | "right" }> {
   const placed: Array<{ l: number; t: number; r: number; b: number }> = [];
   const hit = (a: { l: number; t: number; r: number; b: number }) => placed.some((p) => a.l < p.r && a.r > p.l && a.t < p.b && a.b > p.t);
@@ -54,14 +56,14 @@ export function placeLabels(
     let chosen: { x: number; y: number; align: "left" | "right"; r: { l: number; t: number; r: number; b: number } } | null = null;
     for (const t of tries) {
       const y = p.y + t.dy * lineH;
-      const l = t.dx === 1 ? p.x + 20 : p.x - 20 - w;
+      const l = t.dx === 1 ? p.x + gap : p.x - gap - w;
       const r = { l, t: y - lineH / 2, r: l + w, b: y + lineH / 2 };
       if (r.l < box.left || r.r > box.right || r.t < box.top || r.b > box.bottom || hit(r)) continue;
       chosen = { x: t.dx === 1 ? l : l + w, y, align: t.dx === 1 ? "left" : "right", r };
       break;
     }
     if (!chosen) {
-      const l = p.x + 20;
+      const l = p.x + gap;
       chosen = { x: l, y: p.y, align: "left", r: { l, t: p.y - lineH / 2, r: l + w, b: p.y + lineH / 2 } };
     }
     placed.push(chosen.r);

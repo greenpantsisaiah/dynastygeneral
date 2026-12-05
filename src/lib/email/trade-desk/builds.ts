@@ -11,7 +11,7 @@ import type { DeskLeague, LeagueKind } from "./model";
 import { planDots } from "./plans";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { mapPayload, type MapPayload } from "@/lib/strategy/build/map-image";
-import type { TeamBuild } from "@/lib/strategy/build/classify";
+import { packRooms, type TeamBuild } from "@/lib/strategy/build/classify";
 
 export const BUILDS_KICKER = "How your teams are built";
 
@@ -62,18 +62,20 @@ export function buildBuildsSection(leagues: DeskLeague[]): BuildsSection | null 
   }
   if (!entries.length) return null;
   const teams = leagues.flatMap((l) =>
-    (l.builds ?? []).map((b) => ({ age: b.age, topShare: b.topShare, mine: b.isMe ? { dot: dots.get(l.leagueId) ?? BUILD_DOTS[0], label: l.leagueName.trim() } : null })),
+    (l.builds ?? []).map((b) => ({ age: b.age, topShare: b.topShare, mine: b.isMe ? { dot: dots.get(l.leagueId) ?? BUILD_DOTS[0], label: l.leagueName.trim(), nameLine: b.nameLine, rooms: packRooms(b.rooms) } : null })),
   );
   const rosters = teams.length;
+  // Age is a dynasty question (one-season leagues reset every year), so the headline compares dynasty and keeper teams only.
+  const longRun = entries.filter((e) => !isOneSeason(e.kind));
   let headline: string;
-  if (entries.length === 1) {
-    const e = entries[0];
-    headline = `${e.leagueName}: ${e.build.nameLine}.`;
+  const byAge = [...longRun].sort((a, b) => a.build.age - b.build.age);
+  const young = byAge[0];
+  const old = byAge[byAge.length - 1];
+  if (longRun.length >= 2 && fmtAge(young.build.age) !== fmtAge(old.build.age)) {
+    headline = `Youngest core: ${young.leagueName} (${fmtAge(young.build.age)} years). Oldest: ${old.leagueName} (${fmtAge(old.build.age)} years).`;
   } else {
-    const byAge = [...entries].sort((a, b) => a.build.age - b.build.age);
-    const young = byAge[0];
-    const old = byAge[byAge.length - 1];
-    headline = `Youngest: ${young.leagueName} (${fmtAge(young.build.age)}). Oldest: ${old.leagueName} (${fmtAge(old.build.age)}).`;
+    const e = longRun[0] ?? entries[0];
+    headline = `${e.leagueName}: ${e.build.nameLine}.`;
   }
   const sub = `Each dot is one of the ${rosters} rosters in your leagues. Left is younger, higher means more value in the top 3 players. Tap the map to explore it.`;
   return {

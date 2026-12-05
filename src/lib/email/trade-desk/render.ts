@@ -28,7 +28,7 @@ import type { ClaimHold, WaiverClaim } from "./waivers";
 import { PLANS_KICKER, type PlansEntry, type PlansSection } from "./plans";
 import { BUILDS_KICKER, buildKindNote, type BuildsEntry } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
-import { ROOM_WORD, BUILD_POSITIONS, type RoomRead } from "@/lib/strategy/build/classify";
+import { ROOM_WORD, ROOMS_FOOTNOTE, BUILD_POSITIONS, type RoomRead } from "@/lib/strategy/build/classify";
 import { planName } from "@/lib/strategy/posture/plan";
 
 /** A league page link that identifies the reader's roster even when signed out. */
@@ -970,9 +970,13 @@ const ROOM_CHIP: Record<RoomRead["level"], { bg: string; fg: string }> = {
   light: { bg: "#FEE2E2", fg: "#991B1B" },
 };
 const BUILD_INK = "#0E7490";
-/** The live map on /home (sign-in keeps the destination, like the brief's other /home links). */
-function buildsHref(appUrl: string): string {
-  return `${appUrl.replace(/\/$/, "")}/home#builds`;
+/**
+ * The live map on /home. It carries the same signed payload as the image, so a
+ * signed-out reader (most taps from a phone's mail app) lands on a view-only
+ * map instead of a login wall (design-qa #441); signed in, /home scrolls to it.
+ */
+function buildsHref(appUrl: string, q: string | null): string {
+  return `${appUrl.replace(/\/$/, "")}/home?item=builds${q ? `&${q}` : ""}#builds`;
 }
 function roomChipHtml(r: RoomRead): string {
   const c = ROOM_CHIP[r.level];
@@ -989,15 +993,15 @@ function buildsEntryHtml(e: BuildsEntry, href: string): string {
 function buildsHtml(m: TradeDeskModel, appUrl: string): string {
   const s = m.builds;
   if (!s) return "";
-  const href = buildsHref(appUrl);
   const q = signedMapQuery(s.map);
+  const href = buildsHref(appUrl, q);
   const img = q
     ? `<a href="${esc(href)}" style="display:block;margin-top:12px;"><img src="${esc(`${appUrl}/api/img/build-map?${q}`)}" width="552" alt="${esc(s.alt)}" style="display:block;width:100%;max-width:552px;height:auto;border:1px solid ${C.rule};border-radius:8px;"></a>`
     : "";
   return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${BUILDS_KICKER}</div>
 ${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${img}${s.entries.map((e) => buildsEntryHtml(e, href)).join("")}
 <div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${BUILD_INK};">Explore the map on your home page &rarr;</a></div>
-<div style="margin-top:6px;font:11px/1.4 ${SANS};color:${C.mute};">Rooms are ranked against your league by the value of the starters plus one. Elite: top 3 with well above the league's share. Light: bottom 3 with well below it.</div>`, BUILD_INK);
+<div style="margin-top:6px;font:11px/1.4 ${SANS};color:${C.mute};">${esc(ROOMS_FOOTNOTE)}</div>`, BUILD_INK);
 }
 function buildsText(m: TradeDeskModel, appUrl: string): string[] {
   const s = m.builds;
@@ -1007,7 +1011,7 @@ function buildsText(m: TradeDeskModel, appUrl: string): string[] {
     const note = buildKindNote(e.kind);
     out.push(`${e.leagueName}: ${e.build.nameLine}`, `Core age ${e.build.age.toFixed(1)}, top 3 hold ${Math.round(e.build.topShare * 100)}% of the top 15's value${note ? ` (${note})` : ""}.`, BUILD_POSITIONS.map((pos) => `${pos} ${ROOM_WORD[e.build.rooms[pos].level]} ${ordinal(e.build.rooms[pos].rank)}`).join(" · "), "");
   }
-  out.push(`Explore the map: ${buildsHref(appUrl)}`, "");
+  out.push(`Explore the map: ${buildsHref(appUrl, signedMapQuery(s.map))}`, ROOMS_FOOTNOTE, "");
   return out;
 }
 

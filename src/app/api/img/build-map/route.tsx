@@ -11,8 +11,8 @@ import { BUILD_DOTS, mapBandLines, mapPoint, placeLabels } from "@/lib/strategy/
 export const runtime = "nodejs";
 
 const W = 1104;
-const H = 760;
-const PAD = { l: 78, r: 24, t: 24, b: 96 };
+const H = 820;
+const PAD = { l: 120, r: 20, t: 20, b: 130 };
 const PW = W - PAD.l - PAD.r;
 const PH = H - PAD.t - PAD.b;
 const INK = "#1F2937";
@@ -33,8 +33,8 @@ export async function GET(req: Request) {
     };
     const lines = mapBandLines();
     const mine = p.m.map(([a, s, c, label]) => ({ ...at(a, s), color: BUILD_DOTS[c] ?? BUILD_DOTS[0], label }));
-    const LINE = 30;
-    const spots = placeLabels(mine, { left: PAD.l + 4, top: PAD.t + 2, right: PAD.l + PW - 4, bottom: PAD.t + PH - 2 }, 13.5, LINE);
+    const LINE = 44;
+    const spots = placeLabels(mine, { left: PAD.l + 4, top: PAD.t + 2, right: PAD.l + PW - 4, bottom: PAD.t + PH - 2 }, 20.5, LINE, 30);
     return new ImageResponse(
       (
         <div style={{ width: W, height: H, display: "flex", position: "relative", backgroundColor: "#FBFAF7", fontFamily: "sans-serif" }}>
@@ -50,25 +50,25 @@ export async function GET(req: Request) {
             { t: "Prime", x: (lines.ageX[0] + lines.ageX[1]) / 2 },
             { t: "Veteran", x: (lines.ageX[1] + 1) / 2 },
           ].map((b) => (
-            <div key={b.t} style={{ position: "absolute", left: PAD.l + b.x * PW - 60, top: H - PAD.b + 12, width: 120, display: "flex", justifyContent: "center", fontSize: 24, color: MUTE }}>{b.t}</div>
+            <div key={b.t} style={{ position: "absolute", left: PAD.l + b.x * PW - 90, top: H - PAD.b + 10, width: 180, display: "flex", justifyContent: "center", fontSize: 36, color: MUTE }}>{b.t}</div>
           ))}
           {[
             { t: "Stars", y: lines.starY[0] / 2 },
             { t: "Even", y: (lines.starY[0] + lines.starY[1]) / 2 },
             { t: "Deep", y: (lines.starY[1] + 1) / 2 },
           ].map((b) => (
-            <div key={b.t} style={{ position: "absolute", left: 4, top: PAD.t + b.y * PH - 14, width: 62, display: "flex", justifyContent: "flex-end", fontSize: 22, color: MUTE }}>{b.t}</div>
+            <div key={b.t} style={{ position: "absolute", left: 2, top: PAD.t + b.y * PH - 22, width: 108, display: "flex", justifyContent: "flex-end", fontSize: 34, color: MUTE }}>{b.t}</div>
           ))}
           {p.o.map(([a, s], i) => {
             const q = at(a, s);
-            return <div key={`o${i}`} style={{ position: "absolute", left: q.x - 8, top: q.y - 8, width: 16, height: 16, borderRadius: 8, backgroundColor: "#C9C6BE", display: "flex" }} />;
+            return <div key={`o${i}`} style={{ position: "absolute", left: q.x - 10, top: q.y - 10, width: 20, height: 20, borderRadius: 10, backgroundColor: "#C9C6BE", display: "flex" }} />;
           })}
           {mine.map((q, i) => (
-            <div key={`m${i}`} style={{ position: "absolute", left: q.x - 15, top: q.y - 15, width: 30, height: 30, borderRadius: 15, backgroundColor: q.color, border: "4px solid #FFFFFF", display: "flex" }} />
+            <div key={`m${i}`} style={{ position: "absolute", left: q.x - 20, top: q.y - 20, width: 40, height: 40, borderRadius: 20, backgroundColor: q.color, border: "4px solid #FFFFFF", display: "flex" }} />
           ))}
           {mine.map((q, i) => {
             const sp = spots[i];
-            const w = 300;
+            const w = 420;
             return (
               <div
                 key={`l${i}`}
@@ -81,7 +81,7 @@ export async function GET(req: Request) {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: sp.align === "left" ? "flex-start" : "flex-end",
-                  fontSize: 24,
+                  fontSize: 37,
                   fontWeight: 700,
                   color: INK,
                 }}
@@ -90,7 +90,7 @@ export async function GET(req: Request) {
               </div>
             );
           })}
-          <div style={{ position: "absolute", left: PAD.l, right: PAD.r, bottom: 10, display: "flex", justifyContent: "space-between", fontSize: 20, color: MUTE }}><span>Across: core age. Up: share of value in the top 3.</span><span>dynastygeneral.app</span></div>
+          <div style={{ position: "absolute", left: PAD.l, right: PAD.r, bottom: 12, display: "flex", justifyContent: "space-between", fontSize: 30, color: MUTE }}><span>Across: core age. Up: top 3 share.</span><span>dynastygeneral.app</span></div>
         </div>
       ),
       { width: W, height: H, headers: { "Cache-Control": "public, max-age=604800, immutable" } },

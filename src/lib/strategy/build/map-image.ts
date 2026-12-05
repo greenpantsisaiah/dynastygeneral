@@ -8,15 +8,17 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { BUILD_DOTS } from "./geometry";
+import { mapLabelText, unpackRooms } from "./bands";
 
 export const MAP_MAX_POINTS = 300;
 const LABEL_MAX = 18;
+const LINE_MAX = 80;
 
 export interface MapPayload {
   /** Other rosters: [age x10, top share x1000]. */
   o: Array<[number, number]>;
-  /** The reader's teams: [age x10, top share x1000, dot index, label]. */
-  m: Array<[number, number, number, string]>;
+  /** The reader's teams: [age x10, top share x1000, dot index, label, name line, packed rooms]. */
+  m: Array<[number, number, number, string, string, string]>;
 }
 
 function secret(): string | null {
@@ -26,17 +28,16 @@ const sign = (d: string, key: string) => createHmac("sha256", `build-map:${key}`
 
 /** Image labels keep text only: an emoji in a league name would make the renderer fetch an emoji font at send time. */
 export function mapLabel(name: string): string {
-  const t = name.replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu, "").replace(/\s+/g, " ").trim();
-  return t.length <= LABEL_MAX ? t : `${t.slice(0, LABEL_MAX - 1).trimEnd()}\u2026`;
+  return mapLabelText(name, LABEL_MAX);
 }
 
-export function mapPayload(teams: Array<{ age: number; topShare: number; mine: { dot: string; label: string } | null }>): MapPayload {
+export function mapPayload(teams: Array<{ age: number; topShare: number; mine: { dot: string; label: string; nameLine: string; rooms: string } | null }>): MapPayload {
   const o: MapPayload["o"] = [];
   const m: MapPayload["m"] = [];
   for (const t of teams) {
     const a = Math.round(t.age * 10);
     const s = Math.round(t.topShare * 1000);
-    if (t.mine) m.push([a, s, Math.max(0, BUILD_DOTS.indexOf(t.mine.dot)), mapLabel(t.mine.label)]);
+    if (t.mine) m.push([a, s, Math.max(0, BUILD_DOTS.indexOf(t.mine.dot)), mapLabel(t.mine.label), t.mine.nameLine.slice(0, LINE_MAX), t.mine.rooms]);
     else o.push([a, s]);
   }
   return { o: o.slice(0, Math.max(0, MAP_MAX_POINTS - m.length)), m: m.slice(0, MAP_MAX_POINTS) };
@@ -60,7 +61,7 @@ export function readMapQuery(d: string | null, s: string | null, key = secret())
     const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
     if (!Array.isArray(p.o) || !Array.isArray(p.m) || p.o.length + p.m.length > MAP_MAX_POINTS) return null;
     if (!p.o.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]))) return null;
-    if (!p.m.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]) && num(x[2]) && typeof x[3] === "string" && x[3].length <= LABEL_MAX)) return null;
+    if (!p.m.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]) && num(x[2]) && typeof x[3] === "string" && x[3].length <= LABEL_MAX && typeof x[4] === "string" && x[4].length <= LINE_MAX && typeof x[5] === "string" && !!unpackRooms(x[5]))) return null;
     return p;
   } catch {
     return null;

@@ -67,6 +67,21 @@ export const AGE_WORD: Record<AgeBand, string> = { young: "Young", prime: "Prime
 export const STAR_WORD: Record<StarBand, string> = { deep: "deep", even: "even", stars: "stars" };
 export const ROOM_WORD: Record<RoomLevel, string> = { elite: "Elite", strong: "Strong", middle: "Middle", light: "Light" };
 
+/** The footnote every surface prints under the rooms (numbers from the constants above). */
+export const ROOMS_FOOTNOTE = `Each room is ranked in its league by the value of its starters plus one backup. Elite: top 3 and at least ${ROOM_ELITE_INDEX} times the league's average share of value at that position. Light: bottom 3 and at most ${ROOM_LIGHT_INDEX} times it.`;
+
+/** Rooms packed for the signed map payload: "m9,l9,e1,s4" in QB, RB, WR, TE order. */
+export function packRooms(rooms: Record<BuildPos, RoomRead>): string {
+  return BUILD_POSITIONS.map((p) => `${rooms[p].level[0]}${rooms[p].rank}`).join(",");
+}
+export function unpackRooms(s: string): Array<{ pos: BuildPos; level: RoomLevel; rank: number }> | null {
+  const parts = s.split(",");
+  if (parts.length !== 4) return null;
+  const lv: Record<string, RoomLevel> = { e: "elite", s: "strong", m: "middle", l: "light" };
+  const out = parts.map((x, i) => ({ pos: BUILD_POSITIONS[i], level: lv[x[0]], rank: Number(x.slice(1)) }));
+  return out.every((r) => r.level && Number.isInteger(r.rank) && r.rank > 0 && r.rank < 40) ? out : null;
+}
+
 export function ageBandOf(age: number): AgeBand {
   return age <= BUILD_AGE_BANDS[0] ? "young" : age > BUILD_AGE_BANDS[1] ? "veteran" : "prime";
 }
@@ -76,8 +91,14 @@ export function starBandOf(share: number): StarBand {
 
 export function buildNameLine(b: Pick<TeamBuild, "ageBand" | "starBand" | "lead" | "light">): string {
   // "balanced" is a retired posture id the brief lints out, so a build with no lead room says so in words.
-  const parts = b.lead ? [AGE_WORD[b.ageBand], `${b.lead}-led`, STAR_WORD[b.starBand]] : [AGE_WORD[b.ageBand], STAR_WORD[b.starBand], "no standout room"];
+  const parts = b.lead ? [AGE_WORD[b.ageBand], `${b.lead}-led`, STAR_WORD[b.starBand]] : [AGE_WORD[b.ageBand], STAR_WORD[b.starBand], "no Elite room"];
   if (b.light.length) parts.push(`light at ${b.light.join(" and ")}`);
   return parts.join(", ");
 }
 
+
+/** A league name as a map label: text only (no emoji), cut to `max` characters. */
+export function mapLabelText(name: string, max: number): string {
+  const t = name.replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu, "").replace(/\s+/g, " ").trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}\u2026`;
+}

@@ -7,10 +7,14 @@
  * on any dot shows that team's name line and room chips.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { TeamBuild, RoomLevel } from "@/lib/strategy/build/bands";
-import { BUILD_POSITIONS, ROOM_WORD } from "@/lib/strategy/build/bands";
-import { mapBandLines, mapPoint } from "@/lib/strategy/build/geometry";
+import { BUILD_POSITIONS, ROOM_WORD, ROOMS_FOOTNOTE } from "@/lib/strategy/build/bands";
+import { mapBandLines, mapPoint, placeLabels } from "@/lib/strategy/build/geometry";
+import { mapLabelText } from "@/lib/strategy/build/bands";
+
+/** The /home item an emailed map links to (`/home?item=builds&d=&s=#builds`). */
+export const BUILDS_ITEM = "builds";
 
 export interface BuildMapLeague {
   leagueId: string;
@@ -22,9 +26,9 @@ export interface BuildMapLeague {
   builds: TeamBuild[];
 }
 
-const W = 640;
-const H = 420;
-const PAD = { l: 64, r: 10, t: 10, b: 40 };
+const W = 520;
+const H = 380;
+const PAD = { l: 56, r: 8, t: 8, b: 34 };
 const PW = W - PAD.l - PAD.r;
 const PH = H - PAD.t - PAD.b;
 
@@ -43,7 +47,11 @@ function ordinal(n: number): string {
 
 type Pick = { leagueId: string; rosterId: number };
 
-export function BuildMap({ leagues }: { leagues: BuildMapLeague[] }) {
+/**
+ * `othersTappable` is false on the signed-out view of an emailed map, which
+ * knows where the other rosters sit but carries nothing else about them.
+ */
+export function BuildMap({ leagues, othersTappable = true, footer = null }: { leagues: BuildMapLeague[]; othersTappable?: boolean; footer?: ReactNode }) {
   const [only, setOnly] = useState<string | null>(null);
   const mineFirst = leagues.find((l) => l.builds.some((b) => b.isMe));
   const firstMine = mineFirst ? { leagueId: mineFirst.leagueId, rosterId: mineFirst.builds.find((b) => b.isMe)!.rosterId } : null;
@@ -65,12 +73,14 @@ export function BuildMap({ leagues }: { leagues: BuildMapLeague[] }) {
   const selBuild = sel?.builds.find((b) => b.rosterId === picked!.rosterId) ?? null;
   const others = dots.filter((d) => !d.b.isMe);
   const mine = dots.filter((d) => d.b.isMe);
+  const labelPts = mine.map((d) => ({ x: d.x, y: d.y, label: mapLabelText(d.l.leagueName, 14) }));
+  const labels = placeLabels(labelPts, { left: PAD.l + 2, top: PAD.t + 2, right: PAD.l + PW - 2, bottom: PAD.t + PH - 2 }, 7.6, 17, 13).map((p, i) => ({ ...p, label: labelPts[i].label }));
 
   return (
-    <section id="builds" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-soft bg-surface p-5">
+    <section id="builds" data-floating-avoid="" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-soft bg-surface p-5">
       <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">How your teams are built</h2>
       <p className="text-sm text-muted">
-        Each dot is a roster in your leagues. Left is younger, higher means more value in the top 3 players. Tap a dot.
+        Each dot is a roster in your leagues. Left is younger, higher means more value in the top 3 players. Tap {othersTappable ? "a dot" : "one of your teams"}.
       </p>
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
         <button
@@ -107,7 +117,7 @@ export function BuildMap({ leagues }: { leagues: BuildMapLeague[] }) {
           ["Prime", (lines.ageX[0] + lines.ageX[1]) / 2],
           ["Veteran", (lines.ageX[1] + 1) / 2],
         ].map(([t, x]) => (
-          <text key={t as string} x={PAD.l + (x as number) * PW} y={H - 10} textAnchor="middle" fontSize="19" fill="currentColor" fillOpacity={0.6}>
+          <text key={t as string} x={PAD.l + (x as number) * PW} y={H - 10} textAnchor="middle" fontSize="15" fill="currentColor" fillOpacity={0.6}>
             {t}
           </text>
         ))}
@@ -116,16 +126,16 @@ export function BuildMap({ leagues }: { leagues: BuildMapLeague[] }) {
           ["Even", (lines.starY[0] + lines.starY[1]) / 2],
           ["Deep", (lines.starY[1] + 1) / 2],
         ].map(([t, y]) => (
-          <text key={t as string} x={PAD.l - 8} y={PAD.t + (y as number) * PH + 6} textAnchor="end" fontSize="19" fill="currentColor" fillOpacity={0.6}>
+          <text key={t as string} x={PAD.l - 8} y={PAD.t + (y as number) * PH + 6} textAnchor="end" fontSize="15" fill="currentColor" fillOpacity={0.6}>
             {t}
           </text>
         ))}
         {others.map((d) => {
           const on = picked?.leagueId === d.l.leagueId && picked.rosterId === d.b.rosterId;
           return (
-            <g key={`${d.l.leagueId}:${d.b.rosterId}`} onClick={() => setPicked({ leagueId: d.l.leagueId, rosterId: d.b.rosterId })} className="cursor-pointer">
-              <circle cx={d.x} cy={d.y} r={14} fill="transparent" />
-              <circle cx={d.x} cy={d.y} r={on ? 7 : 5} fill={on ? "#9CA3AF" : "#A8A49B"} fillOpacity={on ? 1 : 0.7} stroke={on ? "currentColor" : "none"} strokeWidth={on ? 2 : 0} />
+            <g key={`${d.l.leagueId}:${d.b.rosterId}`} onClick={othersTappable ? () => setPicked({ leagueId: d.l.leagueId, rosterId: d.b.rosterId }) : undefined} className={othersTappable ? "cursor-pointer" : undefined}>
+              <circle cx={d.x} cy={d.y} r={othersTappable ? 12 : 0} fill="transparent" />
+              <circle cx={d.x} cy={d.y} r={on ? 6 : 4} fill={on ? "#9CA3AF" : "#A8A49B"} fillOpacity={on ? 1 : 0.7} stroke={on ? "currentColor" : "none"} strokeWidth={on ? 2 : 0} />
             </g>
           );
         })}
@@ -134,10 +144,15 @@ export function BuildMap({ leagues }: { leagues: BuildMapLeague[] }) {
           return (
             <g key={`${d.l.leagueId}:${d.b.rosterId}`} onClick={() => setPicked({ leagueId: d.l.leagueId, rosterId: d.b.rosterId })} className="cursor-pointer">
               <circle cx={d.x} cy={d.y} r={16} fill="transparent" />
-              <circle cx={d.x} cy={d.y} r={on ? 11 : 9} fill={d.l.dot} stroke={on ? "currentColor" : "#FFFFFF"} strokeWidth={on ? 3 : 1.5} />
+              <circle cx={d.x} cy={d.y} r={on ? 10 : 8} fill={d.l.dot} stroke={on ? "currentColor" : "#FFFFFF"} strokeWidth={on ? 3 : 1.5} />
             </g>
           );
         })}
+        {labels.map((t, i) => (
+          <text key={`lab${i}`} x={t.x} y={t.y + 5} textAnchor={t.align === "left" ? "start" : "end"} fontSize="14" fontWeight={600} fill="currentColor" className="pointer-events-none">
+            {t.label}
+          </text>
+        ))}
       </svg>
       {sel && selBuild && (
         <div className="flex flex-col gap-1.5 rounded-lg border border-border-strong p-3">
@@ -172,9 +187,8 @@ export function BuildMap({ leagues }: { leagues: BuildMapLeague[] }) {
           )}
         </div>
       )}
-      <p className="text-xs text-muted-2">
-        Rooms are ranked against the league by the value of the starters plus one. Elite: top 3 with well above the league&apos;s share. Light: bottom 3 with well below it.
-      </p>
+      <p className="text-xs text-muted-2">{ROOMS_FOOTNOTE}</p>
+      {footer}
     </section>
   );
 }

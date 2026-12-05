@@ -12,7 +12,7 @@
 import type { ReactNode } from "react";
 import { ClientCopy } from "@/components/decision/client-copy";
 import { FocusScroll } from "@/components/home/focus-scroll";
-import { BuildMap, type BuildMapLeague } from "@/components/home/build-map";
+import { BuildMap, BUILDS_ITEM, type BuildMapLeague } from "@/components/home/build-map";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import type {
   ClaimItem,
@@ -931,10 +931,9 @@ export function DecisionHome({
         </section>
 
         {closedNote && <ClosedNote note={closedNote} />}
-        <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : null} />
+        <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : focusId === BUILDS_ITEM && builds.length ? "builds" : null} />
 
         <YourTeams teams={teams} leagueHref={hrefs.league} />
-        <BuildMap leagues={builds.map((b) => ({ ...b, href: hrefs.league(b.leagueId) }))} />
 
         {lineupsLead && lineupCard}
 
@@ -972,6 +971,9 @@ export function DecisionHome({
 
 
         <QuietList items={quiet} hrefFor={hrefs.item} />
+
+        {/* Below the week's decisions (design-qa #441): who your teams are, after what needs you. */}
+        <BuildMap leagues={builds.map((b) => ({ ...b, href: hrefs.league(b.leagueId) }))} />
 
         {actCalls.length > 0 && (
           <section className="flex flex-col gap-3">
