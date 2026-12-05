@@ -315,6 +315,8 @@ const JOURNEYS = [
             problems.push(`${id}: leads with "${leadText}" and names no move (issue #298)`);
           }
         }
+        // One fold screenshot per league, so a PR can show each real league it touches.
+        await page.screenshot({ path: join(OUT, `league-${id}-${USER}-${width}.png`) }).catch(() => {});
         if (width === "phone") {
           await page.evaluate(() => window.scrollTo(0, 400));
           const p = await uncovered(page, lead, "first decision headline");

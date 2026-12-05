@@ -506,6 +506,11 @@ export function buildLeagueLineup(args: {
   const slots = ((league.roster_positions ?? []) as string[]).filter((s) => s !== "BN" && s !== "TAXI" && s !== "IR");
   if (starters.length === 0 || slots.length === 0) return { skip: "no lineup this week" };
   const rosterIds = (row?.players ?? (mine.players as string[] | undefined) ?? []).filter((id) => !isEmpty(id));
+  // A roster with no players is not a team in play (a chopped guillotine
+  // team, or a league whose draft never ran). Naming 15 free agents to "fill
+  // the empty QB" there is noise (ad funnel audit 2026-12-04, thomas798354,
+  // an 18-team guillotine league at 0-0 in week 13).
+  if (rosterIds.length === 0) return { skip: "no players on this roster", settled: true };
   const reserve = new Set([...((mine.reserve as string[] | undefined) ?? []), ...((mine.taxi as string[] | undefined) ?? [])]);
 
   let lp: Map<string, Map<number, number>> | null = null;

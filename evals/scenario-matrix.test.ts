@@ -750,6 +750,26 @@ async function main() {
         }
         if (sc.name === "sunday_send") check(`${sc.name}: the fixture has a contending seller with sell candidates`, contendingSellers > 0, `${contendingSellers}`);
         check(`${sc.name}: a contending seller is never told to sell to its title rival`, armedRivals.length === 0, armedRivals.slice(0, 3).join(" | "));
+        // A team still in this season's title race (odds at or above an average
+        // team's share, or alive / on a bye / champion in the bracket) never wears
+        // a tank, rebuilder or teardown label (design-qa on #412: the label went
+        // back to "Tank" for a 9-3 team once the bracket started).
+        const NOT_CONTENDING_LABELS = new Set(["tank", "rebuilder", "teardown"]);
+        const mislabeled: string[] = [];
+        let racingLabeled = 0;
+        for (const l of leagues) {
+          const cat = l.character?.posture?.category;
+          if (!cat) continue;
+          const v = l.verdict;
+          const racing = v
+            ? isContending(v.odds.title_pct, Object.values(v.league_odds).length)
+            : !!l.playoff && ["alive", "bye", "champion"].includes(l.playoff.status.kind);
+          if (!racing) continue;
+          racingLabeled++;
+          if (NOT_CONTENDING_LABELS.has(cat)) mislabeled.push(`${l.leagueName}: ${cat}`);
+        }
+        if (sc.name === "playoffs_week15") check(`${sc.name}: the fixture has a labeled team still in the bracket`, racingLabeled > 0, `${racingLabeled}`);
+        check(`${sc.name}: a team in the title race is never labeled tank / rebuilder / teardown`, mislabeled.length === 0, mislabeled.join(" | "));
         const model = buildTradeDeskModel({ ownerName: "izzy", tier: "pro", resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
         const { items, digest } = buildDecisionItems({ model, season: ns.season });
         const tiles = leagues.flatMap((l) => {

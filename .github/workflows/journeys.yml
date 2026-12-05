@@ -25,6 +25,18 @@ on:
       base_url:
         description: "Site to check"
         default: "https://www.dynastygeneral.app"
+      username:
+        description: "Sleeper username for the league pages (default izzydabomb)"
+        required: false
+      leagues:
+        description: "Comma-separated league ids (default: the real-league fixture's two)"
+        required: false
+      shots_dir:
+        description: "If set, commit screenshots to docs/team/screens/<shots_dir>/ on this branch (cloud sessions cannot download artifacts)"
+        required: false
+      shots_label:
+        description: "Prefix for the committed league-page screenshots, e.g. before or after"
+        required: false
 
 permissions:
   contents: read
@@ -77,6 +89,8 @@ jobs:
         run: npm run journeys
         env:
           BASE_URL: ${{ steps.site.outputs.base }}
+          JOURNEY_USERNAME: ${{ inputs.username || 'izzydabomb' }}
+          JOURNEY_LEAGUES: ${{ inputs.leagues || '1360709342365519872,1392780792911888384' }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           # Signed-in journeys (launch gate): production only, where the
           # HEALTH_TOKEN the site checks is set. Previews run signed out.
@@ -88,10 +102,80 @@ jobs:
           path: journeys-out/
           retention-days: 14
       - name: Open an incident when production breaks a journey
-        if: failure() && github.event_name != 'deployment_status'
+        if: failure() && github.event_name != 'deployment_status' && steps.site.outputs.base == 'https://www.dynastygeneral.app'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh issue create --title "Incident: a production journey failed ($(date -u +%F))" \
             --label incident \
             --body "The nightly browser journeys failed against production. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (screenshots in the journeys artifact). Owner: the pillar named in the failing journey, see evals/purpose/pillars.ts." || true
+
+  # Dispatch only, with shots_dir set: commits the journey screenshots plus
+  # /home and welcome-email renders of a fresh live capture for `username`
+  # (main's code as "before", this branch's code as "after") to this branch,
+  # so a PR's before/after renders on real leagues live at a branch path.
+  shots:
+    needs: journeys
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.shots_dir != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      DIR: docs/team/screens/${{ inputs.shots_dir }}
+      USERNAME: ${{ inputs.username || 'izzydabomb' }}
+      LABEL: ${{ inputs.shots_label || 'shot' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: journeys
+          path: journeys-out
+        continue-on-error: true
+      - name: League-page screenshots
+        run: |
+          mkdir -p "$DIR"
+          for f in journeys-out/league-[0-9]*.png; do [ -e "$f" ] && cp "$f" "$DIR/$LABEL-$(basename "$f")"; done || true
+      - name: Capture the user's leagues live
+        if: env.LABEL == 'after'
+        run: npx tsx scripts/capture-real-leagues.ts "$USERNAME"
+      - name: Render /home, the league banner and the welcome email, main vs this branch
+        if: env.LABEL == 'after'
+        run: |
+          WEEK=$(node -e 'const s=require("./evals/fixtures/real-leagues/'"$USERNAME"'.json");console.log(s.nfl_state.week)')
+          DAY=$(awk -F, -v w="$WEEK" '$3=="REG" && $4==w && $6=="Sunday"{print $5; exit}' evals/fixtures/real-leagues/nflverse-games-2026.csv)
+          NOW="${DAY:-2026-12-06}T16:00:00Z"
+          npm run build >/dev/null 2>&1 || echo "::notice::next build failed; renders without app CSS"
+          CSS=$(ls "$PWD"/.next/static/chunks/*.css 2>/dev/null | head -1 || true)
+          git worktree add /tmp/main origin/main
+          ln -s "$PWD/node_modules" /tmp/main/node_modules
+          cp "evals/fixtures/real-leagues/$USERNAME.json" /tmp/main/evals/fixtures/real-leagues/
+          for side in before after; do
+            root=$PWD; [ "$side" = before ] && root=/tmp/main
+            out=/tmp/render-$side
+            (cd "$root" && npx tsx scripts/render-app-from-snapshot.tsx "$USERNAME" "$out" ${CSS:+--css=$CSS} --games=evals/fixtures/real-leagues/nflverse-games-2026.csv --lineups-now="$NOW") || echo "::warning::$side app render failed"
+            (cd "$root" && npx tsx scripts/render-welcome-from-snapshot.ts "$USERNAME" "$out") || echo "::warning::$side welcome render failed"
+            (cd "$root" && npx tsx scripts/render-posture-from-snapshot.tsx "$USERNAME" "$out/league_banner.html" ${CSS:+--css=$CSS}) || echo "::warning::$side league banner render failed"
+            rm -f $out/home_live.html $out/home_emailed.html $out/home_after_deadline.html $out/league_card.html $out/brief_no_leagues.html
+            node scripts/journeys/shoot-html.cjs "$out" "$DIR" "$side-$USERNAME-"
+          done
+      - name: Commit to this branch
+        run: |
+          git config user.name "dg-journeys-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add "$DIR"
+          git diff --cached --quiet && { echo "No screenshots"; exit 0; }
+          git commit -m "Screenshots: $USERNAME $LABEL ($DIR)"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

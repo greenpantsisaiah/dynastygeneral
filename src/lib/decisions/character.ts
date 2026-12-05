@@ -12,6 +12,8 @@
  * that shows a team's character says it the same way.
  */
 
+import { postureSeason } from "@/lib/strategy/posture/season";
+import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import type { RankedArchetype } from "@/lib/strategy/archetypes/schema";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
@@ -57,6 +59,8 @@ export function buildLeagueCharacter(args: {
   nameOf: (id: string) => { name: string; position: string | null } | null;
   verdict: ContendOrSellVerdict | null;
   championHistory?: ChampionHistory | null;
+  /** Bracket state in a fantasy playoff week (the verdict declines then). */
+  bracket?: PlayoffStatus | null;
 }): LeagueCharacter | null {
   const { snap } = args;
   const mine = snap.rosters.find((r) => r.is_me);
@@ -71,6 +75,7 @@ export function buildLeagueCharacter(args: {
       myCurrentValueRank: rosterValueRank({ snap, rosterId: mine.roster_id, valueOf }),
       totalTeams: snap.total_teams,
       championHistory: args.championHistory ?? null,
+      season: postureSeason({ verdict: args.verdict, teams: snap.total_teams, bracket: args.bracket ?? null }),
     });
     posture = { category: p.category, headline: p.headline };
   }

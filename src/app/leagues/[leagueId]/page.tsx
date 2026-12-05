@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { TrackEvent } from "@/components/track-event";
+import { BuildingPage, LEAGUE_BUILD_STEPS } from "@/components/home/building-page";
 
 export const metadata: Metadata = {
   title: "League Hub",
@@ -148,6 +150,7 @@ import {
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
+import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import type { RosterPosture } from "@/lib/strategy/posture/types";
@@ -282,7 +285,18 @@ function captureError(
   if (bag) bag.push({ stage, message, stack });
 }
 
-export default async function LeagueHubPage({
+// The building screen lives here, not in a loading.tsx: a segment
+// loading.tsx would also wrap /coach, /pick, /trade, /strategy and /aar
+// under this league (design-qa on #412).
+export default function LeagueHubPage(props: PageProps) {
+  return (
+    <Suspense fallback={<BuildingPage title="Building your league" note="One league takes a few seconds." steps={LEAGUE_BUILD_STEPS} />}>
+      <LeagueHub {...props} />
+    </Suspense>
+  );
+}
+
+async function LeagueHub({
   params,
   searchParams,
 }: PageProps) {
@@ -1021,6 +1035,13 @@ export default async function LeagueHubPage({
   let lastVisitPositionCountDeltas: Partial<Record<string, number>> = {};
   let lastVisitLeagueRankDelta: number | null = null;
   let rosterPosture: RosterPosture | null = null;
+  // Re-runs the posture classifier with this season's title odds once the
+  // contend-or-sell verdict has loaded (it loads further down), so the
+  // banner never calls a title contender "Tank".
+  let classifyPostureWithSeason:
+    | ((season: PostureSeason) => RosterPosture)
+    | null = null;
+  let postureRosterId: number | null = null;
   let upcomingDraft: UpcomingDraftSummary | null = null;
   let classStrength: ClassStrength | null = null;
   let draftPathProjection: DraftPathProjection | null = null;
@@ -1300,15 +1321,19 @@ export default async function LeagueHubPage({
             (leagueSnapshot.draft.rounds ?? 0) > 6;
           const inActiveStartup =
             draftActive && isStartupDraft;
-          rosterPosture = inActiveStartup
-            ? null
-            : classifyRosterPosture({
-                snap: leagueSnapshot,
-                myRosterId: myRoster.roster_id,
-                myCurrentValueRank: valueRank,
-                totalTeams: leagueSnapshot.total_teams,
-                championHistory,
-              });
+          if (!inActiveStartup) {
+            const postureArgs = {
+              snap: leagueSnapshot,
+              myRosterId: myRoster.roster_id,
+              myCurrentValueRank: valueRank,
+              totalTeams: leagueSnapshot.total_teams,
+              championHistory,
+            };
+            rosterPosture = classifyRosterPosture(postureArgs);
+            postureRosterId = myRoster.roster_id;
+            classifyPostureWithSeason = (season) =>
+              classifyRosterPosture({ ...postureArgs, season });
+          }
 
           // Upcoming-draft summary. Only meaningful in pre-draft state
           // for now; we compute it always for cheap access by the
@@ -2067,6 +2092,20 @@ export default async function LeagueHubPage({
         contendOrSell = res.verdict;
         contendResultsWeek = res.resultsWeek;
       }
+      // The banner's label reads this season: the verdict's odds, or the
+      // bracket once the playoffs start (posture/season.ts).
+      if (classifyPostureWithSeason && postureRosterId != null) {
+        const season = await loadPostureSeason({
+          league,
+          rosterId: postureRosterId,
+          teams: leagueSnapshot.total_teams,
+          nflWeek: nflState?.week ?? null,
+          seasonType: nflState?.season_type ?? null,
+          verdict: res.ok ? res.verdict : null,
+          logTag: "hub",
+        });
+        if (season) rosterPosture = classifyPostureWithSeason(season);
+      }
     } catch (err) {
       captureError(issues, "hub:contend-or-sell", err);
     }
@@ -2741,7 +2780,7 @@ export default async function LeagueHubPage({
                       leagueName={h.leagueName}
                       line={h.line}
                       changedFrom={h.changedFrom ?? null}
-                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: holdAsk(h) })}`}
+                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: holdAsk(h, { from: "app" }) })}`}
                     />
                   ))}
                   {weekCall?.kind === "trade" && (
@@ -3317,16 +3356,18 @@ export default async function LeagueHubPage({
                           return null;
                         }
                         return (
-                          <details className="rounded-lg border border-border-soft bg-surface px-4 py-3 sm:px-5">
+                          <details id="scout" className="scroll-mt-4 rounded-lg border border-border-soft bg-surface px-4 py-3 sm:px-5">
+                            {/* Ad 3 promises "Scout every team in the league" (ad funnel audit 2026-12-05):
+                                the scouting reads are named for what they are and lead the panel. */}
                             <summary className="cursor-pointer text-sm text-foreground">
-                              Roster value and preseason reads
+                              {opponentCharacterizations.length > 0 ? "Scout every team: how each one is building" : "Roster value and preseason reads"}
                               <span className="ml-2 text-xs text-muted-2">
-                                ranked by player value, not this season&apos;s results; written at the draft
+                                ranked by player value, not this season&apos;s results
                               </span>
                             </summary>
                             <div className="mt-4 space-y-6">
-                              {rosterValue}
                               {opponentReads}
+                              {rosterValue}
                               {preseasonSwot}
                             </div>
                           </details>

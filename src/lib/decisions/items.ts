@@ -483,7 +483,7 @@ export function claimItems(m: TradeDeskModel, season: string): ClaimItem[] {
     reason: c.reason,
     value_line: claimValue(c),
     drop_line: claimDrop(c),
-    coach_ask: claimAsk(c),
+    coach_ask: claimAsk(c, { from: "app" }),
     coach_label: c.drop ? "Talk the drop through with Coach" : "Ask Coach about this claim",
     note: i === cs.length - 1 ? CLAIM_NOTE : null,
     claim: c,

@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs";
 import { compareDrops, dropCandidates, dropRoleOf } from "../src/lib/roster/roster-room";
 import { dropVoices } from "../src/lib/roster/drop-voices";
 import { waiverClaims, type WaiverPlayerFact } from "../src/lib/email/trade-desk/waivers";
-import { claimAsk, claimDrop, claimTitle } from "../src/lib/email/trade-desk/render";
+import { claimAsk, claimDrop, claimTitle, holdAsk } from "../src/lib/email/trade-desk/render";
 import { lostRole, noReturn, projectedReader, recentProductionReader } from "../src/lib/players/recent-production";
 import { scrubFieldNames, contextKeys } from "../src/lib/coach/reply-hygiene";
 import { playerPosition } from "../src/lib/strategy/archetypes/schema";
@@ -89,6 +89,7 @@ check("the card says why in plain words", !!c && /Deshaun Watson is healthy, sco
 check("the card names the analysts' split in one line", !!c?.dropVoices && /Moneyballer would cut Jalen McMillan instead of Deshaun Watson\./.test(claimDrop(c!)), c?.dropVoices?.summary);
 check("title reads 'Add Anthony Richardson Sr., drop Deshaun Watson.'", !!c && claimTitle(c) === "Add Anthony Richardson Sr., drop Deshaun Watson.");
 check("the Coach prefill is the brief's exact call, short enough for a phone", !!c && claimAsk(c) === "The brief says add Anthony Richardson Sr., drop Deshaun Watson in Europa. Is that the right drop?" && claimAsk(c).length < 120, c ? claimAsk(c) : "");
+check("in the app the prefill never cites a brief the user may not have had (ad funnel audit 2026-12-04)", !!c && claimAsk(c, { from: "app" }) === "Add Anthony Richardson Sr., drop Deshaun Watson in Europa. Is that the right drop?", c ? claimAsk(c, { from: "app" }) : "");
 
 console.log("Coach's drop list and analysts (dropCandidates + dropVoices)");
 const { candidates } = dropCandidates({ myPlayerIds: myIds, reserveIds: reserve, taxiIds: taxi, starterReqs, facts: fact, valueOf, recentOf });
@@ -232,6 +233,7 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   check("with projections: no 'add Mac Jones, drop Jalen McMillan'", !after || after.drop?.id !== "11618", after ? `${after.add.name} / ${after.drop?.name}` : "no claim");
   check("every drop candidate is projected to score, so the stash is not made", !after, after ? `${after.add.name} / ${after.drop?.name}` : "");
   check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan.", holds[0]?.line);
+  check("app hold prefill states the call without citing a brief", holds.length === 1 && holdAsk(holds[0], { from: "app" }).startsWith("No claim in Europa, keep Jalen McMillan.") && holdAsk(holds[0]).startsWith("The brief says no claim"), holds[0] ? holdAsk(holds[0], { from: "app" }) : "");
   // Two stashes withdrawn in one league print one line (live Dec 4: Europa showed Mac Jones and Pat Freiermuth as two cards).
   const FREI = "7600";
   const v4: Record<string, number> = { ...v2, [FREI]: 12 };
