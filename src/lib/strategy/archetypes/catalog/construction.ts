@@ -10,7 +10,7 @@ import type { Archetype } from "../schema";
 
 const fullRebuild: Archetype = {
   id: "construction-full-rebuild",
-  name: "Full Rebuild",
+  name: "Youngest Core",
   category: "Roster Construction",
   tagline:
     "Young across the board. You are not chasing this year. You are stacking the next two.",
@@ -88,7 +88,7 @@ const fullRebuild: Archetype = {
 
 const lockedContender: Archetype = {
   id: "construction-locked-contender",
-  name: "Locked Contender",
+  name: "Stacked Starters",
   category: "Roster Construction",
   tagline:
     "Top-tier starters at every position. The window is open right now. Spend picks on certainty.",

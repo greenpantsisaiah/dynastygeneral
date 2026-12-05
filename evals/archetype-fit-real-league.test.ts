@@ -46,10 +46,21 @@ async function main() {
   const { buildLeagueContext } = await import("../src/lib/engine/league-context");
   type Snap = import("../src/lib/strategy/league-state/snapshot").LeagueSnapshot;
 
+  const PLAN_WORDS = /\b(tank|tanking|contend\w*|rebuild\w*|win[- ]now|teardown|tear[- ]down|patient|middle|push)\b/i;
+
   // ── 1. Catalog rule: every build gates on its own claim ─────────────
   console.log("1. every archetype declares a required gate");
   for (const a of ARCHETYPES) {
     check(`${a.id} has a required fit signal`, a.fit_signals.some((s) => s.required));
+    // A build is a roster style, not a plan. The plan (Contender, Win-now
+    // push, Middle, Patient build, Teardown, Tank) comes only from posture
+    // (classifyRosterPosture); a build named with a plan word puts two
+    // contradicting reads side by side ("Middle" plan, "Productive Tank"
+    // build on Finders Keepers, 2026-12-05).
+    check(
+      `${a.id} name "${a.name}" carries no plan word`,
+      !PLAN_WORDS.test(a.name),
+    );
   }
   const volume = ARCHETYPES.find((a) => a.id === "qb-volume-replacement")!;
   check(

@@ -16,7 +16,7 @@ import type { Position } from "../archetypes/schema";
 
 export type BuildArchetypeReadout = {
   // Top archetype name from rankArchetypes (e.g., "QB Cartel",
-  // "WR Wall", "Locked Contender").
+  // "WR Wall", "Stacked Starters").
   primary_name: string;
   // Optional secondary archetype when total_score is close (a real
   // hybrid pattern). Some teams genuinely are QB Cartel + WR Wall.

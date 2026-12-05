@@ -2,7 +2,7 @@ import type { Archetype } from "../schema";
 
 const macroProductiveTank: Archetype = {
   id: "macro-productive-tank",
-  name: "Productive Tank",
+  name: "Youth Movement",
   category: "Macro Posture",
   tagline:
     "Lose this season on purpose, but build assets that win the next one. Hide intent from the league.",
@@ -142,7 +142,7 @@ const macroProductiveTank: Archetype = {
 
 const macroAgingCoreLastRun: Archetype = {
   id: "macro-aging-core-last-run",
-  name: "Aging Core Last Run",
+  name: "Veteran Core",
   category: "Macro Posture",
   tagline:
     "Push every chip in for THIS season. The window closes after; consequences are next year's problem.",
