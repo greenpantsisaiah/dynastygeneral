@@ -174,6 +174,7 @@ export const PILLARS: Pillar[] = [
       "Email and Coach name different drops for the same add.",
       "Picks up a player with no role (ranked by dynasty value, not production).",
       "Tells a manager to swap in an auto-sub league.",
+      "Benches an IR starter with no reason while Sleeper still projects him, or picks the fill by roster-season points over this week's projection.",
     ],
     journeys: [
       {
@@ -189,6 +190,12 @@ export const PILLARS: Pillar[] = [
         passes_when: "The call reads the matchup and recent points, never names a player with zero recent snaps.",
         status: "live",
         test: "evals/game-day.test.ts",
+      },      {
+        id: "lineup-ir-starter",
+        story: "Dynasty Disasters week 13: Tank Bigsby is on IR in the lineup and Sleeper still projects him 2.4.",
+        passes_when: "The swap names why (he is on IR), says the projection does not mean he plays, ranks the fill by this week's projection, and goes away once Sleeper activates him.",
+        status: "live",
+        test: "evals/injured-starter-call.test.ts",
       },
     ],
   },

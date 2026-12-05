@@ -58,11 +58,13 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - Email and Coach name different drops for the same add.
 - Picks up a player with no role (ranked by dynasty value, not production).
 - Tells a manager to swap in an auto-sub league.
+- Benches an IR starter with no reason while Sleeper still projects him, or picks the fill by roster-season points over this week's projection.
 
 **Journeys.**
 
 - `waiver-same-drop` (not checked): 12 Man.: both TEs are out. The email names an add and a drop; Isaiah asks Coach who to drop. Passes when: Coach names the same add and drop as the email, in every turn. Gap: No test compares Coach's drop to the email's. PR #319 (one drop rule) is blocked.
 - `lineup-who-is-playing` (checked in CI, `evals/game-day.test.ts`): Game-day email for a manager with a Questionable starter and a hot backup. Passes when: The call reads the matchup and recent points, never names a player with zero recent snaps.
+- `lineup-ir-starter` (checked in CI, `evals/injured-starter-call.test.ts`): Dynasty Disasters week 13: Tank Bigsby is on IR in the lineup and Sleeper still projects him 2.4. Passes when: The swap names why (he is on IR), says the projection does not mean he plays, ranks the fill by this week's projection, and goes away once Sleeper activates him.
 
 **Code.** `src/lib/email/trade-desk/waivers.ts`, `src/lib/email/trade-desk/waiver-pool.ts`, `src/lib/email/game-day/lineup.ts`, `src/lib/sleeper/auto-sub.ts`, `src/app/lineup/**`, `src/components/lineup/**`
 

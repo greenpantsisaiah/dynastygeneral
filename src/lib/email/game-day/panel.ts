@@ -76,8 +76,35 @@ function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
   if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
-  const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
+  // This week's projection is what ranked him (bestFor); print the number that made the call, else the season rate.
+  const rate = r.projected != null ? ` (projected ${fmt1(r.projected)} this week)` : r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
   return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.`;
+}
+
+/**
+ * Why a starter comes out, in a few words ("on IR", "Out", "on bye"): rides with the move so the reader sees the
+ * reason beside the call (Isaiah, 2026-12-05: "start LeQuint Allen Jr. for Tank Bigsby" with no reason made him
+ * doubt it, because Sleeper still showed Bigsby a projection).
+ */
+export function outReason(f: StrategistFix): string | null {
+  const s = f.starter;
+  if (!s || f.kind === "empty" || f.kind === "game_time") return null;
+  if (f.kind === "bye") return "on bye";
+  return s.injury === "Out" ? "Out" : s.injury === "IR" ? "on IR" : s.injury === "Sus" ? "suspended" : s.injury === "PUP" ? "on the PUP list" : s.offRoster ?? "inactive";
+}
+
+/** "he is on IR", "he is out": the reason as a clause, never a "Name (Out" tag (statusRecital). */
+const heIs = (f: StrategistFix) => `he is ${(outReason(f) ?? "out").replace(/^Out$/, "out")}`;
+
+/**
+ * A starter on IR or the PUP list whom Sleeper still projects to score (2026-12-05: Tank Bigsby, IR with a
+ * 21-day return window open, projected 2.4). The projection is not a sign he plays; activation is. Said once,
+ * with the number, so the reader is not left choosing between the call and the app.
+ */
+function reserveProjectionNote(s: LineupPlayer): string {
+  if ((s.injury !== "IR" && s.injury !== "PUP") || s.projected == null || s.projected < 1) return "";
+  const list = s.injury === "IR" ? "IR" : "the PUP list";
+  return ` Sleeper still projects him for ${fmt1(s.projected)}, but he cannot play until ${s.team ?? "his team"} takes him off ${list}.`;
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -93,8 +120,7 @@ function holeLine(f: StrategistFix, league: string, asOf: Date): string {
   const s = f.starter;
   if (f.kind === "empty") return `Your ${league} lineup has an empty ${slotLabel(f.slot)} slot. ${repClause(f, asOf)}`;
   if (f.kind === "bye") return `${s!.name} is on bye and still in your ${league} lineup. ${repClause(f, asOf)}`;
-  const what = s!.injury === "Out" ? "Out" : s!.injury === "IR" ? "on IR" : s!.injury === "Sus" ? "suspended" : s!.injury === "PUP" ? "on the PUP list" : s!.offRoster ?? "inactive";
-  return `${s!.name} is ${what} and still in your ${league} lineup. ${repClause(f, asOf)}`;
+  return `${s!.name} is ${outReason(f)} and still in your ${league} lineup.${reserveProjectionNote(s!)} ${repClause(f, asOf)}`;
 }
 
 type Fx = { f: StrategistFix; l: LeagueLineup };
@@ -210,7 +236,7 @@ export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string;
     const by = at ? ` by ${ctWhen(at, l.asOf)} CT` : "";
     // A /home row keeps a short reason on a free-agent move ("(bye)", "(out)"); the card and box say the long one.
     if (f.kind === "empty") moves.push(r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)} with ${fa(f.freeAgent)}${by}${opts.row ? "" : " (no bench fit)"}`);
-    else if (r) moves.push(`start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
+    else if (r) moves.push(`start ${nm(r.name)} for ${nm(f.starter!.name)}${by}${opts.row ? "" : ` (${heIs(f)})`}`);
     else if (opts.row) moves.push(`replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"}) with ${fa(f.freeAgent)}${by}`);
     else moves.push(`replace ${nm(f.starter!.name)} with ${fa(f.freeAgent)}${by} (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`);
   }
@@ -542,7 +568,7 @@ function stakesWeight(l: LeagueLineup | undefined): number {
 }
 
 /** 0 = a hole (empty, bye, Out), 1 = a start-the-fallback-now swap, 2 = a rate or matchup swap. */
-type Move = { at: number; clause: string; /** The same move with surnames, for a headline that would run past 3 phone lines. */ short: string; kind: 0 | 1 | 2; swing?: number; league?: string; by: "strategist" | "moneyball" };
+type Move = { at: number; clause: string; /** The clause without its trailing reason ("(he is on IR)"): the headline's full-name form. */ head: string; /** The same move with surnames, for a headline that would run past 3 phone lines. */ short: string; kind: 0 | 1 | 2; swing?: number; league?: string; by: "strategist" | "moneyball" };
 
 /**
  * Every lineup move the email asks for, in ONE order shared by the headline
@@ -563,16 +589,16 @@ function movesWhen(p: LineupPanel, at: number): string {
 
 function collectMoves(p: LineupPanel): Move[] {
   const moves: Move[] = [];
-  const add = (l: LeagueLineup, at: number, kind: Move["kind"], by: Move["by"], mk: (nm: (n: string) => string, tight: boolean) => string) =>
-    moves.push({ at, kind, by, league: l.leagueName, clause: mk((n) => n, false), short: mk(surname, true) });
+  const add = (l: LeagueLineup, at: number, kind: Move["kind"], by: Move["by"], mk: (nm: (n: string) => string, tight: boolean, why: boolean) => string) =>
+    moves.push({ at, kind, by, league: l.leagueName, clause: mk((n) => n, false, true), head: mk((n) => n, false, false), short: mk(surname, true, false) });
   for (const l of p.leagues) {
     const by = (d: Date | null) => (d ? ` by ${ctWhen(d, l.asOf)} CT` : "");
     for (const f of l.fixes) {
       if (f.kind === "game_time") continue;
       const r = f.replacement;
-      add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", (nm, tight) => f.kind === "empty"
+      add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", (nm, tight, why) => f.kind === "empty"
         ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}` : `fill the empty ${slotLabel(f.slot)} in ${l.leagueName} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by(f.lock)}${tight ? "" : " (no bench fit)"}`
-        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)} in ${l.leagueName}${by(f.lock)}` : `replace ${nm(f.starter!.name)} in ${l.leagueName} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by(f.lock)}${tight ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
+        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)} in ${l.leagueName}${by(f.lock)}${why ? ` (${heIs(f)})` : ""}` : `replace ${nm(f.starter!.name)} in ${l.leagueName} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by(f.lock)}${tight ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
     }
     for (const f of l.fixes) {
       const r = f.replacement;
@@ -685,14 +711,14 @@ export function panelHeadline(p: LineupPanel): string {
   const head = (clause: string, big: string, today = when) => tidy(moves.length === 1 ? `1 decision${today}: ${clause}${big}.` : `${moves.length} decisions${today}. First: ${clause}${big}.`);
   // Fit 3 lines at 390 px: full names first, then surnames, then without the big-game tag (it is on the line below
   // too), then without "today" / "this week". The count and the first move with its lock time always stay.
-  const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", "")];
+  const tries = [head(first.head, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", "")];
   return tries.find(fitsHeadline) ?? tries[tries.length - 1];
 }
 
 /** The first move the headline names (and the order box lists first). */
 export function headlineMove(p: LineupPanel): { clause: string; short: string } | null {
   const m = collectMoves(p)[0];
-  return m ? { clause: m.clause, short: m.short } : null;
+  return m ? { clause: m.head, short: m.short } : null;
 }
 
 /**
