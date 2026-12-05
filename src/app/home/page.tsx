@@ -198,7 +198,7 @@ export default async function HomePage({
             allLeagues: "/leagues",
           }}
         />
-        {showFounderPro ? <FounderProStrip soldOut={founderProSoldOutNow} /> : null}
+        {showFounderPro && !founderProSoldOutNow ? <FounderProStrip /> : null}
       </main>
     </>
   );

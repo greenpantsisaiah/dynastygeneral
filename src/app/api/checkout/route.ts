@@ -23,6 +23,7 @@ import { checkoutLoginPath } from "@/lib/billing/checkout-path";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { FOUNDER_PRO, founderProFull, isProPlan, type CheckoutRefusal } from "@/lib/billing/founder-pro";
 import { ensureFounderProPrice } from "@/lib/billing/founder-pro-stripe";
+import { SIGNUP_FLAG_PARAM, isSignupMethod, withSignupFlag } from "@/lib/growth/signup-event";
 
 export const runtime = "nodejs";
 
@@ -68,7 +69,14 @@ async function startCheckout(req: Request, plan: unknown, isJson: boolean) {
     return refuse("error", "invalid plan", 400);
   }
 
-  const stripe = getStripe();
+  let stripe: ReturnType<typeof getStripe>;
+  try {
+    stripe = getStripe();
+  } catch (err) {
+    const e = err as Error;
+    console.error("[checkout:stripe-config]", e.message, e.stack);
+    return refuse("error", "Checkout is not available right now. No charge was made; retry shortly.", 503);
+  }
   let proPriceId: string | null = null;
 
   // Founder Pro guards (src/lib/billing/founder-pro.ts): the offer must be
@@ -99,6 +107,14 @@ async function startCheckout(req: Request, plan: unknown, isJson: boolean) {
     }
   }
 
+  // A buyer whose account was just created on the way here (the sign-in
+  // callback flagged it with dg_signup) goes straight to Stripe, so the
+  // flag rides through Stripe's return URLs and <SignupTracker /> sends
+  // GA4 sign_up on whichever page they come back to.
+  const signupFlag = new URL(req.url).searchParams.get(SIGNUP_FLAG_PARAM);
+  const returnPath = (path: string) =>
+    isSignupMethod(signupFlag) ? withSignupFlag(path, signupFlag) : path;
+
   const origin =
     process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
 
@@ -118,8 +134,8 @@ async function startCheckout(req: Request, plan: unknown, isJson: boolean) {
   const session = await stripe.checkout.sessions.create({
     mode: oneShot ? "payment" : "subscription",
     line_items: [{ price: proPriceId ?? priceIdForPlan(plan), quantity: 1 }],
-    success_url: `${origin}/account?checkout=success&plan=${plan}`,
-    cancel_url: `${origin}/pricing?checkout=canceled`,
+    success_url: `${origin}${returnPath(`/account?checkout=success&plan=${plan}`)}`,
+    cancel_url: `${origin}${returnPath("/pricing?checkout=canceled")}`,
     customer: sub?.stripe_customer_id ?? undefined,
     customer_email: sub?.stripe_customer_id ? undefined : user.email ?? undefined,
     client_reference_id: user.id,

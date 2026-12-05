@@ -5,12 +5,13 @@ import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
 /**
  * The Founder Pro offer on /home, under the week's decisions. Renders only
  * while the offer is on sale (`founderProOpen()`) and the account is not
- * already Pro; the parent decides. Copy is the approved claim rows
+ * already Pro, and hides entirely once all seats are taken (/pricing and
+ * /account carry the sold-out line); the parent decides. Copy is the approved claim rows
  * (C-028, C-029) word for word, so /home, /pricing and the welcome email
  * say the same thing. The buttons go straight to Stripe (one tap); the
  * link under them is for the full plan page.
  */
-export function FounderProStrip({ soldOut = false }: { soldOut?: boolean }) {
+export function FounderProStrip() {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-10 sm:px-6">
       <section className="max-w-2xl rounded-xl border border-border-soft bg-surface p-4">
@@ -21,7 +22,7 @@ export function FounderProStrip({ soldOut = false }: { soldOut?: boolean }) {
           </p>
         ))}
         <div className="mt-4">
-          <FounderProCheckout where="elsewhere" soldOut={soldOut} />
+          <FounderProCheckout where="elsewhere" />
         </div>
         <Link
           href="/pricing"

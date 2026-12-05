@@ -46,7 +46,15 @@ export default async function PricingPage() {
       <main className="flex-1 bg-background">
         <section>
           <div className="mx-auto max-w-3xl px-6 py-20 sm:py-28">
-            <Ticker label={founderPro ? "Pricing · Founder Pro open" : "Beta · every feature open"} />
+            <Ticker
+              label={
+                founderPro
+                  ? soldOut
+                    ? "Pricing · Founder Pro sold out"
+                    : "Pricing · Founder Pro open"
+                  : "Beta · every feature open"
+              }
+            />
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
               {founderPro ? `${priceShort(true)}.` : priceLine(false)}
             </h1>
@@ -57,15 +65,22 @@ export default async function PricingPage() {
                   <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
                     Founder Pro
                   </div>
+                  {soldOut ? (
+                    <div className="mt-3">
+                      <FounderProCheckout where="elsewhere" soldOut />
+                    </div>
+                  ) : null}
                   <ul className="mt-3 space-y-3 text-sm leading-relaxed text-foreground">
                     {FOUNDER_PRO_LINES.map((item) => (
                       <li key={item.claim}>{item.text}</li>
                     ))}
                     <li>{FOUNDER_PRO_ADDS}</li>
                   </ul>
-                  <div className="mt-5">
-                    <FounderProCheckout where="elsewhere" soldOut={soldOut} />
-                  </div>
+                  {soldOut ? null : (
+                    <div className="mt-5">
+                      <FounderProCheckout where="elsewhere" />
+                    </div>
+                  )}
                 </div>
               <div className="mt-6 rounded-lg border border-border-soft bg-surface px-6 py-6">
                 <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
