@@ -56,7 +56,8 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
  * button opens a view-only /home preview of those leagues (public Sleeper
  * data, no session); signing in keeps it. There is no confirm click.
  */
-export function BriefSignupForm() {
+/** priceTag: `priceShort(founderProOpen())` from the server parent. */
+export function BriefSignupForm({ priceTag }: { priceTag: string }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
 
@@ -181,8 +182,8 @@ export function BriefSignupForm() {
         </p>
       )}
       <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-        Free during the beta · Sleeper read-only · Unsubscribe from any
-        email, no login
+        {priceTag} · Sleeper read-only · Unsubscribe from any email, no
+        login
       </p>
       <p className="mt-2 text-xs text-muted-2">
         By signing up you agree to the{" "}

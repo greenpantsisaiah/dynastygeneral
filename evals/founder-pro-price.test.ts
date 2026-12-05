@@ -10,7 +10,8 @@
  * /api/checkout refuses a Stripe price that charges anything else, a
  * closed offer, and a full set of seats.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import {
   FOUNDER_PRO,
   FOUNDER_PRO_FLAG_UNIT,
@@ -19,7 +20,8 @@ import {
   isProPlan,
   stripePriceMismatch,
 } from "../src/lib/billing/founder-pro";
-import { FOUNDER_PRO_LINES } from "../src/lib/landing/pricing-includes";
+import { composeWelcomeBrief } from "../src/lib/email/welcome-brief";
+import { FOUNDER_PRO_LINES, PRICE_LINES, priceLine, priceShort } from "../src/lib/landing/pricing-includes";
 import type Stripe from "stripe";
 import {
   FOUNDER_PRO_LOOKUP_KEYS,
@@ -104,22 +106,40 @@ check(
   "/account tracks Pro revenue from the constants",
   !/plan: "pro_(monthly|annual)", value: \d/.test(account),
 );
-check(
-  "/account gates checkout on the shared flag",
-  account.includes(`flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT)`) &&
-    account.includes("founderProOpen &&"),
-);
+check("/account gates checkout on the shared reader", account.includes("founderProOpenNow &&") && account.includes("founderProOpen()"));
 const pricing = readFileSync("src/app/pricing/page.tsx", "utf8");
-check(
-  "/pricing reads the same flag unit",
-  pricing.includes(`flagOn("founder_pro_offer", "${FOUNDER_PRO_FLAG_UNIT}")`) ||
-    pricing.includes(`flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT)`),
-);
+check("/pricing reads the shared reader", pricing.includes("founderProOpen()"));
 const route = readFileSync("src/app/api/checkout/route.ts", "utf8");
+check("checkout refuses when the offer is off", route.includes("if (!founderProOpen())"));
+const reader = readFileSync("src/lib/billing/founder-pro-open.ts", "utf8");
+check("the reader uses the one flag unit", reader.includes(`flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT)`));
+
+const welcomeArgs = { ownerName: "Sam", leagues: [], items: [], appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Main St" };
+const wOn = composeWelcomeBrief({ ...welcomeArgs, founderPro: true });
+const wOff = composeWelcomeBrief({ ...welcomeArgs, founderPro: false });
+check("welcome email carries C-028 when the offer is on", wOn.text.includes(c028) && wOn.html.includes("/pricing") && wOn.text.includes("/pricing"));
+check("welcome email has no offer while it is off", !wOff.text.includes("Founder Pro") && !wOff.html.includes("Founder Pro"));
+const home = readFileSync("src/app/home/page.tsx", "utf8");
+check("/home shows the offer only when open and not Pro", home.includes(`founderProOpen() && user?.tier !== "pro"`) && home.includes("<FounderProStrip />"));
+
+console.log("One price line on every surface");
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) ? [p] : [];
+  });
+}
+const sources = walk("src");
+const betaLiteral = sources.filter((f) => f !== join("src", "lib", "landing", "pricing-includes.ts") && /during the beta/i.test(readFileSync(f, "utf8")));
+check("no 'during the beta' literal outside PRICE_LINES", betaLiteral.length === 0, betaLiteral.join(", "));
+const flagReads = sources.filter((f) => f !== join("src", "lib", "billing", "founder-pro-open.ts") && /flagOn\(\s*"founder_pro_offer"/.test(readFileSync(f, "utf8")));
+check("founder_pro_offer is read only through founderProOpen()", flagReads.length === 0, flagReads.join(", "));
+check("beta line is C-013", PRICE_LINES.beta.claim === "C-013" && priceLine(false) === "Free during the beta.");
 check(
-  "checkout refuses when the offer is off",
-  route.includes(`flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT)`),
+  "Founder Pro line prints the decided prices and seats",
+  priceLine(true).includes(`$${FOUNDER_PRO.monthlyUsd} a month`) && priceLine(true).includes(`$${FOUNDER_PRO.annualUsd} a year`) && priceLine(true).includes(`first ${FOUNDER_PRO.seats} accounts`),
 );
+check("short form follows the flag", priceShort(false) === "Free during the beta" && priceShort(true) === "Free to use");
 check(
   "checkout charges the resolved Founder Pro price",
   route.includes("ensureFounderProPrice(stripe, plan)") && route.includes("proPriceId ?? priceIdForPlan(plan)"),

@@ -15,9 +15,8 @@ import { getOptionalUser } from "@/lib/auth/session";
 import { getStripe, isOneShotPlan, isPlan, priceIdForPlan } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { flagOn } from "@/lib/flags/server";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import {
-  FOUNDER_PRO_FLAG_UNIT,
   founderProFull,
   isProPlan,
 } from "@/lib/billing/founder-pro";
@@ -59,7 +58,7 @@ export async function POST(req: Request) {
   // on sale, the Stripe price must charge exactly the decided amount, and
   // the 100 seats must not be taken. Each refusal is specific and logged.
   if (isProPlan(plan)) {
-    if (!flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT)) {
+    if (!founderProOpen()) {
       return NextResponse.json(
         { error: "Founder Pro is not on sale yet." },
         { status: 403 },

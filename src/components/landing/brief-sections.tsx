@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { priceLine } from "@/lib/landing/pricing-includes";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { ANALYSTS } from "@/components/landing/analysts";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
@@ -84,7 +86,7 @@ export function FinalCta() {
           Your Sleeper username is all it takes to look.
         </h2>
         <p className="mx-auto mt-3 max-w-xl text-sm text-muted">
-          Free during the beta. Dynasty, redraft, keeper and best ball.
+          {priceLine(founderProOpen())} Dynasty, redraft, keeper and best ball.
         </p>
         <Link
           href="#start"
@@ -192,7 +194,7 @@ export function HonestySection() {
             </li>
             <li>
               <span className="font-semibold">No ads, no affiliate banners.</span>{" "}
-              Free during the beta. Replies to the brief go to the founder.
+              {priceLine(founderProOpen())} Replies to the brief go to the founder.
             </li>
           </ul>
         </div>

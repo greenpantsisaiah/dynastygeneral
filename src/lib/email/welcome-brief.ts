@@ -23,9 +23,13 @@ import { esc, ordinal } from "@/lib/email/trade-desk/render";
 import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
+import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
-export const WELCOME_BRIEF_TEMPLATE_VERSION = "2026-11-29.welcome6";
+// The Founder Pro line is part of the render, so the day the offer opens the
+// version changes and the new email gets its own Hold preview first.
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-11-29.welcome6${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -147,6 +151,8 @@ export interface WelcomeBriefArgs {
   mailingAddress: string;
   /** Preview: list lint failures at the top instead of hiding them. */
   preview?: boolean;
+  /** Founder Pro on sale (`founderProOpen()`): add the C-028 line under the founder note. */
+  founderPro?: boolean;
 }
 
 export interface ComposedWelcome {
@@ -222,11 +228,15 @@ const founderLine = (n: number) =>
     ? "What do you want to know about this team? Hit reply and tell me. I read every reply myself."
     : "Which of these teams do you care about most? Hit reply and tell me. I read every reply myself.";
 
+/** C-028 + C-029 word for word (src/lib/landing/pricing-includes.ts). */
+const founderProLine = () => FOUNDER_PRO_LINES.map((l) => l.text).join(" ");
+
 export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const tiles = welcomeTiles(a.leagues);
   const firstCall = pickFirstCall(a.items);
   const subject = welcomeSubject(tiles, firstCall, a.leagues.length);
   const home = `${a.appUrl.replace(/\/$/, "")}/home`;
+  const pricingUrl = `${a.appUrl.replace(/\/$/, "")}/pricing`;
   const shown = tiles.slice(0, WELCOME_TEAMS_SHOWN);
   const more = tiles.length - shown.length;
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
@@ -251,7 +261,7 @@ ${p(esc(sub), 15)}
 ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(tiles.slice(WELCOME_TEAMS_SHOWN).map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
     : "";
   const call = firstCall ? callHtml(firstCall, a.appUrl) : "";
-  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderLine(n))}</b>`, 15, C.ink2, 0)}${p("The weekly brief arrives every Tuesday during the season with the trades worth trying.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
+  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderLine(n))}</b>`, 15, C.ink2, 0)}${p("The weekly brief arrives every Tuesday during the season with the trades worth trying.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>${a.founderPro ? p(`${esc(founderProLine())} <a href="${esc(pricingUrl)}" style="color:${C.amber};font-weight:600;text-decoration:none;">See Founder Pro</a>`, 13, C.ink2, 12) : ""}`);
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Welcome to Dynasty General</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(subject)}</div>
@@ -292,6 +302,7 @@ ${hero}${teams}${call}${founder}
     out.push(`Open it on your home: ${decisionItemHref(a.appUrl, firstCall.id)}`, "");
   }
   out.push(founderLine(n), "The weekly brief arrives every Tuesday during the season with the trades worth trying.", "Isaiah, founder", "");
+  if (a.founderPro) out.push(`${founderProLine()} See Founder Pro: ${pricingUrl}`, "");
   out.push(METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
 

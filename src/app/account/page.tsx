@@ -16,12 +16,8 @@ import {
   isDynastyLeague,
 } from "@/lib/sleeper";
 import { TrackEvent } from "@/components/track-event";
-import { flagOn } from "@/lib/flags/server";
-import {
-  FOUNDER_PRO,
-  FOUNDER_PRO_FLAG_UNIT,
-  founderProPrice,
-} from "@/lib/billing/founder-pro";
+import { FOUNDER_PRO, founderProPrice } from "@/lib/billing/founder-pro";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const metadata = {
   title: "Account",
@@ -57,7 +53,7 @@ export default async function AccountPage({
   const beta = isBetaOpenMode();
   // Checkout buttons show only while Founder Pro is on sale, so /account,
   // /pricing and /api/checkout flip together (one flag, one unit).
-  const founderProOpen = flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT);
+  const founderProOpenNow = founderProOpen();
   const trialDaysLeft =
     user.is_trialing && user.trial_end
       ? Math.max(
@@ -156,7 +152,7 @@ export default async function AccountPage({
               )}
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                {!isPro && founderProOpen && (
+                {!isPro && founderProOpenNow && (
                   <>
                     <form action="/api/checkout" method="POST" className="contents">
                       <input type="hidden" name="plan" value="pro_annual" />
