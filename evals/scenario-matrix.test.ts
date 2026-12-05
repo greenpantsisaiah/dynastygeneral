@@ -506,7 +506,9 @@ async function main() {
           check(`${sc.name}: a row that says to check news names a time`, desk.rows.every((r) => !/check the news|ruled out|unless he is out/.test(r.verdict) || / CT\b/.test(r.verdict)), desk.rows.map((r) => r.verdict).join(" | "));
           check(`${sc.name}: every read league has a row or sits in the no-changes line`, panel.leagues.every((l) => desk.rows.some((r) => r.leagueId === l.leagueId) || (desk.settled ?? "").includes(l.leagueName.trim())));
           // OR10: a league that auto-subs says so beside a waiting starter.
-          check(`${sc.name}: auto-sub leagues say so on a waiting row`, desk.rows.every((r) => { const l = panel.leagues.find((x) => x.leagueId === r.leagueId); return !l?.autoSub || !/ruled out|check the news|unless he is out/.test(r.verdict) || /Auto-subs are on/.test(r.verdict); }));
+          check(`${sc.name}: auto-sub leagues say so on a waiting row`, desk.rows.every((r) => { const l = panel.leagues.find((x) => x.leagueId === r.leagueId); return !l?.autoSub || !/ruled out[^.]*, start (?!him|free agent|a free-agent)|unless he is out/.test(r.verdict) || /Auto-subs are on/.test(r.verdict); }));
+          // With no bench fit an auto-sub has nobody to swap in, so the row never promises one (QA on #395, 12 Man.).
+          check(`${sc.name}: no auto-sub promise when no bench player fits`, desk.rows.every((r) => !/Auto-subs are on/.test(r.verdict) || /ruled out[^.]*, start (?!him|free agent|a free-agent)|unless he is out/.test(r.verdict)));
         }
         if (effect.failLeague) {
           const name = snap.leagues.find((l) => l.league.league_id === effect.failLeague)!.league.name.trim();

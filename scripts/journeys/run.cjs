@@ -36,6 +36,50 @@ function url(path) {
   return `${BASE}${path}${sep}x-vercel-protection-bypass=${BYPASS}&x-vercel-set-bypass-cookie=true`;
 }
 
+const BASE_ORIGIN = new URL(BASE).origin;
+
+/**
+ * Every request to our own origin carries the bypass header, so client-side
+ * navigations and data fetches after the first page load get through Vercel
+ * Deployment Protection too (the query param only covers the first load).
+ * Third-party origins never see it.
+ */
+async function sendBypassHeader(ctx) {
+  if (!BYPASS) return;
+  await ctx.route(
+    (u) => u.origin === BASE_ORIGIN,
+    (route) => route.continue({ headers: { ...route.request().headers(), "x-vercel-protection-bypass": BYPASS } }),
+  );
+}
+
+/**
+ * A journey that lands on Vercel's login or protection page, or anywhere off
+ * our site, is a failure, never a pass. Without this, a protected preview
+ * with no working bypass secret showed "Log in to Vercel" and a journey whose
+ * checks found nothing to object to passed (2026-12-05).
+ */
+async function onOurSite(page) {
+  const here = new URL(page.url());
+  if (here.protocol === "about:") return null; // never loaded (a timeout is reported on its own)
+  const title = await page.title().catch(() => "");
+  const text = (await page.locator("body").innerText().catch(() => "")) || "";
+  const wall = /log in to vercel|authentication required|vercel authentication|deployment protection|this deployment is protected/i;
+  if (here.origin !== BASE_ORIGIN || /(^|\.)vercel\.com$/.test(here.hostname)) {
+    return `left our site for ${here.origin}${here.pathname} (Vercel login or protection page; check VERCEL_AUTOMATION_BYPASS_SECRET)`;
+  }
+  if (wall.test(title) || wall.test(text.slice(0, 2000))) {
+    return `landed on Vercel's login or protection page ("${(title.match(wall) || text.match(wall))[0]}"); check VERCEL_AUTOMATION_BYPASS_SECRET`;
+  }
+  return null;
+}
+
+/** Goes to a path on our site and throws if it lands anywhere else. */
+async function open(page, path, opts) {
+  await page.goto(url(path), opts);
+  const p = await onOurSite(page);
+  if (p) throw new Error(p);
+}
+
 async function noHorizontalScroll(page) {
   const w = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   return w <= 1 ? null : `page scrolls sideways by ${w}px`;
@@ -83,12 +127,12 @@ const JOURNEYS = [
   {
     id: "league-page-first-move",
     pillar: "league-page",
-    knownOpen: [298],
+    knownOpen: [],
     story: "A league-mate taps a league link from the email, signed out.",
     async run(page, width) {
       const problems = [];
       for (const id of LEAGUES) {
-        await page.goto(url(`/leagues/${id}?username=${USER}`), { waitUntil: "networkidle", timeout: 90_000 });
+        await open(page, `/leagues/${id}?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
         for (const check of [noHorizontalScroll, noErrorBoundary]) {
           const p = await check(page);
           if (p) problems.push(`${id}: ${p}`);
@@ -102,7 +146,7 @@ const JOURNEYS = [
         if (/^nothing to (trade|do|change)/i.test(leadText)) {
           const card = await lead.locator("xpath=ancestor::*[self::section or self::article or self::div][1]").innerText().catch(() => "");
           if (!/\b(start|sit|add|drop|claim|offer|bench|swap)\b/i.test(card)) {
-            problems.push(`${id}: KNOWN_OPEN#298 leads with "${leadText}" and names no move`);
+            problems.push(`${id}: leads with "${leadText}" and names no move (issue #298)`);
           }
         }
         if (width === "phone") {
@@ -122,7 +166,7 @@ const JOURNEYS = [
     async run(page, width) {
       const problems = [];
       const id = process.env.JOURNEY_LINEUP_LEAGUE || "1360709342365519872"; // 12 Man.
-      await page.goto(url(`/lineup/${id}?u=${USER}`), { waitUntil: "networkidle", timeout: 90_000 });
+      await open(page, `/lineup/${id}?u=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
       for (const check of [noHorizontalScroll, noErrorBoundary]) {
         const p = await check(page);
         if (p) problems.push(`${width}: ${p}`);
@@ -166,7 +210,7 @@ const JOURNEYS = [
     story: "A visitor from an ad reads the homepage and finds the signup.",
     async run(page) {
       const problems = [];
-      await page.goto(url("/"), { waitUntil: "networkidle", timeout: 60_000 });
+      await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
       for (const check of [noHorizontalScroll, noErrorBoundary]) {
         const p = await check(page);
         if (p) problems.push(p);
@@ -192,6 +236,7 @@ const JOURNEYS = [
   for (const j of JOURNEYS.filter((j) => !only || only.includes(j.id))) {
     for (const w of WIDTHS) {
       const ctx = await browser.newContext({ viewport: w.viewport, isMobile: w.isMobile, hasTouch: w.hasTouch });
+      await sendBypassHeader(ctx);
       const page = await ctx.newPage();
       const consoleErrors = [];
       page.on("pageerror", (e) => consoleErrors.push(e.message));
@@ -201,6 +246,9 @@ const JOURNEYS = [
       } catch (err) {
         problems = [`journey crashed: ${err.message}`];
       }
+      // Wherever the journey ended, it must still be on our site.
+      const wall = await onOurSite(page);
+      if (wall && !problems.some((p) => p.includes(wall))) problems.unshift(wall);
       // Known-open failures (tracked issues) are reported but do not fail the
       // run; a known-open entry that stops appearing fails it, so the list
       // shrinks as fixes land (same ratchet as evals/scenario-matrix.test.ts).

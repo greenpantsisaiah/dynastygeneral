@@ -86,6 +86,8 @@ export interface ClaimHold {
   line: string;
   /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
   changedFrom?: string | null;
+  /** "stash": a claim the engine withdrew. "checked": no claim fired, and the line says what was checked (OR16). */
+  kind?: "stash" | "checked";
 }
 
 export interface WaiverClaim {
@@ -250,7 +252,7 @@ export function waiverClaims(args: {
       ? `${empty === need ? "No healthy" : `Only ${fit.length} healthy`} ${pos}${empty === need ? `${need > 1 ? "s" : ""} to start` : `${fit.length !== 1 ? "s" : ""} for ${need} starting spots`}${hurtText ? `: ${hurtText}` : "."}`
       : hurt
         ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317: Hurts on IR, Goff and McCarthy start).
-          `${hurt.f?.name ?? "A starter"} (${statusOf(hurt)}) is out, but ${joinNames(fit.slice(0, need).map((p) => p.f?.name ?? p.id))} start${need === 1 ? "s" : ""} at ${pos} either way, so ${add.name} is a value stash, not a lineup fix.`
+          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but ${joinNames(fit.slice(0, need).map((p) => p.f?.name ?? p.id))} start${need === 1 ? "s" : ""} at ${pos} either way, so ${add.name} is a value stash, not a lineup fix.`
         : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
     drafts.push({
       claim: {
@@ -301,6 +303,31 @@ export function waiverClaims(args: {
       });
     } else {
       holds.forEach((h) => args.onHold?.(h));
+    }
+  }
+  // No claim and no withdrawn stash: still say what was checked (OR16, QA on #395:
+  // The Final Countdown led with "Nothing to trade" and no word on waivers).
+  if (!picked.length && !holds.length && args.onHold) {
+    const eligible = args.available.filter(
+      (p) => p.position != null && WAIVER_POSITIONS.includes(p.position) && (args.starterReqs[p.position] ?? 0) > 0 && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active"),
+    );
+    const best = [...eligible].sort((a, b) => (args.valueOf(b.id) ?? 0) - (args.valueOf(a.id) ?? 0))[0];
+    const weakest = droppable[0];
+    if (best) {
+      const bv = args.valueOf(best.id) ?? 0;
+      const wName = weakest ? weakest.f?.name ?? weakest.id : null;
+      const tail = weakest && bv <= weakest.v
+        ? `is worth ${Math.round(weakest.v - bv) < 1 ? "no more than" : `${valuePts(weakest.v - bv)} less than`} your weakest bench player, ${wName} (${valuePts(weakest.v)})`
+        : "would not start for you, and no starting spot is empty, hurt or thin";
+      args.onHold({
+        leagueId: args.leagueId,
+        leagueName: args.leagueName,
+        position: best.position!,
+        add: { id: best.id, name: best.name, team: best.team, value: Math.round(bv) },
+        keep: weakest ? { id: weakest.id, name: wName! } : null,
+        kind: "checked",
+        line: `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${tail}.`,
+      });
     }
   }
   return picked.map((d) => {
