@@ -13,45 +13,40 @@
  */
 
 import type { RosterPosture } from "@/lib/strategy/posture/types";
+import { planMeans, planName } from "@/lib/strategy/posture/plan";
 
 const POSTURE_TONE: Record<
   RosterPosture["category"],
-  { border: string; bg: string; label: string; labelTone: string }
+  { border: string; bg: string; labelTone: string }
 > = {
   contender: {
     border: "border-success/60",
     bg: "bg-success/5",
-    label: "CONTENDER",
     labelTone: "text-success",
   },
   win_now: {
     border: "border-success/40",
     bg: "bg-success/5",
-    label: "WIN-NOW",
     labelTone: "text-success",
   },
   balanced: {
     border: "border-border-strong",
     bg: "bg-surface",
-    label: "BALANCED",
     labelTone: "text-foreground",
   },
   rebuilder: {
     border: "border-accent/50",
     bg: "bg-accent/5",
-    label: "REBUILDER",
     labelTone: "text-accent",
   },
   teardown: {
     border: "border-2 border-[color:#a78bfa]/70",
     bg: "bg-[color:#a78bfa]/5",
-    label: "TEARDOWN",
     labelTone: "text-[color:#a78bfa]",
   },
   tank: {
     border: "border-warning/50",
     bg: "bg-warning/5",
-    label: "TANK",
     labelTone: "text-warning",
   },
 };
@@ -76,7 +71,7 @@ const LENS_COPY: Record<
       "Neither the roster nor the picks lead this league. Pick one direction, contend now or hold for a later window; the engine surfaces both paths.",
   },
   patient_build: {
-    label: "Patient build",
+    label: planName("rebuilder"),
     instruction:
       "Accumulate young assets and picks. Trade aging starters for capital; pass on win-now veteran adds unless they're cherries.",
   },
@@ -85,10 +80,10 @@ const LENS_COPY: Record<
     instruction:
       "Sell-off has banked future picks. Don't trade those picks for win-now production unless the deal beats the market by 20%+. Your war is in the future.",
   },
-  evaluate_teardown: {
-    label: "Evaluate teardown",
+  collect_picks: {
+    label: "Collect picks and young players",
     instruction:
-      "Roster value and future picks both sit in the bottom of the league. Decide whether to commit to a deliberate teardown (sell remaining starters for picks) or hold and stack rookie value.",
+      "Roster value and future picks both sit in the bottom third of the league. Sell aging starters for picks and young players. Your lineup is still set to win every week.",
   },
 };
 
@@ -105,7 +100,7 @@ export const LENS_CLOSED: Record<RosterPosture["recommended_lens"], string> = {
   balance_both: "Trades are closed for the season. Neither the roster nor the picks lead this league; choose a direction before trading reopens.",
   patient_build: "Trades are closed for the season. Play the young players to learn what you have; selling aging starters waits until trading reopens.",
   preserve_capital: "Trades are closed for the season. The banked picks are safe until trading reopens; play the young players.",
-  evaluate_teardown: "Trades are closed for the season. Use the break to decide between a deliberate teardown and holding to stack rookie value.",
+  collect_picks: "Trades are closed for the season. Play the young players to learn what you have; selling aging starters for picks waits until trading reopens.",
 };
 
 export function PostureBanner({
@@ -139,12 +134,9 @@ export function PostureBanner({
             {longTerm ? "Long-term build" : "Posture"}
           </span>
           <span
-            className={`font-mono text-xs font-semibold uppercase tracking-[0.18em] ${tone.labelTone}`}
+            className={`font-mono text-xs font-semibold tracking-[0.12em] ${tone.labelTone}`}
           >
-            {tone.label}
-          </span>
-          <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-            {confidencePct}% confidence
+            {planName(posture.category)}
           </span>
         </div>
         {posture.future_capital.league_rank != null && (
@@ -175,6 +167,7 @@ export function PostureBanner({
       <p className="mt-3 text-lg font-semibold leading-tight text-foreground">
         {posture.headline}
       </p>
+      <p className="mt-1 text-xs leading-snug text-muted">{planMeans(posture.category)}</p>
       {longTerm && (
         <p className="mt-2 text-xs text-muted">
           The roster&apos;s multi-year shape, from player ages and future picks. This week&apos;s keep-or-sell call reads this season&apos;s results and sits at the top of the page.

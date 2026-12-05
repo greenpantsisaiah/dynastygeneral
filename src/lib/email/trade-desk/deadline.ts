@@ -62,3 +62,26 @@ export function tradeBy(deadlineWeek: number | null, seasonStartDate: string | n
   const time = tg ? "11:30 AM CT" : "7:15 PM CT";
   return { week: deadlineWeek, label: `${fmt(thu)}, ${time}`, day: thu, iso: tg ? isoAt(thu, 11, 30) : isoAt(thu, 19, 15) };
 }
+
+/**
+ * The Thursday that opens NFL week N (Sleeper's season_start_date is the
+ * Wednesday before week 1). Null when the start date is missing or malformed.
+ */
+export function nflWeekThursday(week: number, seasonStartDate: string | null | undefined): Date | null {
+  if (!seasonStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(seasonStartDate)) return null;
+  const start = new Date(`${seasonStartDate}T00:00:00Z`);
+  if (Number.isNaN(start.getTime())) return null;
+  let firstThu = start.getTime();
+  while (new Date(firstThu).getUTCDay() !== 4) firstThu += DAY_MS;
+  return new Date(firstThu + (week - 1) * 7 * DAY_MS);
+}
+
+/** "Mon Jan 4": the last NFL game day of a week (Monday night; week 18 has no Monday game, so Sunday). */
+export function nflWeekLastGameDay(week: number, seasonStartDate: string | null | undefined): { label: string; day: Date } | null {
+  const thu = nflWeekThursday(week, seasonStartDate);
+  if (!thu) return null;
+  const offset = week >= 18 ? 3 : 4;
+  const day = new Date(thu.getTime() + offset * DAY_MS);
+  const wd = week >= 18 ? "Sun" : "Mon";
+  return { day, label: `${wd} ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(day)}` };
+}

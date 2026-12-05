@@ -11,6 +11,7 @@ import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
 import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
+import { PLAN_NAME } from "@/lib/strategy/posture/plan";
 
 export const MAX_HTML_BYTES = 95 * 1024;
 
@@ -185,7 +186,8 @@ export function lintTradeDesk(args: {
   // Before this exemption one abandoned roster blocked the whole Tuesday
   // send (scenario matrix, 2026-11-29).
   if (/\b0\.0\b/.test(withoutScorePairs(body))) f.push("\"0.0\" rendered");
-  const names = userSuppliedNames(m);
+  // The plan names are our own approved vocabulary (the win-now one would trip the \bpush rule), blanked like a user's names.
+  const names = [...userSuppliedNames(m), ...Object.values(PLAN_NAME)].sort((a, b) => b.length - a.length);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
   // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).

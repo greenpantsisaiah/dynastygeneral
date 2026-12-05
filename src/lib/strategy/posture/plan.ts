@@ -1,0 +1,246 @@
+/**
+ * The plan vocabulary (Isaiah, 2026-12-05, "Your dynasty plans"): ONE place
+ * that names the six postures the classifier (detect.ts) produces, defines
+ * each by the classifier's own rule, says how far a team is from the next
+ * plan, and decides the verdict word. The weekly brief, the league page, the
+ * posture banner, /home and Coach all print what this file says.
+ *
+ * Plan names are what the reader sees. The internal category ids
+ * (`rebuilder`, `win_now`, `balanced`) never reach a screen.
+ *
+ * Verdict rules (a plan's verdict is a reading of the facts, never a score):
+ *   Build plans (Patient build, Teardown, Tank) expect a team that is not
+ *   yet winning, so:
+ *     Ahead of plan   printed playoff odds (nearest 5) are 50% or better
+ *     On plan, N leaks  one or more of your own future 1sts is owned by
+ *                       another team (a build runs on its own picks)
+ *     Waiting on the offseason  Tank or Teardown while trades are closed,
+ *                       because their moves are all trades
+ *     On plan         otherwise
+ *   Win plans (Contender, Win-now push) expect a title run, so:
+ *     Ahead of plan   the printed title odds lead the league (titleRace)
+ *     Behind plan     title odds under an average team's 1 in N share
+ *     On plan         otherwise
+ *   Middle has no plan to be on or off, so it gets no verdict.
+ * The first rule that fits wins, in the order written.
+ */
+
+import type { PostureCategory } from "./types";
+import { postureFromRanks } from "./rules";
+
+export const PLAN_NAME: Record<PostureCategory, string> = {
+  contender: "Contender",
+  win_now: "Win-now push",
+  balanced: "Middle",
+  rebuilder: "Patient build",
+  teardown: "Teardown",
+  tank: "Tank",
+};
+
+/** Each plan defined by detect.ts's rule (postureFromRanks), as a clause after "means". */
+const PLAN_DEFINITION: Record<PostureCategory, string> = {
+  contender: "top 3 in roster value, top half in future picks",
+  win_now: "top 3 in roster value, bottom half in future picks",
+  balanced: "anywhere the other five plans do not fit, such as the top half in roster value without the top 3",
+  rebuilder: "bottom half in roster value, top half in future picks",
+  teardown: "a title in the last 2 seasons, bottom half in roster value, top half in future picks",
+  tank: "bottom third in both roster value and future picks",
+};
+
+/** What the plan asks of the manager, in one line (the "All six plans" list). */
+const PLAN_JOB: Record<PostureCategory, string> = {
+  contender: "Win now, keep the picks.",
+  win_now: "Spend picks on the last pieces.",
+  balanced: "Choose a direction before the market does.",
+  rebuilder: "Grow into a window.",
+  teardown: "Sell for picks.",
+  tank: "Collect picks and young players.",
+};
+
+/** The reassurance under the definition: no plan is a decision to stop playing. */
+const PLAN_LINEUP_NOTE: Record<PostureCategory, string> = {
+  contender: "A contender protects its picks and still plays the lineup to win every week.",
+  win_now: "A win-now push can spend picks, and the lineup is set to win every week.",
+  balanced: "Middle does not ask for a sale. Your lineup is set to win every week while you choose.",
+  rebuilder: "A patient build does not mean losing on purpose. Your lineup is still set to win every week.",
+  teardown: "A teardown sells for picks. Your lineup is still set to win every week.",
+  tank: "Tank does not mean losing on purpose. Your lineup is still set to win every week.",
+};
+
+export function planName(category: PostureCategory): string {
+  return PLAN_NAME[category];
+}
+export function planDefinition(category: PostureCategory): string {
+  return PLAN_DEFINITION[category];
+}
+/** "Tank means bottom third in both roster value and future picks." */
+export function planMeans(category: PostureCategory): string {
+  return `${planName(category)} means ${planDefinition(category)}.`;
+}
+export function planJob(category: PostureCategory): string {
+  return PLAN_JOB[category];
+}
+export function planLineupNote(category: PostureCategory): string {
+  return PLAN_LINEUP_NOTE[category];
+}
+/** The six plans, strongest read first (the "All six plans" list order). */
+export const PLAN_ORDER: PostureCategory[] = ["contender", "win_now", "balanced", "rebuilder", "teardown", "tank"];
+
+export const isBuildPlan = (c: PostureCategory) => c === "rebuilder" || c === "teardown" || c === "tank";
+export const isWinPlan = (c: PostureCategory) => c === "contender" || c === "win_now";
+
+export const ordinal = (n: number): string => {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return `${n}${s}`;
+};
+
+// ---------------------------------------------------------------------------
+// Distance to the next plan
+// ---------------------------------------------------------------------------
+
+export interface PlanStep {
+  axis: "value" | "picks";
+  /** The first rank (counting up from the team's own) at which the plan changes. */
+  toRank: number;
+  /** Spots up from today's rank. */
+  spots: number;
+  plan: PostureCategory;
+}
+
+export interface PlanDistance {
+  current: PostureCategory;
+  value: PlanStep | null;
+  picks: PlanStep | null;
+}
+
+/**
+ * How far this team is from reading a different plan, one axis at a time:
+ * the smallest climb in roster-value rank (picks held where they are), and
+ * the smallest climb in future-pick rank (value held), at which
+ * `postureFromRanks` (the classifier's own rule) returns another category.
+ * Replaces any confidence percent. A null step means no climb on that axis
+ * changes the plan.
+ */
+export function distanceToNextPlan(args: {
+  valueRank: number | null;
+  futureRank: number | null;
+  totalTeams: number;
+  recentChampion?: boolean;
+  /**
+   * The plan the classifier actually gave (detect.ts). When this season's
+   * results overrode the ranks (a title contender with a low-value roster),
+   * no rank climb changes the plan, so there is no distance to show.
+   */
+  category?: PostureCategory;
+}): PlanDistance {
+  const { valueRank, futureRank, totalTeams, recentChampion } = args;
+  const read = (v: number | null, f: number | null) => postureFromRanks({ valueRank: v, futureRank: f, totalTeams, recentChampion }).category;
+  const current = read(valueRank, futureRank);
+  if (args.category && args.category !== current) return { current: args.category, value: null, picks: null };
+  const climb = (axis: "value" | "picks"): PlanStep | null => {
+    const from = axis === "value" ? valueRank : futureRank;
+    if (from == null) return null;
+    for (let r = from - 1; r >= 1; r--) {
+      const plan = axis === "value" ? read(r, futureRank) : read(valueRank, r);
+      if (plan !== current) return { axis, toRank: r, spots: from - r, plan };
+    }
+    return null;
+  };
+  return { current, value: climb("value"), picks: climb("picks") };
+}
+
+/** "6th in roster value reads Middle, 2 spots up" */
+export function distanceLine(step: PlanStep): string {
+  const axis = step.axis === "value" ? "roster value" : "picks";
+  return `${ordinal(step.toRank)} in ${axis} reads ${planName(step.plan)}, ${step.spots} spot${step.spots === 1 ? "" : "s"} up`;
+}
+
+/**
+ * One axis drawn as a bar (left = worst, right = best): where the team sits,
+ * where the next plan starts (dashed line) and how much of the left is the
+ * bottom third (the zone where both axes read Tank). Percentages of the bar.
+ */
+export function rankBar(rank: number, totalTeams: number, step: PlanStep | null): { mePct: number; tickPct: number | null; thirdPct: number } {
+  const span = Math.max(1, totalTeams - 1);
+  const pos = (r: number) => Math.round(((totalTeams - r) / span) * 100);
+  // Bottom third = rank > 2n/3 (detect.ts bottomThird), so the first such rank is floor(2n/3) + 1.
+  const firstBottom = Math.floor((2 * totalTeams) / 3) + 1;
+  return { mePct: pos(rank), tickPct: step ? pos(step.toRank) : null, thirdPct: pos(Math.min(firstBottom, totalTeams)) };
+}
+
+// ---------------------------------------------------------------------------
+// The map (roster value columns x future pick rows)
+// ---------------------------------------------------------------------------
+
+export interface PlanMapCell {
+  /** Roster-value column: 0 = bottom half, 1 = middle, 2 = top 3. */
+  col: 0 | 1 | 2;
+  /** Pick row: 0 = top half in picks, 1 = bottom half (rows 0 and 1 of the classifier). Middle spans both. */
+  rows: Array<0 | 1>;
+  plan: PostureCategory;
+  /** "more picks" / "fewer picks" under the plan name where the row matters. */
+  rowNote: string | null;
+}
+
+/**
+ * The classifier's map laid out in three columns of roster value and two rows
+ * of future picks, with Middle spanning both rows of its column. Read from the
+ * rules by sampling `postureFromRanks` at one representative rank per cell of
+ * a league of `totalTeams`, so a threshold change redraws the map.
+ */
+export function planMap(totalTeams: number): PlanMapCell[] {
+  const n = Math.max(6, totalTeams);
+  const top = 1;
+  const mid = Math.ceil(n / 2); // last top-half rank, still outside the top 3 once n >= 6
+  const bottom = n;
+  const cols: Array<[0 | 1 | 2, number]> = [[0, bottom], [1, mid], [2, top]];
+  const rowRank = [1, n]; // row 0: best picks, row 1: worst picks
+  const cells: PlanMapCell[] = [];
+  for (const [col, v] of cols) {
+    const r0 = postureFromRanks({ valueRank: v, futureRank: rowRank[0], totalTeams: n }).category;
+    const r1 = postureFromRanks({ valueRank: v, futureRank: rowRank[1], totalTeams: n }).category;
+    if (r0 === r1) {
+      cells.push({ col, rows: [0, 1], plan: r0, rowNote: null });
+    } else {
+      cells.push({ col, rows: [0], plan: r0, rowNote: "more picks" });
+      cells.push({ col, rows: [1], plan: r1, rowNote: "fewer picks" });
+    }
+  }
+  return cells;
+}
+
+// ---------------------------------------------------------------------------
+// Verdict
+// ---------------------------------------------------------------------------
+
+export type PlanVerdictKind = "ahead" | "on_plan" | "leak" | "waiting" | "behind";
+
+export interface PlanVerdict {
+  kind: PlanVerdictKind;
+  label: string;
+}
+
+export function planVerdict(args: {
+  category: PostureCategory;
+  tradesClosed: boolean;
+  /** Printed playoff chance (0..1, already through printedPct). Null when there is no read. */
+  playoffPct: number | null;
+  /** titleRace(mine, best other): "lead" when the printed title odds lead the league. */
+  titleRace: "lead" | "level" | "trail" | null;
+  /** Title odds at or above an average team's 1 in N share (isContending). Null when unknown. */
+  contending: boolean | null;
+  /** Own future 1sts another team owns. */
+  leaks: number;
+}): PlanVerdict | null {
+  const { category } = args;
+  if (category === "balanced") return null;
+  if (isBuildPlan(category)) {
+    if (args.playoffPct != null && args.playoffPct >= 0.5) return { kind: "ahead", label: "Ahead of plan" };
+    if (args.leaks > 0) return { kind: "leak", label: `On plan, ${args.leaks === 1 ? "one leak" : `${args.leaks} leaks`}` };
+    if ((category === "tank" || category === "teardown") && args.tradesClosed) return { kind: "waiting", label: "Waiting on the offseason" };
+    return { kind: "on_plan", label: "On plan" };
+  }
+  if (args.titleRace === "lead") return { kind: "ahead", label: "Ahead of plan" };
+  if (args.contending === false) return { kind: "behind", label: "Behind plan" };
+  return { kind: "on_plan", label: "On plan" };
+}

@@ -24,6 +24,7 @@
  * regress silently after it merges.
  */
 
+import { planName } from "../src/lib/strategy/posture/plan";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -853,6 +854,11 @@ async function main() {
           check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
           check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);
           check(`${sc.name}: no "no result, no odds yet" after a played playoff round`, !/no result, no odds yet/.test(brief.text));
+          // Your dynasty plans: present exactly when a dynasty or keeper team has a plan, every plan word is the canonical name, in every clock (trades closed, bracket weeks).
+          const planned = leagues.filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan);
+          check(`${sc.name}: the plans section appears only when a dynasty or keeper team has a plan`, /YOUR DYNASTY PLANS/.test(brief.text) === (planned.length > 0), `${planned.length} plans`);
+          check(`${sc.name}: every plan in the brief is named by planName`, planned.every((l) => brief.text.includes(planName(l.plan!.category))), planned.map((l) => `${l.leagueName}:${l.plan!.category}`).join(", "));
+          check(`${sc.name}: no plan section line carries a simulated number in a bracket week`, !planned.some((l) => l.playoff) || !/YOUR DYNASTY PLANS[\s\S]*?%/.test(brief.text.split(/\n\n(?=[A-Z ]{12,}\n)/).find((b) => b.startsWith("YOUR DYNASTY PLANS")) ?? ""));
           check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             if (!pc.result) continue;

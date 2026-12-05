@@ -1,0 +1,176 @@
+/**
+ * The facts behind one team's plan, read once from the snapshot (Isaiah,
+ * 2026-12-05). `buildPlanRead` is the ONLY place that turns a roster, its
+ * picks and the league into plan facts; the weekly brief, the league page
+ * card and Coach read the object it returns.
+ *
+ * Reads, never re-derives: the category and ranks come from
+ * `classifyRosterPosture` (detect.ts), pick ownership from
+ * `computeOwnedFuturePicks` / `ownedPicksWithOrigin` (future-picks.ts),
+ * manager names from `managerLabel`, age bands from `peakPosition`.
+ */
+
+import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
+import type { RosterPosture, PostureCategory } from "./types";
+import { hasRecentTitle } from "./rules";
+import type { ChampionHistory } from "./types";
+import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
+import { managerLabel } from "@/lib/coach/league-identity";
+import { peakPosition } from "@/lib/players/age-curve";
+import { distanceToNextPlan, planDefinition, planName, type PlanDistance } from "./plan";
+
+export interface PlanPlayer {
+  name: string;
+  position: string | null;
+  age: number | null;
+}
+
+export interface PlanRead {
+  category: PostureCategory;
+  name: string;
+  definition: string;
+  valueRank: number | null;
+  futureRank: number | null;
+  totalTeams: number;
+  /** The year the title window opens (the classifier's contender window), null for a team with none in view. */
+  windowYear: number | null;
+  record: { wins: number; losses: number; ties: number };
+  firsts: number;
+  /** True only when no other team holds as many future 1sts (a tie for the most is not "the most"). */
+  mostFirsts: boolean;
+  firstsThrough: string | null;
+  /** Your next draft's 1st: the season, and who holds it when it is not you. */
+  ownNextFirst: { season: string; holder: string | null } | null;
+  /** Own future 1sts another team owns. */
+  leaks: Array<{ season: string; holder: string }>;
+  /** 1sts of other teams you own. */
+  heldFirsts: Array<{ season: string; from: string; fromRosterId: number }>;
+  /** Managers to root against this week: you hold their next 1st and they do not play you or each other. */
+  rootAgainst: string[];
+  /** Young core (at or before the position's peak window), best value first. */
+  keep: PlanPlayer[];
+  /** Past the position's peak window, best value first: the trade currency. */
+  sell: PlanPlayer[];
+  strongest: { position: string; rank: number; total: number } | null;
+  weakest: { position: string; rank: number; total: number } | null;
+  /** Title picture, when the season simulator has run. */
+  title: { pct: number; rank: number; rival: { manager: string; pct: number } | null } | null;
+  distance: PlanDistance;
+  recentChampion: boolean;
+}
+
+/** How many players the keep and sell lists name. */
+const NAMED_PLAYERS = 3;
+
+export function buildPlanRead(args: {
+  snap: LeagueSnapshot;
+  posture: RosterPosture;
+  valueRank: number | null;
+  championHistory?: ChampionHistory | null;
+  /** The week ahead's matchup rows (Sleeper), for the "root against" line. */
+  matchupsAhead?: Array<{ roster_id: number; matchup_id: number | null }> | null;
+  /** Player meta and scoring value, by Sleeper id. */
+  playerOf: (id: string) => PlanPlayer | null;
+  valueOf: (id: string) => number | undefined;
+  rooms?: { strongest: PlanRead["strongest"]; weakest: PlanRead["weakest"] } | null;
+  /** The contend-or-sell verdict's odds (me and the league), when it ran. */
+  odds?: { me: { title_pct: number }; league: Record<number, { roster_id: number; title_pct: number }> } | null;
+}): PlanRead | null {
+  const { snap, posture } = args;
+  const mine = snap.rosters.find((r) => r.is_me);
+  if (!mine) return null;
+  const rosterIds = snap.rosters.map((r) => r.roster_id);
+  const rounds = resolveRookieRounds(snap.draft.rounds);
+  const label = new Map(snap.rosters.map((r) => [r.roster_id, managerLabel(r)]));
+  const season = parseInt(snap.season, 10);
+  const seasons = Object.keys(posture.future_capital.by_season).sort();
+
+  // Future 1sts per roster, for "the most in the league".
+  const firstsOf = (rid: number) =>
+    computeOwnedFuturePicks({ rosterId: rid, rosterIds, tradedPicks: snap.draft.traded_picks, leagueSeason: snap.season, rounds })
+      .filter((p) => p.round === 1)
+      .reduce((n, p) => n + p.count, 0);
+  const counts = rosterIds.map(firstsOf);
+  const firsts = firstsOf(mine.roster_id);
+  const mostFirsts = rosterIds.every((rid, i) => rid === mine.roster_id || counts[i] < firsts);
+
+  // Own 1sts held by others, and others' 1sts held by me (horizon seasons).
+  const leaks: PlanRead["leaks"] = [];
+  const heldFirsts: PlanRead["heldFirsts"] = [];
+  for (const sn of seasons) {
+    for (const rid of rosterIds) {
+      const owned = ownedPicksWithOrigin({ rosterId: rid, rosterIds, tradedPicks: snap.draft.traded_picks, season: sn, rounds });
+      for (const p of owned) {
+        if (p.round !== 1) continue;
+        if (rid !== mine.roster_id && p.original_owner === mine.roster_id) leaks.push({ season: sn, holder: label.get(rid) ?? `Roster ${rid}` });
+        if (rid === mine.roster_id && p.original_owner !== mine.roster_id) {
+          heldFirsts.push({ season: sn, from: label.get(p.original_owner) ?? `Roster ${p.original_owner}`, fromRosterId: p.original_owner });
+        }
+      }
+    }
+  }
+
+  // Root against: managers whose NEXT draft's 1st you hold and who play this
+  // week, excluding your own opponent and two such teams who play each other
+  // (one of them must win, so there is nothing to root for).
+  const nextSeason = Number.isFinite(season) ? String(season + 1) : seasons[0];
+  const targets = heldFirsts.filter((h) => h.season === nextSeason);
+  const rootAgainst: string[] = [];
+  const rows = args.matchupsAhead ?? [];
+  if (targets.length && rows.length) {
+    const myRow = rows.find((r) => r.roster_id === mine.roster_id);
+    const targetIds = new Set(targets.map((t) => t.fromRosterId));
+    for (const t of targets) {
+      const row = rows.find((r) => r.roster_id === t.fromRosterId);
+      if (!row || row.matchup_id == null) continue;
+      if (myRow?.matchup_id != null && row.matchup_id === myRow.matchup_id) continue;
+      const opponents = rows.filter((r) => r.matchup_id === row.matchup_id && r.roster_id !== t.fromRosterId);
+      if (opponents.some((o) => targetIds.has(o.roster_id))) continue;
+      if (!rootAgainst.includes(t.from)) rootAgainst.push(t.from);
+    }
+  }
+
+  // Keep (young core) and sell (past peak) lists from the position's own peak window.
+  const owned = mine.player_ids
+    .map((id) => ({ id, p: args.playerOf(id), v: args.valueOf(id) ?? 0 }))
+    .filter((x): x is { id: string; p: PlanPlayer; v: number } => x.p != null && !!x.p.position);
+  const byValue = (a: { v: number }, b: { v: number }) => b.v - a.v;
+  const keep = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "early").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => x.p);
+  const sell = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "past").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => x.p);
+
+  let title: PlanRead["title"] = null;
+  if (args.odds) {
+    const others = Object.values(args.odds.league).filter((o) => o.roster_id !== mine.roster_id);
+    const best = others.sort((a, b) => b.title_pct - a.title_pct)[0];
+    const rival = best ? { manager: label.get(best.roster_id) ?? `Roster ${best.roster_id}`, pct: best.title_pct } : null;
+    title = { pct: args.odds.me.title_pct, rank: 1 + others.filter((o) => o.title_pct > args.odds!.me.title_pct).length, rival };
+  }
+
+  const ownNextFirst = seasons[0] ? { season: seasons[0], holder: leaks.find((l) => l.season === seasons[0])?.holder ?? null } : null;
+  const recentChampion = hasRecentTitle(args.championHistory, snap.season);
+  const futureRank = posture.future_capital.league_rank;
+  return {
+    category: posture.category,
+    name: planName(posture.category),
+    definition: planDefinition(posture.category),
+    valueRank: args.valueRank,
+    futureRank,
+    totalTeams: snap.total_teams,
+    windowYear: posture.category === "rebuilder" || posture.category === "teardown" ? posture.contender_window.peak_year : null,
+    record: { wins: mine.wins, losses: mine.losses, ties: mine.ties },
+    firsts,
+    mostFirsts,
+    firstsThrough: seasons.at(-1) ?? null,
+    ownNextFirst,
+    leaks,
+    heldFirsts,
+    rootAgainst,
+    keep,
+    sell,
+    strongest: args.rooms?.strongest ?? null,
+    weakest: args.rooms?.weakest ?? null,
+    title,
+    distance: distanceToNextPlan({ valueRank: args.valueRank, futureRank, totalTeams: snap.total_teams, recentChampion, category: args.posture.category }),
+    recentChampion,
+  };
+}

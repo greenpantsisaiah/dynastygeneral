@@ -1,0 +1,134 @@
+/**
+ * "Your plan" card on the league page (Isaiah, 2026-12-05). Renders the
+ * PlanCard the weekly brief also renders (plans.ts planCardFor), so the
+ * words, ranks, verdict and hold date are the email's. Layer 1 (first phone
+ * screen): the plan, what it means with this team's ranks, the verdict, the
+ * one move or hold, two buttons. Folded below: how to move up, the facts,
+ * all six plans. One column at 390px.
+ */
+
+import Link from "next/link";
+import type { PlanCard as PlanCardData } from "@/lib/strategy/posture/plan-card";
+import { planLine } from "@/lib/strategy/posture/plan-card";
+import type { PlanRead } from "@/lib/strategy/posture/plan-read";
+import { PLAN_ORDER, distanceLine, ordinal, planJob, planMeans, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
+import { PlanFeedback } from "./plan-feedback";
+
+const ACCENT = "#a78bfa";
+
+function Bar({ label, rank, total, step }: { label: string; rank: number | null; total: number; step: PlanStep | null }) {
+  if (rank == null) return null;
+  const b = rankBar(rank, total, step);
+  return (
+    <div className="mt-3">
+      <div className="flex justify-between text-[13px]">
+        <span className="text-muted">{label}</span>
+        <b>
+          {ordinal(rank)} of {total}
+        </b>
+      </div>
+      <div className="relative mt-2 h-2.5 rounded-full bg-surface-2" role="img" aria-label={`${label}: ${ordinal(rank)} of ${total}`}>
+        <div className="absolute inset-y-0 left-0 rounded-l-full" style={{ width: `${b.thirdPct}%`, backgroundColor: "#2b1f45" }} />
+        {b.tickPct != null && <div className="absolute -inset-y-1 border-l-2 border-dashed border-foreground" style={{ left: `${b.tickPct}%` }} />}
+        <div className="absolute -top-[3px] h-4 w-4 -translate-x-1/2 rounded-full" style={{ left: `${b.mePct}%`, backgroundColor: ACCENT }} />
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] text-muted-2">
+        <span>worst</span>
+        <span>best</span>
+      </div>
+      <div className="text-xs text-muted">{step ? `Dashed line: ${distanceLine(step)}` : "No climb on this axis changes the plan."}</div>
+    </div>
+  );
+}
+
+export function PlanCardView({
+  card,
+  plan,
+  leagueId,
+  leagueName,
+  coachHref,
+  otherPlans,
+}: {
+  card: PlanCardData;
+  plan: PlanRead;
+  leagueId: string;
+  leagueName: string;
+  coachHref: string;
+  /** The "Your other plans" footer line, built by the page from each league's plan name. */
+  otherPlans: string | null;
+}) {
+  const facts: Array<[string, string]> = [];
+  facts.push([
+    "Future 1sts",
+    `${plan.firsts}${plan.firstsThrough ? ` through ${plan.firstsThrough}` : ""}${plan.mostFirsts ? ", the most in the league" : plan.futureRank != null ? `, ${ordinal(plan.futureRank)} of ${plan.totalTeams} in future picks` : ""}`,
+  ]);
+  if (plan.ownNextFirst) facts.push([`Your ${plan.ownNextFirst.season} 1st`, plan.ownNextFirst.holder ? `held by ${plan.ownNextFirst.holder}` : "yours"]);
+  if (plan.keep.length) facts.push(["Keep (the window)", plan.keep.map((p) => `${p.name}${p.age != null ? ` (${p.age})` : ""}`).join(", ")]);
+  if (plan.strongest) facts.push(["Your best room", `${plan.strongest.position}, ${ordinal(plan.strongest.rank)} of ${plan.strongest.total}`]);
+
+  const middle = plan.category === "balanced";
+  return (
+    <section id="plan" aria-label="Your plan" className="mt-6 scroll-mt-4 rounded-xl border bg-surface p-4" style={{ borderColor: ACCENT }}>
+      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">Your plan · {leagueName} · dynasty</div>
+      <div className="mt-2">
+        <span className="inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wider" style={{ backgroundColor: ACCENT, color: "#120a26" }}>
+          {card.name}
+        </span>
+      </div>
+      <p className="mt-2 text-[15px] leading-relaxed">
+        <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]} {card.ranks} The job: {planJob(plan.category).replace(/^./, (c) => c.toLowerCase())}
+      </p>
+      <p className="mt-1.5 text-sm text-muted">{card.lineupNote}</p>
+      {card.verdict && (
+        <div className="mt-3">
+          <span className="inline-block rounded-full border border-muted-2 px-2.5 py-px text-xs font-semibold text-muted">{card.verdict.label}</span>
+          {card.verdictLine && <p className="mt-1.5 text-sm">{card.verdictLine}</p>}
+        </div>
+      )}
+      <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
+        <b>{card.move.kind === "move" ? "Move." : "Hold."}</b> {card.move.text.replace(/^(Hold|Move): /, "")}
+        {card.rootLine && <> {card.rootLine}</>}
+      </div>
+      <div className="mt-3 flex flex-wrap items-start gap-2">
+        <Link href={coachHref} className="inline-block rounded-lg bg-foreground px-3.5 py-2 text-sm font-semibold text-background">
+          Walk me through my {card.name.toLowerCase()} plan
+        </Link>
+        <PlanFeedback leagueName={leagueName} planName={card.name} />
+      </div>
+
+      <details className="mt-4 border-t border-border-soft pt-3" open={false}>
+        <summary className="cursor-pointer text-sm font-semibold">How you&apos;ll move up</summary>
+        <Bar label="Roster value" rank={plan.valueRank} total={plan.totalTeams} step={plan.distance.value} />
+        <Bar label="Future picks" rank={plan.futureRank} total={plan.totalTeams} step={plan.distance.picks} />
+        <div className="mt-2 text-xs text-muted-2">Shaded: bottom third, the zone where both axes read Tank.</div>
+        <dl className="mt-3 text-sm">
+          {facts.map(([k, v]) => (
+            <div key={k} className="border-t border-border-soft py-1.5">
+              <dt className="inline text-muted">{k} </dt>
+              <dd className="inline">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+
+      <details className="mt-3 border-t border-border-soft pt-3">
+        <summary className="cursor-pointer text-sm font-semibold">All six plans</summary>
+        <div className="mt-2 text-[13px]">
+          {PLAN_ORDER.map((c) => (
+            <div key={c} className={`border-t border-border-soft py-1.5 ${c === plan.category ? "bg-surface-2 pl-1.5" : ""}`}>
+              <b style={{ color: ACCENT }}>{planLine(c).split(":")[0]}</b>
+              {c === plan.category ? " (you)" : ""}
+              {planLine(c).slice(planLine(c).indexOf(":"))}
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <p className="mt-3 text-xs text-muted-2">
+        Read from your roster value rank and future pick rank, recomputed weekly.
+        {middle ? " Middle has no verdict: there is no plan to be on or off." : ""}
+        {otherPlans ? ` ${otherPlans}` : ""}
+      </p>
+    </section>
+  );
+}

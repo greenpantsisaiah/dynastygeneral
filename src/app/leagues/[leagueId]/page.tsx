@@ -149,6 +149,8 @@ import {
 } from "@/lib/strategy/team-identity";
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
+import { PlanCardView } from "@/components/league/plan-card";
+import { planCardFor } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
@@ -2262,6 +2264,23 @@ async function LeagueHub({
   // (rebuilder, patient build, future capital) does not apply there.
   const thisSeasonOnly = ["redraft", "best_ball"].includes(leagueKind(league));
   const seasonStripShown = inSeasonLayout && !noRosterIdentified && standing != null;
+  // "Your plan": the same plan the weekly brief prints (build-brief plan +
+  // plans.ts planCardFor), so the page and the email say one thing. In season,
+  // dynasty and keeper leagues only; null when the brief inputs failed to load.
+  const planLeague = inSeasonLayout && !thisSeasonOnly ? (weekInputs?.leagues.find((l) => l.leagueId === leagueId) ?? null) : null;
+  const planRead = planLeague?.plan ?? null;
+  const planSale =
+    contendOrSell && weekCall?.kind === "trade" && weekCall.direction === "sell" && contendOrSell.candidates[0]
+      ? { player: contendOrSell.candidates[0].player.name, buyer: weekCall.manager }
+      : null;
+  const planCard = planLeague && planRead ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false) : null;
+  const planOthers = (() => {
+    const others = (weekInputs?.leagues ?? []).filter((l) => l.leagueId !== leagueId && l.plan && l.plan.category !== "balanced");
+    if (!others.length || !planRead) return null;
+    const byPlan = new Map<string, string[]>();
+    for (const l of others) byPlan.set(l.plan!.name, [...(byPlan.get(l.plan!.name) ?? []), l.leagueName]);
+    return `Your other plans: ${[...byPlan].map(([name, names]) => `${names.join(" and ")} (${name})`).join(", ")}.`;
+  })();
   const ownerNameByRoster = new Map(
     (leagueSnapshot?.rosters ?? []).map((r) => [r.roster_id, managerLabel(r)] as const),
   );
@@ -2831,6 +2850,17 @@ async function LeagueHub({
                 </div>
               )}
 
+              {planCard && planRead && (
+                <PlanCardView
+                  card={planCard}
+                  plan={planRead}
+                  leagueId={leagueId}
+                  leagueName={league.name.trim()}
+                  coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: `Walk me through my ${planCard.name.toLowerCase()} plan` })}`}
+                  otherPlans={planOthers}
+                />
+              )}
+
               {inSeasonLayout && (
                 <>
                   {/* The season strip already states the record and
@@ -3232,11 +3262,10 @@ async function LeagueHub({
                         : undefined
                     }
                   >
-                    {/* In-season the weekly call leads the page; the
-                        multi-year posture is a long-term read, so it sits
-                        here under the team, and only in leagues that
-                        carry rosters into next year. */}
-                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && (
+                    {/* In-season the multi-year read is the "Your plan" card
+                        under the week's call (PlanCardView); the long-term
+                        banner stays only when that card could not be built. */}
+                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && !planCard && (
                       <PostureBanner posture={rosterPosture} longTerm tradesOpen={postureTradesOpen} />
                     )}
                     {teamIdentity && (
