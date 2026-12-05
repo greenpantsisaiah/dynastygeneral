@@ -33,6 +33,62 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-12-02",
+    title: "The Tuesday brief looks back at your week and names the free agent worth claiming",
+    summary:
+      "Each Tuesday brief now checks last week against final scores and, when a starting spot is empty or a starter is out, names the pickup and the drop.",
+    changes: [
+      {
+        tag: "LOOK-BACK",
+        text: "For each league, the brief shows the points your lineup left on the bench last week, the swap that cost the most, and whether the best lineup would have changed the result. Best ball leagues set themselves and are skipped.",
+      },
+      {
+        tag: "LAST WEEK'S CALLS",
+        text: "Each trade the previous brief suggested is checked: whether the player is still on your roster and what he scored for you. A sell call that rests on offseason value is not graded mid-season, and the brief says when it will be.",
+      },
+      {
+        tag: "WORTH CLAIMING",
+        text: "When a starting spot is empty, a top starter is Out or on IR, or you are short of startable players at a position, the brief names a healthy free agent on an NFL team and, when your roster is full, the player to drop, with a second option when the call is close. It does not suggest a bid amount.",
+      },
+      {
+        tag: "TRADE OFFERS",
+        text: "Offers in the brief now follow the same fairness and injury rules as the sell cards. In redraft leagues they never include a player listed Out, on IR or suspended, and each one says how fair it is and when to send it before the trade deadline.",
+      },
+      {
+        tag: "LINEUP CALLS",
+        text: "For a QB, RB or TE, a backup's points a game no longer count the games he filled in while the starter ahead of him was out. When that starter is back, the lineup call says so and holds your lineup.",
+      },
+    ],
+  },
+  {
+    version: "2026-11-30",
+    title: "Trade screenshots, odds that account for injured starters, and fact-based team tiles",
+    summary:
+      "Drop a Sleeper trade screenshot instead of typing the trade, playoff and title odds now take injured starters off their team, and every team tile says something you can check against your league.",
+    changes: [
+      {
+        tag: "TRADE SCREENSHOTS",
+        text: "On the incoming-trade page, drop, paste or upload a screenshot of a Sleeper trade card or offer screen. The form fills itself, shows what it read, asks which player you mean when two share a name, and evaluates only after you confirm. Requires a signed-in account.",
+      },
+      {
+        tag: "INJURED STARTERS",
+        text: "A starter Sleeper lists as Out, on IR, on PUP or suspended now comes off his team's strength for the games he will miss, so a team that just lost its best RB no longer keeps full credit for him. Questionable and Doubtful players stay in.",
+      },
+      {
+        tag: "TEAM TILES",
+        text: "Each team on your home page gets a line built from its strongest and weakest position groups with their league rank, its record, and its top rival. When there is a lineup move to make this week, the tile names it first.",
+      },
+      {
+        tag: "LINEUP BUTTONS",
+        text: "Sleeper's app opens the last league you viewed, so lineup buttons now open a page for the league they name, with the matchup and the lineup call, then hand off to Sleeper with how to switch leagues.",
+      },
+      {
+        tag: "SELL CALLS",
+        text: "A team in the title race is no longer told to sell a player to a team level with or ahead of it on title odds. The sell card, Coach and the weekly brief now name buyers behind you in the title race.",
+      },
+    ],
+  },
+  {
     version: "2026-11-29",
     title: "A Sunday game-day email for your leagues",
     summary:
