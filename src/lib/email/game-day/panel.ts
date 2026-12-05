@@ -565,13 +565,8 @@ export type Move = {
  * game), then an empty slot before a swap.
  */
 /**
- * " today" when the move locks on the same Central day the lineups were read,
- * else " this week". A lock on Thursday read on Tuesday is not a decision
- * "today" (#310). An unknown lock (no kickoff) reads as this week.
- */
-/**
  * The day word for a line with no move to anchor it ("No decisions today"):
- * " today" only when one of your unplayed starters kicks off on the read's
+ * " today" only when one of your starters still to play kicks off on the read's
  * Central day, else " this week". The Saturday send reads Sunday's games, so
  * it never says "today" for them (design-qa #440).
  */
@@ -581,6 +576,11 @@ export function slateWhen(p: LineupPanel): " today" | " this week" {
   return p.leagues.some((l) => (l.game?.mine ?? []).some((r) => !!r.kickoff && isSameCtDay(r.kickoff.at, asOf))) ? " today" : " this week";
 }
 
+/**
+ * " today" when the move locks on the same Central day the lineups were read,
+ * else " this week". A lock on Thursday read on Tuesday is not a decision
+ * "today" (#310). An unknown lock (no kickoff) reads as this week.
+ */
 function movesWhen(p: LineupPanel, at: number): string {
   const asOf = p.leagues[0]?.asOf;
   if (!asOf || !Number.isFinite(at)) return " this week";
