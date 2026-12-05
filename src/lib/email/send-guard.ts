@@ -28,7 +28,7 @@ export const SEND_NOW_WINDOW_HOURS = 6;
 export interface SendGuardInput {
   /** The template version compiled into this deployment. */
   templateVersion: string;
-  /** EMAIL_PREVIEW_TO (comma list); falls back to EMAIL_REPLY_TO (Isaiah's inbox). */
+  /** EMAIL_PREVIEW_TO (comma list), else EMAIL_REPLY_TO; the owner's inbox is always added (previewRecipients). */
   previewTo: string | undefined;
   replyTo: string | undefined;
   /** `?mode=preview` forces preview. */
@@ -49,9 +49,27 @@ export function parseEmailList(raw: string | undefined): string[] {
     .filter((e) => e.includes("@"));
 }
 
+/**
+ * The owner's own inbox. Every preview, with its Hold and Send now buttons,
+ * lands here as the rendered body (Isaiah's standing rule, 2026-12-01).
+ */
+export const OWNER_PREVIEW_EMAIL = "isaiah@nextupleader.com";
+
+/**
+ * Who gets a preview: the owner's inbox always, plus EMAIL_PREVIEW_TO, or
+ * EMAIL_REPLY_TO when that is unset. The one recipient rule for every guarded
+ * email (weekly brief, game day, welcome) and the admin preview routes.
+ * Before 2026-12-05 the list fell back to EMAIL_REPLY_TO alone, the team
+ * inbox, so previews and their Hold button never reached Isaiah.
+ */
+export function previewRecipients(env: { previewTo: string | undefined; replyTo: string | undefined }): string[] {
+  const to = parseEmailList(env.previewTo);
+  const extra = to.length > 0 ? to : parseEmailList(env.replyTo);
+  return [...new Set([OWNER_PREVIEW_EMAIL, ...extra])];
+}
+
 export function resolveSendMode(input: SendGuardInput): SendMode {
-  const to = parseEmailList(input.previewTo);
-  const previewList = to.length > 0 ? to : parseEmailList(input.replyTo);
+  const previewList = previewRecipients(input);
   const preview = (reason: string): SendMode =>
     previewList.length > 0
       ? { mode: "preview", to: previewList, reason }
