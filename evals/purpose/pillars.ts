@@ -346,6 +346,7 @@ export const PILLARS: Pillar[] = [
       "Sends nobody (all-or-nothing lint).",
       "Sends twice (dedupe keyed on template version).",
       "Needs Isaiah to act to go out.",
+      "A preview, with its Hold button, misses Isaiah's own inbox (previewRecipients always includes it, no env var; 2026-12-05).",
       "Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.",
     ],
     journeys: [

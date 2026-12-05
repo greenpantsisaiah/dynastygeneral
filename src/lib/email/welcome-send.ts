@@ -25,7 +25,7 @@ import { buildTradeDeskModel, type BriefTier } from "@/lib/email/trade-desk/mode
 import { buildDecisionItems } from "@/lib/decisions/items";
 import { WELCOME_BRIEF_TEMPLATE_VERSION, composeWelcomeBrief, type ComposedWelcome } from "@/lib/email/welcome-brief";
 import { briefRenderTier } from "@/lib/email/weekly-brief";
-import { parseEmailList, resolveSendMode } from "@/lib/email/send-guard";
+import { previewRecipients, resolveSendMode } from "@/lib/email/send-guard";
 import { WELCOME_SLOT, holdUrl, readSendGate, recordNotice, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
@@ -238,7 +238,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
   const mailingAddress = resolveMailingAddress()?.value;
   const replyTo = process.env.EMAIL_REPLY_TO?.trim();
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
-  const list = new Set(parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(replyTo));
+  const list = new Set(previewRecipients({ previewTo: process.env.EMAIL_PREVIEW_TO, replyTo }));
   if (!apiKey || !mailingAddress || !replyTo || list.size === 0) {
     console.error("[welcome-notice:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, preview_list: list.size === 0 }));
     return { ok: false, note: "email_unconfigured", sent: 0 };
