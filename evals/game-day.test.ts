@@ -16,12 +16,14 @@ import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
 import { buildLineupLanding, sleeperLabelFor, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
+import { checkDesignContract } from "./design-contracts/check";
+import { GAME_DAY_OPTION_A } from "./design-contracts/game-day-option-a";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
 import type { WeekGame } from "../src/lib/email/game-day/lineup";
 import { resolveSendMode } from "../src/lib/email/send-guard";
 import { weekGuard } from "../src/lib/email/game-day/week-guard";
 import { gameDayFrom } from "../src/lib/email/sender";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { buildSimInputFromSleeper } from "../src/lib/strategy/verdict/from-sleeper";
@@ -721,6 +723,16 @@ console.log("send guard");
     const p13 = { week: 13, leagues: all13, skipped: [] };
     const s13checks = pendingChecks(p13).length;
     const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
+    // Isaiah 2026-12-05: the shipped email kept the old root-for list though he approved option A.
+    // The contract is read from the mockup, must pass on the mockup itself, then on the real email.
+    {
+      const mock = readFileSync(join(process.cwd(), GAME_DAY_OPTION_A.mockup), "utf8");
+      const onMock = checkDesignContract(mock, GAME_DAY_OPTION_A);
+      check("approved design: the option A contract passes on the approved mockup itself", onMock.length === 0, onMock.join(" | "));
+      const onReal = checkDesignContract(em.html, GAME_DAY_OPTION_A);
+      check("approved design: the real week-13 email matches Game Day option A section by section", onReal.length === 0, onReal.join(" | "));
+      if (process.env.DUMP_GD13) writeFileSync(process.env.DUMP_GD13, em.html);
+    }
     // Send now 2026-12-05 (Isaiah): one Game Day email was held because the check read the button
     // "Fix Dynasty Equity &amp; Inclusion lineup" with the "&amp;" turned into a space, so it said the
     // button "does not say which league it opens". Rename the real week-13 leagues to names with an

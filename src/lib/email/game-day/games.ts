@@ -127,7 +127,7 @@ export function rootRows(leagues: LeagueLineup[]): { forYou: RootRow[]; against:
   for (const r of all) {
     if (!/ defense$/i.test(r.player.name)) continue;
     const names = new Set<string>();
-    for (const l of leagues.filter(hasGame)) for (const p of l.game.mine) if (p.kickoff.opponent === r.player.team && p.id !== r.player.id) names.add(`${p.name} (${tidy(l.leagueName)})`);
+    for (const l of leagues.filter(hasGame)) for (const p of l.game.mine) if (p.kickoff.opponent === r.player.team && p.id !== r.player.id) names.add(lastName(p.name));
     if (names.size) r.clash = [...names];
   }
   return { forYou: all.filter((r) => net(r) > 0).sort(order), against: all.filter((r) => net(r) < 0).sort(order) };
@@ -139,7 +139,7 @@ function rootLine(r: RootRow, mine: boolean, asOf: Date): string {
   const other = mine ? r.against : r.forYou;
   const n = (xs: string[]) => (xs.length === 1 ? xs[0] : `${xs.length} leagues`);
   const lead = `${mine ? "starts for you" : "starts against you"} in ${n(main)}`;
-  const mixed = (other.length ? ` (${mine ? "against you" : "for you"} in ${n(other)})` : "") + (r.clash?.length ? `. Mixed: your ${andNames(r.clash)} ${r.clash.length === 1 ? "plays" : "play"} against them.` : "");
+  const mixed = (other.length ? ` (${mine ? "against you" : "for you"} in ${n(other)})` : "") + (r.clash?.length ? `, vs your ${andNames(r.clash)}` : "");
   return tidy(`${p.name} (${p.team}, ${ctWhen(p.kickoff.at, asOf)} CT): ${lead}${mixed}`);
 }
 
@@ -172,44 +172,52 @@ export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagu
   return card(`${kicker(`Your ${gl.length} ${gl.length === 1 ? "game" : "games"} this week · ${head}`)}<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">League by league: ${top.game.playoff ? "what is at stake" : "your odds"}, your last meeting, and whether to change the lineup.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>`);
 }
 
-/** Primary team colors for the root-for chips (public team branding colors). */
-const TEAM_COLOR: Record<string, string> = {
-  ARI: "#97233F", ATL: "#A71930", BAL: "#241773", BUF: "#00338D", CAR: "#0085CA", CHI: "#0B162A", CIN: "#FB4F14", CLE: "#311D00",
-  DAL: "#041E42", DEN: "#FB4F14", DET: "#0076B6", GB: "#203731", HOU: "#03202F", IND: "#002C5F", JAX: "#006778", KC: "#E31837",
-  LV: "#000000", LAC: "#0080C6", LAR: "#003594", MIA: "#008E97", MIN: "#4F2683", NE: "#002244", NO: "#9F8958", NYG: "#0B2265",
-  NYJ: "#125740", PHI: "#004C54", PIT: "#101820", SF: "#AA0000", SEA: "#002244", TB: "#D50A0A", TEN: "#0C2340", WAS: "#5A1414",
-};
-
 function andNames(xs: string[]): string {
   return xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 }
 
-function rootRowHtml(r: RootRow, mine: boolean, asOf: Date): string {
+/** "Ladd McConkey" -> "McConkey"; keeps a suffix with its surname ("Penix Jr."). */
+function lastName(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length < 2) return name;
+  const tail = parts[parts.length - 1];
+  return /^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(tail) && parts.length > 2 ? `${parts[parts.length - 2]} ${tail}` : tail;
+}
+
+/**
+ * One line per player, as approved in Game Day option A (Isaiah, 2026-12-05):
+ * name, then a gray "DET · 12:00 PM", then one dot per league. The dots carry
+ * the league count, so the row never repeats it in words.
+ */
+function rootRowHtml(r: RootRow, asOf: Date): string {
   const p = r.player;
   const dot = (c: string) => `<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background-color:${c};margin-left:3px;"></span>`;
   const dots = r.forYou.map(() => dot(C.win)).join("") + r.against.map(() => dot(C.loss)).join("");
-  const leagues = (xs: string[]) => (xs.length === 1 ? tidy(xs[0]) : `${xs.length} leagues`);
-  const detail = `${mine ? "For you" : "Against you"} in ${leagues(mine ? r.forYou : r.against)}${(mine ? r.against : r.forYou).length ? ` · ${mine ? "against" : "for"} you in ${leagues(mine ? r.against : r.forYou)}` : ""}`;
-  const clash = r.clash?.length ? `<div style="font:600 12px/1.4 ${SANS};color:${C.loss};">Mixed: your ${esc(andNames(r.clash))} ${r.clash.length === 1 ? "plays" : "play"} against them.</div>` : "";
-  return `<tr><td width="44" valign="middle" style="padding:7px 10px 7px 0;"><div style="width:42px;height:26px;border-radius:6px;background-color:${TEAM_COLOR[p.team] ?? C.ink};color:#fff;font:700 11px/26px ${SANS};text-align:center;">${esc(p.team)}</div></td>
-<td valign="middle" style="padding:7px 0;"><div style="font:700 14px/1.3 ${SANS};color:${C.ink};">${esc(p.name)}</div><div style="font:12px/1.4 ${SANS};color:${C.mute};">${esc(ctWhen(p.kickoff.at, asOf))} CT · ${esc(detail)}</div>${clash}</td>
-<td valign="middle" align="right" style="padding:7px 0 7px 8px;white-space:nowrap;">${dots}</td></tr>`;
+  const meta = `${p.team} · ${ctWhen(p.kickoff.at, asOf)}${r.clash?.length ? ` · vs your ${andNames(r.clash)}` : ""}`;
+  return `<tr><td valign="middle" style="padding:8px 0;border-bottom:1px solid ${C.rule};font:15px/1.35 ${SANS};color:${C.ink};"><b>${esc(p.name)}</b> <span style="font-size:13px;color:${C.mute};">${esc(meta)}</span></td>
+<td valign="middle" align="right" style="padding:8px 0 8px 8px;border-bottom:1px solid ${C.rule};white-space:nowrap;">${dots}</td></tr>`;
+}
+
+/** The footnote under the list: what a dot means, the rest, and the time zone. */
+export function rootFootnote(forYou: number, against: number): string {
+  const extra = [forYou > 0 ? `${forYou} more for you` : "", against > 0 ? `${against} against` : ""].filter(Boolean);
+  return `One dot per league. Times are Central.${extra.length ? ` Plus ${extra.join(", ")}.` : ""}`;
 }
 
 export function renderRootHtml(leagues: LeagueLineup[]): string {
   const { forYou, against } = rootRows(leagues);
   if (!forYou.length && !against.length) return "";
   const asOf = leagues[0]?.asOf ?? new Date();
-  const block = (title: string, color: string, rs: RootRow[], mine: boolean) =>
+  const block = (title: string, color: string, rs: RootRow[], first: boolean) =>
     rs.length
-      ? `<div style="margin-top:14px;padding:4px 10px;border-left:4px solid ${color};font:700 13px ${SANS};color:${color};">${esc(title)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rs
+      ? `<div style="margin-top:${first ? 10 : 16}px;font:700 15px ${SANS};color:${color};">${esc(title)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rs
           .slice(0, MAX_ROOT)
-          .map((r) => rootRowHtml(r, mine, asOf))
-          .join("")}</table>${rs.length > MAX_ROOT ? `<div style="margin-top:2px;font:12px ${SANS};color:${C.mute};">and ${rs.length - MAX_ROOT} more</div>` : ""}`
+          .map((r) => rootRowHtml(r, asOf))
+          .join("")}</table>`
       : "";
-  const key = `<span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:${C.win};"></span> starts for you <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:${C.loss};margin-left:8px;"></span> starts against you, one dot per league`;
+  const note = rootFootnote(Math.max(0, forYou.length - MAX_ROOT), Math.max(0, against.length - MAX_ROOT));
   return card(
-    `${kicker("Root for, root against")}<div style="margin-top:6px;font:12px/1.5 ${SANS};color:${C.mute};">Games not yet started, across all your lineups. ${key}</div>${block("Root for", C.win, forYou, true)}${block("Root against", C.loss, against, false)}`,
+    `${kicker("Root for, root against")}${block("Root for", C.win, forYou, true)}${block("Root against", C.loss, against, !forYou.length)}<div style="margin-top:10px;font:13px/1.45 ${SANS};color:${C.mute};">${esc(note)}</div>`,
   );
 }
 
@@ -231,9 +239,9 @@ export function renderGamesText(a: { leagues: LeagueLineup[]; lineupHref: (leagu
   const asOf = a.leagues[0]?.asOf ?? new Date();
   if (forYou.length || against.length) {
     out.push("", "ROOT FOR, ROOT AGAINST (games not yet started)");
-    const more = (rs: RootRow[]) => (rs.length > MAX_ROOT ? [`    and ${rs.length - MAX_ROOT} more`] : []);
-    if (forYou.length) out.push("  Root for:", ...forYou.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, true, asOf)}`), ...more(forYou));
-    if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`), ...more(against));
+    if (forYou.length) out.push("  Root for:", ...forYou.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, true, asOf)}`));
+    if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`));
+    out.push(`  ${rootFootnote(Math.max(0, forYou.length - MAX_ROOT), Math.max(0, against.length - MAX_ROOT))}`);
   }
   return out.join("\n");
 }
@@ -243,10 +251,10 @@ export function renderRootText(leagues: LeagueLineup[]): string {
   const { forYou, against } = rootRows(leagues);
   if (!forYou.length && !against.length) return "";
   const asOf = leagues[0]?.asOf ?? new Date();
-  const more = (rs: RootRow[]) => (rs.length > MAX_ROOT ? [`    and ${rs.length - MAX_ROOT} more`] : []);
   const out = ["ROOT FOR, ROOT AGAINST (games not yet started)"];
-  if (forYou.length) out.push("  Root for:", ...forYou.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, true, asOf)}`), ...more(forYou));
-  if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`), ...more(against));
+  if (forYou.length) out.push("  Root for:", ...forYou.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, true, asOf)}`));
+  if (against.length) out.push("  Root against:", ...against.slice(0, MAX_ROOT).map((r) => `    ${rootLine(r, false, asOf)}`));
+  out.push(`  ${rootFootnote(Math.max(0, forYou.length - MAX_ROOT), Math.max(0, against.length - MAX_ROOT))}`);
   return out.join("\n");
 }
 
