@@ -68,6 +68,24 @@ function lineValue(body: string, key: string): string | null {
   return v;
 }
 
+/**
+ * Work that never waits on the WIP limit (Isaiah, 2026-12-06: "I keep getting
+ * confused by magic words I need to say to get the thing we like to be what
+ * users receive"). A PR body line `Kind: fix` (a bug or correctness fix, per
+ * his standing autonomy rule) or `Kind: approved <where he approved it>` (it
+ * implements something he already approved) turns a WIP-limit failure into a
+ * note. The reviewer checks the claim against the diff like any other line;
+ * a false Kind line is a block. Nothing here routes to Isaiah.
+ */
+export function wipExemption(body: string): string | null {
+  const kind = lineValue(body, "Kind");
+  if (!kind) return null;
+  if (/^fix\b/i.test(kind)) return `fix: ${kind}`;
+  const approved = kind.match(/^approved\b[\s:,-]*(.+)$/i);
+  if (approved && approved[1].trim().length >= 3) return `approved: ${approved[1].trim()}`;
+  return null;
+}
+
 export function checkPr(input: PrCheckInput): PrCheckResult {
   const errors: string[] = [];
   const notes: string[] = [];
@@ -197,12 +215,12 @@ async function main() {
   const repo = process.env.GITHUB_REPOSITORY;
   if (token && repo && prNumber && result.touched.length) {
     const open = await openPrCountsByPillar(token, repo, prNumber);
-    const override = lineValue(body, "WIP override");
+    const override = lineValue(body, "WIP override") ?? wipExemption(body);
     for (const p of result.touched) {
       const others = open.get(p.id) ?? [];
       if (others.length >= WIP_LIMIT_PER_PILLAR) {
         (override ? result.notes : result.errors).push(
-          `WIP limit: ${p.id} already has ${others.length} open PRs (${others.map((n) => `#${n}`).join(", ")}). Finish or close one first, mark this PR draft, or add "WIP override: <reason>" (the reviewer must agree).${override ? ` Override: ${override}` : ""}`,
+          `WIP limit: ${p.id} already has ${others.length} open PRs (${others.map((n) => `#${n}`).join(", ")}). Finish or close one first, mark this PR draft, or (for a bug fix or something Isaiah already approved) add "Kind: fix" or "Kind: approved <where>"; any other overload needs "WIP override: <reason>". The reviewer decides; none of these go to Isaiah.${override ? ` Override: ${override}` : ""}`,
         );
       }
     }
