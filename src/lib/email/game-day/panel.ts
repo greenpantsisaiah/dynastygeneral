@@ -147,7 +147,10 @@ function gameTimeLines(gt: Fx[]): string[] {
         early.push(
           f.startFallback
             ? `In ${inLeague(l)}, start ${r.name} over ${s.name} by ${kick(r, l.asOf)} CT. ${s.injury === "Doubtful" ? `Doubtful means ${s.name} is unlikely to play.` : rates ? `${r.name} averages ${fmt1(r.ppg!.raw)} points; ${s.name} averages ${fmt1(s.ppg!.raw)}.` : `${r.name} outscores him this season.`}`
-            : `In ${inLeague(l)}, keep ${s.name} in unless he is ruled out before ${kick(r, l.asOf)} CT, when your fallback ${r.name} kicks off. ${keepWhy}.`,
+            : f.studKeep
+              // OR18 (#316): "keep your stud in" is noise; name only the fallback and its clock.
+              ? `In ${inLeague(l)}, if ${s.name} is ruled out before ${kick(r, l.asOf)} CT, start ${r.name}.`
+              : `In ${inLeague(l)}, keep ${s.name} in unless he is ruled out before ${kick(r, l.asOf)} CT, when your fallback ${r.name} kicks off. ${keepWhy}.`,
         );
       }
       else none.push(checkOf(f, l));
@@ -243,7 +246,8 @@ export function firstLineupMove(l: LeagueLineup): string | null {
  */
 export function ifOutClause(c: PendingCheck, where = false): string {
   const inL = where ? ` in ${c.inLeague}` : "";
-  if (c.early && c.replacement) return `keep ${c.starter} in${inL} unless he is ruled out before ${c.by} CT, when ${c.replacement} kicks off`;
+  if (c.keep && c.replacement) return `keep ${c.starter} in${inL} unless he is ruled out before ${c.by} CT, when ${c.replacement} kicks off`;
+  if (c.early && c.replacement) return `if ${c.starter} is ruled out before ${c.by} CT, start ${c.replacement}${inL}`;
   return `if ${c.starter} is ruled out by ${c.by} CT, ${ifOutMove(c)}${inL}`;
 }
 
@@ -661,6 +665,11 @@ export interface PendingCheck {
   by: string;
   /** True when the replacement kicks off before the starter's inactives: keep him in unless he is out before `by`. */
   early: boolean;
+  /**
+   * Early and a real choice: worded "keep X in unless he is out before T".
+   * False for a stud keep (OR18, #316), which names only the fallback: "if X is ruled out before T, start Y".
+   */
+  keep: boolean;
   at: number;
 }
 
@@ -676,7 +685,7 @@ function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
   const early = !!rk && rk.getTime() < f.inactives!.at.getTime();
   const by = early ? ctWhen(rk!, l.asOf) : f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
   const fa = !f.replacement && f.freeAgent ? faTag(f.freeAgent) : null;
-  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? f.freeAgent!.name : null, league: l.leagueName, inLeague: inLeague(l), by, early, at: (early ? rk! : f.inactives!.at).getTime() };
+  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? f.freeAgent!.name : null, league: l.leagueName, inLeague: inLeague(l), by, early, keep: early && !f.studKeep, at: (early ? rk! : f.inactives!.at).getTime() };
 }
 
 export function pendingChecks(p: { leagues: LeagueLineup[] }): PendingCheck[] {
@@ -706,9 +715,11 @@ export function panelHeadline(p: LineupPanel): string {
       // Full names first; surnames when the line would run past 3 phone lines (a long league name plus a clock).
       const moveOf = (nm: (n: string) => string, short = false) => !first.replacement
         ? `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, nobody on your bench in ${first.league} fits: ${short ? ifOutMoveShort(first) : ifOutMove(first)}.`
-        : first.early
+        : first.keep
           ? `Keep ${nm(first.starter)} in ${first.league} unless he is out before ${first.by} CT.`
-          : `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, start ${nm(first.replacement)} in ${first.league}.`;
+          : first.early
+            ? `If ${nm(first.starter)} is ruled out before ${first.by} CT, start ${nm(first.replacement)} in ${first.league}.`
+            : `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, start ${nm(first.replacement)} in ${first.league}.`;
       // Tightest: no bench clause, the free agent by name (the row and the lineup page carry the rest).
       const bare = !first.replacement && first.freeAgentName
         ? `If ${surname(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT in ${first.league}, add ${first.freeAgentName}.`
@@ -955,9 +966,11 @@ export function rowLine(l: LeagueLineup): string {
     const all = pendingChecks({ leagues: [l] }).map((c) =>
       !c.replacement
         ? `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, ${tight ? "" : "nobody on your bench fits: "}${tight ? ifOutMoveShort(c) : ifOutMove(c)}.`
-        : c.early
+        : c.keep
           ? `Keep ${nm(c.starter)} in unless he is out before ${c.by} CT, when ${nm(c.replacement)} kicks off.`
-          : `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, start ${nm(c.replacement)}.`,
+          : c.early
+            ? `If ${nm(c.starter)} is ruled out before ${c.by} CT, start ${nm(c.replacement)}.`
+            : `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, start ${nm(c.replacement)}.`,
     );
     const checks = countChecks && all.length > 1 ? [all[0], `${all.length - 1} more to check after inactives.`] : all;
     // OR10: a league that auto-subs swaps an inactive starter itself; say so beside the check.
