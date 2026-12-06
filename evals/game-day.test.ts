@@ -775,6 +775,9 @@ console.log("send guard");
     {
       const okIcs = buildIcs({ title: "Week 13 inactives check (Dynasty General)", dates: "20261206T163000Z/20261206T164500Z", notes: "If Cam Skattebo is ruled out: Imaginary, start Devin Singletary.", now: new Date("2026-12-05T16:00:00Z") });
       check("calendar: the .ics file has the check's start, end and notes", !!okIcs && okIcs.includes("DTSTART:20261206T163000Z") && okIcs.includes("DTEND:20261206T164500Z") && okIcs.includes("Cam Skattebo"));
+      // RFC 5545 TEXT: ";" and "," are escaped with a backslash ("\;" was a no-op in JS, reviewer routine 2026-12-06).
+      const esc = buildIcs({ title: "a;b,c", dates: "20261206T163000Z/20261206T164500Z", notes: "x;y", now: new Date("2026-12-05T16:00:00Z") }) ?? "";
+      check("calendar: semicolons and commas are escaped in the file", esc.includes("SUMMARY:a\\;b\\,c") && esc.includes("x\\;y"), esc);
       check("calendar: a malformed or day-long-plus link gets no file", buildIcs({ title: "x", dates: "garbage", notes: "", now: new Date() }) === null && buildIcs({ title: "x", dates: "20261206T163000Z/20261208T164500Z", notes: "", now: new Date() }) === null);
     }
     // Send now 2026-12-05 (Isaiah): one Game Day email was held because the check read the button
