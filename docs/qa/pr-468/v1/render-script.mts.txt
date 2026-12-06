@@ -1,0 +1,41 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const root = process.env.ROOT!; const out = process.env.OUT!; const scenario = process.env.SCEN === "1";
+const { parseNflSchedule } = await import(root + "/src/lib/email/game-day/schedule");
+const { buildLeagueLineup } = await import(root + "/src/lib/email/game-day/lineup");
+const { composeGameDayEmail } = await import(root + "/src/lib/email/game-day/email");
+const { tradeWindow } = await import(root + "/src/lib/strategy/verdict/trade-window");
+const { checkDesignContract } = await import(root + "/evals/design-contracts/check");
+const { GAME_DAY_OPTION_A } = await import(root + "/evals/design-contracts/game-day-option-a");
+const panelMod = await import(root + "/src/lib/email/game-day/panel");
+const snap = JSON.parse(readFileSync(join(root, "evals/fixtures/look-back/izzydabomb-week12-final.json"), "utf8"));
+const sched = parseNflSchedule(readFileSync(join(root, "evals/fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), "2026", 13);
+const pl = new Map<string, any>(Object.entries(snap.players));
+const sat = new Date(process.env.NOW ?? "2026-12-05T16:00:00Z");
+const BARKLEY = "4866", CAMERON = "13394", FIELDS = "13285";
+if (scenario) for (const id of [BARKLEY, "12495", "12517", "12545"]) pl.set(id, { ...pl.get(id), injury_status: null, status: "Active" });
+const projMap = (p: Record<string, number>) => { const m = new Map<string, number>(); for (let i = 0; i < 250; i++) m.set(`filler${i}`, 1); for (const [k, v] of Object.entries(p)) m.set(k, v); return m; };
+const skipped: any[] = []; const tradeStates: any[] = [];
+const all = snap.leagues.flatMap((x: any) => {
+  const m: Record<number, any> = {}; for (const [k, v] of Object.entries(x.matchups)) m[Number(k)] = v;
+  const twelve = scenario && x.league.name === "12 Man.";
+  if (twelve) {
+    const me = x.rosters.find((r: any) => r.owner_id === snap.user.user_id);
+    const lineup = ["11566", "12495", "5995", "13279", "8137", "12517", FIELDS, CAMERON, "12545"];
+    m[13] = m[13].map((r: any) => (r.roster_id === me.roster_id ? { ...r, starters: lineup } : r));
+  }
+  const rostered = new Set<string>(x.rosters.flatMap((r: any) => r.players ?? []));
+  const freeAgents = [...pl.entries()].filter(([id, p]) => !rostered.has(id) && ["QB","RB","WR","TE"].includes(String(p.position))).map(([id, p]) => ({ id, name: String(p.full_name ?? id), position: String(p.position) as "RB", team: p.team ?? null, injury: p.injury_status ?? null, status: p.status ?? null, depthOrder: p.depth_chart_order ?? null }));
+  const r = buildLeagueLineup({ input: { league: x.league, rosters: x.rosters, users: x.users, matchupsByWeek: m }, sleeperUserId: snap.user.user_id, week: 13, schedule: sched, players: pl as any, now: sat, playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7, ...(process.env.NOFA ? {} : { freeAgents }), ...(twelve ? { projections: projMap({ [BARKLEY]: 10.8, [CAMERON]: 8.4, [FIELDS]: 7.9, "5995": 6 }) } : {}) } as any);
+  const st = x.league.settings ?? {};
+  const tw = tradeWindow({ best_ball: st.best_ball === 1, trade_deadline_week: st.trade_deadline ?? null } as any, 13);
+  tradeStates.push({ leagueId: x.league.league_id, leagueName: x.league.name, open: tw.open, deadlineWeek: tw.deadline_week });
+  if ("skip" in r) { skipped.push({ leagueName: x.league.name, reason: r.skip }); return []; }
+  return [r];
+});
+const panel = { week: 13, leagues: all, skipped };
+const em = composeGameDayEmail({ ownerName: "izzydabomb", appUrl: "https://dynastygeneral.app", username: "izzydabomb", panel, tradeStates, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sat, userNames: all.map((l: any) => l.leagueName) } as any);
+writeFileSync(out + ".html", em.html); writeFileSync(out + ".txt", em.text);
+const mb = panelMod.moneyballRead(all).lines; writeFileSync(out + ".moneyball.txt", mb.join("\n"));
+const r = checkDesignContract(em.html, GAME_DAY_OPTION_A); console.log(out, "contract", r.length ? "FAIL " + r.join(" | ") : "PASS", "lint", em.lint.length, em.lint.join(" | "));
+const mock = checkDesignContract(readFileSync(join(root, GAME_DAY_OPTION_A.mockup), "utf8"), GAME_DAY_OPTION_A); console.log("mockup contract", mock.length ? "FAIL" : "PASS");
