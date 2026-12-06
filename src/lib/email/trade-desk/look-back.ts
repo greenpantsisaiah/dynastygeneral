@@ -18,6 +18,7 @@
  */
 
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
+import { isOut } from "./waivers";
 import type { TradeItem } from "@/lib/decisions/items";
 
 /** Which player positions a lineup slot accepts (Sleeper roster_positions). */
@@ -53,6 +54,13 @@ export interface LineupSwap {
   startedAvg?: number | null;
   /** The bench player averaged more than the starter going in: a swap you could have seen. */
   visible?: boolean;
+  /**
+   * The starter scored 0 and Sleeper lists him with an out-type tag (Out, IR,
+   * Doubtful, ...): the miss was a tag, not an average (2026-12-01, Loveland's
+   * 0 in Europa read "not visible"). It is today's tag, so the copy says
+   * "listed Out" and the game-day grade does not use it.
+   */
+  startedTag?: string | null;
 }
 
 export interface LineupLookBack {
@@ -207,6 +215,7 @@ export function lineupLookBack(args: {
         satAvg,
         startedAvg,
         visible: satAvg != null && (o == null || (startedAvg != null && satAvg > startedAvg)),
+        startedTag: o && ptsOf(o) === 0 && isOut(args.players.get(o)?.injury_status) ? (args.players.get(o)?.injury_status ?? null) : null,
       };
     })
     .filter((s) => s.sat.pts - (s.started?.pts ?? 0) >= 0.05);
