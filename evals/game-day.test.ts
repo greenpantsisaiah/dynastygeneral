@@ -14,7 +14,7 @@ import { ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, act
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
-import { buildLineupLanding, SLEEPER_CHANGE_LABEL, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
+import { buildLineupLanding, sleeperLabelFor, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
 import type { WeekGame } from "../src/lib/email/game-day/lineup";
@@ -540,7 +540,9 @@ console.log("owner rules");
       check("in-app first: the Sleeper link names no league", !v.sleeperLabel.includes("Test League"), v.sleeperLabel);
       // design-qa on #400: only a call with a change to make says "Make the change"; every other state just opens Sleeper.
       const hasChange = v.verb === "Fix";
-      check(`the Sleeper label follows the state (${v.verb}: ${v.call.slice(0, 30)})`, v.sleeperLabel === (hasChange ? SLEEPER_CHANGE_LABEL : SLEEPER_OPEN_LABEL), `${v.verb} ${v.sleeperLabel}`);
+      check(`the Sleeper label follows the state (${v.verb}: ${v.call.slice(0, 30)})`, v.sleeperLabel === (hasChange ? sleeperLabelFor("Fix", v.steps.length) : SLEEPER_OPEN_LABEL), `${v.verb} ${v.sleeperLabel}`);
+      // Isaiah, 2026-12-05: a "Fix" button lands on the fix step, so a Fix page carries the steps and nothing else does.
+      check(`only a change state lists steps (${v.verb})`, hasChange ? v.steps.length > 0 && v.steps.every((x) => /^[A-Z]/.test(x) && x.endsWith(".")) : v.steps.length === 0 && v.watch.length === 0, v.steps.join(" | "));
       check(`no state without a change tells the user to change anything (${v.call.slice(0, 30)})`, hasChange || !/make the change|before you change/i.test(`${v.sleeperLabel} ${v.handoff}`), `${v.sleeperLabel} | ${v.handoff}`);
       check(`every state names the league in the Sleeper handoff (${v.call.slice(0, 30)})`, v.handoff.includes("Test League"), v.handoff);
       check("in-app first: no copy promises to open a league in Sleeper", !/open [^.]{0,40} in Sleeper/i.test(`${v.call} ${v.handoff} ${v.leagueLabel}`), `${v.call} | ${v.handoff}`);
