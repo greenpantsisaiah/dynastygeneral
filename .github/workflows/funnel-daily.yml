@@ -52,3 +52,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           WAIT_FOR_DEPLOY_TRIES: ${{ github.event_name == 'push' && '24' || '2' }}
+          # On a merge, wait until production serves this commit (old builds answer the route too).
+          EXPECT_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
