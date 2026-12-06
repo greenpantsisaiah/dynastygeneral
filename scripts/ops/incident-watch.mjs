@@ -80,7 +80,7 @@ const BAD_MARKERS = [
 ];
 
 // Max hours between clean runs before a cron counts as stopped.
-const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 30 };
+const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 3 };
 
 // Red tier (docs/team/INCIDENTS.md): money, trust, or every-user impact.
 const RED_CRONS = new Set(["weekly-brief", "game-day"]);
@@ -285,6 +285,10 @@ async function main() {
     if (!a.alert) continue;
     const now = Date.now();
     const when = a.next_send ? `the ${fmtTime(Date.parse(a.next_send))} send` : "new signups";
+    if (a.email === "welcome") {
+      incidents.push({ fingerprint: fnv1a(`email-welcome-wait|${a.deployed}`), source: "email_approval", key: a.email, message: `welcome: a signup from ${a.waiting_since ? fmtTime(Date.parse(a.waiting_since)) : "over a day ago"} is still waiting for its welcome email (version ${a.deployed}, preview notice ${a.notice_sent ? "sent" : "missing"}). The hourly /api/cron/welcome-notice run sends the preview, then every waiting signup once the version clears; check its logs ([welcome-notice:*], [welcome-pending:*]). No owner action needed.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+      continue;
+    }
     incidents.push({ fingerprint: fnv1a(`email-notice|${a.email}|${a.deployed}|${a.slot}`), source: "email_approval", key: a.email, message: `${a.email}: the preview notice with the Hold button for ${a.deployed} never went out, so ${when} goes to Isaiah only as a preview. Fix: run the notice (${a.email === "welcome" ? "/api/cron/welcome-notice" : `/api/cron/${a.email}/notice`}) with the cron secret, then let the send run; no owner action needed.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
   }
 
