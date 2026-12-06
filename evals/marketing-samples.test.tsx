@@ -7,13 +7,16 @@
  *      a roster's retained value);
  *   2. the trade sample's analysts are the real `convene` output for its
  *      facts, and those facts would earn a real trade card (2+ lean sell);
- *   3. the game-day sample's game line is the email's own `stakesLine`.
+ *   3. the game-day sample follows the email's option A order (forecast,
+ *      Your moves with Lineups / Waivers / Trades, root for) and shows no
+ *      section the email cut (per-game cards, revenge-game line).
  * Why: after #353 rounded every printed chance to 5 points, the homepage
  * still showed "Title if you sell 12%", "64% to win" and a Strategist
  * "Sell now" at title odds above an average team's, which the engine
  * never says. Hand-written samples drift; these lock them to the code.
  * Run: npm run test:marketing-samples
  */
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SampleTeams } from "../src/components/landing/sample-teams";
 import {
@@ -86,8 +89,17 @@ check("2+ analysts lean sell (cardFor shows no card below 2)", sellLeaningCount(
 for (const v of panel.voices) check(`${v.voice} line printed verbatim`, trade.includes(v.line), v.line);
 check("verdict head counts the panel", trade.includes(`${sellLeaningCount(panel)} of 3 lean sell`));
 
-console.log("\n3. Game-day sample game line comes from stakesLine");
-check("game line on the 5-point grid", /\b65% to win\. Playoffs 90% now: 95% with a win, 80% with a loss\./.test(game), game.slice(0, 400));
+console.log("\n3. Game-day sample follows the email's option A order");
+{
+  const order = ["Weekend forecast", "Your moves", "1. Lineups", "2. Waivers", "3. Trades", "Root for, root against"];
+  const at = order.map((h) => game.indexOf(h));
+  check("every section present", at.every((i) => i >= 0), order.filter((_, i) => at[i] < 0).join(", "));
+  check("sections in the email's order", at.every((v, i) => i === 0 || v > at[i - 1]), at.join(","));
+  check("no cut section (game cards, revenge game)", !/revenge game|rematch/i.test(game));
+  const moves = readFileSync("src/lib/email/game-day/moves.ts", "utf8");
+  const intro = "Lineups, waivers and trades, in that order, every week.";
+  check("Your moves intro is the email's own line", moves.includes(intro) && game.includes(intro));
+}
 
 console.log(`\nmarketing-samples: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
