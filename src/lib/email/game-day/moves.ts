@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, slateWhen, collectMoves, ifOutMove, lineupMoves, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, type Move, type PendingCheck } from "./panel";
+import { andList, slateWhen, collectMoves, ifOutMove, lineupMoves, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", gold: "#F2A93B", goldBg: "#FFF3DB", loss: "#AE3823" };
@@ -188,7 +188,7 @@ export function renderMovesHtml(a: MovesArgs): string {
       const color = colorOf(p, m.leagueId);
       const first = m.leagueId && !buttoned.has(m.leagueId);
       if (m.leagueId) buttoned.add(m.leagueId);
-      const btn = first && m.leagueId ? `<div style="margin-top:8px;">${button(`Fix ${esc(tidy((m.league ?? "").trim()))} lineup &rarr;`, a.lineupHref(m.leagueId))}</div>` : "";
+      const btn = first && m.leagueId ? `<div style="margin-top:8px;">${button(`Fix ${esc(buttonLeagueName(m.league ?? ""))} lineup &rarr;`, a.lineupHref(m.leagueId))}</div>` : "";
       return `<tr><td width="24" valign="top" style="padding:10px 0;border-bottom:1px solid ${C.rule};font:700 14px ${SANS};color:${C.gold};">${i + 1}</td>
 <td valign="top" style="padding:10px 0;border-bottom:1px solid ${C.rule};">${leagueTag(m.league ?? "", color)} <span style="font:11px ${MONO};color:${C.mute};">&middot; BY ${esc(clock(m, p).toUpperCase())}</span>
 <div style="margin-top:3px;font:600 15px/1.4 ${SANS};color:${C.ink};">${esc(m.row)}</div>
@@ -212,7 +212,7 @@ export function renderMovesHtml(a: MovesArgs): string {
       })()}</div>${checkLeagues.length ? `<div style="margin-top:8px;line-height:2.2;">${checkLeagues
         .map((name) => {
           const l = p.leagues.find((x) => x.leagueName === name)!;
-          return `${button(`Check ${esc(tidy(name.trim()))} lineup &rarr;`, a.lineupHref(l.leagueId), false)}&nbsp;`;
+          return `${button(`Check ${esc(buttonLeagueName(name))} lineup &rarr;`, a.lineupHref(l.leagueId), false)}&nbsp;`;
         })
         .join("")}</div>` : ""}`
     : "";
@@ -251,7 +251,7 @@ export function renderMovesText(a: MovesArgs): string {
   }
   s.moves.forEach((m, i) => {
     out.push(`  ${i + 1}) ${tidy((m.league ?? "").trim())}, by ${clock(m, a.panel)}: ${m.row}. ${m.why}`);
-    if (m.leagueId) out.push(`     Fix ${tidy((m.league ?? "").trim())} lineup: ${a.lineupHref(m.leagueId)}`);
+    if (m.leagueId) out.push(`     Fix ${buttonLeagueName(m.league ?? "")} lineup: ${a.lineupHref(m.leagueId)}`);
   });
   const rows = ifOutRows(s.checks, autoSubLeagues(a.panel));
   if (rows.length) {

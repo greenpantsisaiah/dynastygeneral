@@ -45,6 +45,13 @@ const plays = (p: LineupPlayer, asOf: Date) => (p.kickoff ? atWhen(p.kickoff.at,
 /** League names can end in a period ("12 Man."): never print "12 Man..". */
 export const tidy = (t: string) => t.replace(/([^.\s])\.\.(?=\s|$)/g, "$1.");
 
+/**
+ * The league name every lineup button prints ("Fix {name} lineup"). The
+ * renderers and the lineup-link check (links.ts lintLineupLinks) both read it
+ * here, so the check compares a button against exactly what was printed.
+ */
+export const buttonLeagueName = (leagueName: string) => tidy(leagueName.trim());
+
 /** "about 8 in 10" style odds for a chance, capped so it never reads as certain. */
 export function inTen(p: number): string {
   if (p >= 0.95) return "better than 9 in 10";
@@ -830,7 +837,7 @@ export function renderPanelHtml(a: PanelArgs): string {
         .map((l) => {
           const verb = actionVerb(l);
           const sub = l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff";
-          return `<div style="display:inline-block;vertical-align:top;margin:0 8px 10px 0;"><a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background-color:${C.ink};padding:8px 11px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb} ${esc(l.leagueName)} &rarr;</a><div style="font:11px ${SANS};color:${C.mute};margin-top:3px;">${sub}</div></div>`;
+          return `<div style="display:inline-block;vertical-align:top;margin:0 8px 10px 0;"><a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background-color:${C.ink};padding:8px 11px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb} ${esc(buttonLeagueName(l.leagueName))} &rarr;</a><div style="font:11px ${SANS};color:${C.mute};margin-top:3px;">${sub}</div></div>`;
         })
         .join("")}</div>`
     : "";
@@ -850,7 +857,7 @@ export function renderPanelText(a: PanelArgs): string {
   const acts = a.buttons === false ? [] : actionLeagues(a.panel);
   if (acts.length) {
     out.push("OPEN EACH LINEUP, IN KICKOFF ORDER");
-    for (const l of acts) out.push(`  ${actionVerb(l)} ${l.leagueName}${l.lock ? ` (locks ${ctWhen(l.lock, l.asOf)})` : ""}: ${a.lineupHref(l.leagueId)}`);
+    for (const l of acts) out.push(`  ${actionVerb(l)} ${buttonLeagueName(l.leagueName)}${l.lock ? ` (locks ${ctWhen(l.lock, l.asOf)})` : ""}: ${a.lineupHref(l.leagueId)}`);
   }
   return out.join("\n");
 }
