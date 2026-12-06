@@ -25,9 +25,11 @@ export function GameDaySection() {
           </h2>
           <ul className="mt-6 space-y-4 text-sm leading-relaxed text-muted">
             <li>
-              <span className="font-semibold text-foreground">Your weekend forecast.</span>{" "}
-              Your chance to win each matchup, from 5,000 simulated seasons of
-              that league.
+              <span className="font-semibold text-foreground">This weekend.</span>{" "}
+              Your chance to win each game, from 5,000 simulated seasons of
+              that league, biggest playoff swing first. Under each one: what
+              a win or a loss does to your playoff chance, and the last score
+              if it&apos;s a rematch or a revenge game.
             </li>
             <li>
               <span className="font-semibold text-foreground">Your moves, once each.</span>{" "}
@@ -37,8 +39,8 @@ export function GameDaySection() {
             </li>
             <li>
               <span className="font-semibold text-foreground">The inactives check.</span>{" "}
-              Starters who are game-time decisions, and what to do in each
-              league if one is ruled out.
+              Starters who are game-time decisions, what to do in each league
+              if one is ruled out, and a calendar reminder for the check.
             </li>
             <li>
               <span className="font-semibold text-foreground">Who to root for.</span>{" "}
