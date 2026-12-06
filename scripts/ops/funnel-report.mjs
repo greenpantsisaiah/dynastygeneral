@@ -55,6 +55,10 @@ async function main() {
   let res;
   for (let i = 0; i < tries; i++) {
     res = await fetch(`${PROD_URL}${REPORT_PATH}`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+    // Before the deploy lands, the old build can answer with the site's
+    // not-found HTML page (sometimes status 200). Treat HTML as not deployed.
+    const html = (res.headers.get("content-type") || "").includes("text/html");
+    if (html && res.ok) res = new Response("not deployed yet (HTML page)", { status: 404 });
     if (res.status !== 404 || i === tries - 1) break;
     console.log(`[funnel-report] ${REPORT_PATH} not deployed yet, retry ${i + 1}/${tries}`);
     await new Promise((r) => setTimeout(r, 30_000));

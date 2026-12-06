@@ -1,8 +1,7 @@
 name: Funnel daily
 
 # Every morning at 5:45 AM Central (11:45 UTC; 10:45 UTC would be 5:45 CDT
-# after 2027-03-14): switch Resend open/click tracking on if it is off,
-# read production's daily growth stats, and comment them on the
+# after 2027-03-14): read Resend open/click tracking status, read production's daily growth stats, and comment them on the
 # "Growth stats (daily)" issue (label `funnel-daily`). The project's
 # 7 AM CT task relays the latest comment to Isaiah. Also runs once when
 # this pipeline changes on main, so a change shows its first report the
@@ -19,6 +18,7 @@ on:
       - ".github/workflows/funnel-daily.yml"
       - "src/lib/growth/daily-funnel.ts"
       - "src/app/api/ops/funnel/daily/route.ts"
+      - "scripts/ops/funnel-report.mjs"
   workflow_dispatch:
     inputs:
       dry_run:
