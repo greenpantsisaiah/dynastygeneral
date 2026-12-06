@@ -22,7 +22,7 @@
     },
     {
       "path": "/api/cron/welcome-notice",
-      "schedule": "0 15 * * *"
+      "schedule": "0 * * * *"
     }
   ]
 }

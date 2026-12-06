@@ -101,7 +101,8 @@ export async function loadLineupPanel(args: {
       try {
         const draftState = await resolveDraftState(lg.league_id, su.user_id);
         const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
-        tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week).open });
+        const tw = tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week);
+        tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tw.open, deadlineWeek: tw.deadline_week });
         freeAgents = (await loadWaiverPool({ available: ctx.pricedPool.available, valueOf: (id) => ctx.pricedPool.playerValuesById[id] })).pool;
       } catch (err) {
         console.error(`[${args.logTag}:free-agents]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

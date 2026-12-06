@@ -8,6 +8,7 @@ Serves: <one sentence: how this serves that pillar's purpose>
 Journeys: <journey ids run or added>
 Design note: <docs/design/....md, or "not needed (<reason>)" for under 150 src lines and no new src file>
 Kind: <fix | approved <where Isaiah approved it> | feature>
+Approved design: <link to the mockup Isaiah approved + where he approved it, or "none (not an approved design)">
 
 ## What changed and why
 

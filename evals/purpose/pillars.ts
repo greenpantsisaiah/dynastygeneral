@@ -338,6 +338,7 @@ export const PILLARS: Pillar[] = [
     paths: [
       "src/lib/email/send-*.ts",
       "src/lib/email/sender.ts",
+      "src/lib/email/recipient.ts",
       "src/lib/email/holds.ts",
       "src/lib/email/lint-policy.ts",
       "src/lib/email/unsubscribe.ts",
@@ -536,6 +537,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/welcome-brief.test.ts",
         gap: "The welcome email is tested; the signup-to-first-screen path is not walked in a browser.",
+      },
+      {
+        id: "owner-daily-stats",
+        story: "Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type.",
+        passes_when: "Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted.",
+        status: "partial",
+        test: "evals/daily-funnel.test.ts",
+        gap: "Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.",
       },
     ],
   },

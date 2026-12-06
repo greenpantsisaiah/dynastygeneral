@@ -37,12 +37,12 @@ export const BANNED: Array<[RegExp, string]> = [
 // 12 Man. bench").
 export const SENTENCE_END = /(?<!\b(?:Jr|Sr|St|Mr|Mrs|Dr|vs)\.)(?<=[.?])\s+(?![a-z0-9])/;
 
-const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "\u00b7", rarr: "\u2192", hellip: "\u2026" };
 
 /**
  * Decodes the HTML entities our emails print, in one pass, so "&amp;lt;" stays
  * "&lt;" and never becomes "<". Numeric entities (&#39;, &#x27;) decode to their
- * character; any other named entity (&rarr;) reads as a space. Every check that
+ * character; a named entity outside the table above (&copy;) reads as a space. Every check that
  * reads text back out of an email's HTML goes through this, so a league named
  * "Dynasty Equity & Inclusion" reads back as itself (2026-12-05 Send now: the
  * lineup-link check turned "&amp;" into a space and held a correct email).

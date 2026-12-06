@@ -76,6 +76,10 @@ export function faShort(fa: StrategistFix["freeAgent"]): string {
 }
 /** "Kenneth Gainwell (PIT RB, 21.8 last week)": the reason he has a role rides with the name (design-qa on #332). */
 export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
+  // The role once (OR7, design-qa on #454): a depth-chart starter reads "(TEN TE1)", not "(TEN TE, TEN's starting TE)".
+  // A depth-chart spot prints as the approved tag "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
+  if (fa.reason === `${fa.team}'s starting ${fa.pos}`) return `${fa.name} (${fa.team} ${fa.pos}1)`;
+  if (fa.reason.endsWith("'s backup") && fa.depth) return `${fa.name} (${fa.team} ${fa.pos}${fa.depth})`;
   return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})`;
 }
 
@@ -597,9 +601,11 @@ function movesWhen(p: LineupPanel, at: number): string {
 /** Why a hole needs filling, from the Sleeper read the fix came from. */
 function fixWhy(f: StrategistFix): string {
   const st = f.starter;
-  const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${st!.name} is on bye.` : `${st!.name} ${st!.offRoster ? `is ${st!.offRoster}` : `is listed ${st!.injury ?? "out"}`} in Sleeper.`;
+  // Surnames: the move line right above already names both players in full (option A, Isaiah 2026-12-05).
+  const injury = (st?.injury ?? "out").toLowerCase() === "ir" ? "on IR" : `listed ${st?.injury ?? "out"}`;
+  const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${surname(st!.name)} is on bye.` : `${surname(st!.name)} ${st!.offRoster ? `is ${st!.offRoster}` : `is ${injury}`} in Sleeper.`;
   const r = f.replacement;
-  const fill = r ? ` ${r.name} is your best healthy fit on the bench.` : f.freeAgent ? ` Nobody on your bench fits; ${f.freeAgent.name}: ${f.freeAgent.reason}.` : "";
+  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent ? " Nobody on your bench fits." : "";
   return `${lead}${fill}`;
 }
 const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
@@ -610,7 +616,7 @@ function fallbackWhy(f: StrategistFix): string {
 }
 function rateWhy(bench: LineupPlayer, starter: LineupPlayer): string {
   const a = ppgOf(bench), b = ppgOf(starter);
-  return a && b ? `${bench.name} averages ${a}; ${starter.name} averages ${b}.` : `${bench.name} has the higher scoring rate this season.`;
+  return a && b ? `${surname(bench.name)} averages ${fmt1(bench.ppg!.raw)} points a game; ${surname(starter.name)} averages ${fmt1(starter.ppg!.raw)}.` : `${bench.name} has the higher scoring rate this season.`;
 }
 
 export function collectMoves(p: LineupPanel): Move[] {
