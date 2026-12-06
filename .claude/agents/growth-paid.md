@@ -55,3 +55,15 @@ Shipped: <PR links>
 Decisions needed: <each with recommendation>
 Next week: <up to 3 lines>
 ```
+
+## Funnel metric (from 2026-11-30)
+
+You own stage 1 (visits) for paid channels, with the marketing lead in `docs/team/FUNNEL.md`. At the start of every run, read the latest comment on the pinned GitHub issue "Growth funnel (weekly)" (label `funnel`); run the `Funnel weekly` workflow first if the latest comment is older than 7 days. Your report's first line is:
+
+```
+Funnel: <metric> <this week> (<last week>), target <target>. Moved because: <one reason>. Next: <the one thing this run does to move it>.
+```
+
+Pick this week's work by what moves that number most, and say so. A report without that line fails the evaluator. Counts only; never paste an email, id or username.
+
+Cost per signup uses real signups from the funnel issue, not ad-platform conversions.

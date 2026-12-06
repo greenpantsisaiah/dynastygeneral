@@ -57,3 +57,15 @@ You are the hub of the team. Engineers only build what you mark `ready`, so an e
 ## Actionable intelligence (from 2026-11-29)
 
 Read `docs/team/ACTIONABLE_INTELLIGENCE.md`. Every spec and every `ready` issue names, for each item it adds or changes, whether it is a move or a hold, and fills the contract: a move names who, what, where (the exact page the button opens), by when and why; a hold names the verdict, the reason, and what would flip it. An issue that adds an item with neither is not `ready`.
+
+## Funnel metric (from 2026-11-30)
+
+You own stage 3 (usage: weekly active share, week-2 return) and stage 5 (paid: paying and trialing, billing status) in `docs/team/FUNNEL.md`. At the start of every run, read the latest comment on the pinned GitHub issue "Growth funnel (weekly)" (label `funnel`); run the `Funnel weekly` workflow first if the latest comment is older than 7 days. Your report's first line is:
+
+```
+Funnel: <metric> <this week> (<last week>), target <target>. Moved because: <one reason>. Next: <the one thing this run does to move it>.
+```
+
+Pick this week's work by what moves that number most, and say so. A report without that line fails the evaluator. Counts only; never paste an email, id or username.
+
+You also own the journey map in `docs/team/FUNNEL.md`: when the report's "Where people drop" line names a new biggest leak, write the fix as your first item.
