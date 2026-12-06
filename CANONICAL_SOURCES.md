@@ -489,6 +489,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.
 - **Bug class avoided**: 2026-11-29 nobody on the team could read GTM/GA, so channel conversion was unmeasurable before any ad spend (issue #231). Locked by `evals/funnel.test.ts`.
 
+### Deliverable recipient (can this address get mail)
+
+- **Canonical**: `isDeliverableAddress(email)` in `src/lib/email/recipient.ts`
+- **Returns**: `boolean`. False for reserved names that never deliver (RFC 2606 / 6761): `example.com` / `.net` / `.org` and their subdomains, anything under `.example`, `.test`, `.invalid`, `.localhost`, and malformed addresses. Resend's test inbox (`delivered+label@resend.dev`) stays deliverable.
+- **Consumers**: every send to a user's own address: the weekly brief and game-day crons (counted as `undeliverable`, no error), the welcome (`no_account`), the sign-in link, the AAR notice.
+- **Anti-pattern**: a new `emails.send(` to a user address without the check. `evals/email-recipient.test.ts` fails any file that calls `emails.send(` and is not classified as a user send (checked) or an admin send (exempt).
+- **Bug class avoided**: incident #445 (2026-12-06). An account signed up with an example.com address; Resend refused it with a validation_error, which logged as a failed game-day send and opened an incident on every broadcast.
+
 ### Weekly brief send time (next brief day)
 
 - **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)

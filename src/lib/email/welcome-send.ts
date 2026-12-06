@@ -33,6 +33,7 @@ import { WELCOME_SLOT, holdUrl, readSendGate, recordNotice, withHoldBanner, type
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { briefFrom } from "@/lib/email/sender";
+import { isDeliverableAddress } from "@/lib/email/recipient";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
 import { effectiveTier } from "@/lib/auth/session";
@@ -223,6 +224,8 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
       console.error("[welcome-brief:account]", userId, JSON.stringify({ username: !!username, email: !!email }));
       return "no_account";
     }
+    // A reserved address (example.com, .test) has no inbox: nothing to send to (#445).
+    if (!isDeliverableAddress(email)) return "no_account";
 
     const brief = await buildWelcomeBrief({
       username,

@@ -338,6 +338,7 @@ export const PILLARS: Pillar[] = [
     paths: [
       "src/lib/email/send-*.ts",
       "src/lib/email/sender.ts",
+      "src/lib/email/recipient.ts",
       "src/lib/email/holds.ts",
       "src/lib/email/lint-policy.ts",
       "src/lib/email/unsubscribe.ts",
