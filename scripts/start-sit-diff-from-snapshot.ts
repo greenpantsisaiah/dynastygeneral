@@ -54,7 +54,9 @@ async function main() {
     lines.push(...why);
     // Close calls the bar held: the bench player the blend favors by under SWAP_GAP_PTS.
     for (const b of l.benchAtSend ?? []) {
-      if (b.proj != null && b.vs?.starterProj != null && !b.vs.clears && b.proj > b.vs.starterProj) lines.push(`- Held close: ${b.name} (Sleeper ${b.proj}) vs ${b.vs.starter} at ${b.vs.slot} (Sleeper ${b.vs.starterProj})`);
+      if (b.proj == null || b.vs?.starterProj == null || b.vs.clears || b.proj <= b.vs.starterProj) continue;
+      const out = b.injury || b.offRoster;
+      lines.push(`- ${out ? `Not swapped (${b.injury ?? b.offRoster})` : "Held close"}: ${b.name} (Sleeper ${b.proj}) vs ${b.vs.starter} at ${b.vs.slot} (Sleeper ${b.vs.starterProj})`);
     }
     changed += gone.length + added.length;
     lines.push("");
