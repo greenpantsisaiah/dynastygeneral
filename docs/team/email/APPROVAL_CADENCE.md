@@ -15,7 +15,7 @@ Before this, users only got the template version Isaiah had approved in a Vercel
 2. **A day ahead, Isaiah gets the email itself with a Hold button.** The preview notice is the rendered email in his inbox (never an attachment, never a draft only), with a dark banner on top that says when it sends and which version.
    - Weekly brief: `/api/cron/weekly-brief/notice`, first at Monday 7 AM CT, then hourly until the send (`inNoticeWindow`: the 24 hours before it) so a version merged after the first preview still gets its own preview. A version merged after the send time goes out with Send now on `/admin/email`. A notice never repeats for the same version and send.
    - Game day: `/api/cron/game-day/notice`, first at Saturday 10 AM CT, then hourly until the send, same rule.
-   - Welcome: `/api/cron/welcome-notice`, daily 9 AM CT. It runs once per new version.
+   - Welcome: `/api/cron/welcome-notice`, hourly (since #444; a flag flip such as Founder Pro's `.fp` suffix changes the version at any hour). The notice goes once per new version. The same run then sends every signup that was held while the version waited out its Hold window (`sendPendingWelcomes`): a held signup is marked `pending` in `notifications`, never dropped.
 3. **Send now (2026-12-02).** The preview also carries a Send now button (`/api/email/send-now`, signed like Hold, writes only on POST). One tap sends the live version to everyone immediately through the normal cron run (same lint, opt-outs, per-week dedupe), using the server's own secrets. Admins can do the same from `/admin/email` without a preview. The tap (`email_sendnow:{email}:{version}:{slot}`) counts for 6 hours only (`SEND_NOW_WINDOW_HOURS`), so it can never pre-approve a later scheduled send. A version no longer deployed, or a preview link whose send has passed, is refused. A tokenless admin POST must be same-origin. Every broadcast claims each recipient before sending (`claimSend`, `src/lib/email/send-claim.ts`), so overlapping runs never email anyone twice. This replaced the 2026-12-02 manual workaround (hand-inserting a notice row in Supabase plus a Vercel cron Run).
 4. **One tap holds.** The button opens a signed page (`/api/email/hold`) with one Hold button. Only that button writes, because mail scanners open links. The hold covers one email, one version and one send. The same page can release it.
 5. **What the send does** (`resolveSendMode`):
@@ -26,7 +26,7 @@ Before this, users only got the template version Isaiah had approved in a Vercel
    - otherwise: broadcast
    
    A version merged after its preview has no notice, so it cannot reach users unseen. The cron preflight checks are unchanged: Resend key, mailing address, reply-to, unsubscribe secret, content lint.
-6. **Detection.** Every hour the incident watch reads `/api/ops/email-approvals`. When a weekly send is within 20 hours and its notice has not gone out, or a welcome version is 2+ days old with no notice, it opens a red issue. The fix is for the team to re-run the notice path. Isaiah does nothing.
+6. **Detection.** Every hour the incident watch reads `/api/ops/email-approvals`. When a weekly send is within 20 hours and its notice has not gone out, or a signup has waited more than 24 hours for its welcome (`WELCOME_WAIT_ALERT_HOURS`), it opens a red issue. The welcome rule reads real waiting signups, not the version's date prefix, which a flag flip leaves unchanged (#444). The fix is for the team to re-run the notice path. Isaiah does nothing.
 
 ## Where it lives
 
