@@ -76,7 +76,8 @@ export async function GET(req: Request) {
     });
     if (url.searchParams.get("format") === "md") {
       return new Response(renderDailyMarkdown(funnel), {
-        headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store" },
+        // x-deploy-sha lets the report job wait for the build of the commit it ran for.
+        headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store", "x-deploy-sha": process.env.VERCEL_GIT_COMMIT_SHA ?? "" },
       });
     }
     return NextResponse.json({ ok: true, ...funnel }, { headers: { "Cache-Control": "no-store" } });

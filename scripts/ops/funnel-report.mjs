@@ -59,6 +59,11 @@ async function main() {
     // not-found HTML page (sometimes status 200). Treat HTML as not deployed.
     const html = (res.headers.get("content-type") || "").includes("text/html");
     if (html && res.ok) res = new Response("not deployed yet (HTML page)", { status: 404 });
+    // On a merge, an older build can serve the route with older code. Wait for this commit's build.
+    const expect = process.env.EXPECT_SHA?.trim();
+    if (DAILY && expect && res.ok && res.headers.get("x-deploy-sha") !== expect) {
+      res = new Response(`older build still live (${res.headers.get("x-deploy-sha") || "no sha"})`, { status: 404 });
+    }
     if (res.status !== 404 || i === tries - 1) break;
     console.log(`[funnel-report] ${REPORT_PATH} not deployed yet, retry ${i + 1}/${tries}`);
     await new Promise((r) => setTimeout(r, 30_000));
