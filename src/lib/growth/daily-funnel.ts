@@ -166,11 +166,21 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   const real = input.users.filter((u) => !isInternalAccount(u.email, input.excluded));
   const realIds = new Set(real.map((u) => u.id));
   const emailOf = new Map(input.users.map((u) => [u.id, (u.email ?? "").toLowerCase()]));
-  // Stripe rows without an email (an abandoned checkout) count; only a known team/test address is excluded.
+  // Paid counts only Stripe subscriptions whose customer email is a real
+  // (non-team, non-test) account: a subscription with no email, or one no
+  // account owns, cannot be a customer of this app. The rest are reported
+  // as a note, never silently dropped.
+  const realEmails = new Set(real.map((u) => (u.email ?? "").trim().toLowerCase()).filter(Boolean));
+  const stripeEmail = (email: string | null) => (email ?? "").trim().toLowerCase();
+  const paid = input.paid?.filter((p) => realEmails.has(stripeEmail(p.email))) ?? null;
+  const paidInternal = input.paid?.filter((p) => PAID_STATUSES.has(p.status) && p.email != null && isInternalAccount(p.email, input.excluded)).length ?? 0;
+  const paidUnmatched =
+    input.paid?.filter((p) => PAID_STATUSES.has(p.status) && !realEmails.has(stripeEmail(p.email)) && !(p.email != null && isInternalAccount(p.email, input.excluded))).length ?? 0;
+  // Checkouts opened: a row without an email (abandoned before the email step) still counts.
   const customer = (email: string | null) => email == null || !isInternalAccount(email, input.excluded);
-  const paid = input.paid?.filter((p) => customer(p.email)) ?? null;
   const checkouts = input.checkouts?.filter((c) => customer(c.email)) ?? null;
   const sends = input.sends.filter((s) => realIds.has(s.user_id) && s.status === "sent" && asType(s.kind));
+  const internalSends = input.sends.filter((s) => !realIds.has(s.user_id) && s.status === "sent" && asType(s.kind));
 
   const days: DayStats[] = windows.map((w) => {
     let visits: number | null = null;
@@ -272,6 +282,19 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
         : `Email opens and clicks are not recording yet (Resend tracking: ${input.tracking.subdomain_status ?? "off"}).`,
     );
   else notes.push("Opens are a floor and a ceiling at once: some apps block the pixel, others preload it. Read clicks as the firmer number.");
+  if (paidInternal) notes.push(`${paidInternal} paying Stripe subscription${paidInternal === 1 ? " is" : "s are"} on team or test accounts, not counted.`);
+  if (paidUnmatched)
+    notes.push(`${paidUnmatched} paying Stripe subscription${paidUnmatched === 1 ? " has" : "s have"} an email that matches no account, not counted. Check them in Stripe.`);
+  const todayWin = windows.find((w) => w.partial);
+  const lastFull = [...windows].reverse().find((w) => !w.partial);
+  for (const [w, label] of [
+    [lastFull, "yesterday"],
+    [todayWin, "today so far"],
+  ] as const) {
+    if (!w) continue;
+    const k = internalSends.filter((s) => inWin(Date.parse(s.sent_at), w)).length;
+    if (k) notes.push(`${k} email${k === 1 ? "" : "s"} to team or test accounts ${label}, not counted.`);
+  }
   if (!input.offerOpen) notes.push("Founder Pro checkout is closed (flag off), so no conversions are possible.");
 
   return {
@@ -343,7 +366,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   );
   if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
   else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
-  L.push(`- **Emails sent:** ${sentOf(y)} (${EMAIL_TYPES.map((t) => `${y.sent[t]} ${EMAIL_LABEL[t].toLowerCase()}`).join(", ")}).`);
+  L.push(`- **Emails sent:** ${sentOf(y)} (${EMAIL_TYPES.map((t) => `${y.sent[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}).`);
   L.push("");
   L.push("**Email performance, last 7 days**");
   L.push("");

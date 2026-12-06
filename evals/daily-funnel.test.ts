@@ -125,6 +125,21 @@ check("brief: 2 sent, 1 opened, 1 clicked", brief.sent === 2 && brief.tracked ==
 check("game day: opened attributed by time match", gd.tracked === 1 && gd.opened === 1 && gd.clicked === 0, gd);
 check("welcome: unmatched later email (sign-in link) not counted", wel.tracked === 1 && wel.opened === 1 && wel.clicked === 0, wel);
 check("real accounts total", f.totals.accounts === 4);
+check("team paying sub is a note, not a count", f.notes.some((n) => n.startsWith("1 paying Stripe subscription is on team or test accounts")), f.notes);
+
+// --- paying subs that belong to no account (old tests, other mode) are not customers
+const stray = buildDailyFunnel({
+  ...base,
+  paid: [
+    ...base.paid!,
+    { created_ms: Date.parse("2026-11-01T00:00:00Z"), status: "active", interval: "month", amount_cents: 1400, email: "someone-else@gmail.com" },
+    { created_ms: Date.parse("2026-11-02T00:00:00Z"), status: "active", interval: "month", amount_cents: 1400, email: null },
+  ],
+});
+check("unmatched Stripe subs not counted as paying", stray.totals.paying === 2 && stray.totals.monthly_revenue_cents === 1750, stray.totals);
+check("unmatched Stripe subs named in a note", stray.notes.some((n) => n.startsWith("2 paying Stripe subscriptions have an email that matches no account")), stray.notes);
+check("team send yesterday named in a note", f.notes.some((n) => n === "1 email to team or test accounts yesterday, not counted."), f.notes);
+check("brief label keeps its capital", renderDailyMarkdown(f).includes("Tuesday brief"));
 
 // --- not tracked, never 0%
 const pend = buildDailyFunnel({ ...base, tracking: { open: true, click: true, subdomain_status: "pending", dns: { type: "CNAME", name: "links.dynastygeneral.app", value: "links1.resend-dns.com" } } });
