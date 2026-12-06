@@ -31,7 +31,7 @@ import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
-import { recentLandingSignups } from "../src/lib/email/welcome-send";
+import { owedLandingSignups, WELCOME_LAUNCHED_AT } from "../src/lib/email/welcome-send";
 import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
 import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
 import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
@@ -551,15 +551,20 @@ console.log("\n── missing preview notice opens an incident ──");
   const welcomeCron = readFileSync(join(process.cwd(), "src/app/api/cron/welcome-notice/route.ts"), "utf8");
   check("a held welcome marks the signup pending instead of dropping it", /guard\.mode === "preview"\) await markWelcomePending\(/.test(welcomeSend));
   check("marking pending never overwrites a sent welcome", /WELCOME_PENDING[\s\S]*?ignoreDuplicates: true/.test(welcomeSend));
-  check("the hourly sweep enqueues recent homepage signups that have no welcome row", /recentLandingSignups\(u\.users, since\)\) await markWelcomePending\(/.test(welcomeSend));
+  check("the hourly sweep enqueues every owed homepage signup since the welcome shipped", /owedLandingSignups\(u\.users, WELCOME_LAUNCHED_AT, adminList\)/.test(welcomeSend) && /for \(const id of owed\) await markWelcomePending\(/.test(welcomeSend));
+  check("failed welcomes from before the catch-up are retried once, never every hour", /\.eq\("status", "failed"\)\s*\.lt\("sent_at", WELCOME_RETRY_FAILED_BEFORE\)/.test(welcomeSend));
   {
-    const since = Date.parse("2026-12-05T00:00:00Z");
-    const ids = recentLandingSignups([
-      { id: "a", created_at: "2026-12-06T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
-      { id: "b", created_at: "2026-12-06T02:00:00Z", user_metadata: {} },
-      { id: "c", created_at: "2026-12-01T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
-    ], since);
-    check("backfill picks only recent homepage signups", ids.join(",") === "a", ids.join(","));
+    const users = [
+      { id: "today", email: "a@gmail.com", created_at: "2026-12-06T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "dec2", email: "b@gmail.com", created_at: "2026-12-02T18:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "nosource", email: "c@gmail.com", created_at: "2026-12-06T02:00:00Z", user_metadata: {} },
+      { id: "prelaunch", email: "d@gmail.com", created_at: "2026-11-20T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "testalias", email: "isaiah+dgtest@nextupleader.com", created_at: "2026-12-05T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "admin", email: "isaiah@nextupleader.com", created_at: "2026-12-05T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+    ];
+    const ids = owedLandingSignups(users, WELCOME_LAUNCHED_AT, ["isaiah@nextupleader.com"]);
+    check("a Dec 2 signup that never got a welcome is owed one (coordinator 12-06)", ids.includes("dec2"), ids.join(","));
+    check("owed: homepage signups since the welcome shipped, never pre-launch accounts or admin test aliases", ids.join(",") === "today,dec2,admin", ids.join(","));
   }
   check("the hourly welcome run sends waiting signups after the notice", /sendWelcomeNotice\(\);[\s\S]*sendPendingWelcomes\(\)/.test(welcomeCron));
   check("the watch expects a welcome-notice heartbeat every few hours", /"welcome-notice": 3\b/.test(watch0));
