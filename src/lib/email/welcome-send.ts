@@ -47,23 +47,49 @@ const WELCOME_TERMINAL: ReadonlySet<WelcomeOutcome> = new Set(["opted_out", "alr
 /** Pending welcomes the hourly run tries per pass (each builds the user's leagues from Sleeper). */
 export const WELCOME_SWEEP_LIMIT = 40;
 /**
- * The hourly run also enqueues homepage signups from this many hours back
- * that have no welcome row at all (a signup whose held welcome predates the
- * pending mark, or whose after() never ran). Insert-only, so a sent or
- * closed welcome is never repeated.
+ * The hourly run also enqueues every homepage signup since the welcome
+ * shipped (PR #175, 2026-11-28) that has no welcome row at all: a signup
+ * whose held welcome predates the pending mark, or whose after() never ran.
+ * Insert-only, so a sent or closed welcome is never repeated. A fixed date,
+ * not a rolling window: a signup held on Dec 2 is as owed as one held today.
  */
-export const WELCOME_BACKFILL_HOURS = 72;
+export const WELCOME_LAUNCHED_AT = Date.parse("2026-11-28T00:00:00Z");
+/**
+ * Welcome rows that failed before the catch-up existed are retried once by
+ * reopening them. Later failures stay failed (they log [welcome-brief:send]
+ * and open an incident) so a hard bounce is never retried every hour.
+ */
+export const WELCOME_RETRY_FAILED_BEFORE = "2026-12-06T04:00:00Z";
 const USER_PAGE = 200;
 const MAX_USER_PAGES = 10;
 
-/** Homepage signups (signup_source landing_brief) created at or after `sinceMs`, from auth users. */
-export function recentLandingSignups(users: Array<{ id: string; created_at?: string | null; user_metadata?: Record<string, unknown> | null }>, sinceMs: number): string[] {
+/** Strips a +tag: "isaiah+dgtest@x.com" -> "isaiah@x.com". */
+function baseAddress(email: string): string {
+  const e = email.trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return e;
+  return `${e.slice(0, at).split("+")[0]}${e.slice(at)}`;
+}
+
+/**
+ * Homepage signups (signup_source landing_brief) created at or after
+ * `sinceMs` that are owed a welcome. Test aliases of the admin preview list
+ * (isaiah+dgtest@...) are left out: they already see every version as a
+ * preview, and a backfill would flood that inbox.
+ */
+export function owedLandingSignups(
+  users: Array<{ id: string; email?: string | null; created_at?: string | null; user_metadata?: Record<string, unknown> | null }>,
+  sinceMs: number,
+  adminList: string[] = [],
+): string[] {
+  const admins = new Set(adminList.map(baseAddress));
   return users
     .filter((u) => (u.user_metadata as { signup_source?: string } | null)?.signup_source === "landing_brief")
     .filter((u) => {
       const t = u.created_at ? Date.parse(u.created_at) : NaN;
       return Number.isFinite(t) && t >= sinceMs;
     })
+    .filter((u) => !(u.email && admins.has(baseAddress(u.email)) && u.email.includes("+")))
     .map((u) => u.id);
 }
 
@@ -356,15 +382,28 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
 export async function sendPendingWelcomes(): Promise<{ waiting: number; sent: number; skipped: number; note: string }> {
   const admin = getAdminClient();
   try {
-    const since = Date.now() - WELCOME_BACKFILL_HOURS * 3_600_000;
+    const adminList = parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(process.env.EMAIL_REPLY_TO);
+    const owed: string[] = [];
     for (let page = 1; page <= MAX_USER_PAGES; page++) {
       const { data: u, error: uErr } = await admin.auth.admin.listUsers({ page, perPage: USER_PAGE });
       if (uErr) {
         console.error("[welcome-pending:backfill]", uErr.message);
         break;
       }
-      for (const id of recentLandingSignups(u.users, since)) await markWelcomePending(admin, id);
+      owed.push(...owedLandingSignups(u.users, WELCOME_LAUNCHED_AT, adminList));
       if (u.users.length < USER_PAGE) break;
+    }
+    for (const id of owed) await markWelcomePending(admin, id);
+    if (owed.length) {
+      const { error: reErr } = await admin
+        .from("notifications")
+        .update({ status: WELCOME_PENDING, error_message: null, sent_at: new Date().toISOString() })
+        .eq("league_id", OPT_OUT.league_id)
+        .eq("kind", WELCOME_KIND)
+        .eq("status", "failed")
+        .lt("sent_at", WELCOME_RETRY_FAILED_BEFORE)
+        .in("user_id", owed);
+      if (reErr) console.error("[welcome-pending:retry-failed]", reErr.message);
     }
   } catch (err) {
     console.error("[welcome-pending:backfill]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
