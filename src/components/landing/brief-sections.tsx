@@ -30,14 +30,15 @@ export function GameDaySection() {
               that league.
             </li>
             <li>
-              <span className="font-semibold text-foreground">The game that matters.</span>{" "}
-              Your playoff chance with a win and with a loss, and the score
-              from last time if it&apos;s a rematch or a revenge game.
+              <span className="font-semibold text-foreground">Your moves, once each.</span>{" "}
+              Lineups, waivers and trades, in that order. Each lineup change
+              by name with its league, its deadline and one reason. Leagues
+              with nothing to change are named once.
             </li>
             <li>
-              <span className="font-semibold text-foreground">Lineup fixes.</span>{" "}
-              Starters on bye or carrying an injury tag, and bench players who
-              clearly beat a starter, by name.
+              <span className="font-semibold text-foreground">The inactives check.</span>{" "}
+              Starters who are game-time decisions, and what to do in each
+              league if one is ruled out.
             </li>
             <li>
               <span className="font-semibold text-foreground">Who to root for.</span>{" "}

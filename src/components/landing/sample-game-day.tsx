@@ -1,20 +1,19 @@
 /**
  * Homepage sample of the game-day email (2026-11-29).
  *
- * Mirrors the real sections and wording in src/lib/email/game-day/
- * (games.ts: `renderForecastHtml`, `stakesLine`, `rematchLine`,
- * `renderRootHtml`): weekend forecast bars from 5,000 simulated seasons,
- * one row per game with the playoff swing and the revenge-game line, and
- * root for / root against across every lineup. League and manager names
- * are made up; players and numbers are illustrative. Odds print through the
- * email's own code (format-odds rounding, games.ts `stakesLine`), so the
- * sample can never show a "64%" the email would print as "65%"
- * (evals/marketing-samples.test.tsx).
+ * Mirrors the real sections, in the real order, of the option A email
+ * (gameday15, PR #431; src/lib/email/game-day/email.ts): weekend forecast
+ * bars from 5,000 simulated seasons (games.ts `renderForecastHtml`), one
+ * "Your moves" panel with Lineups, Waivers and Trades (moves.ts
+ * `renderMovesHtml`), then root for / root against (`renderRootHtml`).
+ * The per-game cards and the revenge-game line were cut from the email, so
+ * they are not shown here. League and manager names are made up; players
+ * and numbers are illustrative. Odds print through the email's own
+ * format-odds rounding, so the sample can never show a "64%" the email
+ * would print as "65%" (evals/marketing-samples.test.tsx).
  */
 
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
-import { stakesLine } from "@/lib/email/game-day/games";
-import type { WeekGame } from "@/lib/email/game-day/lineup";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823", mid: "#C08A1E" };
 const LEAGUE = { a: "#C2410C", b: "#1D4ED8", c: "#047857" };
@@ -24,9 +23,6 @@ const FORECAST = [
   { league: "Bar League Dynasty", opp: "Dad Bod Squad", p: 0.51, color: LEAGUE.b },
   { league: "Superflex Startup", opp: "Gridiron Gurus", p: 0.33, color: LEAGUE.c },
 ].map((r) => ({ ...r, pct: Math.round(printedPct(r.p) * 100), label: formatOdds(r.p, { style: "symbol" }) }));
-
-/** The featured game, in the shape the email reads. */
-const GAME = { win_pct: 0.64, playoff_now: 0.9, playoff_if_win: 0.95, playoff_if_loss: 0.8, myRecord: "8-4" } as WeekGame;
 
 const barColor = (pct: number) => (pct >= 60 ? C.win : pct <= 40 ? C.loss : C.mid);
 
@@ -45,6 +41,15 @@ function Dots({ n, color }: { n: number; color: string }) {
         <span key={i} className="inline-block h-2 w-2 rounded-full" style={{ background: color }} />
       ))}
     </span>
+  );
+}
+
+function PartHead({ n, title, summary }: { n: number; title: string; summary: string }) {
+  return (
+    <div className={n === 1 ? "mt-3" : "mt-4 border-t-2 pt-3"} style={{ borderColor: C.rule }}>
+      <span className="text-[16px] font-bold" style={{ color: C.ink }}>{n}. {title}</span>{" "}
+      <span className="text-sm" style={{ color: C.ink2 }}>{summary}</span>
+    </div>
   );
 }
 
@@ -81,21 +86,43 @@ export function SampleGameDay() {
         </ul>
       </div>
 
-      {/* One game */}
-      <div className="mt-3 rounded-lg border-l-4 p-4" style={{ background: C.card, borderColor: LEAGUE.a }}>
-        <div className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: LEAGUE.a }}>
-          Couch GMs Dynasty <span style={{ color: C.mute }}>· Playoff favorite</span>
+      {/* Your moves: Lineups, Waivers, Trades (moves.ts renderMovesHtml) */}
+      <div className="mt-3 rounded-lg p-4" style={{ background: C.card }}>
+        <Kicker>Your moves</Kicker>
+        <p className="mt-1.5 text-sm" style={{ color: C.ink2 }}>Lineups, waivers and trades, in that order, every week.</p>
+
+        <PartHead n={1} title="Lineups" summary="1 move now, 1 check at 11:30 AM CT" />
+        <div className="mt-2 flex gap-2 border-b pb-2.5" style={{ borderColor: C.rule }}>
+          <span className="text-sm font-bold" style={{ color: C.mid }}>1</span>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-[0.04em]" style={{ color: LEAGUE.a }}>
+              Couch GMs Dynasty <span className="font-mono font-normal" style={{ color: C.mute }}>· by 12:00 PM CT</span>
+            </div>
+            <div className="mt-0.5 text-[15px] font-semibold" style={{ color: C.ink }}>Start Jaylen Warren over Rachaad White at FLEX</div>
+            <div className="mt-0.5 text-[13px]" style={{ color: C.ink2 }}>Warren averages 14.8 points a game over 11 games to White&apos;s 9.6.</div>
+            <span className="mt-2 inline-block rounded-md px-2.5 py-1.5 text-xs font-bold text-white" style={{ background: C.ink }}>Fix Couch GMs lineup &rarr;</span>
+          </div>
         </div>
-        <div className="mt-1 text-[15px] font-semibold" style={{ color: C.ink }}>
-          You <span style={{ color: C.mute }}>(8-4)</span> vs Taco Tuesday <span style={{ color: C.mute }}>(9-3)</span>
+        <div className="mt-2.5 text-[13px] font-bold" style={{ color: C.ink }}>
+          Inactives check, 11:30 AM CT <span className="font-normal" style={{ color: C.ink2 }}>· act only if a player is ruled out</span>
         </div>
-        <p className="mt-1 text-sm leading-relaxed" style={{ color: C.ink2 }}>
-          {stakesLine(GAME)} You average 131.4 points a week; they average 124.9.{" "}
-          <b style={{ color: C.ink }}>Revenge game: they beat you 141.2 to 118.6 earlier this season.</b>
+        <div className="mt-1 grid grid-cols-[40%_minmax(0,1fr)] gap-2 border-b py-1.5 text-sm" style={{ borderColor: C.rule, color: C.ink }}>
+          <span className="font-semibold">&#9744; Mark Andrews</span>
+          <span><span className="text-[11px] font-bold uppercase" style={{ color: LEAGUE.c }}>Superflex Startup</span> Start Brenton Strange</span>
+        </div>
+        <p className="mt-2.5 text-[13px]" style={{ color: C.ink2 }}>
+          <b style={{ color: C.ink }}>No changes needed.</b> Bar League Dynasty: already optimal.
         </p>
-        <p className="mt-2 text-sm leading-relaxed" style={{ color: C.ink2 }}>
-          <b style={{ color: C.ink }}>Lineup:</b>{" "}Start Jaylen Warren over Rachaad White at FLEX by 12:00 PM CT. Warren averages 14.8 points a game over 11 games to White&apos;s 9.6. White faces MIN, which has allowed the 3rd-fewest RB points in this league this season; Warren faces NYG, which has allowed the 2nd-most.
-        </p>
+
+        <PartHead n={2} title="Waivers" summary="1 claim from this week's brief is still open" />
+        <div className="mt-2">
+          <div className="text-[11px] font-bold uppercase tracking-[0.04em]" style={{ color: LEAGUE.b }}>Bar League Dynasty</div>
+          <div className="mt-0.5 text-[15px] font-semibold" style={{ color: C.ink }}>Add Tyler Allgeier, drop Kendre Miller</div>
+          <div className="mt-0.5 text-[13px]" style={{ color: C.ink2 }}>Only 1 healthy RB for 2 starting spots: Chuba Hubbard is Out.</div>
+        </div>
+
+        <PartHead n={3} title="Trades" summary="closed in every league" />
+        <p className="mt-1.5 text-[13px]" style={{ color: C.ink2 }}>Every league is past its trade deadline.</p>
       </div>
 
       {/* Root for / against */}
