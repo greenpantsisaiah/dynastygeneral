@@ -7,9 +7,9 @@
  *      a roster's retained value);
  *   2. the trade sample's analysts are the real `convene` output for its
  *      facts, and those facts would earn a real trade card (2+ lean sell);
- *   3. the game-day sample follows the email's option A order (forecast,
- *      Your moves with Lineups / Waivers / Trades, root for) and shows no
- *      section the email cut (per-game cards, revenge-game line).
+ *   3. the game-day sample follows the approved option A email (This
+ *      weekend with stakes and last meeting, Your moves, root for) and
+ *      prints its computed lines through the email's own helpers.
  * Why: after #353 rounded every printed chance to 5 points, the homepage
  * still showed "Title if you sell 12%", "64% to win" and a Strategist
  * "Sell now" at title odds above an average team's, which the engine
@@ -26,6 +26,8 @@ import {
   SAMPLE_TRADE_PANEL,
 } from "../src/components/landing/sample-trade-card";
 import { SampleGameDay } from "../src/components/landing/sample-game-day";
+import { FORECAST_NOTE } from "../src/lib/email/game-day/games";
+import { WAIVER_NOTE } from "../src/lib/email/game-day/moves";
 import { sellLeaningCount } from "../src/lib/email/trade-desk/model";
 import { convene } from "../src/lib/strategy/verdict/voices";
 
@@ -89,13 +91,17 @@ check("2+ analysts lean sell (cardFor shows no card below 2)", sellLeaningCount(
 for (const v of panel.voices) check(`${v.voice} line printed verbatim`, trade.includes(v.line), v.line);
 check("verdict head counts the panel", trade.includes(`${sellLeaningCount(panel)} of 3 lean sell`));
 
-console.log("\n3. Game-day sample follows the email's option A order");
+console.log("\n3. Game-day sample follows the approved option A email");
 {
-  const order = ["Weekend forecast", "Your moves", "1. Lineups", "2. Waivers", "3. Trades", "Root for, root against"];
+  const order = ["This weekend", "Your moves", "Lineups", "Waivers", "Trades", "Root for, root against"];
   const at = order.map((h) => game.indexOf(h));
   check("every section present", at.every((i) => i >= 0), order.filter((_, i) => at[i] < 0).join(", "));
   check("sections in the email's order", at.every((v, i) => i === 0 || v > at[i - 1]), at.join(","));
-  check("no cut section (game cards, revenge game)", !/revenge game|rematch/i.test(game));
+  check("forecast footnote is the email's FORECAST_NOTE", game.includes(FORECAST_NOTE));
+  check("a stakes line comes from forecastStakes", /Playoffs 80% with a win, 35% with a loss/.test(game));
+  check("a last meeting comes from meetingTag", /Revenge: lost 118\.6-141\.2 in wk 3/.test(game));
+  check("waiver note is the email's WAIVER_NOTE", game.includes(WAIVER_NOTE));
+  check("no banned bare 'Set:' label (OR5)", !/\bSet:/.test(game));
   const moves = readFileSync("src/lib/email/game-day/moves.ts", "utf8");
   const intro = "Lineups, waivers and trades, in that order, every week.";
   check("Your moves intro is the email's own line", moves.includes(intro) && game.includes(intro));
