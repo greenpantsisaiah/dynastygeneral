@@ -189,7 +189,11 @@ export interface StrategistFix {
    * startFallback. Design-qa on #468: the fallback used to compare season
    * rates while the bench was ranked on projections.
    */
-  earlyCall?: { starter: number; starterIfPlays: number; fallback: number; playRate: number; start: boolean; basis: "projection" | "rate" } | null;
+  earlyCall?: {
+    starter: number; starterIfPlays: number; fallback: number; playRate: number; start: boolean; basis: "projection" | "rate";
+    /** The next bench fit when he is within SWAP_GAP_PTS of the fallback on the same measure, so a switch between them is explained. */
+    runnerUp?: { name: string; value: number; raw: number | null } | null;
+  } | null;
   /**
    * No bench fit: the best free agent who fits the slot and plays after the
    * clock (now, or the inactives for a game-time call), from the same
@@ -694,14 +698,15 @@ export function buildLeagueLineup(args: {
   const used = new Set<string>();
   const fits = (slot: string, p: LineupPlayer) => !!p.pos && (SLOT_ELIGIBLE[slot] ?? []).includes(p.pos);
   /** Best healthy bench fit; with `after`, a fit whose game starts after that time comes first (red team 2026-11-28). */
-  const bestFor = (slot: string, after?: Date): LineupPlayer | null => {
+  // Expected points (projection blend) when this week is projected, else the shrunk rate.
+  const ev = (p: LineupPlayer) => expectedPts(p) ?? p.ppg?.shrunk ?? -1;
+  const rankFor = (slot: string, after?: Date): LineupPlayer[] => {
     const c = bench.filter((p) => healthy(p) && !used.has(p.id) && fits(slot, p));
     const late = (p: LineupPlayer) => (after && p.kickoff!.at.getTime() >= after.getTime() ? 1 : 0);
-    // Expected points (projection blend) when this week is projected, else the shrunk rate.
-    const ev = (p: LineupPlayer) => expectedPts(p) ?? p.ppg?.shrunk ?? -1;
     c.sort((a, b) => late(b) - late(a) || ev(b) - ev(a) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
-    return c[0] ?? null;
+    return c;
   };
+  const bestFor = (slot: string, after?: Date): LineupPlayer | null => rankFor(slot, after)[0] ?? null;
   /**
    * Best free agent for a slot with no bench fit, whose game starts after
    * `after` (one pickup per player). Only a player with a role is named
@@ -783,10 +788,17 @@ export function buildLeagueLineup(args: {
     if (!p.injury || !GAME_TIME.has(p.injury) || !p.kickoff) continue;
     owned.add(i);
     const at = new Date(p.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000);
-    const rep = bestFor(slot, at);
+    const ranked = rankFor(slot, at);
+    const rep = ranked[0] ?? null;
     if (rep) used.add(rep.id);
     const early = !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime();
-    const earlyCall = early ? earlyCallFor(p, rep!) : null;
+    const second = ranked[1];
+    const earlyCall = early
+      ? {
+          ...earlyCallFor(p, rep!),
+          runnerUp: second && ev(second) >= 0 && ev(rep!) - ev(second) < SWAP_GAP_PTS ? { name: second.name, value: ev(second), raw: second.ppg?.raw ?? null } : null,
+        }
+      : null;
     fixes.push({
       kind: "game_time", slot, starter: p, replacement: rep,
       lock: minTime(p.kickoff.at, rep?.kickoff?.at),

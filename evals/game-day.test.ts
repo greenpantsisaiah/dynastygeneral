@@ -265,7 +265,8 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
           const texts = [panelHeadline(shotE), heroSubLine(shotE), agreeLine([we]), gameDaySubject(shotE), strat([we]), lineupVerdict(we)];
           check("early hold (fallback first): never a pending if-out check", pendingChecks(shotE).length === 0);
           check("early hold (fallback first): no surface says 'keep him in unless he is out before'", texts.every((t) => !/unless he is (ruled )?out before|keep him in/i.test(t)), texts.join(" | "));
-          check("early hold (fallback first): the Strategist says the keep with both numbers and both clocks", /keep Tee Higgins in over Kyle Williams: Higgins's inactives come .+ CT, after Williams kicks off .+ CT, so this is decided before the news\. Higgins: 12\.0 points if he plays .+, 8\.5 counting the 7 in 10 chance a Questionable player plays\. Williams: 7\.0/.test(strat([we])), strat([we]));
+          // design-qa round 3: one sentence; raw averages only when they make the call alone, else the compared numbers labeled "expected".
+          check("early hold (fallback first): the Strategist says the keep with both compared numbers in one sentence", /keep Tee Higgins in over Kyle Williams\. Higgins's news comes after Williams kicks off: Higgins 8\.5 expected counting a 7 in 10 chance he plays, Williams 7\.0 expected\./.test(strat([we])), strat([we]));
           check("early hold (fallback first): the league is not 'Already optimal'", !/Already optimal/.test(lineupVerdict(we)) && /^No change: Keep Tee Higgins in over Kyle Williams/.test(lineupVerdict(we)), lineupVerdict(we));
         }
         {
@@ -448,8 +449,9 @@ console.log("not playing");
   const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
   const lines = strategistRead([r]).lines.join(" ");
   // Since #468 the keep is decided before the news on one measure: the starter's number, then the same at the chance he plays, then the fallback's.
-  const m = /keep Ty Q in over Tad Hurt[^]*?Q: ([\d.]+) points if he plays[^,]*, ([\d.]+) counting the 7 in 10 chance a Questionable player plays\. Hurt: ([\d.]+)/.exec(lines);
-  check("keep-in line gives the kept starter's number first, and even at the chance he plays it is the bigger one", !!m && Number(m[1]) > Number(m[2]) && Number(m[2]) > Number(m[3]), lines);
+  // Rate only, and the raw averages make the call alone: the mockup's "averages" sentence, kept starter first.
+  const m = /keep Ty Q in over Tad Hurt\. Q averages ([\d.]+) points a game; Hurt averages ([\d.]+), and Q's news comes after Hurt kicks off\./.exec(lines);
+  check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
 }
 
 {
@@ -466,7 +468,7 @@ console.log("not playing");
   const ec = f?.earlyCall;
   check("Questionable starter vs a healthy early fallback: decided on one measure, the starter's at the play rate", !!ec && f?.startFallback === ec.start && Math.abs(ec.starterIfPlays - ec.starter * 0.707) < 1e-9 && ec.start === ec.fallback > ec.starterIfPlays, JSON.stringify(ec));
   const lines = strategistRead([r]).lines.join(" ");
-  check("the start line prints both numbers on that measure", /start Tad Hurt over Ty Q by .+ CT, before Q's inactives\. Q: [\d.]+ points if he plays .+, [\d.]+ counting the 7 in 10 chance a Questionable player plays\. Hurt: [\d.]+/.test(lines), lines);
+  check("the start line gives the reason in one sentence: raw averages, the started player first", /start Tad Hurt over Ty Q by .+ CT\. Hurt averages [\d.]+ points a game; Q averages [\d.]+, and his news comes after Hurt kicks off\./.test(lines), lines);
 }
 
 {

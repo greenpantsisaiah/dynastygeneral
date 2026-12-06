@@ -40,30 +40,38 @@ const kick = (p: LineupPlayer, asOf: Date) => (p.kickoff ? ctWhen(p.kickoff.at, 
 export const isEarlyHold = (f: StrategistFix) => f.kind === "game_time" && !!f.earlyCall && !f.earlyCall.start && !!f.replacement && !!f.starter;
 /** A game-time starter still waiting on his inactives: no early call. */
 const isPendingCheck = (f: StrategistFix) => f.kind === "game_time" && !f.startFallback && !f.earlyCall;
-/** Where one player's number comes from, on the earlyCall measure. */
-function earlySource(p: LineupPlayer): string {
-  if (p.proj != null) return p.ppg && p.ppg.games >= MIN_GAMES ? "Sleeper's projection with his season rate" : "Sleeper's projection";
-  return p.roleShift ? `his rate with ${p.roleShift.lead} playing; Sleeper has no projection for him` : "his season rate; Sleeper has no projection for him";
-}
+const fmtAvg = (n: number) => fmt1(Math.round(n * 10) / 10);
 /**
- * Both numbers of an early game-time call, on one measure (design-qa on #468):
- * "Price: 9.6 if he plays (his season rate), 6.8 counting the 7 in 10 chance a Questionable player plays. Bryant: 8.5 (Sleeper's projection)."
+ * The reason for an early game-time call in one sentence (design-qa round 3 on #468, the mockup's
+ * "Monangai averages 14.2 points a game; Price averages 8.6." shape). "Averages" is only ever a raw
+ * average; every other number is labeled "expected" and is the number the engine compared.
+ * Projections: "Price's news comes after Bryant kicks off: Price 6.8 expected counting a 7 in 10 chance
+ * he plays, Bryant 8.6 expected, Monangai 8.4 next." Rate only: "Monangai averages 14.2 points a game;
+ * Price averages 8.6, and his news comes after Monangai kicks off."
  */
-export function earlyNumbers(f: StrategistFix): string {
+export function earlyReason(f: StrategistFix): string {
   const c = f.earlyCall!, st = f.starter!, r = f.replacement!;
-  const tens = Math.round(c.playRate * 10);
-  return `${surname(st.name)}: ${fmt1(c.starter)} points if he plays (${earlySource(st)}), ${fmt1(c.starterIfPlays)} counting the ${tens} in 10 chance a ${st.injury} player plays. ${surname(r.name)}: ${fmt1(c.fallback)} (${earlySource(r)}).`;
+  const S = surname(st.name), R = surname(r.name), ru = c.runnerUp ?? null;
+  // The raw averages carry the reason only when they make the call by themselves; otherwise the expected
+  // sentence below, which shows the chance he plays, so the line never reads against its own call.
+  const rawAgrees = !!st.ppg && !!r.ppg && (c.start ? r.ppg.raw > st.ppg.raw : st.ppg.raw * c.playRate >= r.ppg.raw) && (ru?.raw == null || ru.raw <= r.ppg.raw);
+  if (c.basis === "rate" && st.ppg && r.ppg && rawAgrees) {
+    const [a, b] = c.start ? [[R, r.ppg.raw], [S, st.ppg.raw]] as const : [[S, st.ppg.raw], [R, r.ppg.raw]] as const;
+    const third = ru && ru.raw != null ? `; ${surname(ru.name)} averages ${fmtAvg(ru.raw)}` : "";
+    const clock = c.start && !third ? "and his news comes" : `and ${S}'s news comes`;
+    return `${a[0]} averages ${fmtAvg(a[1])} points a game; ${b[0]} averages ${fmtAvg(b[1])}${third}, ${clock} after ${R} kicks off.`;
+  }
+  const tens = Math.max(1, Math.round(c.playRate * 10));
+  const third = ru ? `, ${surname(ru.name)} ${fmt1(ru.value)} next` : "";
+  return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} expected counting a ${tens} in 10 chance he plays, ${R} ${fmt1(c.fallback)} expected${third}.`;
 }
-/** The early hold, said as a decision with both numbers and both clocks: never an if-out check whose news comes too late. */
+/** The early hold, said as a decision with both numbers: never an if-out check whose news comes too late. */
 export function earlyHoldLine(f: StrategistFix, l: LeagueLineup, inL = true): string {
-  const st = f.starter!, r = f.replacement!;
-  const lead = `${inL ? `In ${inLeague(l)}, k` : "K"}eep ${st.name} in over ${r.name}: ${surname(st.name)}'s inactives come ${f.inactives!.label.replace(/^at /, "")} CT, after ${surname(r.name)} kicks off ${kick(r, l.asOf)} CT, so this is decided before the news.`;
-  return `${lead} ${earlyNumbers(f)}`;
+  return `${inL ? `In ${inLeague(l)}, k` : "K"}eep ${f.starter!.name} in over ${f.replacement!.name}. ${earlyReason(f)}`;
 }
-/** The same early hold in one /home row: both numbers on one measure and why it is decided now. */
-export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string) => string = (n) => n): string {
-  const c = f.earlyCall!, st = f.starter!, r = f.replacement!;
-  return `Keep ${nm(st.name)} in over ${nm(r.name)}: ${fmt1(c.starterIfPlays)} points counting his ${st.injury} odds, to ${surname(r.name)}'s ${fmt1(c.fallback)}. ${surname(st.name)}'s news comes ${f.inactives!.label.replace(/^at /, "")} CT, after ${surname(r.name)} kicks off ${kick(r, l.asOf)} CT.`;
+/** The same early hold in one /home row. */
+export function earlyHoldShort(f: StrategistFix, _l: LeagueLineup, nm: (n: string) => string = (n) => n): string {
+  return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}. ${earlyReason(f)}`;
 }
 /** "at 3:25 PM" today, "Sun at 12:00 PM" on another day. */
 export const atWhen = (d: Date, asOf: Date) => {
@@ -162,7 +170,7 @@ function gameTimeLines(gt: Fx[]): string[] {
         const s = f.starter!;
         early.push(
           f.startFallback
-            ? `In ${inLeague(l)}, start ${r.name} over ${s.name} by ${kick(r, l.asOf)} CT, before ${surname(s.name)}'s inactives. ${f.earlyCall ? earlyNumbers(f) : ""}`.trim()
+            ? `In ${inLeague(l)}, start ${r.name} over ${s.name} by ${kick(r, l.asOf)} CT. ${f.earlyCall ? earlyReason(f) : ""}`.trim()
             : earlyHoldLine(f, l),
         );
       }
@@ -645,7 +653,7 @@ const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
 function fallbackWhy(f: StrategistFix): string {
   const st = f.starter!, r = f.replacement!;
   const a = ppgOf(r), b = ppgOf(st);
-  if (f.earlyCall) return `${surname(st.name)} is ${st.injury ?? "a game-time call"} and his inactives come after ${surname(r.name)} kicks off. ${earlyNumbers(f)}`;
+  if (f.earlyCall) return earlyReason(f);
   return `${st.name} is ${st.injury ?? "a game-time call"} and ${r.name} plays first${a && b ? `; ${r.name} averages ${a} to his ${b}` : ""}.`;
 }
 /** The moves-panel why for a swap: projections first when the call used them (PROJ_BLEND), else the rates. */
