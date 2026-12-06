@@ -166,6 +166,8 @@ export interface FreeAgentPick {
   kickoff: Date;
   /** Why him, in a few words: "Saquon Barkley's backup", "21.8 last week", "DAL's starting RB". */
   reason: string;
+  /** His spot on the team's depth chart (1 = starter), when Sleeper lists one: prints as "(NYG RB2)". */
+  depth?: number | null;
 }
 
 /** An unrostered player in this league, best first (loadWaiverPool). */
@@ -608,7 +610,7 @@ export function buildLeagueLineup(args: {
     const best = ok[0];
     if (!best) return null;
     usedFa.add(best.c.id);
-    return { id: best.c.id, name: best.c.name, pos: best.c.position!, team: best.c.team!, kickoff: best.k.at, reason: best.reason };
+    return { id: best.c.id, name: best.c.name, pos: best.c.position!, team: best.c.team!, kickoff: best.k.at, reason: best.reason, depth: best.c.depthOrder ?? null };
   };
   const minTime = (...ds: Array<Date | null | undefined>): Date | null => {
     const t = ds.filter((d): d is Date => !!d).map((d) => d.getTime());

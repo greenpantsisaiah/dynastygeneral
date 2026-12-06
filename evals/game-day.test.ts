@@ -10,22 +10,26 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
 import { buildLineupLanding, sleeperLabelFor, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
+import { checkDesignContract } from "./design-contracts/check";
+import { GAME_DAY_OPTION_A } from "./design-contracts/game-day-option-a";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
 import type { WeekGame } from "../src/lib/email/game-day/lineup";
 import { resolveSendMode } from "../src/lib/email/send-guard";
 import { weekGuard } from "../src/lib/email/game-day/week-guard";
 import { gameDayFrom } from "../src/lib/email/sender";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { buildSimInputFromSleeper } from "../src/lib/strategy/verdict/from-sleeper";
-import { openClaims, openTrades } from "../src/lib/email/game-day/moves";
+import { openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
+import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
+import { buildIcs } from "../src/lib/email/game-day/ics";
 import type { WaiverClaim } from "../src/lib/email/trade-desk/waivers";
 import type { TradeItem } from "../src/lib/decisions/items";
 
@@ -501,8 +505,9 @@ console.log("owner rules");
   // Owner feedback 2026-11-29: "Lineup: See the Gambler above" is a non-answer. Every league states its own call.
   check("OR2b: no league card defers its lineup call to another section", !/see the (gambler|strategist|moneyballer)/i.test(txt) && !/see the (gambler|strategist|moneyballer)/i.test(em.html));
   // OR6 (Isaiah, twice on 2026-11-28): the hero opens with the decision count. Mirrors heroOpensWithDecisionCount (#184).
-  const heroLine = em.text.split("\n").find((l) => /decision/.test(l)) ?? "";
-  check("OR6: hero opens with the number of decisions", /^(\d+|No) decisions?\b/.test(heroLine) && /^(\d+|No) decisions?\b/.test(em.subject), `${heroLine} | ${em.subject}`);
+  // Option A (Isaiah, 2026-12-05) words the hero count as lineup moves: "2 lineup moves by 12:00 PM CT."
+  const heroLine = em.text.split("\n")[3] ?? "";
+  check("OR6: hero opens with the number of decisions", /^(\d+|No) (decisions?|lineup moves?)\b/.test(heroLine) && /^(\d+|No) decisions?\b/.test(em.subject), `${heroLine} | ${em.subject}`);
   check("headline names the league that needs no changes", !/no changes needed/.test(em.subject) && (!/needs no changes/.test(em.subject) || /; .+ needs no changes/.test(em.subject)), em.subject);
   // Owner feedback 2026-11-29 (lineup links): every lineup button lands on the league it names, never a raw Sleeper link.
   check("OR7: compose lint passes the lineup-link check", !em.lint.some((l) => /lineup button|names .* but opens/.test(l)), em.lint.join(" | "));
@@ -721,6 +726,57 @@ console.log("send guard");
     const p13 = { week: 13, leagues: all13, skipped: [] };
     const s13checks = pendingChecks(p13).length;
     const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
+    // Isaiah 2026-12-05: the shipped email kept the old root-for list though he approved option A.
+    // The contract is read from the mockup, must pass on the mockup itself, then on the real email.
+    {
+      const mock = readFileSync(join(process.cwd(), GAME_DAY_OPTION_A.mockup), "utf8");
+      const onMock = checkDesignContract(mock, GAME_DAY_OPTION_A);
+      check("approved design: the option A contract passes on the approved mockup itself", onMock.length === 0, onMock.join(" | "));
+      // The real email is checked below on the Saturday send clock, with every input the cron passes.
+      if (process.env.DUMP_GD13) writeFileSync(process.env.DUMP_GD13, em.html);
+    }
+    // The same contract on the email as it will send: Saturday 10 AM CT (#440), with the real skipped list
+    // (the best ball league) and each league's trade window, so every section of option A is on the page.
+    {
+      const sat = new Date("2026-12-05T16:00:00Z");
+      const skipped: Array<{ leagueName: string; reason: string }> = [];
+      const tradeStates: TradeState[] = [];
+      const allSat = snap.leagues.flatMap((x: { league: SleeperLeague; rosters: SleeperRoster[]; users: SleeperLeagueUser[]; matchups: Record<string, SleeperMatchup[]> }) => {
+        const m: Record<number, SleeperMatchup[]> = {};
+        for (const [k, v] of Object.entries(x.matchups)) m[Number(k)] = v;
+        const rostered = new Set(x.rosters.flatMap((r) => (r.players as string[] | undefined) ?? []));
+        const freeAgents = [...pl.entries()]
+          .filter(([id, p]) => !rostered.has(id) && ["QB", "RB", "WR", "TE"].includes(String(p.position)))
+          .map(([id, p]) => ({ id, name: String(p.full_name ?? id), position: String(p.position) as "RB", team: p.team ?? null, injury: p.injury_status ?? null, status: (p as { status?: string | null }).status ?? null, depthOrder: (p as { depth_chart_order?: number | null }).depth_chart_order ?? null }));
+        const r = buildLeagueLineup({ input: { league: x.league, rosters: x.rosters, users: x.users, matchupsByWeek: m }, sleeperUserId: snap.user.user_id, week: 13, schedule: sched13, players: pl, now: sat, playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7, freeAgents });
+        const st = (x.league.settings ?? {}) as { best_ball?: number; trade_deadline?: number };
+        const tw = tradeWindow({ best_ball: st.best_ball === 1, trade_deadline_week: st.trade_deadline ?? null }, 13);
+        // As load.ts: every league gets a trade window, a skipped (best ball) league included.
+        tradeStates.push({ leagueId: x.league.league_id, leagueName: x.league.name, open: tw.open, deadlineWeek: tw.deadline_week });
+        if ("skip" in r) {
+          skipped.push({ leagueName: x.league.name, reason: r.skip });
+          return [];
+        }
+        return [r];
+      }) as LeagueLineup[];
+      const pSat = { week: 13, leagues: allSat, skipped };
+      const emSat = composeGameDayEmail({ ownerName: "izzydabomb", appUrl: "https://dynastygeneral.app", username: "izzydabomb", panel: pSat, tradeStates, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sat, userNames: allSat.map((l) => l.leagueName) });
+      const onSat = checkDesignContract(emSat.html, GAME_DAY_OPTION_A);
+      check("approved design: the Saturday send of real week 13 matches every option A section", onSat.length === 0, onSat.join(" | "));
+      check("approved design: the Saturday send names the skipped best ball league", skipped.length > 0 && skipped.every((x) => emSat.text.includes(x.leagueName)), JSON.stringify(skipped));
+      check("approved design: the Saturday send passes its own lint", emSat.lint.length === 0, emSat.lint.join(" | "));
+      // The free-agent tag is the mockup's depth form "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
+      const oldTag = emSat.html.replace("Devin Singletary (NYG RB2)", "Devin Singletary (NYG RB, Cam Skattebo's backup)");
+      check("approved design: the contract catches the old backup tag", oldTag !== emSat.html && checkDesignContract(oldTag, GAME_DAY_OPTION_A).some((e) => /backup/.test(e)));
+      check("approved design: no doubled period after a name like Jr. in the text version", !/[^.\s]\.\.(\s|$)/m.test(emSat.text), (emSat.text.match(/.{0,40}[^.\s]\.\.(\s|$)/m) ?? [""])[0]);
+      if (process.env.DUMP_GDSAT) { writeFileSync(process.env.DUMP_GDSAT, emSat.html); writeFileSync(process.env.DUMP_GDSAT + ".txt", emSat.text); }
+    }
+    // Apple / Outlook: the .ics file carries the Google link's title, time and notes; a bad link gets no file.
+    {
+      const okIcs = buildIcs({ title: "Week 13 inactives check (Dynasty General)", dates: "20261206T163000Z/20261206T164500Z", notes: "If Cam Skattebo is ruled out: Imaginary, start Devin Singletary.", now: new Date("2026-12-05T16:00:00Z") });
+      check("calendar: the .ics file has the check's start, end and notes", !!okIcs && okIcs.includes("DTSTART:20261206T163000Z") && okIcs.includes("DTEND:20261206T164500Z") && okIcs.includes("Cam Skattebo"));
+      check("calendar: a malformed or day-long-plus link gets no file", buildIcs({ title: "x", dates: "garbage", notes: "", now: new Date() }) === null && buildIcs({ title: "x", dates: "20261206T163000Z/20261208T164500Z", notes: "", now: new Date() }) === null);
+    }
     // Send now 2026-12-05 (Isaiah): one Game Day email was held because the check read the button
     // "Fix Dynasty Equity &amp; Inclusion lineup" with the "&amp;" turned into a space, so it said the
     // button "does not say which league it opens". Rename the real week-13 leagues to names with an
@@ -734,7 +790,7 @@ console.log("send guard");
       check("Send now 12-05: the real email does print a lineup button for the & league", emOdd.html.includes("Dynasty Equity &amp; Inclusion"));
     }
     // A hole whose free agent was found says his name; "a free-agent RB" is left only where nobody with a role was.
-    check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(`${fa.name} (${fa.team} ${fa.pos}, ${fa.reason})`)), named.map(({ fa }) => fa.name).join(", "));
+    check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(faTag(fa))), named.map(({ fa }) => fa.name).join(", "));
     for (const c of all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter))) {
       const n = em.text.split(`If ${c.starter!.name} is ruled out`).length - 1;
       check(`if-out move for ${c.starter!.name} is said at most twice in the email (headline + inactives table)`, n >= 1 && n <= 2, String(n));
@@ -743,8 +799,8 @@ console.log("send guard");
     // Lineups, Waivers, Trades in that order, then root for/against, then the decision ask with a Coach button.
     const h = em.html;
     const at = (t: string) => h.indexOf(t);
-    check("option A: forecast sits right after the hero, before Your moves", at("Weekend forecast") > 0 && at("Weekend forecast") < at("Your moves"));
-    check("option A: Lineups, Waivers, Trades in that order", at("1. Lineups") > at("Your moves") && at("1. Lineups") < at("2. Waivers") && at("2. Waivers") < at("3. Trades"));
+    check("option A: forecast sits right after the hero, before Your moves", at("This weekend") > 0 && at("This weekend") < at("Your moves"));
+    check("option A: Lineups, Waivers, Trades in that order", at("&#9312;&nbsp; Lineups") > at("Your moves") && at("&#9312;&nbsp; Lineups") < at("&#9313;&nbsp; Waivers") && at("&#9313;&nbsp; Waivers") < at("&#9314;&nbsp; Trades"));
     check("option A: root for comes after Your moves", at("Root for, root against") > at("3. Trades"));
     check("option A: no three-analyst panel and no per-league game cards", !/your (three|two) analysts/i.test(h) && !/Your \d+ games? this week/.test(h));
     check("option A: the ask is about a decision and offers Coach", em.text.includes("What's one decision you're stuck on before kickoff?") && /\/coach\?username=/.test(h));
@@ -771,7 +827,9 @@ console.log("send guard");
     for (const c of noFitAuto) check(`OR10: a no-fit pickup in ${c.league} never claims an auto-sub`, !new RegExp(`${c.starter}[^\n]*auto-subs are on`).test(em.text));
     // Waivers show only claims that change a lineup (a stale stash drop never resurfaces on game day).
     const stash = { leagueId: all13[0].leagueId, leagueName: all13[0].leagueName, position: "QB", add: { id: "x1", name: "Stash Guy", team: "NE", value: 10 }, drop: { id: "d1", name: "Jalen McMillan", value: 6 }, reason: "value stash", reasonKind: "stash", gain: 4, runsLabel: null, faab: false } as unknown as WaiverClaim;
-    check("option A: a stash claim is not shown on game day", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: ["d1"] }]])).length === 0);
+    // The approved mockup shows the brief's open stash claims (design-qa on #454); OR16 / OR21 hold a bad drop at brief time.
+    check("option A: an open stash claim from the brief is shown on game day", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: ["d1"] }]])).length === 1);
+    check("option A: a stash claim whose drop is gone is not shown", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: [] }]])).length === 0);
     check("option A: a closed trade window hides an emailed trade", openTrades([{ id: "t1", league_id: "L", kind: "trade" } as unknown as TradeItem], [{ leagueId: "L", leagueName: "L", open: false }]).length === 0);
     // One starter used in two leagues is named once in the order box (render review: "Derrick Henry, Derrick Henry").
     const dup = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter).map((f) => ({ ...l, fixes: [f] })));
