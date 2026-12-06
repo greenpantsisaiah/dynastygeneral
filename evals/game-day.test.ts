@@ -266,7 +266,7 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
           check("early hold (fallback first): never a pending if-out check", pendingChecks(shotE).length === 0);
           check("early hold (fallback first): no surface says 'keep him in unless he is out before'", texts.every((t) => !/unless he is (ruled )?out before|keep him in/i.test(t)), texts.join(" | "));
           // design-qa round 3: one sentence; raw averages only when they make the call alone, else the compared numbers labeled "expected".
-          check("early hold (fallback first): the Strategist says the keep with both compared numbers in one sentence", /keep Tee Higgins in over Kyle Williams\. Higgins's news comes after Williams kicks off: Higgins 8\.5 expected counting a 7 in 10 chance he plays, Williams 7\.0 expected\./.test(strat([we])), strat([we]));
+          check("early hold (fallback first): the Strategist says the keep with both compared numbers in one sentence", /keep Tee Higgins in over Kyle Williams\. Higgins's news comes after Williams kicks off: Higgins 8\.5 points expected counting a 7 in 10 chance he plays, Williams 7\.0 points expected\./.test(strat([we])), strat([we]));
           check("early hold (fallback first): the league is not 'Already optimal'", !/Already optimal/.test(lineupVerdict(we)) && /^No change: Keep Tee Higgins in over Kyle Williams/.test(lineupVerdict(we)), lineupVerdict(we));
         }
         {

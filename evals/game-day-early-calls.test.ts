@@ -94,7 +94,7 @@ async function main() {
     check("Finders: the move is 'Start Pat Bryant over Jadarian Price'", mv?.row === "Start Pat Bryant over Jadarian Price", mv?.row);
     const ec = price?.earlyCall;
     check("Finders: Monangai is the runner-up, within the swap bar", ec?.runnerUp?.name === "Kyle Monangai", ec?.runnerUp);
-    const want = ec ? `Price's news comes after Bryant kicks off: Price ${ec.starterIfPlays.toFixed(1)} expected counting a 7 in 10 chance he plays, Bryant ${ec.fallback.toFixed(1)} expected, Monangai ${ec.runnerUp!.value.toFixed(1)} next.` : "";
+    const want = ec ? `Price's news comes after Bryant kicks off: Price ${ec.starterIfPlays.toFixed(1)} points expected counting a 7 in 10 chance he plays, Bryant ${ec.fallback.toFixed(1)} points expected, Monangai ${ec.runnerUp!.value.toFixed(1)} next best.` : "";
     check("Finders: the why is one sentence with the numbers the engine compared, Monangai named", !!mv && mv.why === want, `${mv?.why} | want ${want}`);
 
     const email = composeGameDayEmail({
