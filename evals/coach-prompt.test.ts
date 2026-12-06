@@ -76,6 +76,46 @@ async function main() {
   }
   check("the posture cites the season odds in at least one contending league", oddsLeagues.length > 0, oddsLeagues.join(", "));
 
+  console.log("1c. Coach never reads a Sleeper key it would echo (coach-eval OR21 hard fails)");
+  // q015 printed "adp_variant", isaiah-017 "top_available", isaiah-050
+  // "player_id" (coach-eval runs 2026-12-04 and 2026-12-06). Layer 1: the
+  // payload carries plain ADP source names. Layer 2: the prompt never
+  // tells Coach to cite a key. Layer 3: the scrub rewrites any that slip.
+  const { adpSourceLabel } = await import("../src/lib/players/projections");
+  const { scrubFieldNames, contextKeys } = await import("../src/lib/coach/reply-hygiene");
+  check("dynasty_2qb reads as Dynasty SF ADP", adpSourceLabel("dynasty_2qb") === "Dynasty SF ADP");
+  check("the TE premium suffix reads in words", adpSourceLabel("dynasty_ppr_te_premium_adj") === "Dynasty PPR ADP, TE premium adjusted");
+  check("no ADP is null, not a word", adpSourceLabel("none") === null);
+  let pooled = 0;
+  let keyed = 0;
+  let snakeValues = 0;
+  console.warn = () => {};
+  console.error = () => {};
+  try {
+    for (const e of snap.leagues) {
+      const b = await buildCoachPrompt({ leagueId: e.league.league_id, username: "izzydabomb", message: "Which ADP are you using?", activePlays: [], companionBeat: null, userId: "anonymous-dev" });
+      if (!b.ok) continue;
+      const pool = ((b.contextPayload as { top_available?: Array<Record<string, unknown>> }).top_available ?? []);
+      pooled += pool.length;
+      for (const p of pool) {
+        if ("adp_variant" in p) keyed++;
+        const sources = [p.adp_source, ...((p.adp_alternatives as Array<{ source?: unknown }> | undefined) ?? []).map((a) => a.source)];
+        if (sources.some((x) => typeof x === "string" && /_/.test(x))) snakeValues++;
+      }
+      const leak = "Your adp_variant is dynasty_2qb; adp_dynasty_2qb in top_available, matched by player_id in picks_made.";
+      const sc = scrubFieldNames(leak, contextKeys(b.contextPayload));
+      if (/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/.test(sc.text.replace("dynasty_2qb", ""))) {
+        check(`${e.league.name}: the scrub rewrites every key in the q015 / isaiah-017 / isaiah-050 shapes`, false, sc.text);
+      }
+    }
+  } finally {
+    Object.assign(console, quiet);
+  }
+  check("the available pool reached Coach in at least one league", pooled > 0, `${pooled} players`);
+  check("no pool entry carries the adp_variant key", keyed === 0, `${keyed}`);
+  check("every ADP source reaches Coach in words, not a Sleeper key", snakeValues === 0, `${snakeValues}`);
+  check("the shared prompt names no Sleeper ADP key for Coach to copy", !/adp_dynasty|adp_ppr|adp_rookie|adp_variant/.test(SYSTEM_PROMPT));
+
   console.log("2. The route and the harness send the same request");
   const route = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
   const harness = readFileSync("scripts/coach-eval.ts", "utf8");

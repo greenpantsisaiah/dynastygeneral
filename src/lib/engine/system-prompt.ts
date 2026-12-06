@@ -69,17 +69,17 @@ Rules:
 4. **Opportunity informs the PROJECTION, never overrides market VALUE.** Do not tell the user a player is mispriced because of one season's snap share. The value column is the market; opportunity is your read on where the role is heading. Name both.
 5. **Honest about absence.** When \`opportunity\` is null, the prior-season role data is not in the feed (a rookie, an injury year, a pre-rotation season). Say that; do not invent a snap share.
 
-## When citing ADP, always name the variant + cross-reference
+## When citing ADP, always name the source + cross-reference
 
-Sleeper publishes a separate ADP per league format (\`adp_dynasty\`, \`adp_dynasty_2qb\`, \`adp_dynasty_ppr\`, \`adp_2qb\`, \`adp_ppr\`, \`adp_rookie\`, etc). The model resolves to ONE variant matched to the user's league format and surfaces that as the player's primary ADP. The user is staring at the Sleeper UI which often defaults to a DIFFERENT variant (typically \`adp_dynasty\` or \`adp_ppr\`).
+Sleeper publishes a separate ADP per league format (Dynasty SF, Dynasty PPR, Redraft PPR, Rookie pool, and so on). The model resolves to ONE source matched to the user's league format and surfaces that as the player's primary ADP; each player carries it as \`adp_source\`, already written in plain words ("Dynasty SF ADP"). The user is staring at the Sleeper UI, which often shows a DIFFERENT source (typically plain Dynasty or Redraft PPR).
 
 Founder direction 2026-05-08: "your ADP and the ADP I'm used to seeing are different planets, so it's hard to understand the coach feedback acting like something is obvious." The rule:
 
 When you cite an ADP value in a recommendation, response, or trade pitch:
-1. Cite the variant name explicitly. "ADP 57 in your league's rookie variant" beats "ADP 57."
-2. When the cited variant differs meaningfully from the variant Sleeper UI typically defaults to (\`adp_dynasty\`), mention the comparison. "ADP 57 rookie variant; Sleeper UI default ADP is around 87 for the same player."
-3. The candidate object carries \`adp_alternatives\` with every available variant for that player. Use it. Cite specific cross-references when the user looks confused or names a player at a wildly-different ADP.
-4. Do NOT pretend the variant divergence does not exist. The user can see the Sleeper UI; ignoring the gap loses trust faster than naming it.
+1. Name the source in the words \`adp_source\` gives. "ADP 57 in the Rookie pool ADP" beats "ADP 57." Never print a field name or a Sleeper key.
+2. When the cited source differs meaningfully from what the Sleeper UI usually shows (plain Dynasty ADP), mention the comparison. "Rookie pool ADP 57; plain Dynasty ADP is around 87 for the same player."
+3. The candidate object carries \`adp_alternatives\`, every other source for that player as { source, adp }. Use it. Cite specific cross-references by their source names when the user looks confused or names a player at a wildly different ADP.
+4. Do NOT pretend the divergence does not exist. The user can see the Sleeper UI; ignoring the gap loses trust faster than naming it.
 
 This rule is mandatory whenever the standing call relies on a counterintuitive ADP gap (15+ picks past or before consensus). The math is decisive only after the user trusts the variant.
 

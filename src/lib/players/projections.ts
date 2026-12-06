@@ -229,7 +229,7 @@ export type AdpVariantEntry = {
   label: string;
 };
 
-const VARIANT_LABELS: Record<string, string> = {
+export const VARIANT_LABELS: Record<string, string> = {
   adp_dynasty: "Dynasty",
   adp_dynasty_2qb: "Dynasty SF",
   adp_dynasty_ppr: "Dynasty PPR",
@@ -241,6 +241,23 @@ const VARIANT_LABELS: Record<string, string> = {
   adp_std: "Redraft std",
   adp_rookie: "Rookie pool",
 };
+
+/**
+ * Plain name of an ADP source, the words Coach and the UI print ("Dynasty
+ * SF ADP"), never the Sleeper key ("adp_dynasty_2qb" / "dynasty_2qb").
+ * Accepts the key with or without the adp_ prefix and the TE-premium
+ * suffix `pickAdpFromVariants` adds. Null when there is no ADP.
+ * Bug: coach-eval q015 (2026-12-04, 2026-12-06) printed "adp_variant" because
+ * the context carried only the key and the prompt told Coach to cite it.
+ */
+export function adpSourceLabel(variant: string | null | undefined): string | null {
+  if (!variant || variant === "none") return null;
+  const teAdj = variant.endsWith("_te_premium_adj");
+  const base = teAdj ? variant.slice(0, -"_te_premium_adj".length) : variant;
+  const key = base.startsWith("adp_") ? base : `adp_${base}`;
+  const label = VARIANT_LABELS[key] ?? base.replace(/_/g, " ");
+  return `${label} ADP${teAdj ? ", TE premium adjusted" : ""}`;
+}
 
 export function getAllAdpVariants(
   adp: PlayerAdp | undefined,

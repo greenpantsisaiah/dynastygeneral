@@ -1,7 +1,12 @@
 name: coach-eval
 
-# Coach test set, scored: Coach vs a plain chatbot, judged blind
-# (scripts/coach-eval.ts, protocol in .claude/agents/coach-quality.md).
+# Coach test set, scored and judged blind (scripts/coach-eval.ts, protocol in
+# .claude/agents/coach-quality.md). Weekly and on demand: Coach vs a plain
+# chatbot, the trend row in scores.md. On a PR labelled `coach-eval`: the
+# merge gate, the PR's Coach vs main's Coach on the same questions, judged in
+# both orders, decided by a sign test (fails only when the PR is worse than
+# main at the 5% level). main's exact requests are built in a checkout of the
+# base branch with the PR's harness (no model calls there).
 # Isaiah approved CI Coach scoring on 2026-12-02 at a $20 cap per run
 # (about $80 a month): it runs weekly, on demand, and on a PR labelled
 # `coach-eval`, never on every push. Without the ANTHROPIC_API_KEY secret it
@@ -31,6 +36,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -42,8 +49,29 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           COACH_PROBE: ${{ inputs.probe }}
         run: npx tsx --tsconfig tsconfig.json scripts/coach-probe.ts
+      - name: Build main's Coach requests (no model calls)
+        if: github.event_name == 'pull_request'
+        # The PR's harness runs against main's source, so main's requests are
+        # exactly what main's Coach would send, on the PR's test set.
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
+          cp scripts/coach-eval.ts "$RUNNER_TEMP/base/scripts/coach-eval-pr.ts"
+          mkdir -p "$RUNNER_TEMP/base/scripts/lib"
+          cp scripts/lib/coach-eval-gate.ts "$RUNNER_TEMP/base/scripts/lib/coach-eval-gate.ts"
+          cd "$RUNNER_TEMP/base"
+          npm ci
+          npx tsx --tsconfig tsconfig.json scripts/coach-eval-pr.ts \
+            --emit-requests "$RUNNER_TEMP/main-requests.json" \
+            --test-set "$GITHUB_WORKSPACE/docs/team/coach-quality/test-set.jsonl"
+      - name: Gate, PR Coach vs main Coach ($20 cap)
+        if: github.event_name == 'pull_request'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -o pipefail
+          npx tsx --tsconfig tsconfig.json scripts/coach-eval.ts --compare "$RUNNER_TEMP/main-requests.json" --max-usd 20 | tee coach-eval.log
       - name: Score the Coach test set ($20 cap)
-        if: github.event_name != 'workflow_dispatch' || inputs.probe == ''
+        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.probe == '')
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         # pipefail: a failed run must fail the job, not pass through tee.
