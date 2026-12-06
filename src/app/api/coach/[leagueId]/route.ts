@@ -28,6 +28,7 @@ import { replyRecommendsClosedTrade, tradeClosedCorrection } from "@/lib/coach/t
 import { bannedPhrasesIn, contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
 import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
+import { findLineupContradictions } from "@/lib/coach/lineup-call";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
 
 export const runtime = "nodejs";
@@ -289,6 +290,13 @@ export async function POST(
       JSON.stringify({ leagueId, issues: ownershipIssues.map((i) => i.kind) }),
     );
   }
+  // Post-model lineup check against the same lineup call: a reply that puts
+  // a bench player in the lineup gets a correction and opens an incident
+  // (2026-12-06, 12 Man.: "Barkley ... is starting at RB" from the bench).
+  const lineupIssues = findLineupContradictions(rawText, built.lineupCall);
+  if (lineupIssues.length > 0) {
+    console.error("[coach:lineup-contradiction]", JSON.stringify({ leagueId, players: lineupIssues.map((i) => i.name) }));
+  }
   const closedTrade = replyRecommendsClosedTrade(rawText, leagueState);
   if (closedTrade) {
     console.error(
@@ -309,7 +317,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is
