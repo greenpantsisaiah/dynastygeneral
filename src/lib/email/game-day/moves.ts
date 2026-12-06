@@ -288,7 +288,7 @@ export function renderMovesText(a: MovesArgs): string {
     for (const r of stakes.rows) out.push(`    ${r.stakes} (${r.league})`);
   }
   s.moves.forEach((m, i) => {
-    out.push(`  ${i + 1}) ${tidy((m.league ?? "").trim())}, by ${clock(m, a.panel)}: ${m.row}. ${m.why}`);
+    out.push(tidy(`  ${i + 1}) ${(m.league ?? "").trim()}, by ${clock(m, a.panel)}: ${m.row}. ${m.why}`));
     if (m.leagueId) out.push(`     Fix ${buttonLeagueName(m.league ?? "")}: ${a.lineupHref(m.leagueId)}`);
   });
   const rows = ifOutRows(s.checks, autoSubLeagues(a.panel));

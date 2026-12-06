@@ -765,7 +765,11 @@ console.log("send guard");
       check("approved design: the Saturday send of real week 13 matches every option A section", onSat.length === 0, onSat.join(" | "));
       check("approved design: the Saturday send names the skipped best ball league", skipped.length > 0 && skipped.every((x) => emSat.text.includes(x.leagueName)), JSON.stringify(skipped));
       check("approved design: the Saturday send passes its own lint", emSat.lint.length === 0, emSat.lint.join(" | "));
-      if (process.env.DUMP_GDSAT) writeFileSync(process.env.DUMP_GDSAT, emSat.html);
+      // The free-agent tag is the mockup's depth form "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
+      const oldTag = emSat.html.replace("Devin Singletary (NYG RB2)", "Devin Singletary (NYG RB, Cam Skattebo's backup)");
+      check("approved design: the contract catches the old backup tag", oldTag !== emSat.html && checkDesignContract(oldTag, GAME_DAY_OPTION_A).some((e) => /backup/.test(e)));
+      check("approved design: no doubled period after a name like Jr. in the text version", !/[^.\s]\.\.(\s|$)/m.test(emSat.text), (emSat.text.match(/.{0,40}[^.\s]\.\.(\s|$)/m) ?? [""])[0]);
+      if (process.env.DUMP_GDSAT) { writeFileSync(process.env.DUMP_GDSAT, emSat.html); writeFileSync(process.env.DUMP_GDSAT + ".txt", emSat.text); }
     }
     // Apple / Outlook: the .ics file carries the Google link's title, time and notes; a bad link gets no file.
     {

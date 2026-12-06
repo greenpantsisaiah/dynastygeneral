@@ -54,7 +54,7 @@ export const GAME_DAY_OPTION_A: DesignContract = {
       name: "Lineups",
       start: /^① Lineups · .+/,
       required: true,
-      forbidden: [/ lineup →$/, /^Check .+ lineup →$/, /^No changes needed\./, /act only if/, /^Add the .+ check to Google Calendar$/],
+      forbidden: [/ lineup →$/, /^Check .+ lineup →$/, /^No changes needed\./, /act only if/, /^Add the .+ check to Google Calendar$/, /\([A-Z]{2,3} (QB|RB|WR|TE), [^)]*backup\)/],
       forbiddenHtml: [/font:700 17px/, /border-top:2px solid/],
     },
     { name: "Waivers", start: /^② Waivers · .+/, required: true, forbidden: [/Ask Coach about this claim/], mustInclude: [/Free agents lock at each player's kickoff\./] },
