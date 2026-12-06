@@ -14,7 +14,7 @@ const fold = (line: string) => {
   for (let i = 0; i < line.length; i += 73) out.push((i ? " " : "") + line.slice(i, i + 73));
   return out.join("\r\n");
 };
-const text = (s: string, max: number) => s.slice(0, max).replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const text = (s: string, max: number) => s.slice(0, max).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
 /** null when the dates are not "YYYYMMDDTHHMMSSZ/YYYYMMDDTHHMMSSZ" or the event runs past a day. */
 export function buildIcs(args: { title: string; dates: string; notes: string; now: Date }): string | null {
