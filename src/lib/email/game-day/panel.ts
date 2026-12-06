@@ -366,8 +366,9 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
 export function swapWhy(s: MoneyballSwap): string {
   const b = s.bench, st = s.starter;
   if (s.basis === "projection" && b.proj != null && st.proj != null) {
-    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `, and he averages ${fmt1(b.ppg.raw)} a game to ${fmt1(st.ppg.raw)}; together` : `;`;
-    return `Sleeper projects ${b.name} for ${fmt1(b.proj)} points to ${st.name}'s ${fmt1(st.proj)}${rates} that is ${inTen(s.p_higher)} that ${b.name} scores more this week.`;
+    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `, and he averages ${fmt1(b.ppg.raw)} a game to ${fmt1(st.ppg.raw)}` : "";
+    const odds = s.p_higher >= 0.95 ? "a better than 9 in 10" : `about a ${Math.round(s.p_higher * 10)} in 10`;
+    return `Sleeper projects ${b.name} for ${fmt1(b.proj)} points to ${st.name}'s ${fmt1(st.proj)}${rates}: ${odds} chance ${surname(b.name)} outscores ${surname(st.name)} this week.`;
   }
   return `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games to ${st.name}'s ${fmt1(st.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
 }
@@ -385,7 +386,14 @@ export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   lines.push(...byLock(leagues).flatMap((l) => (l.roleHolds ?? []).map((h) => roleHoldLine(h, l))));
   if (swaps.length > shown.length) lines.push(`${plural(swaps.length - shown.length, "more swap")} clear${swaps.length - shown.length === 1 ? "s" : ""} the same bar; the buttons below open those lineups.`);
   const other = swaps.length || mcalls.length || leagues.some((l) => l.fixes.length);
-  const by = leagues.some((l) => l.projected) ? "by Sleeper's projection and points per game this season" : "by points per game this season";
+  // Per league (design-qa on #468): "by Sleeper's projection" only where that league's projections loaded.
+  const checkedLeagues = leagues.filter((l) => l.checkedSlots > 0);
+  const unprojected = checkedLeagues.filter((l) => !l.projected).map((l) => l.leagueName.trim());
+  const by = unprojected.length === checkedLeagues.length
+    ? "by points per game this season"
+    : unprojected.length
+      ? `by Sleeper's projection and points per game this season (points per game alone in ${andList(unprojected)}, where projections did not load)`
+      : "by Sleeper's projection and points per game this season";
   if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, ${by}.`);
   const nMoves = swaps.length + mcalls.length;
   const title = swaps.length ? `${plural(nMoves, "slot")} ${nMoves === 1 ? "leaves" : "leave"} points on the bench` : mcalls.length ? `${plural(mcalls.length, "matchup swap")}` : "No bench upgrades";

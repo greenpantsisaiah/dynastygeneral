@@ -1,0 +1,40 @@
+name: capture-sleeper-weeks
+
+# Captures Sleeper's weekly stats + projections (scripts/capture-sleeper-weeks.ts)
+# from GitHub's runners and commits the fixture to the PR branch that changed
+# the script, so renders can replay projection-based lineup calls offline.
+# The weekly snapshot refresh (capture-snapshot.yml) runs the same script.
+
+on:
+  pull_request:
+    paths:
+      - scripts/capture-sleeper-weeks.ts
+      - .github/workflows/capture-sleeper-weeks.yml
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Capture
+        run: npx tsx scripts/capture-sleeper-weeks.ts --season 2026 --stats 9-13 --projections 13-14
+      - name: Commit to the PR branch
+        run: |
+          if git diff --quiet -- evals/fixtures/real-leagues && [ -z "$(git status --porcelain evals/fixtures/real-leagues)" ]; then echo "No change"; exit 0; fi
+          git config user.name "dg-snapshot-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add evals/fixtures/real-leagues
+          git commit -m "Capture Sleeper weekly stats and projections"
+          git push origin HEAD:${{ github.head_ref }}

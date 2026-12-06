@@ -643,10 +643,15 @@ console.log("send guard");
   const sw = agreed.swaps.find((s) => s.bench.id === "w2" && s.starter.id === "w1");
   check("projection and rate agree: swap, basis projection, calibrated chance", !!sw && sw.basis === "projection" && sw.p_higher < 0.95 && sw.p_higher > 0.5, JSON.stringify(sw && { b: sw.basis, p: sw.p_higher }));
   const line = moneyballRead([agreed]).lines.join(" ");
-  check("the swap line names both projections and both rates", /Sleeper projects Walt Fast for 14\.0 points to Will Slow's 5\.0, and he averages \d+\.\d a game to \d+\.\d/.test(line), line);
+  check("the swap line names both projections and both rates", /Sleeper projects Walt Fast for 14\.0 points to Will Slow's 5\.0, and he averages \d+\.\d a game to \d+\.\d: (about a \d|a better than 9) in 10 chance Fast outscores Slow this week\./.test(line), line);
   const row = collectMoves({ week: 12, leagues: [agreed], skipped: [] }).find((m) => m.by === "moneyball");
   check("the moves row why names the projections", !!row && /Sleeper projects Fast for 14\.0 points, Slow for 5\.0/.test(row.why), row?.why);
   check("the no-upgrade line says projections were read", /by Sleeper's projection and points per game/.test(moneyballRead([vetoed]).lines.join(" ")));
+  {
+    const mixed = moneyballRead([vetoed, { ...at10, leagueName: "Rate League" }]).lines.join(" ");
+    check("a league whose projections did not load is named, never covered by 'Sleeper's projection'", /\(points per game alone in Rate League, where projections did not load\)/.test(mixed), mixed);
+    check("no league projected: no projection claim", !/Sleeper's projection/.test(moneyballRead([at10]).lines.join(" ")));
+  }
   const broken = buildLeagueLineup({ ...base, now: sunday10, projections: projMap({ w1: 15, w2: 6 }, 10) }) as LeagueLineup;
   check("a short projections map is a failed read: season rate only", broken.projected === false && broken.swaps.some((s) => s.bench.id === "w2" && s.basis === "rate"));
   check("no projections: today's behavior, unchanged", at10.swaps.every((s) => s.basis === "rate") && !at10.projected);
@@ -681,7 +686,7 @@ console.log("send guard");
   check("12 Man. without projections: the old gap (no comparison possible) is still a hold, never a swap", !rateOnly.swaps.some((s) => s.bench.id === BARKLEY));
   check("12 Man. as Sleeper projected it (10.8 vs 8.4 and 7.9): a swap, Barkley over Fields", asSeen.swaps.some((s) => s.bench.id === BARKLEY && s.starter.id === FIELDS && s.basis === "projection"), JSON.stringify(asSeen.swaps.map((s) => [s.bench.name, s.starter.name, s.p_higher])));
   const seenLine = moneyballRead([asSeen]).lines.join(" ");
-  check("12 Man.: the move names Sleeper's numbers for both players and drops the rate Fields does not have", /start Saquon Barkley over Malachi Fields at FLEX .* Sleeper projects Saquon Barkley for 10\.8 points to Malachi Fields's 7\.9; that is about 6 in 10 that Saquon Barkley scores more this week\./.test(seenLine), seenLine);
+  check("12 Man.: the move names Sleeper's numbers for both players and drops the rate Fields does not have", /start Saquon Barkley over Malachi Fields at FLEX .* Sleeper projects Saquon Barkley for 10\.8 points to Malachi Fields's 7\.9: about a 6 in 10 chance Barkley outscores Fields this week\./.test(seenLine), seenLine);
 }
 
 // ---------- returning starter (Isaiah, 2026-12-02) ----------
