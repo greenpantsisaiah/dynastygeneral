@@ -45,6 +45,26 @@ export const WELCOME_PENDING = "pending";
 const WELCOME_TERMINAL: ReadonlySet<WelcomeOutcome> = new Set(["opted_out", "already_sent", "no_account", "no_leagues", "lint_blocked"]);
 /** Pending welcomes the hourly run tries per pass (each builds the user's leagues from Sleeper). */
 export const WELCOME_SWEEP_LIMIT = 40;
+/**
+ * The hourly run also enqueues homepage signups from this many hours back
+ * that have no welcome row at all (a signup whose held welcome predates the
+ * pending mark, or whose after() never ran). Insert-only, so a sent or
+ * closed welcome is never repeated.
+ */
+export const WELCOME_BACKFILL_HOURS = 72;
+const USER_PAGE = 200;
+const MAX_USER_PAGES = 10;
+
+/** Homepage signups (signup_source landing_brief) created at or after `sinceMs`, from auth users. */
+export function recentLandingSignups(users: Array<{ id: string; created_at?: string | null; user_metadata?: Record<string, unknown> | null }>, sinceMs: number): string[] {
+  return users
+    .filter((u) => (u.user_metadata as { signup_source?: string } | null)?.signup_source === "landing_brief")
+    .filter((u) => {
+      const t = u.created_at ? Date.parse(u.created_at) : NaN;
+      return Number.isFinite(t) && t >= sinceMs;
+    })
+    .map((u) => u.id);
+}
 
 // Minimal structural type of the Supabase admin client calls used here.
 type Db = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -332,6 +352,20 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
  */
 export async function sendPendingWelcomes(): Promise<{ waiting: number; sent: number; skipped: number; note: string }> {
   const admin = getAdminClient();
+  try {
+    const since = Date.now() - WELCOME_BACKFILL_HOURS * 3_600_000;
+    for (let page = 1; page <= MAX_USER_PAGES; page++) {
+      const { data: u, error: uErr } = await admin.auth.admin.listUsers({ page, perPage: USER_PAGE });
+      if (uErr) {
+        console.error("[welcome-pending:backfill]", uErr.message);
+        break;
+      }
+      for (const id of recentLandingSignups(u.users, since)) await markWelcomePending(admin, id);
+      if (u.users.length < USER_PAGE) break;
+    }
+  } catch (err) {
+    console.error("[welcome-pending:backfill]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+  }
   const gate = await readSendGate(admin, WELCOME_SEND_SLOT);
   const guard = resolveSendMode({
     templateVersion: WELCOME_BRIEF_TEMPLATE_VERSION,

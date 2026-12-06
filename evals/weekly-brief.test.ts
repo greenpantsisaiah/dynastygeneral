@@ -31,6 +31,7 @@ import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
+import { recentLandingSignups } from "../src/lib/email/welcome-send";
 import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
 import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
 import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
@@ -550,6 +551,16 @@ console.log("\n── missing preview notice opens an incident ──");
   const welcomeCron = readFileSync(join(process.cwd(), "src/app/api/cron/welcome-notice/route.ts"), "utf8");
   check("a held welcome marks the signup pending instead of dropping it", /guard\.mode === "preview"\) await markWelcomePending\(/.test(welcomeSend));
   check("marking pending never overwrites a sent welcome", /WELCOME_PENDING[\s\S]*?ignoreDuplicates: true/.test(welcomeSend));
+  check("the hourly sweep enqueues recent homepage signups that have no welcome row", /recentLandingSignups\(u\.users, since\)\) await markWelcomePending\(/.test(welcomeSend));
+  {
+    const since = Date.parse("2026-12-05T00:00:00Z");
+    const ids = recentLandingSignups([
+      { id: "a", created_at: "2026-12-06T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "b", created_at: "2026-12-06T02:00:00Z", user_metadata: {} },
+      { id: "c", created_at: "2026-12-01T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+    ], since);
+    check("backfill picks only recent homepage signups", ids.join(",") === "a", ids.join(","));
+  }
   check("the hourly welcome run sends waiting signups after the notice", /sendWelcomeNotice\(\);[\s\S]*sendPendingWelcomes\(\)/.test(welcomeCron));
   check("the watch expects a welcome-notice heartbeat every few hours", /"welcome-notice": 3\b/.test(watch0));
   check("no cron path uses a query string", vercel.crons.every((c) => !c.path.includes("?")));
