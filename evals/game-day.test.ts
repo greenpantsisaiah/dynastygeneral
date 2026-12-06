@@ -8,7 +8,7 @@
 
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "../src/lib/sleeper/schemas";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
-import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
+import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapEdge, swapZ, PROBIT_SCALE, PROJ_BLEND, SWAP_GAP_PTS, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
 import { faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
@@ -608,6 +608,80 @@ console.log("send guard");
   check("week 1 is not confused with week 12", weekGuard([{ user_id: "A", kind: `${pre}x` }], "game_day_2026_w1_", "broadcast").sentUsers.size === 0);
   const route = readFileSync(join(process.cwd(), "src/app/api/cron/game-day/route.ts"), "utf8");
   check("cron applies the week guard before sending", route.includes("weekGuard(") && route.indexOf("weekGuard(") < route.indexOf("resend.emails.send") && route.includes("done.add(u)"));
+}
+
+// ---------- start/sit with Sleeper's projection (Isaiah, 2026-12-06, 12 Man.) ----------
+// "In a flex spot Malachi Fields or Josh Cameron were also options... Sleeper predicts lower points.
+// I'm not sure that was even considered." Backtest PR #467: 75% projection + 25% season rate picks the
+// higher scorer 61.8% of the time vs 58.4% for the season rate alone (3 seasons, CI above zero).
+{
+  console.log("projection blend");
+  const projMap = (p: Record<string, number>, filler = 250) => {
+    const m = new Map<string, number>();
+    for (let i = 0; i < filler; i++) m.set(`filler${i}`, 1);
+    for (const [k, v] of Object.entries(p)) m.set(k, v);
+    return m;
+  };
+  // Unit: the blend, the calibrated chance, the bar.
+  const rb = shrinkPpg("RB", 9, 10)!, wr = shrinkPpg("WR", 9, 10)!;
+  const e = swapEdge({ pos: "WR", ppg: wr, proj: 8.4 }, { pos: "RB", ppg: rb, proj: 10.8 })!;
+  check("both projected: basis is projection", e.basis === "projection");
+  check("expected = 75% projection + 25% shrunk rate", Math.abs(e.bench - (PROJ_BLEND * 10.8 + (1 - PROJ_BLEND) * rb.shrunk)) < 1e-9);
+  check("chance = normCdf(gap / FLEX scale)", Math.abs(e.p_higher - normCdf((e.bench - e.starter) / PROBIT_SCALE.FLEX)) < 1e-9);
+  check("a gap under SWAP_GAP_PTS does not clear", (e.bench - e.starter < SWAP_GAP_PTS) === !e.clears);
+  const noProj = swapEdge({ pos: "WR", ppg: wr, proj: null }, { pos: "RB", ppg: rb, proj: 10.8 })!;
+  check("one side unprojected: season-rate z, SWAP_Z bar", noProj.basis === "rate" && noProj.p_higher === normCdf(swapZ(wr, rb)!));
+  check("under MIN_GAMES with no projection is never compared", swapEdge({ pos: "WR", ppg: shrinkPpg("WR", 2, 30), proj: null }, { pos: "WR", ppg: wr, proj: 5 }) === null);
+  const thin = swapEdge({ pos: "WR", ppg: shrinkPpg("WR", 1, 10.8), proj: 8.4 }, { pos: "RB", ppg: rb, proj: 10.8 })!;
+  check("a starter with 1 game is still compared, on his projection alone", thin.basis === "projection" && thin.starter === 8.4);
+
+  // Synthetic league: Walt Fast (w2, ~16 a game) over Will Slow (w1, ~5.5) is a rate swap today.
+  const vetoed = buildLeagueLineup({ ...base, now: sunday10, projections: projMap({ w1: 15, w2: 6 }) }) as LeagueLineup;
+  check("Sleeper projecting the starter well ahead vetoes a rate-only swap", !vetoed.swaps.some((s) => s.bench.id === "w2" && s.starter.id === "w1"), JSON.stringify(vetoed.swaps.map((s) => s.bench.id)));
+  check("the held bench player still carries both projections for the close-call read", (() => { const b = vetoed.benchAtSend?.find((x) => x.id === "w2"); return b?.proj === 6 && b.vs?.starterProj != null && b.vs.clears === false; })());
+  const agreed = buildLeagueLineup({ ...base, now: sunday10, projections: projMap({ w1: 5, w2: 14 }) }) as LeagueLineup;
+  const sw = agreed.swaps.find((s) => s.bench.id === "w2" && s.starter.id === "w1");
+  check("projection and rate agree: swap, basis projection, calibrated chance", !!sw && sw.basis === "projection" && sw.p_higher < 0.95 && sw.p_higher > 0.5, JSON.stringify(sw && { b: sw.basis, p: sw.p_higher }));
+  const line = moneyballRead([agreed]).lines.join(" ");
+  check("the swap line names both projections and both rates", /Sleeper projects Walt Fast for 14\.0 points to Will Slow's 5\.0, and he averages \d+\.\d a game to \d+\.\d/.test(line), line);
+  const row = collectMoves({ week: 12, leagues: [agreed], skipped: [] }).find((m) => m.by === "moneyball");
+  check("the moves row why names the projections", !!row && /Sleeper projects Fast for 14\.0 points, Slow for 5\.0/.test(row.why), row?.why);
+  check("the no-upgrade line says projections were read", /by Sleeper's projection and points per game/.test(moneyballRead([vetoed]).lines.join(" ")));
+  const broken = buildLeagueLineup({ ...base, now: sunday10, projections: projMap({ w1: 15, w2: 6 }, 10) }) as LeagueLineup;
+  check("a short projections map is a failed read: season rate only", broken.projected === false && broken.swaps.some((s) => s.bench.id === "w2" && s.basis === "rate"));
+  check("no projections: today's behavior, unchanged", at10.swaps.every((s) => s.basis === "rate") && !at10.projected);
+
+  // Real league, Isaiah's case: 12 Man., Barkley benched, Fields and Cameron at FLEX, Sleeper's
+  // week 14 projections (Barkley 10.8, Cameron 8.4, Fields 7.9). Snapshot captured 2026-12-01.
+  const snap = JSON.parse(readFileSync(join(process.cwd(), "evals/fixtures/look-back/izzydabomb-week12-final.json"), "utf8"));
+  const lg = snap.leagues.find((l: { league: { name: string } }) => l.league.name === "12 Man.");
+  const me = lg.rosters.find((r: { owner_id: string }) => r.owner_id === snap.user.user_id);
+  const mbw: Record<number, SleeperMatchup[]> = {};
+  for (const [k, v] of Object.entries(lg.matchups)) mbw[Number(k)] = v as SleeperMatchup[];
+  const BARKLEY = "4866", CAMERON = "13394", FIELDS = "13285";
+  const lineup = ["11566", "12495", "5995", "13279", "8137", "12517", FIELDS, CAMERON, "12545"];
+  mbw[13] = mbw[13].map((r) => (r.roster_id === me.roster_id ? { ...r, starters: lineup } : r));
+  const pl = new Map<string, SleeperPlayer>(Object.entries(snap.players) as Array<[string, SleeperPlayer]>);
+  // Week 14 as Isaiah had it: no open holes (the snapshot's week-13 tags on Gordon, Loveland and Shough would pull bench players into fixes).
+  for (const id of [BARKLEY, "12495", "12517", "12545"]) pl.set(id, { ...(pl.get(id) as object), injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  const sched13b = parseNflSchedule(readFileSync(join(process.cwd(), "evals/fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), "2026", 13);
+  const run12 = (barkleyProj: number) => buildLeagueLineup({
+    input: { league: lg.league, rosters: lg.rosters, users: lg.users, matchupsByWeek: mbw }, sleeperUserId: snap.user.user_id, week: 13,
+    schedule: sched13b, players: pl, now: new Date("2026-12-02T22:00:00Z"), playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7,
+    projections: projMap({ [BARKLEY]: barkleyProj, [CAMERON]: 8.4, [FIELDS]: 7.9, "5995": 6 }),
+  }) as LeagueLineup;
+  const asSeen = run12(10.8);
+  const bk = asSeen.benchAtSend?.find((b) => b.id === BARKLEY);
+  check("12 Man.: Barkley is compared with Sleeper's projection on both sides", bk?.proj === 10.8 && bk.vs != null && bk.vs.starterProj != null, JSON.stringify(bk));
+  // Before projections Cameron (1 game for this roster) and Fields (0) were never compared with Barkley at all.
+  const rateOnly = buildLeagueLineup({
+    input: { league: lg.league, rosters: lg.rosters, users: lg.users, matchupsByWeek: mbw }, sleeperUserId: snap.user.user_id, week: 13,
+    schedule: sched13b, players: pl, now: new Date("2026-12-02T22:00:00Z"), playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7,
+  }) as LeagueLineup;
+  check("12 Man. without projections: the old gap (no comparison possible) is still a hold, never a swap", !rateOnly.swaps.some((s) => s.bench.id === BARKLEY));
+  check("12 Man. as Sleeper projected it (10.8 vs 8.4 and 7.9): a swap, Barkley over Fields", asSeen.swaps.some((s) => s.bench.id === BARKLEY && s.starter.id === FIELDS && s.basis === "projection"), JSON.stringify(asSeen.swaps.map((s) => [s.bench.name, s.starter.name, s.p_higher])));
+  const seenLine = moneyballRead([asSeen]).lines.join(" ");
+  check("12 Man.: the move names Sleeper's numbers for both players and drops the rate Fields does not have", /start Saquon Barkley over Malachi Fields at FLEX .* Sleeper projects Saquon Barkley for 10\.8 points to Malachi Fields's 7\.9; that is about 6 in 10 that Saquon Barkley scores more this week\./.test(seenLine), seenLine);
 }
 
 // ---------- returning starter (Isaiah, 2026-12-02) ----------

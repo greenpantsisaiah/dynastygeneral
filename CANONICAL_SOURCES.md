@@ -472,6 +472,16 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: naming a pickup or a "would start over" claim from trade value alone.
 - **Bug class avoided**: #332 design-qa (2026-12-02). The game-day email named Kendre Miller (no depth slot, 0 points weeks 8-12) and Nicholas Singleton (TEN RB2) because the pool was ranked by dynasty value; a seller line said Kaelon Black (0.6 points) would start over Jordan Mason (16.2). Locked by `evals/recent-production.test.ts`, `evals/game-day.test.ts` and `evals/seller-line-offers.test.ts`.
 
+### Start/sit comparison (bench vs starter, this week)
+
+- **Canonical**: `swapEdge(starter, bench)` and `expectedPts(p)` in `src/lib/email/game-day/lineup.ts` (with `PROJ_BLEND`, `PROBIT_SCALE`, `SWAP_GAP_PTS`; the season-rate path is `swapZ` / `SWAP_Z`).
+- **Returns**: `SwapEdge` = `{ basis: "projection" | "rate", bench, starter, p_higher, clears }`. With Sleeper's projection for both: expected points = 75% projection + 25% shrunk season rate (projection alone under `MIN_GAMES` on the roster), chance = `normCdf(gap / scale)` (FLEX 8, QB 10.5), a swap needs a 2-point gap. Without: the season-rate z.
+- **Inputs**: each player's `ppg` (`shrinkPpg`) and `proj` (`fetchWeekProjections`, the league's reception scoring, threaded as `buildLeagueLineup({ projections })`; a map under `MIN_PROJECTED_ENTRIES` is a failed read).
+- **Consumers**: the Moneyballer swap loop, hole fills (`bestFor`), `benchAtSend` (Coach's bench comparisons), the Game Day swap copy (`swapWhy`, `swapRowWhy`).
+- **Evidence**: `scripts/backtest-start-sit.ts` (PR #467): 2024 to 2026 weeks 4 to 17, every same-group pair projected within 6 points. Season rate 58.4%, blend 61.8% (+3.4 pts, CI +2.9 to +3.9), stable each season; where the two disagree, rate 42.8% vs blend 57.2%. Calibration: 1-point gap 53%, 2 points 58%, 4 points 67%.
+- **Anti-pattern**: a start/sit, "would start over", or hole-fill ranking on season rate alone when this week's projection is known; a second calibration.
+- **Bug class avoided**: 2026-12-06 Isaiah, 12 Man.: Barkley stayed benched while Sleeper projected him 10.8 to Josh Cameron's 8.4 and Malachi Fields's 7.9 at FLEX. Cameron (1 game for this roster) and Fields (0) were never compared at all, because the rate needs 3 games. Locked by `evals/game-day.test.ts` ("projection blend", real-league snapshot).
+
 ### Signup source attribution (which channel sent a signup)
 
 - **Canonical**: `parseSignupSource(input)` and `signupSourceFromLanding({ search, referrer, ownHost })` in `src/lib/growth/signup-source.ts`

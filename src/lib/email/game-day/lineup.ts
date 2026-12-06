@@ -27,7 +27,7 @@ import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import type { Kickoff, WeekSchedule } from "./schedule";
 import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead } from "./matchup";
 import { managerLabel } from "@/lib/coach/league-identity";
-import { hasRecentRole, recentProductionReader } from "@/lib/players/recent-production";
+import { hasRecentRole, MIN_PROJECTED_ENTRIES, recentProductionReader } from "@/lib/players/recent-production";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
 
@@ -45,8 +45,31 @@ export const PPG_PRIOR: Record<"QB" | "RB" | "WR" | "TE", { sd: number; k: numbe
 };
 /** Fewest scored games before a player's rate is compared at all. */
 export const MIN_GAMES = 3;
-/** Bench must beat starter by this many combined standard errors. */
+/** Bench must beat starter by this many combined standard errors (season-rate path, no projection). */
 export const SWAP_Z = 1;
+/**
+ * Start/sit with Sleeper's weekly projection (Isaiah, 2026-12-06, 12 Man.:
+ * the engine held Barkley on season rate while Sleeper projected him above
+ * both FLEX options). Backtest scripts/backtest-start-sit.ts, PR #467, weeks
+ * 4 to 17 of 2024 to 2026, every same-group pair projected within 6 points:
+ * the season rate alone picks the higher scorer 58.4% of the time, 75%
+ * projection plus 25% season rate 61.8% (+3.4 pts, 95% CI +2.9 to +3.9),
+ * stable in each season. Where the two disagree the season rate was right
+ * 42.8% of the time, the blend 57.2%.
+ */
+export const PROJ_BLEND = 0.75;
+/**
+ * P(bench outscores starter this week) = normCdf(gap / scale), fit on the
+ * same backtest (FLEX 8 points, QB 10.5): a 1-point gap is 53%, 2 points 58%,
+ * 3 points 63%, 4 points 67%.
+ */
+export const PROBIT_SCALE = { QB: 10.5, FLEX: 8 } as const;
+/**
+ * The blended gap a swap needs. Under 2 points the call is close to a coin
+ * flip (53% at a 1-point gap): the starter stays and the call is shown as a
+ * close hold with both numbers, never silently.
+ */
+export const SWAP_GAP_PTS = 2;
 /** NFL teams submit inactives 90 minutes before kickoff (league rule). */
 export const INACTIVES_LEAD_MIN = 90;
 
@@ -96,6 +119,8 @@ export interface LineupPlayer {
   bye: boolean;
   locked: boolean;
   ppg: PpgRead | null;
+  /** Sleeper's projection for this week, this league's reception scoring. Null when Sleeper has none. */
+  proj?: number | null;
   /**
    * Set when some of his games came while a teammate ahead of him at his
    * position was out, and that teammate plays this week. `ppg` then counts
@@ -186,9 +211,25 @@ export interface MoneyballSwap {
   slot: string;
   starter: LineupPlayer;
   bench: LineupPlayer;
-  /** Chance the bench player's true scoring rate is the higher one (normal approximation). */
+  /**
+   * With basis "projection": chance the bench player outscores the starter
+   * this week (calibrated, PROBIT_SCALE). With basis "rate": chance his true
+   * scoring rate is the higher one (normal approximation, no projection).
+   */
   p_higher: number;
+  basis?: "projection" | "rate";
   lock: Date;
+}
+
+/** One start/sit comparison: the bench player's expected edge over the starter. */
+export interface SwapEdge {
+  basis: "projection" | "rate";
+  /** Expected points this week (projection basis) or shrunk points a game (rate basis). */
+  bench: number;
+  starter: number;
+  p_higher: number;
+  /** True when the edge clears the swap bar (SWAP_GAP_PTS, or SWAP_Z on the rate path). */
+  clears: boolean;
 }
 
 /**
@@ -253,6 +294,8 @@ export interface LeagueLineup {
   leagueName: string;
   fixes: StrategistFix[];
   swaps: MoneyballSwap[];
+  /** True when Sleeper's projections for this week were read (start/sit uses PROJ_BLEND). */
+  projected?: boolean;
   /** Swaps the raw rate asked for, held because the rate came while a teammate ahead was out. */
   roleHolds?: RoleHold[];
   /** Starters facing a bottom-3 defense at their position (league scoring). */
@@ -283,7 +326,7 @@ export interface LeagueLineup {
    * starter (Isaiah 2026-12-06, 12 Man.: Coach said Barkley "is starting at
    * RB" while Sleeper had him on the bench behind Ollie Gordon II).
    */
-  benchAtSend?: Array<{ id: string; name: string; pos: Position | null; injury: string | null; offRoster: string | null; ppg: number | null; games: number; vs: { slot: string; starter: string; starterPpg: number | null; clears: boolean } | null }>;
+  benchAtSend?: Array<{ id: string; name: string; pos: Position | null; injury: string | null; offRoster: string | null; ppg: number | null; proj?: number | null; games: number; vs: { slot: string; starter: string; starterPpg: number | null; starterProj?: number | null; clears: boolean } | null }>;
   /** Bracket state when this is a fantasy playoff week (null in the regular season). */
   playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
@@ -325,6 +368,39 @@ export function normCdf(z: number): number {
   const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
   const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
   return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+/**
+ * Expected points this week: PROJ_BLEND of Sleeper's projection plus the rest
+ * of the shrunk season rate. Under MIN_GAMES on this roster (a pickup, a
+ * rookie), the projection alone: the backtest scores projection alone 61.9%,
+ * level with the blend, and the season rate cannot be read at all. 12 Man.,
+ * 2026-12-06: Josh Cameron (1 game) and Malachi Fields (0) were never
+ * compared with Barkley because neither had a rate.
+ */
+export function expectedPts(p: { ppg: PpgRead | null; proj?: number | null }): number | null {
+  if (p.proj == null || !Number.isFinite(p.proj)) return null;
+  if (!p.ppg || p.ppg.games < MIN_GAMES) return p.proj;
+  return PROJ_BLEND * p.proj + (1 - PROJ_BLEND) * p.ppg.shrunk;
+}
+
+/**
+ * THE start/sit comparison. Both projected: expectedPts on each side, a
+ * calibrated chance and the SWAP_GAP_PTS bar. Otherwise the season-rate z
+ * (swapZ, SWAP_Z), null when either lacks MIN_GAMES.
+ */
+export function swapEdge(
+  starter: { pos: string | null; ppg: PpgRead | null; proj?: number | null },
+  bench: { pos: string | null; ppg: PpgRead | null; proj?: number | null },
+): SwapEdge | null {
+  const es = expectedPts(starter), eb = expectedPts(bench);
+  if (es != null && eb != null) {
+    const scale = starter.pos === "QB" || bench.pos === "QB" ? PROBIT_SCALE.QB : PROBIT_SCALE.FLEX;
+    return { basis: "projection", bench: eb, starter: es, p_higher: normCdf((eb - es) / scale), clears: eb - es >= SWAP_GAP_PTS };
+  }
+  const z = swapZ(starter.ppg, bench.ppg);
+  if (z == null) return null;
+  return { basis: "rate", bench: bench.ppg!.shrunk, starter: starter.ppg!.shrunk, p_higher: normCdf(z), clears: z >= SWAP_Z };
 }
 
 /** z of bench over starter on shrunk rates; null when either lacks MIN_GAMES. */
@@ -496,6 +572,8 @@ export function buildLeagueLineup(args: {
   freeAgents?: FreeAgentCandidate[];
   /** Sleeper weekly stats for finished weeks, scored for this league (fetchWeekPoints): free agents' recent production. */
   statsByWeek?: Map<number, Map<string, number>>;
+  /** Sleeper's projections for this week, scored for this league (fetchWeekProjections). Absent or empty: season rate only. */
+  projections?: Map<string, number>;
 }): LeagueLineup | { skip: string; settled?: boolean } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
@@ -524,6 +602,9 @@ export function buildLeagueLineup(args: {
   if (rosterIds.length === 0) return { skip: "no players on this roster", settled: true };
   const reserve = new Set([...((mine.reserve as string[] | undefined) ?? []), ...((mine.taxi as string[] | undefined) ?? [])]);
 
+  // A projections map with fewer than MIN_PROJECTED_ENTRIES is a failed read: season rate only.
+  // A player with no entry has no projection: his pairs fall back to the season rate.
+  const projections = args.projections && args.projections.size >= MIN_PROJECTED_ENTRIES ? args.projections : null;
   let lp: Map<string, Map<number, number>> | null = null;
   const leaguePoints = () => (lp ??= leagueWeekPoints(matchupsByWeek, args.week));
   const read = (id: string): LineupPlayer | null => {
@@ -563,6 +644,7 @@ export function buildLeagueLineup(args: {
       kickoff, bye,
       locked: !!kickoff && kickoff.at.getTime() <= args.now.getTime(),
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
+      proj: projections?.get(id) ?? null,
       roleShift,
     };
   };
@@ -579,7 +661,9 @@ export function buildLeagueLineup(args: {
   const bestFor = (slot: string, after?: Date): LineupPlayer | null => {
     const c = bench.filter((p) => healthy(p) && !used.has(p.id) && fits(slot, p));
     const late = (p: LineupPlayer) => (after && p.kickoff!.at.getTime() >= after.getTime() ? 1 : 0);
-    c.sort((a, b) => late(b) - late(a) || (b.ppg?.shrunk ?? -1) - (a.ppg?.shrunk ?? -1) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
+    // Expected points (projection blend) when this week is projected, else the shrunk rate.
+    const ev = (p: LineupPlayer) => expectedPts(p) ?? p.ppg?.shrunk ?? -1;
+    c.sort((a, b) => late(b) - late(a) || ev(b) - ev(a) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
     return c[0] ?? null;
   };
   /**
@@ -681,20 +765,20 @@ export function buildLeagueLineup(args: {
   const swaps: MoneyballSwap[] = [];
   const taken = new Set<number>();
   for (;;) {
-    let best: { s: (typeof open)[number]; b: LineupPlayer; z: number } | null = null;
+    let best: { s: (typeof open)[number]; b: LineupPlayer; e: SwapEdge } | null = null;
     for (const s of open) {
       if (taken.has(s.i)) continue;
       for (const b of bench) {
         if (used.has(b.id) || !healthy(b) || !fits(s.slot, b)) continue;
-        const z = swapZ(s.p.ppg, b.ppg);
-        if (z != null && z >= SWAP_Z && (!best || z > best.z)) best = { s, b, z };
+        const e = swapEdge(s.p, b);
+        if (e?.clears && (!best || e.p_higher > best.e.p_higher)) best = { s, b, e };
       }
     }
     if (!best) break;
     taken.add(best.s.i);
     used.add(best.b.id);
     swaps.push({
-      slot: best.s.slot, starter: best.s.p, bench: best.b, p_higher: normCdf(best.z),
+      slot: best.s.slot, starter: best.s.p, bench: best.b, p_higher: best.e.p_higher, basis: best.e.basis,
       lock: minTime(best.s.p.kickoff?.at, best.b.kickoff?.at)!,
     });
   }
@@ -825,6 +909,7 @@ export function buildLeagueLineup(args: {
     matchups,
     bestMatchup,
     checkedSlots: open.length - swaps.length,
+    projected: !!projections,
     scheduleKnown: args.schedule.byTeam.size > 0,
     missedSlots: missed,
     allKickedOff: args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; }),
@@ -841,7 +926,7 @@ export function buildLeagueLineup(args: {
     }),
     benchAtSend: bench.map((b) => {
       // The weakest unlocked skill starter he could replace, by points a game (the Moneyballer's own rate and bar).
-      let vs: { slot: string; starter: string; starterPpg: number | null; clears: boolean } | null = null;
+      let vs: { slot: string; starter: string; starterPpg: number | null; starterProj: number | null; clears: boolean } | null = null;
       if (b.pos && SKILL.has(b.pos)) {
         let worst: (typeof starterReads)[number] | null = null;
         for (const s of starterReads) {
@@ -849,11 +934,11 @@ export function buildLeagueLineup(args: {
           if (!worst || (s.p.ppg?.shrunk ?? Infinity) < (worst.p.ppg?.shrunk ?? Infinity)) worst = s;
         }
         if (worst) {
-          const z = swapZ(worst.p.ppg, b.ppg);
-          vs = { slot: worst.slot, starter: worst.p.name, starterPpg: worst.p.ppg ? Math.round(worst.p.ppg.raw * 10) / 10 : null, clears: healthy(b) && z != null && z >= SWAP_Z };
+          const e = swapEdge(worst.p, b);
+          vs = { slot: worst.slot, starter: worst.p.name, starterPpg: worst.p.ppg ? Math.round(worst.p.ppg.raw * 10) / 10 : null, starterProj: worst.p.proj != null ? Math.round(worst.p.proj * 10) / 10 : null, clears: healthy(b) && !!e?.clears };
         }
       }
-      return { id: b.id, name: b.name, pos: b.pos, injury: b.injury, offRoster: b.offRoster, ppg: b.ppg ? Math.round(b.ppg.raw * 10) / 10 : null, games: b.ppg?.games ?? 0, vs };
+      return { id: b.id, name: b.name, pos: b.pos, injury: b.injury, offRoster: b.offRoster, ppg: b.ppg ? Math.round(b.ppg.raw * 10) / 10 : null, proj: b.proj != null ? Math.round(b.proj * 10) / 10 : null, games: b.ppg?.games ?? 0, vs };
     }),
     playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };

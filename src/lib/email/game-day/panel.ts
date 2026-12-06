@@ -9,7 +9,7 @@
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
+import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type MoneyballSwap, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
 import { rankPhrase, type DefenseRead } from "./matchup";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
@@ -357,20 +357,36 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
   return `In ${inLeague(l)}, keep ${h.starter.name} in over ${b.name}. ${why}${tail}`;
 }
 
+/**
+ * Why a swap: Sleeper's projection for both and their season rates, then the
+ * calibrated chance (PROJ_BLEND basis); the season-rate z when either has no
+ * projection. One sentence, both numbers for both players (Isaiah, 2026-12-06:
+ * show who was compared and the numbers).
+ */
+export function swapWhy(s: MoneyballSwap): string {
+  const b = s.bench, st = s.starter;
+  if (s.basis === "projection" && b.proj != null && st.proj != null) {
+    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `, and he averages ${fmt1(b.ppg.raw)} a game to ${fmt1(st.ppg.raw)}; together` : `;`;
+    return `Sleeper projects ${b.name} for ${fmt1(b.proj)} points to ${st.name}'s ${fmt1(st.proj)}${rates} that is ${inTen(s.p_higher)} that ${b.name} scores more this week.`;
+  }
+  return `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games to ${st.name}'s ${fmt1(st.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
+}
+
 export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   const swaps = byLock(leagues).flatMap((l) => l.swaps.map((s) => ({ s, l })));
   const checked = leagues.reduce((n, l) => n + l.checkedSlots, 0);
   const shown = swaps.slice(0, MAX_SWAPS_SHOWN);
   const lines = shown.map(({ s, l }) =>
     // Verb and clock first, like the matchup lines beside it (design-qa on #244).
-    `In ${inLeague(l)}, start ${s.bench.name} over ${s.starter.name} at ${slotLabel(s.slot)} by ${ctWhen(s.lock, l.asOf)} CT. ${s.bench.name} averages ${fmt1(s.bench.ppg!.raw)} points a game over ${s.bench.ppg!.games} games to ${s.starter.name}'s ${fmt1(s.starter.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${s.bench.name}'s rate is the higher one.`,
+    `In ${inLeague(l)}, start ${s.bench.name} over ${s.starter.name} at ${slotLabel(s.slot)} by ${ctWhen(s.lock, l.asOf)} CT. ${swapWhy(s)}`,
   );
   const mcalls = byLock(leagues).flatMap((l) => calls(l).filter((m) => m.alt).map((m) => matchupMove(m, l)));
   lines.push(...mcalls);
   lines.push(...byLock(leagues).flatMap((l) => (l.roleHolds ?? []).map((h) => roleHoldLine(h, l))));
   if (swaps.length > shown.length) lines.push(`${plural(swaps.length - shown.length, "more swap")} clear${swaps.length - shown.length === 1 ? "s" : ""} the same bar; the buttons below open those lineups.`);
   const other = swaps.length || mcalls.length || leagues.some((l) => l.fixes.length);
-  if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, by points per game this season.`);
+  const by = leagues.some((l) => l.projected) ? "by Sleeper's projection and points per game this season" : "by points per game this season";
+  if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, ${by}.`);
   const nMoves = swaps.length + mcalls.length;
   const title = swaps.length ? `${plural(nMoves, "slot")} ${nMoves === 1 ? "leaves" : "leave"} points on the bench` : mcalls.length ? `${plural(mcalls.length, "matchup swap")}` : "No bench upgrades";
   return { title, lines: lines.length ? lines : ["Not enough games played yet to compare starters with the bench."], source: `Points per game from this season's Sleeper scores, adjusted for how many games each player has played.${mcalls.length ? " Matchups: points each defense has allowed by position, from players rostered in that league." : ""}` };
@@ -614,6 +630,16 @@ function fallbackWhy(f: StrategistFix): string {
   const a = ppgOf(r), b = ppgOf(st);
   return `${st.name} is ${st.injury ?? "a game-time call"} and ${r.name} plays first${a && b ? `; ${r.name} averages ${a} to his ${b}` : ""}.`;
 }
+/** The moves-panel why for a swap: projections first when the call used them (PROJ_BLEND), else the rates. */
+function swapRowWhy(s: MoneyballSwap): string {
+  const b = s.bench, st = s.starter;
+  if (s.basis === "projection" && b.proj != null && st.proj != null) {
+    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `; they average ${fmt1(b.ppg.raw)} and ${fmt1(st.ppg.raw)} a game` : "";
+    return `Sleeper projects ${surname(b.name)} for ${fmt1(b.proj)} points, ${surname(st.name)} for ${fmt1(st.proj)}${rates}.`;
+  }
+  return rateWhy(b, st);
+}
+
 function rateWhy(bench: LineupPlayer, starter: LineupPlayer): string {
   const a = ppgOf(bench), b = ppgOf(starter);
   return a && b ? `${surname(bench.name)} averages ${fmt1(bench.ppg!.raw)} points a game; ${surname(starter.name)} averages ${fmt1(starter.ppg!.raw)}.` : `${bench.name} has the higher scoring rate this season.`;
@@ -638,7 +664,7 @@ export function collectMoves(p: LineupPanel): Move[] {
       const r = f.replacement;
       if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", fallbackWhy(f), (nm, _t, bare) => `start ${nm(r.name)} over ${nm(f.starter!.name)}${where(bare, r.kickoff!.at)}`);
     }
-    for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", rateWhy(s.bench, s.starter), (nm, _t, bare) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)}${where(bare, s.lock)}`);
+    for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", swapRowWhy(s), (nm, _t, bare) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)}${where(bare, s.lock)}`);
     for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
   }
   for (const m of moves) m.swing = stakesWeight(p.leagues.find((x) => x.leagueName === m.league));
