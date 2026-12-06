@@ -11,7 +11,7 @@ import { playoffRange } from "@/lib/email/trade-desk/league-week";
 import { placementName } from "@/lib/sleeper/playoff-status";
 import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
-import { actionVerb, buttonLeagueName, lineupVerdict, pctOf, tidy } from "./panel";
+import { actionVerb, buttonLeagueName, lineupVerdict, pctOf, swingLeague, tidy } from "./panel";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823" };
@@ -30,12 +30,14 @@ const hasGame = (l: LeagueLineup): l is WithGame => !!l.game;
 /**
  * Leagues with a game. Playoff weeks: the title game, then elimination
  * games, then placement and consolation games (design-qa, PR #241).
- * Regular season: biggest playoff swing first; leagues the sim declined last.
+ * Regular season: biggest playoff swing first, then the higher playoff chance; leagues the sim declined last.
  */
 export function gameLeagues(leagues: LeagueLineup[]): WithGame[] {
   const stage = (g: WeekGame) => (!g.playoff ? 1 : g.playoff.kind === "alive" ? (g.playoff.final ? 0 : 0.5) : 2);
   const swing = (g: WeekGame) => (g.playoff_if_win != null && g.playoff_if_loss != null ? g.playoff_if_win - g.playoff_if_loss : -1);
-  return leagues.filter(hasGame).sort((a, b) => stage(a.game) - stage(b.game) || swing(b.game) - swing(a.game) || a.leagueName.localeCompare(b.leagueName));
+  // Equal swings: the team still in the race first (option A lists "In. Playing for seeding" above "Out of the race").
+  const now = (g: WeekGame) => g.playoff_now ?? -1;
+  return leagues.filter(hasGame).sort((a, b) => stage(a.game) - stage(b.game) || swing(b.game) - swing(a.game) || now(b.game) - now(a.game) || a.leagueName.localeCompare(b.leagueName));
 }
 
 /** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
@@ -91,8 +93,6 @@ export interface RootRow {
   /** Leagues where he starts for you / against you. */
   forYou: string[];
   against: string[];
-  /** Your own starters who play against this defense: rooting for it costs you there. */
-  clash?: string[];
 }
 
 /** Every unplayed starter on either side of your games, netted across leagues. */
@@ -124,12 +124,6 @@ export function rootRows(leagues: LeagueLineup[]): { forYou: RootRow[]; against:
   const net = (r: RootRow) => r.forYou.length - r.against.length;
   const order = (a: RootRow, b: RootRow) => Math.abs(net(b)) - Math.abs(net(a)) || a.player.kickoff.at.getTime() - b.player.kickoff.at.getTime() || a.player.name.localeCompare(b.player.name);
   const all = [...rows.values()];
-  for (const r of all) {
-    if (!/ defense$/i.test(r.player.name)) continue;
-    const names = new Set<string>();
-    for (const l of leagues.filter(hasGame)) for (const p of l.game.mine) if (p.kickoff.opponent === r.player.team && p.id !== r.player.id) names.add(lastName(p.name));
-    if (names.size) r.clash = [...names];
-  }
   return { forYou: all.filter((r) => net(r) > 0).sort(order), against: all.filter((r) => net(r) < 0).sort(order) };
 }
 
@@ -139,14 +133,14 @@ function rootLine(r: RootRow, mine: boolean, asOf: Date): string {
   const other = mine ? r.against : r.forYou;
   const n = (xs: string[]) => (xs.length === 1 ? xs[0] : `${xs.length} leagues`);
   const lead = `${mine ? "starts for you" : "starts against you"} in ${n(main)}`;
-  const mixed = (other.length ? ` (${mine ? "against you" : "for you"} in ${n(other)})` : "") + (r.clash?.length ? `, vs your ${andNames(r.clash)}` : "");
+  const mixed = (other.length ? ` (${mine ? "against you" : "for you"} in ${n(other)})` : "");
   return tidy(`${p.name} (${p.team}, ${ctWhen(p.kickoff.at, asOf)} CT): ${lead}${mixed}`);
 }
 
 // ---------- render ----------
 
 const kicker = (t: string) => `<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${esc(t)}</div>`;
-const card = (inner: string) => `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;"><tr><td style="padding:20px 22px;">${inner}</td></tr></table></td></tr>`;
+const card = (inner: string) => `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.card};border-radius:10px;"><tr><td style="padding:18px 20px;">${inner}</td></tr></table></td></tr>`;
 
 export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagueId: string) => string }): string {
   const gl = gameLeagues(a.leagues);
@@ -172,36 +166,22 @@ export function renderGamesHtml(a: { leagues: LeagueLineup[]; lineupHref: (leagu
   return card(`${kicker(`Your ${gl.length} ${gl.length === 1 ? "game" : "games"} this week · ${head}`)}<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">League by league: ${top.game.playoff ? "what is at stake" : "your odds"}, your last meeting, and whether to change the lineup.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${rows}</table>`);
 }
 
-function andNames(xs: string[]): string {
-  return xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-}
-
-/** "Ladd McConkey" -> "McConkey"; keeps a suffix with its surname ("Penix Jr."). */
-function lastName(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length < 2) return name;
-  const tail = parts[parts.length - 1];
-  return /^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(tail) && parts.length > 2 ? `${parts[parts.length - 2]} ${tail}` : tail;
-}
-
 /**
  * One line per player, as approved in Game Day option A (Isaiah, 2026-12-05):
- * name, then a gray "DET · 12:00 PM", then one dot per league. The dots carry
- * the league count, so the row never repeats it in words.
+ * name, then a gray "DET · 12:00 PM", then one dot per league. Type and
+ * spacing are the mockup's (docs/design/approved/2026-12-05-game-day-option-a.html).
  */
 function rootRowHtml(r: RootRow, asOf: Date): string {
   const p = r.player;
-  const dot = (c: string) => `<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background-color:${c};margin-left:3px;"></span>`;
+  const dot = (c: string) => `<span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:${c};margin-left:3px;"></span>`;
   const dots = r.forYou.map(() => dot(C.win)).join("") + r.against.map(() => dot(C.loss)).join("");
-  const meta = `${p.team} · ${ctWhen(p.kickoff.at, asOf)}${r.clash?.length ? ` · vs your ${andNames(r.clash)}` : ""}`;
-  return `<tr><td valign="middle" style="padding:8px 0;border-bottom:1px solid ${C.rule};font:15px/1.35 ${SANS};color:${C.ink};"><b>${esc(p.name)}</b> <span style="font-size:13px;color:${C.mute};">${esc(meta)}</span></td>
-<td valign="middle" align="right" style="padding:8px 0 8px 8px;border-bottom:1px solid ${C.rule};white-space:nowrap;">${dots}</td></tr>`;
+  return `<tr><td style="padding:6px 0;border-bottom:1px solid ${C.rule};font:600 14px ${SANS};color:${C.ink};">${esc(p.name)} <span style="font:12px ${SANS};color:${C.mute};font-weight:400;">${esc(`${p.team} · ${ctWhen(p.kickoff.at, asOf)}`)}</span></td><td align="right" style="padding:6px 0;border-bottom:1px solid ${C.rule};white-space:nowrap;">${dots}</td></tr>`;
 }
 
-/** The footnote under the list: what a dot means, the rest, and the time zone. */
+/** The footnote under the list: what a dot means and how many more there are. */
 export function rootFootnote(forYou: number, against: number): string {
   const extra = [forYou > 0 ? `${forYou} more for you` : "", against > 0 ? `${against} against` : ""].filter(Boolean);
-  return `One dot per league. Times are Central.${extra.length ? ` Plus ${extra.join(", ")}.` : ""}`;
+  return `One dot per league.${extra.length ? ` Plus ${extra.join(", ")}.` : ""}`;
 }
 
 export function renderRootHtml(leagues: LeagueLineup[]): string {
@@ -210,14 +190,14 @@ export function renderRootHtml(leagues: LeagueLineup[]): string {
   const asOf = leagues[0]?.asOf ?? new Date();
   const block = (title: string, color: string, rs: RootRow[], first: boolean) =>
     rs.length
-      ? `<div style="margin-top:${first ? 10 : 16}px;font:700 15px ${SANS};color:${color};">${esc(title)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rs
+      ? `<div style="margin-top:${first ? 10 : 12}px;font:700 13px ${SANS};color:${color};">${esc(title)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rs
           .slice(0, MAX_ROOT)
           .map((r) => rootRowHtml(r, asOf))
           .join("")}</table>`
       : "";
   const note = rootFootnote(Math.max(0, forYou.length - MAX_ROOT), Math.max(0, against.length - MAX_ROOT));
   return card(
-    `${kicker("Root for, root against")}${block("Root for", C.win, forYou, true)}${block("Root against", C.loss, against, !forYou.length)}<div style="margin-top:10px;font:13px/1.45 ${SANS};color:${C.mute};">${esc(note)}</div>`,
+    `${kicker("Root for, root against")}${block("Root for", C.win, forYou, true)}${block("Root against", C.loss, against, !forYou.length)}<div style="margin-top:6px;font:12px ${SANS};color:${C.mute};">${esc(note)}</div>`,
   );
 }
 
@@ -263,6 +243,7 @@ const SIMS_LABEL = DEFAULT_SIMS.toLocaleString("en-US");
 
 // One printed number per game (#255): the bar, its label and the game line
 // all read the canonical; expected wins sum the raw chances.
+// Order is the games canonical (gameLeagues): biggest playoff swing first (option A, Isaiah 2026-12-05).
 function forecastRows(leagues: LeagueLineup[]): Array<{ l: LeagueLineup; g: WeekGame; p: number; pct: number; label: string; color: string }> {
   return gameLeagues(leagues)
     .filter(({ game }) => game.win_pct != null)
@@ -273,25 +254,67 @@ function forecastRows(leagues: LeagueLineup[]): Array<{ l: LeagueLineup; g: Week
       pct: Math.round(printedPct(x.game.win_pct!) * 100),
       label: formatOdds(x.game.win_pct!, { style: "symbol" }),
       color: LEAGUE_COLORS[leagues.indexOf(x) % LEAGUE_COLORS.length],
-    }))
-    .sort((a, b) => b.p - a.p);
+    }));
 }
+
+/** "Revenge: lost 75.9-100.4 in wk 2" / "Rematch: won 166.3-119.6 in wk 4", from this season's Sleeper scores. */
+export function meetingTag(g: WeekGame): string | null {
+  const last = (g.h2h ?? []).at(-1);
+  if (!last) return null;
+  const score = `${last.mine.toFixed(1)}-${last.theirs.toFixed(1)}`;
+  if (last.mine === last.theirs) return `Rematch: tied ${score} in wk ${last.week}`;
+  return last.mine > last.theirs ? `Rematch: won ${score} in wk ${last.week}` : `Revenge: lost ${score} in wk ${last.week}`;
+}
+
+/**
+ * The forecast's short stakes line under each game (option A mockup):
+ * what the game does to your playoff chance, in as few words as the facts allow.
+ */
+export function forecastStakes(g: WeekGame): { line: string; out: boolean } {
+  if (g.playoff) return { line: stakesLine(g), out: false };
+  if (g.playoff_now == null || g.playoff_if_win == null || g.playoff_if_loss == null) return { line: "Too few games scored to read the playoff race", out: false };
+  const median = g.medianGame ? ". Also plays the league median" : "";
+  if (g.playoff_if_win < 0.02) return { line: /^0-/.test(g.myRecord) ? `Out. A win is your first${median}` : `Out of the race${median}`, out: true };
+  if (g.playoff_if_loss > 0.98) return { line: `In. Playing for seeding${median}`, out: false };
+  if (g.playoff_if_win > 0.98) return { line: `Win and you're in. Lose: ${pctOf(g.playoff_if_loss)}${median}`, out: false };
+  if (pctOf(g.playoff_if_win) === pctOf(g.playoff_if_loss)) return { line: `Playoffs ${pctOf(g.playoff_now)} either way${median}`, out: false };
+  return { line: `Playoffs ${pctOf(g.playoff_if_win)} with a win, ${pctOf(g.playoff_if_loss)} with a loss${median}`, out: false };
+}
+
+const FORECAST = { top: "#F2A93B", topBg: "#FBF3E2", live: "#3E6B57", out: "#B9B2A5", track: "#EEE9DF" };
+const leagueDot = (c: string) => `<span style="display:inline-block;width:8px;height:8px;border-radius:4px;background-color:${c};margin-right:6px;vertical-align:1px;"></span>`;
+export const FORECAST_NOTE = `Win chance per game, from ${SIMS_LABEL} simulated seasons of each league. Biggest playoff swing first.`;
 
 export function renderForecastHtml(leagues: LeagueLineup[]): string {
   const rows = forecastRows(leagues);
   if (rows.length < 2) return "";
   const expected = rows.reduce((n, r) => n + r.p, 0);
+  const top = swingLeague(leagues);
   const body = rows
-    .map(({ l, g, pct, label, color }) => `<tr><td style="padding:5px 8px 5px 0;font:600 13px/1.3 ${SANS};color:${color};white-space:nowrap;">${esc(tidy(l.leagueName))}<div style="font:12px/1.3 ${SANS};color:${C.mute};">vs ${esc(g.opponent)}</div></td>
-<td width="45%" style="padding:5px 0;"><div style="background-color:#EEE9DF;border-radius:4px;height:12px;width:100%;"><div style="background-color:${pct >= 60 ? C.win : pct <= 40 ? C.loss : "#C08A1E"};border-radius:4px;height:12px;width:${Math.max(4, pct)}%;"></div></div></td>
-<td align="right" style="padding:5px 0 5px 8px;font:700 14px ${SANS};color:${C.ink};white-space:nowrap;">${label}</td></tr>`)
+    .map(({ l, g, pct, label, color }) => {
+      const big = top?.leagueId === l.leagueId;
+      const st = forecastStakes(g);
+      const meet = meetingTag(g);
+      const bar = big ? FORECAST.top : st.out ? FORECAST.out : FORECAST.live;
+      const w = Math.min(100, Math.max(1, pct));
+      const track = w < 100 ? `<td width="${100 - w}%" style="background-color:${FORECAST.track};height:8px;border-radius:0 4px 4px 0;font-size:0;line-height:0;">&nbsp;</td>` : "";
+      return `<tr><td style="padding:9px 10px;border-bottom:1px solid ${C.rule};${big ? `background-color:${FORECAST.topBg};` : ""}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:600 14px ${SANS};color:${C.ink};">${leagueDot(color)}${esc(tidy(l.leagueName.trim()))} <span style="font-weight:400;color:${C.ink2};">vs ${esc(g.opponent)}</span></td><td align="right" style="font:700 16px ${SANS};color:${C.ink};white-space:nowrap;">${label}</td></tr><tr><td colspan="2" style="padding:5px 0 4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="${w}%" style="background-color:${bar};height:8px;border-radius:${w < 100 ? "4px 0 0 4px" : "4px"};font-size:0;line-height:0;">&nbsp;</td>${track}</tr></table></td></tr><tr><td colspan="2" style="font:13px/1.4 ${SANS};color:${C.ink2};">${big ? `<b>${esc(st.line)}</b>` : esc(st.line)}${meet ? ` <span style="color:${C.mute};">&middot; ${esc(meet)}</span>` : ""}</td></tr></table></td></tr>`;
+    })
     .join("");
-  return card(`${kicker("Weekend forecast · chance to win")}<div style="margin-top:6px;font:14px/1.5 ${SANS};color:${C.ink2};">Each bar is the share of ${SIMS_LABEL} simulated seasons in which you win that game. Added up, that is about <b style="color:${C.ink};">${expected.toFixed(1)} expected wins</b> from your ${rows.length} games this weekend.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${body}</table>`);
+  const head = `<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">About ${expected.toFixed(1)} wins from ${rows.length} games</span>This weekend</div>`;
+  return card(`${head}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;">${body}</table><div style="margin-top:8px;font:12px/1.5 ${SANS};color:${C.mute};">${esc(FORECAST_NOTE)}</div>`);
 }
 
 export function renderForecastText(leagues: LeagueLineup[]): string {
   const rows = forecastRows(leagues);
   if (rows.length < 2) return "";
   const expected = rows.reduce((n, r) => n + r.p, 0);
-  return [`WEEKEND FORECAST: about ${expected.toFixed(1)} expected wins from your ${rows.length} games this weekend (each chance is the share of ${SIMS_LABEL} simulated seasons you win that game)`, ...rows.map(({ l, g, label }) => `  ${tidy(l.leagueName)} vs ${g.opponent}: ${label} to win`)].join("\n");
+  return [
+    `THIS WEEKEND: about ${expected.toFixed(1)} wins from ${rows.length} games`,
+    ...rows.map(({ l, g, label }) => {
+      const meet = meetingTag(g);
+      return `  ${tidy(l.leagueName.trim())} vs ${g.opponent}: ${label} to win. ${forecastStakes(g).line}${meet ? ` (${meet})` : ""}.`;
+    }),
+    `  ${FORECAST_NOTE}`,
+  ].join("\n");
 }

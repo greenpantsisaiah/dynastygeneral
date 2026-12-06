@@ -12,7 +12,8 @@ import { decodeEntities } from "../../src/lib/email/trade-desk/lint";
 
 /** Visible text of an email or mockup, one block element per line. */
 export function visibleLines(html: string): string[] {
-  const body = html.replace(/<(script|style|head)[^>]*>[\s\S]*?<\/\1>/gi, "");
+  // Hidden blocks (the inbox preheader) are not on the page, so they are not compared.
+  const body = html.replace(/<(script|style|head)[^>]*>[\s\S]*?<\/\1>/gi, "").replace(/<(div|span)[^>]*display:\s*none[^>]*>[\s\S]*?<\/\1>/gi, "");
   const text = decodeEntities(body.replace(/<br\s*\/?>|<\/(div|tr|p|h\d|li|table)>/gi, "\n").replace(/<[^>]+>/g, ""));
   return text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
@@ -29,6 +30,8 @@ export type Section = {
   forbidden?: RegExp[];
   /** No raw HTML inside the section may match these (layout elements the mockup does not have). */
   forbiddenHtml?: RegExp[];
+  /** Each of these must match at least one body line (a part of the design that must be there). */
+  mustInclude?: RegExp[];
 };
 
 export type DesignContract = { name: string; mockup: string; sections: Section[] };
@@ -50,6 +53,7 @@ export function checkDesignContract(html: string, c: DesignContract): string[] {
       if (s.forbidden?.some((r) => r.test(l))) errs.push(`${c.name} / ${s.name}: "${l}" is not in the approved design`);
       else if (s.lineShapes && !s.lineShapes.some((r) => r.test(l))) errs.push(`${c.name} / ${s.name}: "${l}" does not match an approved row shape`);
     }
+    for (const r of s.mustInclude ?? []) if (!body.some((l) => r.test(l))) errs.push(`${c.name} / ${s.name}: the approved line ${r.source} is missing`);
     if (s.forbiddenHtml?.length) {
       const startText = lines[at];
       const nextText = lines[next];
