@@ -15,6 +15,11 @@
  * in a lineup button is a lint failure (lintLineupLinks).
  */
 
+import { decodeEntities, nameKey } from "@/lib/email/trade-desk/lint";
+import { buttonLeagueName } from "./panel";
+
+export { buttonLeagueName };
+
 export const lineupPagePath = (leagueId: string, username: string) =>
   `/lineup/${encodeURIComponent(leagueId)}?u=${encodeURIComponent(username)}`;
 
@@ -40,7 +45,15 @@ export function leagueIdOfLineupHref(href: string): string | null {
 export function lintLineupLinks(html: string, leagues: Array<{ leagueId: string; leagueName: string }>): string[] {
   const out: string[] = [];
   const ids = new Set(leagues.map((l) => l.leagueId));
-  const anchors = [...html.matchAll(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ href: m[1].replace(/&amp;/g, "&"), text: m[2].replace(/<[^>]+>/g, "").replace(/&rarr;|&amp;/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim() }));
+  const anchors = [...html.matchAll(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({
+    href: decodeEntities(m[1]),
+    text: decodeEntities(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim(),
+  }));
+  // Longest name first, so "12 Man. Dynasty" is not read as "12 Man.".
+  const byLength = [...leagues]
+    .map((l) => ({ ...l, key: nameKey(buttonLeagueName(l.leagueName).replace(/\.+$/, "")) }))
+    .filter((l) => l.key.length > 0)
+    .sort((x, y) => y.key.length - x.key.length);
   for (const a of anchors) {
     if (!/lineup|^(Fix|Check|Open)\b/i.test(a.text)) continue;
     if (/sleeper\.(com|app)/.test(a.href)) {
@@ -53,7 +66,8 @@ export function lintLineupLinks(html: string, leagues: Array<{ leagueId: string;
       continue;
     }
     if (!ids.has(id)) out.push(`lineup button "${a.text}" links to a league that is not in this email (${id})`);
-    const named = [...leagues].sort((x, y) => y.leagueName.trim().length - x.leagueName.trim().length).find((l) => a.text.includes(l.leagueName.trim().replace(/\.+$/, "")));
+    const textKey = nameKey(a.text);
+    const named = byLength.find((l) => textKey.includes(l.key));
     if (!named) out.push(`lineup button "${a.text}" does not say which league it opens`);
     else if (named.leagueId !== id) out.push(`button "${a.text}" names ${named.leagueName.trim()} but opens league ${id}`);
   }
