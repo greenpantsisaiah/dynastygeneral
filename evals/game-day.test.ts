@@ -513,6 +513,10 @@ console.log("owner rules");
   check("OR7: lint catches a button that names one league and opens another", lintLineupLinks(`<a href="https://d.app/lineup/222?u=x">Fix 12 Man. &rarr;</a>`, L2).some((l) => /names 12 Man\. but opens league 222/.test(l)));
   check("OR7: lint catches a raw sleeper.com lineup button", lintLineupLinks(`<a href="https://sleeper.com/leagues/111/team">Open lineup &rarr;</a>`, L2).length === 1);
   check("OR7: lint passes a correct button", lintLineupLinks(`<a href="https://d.app/lineup/111?u=x">Open 12 Man. &rarr;</a>`, L2).length === 0);
+  check("Send now 12-05: lint passes Isaiah's exact button, a league name with an ampersand", lintLineupLinks(`<a href="https://d.app/lineup/444?u=x">Fix Dynasty Equity &amp; Inclusion lineup &rarr;</a>`, [{ leagueId: "444", leagueName: "Dynasty Equity & Inclusion" }]).length === 0);
+  check("Send now 12-05: lint still catches a button that names no league", lintLineupLinks(`<a href="https://d.app/lineup/444?u=x">Fix lineup &rarr;</a>`, [{ leagueId: "444", leagueName: "Dynasty Equity & Inclusion" }]).some((l) => /does not say which league/.test(l)));
+  check("Send now 12-05: lint reads hex entities and extra spaces in a league name", lintLineupLinks(`<a href="https://d.app/lineup/444?u=x">Check R&#x26;D  League lineup &rarr;</a>`, [{ leagueId: "444", leagueName: "R&D League" }]).length === 0);
+  check("Send now 12-05: an ampersand league that opens another league is still caught", lintLineupLinks(`<a href="https://d.app/lineup/111?u=x">Fix Dynasty Equity &amp; Inclusion lineup &rarr;</a>`, [{ leagueId: "444", leagueName: "Dynasty Equity & Inclusion" }, { leagueId: "111", leagueName: "12 Man." }]).some((l) => /names Dynasty Equity & Inclusion but opens league 111/.test(l)));
   check("OR7: lint passes a button for a league name with an apostrophe (escaped in HTML)", lintLineupLinks(`<a href="https://d.app/lineup/333?u=x">Check Watson&#39;s Massage Parlor &rarr;</a>`, [{ leagueId: "333", leagueName: "Watson's Massage Parlor" }]).length === 0);
   {
     const land = buildLineupLanding({ leagueId: "L1", leagueName: "Test League ", week: 12, lineup: at10 });
@@ -715,6 +719,18 @@ console.log("send guard");
     const p13 = { week: 13, leagues: all13, skipped: [] };
     const s13checks = pendingChecks(p13).length;
     const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
+    // Send now 2026-12-05 (Isaiah): one Game Day email was held because the check read the button
+    // "Fix Dynasty Equity &amp; Inclusion lineup" with the "&amp;" turned into a space, so it said the
+    // button "does not say which league it opens". Rename the real week-13 leagues to names with an
+    // ampersand, an apostrophe, a double space, angle brackets and an emoji, and the check must pass.
+    {
+      const odd = ["Dynasty Equity & Inclusion", "Watson's  Massage Parlor", "<Taco> League \u{1F32E}", "R&D. Dynasty.."];
+      const renamed = all13.map((l, i) => ({ ...l, leagueName: odd[i % odd.length] + (i >= odd.length ? ` ${i}` : "") }));
+      const emOdd = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: { week: 13, leagues: renamed, skipped: [] }, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: renamed.map((l) => l.leagueName) });
+      const linkLint = emOdd.lint.filter((l) => /lineup button|names .* but opens/.test(l));
+      check("Send now 12-05: a league named with & < ' and double spaces passes the lineup-link check on the real week-13 email", linkLint.length === 0, linkLint.join(" | "));
+      check("Send now 12-05: the real email does print a lineup button for the & league", emOdd.html.includes("Dynasty Equity &amp; Inclusion"));
+    }
     // A hole whose free agent was found says his name; "a free-agent RB" is left only where nobody with a role was.
     check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(`${fa.name} (${fa.team} ${fa.pos}, ${fa.reason})`)), named.map(({ fa }) => fa.name).join(", "));
     for (const c of all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter))) {
