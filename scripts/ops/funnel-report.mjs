@@ -39,10 +39,11 @@ async function main() {
     process.exit(1);
   }
   if (DAILY) {
-    // Switch Resend open/click tracking on (idempotent) before reading, so
-    // the platform keeps it on and the report names any missing DNS record.
+    // Read-only for now: report Resend open/click tracking status. Switching
+    // it on (POST) waits for the privacy notice line and the tracking CNAME,
+    // and must not land during a send-day freeze (reviewer gate 15).
     try {
-      const t = await fetch(`${PROD_URL}/api/ops/email-tracking`, { method: "POST", headers: { Authorization: `Bearer ${TOKEN}` } });
+      const t = await fetch(`${PROD_URL}/api/ops/email-tracking`, { method: "GET", headers: { Authorization: `Bearer ${TOKEN}` } });
       console.log(`[funnel-report] email-tracking ${t.status}: ${(await t.text()).slice(0, 400)}`);
     } catch (err) {
       console.error("[funnel-report] email-tracking", err instanceof Error ? err.message : String(err));
