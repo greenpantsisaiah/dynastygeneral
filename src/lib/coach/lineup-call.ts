@@ -151,3 +151,17 @@ export function findLineupContradictions(reply: string, call: CoachLineupCall | 
   }
   return out;
 }
+
+/**
+ * With no lineup read this turn (it failed or ran past its budget), Coach
+ * cannot know who is starting. A reply that says someone is starting gets
+ * this line instead of a guess (2026-12-06, 12 Man.: the likeliest cause of
+ * "Barkley is starting" was a read that timed out; a live re-run with the
+ * read answered "Barkley is on your bench").
+ */
+export function unreadLineupClaim(reply: string, unread: boolean): boolean {
+  if (!unread) return false;
+  return reply.split(/(?<=[.!?])\s+|\n+/).some((t) => STARTING_RE.test(t) || /\blineup is (?:already )?(?:set|optimal)\b/i.test(t));
+}
+
+export const UNREAD_LINEUP_CORRECTION = "\n\nCorrection: I could not read your Sleeper lineup this turn, so I cannot say who is starting or that it is set. Open the league's lineup page for the current call.";
