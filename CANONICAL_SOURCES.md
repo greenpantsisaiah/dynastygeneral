@@ -496,6 +496,22 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Use**: any copy that says when the next brief reprices something (the /home closed-trade note).
 - **Anti-pattern**: hardcoding "Tuesday" or a date in copy. `evals/decision-home.test.tsx` fails if `BRIEF_CRON` drifts from the `vercel.json` cron.
 
+### Weekly growth funnel (visits, signups, usage, email, paid)
+
+- **Canonical**: `buildWeeklyFunnel(input)` + `renderFunnelMarkdown(f)` + `isInternalAccount(email, excluded)` in `src/lib/growth/weekly-funnel.ts`; rows loaded by `GET /api/ops/funnel` (Bearer `HEALTH_TOKEN`); weekly active sets written by `recordActiveUser` / `recordActivePreview` in `src/lib/growth/activity.ts`. Contract and seat ownership: `docs/team/FUNNEL.md`.
+- **Returns**: per Central week (Monday start) counts for the five stages plus named gaps (`notes`). Counts only, never an email or id.
+- **Rule**: every team number about users (the Monday brief, seat reports, growth claims) comes from this one count, with test, agent and team accounts excluded by `isInternalAccount`.
+- **Anti-pattern**: a seat counting users by hand from auth, a second test-account filter, or a report that pastes emails.
+- **Bug class avoided**: 2026-11-30 nobody on the team could answer "how many new users this week". Locked by `evals/weekly-funnel.test.ts`.
+
+### Daily growth stats (Isaiah's morning report)
+
+- **Canonical**: `buildDailyFunnel(input)` + `renderDailyMarkdown(f)` in `src/lib/growth/daily-funnel.ts`; rows loaded by `GET /api/ops/funnel/daily` through the shared loaders in `src/lib/growth/funnel-load.ts`; Resend tracking kept on by `readResendTracking({ ensure: true })` in `src/lib/growth/resend-tracking.ts` (`POST /api/ops/email-tracking`).
+- **Returns**: per Central day signups, visits, paid (from Stripe), checkouts, active accounts, Coach questions, sends per email type; 7-day opens and clicks per email type; paying total and monthly revenue; named gaps.
+- **Rule**: paid conversions come from Stripe, never `subscriptions.created_at` (the signup time). Opens and clicks are attributed to an email type by matching each Resend email to the send ledger row for the same recipient within `MATCH_WINDOW_MS`; unverified tracking prints "not tracked", never 0%. Same internal-account filter as the weekly count.
+- **Anti-pattern**: counting purchases from the `subscriptions` row's creation time, a second open-rate calculation per surface, or turning tracking on by hand in a dashboard.
+- **Bug class avoided**: 2026-12-05 Isaiah asked for daily stats the night Founder Pro went live; the weekly count would have dated every purchase to the buyer's signup day. Locked by `evals/daily-funnel.test.ts`.
+
 ### Feature flags and experiments
 
 - **Canonical**: the registry `FLAGS` in `src/lib/flags/registry.ts`, evaluated by `variantFor` / `isEnabled` in `src/lib/flags/evaluate.ts`, read server-side via `flagVariant(key, unitId)` / `flagOn(key, unitId)` in `src/lib/flags/server.ts`.
