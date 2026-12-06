@@ -1,4 +1,5 @@
 import { SiteNav } from "@/components/site-nav";
+import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 
 export const metadata = {
   title: "Privacy Policy",
@@ -86,7 +87,7 @@ export default function PrivacyPage() {
               <ul className="mt-2 list-disc space-y-1 pl-5">
                 <li>
                   Every account receives a welcome email, a weekly brief on
-                  Tuesdays and a game-day email on Sundays during the NFL
+                  Tuesdays and a game-day email on {GAME_DAY_WEEKDAY}s during the NFL
                   season, built from your Sleeper leagues. We store which
                   email went out for which league, when, whether it failed,
                   and whether you unsubscribed. Every email carries an
