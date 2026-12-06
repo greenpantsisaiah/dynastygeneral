@@ -7,6 +7,7 @@ Pillar: <ids from docs/purpose/PURPOSE_TREE.md for every pillar whose code chang
 Serves: <one sentence: how this serves that pillar's purpose>
 Journeys: <journey ids run or added>
 Design note: <docs/design/....md, or "not needed (<reason>)" for under 150 src lines and no new src file>
+Kind: <fix | approved <where Isaiah approved it> | feature>
 
 ## What changed and why
 
