@@ -81,6 +81,14 @@ const NFL_TEAMS = new Set(
 const CANT_PLAY: Record<string, string> = { Out: "Out", IR: "on IR", PUP: "on the PUP list", Sus: "suspended", NA: "not active" };
 /** Game-time decisions. */
 const GAME_TIME = new Set(["Questionable", "Doubtful"]);
+/**
+ * Share of players with this tag who play that week, QB/RB/WR/TE, 2017 to
+ * 2024 (Footballguys injury index, 2,000+ cases): Questionable 70.7%,
+ * Doubtful 6.9%. Used only when the call has to be made before the
+ * starter's inactives (the fallback kicks off first), so the starter's
+ * points are counted at the chance he plays.
+ */
+export const PLAY_RATE: Record<string, number> = { Questionable: 0.707, Doubtful: 0.069 };
 
 /** Which player positions a starting slot takes. */
 export const SLOT_ELIGIBLE: Record<string, Position[]> = {
@@ -169,11 +177,19 @@ export interface StrategistFix {
   inactives?: { at: Date; label: string };
   /**
    * Game-time only: the fallback plays before the inactives come out AND is
-   * the better bet (the starter is Doubtful, or the fallback's shrunk rate
-   * beats his). Red team 2026-11-28: never tell a user to keep a Questionable
-   * 4.6-a-game starter over a healthy 8.2-a-game fallback.
+   * the better bet on one measure (earlyCall). Red team 2026-11-28: never tell
+   * a user to keep a Questionable 4.6-a-game starter over a healthy
+   * 8.2-a-game fallback.
    */
   startFallback?: boolean;
+  /**
+   * Game-time only, the fallback kicks off before the starter's inactives:
+   * the call is made now, before the news, on expectedPts (else the shrunk
+   * rate) on both sides, the starter's counted at PLAY_RATE. `start` is
+   * startFallback. Design-qa on #468: the fallback used to compare season
+   * rates while the bench was ranked on projections.
+   */
+  earlyCall?: { starter: number; starterIfPlays: number; fallback: number; playRate: number; start: boolean; basis: "projection" | "rate" } | null;
   /**
    * No bench fit: the best free agent who fits the slot and plays after the
    * clock (now, or the inactives for a game-time call), from the same
@@ -401,6 +417,26 @@ export function swapEdge(
   const z = swapZ(starter.ppg, bench.ppg);
   if (z == null) return null;
   return { basis: "rate", bench: bench.ppg!.shrunk, starter: starter.ppg!.shrunk, p_higher: normCdf(z), clears: z >= SWAP_Z };
+}
+
+/**
+ * A game-time call made before the news (the fallback kicks off before the
+ * starter's inactives). One measure on both sides, the one bestFor ranks the
+ * bench on: expectedPts, else the shrunk rate (role-adjusted when a lead back
+ * is back). The starter's points count at PLAY_RATE for his tag. Start the
+ * fallback when it is worth more. With no read on either side, Doubtful
+ * still starts the fallback and Questionable keeps the starter.
+ */
+export function earlyCallFor(
+  starter: { injury: string | null; ppg: PpgRead | null; proj?: number | null },
+  fallback: { ppg: PpgRead | null; proj?: number | null },
+): NonNullable<StrategistFix["earlyCall"]> {
+  const playRate = PLAY_RATE[starter.injury ?? ""] ?? 1;
+  const es = expectedPts(starter), ef = expectedPts(fallback);
+  const s = es ?? starter.ppg?.shrunk ?? null, f = ef ?? fallback.ppg?.shrunk ?? null;
+  const basis = es != null || ef != null ? "projection" : "rate";
+  if (s == null || f == null) return { starter: s ?? 0, starterIfPlays: (s ?? 0) * playRate, fallback: f ?? 0, playRate, basis, start: starter.injury === "Doubtful" };
+  return { starter: s, starterIfPlays: s * playRate, fallback: f, playRate, basis, start: f > s * playRate };
 }
 
 /** z of bench over starter on shrunk rates; null when either lacks MIN_GAMES. */
@@ -749,14 +785,15 @@ export function buildLeagueLineup(args: {
     const at = new Date(p.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000);
     const rep = bestFor(slot, at);
     if (rep) used.add(rep.id);
+    const early = !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime();
+    const earlyCall = early ? earlyCallFor(p, rep!) : null;
     fixes.push({
       kind: "game_time", slot, starter: p, replacement: rep,
       lock: minTime(p.kickoff.at, rep?.kickoff?.at),
       inactives: { at, label: inactivesLabel(at, args.now) },
       freeAgent: rep ? null : freeAgentFor(slot, at, p),
-      startFallback:
-        !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime() &&
-        (p.injury === "Doubtful" || (rep.ppg?.shrunk ?? -Infinity) > (p.ppg?.shrunk ?? Infinity)),
+      startFallback: !!earlyCall?.start,
+      earlyCall,
     });
   }
 

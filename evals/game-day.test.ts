@@ -252,15 +252,22 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
         const h = panelHeadline(shot);
         const sub = heroSubLine(shot);
         check("pending check: headline never says 0 decisions or every lineup is best", !/0 decisions|every lineup is already your best|every lineup is set/i.test(h), h);
-        // Both orderings: the fixture's fallback (Rex Back, MIA) kicks off BEFORE the starter's inactives, so the deadline is his kickoff.
+        // Both orderings: the fixture's fallback (Rex Back, MIA) kicks off BEFORE the starter's inactives. That call
+        // is made before the news (earlyCall), so it is never an if-out check (design-qa on #468: "keep him in unless
+        // he is out before Sun 3:05 PM" under "Ruled out?", with the fallback's kickoff labeled as the starter's game).
         const repKick = gt.replacement!.kickoff!.at;
         check("pending fixture: the fallback kicks off before the inactives (early ordering)", repKick.getTime() < gt.inactives!.at.getTime());
-        const kt = ctWhen(repKick, sunday10);
-        check("pending check (fallback first): headline keeps the starter unless he is out before the fallback kicks off (the Strategist names the fallback)", h === `Keep ${gt.starter!.name} in Watson's Massage Parlor unless he is out before ${kt} CT.`, h);
         const strat = (ls: LeagueLineup[]) => strategistRead(ls).lines.join(" ");
-        check("pending check (fallback first): Strategist says the same call and time", strat([watson]).includes(`keep ${gt.starter!.name} in unless he is ruled out before ${kt} CT`), strat([watson]));
-        check("pending check (fallback first): callout uses the same time", agreeLine([watson]).includes(`Decide on ${gt.starter!.name} before ${kt} CT.`), agreeLine([watson]));
-        check("pending check (fallback first): subject names the same deadline", gameDaySubject(shot).startsWith(`Decide on Higgins by ${kt} CT.`), gameDaySubject(shot));
+        {
+          const gtEarly = { ...gt, earlyCall: { starter: 12, starterIfPlays: 8.5, fallback: 7, playRate: 0.707, start: false, basis: "rate" } } as typeof q;
+          const we = { ...watson, fixes: [gtEarly] } as LeagueLineup;
+          const shotE = { week: 12, leagues: [we, quiet(1), quiet(2)], skipped: [] };
+          const texts = [panelHeadline(shotE), heroSubLine(shotE), agreeLine([we]), gameDaySubject(shotE), strat([we]), lineupVerdict(we)];
+          check("early hold (fallback first): never a pending if-out check", pendingChecks(shotE).length === 0);
+          check("early hold (fallback first): no surface says 'keep him in unless he is out before'", texts.every((t) => !/unless he is (ruled )?out before|keep him in/i.test(t)), texts.join(" | "));
+          check("early hold (fallback first): the Strategist says the keep with both numbers and both clocks", /keep Tee Higgins in over Kyle Williams: Higgins's inactives come .+ CT, after Williams kicks off .+ CT, so this is decided before the news\. Higgins: 12\.0 points if he plays .+, 8\.5 counting the 7 in 10 chance a Questionable player plays\. Williams: 7\.0/.test(strat([we])), strat([we]));
+          check("early hold (fallback first): the league is not 'Already optimal'", !/Already optimal/.test(lineupVerdict(we)) && /^No change: Keep Tee Higgins in over Kyle Williams/.test(lineupVerdict(we)), lineupVerdict(we));
+        }
         {
           const lateAt = new Date(gt.inactives!.at.getTime() + 30 * 60_000);
           const gtLate = { ...gt, replacement: { ...gt.replacement!, kickoff: { ...gt.replacement!.kickoff!, at: lateAt } } } as typeof q;
@@ -281,7 +288,7 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
         const shotBig = { week: 12, leagues: [bigSet, watson], skipped: [] };
         const hb = panelHeadline(shotBig);
         check("pending check with a big game: headline stays the move; big game moves to the line below", hb === h && /12 Man\. is your big game: playoffs 95% with a win/.test(heroSubLine(shotBig)) && actAndHoldTogether([hb, heroSubLine(shotBig)]) === null, hb);
-        check("pending check: email callout names the player and the time, once", /Decide on Tee Higgins before .+ CT\./.test(agreeLine(shotBig.leagues)), agreeLine(shotBig.leagues));
+        check("pending check: email callout names the player and the time, once", /If Tee Higgins is ruled out by .+ CT, start Kyle Williams/.test(agreeLine(shotBig.leagues)), agreeLine(shotBig.leagues));
       }
     }
     for (const [name, ls, re] of cases) {
@@ -440,8 +447,9 @@ console.log("not playing");
   for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 20, t2: 4 });
   const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
   const lines = strategistRead([r]).lines.join(" ");
-  const m = /keep Ty Q in[^.]*\.[^.]*Ty Q outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
-  check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
+  // Since #468 the keep is decided before the news on one measure: the starter's number, then the same at the chance he plays, then the fallback's.
+  const m = /keep Ty Q in over Tad Hurt[^]*?Q: ([\d.]+) points if he plays[^,]*, ([\d.]+) counting the 7 in 10 chance a Questionable player plays\. Hurt: ([\d.]+)/.exec(lines);
+  check("keep-in line gives the kept starter's number first, and even at the chance he plays it is the bigger one", !!m && Number(m[1]) > Number(m[2]) && Number(m[2]) > Number(m[3]), lines);
 }
 
 {
@@ -454,11 +462,11 @@ console.log("not playing");
   for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 12, t2: Number(wk) <= 3 ? 14 : 0 });
   const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
   const f = r.fixes.find((x) => x.starter?.id === "t1");
-  check("raw-lower, adjusted-higher starter is kept", f?.startFallback === false && f.replacement?.id === "t2", JSON.stringify(f));
+  // Since #468: the starter's adjusted rate counts at the chance a Questionable player plays (70.7%), so the fallback starts.
+  const ec = f?.earlyCall;
+  check("Questionable starter vs a healthy early fallback: decided on one measure, the starter's at the play rate", !!ec && f?.startFallback === ec.start && Math.abs(ec.starterIfPlays - ec.starter * 0.707) < 1e-9 && ec.start === ec.fallback > ec.starterIfPlays, JSON.stringify(ec));
   const lines = strategistRead([r]).lines.join(" ");
-  const out = /outscores him this season \(([\d.]+) points a game to his ([\d.]+)\)/.exec(lines);
-  check("never claims 'outscores' with a smaller first average", !out || Number(out[1]) >= Number(out[2]), lines);
-  check("says the fallback's higher average is a small sample and prints games for both", /Tad Hurt's 14\.0 points a game come from only 3 games \(Ty Q: 12\.0 over 11\)/.test(lines), lines);
+  check("the start line prints both numbers on that measure", /start Tad Hurt over Ty Q by .+ CT, before Q's inactives\. Q: [\d.]+ points if he plays .+, [\d.]+ counting the 7 in 10 chance a Questionable player plays\. Hurt: [\d.]+/.test(lines), lines);
 }
 
 {
@@ -469,9 +477,10 @@ console.log("not playing");
   const mw = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
   for (const [wk, rows] of Object.entries(mw)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 12, t2: Number(wk) <= 5 ? 12.5 : 0 });
   const r = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw }, now: sunday10 }) as LeagueLineup;
-  check("near-tie starter is kept", r.fixes.find((x) => x.starter?.id === "t1")?.startFallback === false);
+  // Since #468: a near-tie on rate is not a tie once the Questionable starter counts at the chance he plays.
+  check("near-tie on rate: the healthy early fallback starts", r.fixes.find((x) => x.starter?.id === "t1")?.startFallback === true);
   const lines = strategistRead([r]).lines.join(" ");
-  check("near-tie reads 'about the same', no games-played claim", /Ty Q and Tad Hurt score about the same \(12\.0 and 12\.5 points a game\), so keep your starter\./.test(lines) && !/games played/.test(lines), lines);
+  check("near-tie: no 'about the same' and no games-played claim", !/about the same|games played/.test(lines), lines);
 }
 
 console.log("games and root for");
@@ -886,7 +895,7 @@ console.log("send guard");
     }
     // A hole whose free agent was found says his name; "a free-agent RB" is left only where nobody with a role was.
     check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(faTag(fa))), named.map(({ fa }) => fa.name).join(", "));
-    for (const c of all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter))) {
+    for (const c of all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && !f.earlyCall && f.starter))) {
       const n = em.text.split(`If ${c.starter!.name} is ruled out`).length - 1;
       check(`if-out move for ${c.starter!.name} is said at most twice in the email (headline + inactives table)`, n >= 1 && n <= 2, String(n));
     }
@@ -905,15 +914,15 @@ console.log("send guard");
     check("option A: inactives check carries a calendar link", s13checks === 0 || /calendar\.google\.com\/calendar\/render\?action=TEMPLATE/.test(h));
     // OR10 (design-qa on #431): in an auto-sub league, an if-out action with a bench fit says auto-subs are on;
     // a no-fit pickup does not (an auto-sub has nobody to swap in). Real snapshot: 12 Man. auto-subs.
-    const autoChecks = pendingChecks(p13).filter((c) => c.replacement && !c.early && all13.find((l) => l.leagueName === c.league)?.autoSub);
+    const autoChecks = pendingChecks(p13).filter((c) => c.replacement && all13.find((l) => l.leagueName === c.league)?.autoSub);
     for (const c of autoChecks) check(`OR10: ${c.league} if-out for ${c.starter} says auto-subs are on (HTML and text)`, h.includes(`start ${c.replacement} (auto-subs are on`) && em.text.includes(`start ${c.replacement} (auto-subs are on`));
     // Keep the guard live on the snapshot: turn auto-subs on for a league with a bench-fit check.
-    const fitLeague = all13.find((l) => pendingChecks({ leagues: [l] }).some((c) => c.replacement && !c.early));
+    const fitLeague = all13.find((l) => pendingChecks({ leagues: [l] }).some((c) => c.replacement));
     check("OR10: the snapshot has a league with a bench-fit if-out check", !!fitLeague);
     if (fitLeague) {
       const pa = { week: 13, leagues: all13.map((l) => (l === fitLeague ? { ...l, autoSub: true } : l)), skipped: [] };
       const ea = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: pa, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
-      for (const c of pendingChecks({ leagues: [fitLeague] }).filter((x) => x.replacement && !x.early)) {
+      for (const c of pendingChecks({ leagues: [fitLeague] }).filter((x) => x.replacement)) {
         check(`OR10: auto-sub ${c.league}, if ${c.starter} is ruled out says auto-subs are on (HTML and text)`, ea.html.includes(`start ${c.replacement} (auto-subs are on`) && ea.text.includes(`start ${c.replacement} (auto-subs are on`), ea.text.split("\n").find((x) => x.includes(c.starter)));
       }
       check("OR10: the auto-sub note passes the send lint", ea.lint.length === 0, ea.lint.join(" | "));
@@ -927,7 +936,7 @@ console.log("send guard");
     check("option A: a stash claim whose drop is gone is not shown", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: [] }]])).length === 0);
     check("option A: a closed trade window hides an emailed trade", openTrades([{ id: "t1", league_id: "L", kind: "trade" } as unknown as TradeItem], [{ leagueId: "L", leagueName: "L", open: false }]).length === 0);
     // One starter used in two leagues is named once in the order box (render review: "Derrick Henry, Derrick Henry").
-    const dup = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter).map((f) => ({ ...l, fixes: [f] })));
+    const dup = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && !f.earlyCall && f.starter).map((f) => ({ ...l, fixes: [f] })));
     const twice = dup.length ? [dup[0], { ...dup[0], leagueId: "dup-league", leagueName: "Dup League" }] : [];
     const ob = twice.length ? orderBox(twice as LeagueLineup[]).after : "";
     check("order box names a starter once when he is a call in two leagues", !twice.length || (ob.split(dup[0].fixes[0].starter!.name).length - 1 === 1 && /in 2 leagues/.test(ob)), ob);
