@@ -45,8 +45,8 @@ const fmtAvg = (n: number) => fmt1(Math.round(n * 10) / 10);
  * The reason for an early game-time call in one sentence (design-qa round 3 on #468, the mockup's
  * "Monangai averages 14.2 points a game; Price averages 8.6." shape). "Averages" is only ever a raw
  * average; every other number is labeled "expected" and is the number the engine compared.
- * Projections: "Price's news comes after Bryant kicks off: Price 6.8 expected counting a 7 in 10 chance
- * he plays, Bryant 8.6 expected, Monangai 8.4 next." Rate only: "Monangai averages 14.2 points a game;
+ * Projections: "Price's news comes after Bryant kicks off: Price 6.8 points expected counting a 7 in 10 chance
+ * he plays, Bryant 8.5 points expected, Monangai 8.4 next best." Rate only: "Monangai averages 14.2 points a game;
  * Price averages 8.6, and his news comes after Monangai kicks off."
  */
 export function earlyReason(f: StrategistFix): string {
@@ -62,8 +62,8 @@ export function earlyReason(f: StrategistFix): string {
     return `${a[0]} averages ${fmtAvg(a[1])} points a game; ${b[0]} averages ${fmtAvg(b[1])}${third}, ${clock} after ${R} kicks off.`;
   }
   const tens = Math.max(1, Math.round(c.playRate * 10));
-  const third = ru ? `, ${surname(ru.name)} ${fmt1(ru.value)} next` : "";
-  return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} expected counting a ${tens} in 10 chance he plays, ${R} ${fmt1(c.fallback)} expected${third}.`;
+  const third = ru ? `, ${surname(ru.name)} ${fmt1(ru.value)} next best` : "";
+  return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} points expected counting a ${tens} in 10 chance he plays, ${R} ${fmt1(c.fallback)} points expected${third}.`;
 }
 /** The early hold, said as a decision with both numbers: never an if-out check whose news comes too late. */
 export function earlyHoldLine(f: StrategistFix, l: LeagueLineup, inL = true): string {

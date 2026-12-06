@@ -23,7 +23,7 @@ Start/sit calls: rate only vs with Sleeper's projections. izzydabomb, week 13, c
 ## Finders Keepers 🏈🔐 (projections read: yes)
 - Dropped: Start Kyle Monangai over Jadarian Price
 - New: Start Pat Bryant over Jadarian Price
-  - why: Price's news comes after Bryant kicks off: Price 6.8 expected counting a 7 in 10 chance he plays, Bryant 8.5 expected, Monangai 8.4 next.
+  - why: Price's news comes after Bryant kicks off: Price 6.8 points expected counting a 7 in 10 chance he plays, Bryant 8.5 points expected, Monangai 8.4 next best.
 
 ## Dynasty Disasters (projections read: yes)
 - No call changes.
