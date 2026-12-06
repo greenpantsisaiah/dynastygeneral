@@ -1,4 +1,4 @@
-import { callsHeadline, lookBackResult } from "@/lib/email/trade-desk/render";
+import { callChips, callsHeadline, GRADE, lookBackResult, subOf } from "@/lib/email/trade-desk/render";
 /**
  * The weekly brief's look-back (Isaiah, 2026-12-01: "some reflection on the
  * last week"): lineups in hindsight and last week's trade calls, checked.
@@ -124,6 +124,13 @@ async function main() {
   const mixedModel = { resultsWeek: 12, leagues: [{ lookBack: { checked: [zv.checked[0], { ...zv.checked[0], grade: "right", sub: "+4.1 pts" }], notGraded: [] } }] } as unknown as Parameters<typeof callsHeadline>[0];
   const mixedHead = callsHeadline(mixedModel);
   check("headline: real calls counted apart from stale ones", /made 1 real call\. It was right\. 1 call was a move you had already made/.test(mixedHead), mixedHead);
+  // design-qa #391 round 2: a stale call is not wrong. Its pill is neutral and the chips match the headline.
+  const staleCall = zv.checked[0];
+  check("a stale call's pill is a neutral No credit, not a red Wrong", GRADE[staleCall.grade].label === "No credit" && GRADE[staleCall.grade].tone === "grey", JSON.stringify(GRADE[staleCall.grade]));
+  check("a stale call's pill note does not repeat the pill", subOf(staleCall) === "", subOf(staleCall));
+  const mixedChips = callChips([staleCall, { ...staleCall, grade: "right", sub: "+4.1 pts" }]);
+  check("chips: a stale call is never counted wrong", !/wrong/.test(mixedChips) && /1 right/.test(mixedChips) && /1 no credit/.test(mixedChips), mixedChips);
+  check("chips: a real wrong call still counts wrong", /1 wrong/.test(callChips([{ ...staleCall, grade: "wrong", sub: "-3.2 pts" }])));
   const realHole = gradeGameDayCalls({
     rows: [it("lineup_verdict", { status: "changes", starters: [{ slot: "QB", id: "s1" }, { slot: "K", id: null }] }), it("lineup_fallback", { fix: "empty", slot: "K", starter: null, replacement: { id: "kz", name: "Dominic Zvada" } })],
     week: 13, leagueId: "L1", leagueName: "777.", myRow: gdRow, lineup: null,
