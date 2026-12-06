@@ -7,6 +7,7 @@
  * Run: npm run test:weekly-brief
  */
 
+import { briefResultsWeek } from "../src/lib/email/build-brief";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SleeperMatchup } from "../src/lib/sleeper/schemas";
@@ -218,6 +219,18 @@ const sun = new Date("2026-11-29T23:00:00Z");
 check("week final on Tuesday only when every row scored", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: matchups, now: tue }) === 11);
 check("Sunday night is not final even when every team scored", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: matchups, now: sun }) === 10);
 {
+  // The header week is the one every league has finished, never the last league read (#383 review).
+  {
+    const errs: unknown[][] = [];
+    const orig = console.error;
+    console.error = (...a: unknown[]) => { errs.push(a); };
+    const split = briefResultsWeek([13, 12, 13], 13, "t");
+    const same = briefResultsWeek([12, 12], 13, "t");
+    console.error = orig;
+    check("brief header week is the earliest finished week across leagues", split === 12 && same === 12, `${split} ${same}`);
+    check("a split across leagues logs a tagged line (opens an incident)", errs.length === 1 && String(errs[0][0]) === "[t:results-week-split]");
+    check("no leagues falls back to the week before nfl_state", briefResultsWeek([], 13) === 12);
+  }
   // An abandoned roster that scored 0.0 must not hold the whole league a week behind.
   const withZero = { ...matchups, 11: (matchups[11] ?? []).map((r, i) => (i === 0 ? { ...r, points: 0 } : r)) };
   check("week final on Tuesday even when one abandoned roster scored 0", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: withZero, now: tue }) === 11);

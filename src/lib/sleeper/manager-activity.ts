@@ -42,3 +42,19 @@ export function inactiveRosterIds(
   for (const [id, n] of zeroWeeks) if (n >= lookback) out.add(id);
   return out;
 }
+
+/**
+ * A roster that scored 0.0 in a finished week while most of the league scored
+ * had no lineup set that week (an empty or abandoned lineup), not a real 0.0
+ * game. Every surface that prints such a score labels it with EMPTY_LINEUP so
+ * "Scored 0.0, now 14-12" never reads as a team that played and scored nothing.
+ */
+export function isEmptyLineupWeek(rows: SleeperMatchup[], rosterId: number): boolean {
+  const row = rows.find((r) => r.roster_id === rosterId);
+  if (!row || (row.points ?? 0) > 0) return false;
+  const scored = rows.filter((r) => (r.points ?? 0) > 0).length;
+  return rows.length > 0 && scored * 2 > rows.length;
+}
+
+/** The label printed after a score from an empty lineup. */
+export const EMPTY_LINEUP = "empty lineup";

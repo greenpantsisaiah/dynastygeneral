@@ -60,7 +60,10 @@ export async function buildBriefLeagues(args: {
   lastGameDayCalls?: GameDayCallRow[];
 }): Promise<BriefBuild> {
   const leagues: DeskLeague[] = [];
-  let resultsWeek = args.nflWeek - 1;
+  // Each league reads its OWN finished week (a mid-week brief can see one league's
+  // week final and another's not yet); the brief's header week is the one every
+  // read league has finished (#383 review: the last league's week overwrote it).
+  const leagueWeeks: number[] = [];
   // NFL teams playing in a week (one schedule fetch per week): a seller line's target must play this week.
   const schedules = new Map<number, Promise<Set<string> | null>>();
   const playingTeamsFor = (week: number) => {
@@ -68,7 +71,7 @@ export async function buildBriefLeagues(args: {
     return schedules.get(week)!;
   };
   const su = await getUserByUsername(args.username);
-  if (!su) return { leagues, resultsWeek };
+  if (!su) return { leagues, resultsWeek: args.nflWeek - 1 };
   const all = await getLeaguesForUser(su.user_id, args.season);
   for (const lg of all) {
     const base = { leagueId: lg.league_id, leagueName: lg.name.trim(), kind: leagueKind(lg) };
@@ -79,7 +82,8 @@ export async function buildBriefLeagues(args: {
         resolveDraftState(lg.league_id, su.user_id),
         fetchSeasonMatchups(lg),
       ]);
-      resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
+      const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
+      leagueWeeks.push(resultsWeek);
       const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
       // One players map for the verdict and the league week (#297): rostered
       // plus every past matchup player, so both print the page's odds.
@@ -268,7 +272,19 @@ export async function buildBriefLeagues(args: {
       leagues.push({ ...base, verdict: null, week: null, note: "Could not load this league this week." });
     }
   }
-  return { leagues, resultsWeek };
+  return { leagues, resultsWeek: briefResultsWeek(leagueWeeks, args.nflWeek, args.logTag) };
+}
+
+/**
+ * The brief's header week: the latest week EVERY read league has finished
+ * (the minimum), so "Week N is in" is true of each league. A split logs a
+ * tagged line (opens an incident) instead of silently picking one league's week.
+ */
+export function briefResultsWeek(leagueWeeks: number[], nflWeek: number, logTag = "brief"): number {
+  if (!leagueWeeks.length) return nflWeek - 1;
+  const lo = Math.min(...leagueWeeks);
+  if (Math.max(...leagueWeeks) !== lo) console.error(`[${logTag}:results-week-split]`, `leagues finished different weeks: ${[...new Set(leagueWeeks)].join(", ")}; header uses week ${lo}`);
+  return lo;
 }
 
 /** Greeting name: never anything that looks like an email address. */

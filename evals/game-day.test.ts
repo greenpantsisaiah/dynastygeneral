@@ -136,6 +136,28 @@ check("Gambler swing game read", !!at10.swing && at10.swing.playoff_if_win >= at
 check("best ball is skipped", "skip" in buildLeagueLineup({ ...base, now: sunday10, input: { ...base.input, league: { ...league, settings: { best_ball: 1 } } as unknown as SleeperLeague } }));
 check("after kickoff nothing in that game is judged", (buildLeagueLineup({ ...base, now: new Date("2026-11-30T05:00:00Z") }) as LeagueLineup).swaps.length === 0);
 
+console.log("bench fit with no role (#383 review: LeQuint Allen Jr. at 0.8 a game)");
+{
+  // Same league, but the bench RB averages 0.8 a game: he has no role.
+  const cold: Record<number, SleeperMatchup[]> = {};
+  for (const [w, rows] of Object.entries(matchupsByWeek)) cold[Number(w)] = rows.map((r) => (r.roster_id === 1 && Object.keys(r.players_points ?? {}).length ? { ...r, players_points: { ...r.players_points, r2: 0.8 } } : r)) as SleeperMatchup[];
+  const later = [...sched.byTeam.entries()].find(([, k]) => k.at.getTime() > sunday10.getTime() && !["HOU", "MIA", "BAL", "SF", "NYJ", "DET", "SEA", "TB"].includes(k.team ?? ""))?.[0] ?? "KC";
+  const fa = [{ id: "fa1", name: "Faye Starter", position: "RB" as const, team: later, injury: null, status: "Active", depthOrder: 1 }];
+  const withFa = buildLeagueLineup({ ...base, now: sunday10, input: { ...base.input, matchupsByWeek: cold }, freeAgents: fa }) as LeagueLineup;
+  const f1 = withFa.fixes.find((f) => f.starter?.id === "r1")!;
+  check("a free agent with a role beats a bench fit with none", !f1.replacement && f1.freeAgent?.id === "fa1", JSON.stringify([f1.replacement?.name, f1.freeAgent?.name]));
+  const line1 = strategistRead([withFa]).lines.join(" ");
+  check("the line says why the bench fit was passed over", /Rex Back, your best healthy bench fit, averages 0\.8 points a game\. Pick up free agent Faye Starter/.test(line1), line1);
+  const noFa = buildLeagueLineup({ ...base, now: sunday10, input: { ...base.input, matchupsByWeek: cold }, freeAgents: [] }) as LeagueLineup;
+  const f2 = noFa.fixes.find((f) => f.starter?.id === "r1")!;
+  check("with no free agent, the bench fit still fills the hole", f2.replacement?.id === "r2");
+  const line2 = strategistRead([noFa]).lines.join(" ");
+  check("and is never called the best healthy fit", !/Rex Back[^.]*is your best healthy fit/.test(line2) && /Nobody on that bench has a role[^.]*\. Rex Back \(0\.8 points a game\) beats an empty slot/.test(line2), line2);
+  // A bench fit with a role keeps the job over any free agent.
+  const warm = buildLeagueLineup({ ...base, now: sunday10, freeAgents: fa }) as LeagueLineup;
+  check("a bench fit with a role still beats the free agent", warm.fixes.find((f) => f.starter?.id === "r1")?.replacement?.id === "r2");
+}
+
 console.log("simulator week-one split");
 const sim = buildSimInputFromSleeper({ rosterIds: [1, 2, 3, 4], matchupsByWeek, firstUnplayedWeek: 12, playoffWeekStart: 15, playoffTeams: 2 });
 const plain = simulateSeason(sim, { seed: 11 });

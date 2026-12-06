@@ -137,15 +137,16 @@ export function withoutNames(text: string, names: string[]): string {
 
 /**
  * Drops final-score pairs the renderers write ("W 174.3-0.0", "Lost 0.0-134.6
- * to X", "Beat X 88.2-0.0", "after a 0.0-121.4 loss", "Scored 0.0, now 14-12"), so a real 0.0 score
+ * to X", "Beat X 88.2-0.0", "after a 0.0-121.4 loss", "Scored 0.0 (empty lineup), now 14-12"), so a real 0.0 score
  * passes the lint. Only those shapes: a bare "12.0-0.0" elsewhere still blocks.
  */
 const SCORE = String.raw`\d+\.\d\s*[-–]\s*\d+\.\d\b`;
 const SCORE_PAIRS = [
   new RegExp(String.raw`\b(?:W|L|T|Lost|after a)\s+` + SCORE, "g"),
   new RegExp(String.raw`\b(?:Beat|Tied)\s+[^\n]{1,60}?\s` + SCORE, "g"),
-  // A best-ball or points-only week has no opponent: "Scored 0.0, now 14-12" (an empty lineup's real score).
-  /\bScored\s+0\.0(?=,)/g,
+  // A best-ball or points-only week has no opponent: "Scored 0.0 (empty lineup), now 14-12".
+  // Only with its label: a bare "Scored 0.0," still blocks (#383 review).
+  /\bScored\s+0\.0 \(empty lineup\)/g,
 ];
 export function withoutScorePairs(text: string): string {
   return SCORE_PAIRS.reduce((t, re) => t.replace(re, " "), text);
