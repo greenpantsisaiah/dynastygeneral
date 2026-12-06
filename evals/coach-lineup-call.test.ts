@@ -12,7 +12,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { buildLineupDesk, lineupMoves } from "../src/lib/email/game-day/panel";
-import { coachLineupCall, findLineupContradictions } from "../src/lib/coach/lineup-call";
+import { coachLineupCall, findLineupContradictions, unreadLineupClaim } from "../src/lib/coach/lineup-call";
 import { bannedPhrasesIn, scrubFieldNames } from "../src/lib/coach/reply-hygiene";
 
 let passed = 0;
@@ -151,6 +151,17 @@ console.log("4. A bench player is never called a starter (Isaiah 2026-12-06, 12 
   const routeSrc = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
   check("the route runs the check, logs [coach:lineup-contradiction] and appends the correction", routeSrc.includes("findLineupContradictions(rawText, built.lineupCall)") && routeSrc.includes('"[coach:lineup-contradiction]"') && routeSrc.includes("Correction from your Sleeper lineup:"));
   check("the prompt tells Coach a bench name is on the bench and to answer from vs", readFileSync("src/lib/coach/build-prompt.ts", "utf8").includes("A name in\n\\`bench\\` is on the bench"));
+}
+
+console.log("5. With no lineup read, Coach never guesses who is starting");
+{
+  const guess = "Your lineup is already set and optimal. Barkley is starting at RB in your current lineup.";
+  check("an unread lineup plus a starting claim is caught", unreadLineupClaim(guess, true));
+  check("an unread lineup plus an honest reply is not flagged", !unreadLineupClaim("I could not read your lineup this turn. Open the lineup page.", true));
+  check("with the read present, this check stays off", !unreadLineupClaim(guess, false));
+  const routeSrc = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
+  check("the route appends the correction and logs [coach:lineup-unread-claim]", routeSrc.includes("unreadLineupClaim(rawText, built.lineupUnread)") && routeSrc.includes('"[coach:lineup-unread-claim]"') && routeSrc.includes("UNREAD_LINEUP_CORRECTION"));
+  check("lineupUnread is set only when the league has a lineup but the read failed", readFileSync("src/lib/coach/build-prompt.ts", "utf8").includes("lineupUnread: !!me && !coachLineup.call && !coachLineup.skipped"));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

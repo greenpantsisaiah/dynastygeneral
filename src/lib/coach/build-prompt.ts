@@ -1066,6 +1066,8 @@ export type CoachPrompt =
       standingCallName: string | null;
       /** This week's lineup call (null when there is none), for the post-model lineup check. */
       lineupCall: import("./lineup-call").CoachLineupCall | null;
+      /** True when this league has a lineup this week but the read failed or ran long (no call, no skip reason). */
+      lineupUnread: boolean;
     };
 
 export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachPrompt> {
@@ -2303,5 +2305,6 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     nextPickLabel: pickApproach?.my_pick_label ?? null,
     standingCallName: decision?.recommendation.name ?? null,
     lineupCall: coachLineup.call,
+    lineupUnread: !!me && !coachLineup.call && !coachLineup.skipped && leagueState.season_type === "regular",
   };
 }
