@@ -7,7 +7,8 @@
  *
  * Writes evals/fixtures/real-leagues/sleeper-weeks-<season>.json:
  *   { captured_at, season, stats: { [week]: Entry[] }, projections: { [week]: Entry[] } }
- * Entry = { player_id, stats: { pts_ppr?, pts_half_ppr?, pts_std?, gp? } }, entries with no points dropped.
+ * Entry = { player_id, stats: { pts_ppr?, pts_half_ppr?, pts_std?, gp? } }; stats entries with no points dropped,
+ * projections kept down to 0 (a 0 projection is information).
  *
  * Runs on GitHub's runners (capture-snapshot.yml and capture-sleeper-weeks.yml); the cloud container cannot reach Sleeper.
  * Usage: npx tsx scripts/capture-sleeper-weeks.ts --season 2026 --stats 9-13 --projections 13-14
@@ -38,7 +39,9 @@ async function week(kind: "stats" | "projections", season: string, w: number) {
         if (!e.player_id || !e.stats) continue;
         const st: Record<string, number> = {};
         for (const f of FIELDS) if (typeof e.stats[f] === "number") st[f] = e.stats[f] as number;
-        if (!st.pts_ppr && !st.pts_half_ppr && !st.pts_std) continue;
+        // Stats: a week with no points is no information. Projections: a 0 is Sleeper saying he will not
+        // score (production reads it as 0), so it is kept; only entries with no scored field drop.
+        if (kind === "stats" ? !st.pts_ppr && !st.pts_half_ppr && !st.pts_std : st.pts_ppr == null && st.pts_half_ppr == null && st.pts_std == null) continue;
         out.push({ player_id: e.player_id, stats: st });
       }
       out.sort((x, y) => x.player_id.localeCompare(y.player_id));
