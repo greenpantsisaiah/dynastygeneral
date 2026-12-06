@@ -2,6 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
+import { priceLine } from "@/lib/landing/pricing-includes";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const metadata = {
   title: "How It Works",
@@ -179,7 +181,7 @@ export default function HowItWorksPage() {
             <p className="mt-3 text-muted">
               Connect your Sleeper account today (MyFantasyLeague support
               ships next). We pull your leagues and show you the
-              engine's read on each one. Free during the beta.
+              engine's read on each one. {priceLine(founderProOpen())}
             </p>
             <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
               <Link

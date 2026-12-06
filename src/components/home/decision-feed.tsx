@@ -628,7 +628,11 @@ export function LineupRowCard({ row, week, href }: { row: LineupDesk["rows"][num
           {row.verb === "Fix" ? "Fix this lineup" : row.verb === "Set" ? "See this lineup" : "Check this lineup"} →
         </Button>
       </div>
-      <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you. The button opens the call, then Sleeper.</p>
+      <p className="text-xs text-muted-2">
+        {row.verb === "Fix"
+          ? "Dynasty General can't change Sleeper lineups for you. The button lists the change and links you to Sleeper to make it."
+          : "Dynasty General can't change Sleeper lineups for you. The button opens the full call, with a link to Sleeper."}
+      </p>
     </section>
   );
 }
@@ -893,7 +897,7 @@ export function DecisionHome({
   // overwhelming). The email keeps its own long subject line; the facts are the same.
   const shortLead = lineupsLead && lineups!.count > 0 && !!lineups!.first;
   const headline = shortLead
-    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} today.`
+    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} ${lineups!.countWhen ?? "this week"}.`
     : lineupsLead
       ? lineups!.headline
       : digest.headline;

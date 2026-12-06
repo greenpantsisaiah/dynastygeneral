@@ -67,7 +67,7 @@ export const FLAGS = {
   },
   brief_pro_split: {
     description:
-      "Free vs Pro split in the weekly brief (locked offer panel, /pricing links, blurred for-you labels). Off = beta: every account gets the full brief, matching the site's \"Free during the beta\". Turn on only after Isaiah makes the free/Pro call and billing is live.",
+      "Free vs Pro split in the weekly brief (locked offer panel, /pricing links, blurred for-you labels). Off = beta: every account gets the full brief, matching the site's beta price line (PRICE_LINES.beta). Turn on only after Isaiah makes the free/Pro call and billing is live.",
     owner: "product steward",
     created: "2026-11-26",
     expires: "2027-06-30",
@@ -96,7 +96,7 @@ export const FLAGS = {
     created: "2026-12-03",
     expires: "2027-03-31",
     variants: ["off", "on"],
-    rollout: [0],
+    rollout: [100],
   },
   landing_hero_short_sub: {
     description:

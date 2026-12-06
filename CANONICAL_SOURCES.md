@@ -489,12 +489,36 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.
 - **Bug class avoided**: 2026-11-29 nobody on the team could read GTM/GA, so channel conversion was unmeasurable before any ad spend (issue #231). Locked by `evals/funnel.test.ts`.
 
+### Deliverable recipient (can this address get mail)
+
+- **Canonical**: `isDeliverableAddress(email)` in `src/lib/email/recipient.ts`
+- **Returns**: `boolean`. False for reserved names that never deliver (RFC 2606 / 6761): `example.com` / `.net` / `.org` and their subdomains, anything under `.example`, `.test`, `.invalid`, `.localhost`, and malformed addresses. Resend's test inbox (`delivered+label@resend.dev`) stays deliverable.
+- **Consumers**: every send to a user's own address: the weekly brief and game-day crons (counted as `undeliverable`, no error), the welcome (`no_account`), the sign-in link, the AAR notice.
+- **Anti-pattern**: a new `emails.send(` to a user address without the check. `evals/email-recipient.test.ts` fails any file that calls `emails.send(` and is not classified as a user send (checked) or an admin send (exempt).
+- **Bug class avoided**: incident #445 (2026-12-06). An account signed up with an example.com address; Resend refused it with a validation_error, which logged as a failed game-day send and opened an incident on every broadcast.
+
 ### Weekly brief send time (next brief day)
 
 - **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)
 - **Returns**: the next Tuesday 13:00 UTC send, and its Central-time label ("Tue Dec 1").
 - **Use**: any copy that says when the next brief reprices something (the /home closed-trade note).
 - **Anti-pattern**: hardcoding "Tuesday" or a date in copy. `evals/decision-home.test.tsx` fails if `BRIEF_CRON` drifts from the `vercel.json` cron.
+
+### Weekly growth funnel (visits, signups, usage, email, paid)
+
+- **Canonical**: `buildWeeklyFunnel(input)` + `renderFunnelMarkdown(f)` + `isInternalAccount(email, excluded)` in `src/lib/growth/weekly-funnel.ts`; rows loaded by `GET /api/ops/funnel` (Bearer `HEALTH_TOKEN`); weekly active sets written by `recordActiveUser` / `recordActivePreview` in `src/lib/growth/activity.ts`. Contract and seat ownership: `docs/team/FUNNEL.md`.
+- **Returns**: per Central week (Monday start) counts for the five stages plus named gaps (`notes`). Counts only, never an email or id.
+- **Rule**: every team number about users (the Monday brief, seat reports, growth claims) comes from this one count, with test, agent and team accounts excluded by `isInternalAccount`.
+- **Anti-pattern**: a seat counting users by hand from auth, a second test-account filter, or a report that pastes emails.
+- **Bug class avoided**: 2026-11-30 nobody on the team could answer "how many new users this week". Locked by `evals/weekly-funnel.test.ts`.
+
+### Daily growth stats (Isaiah's morning report)
+
+- **Canonical**: `buildDailyFunnel(input)` + `renderDailyMarkdown(f)` in `src/lib/growth/daily-funnel.ts`; rows loaded by `GET /api/ops/funnel/daily` through the shared loaders in `src/lib/growth/funnel-load.ts`; Resend tracking kept on by `readResendTracking({ ensure: true })` in `src/lib/growth/resend-tracking.ts` (`POST /api/ops/email-tracking`).
+- **Returns**: per Central day signups, visits, paid (from Stripe), checkouts, active accounts, Coach questions, sends per email type; 7-day opens and clicks per email type; paying total and monthly revenue; named gaps.
+- **Rule**: paid conversions come from Stripe, never `subscriptions.created_at` (the signup time). Opens and clicks are attributed to an email type by matching each Resend email to the send ledger row for the same recipient within `MATCH_WINDOW_MS`; unverified tracking prints "not tracked", never 0%. Same internal-account filter as the weekly count.
+- **Anti-pattern**: counting purchases from the `subscriptions` row's creation time, a second open-rate calculation per surface, or turning tracking on by hand in a dashboard.
+- **Bug class avoided**: 2026-12-05 Isaiah asked for daily stats the night Founder Pro went live; the weekly count would have dated every purchase to the buyer's signup day. Locked by `evals/daily-funnel.test.ts`.
 
 ### Feature flags and experiments
 
@@ -504,6 +528,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rules**: control first and equal to current behavior (a flag never hides a feature users rely on by default); deterministic FNV-1a bucketing salted by flag key; every flag carries `owner` + `expires`, and `evals/flags.test.ts` fails CI on an expired flag.
 - **Anti-pattern**: an ad-hoc `process.env.SOMETHING_ENABLED` toggle, a `Math.random()` split, or a client-only experiment assignment that can flicker between renders. Register the flag instead.
 - **Bug class avoided**: experiments that cannot be turned off without a revert, users flipping between arms, and stale experiments piling up.
+
+### Founder Pro price (every surface that prints or charges a Pro price)
+
+- **Canonical**: `FOUNDER_PRO`, `founderProPrice(plan)`, `stripePriceMismatch(plan, price)`, `founderProFull(n)` and `FOUNDER_PRO_FLAG_UNIT` in `src/lib/billing/founder-pro.ts`
+- **Returns**: the decided offer ($10 a month, $90 a year, 100 seats; Isaiah decision card 2026-12-02), button labels, and the reason a Stripe price does not charge exactly that.
+- **Rule**: /account buttons, /pricing (C-028 text) and `/api/checkout` read these numbers and the one flag `founder_pro_offer` (unit "pricing"), so every surface flips together. Checkout refuses a closed offer (403) and a full set of seats (409). The Stripe price is resolved by `ensureFounderProPrice(stripe, plan)` in `src/lib/billing/founder-pro-stripe.ts`: the active price under lookup key `founder_pro_{monthly,annual}_v1` that passes `stripePriceMismatch`, else the env price if it passes, else a new price created on the Pro product with that key. The webhook knows these prices by `isFounderProLookupKey`. `/api/ops/stripe-prices` (HEALTH_TOKEN; GET reports, POST ensures) is called hourly by the incident watch, which opens an incident when the prices are not ready or the key is in test mode.
+- **Seats**: `founderProSeatsTaken()` / `founderProSoldOut()` in `src/lib/billing/founder-pro-seats.ts` is the one seat count; /api/checkout gates on it; once it is full /pricing and /account print `FOUNDER_PRO_SOLD_OUT` instead of buttons (the /pricing ticker says sold out) and the /home strip hides entirely. A signed-out buyer is sent to sign in with `next` set to `GET /api/checkout?plan=...` (`checkoutLoginPath`), so sign-in lands in Stripe; a new account's `dg_signup` flag rides through Stripe's return URLs so GA4 `sign_up` still fires.
+- **Anti-pattern**: a literal Pro price in a page, email or tracking event, a checkout that trusts the Stripe price id without checking the amount, or a price made by hand in the Stripe dashboard.
+- **Bug class avoided**: 2026-12-04 funnel audit. /account offered "$99/yr" and "$14" while the decided offer was $90 / $10. Locked by `evals/founder-pro-price.test.ts`.
 
 ### Model spend accounting (cost per call, per user)
 

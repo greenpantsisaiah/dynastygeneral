@@ -45,6 +45,13 @@ const plays = (p: LineupPlayer, asOf: Date) => (p.kickoff ? atWhen(p.kickoff.at,
 /** League names can end in a period ("12 Man."): never print "12 Man..". */
 export const tidy = (t: string) => t.replace(/([^.\s])\.\.(?=\s|$)/g, "$1.");
 
+/**
+ * The league name every lineup button prints ("Fix {name} lineup"). The
+ * renderers and the lineup-link check (links.ts lintLineupLinks) both read it
+ * here, so the check compares a button against exactly what was printed.
+ */
+export const buttonLeagueName = (leagueName: string) => tidy(leagueName.trim());
+
 /** "about 8 in 10" style odds for a chance, capped so it never reads as certain. */
 export function inTen(p: number): string {
   if (p >= 0.95) return "better than 9 in 10";
@@ -69,6 +76,10 @@ export function faShort(fa: StrategistFix["freeAgent"]): string {
 }
 /** "Kenneth Gainwell (PIT RB, 21.8 last week)": the reason he has a role rides with the name (design-qa on #332). */
 export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
+  // The role once (OR7, design-qa on #454): a depth-chart starter reads "(TEN TE1)", not "(TEN TE, TEN's starting TE)".
+  // A depth-chart spot prints as the approved tag "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
+  if (fa.reason === `${fa.team}'s starting ${fa.pos}`) return `${fa.name} (${fa.team} ${fa.pos}1)`;
+  if (fa.reason.endsWith("'s backup") && fa.depth) return `${fa.name} (${fa.team} ${fa.pos}${fa.depth})`;
   return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})`;
 }
 
@@ -241,13 +252,13 @@ export function ifOutClause(c: PendingCheck, where = false): string {
 }
 
 /** ifOutMove's short form: the free agent by name only ("start free agent Emanuel Wilson"). */
-function ifOutMoveShort(c: PendingCheck): string {
+export function ifOutMoveShort(c: PendingCheck): string {
   if (c.replacement) return ifOutMove(c);
   return c.freeAgentName ? `start free agent ${c.freeAgentName}` : `start a free-agent ${c.pos ?? "player"}`;
 }
 
 /** What to do if he is ruled out: start the bench fit, pick up the named free agent, or any free agent at his position. */
-function ifOutMove(c: PendingCheck, many = false): string {
+export function ifOutMove(c: PendingCheck, many = false): string {
   if (c.replacement) return `start ${c.replacement}`;
   if (c.freeAgent) return `pick up free agent ${c.freeAgent} and start him`;
   return many ? `pick up the best free-agent ${c.pos ?? "player"} for each one and start them` : `pick up the best free-agent ${c.pos ?? "player"} and start him`;
@@ -546,7 +557,21 @@ function stakesWeight(l: LeagueLineup | undefined): number {
 }
 
 /** 0 = a hole (empty, bye, Out), 1 = a start-the-fallback-now swap, 2 = a rate or matchup swap. */
-type Move = { at: number; clause: string; /** The same move with surnames, for a headline that would run past 3 phone lines. */ short: string; kind: 0 | 1 | 2; swing?: number; league?: string; by: "strategist" | "moneyball" };
+export type Move = {
+  at: number;
+  clause: string;
+  /** The same move with surnames, for a headline that would run past 3 phone lines. */
+  short: string;
+  kind: 0 | 1 | 2;
+  swing?: number;
+  league?: string;
+  leagueId?: string;
+  by: "strategist" | "moneyball";
+  /** The move without its league and clock, for a row that prints both beside it ("Start X for Y"). */
+  row: string;
+  /** Why, as one plain fact from the same read ("Bigsby is on IR in Sleeper."). */
+  why: string;
+};
 
 /**
  * Every lineup move the email asks for, in ONE order shared by the headline
@@ -565,25 +590,48 @@ function movesWhen(p: LineupPanel, at: number): string {
   return isSameCtDay(new Date(at), asOf) ? " today" : " this week";
 }
 
-function collectMoves(p: LineupPanel): Move[] {
+/** Why a hole needs filling, from the Sleeper read the fix came from. */
+function fixWhy(f: StrategistFix): string {
+  const st = f.starter;
+  // Surnames: the move line right above already names both players in full (option A, Isaiah 2026-12-05).
+  const injury = (st?.injury ?? "out").toLowerCase() === "ir" ? "on IR" : `listed ${st?.injury ?? "out"}`;
+  const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${surname(st!.name)} is on bye.` : `${surname(st!.name)} ${st!.offRoster ? `is ${st!.offRoster}` : `is ${injury}`} in Sleeper.`;
+  const r = f.replacement;
+  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent ? " Nobody on your bench fits." : "";
+  return `${lead}${fill}`;
+}
+const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
+function fallbackWhy(f: StrategistFix): string {
+  const st = f.starter!, r = f.replacement!;
+  const a = ppgOf(r), b = ppgOf(st);
+  return `${st.name} is ${st.injury ?? "a game-time call"} and ${r.name} plays first${a && b ? `; ${r.name} averages ${a} to his ${b}` : ""}.`;
+}
+function rateWhy(bench: LineupPlayer, starter: LineupPlayer): string {
+  const a = ppgOf(bench), b = ppgOf(starter);
+  return a && b ? `${surname(bench.name)} averages ${fmt1(bench.ppg!.raw)} points a game; ${surname(starter.name)} averages ${fmt1(starter.ppg!.raw)}.` : `${bench.name} has the higher scoring rate this season.`;
+}
+
+export function collectMoves(p: LineupPanel): Move[] {
   const moves: Move[] = [];
-  const add = (l: LeagueLineup, at: number, kind: Move["kind"], by: Move["by"], mk: (nm: (n: string) => string, tight: boolean) => string) =>
-    moves.push({ at, kind, by, league: l.leagueName, clause: mk((n) => n, false), short: mk(surname, true) });
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const add = (l: LeagueLineup, at: number, kind: Move["kind"], by: Move["by"], why: string, mk: (nm: (n: string) => string, tight: boolean, bare: boolean) => string) =>
+    moves.push({ at, kind, by, league: l.leagueName, leagueId: l.leagueId, clause: mk((n) => n, false, false), short: mk(surname, true, false), row: tidy(cap(mk((n) => n, false, true))), why: tidy(why) });
   for (const l of p.leagues) {
     const by = (d: Date | null) => (d ? ` by ${ctWhen(d, l.asOf)} CT` : "");
+    const where = (bare: boolean, d: Date | null) => (bare ? "" : ` in ${l.leagueName}${by(d)}`);
     for (const f of l.fixes) {
       if (f.kind === "game_time") continue;
       const r = f.replacement;
-      add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", (nm, tight) => f.kind === "empty"
-        ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)} in ${l.leagueName}${by(f.lock)}` : `fill the empty ${slotLabel(f.slot)} in ${l.leagueName} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by(f.lock)}${tight ? "" : " (no bench fit)"}`
-        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)} in ${l.leagueName}${by(f.lock)}` : `replace ${nm(f.starter!.name)} in ${l.leagueName} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by(f.lock)}${tight ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
+      add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", fixWhy(f), (nm, tight, bare) => f.kind === "empty"
+        ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${bare ? "" : by(f.lock)}${tight || bare ? "" : " (no bench fit)"}`
+        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${bare ? "" : by(f.lock)}${tight || bare ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
     }
     for (const f of l.fixes) {
       const r = f.replacement;
-      if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", (nm) => `start ${nm(r.name)} over ${nm(f.starter!.name)} in ${l.leagueName}${by(r.kickoff!.at)}`);
+      if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", fallbackWhy(f), (nm, _t, bare) => `start ${nm(r.name)} over ${nm(f.starter!.name)}${where(bare, r.kickoff!.at)}`);
     }
-    for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", (nm) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)} in ${l.leagueName}${by(s.lock)}`);
-    for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", (nm, tight) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)} in ${l.leagueName}${by(m.lock)}${tight ? "" : " (better matchup)"}`);
+    for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", rateWhy(s.bench, s.starter), (nm, _t, bare) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)}${where(bare, s.lock)}`);
+    for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
   }
   for (const m of moves) m.swing = stakesWeight(p.leagues.find((x) => x.leagueName === m.league));
   moves.sort((a, b) => a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0) || a.kind - b.kind);
@@ -793,7 +841,7 @@ export function renderPanelHtml(a: PanelArgs): string {
         .map((l) => {
           const verb = actionVerb(l);
           const sub = l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff";
-          return `<div style="display:inline-block;vertical-align:top;margin:0 8px 10px 0;"><a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background-color:${C.ink};padding:8px 11px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb} ${esc(l.leagueName)} &rarr;</a><div style="font:11px ${SANS};color:${C.mute};margin-top:3px;">${sub}</div></div>`;
+          return `<div style="display:inline-block;vertical-align:top;margin:0 8px 10px 0;"><a href="${esc(a.lineupHref(l.leagueId))}" style="display:inline-block;font:700 12px ${SANS};color:#fff;background-color:${C.ink};padding:8px 11px;border-radius:7px;text-decoration:none;white-space:nowrap;">${verb} ${esc(buttonLeagueName(l.leagueName))} &rarr;</a><div style="font:11px ${SANS};color:${C.mute};margin-top:3px;">${sub}</div></div>`;
         })
         .join("")}</div>`
     : "";
@@ -813,7 +861,7 @@ export function renderPanelText(a: PanelArgs): string {
   const acts = a.buttons === false ? [] : actionLeagues(a.panel);
   if (acts.length) {
     out.push("OPEN EACH LINEUP, IN KICKOFF ORDER");
-    for (const l of acts) out.push(`  ${actionVerb(l)} ${l.leagueName}${l.lock ? ` (locks ${ctWhen(l.lock, l.asOf)})` : ""}: ${a.lineupHref(l.leagueId)}`);
+    for (const l of acts) out.push(`  ${actionVerb(l)} ${buttonLeagueName(l.leagueName)}${l.lock ? ` (locks ${ctWhen(l.lock, l.asOf)})` : ""}: ${a.lineupHref(l.leagueId)}`);
   }
   return out.join("\n");
 }
@@ -840,6 +888,8 @@ export interface LineupDesk {
   skipped: string | null;
   /** Named lineup moves this week (the "N decisions today" count), for the /home short headline. */
   count: number;
+  /** "today" only when the first move locks today (CT), as the email headline says (movesWhen; #310). */
+  countWhen?: "today" | "this week";
   /** The first move as a sentence ("Put X in your empty K in 777. by 12:00 PM CT."), or null. */
   first: string | null;
   /** One row per league that needs a look, in kickoff order: the short verdict beside its button (/home). */
@@ -947,6 +997,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   return {
     week: p.week,
     count: moves.length,
+    countWhen: moves[0] ? (movesWhen(p, moves[0].at) === " today" ? "today" : "this week") : "this week",
     first: moves[0] ? tidy(`${cap(moves[0].clause)}.`) : null,
     rows: actionLeagues(p).map((l) => ({
       leagueId: l.leagueId,

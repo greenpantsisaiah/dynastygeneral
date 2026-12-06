@@ -32,6 +32,7 @@ import { GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { EMAIL_LABEL, isSlot, recordSendNow, slotDate, verifySendNow, type SendSlot } from "@/lib/email/holds";
 import { GET as runWeeklyBrief } from "@/app/api/cron/weekly-brief/route";
 import { GET as runGameDay } from "@/app/api/cron/game-day/route";
+import { btn, esc, p, sendNowPage, sendNowResultHtml, sendNowResultView } from "@/lib/email/send-now-result";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -88,22 +89,7 @@ function sameOrigin(request: Request, url: URL): boolean {
   return !!origin && origin === url.origin;
 }
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-function page(title: string, body: string, status = 200): Response {
-  return new Response(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head>
-<body style="margin:0;background:#EFEBE3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#15181D;">
-<main style="max-width:520px;margin:40px auto;padding:24px 20px;background:#fff;border-radius:10px;">
-<div style="font:700 11px/1 'SFMono-Regular',Menlo,monospace;letter-spacing:.16em;color:#B8730B;">DYNASTY GENERAL</div>
-<h1 style="font:700 24px/1.25 Georgia,serif;margin:12px 0 0;">${esc(title)}</h1>${body}</main></body></html>`,
-    { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
-  );
-}
-
-const p = (t: string) => `<p style="font-size:15px;line-height:1.55;color:#46505E;margin:12px 0 0;">${t}</p>`;
-const btn = (label: string) =>
-  `<form method="post" style="margin-top:18px;"><button type="submit" style="font:700 15px -apple-system,Helvetica,Arial,sans-serif;padding:12px 18px;border-radius:6px;border:1px solid #15181D;background:#15181D;color:#fff;cursor:pointer;">${esc(label)}</button></form>`;
+const page = sendNowPage;
 
 const INVALID = () => page("This link does not work", p("The Send now link is incomplete or was changed. Use the button in the latest preview email, or /admin/email."), 400);
 const STALE = (email: SendNowEmail) =>
@@ -168,28 +154,15 @@ export async function POST(request: Request): Promise<Response> {
   }
   console.log("[email:send-now:result]", JSON.stringify({ email: who.email, version: slot.version, ...result }));
 
+  if (result.ok !== false && result.note === "already_broadcast_this_week") {
+    return page("Everyone already has it", p(`This week's ${EMAIL_LABEL[who.email]} already went out. Nobody was emailed twice.`));
+  }
   if (result.ok === false || result.mode !== "broadcast") {
     const why = result.note === "not_regular_season" ? "It is not the NFL regular season." : result.mode === "held" ? "This send is held. Release it from the Hold link first." : `The send was refused (${esc(result.error ?? result.reason ?? result.mode ?? "unknown")}).`;
     return page("Nothing was sent", p(why), 409);
   }
-  const n = (x: number | undefined) => x ?? 0;
-  const lines = [
-    `Sent to ${n(result.sent)} ${n(result.sent) === 1 ? "person" : "people"}.`,
-    n(result.failed) ? `${n(result.failed)} failed to send.` : "No sends failed.",
-    n(result.skipped) ? `${n(result.skipped)} skipped (already sent this week or opted out).` : "",
-    n(result.lint_blocked) ? `${n(result.lint_blocked)} held by the content check.` : "",
-    n(result.lint_warned) ? `${n(result.lint_warned)} sent with a flagged line; the team has an alert to fix it.` : "",
-  ].filter(Boolean);
-  // Show what the content check flagged, most common first, so a blocked
-  // send says why instead of just a count.
-  const reasons = Object.entries(result.lint_reasons ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const reasonList = reasons.length
-    ? p("Held because:") +
-      `<ul style="font-size:14px;line-height:1.5;color:#46505E;margin:8px 0 0;padding-left:20px;">${reasons.map(([r, c]) => `<li>${esc(r)} (${c} ${c === 1 ? "brief" : "briefs"})</li>`).join("")}</ul>`
-    : "";
-  const more = n(result.deferred) > 0;
-  return page(
-    more ? "Partly sent" : "Sent",
-    p(esc(lines.join(" "))) + reasonList + (more ? p(`${n(result.deferred)} more were not reached in time.`) + btn("Send to the rest") : ""),
-  );
+  // Lead with the verdict in numbers, then who still needs it and what
+  // happens to them (Isaiah, 2026-12-05: "I cannot tell if it did or didn't send").
+  const view = sendNowResultView(result);
+  return page(view.title, sendNowResultHtml(view));
 }

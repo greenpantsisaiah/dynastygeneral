@@ -15,6 +15,7 @@ import { PreviewSignInLink } from "@/components/home/preview-sign-in-link";
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { getOptionalUser } from "@/lib/auth/session";
+import { recordActivePreview } from "@/lib/growth/activity";
 import { isAdminEmail } from "@/lib/auth/admin";
 import { flagOn } from "@/lib/flags/server";
 import { createClient } from "@/lib/supabase/server";
@@ -27,6 +28,9 @@ import { holdAsk } from "@/lib/email/trade-desk/render";
 import { closedTradeNote, emailedTradeIsOpen, loadEmailedTradeById, loadEmailedTrades, type EmailedTradeLookup } from "@/lib/decisions/emailed";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { ClosedNote, TradeCard } from "@/components/home/decision-feed";
+import { FounderProStrip } from "@/components/home/founder-pro-strip";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { FocusScroll } from "@/components/home/focus-scroll";
 import { DecisionHome } from "@/components/home/decision-feed";
 import { lineupPagePath } from "@/lib/email/game-day/links";
@@ -105,6 +109,8 @@ export default async function HomePage({
   // Signed-out preview: the cookie is replayable for 24h, and each build
   // runs season simulations for every league. Per-IP limits first, then one
   // shared build per username per week (preview-cache.ts).
+  // Growth funnel stage 3 (usage): signed-out preview visitors, hashed.
+  if (previewUsername) recordActivePreview(previewUsername);
   if (previewUsername) {
     const ip = clientIpFromHeaders(await headers());
     const [burst, daily] = await Promise.all([
@@ -162,6 +168,8 @@ export default async function HomePage({
     : null;
 
   const q = new URLSearchParams({ username, season: nfl.season }).toString();
+  const showFounderPro = founderProOpen() && user?.tier !== "pro" && !previewUsername;
+  const founderProSoldOutNow = showFounderPro ? await founderProSoldOut() : false;
   return (
     <>
       <SiteNav />
@@ -177,7 +185,7 @@ export default async function HomePage({
             leagueName: h.leagueName,
             line: h.line,
             changedFrom: h.changedFrom ?? null,
-            coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h))}`,
+            coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h, { from: "app" }))}`,
           }))}
           lineups={lineups}
           teams={leagues.flatMap((l) => {
@@ -193,6 +201,7 @@ export default async function HomePage({
             allLeagues: "/leagues",
           }}
         />
+        {showFounderPro && !founderProSoldOutNow ? <FounderProStrip /> : null}
       </main>
     </>
   );

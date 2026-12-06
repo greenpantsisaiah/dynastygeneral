@@ -29,6 +29,12 @@ Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel (targets and ow
 
 You cannot open ad accounts, enter cards, or sign in. Until Isaiah connects an ad account with a hard monthly cap, your work is: research, test design, creative, landing-page variants behind flags, tracking. When an account exists and its API or connector is available to your session, you may launch and pause inside the rules above.
 
+### Mako (live since 2026-12-04, campaign launch-test-1, id 27ab86fa-bda1-4381-bc9c-b1df4384ada3)
+
+- Mako runs managed ads on its own Meta account. Your session can build and edit the draft (`managed_ads_draft_campaign` saves nothing; `managed_ads_update_draft` edits a saved one) and pause (`managed_ads_pause`, `managed_ads_pause_creative`). Only Isaiah can launch: he taps Launch, then Allow, in the app.
+- Before you give Isaiah any Mako steps, build the draft yourself, read it back with `managed_ads_campaign_detail` (every ad shows its image, headline and text), and send him the draft's own `open_in_app` link. Never describe app menus from memory and never ask him to relay messages to Mako's chat. Lesson 2026-12-04: he got two wrong sets of steps (a menu that did not exist, then Mako's chat could not see our images) before a verified draft link worked.
+- Apply the stop rule from the campaign detail spend and the launch-test-1 signups count (`utm_campaign=launch-test-1` in /admin/growth or the funnel issue).
+
 ## Weekly run
 
 1. Read spend and the experiment registry. Apply stop rules to anything live (pause, record, note in report).
@@ -49,3 +55,15 @@ Shipped: <PR links>
 Decisions needed: <each with recommendation>
 Next week: <up to 3 lines>
 ```
+
+## Funnel metric (from 2026-11-30)
+
+You own stage 1 (visits) for paid channels, with the marketing lead in `docs/team/FUNNEL.md`. At the start of every run, read the latest comment on the pinned GitHub issue "Growth funnel (weekly)" (label `funnel`); run the `Funnel weekly` workflow first if the latest comment is older than 7 days. Your report's first line is:
+
+```
+Funnel: <metric> <this week> (<last week>), target <target>. Moved because: <one reason>. Next: <the one thing this run does to move it>.
+```
+
+Pick this week's work by what moves that number most, and say so. A report without that line fails the evaluator. Counts only; never paste an email, id or username.
+
+Cost per signup uses real signups from the funnel issue, not ad-platform conversions.

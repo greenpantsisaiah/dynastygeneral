@@ -2,7 +2,9 @@
  * Renders the league page posture banner for every dynasty / keeper league
  * in the committed real-league snapshot, offline. Same posture inputs the
  * league page and /home read (classifyRosterPosture + rosterValueRank over
- * the buildLeagueContext priced pool). Champion history is not in the
+ * the buildLeagueContext priced pool, plus the season input from
+ * loadContendOrSellVerdict + loadPostureSeason: title odds in the regular
+ * season, the winners bracket in the playoffs). Champion history is not in the
  * snapshot, so the teardown branch is not exercised here.
  *
  * Usage: npx tsx scripts/render-posture-from-snapshot.tsx <username> <out.html> [--css=path]
@@ -24,8 +26,14 @@ async function main() {
   const { buildLeagueContext } = await import("../src/lib/engine/league-context");
   const { classifyRosterPosture, rosterValueRank } = await import("../src/lib/strategy/posture/detect");
   const { leagueKind } = await import("../src/lib/email/build-brief");
+  const { loadContendOrSellVerdict } = await import("../src/lib/strategy/verdict/load");
+  const { loadPostureSeason } = await import("../src/lib/strategy/posture/season");
+  const { tradeWindow } = await import("../src/lib/strategy/verdict/trade-window");
+  const { buildFormatRulesFromSnapshot } = await import("../src/lib/engine/llm-contract");
   const { PostureBanner } = await import("../src/components/league/posture-banner");
-  const ns = snap.nfl_state as { season: string };
+  const ns = snap.nfl_state as { season: string; week?: number | string | null; season_type?: string | null };
+  const nflWeek = ns.week != null ? Number(ns.week) : null;
+  const seasonType = ns.season_type ?? null;
   const su = await getUserByUsername(username);
   if (!su) throw new Error("no user");
   const parts: string[] = [];
@@ -37,14 +45,25 @@ async function main() {
     const mine = ctx.snapshot.rosters.find((r) => r.is_me);
     if (!mine) continue;
     const vals = ctx.pricedPool.playerValuesById;
+    const res = await loadContendOrSellVerdict({ league: lg, snapshot: ctx.snapshot, nflWeek, seasonType, playerValuesById: vals }).catch(() => null);
+    const season = await loadPostureSeason({
+      league: lg,
+      rosterId: mine.roster_id,
+      teams: ctx.snapshot.total_teams,
+      nflWeek,
+      seasonType,
+      verdict: res && res.ok ? res.verdict : null,
+      logTag: "render-posture",
+    });
     const posture = classifyRosterPosture({
       snap: ctx.snapshot,
       myRosterId: mine.roster_id,
       myCurrentValueRank: rosterValueRank({ snap: ctx.snapshot, rosterId: mine.roster_id, valueOf: (id) => vals[id] }),
       totalTeams: ctx.snapshot.total_teams,
       championHistory: null,
+      season,
     });
-    parts.push(`<h2 class="mt-6 font-semibold">${lg.name}</h2>${renderToStaticMarkup(<PostureBanner posture={posture} longTerm />)}`);
+    parts.push(`<h2 class="mt-6 font-semibold">${lg.name}</h2>${renderToStaticMarkup(<PostureBanner posture={posture} longTerm tradesOpen={tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), nflWeek).open} />)}`);
     console.log(`${lg.name}: ${posture.headline}`);
   }
   const css = cssPath ? readFileSync(cssPath, "utf8") : "";

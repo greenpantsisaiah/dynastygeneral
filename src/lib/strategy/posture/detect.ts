@@ -13,6 +13,9 @@
  */
 
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
+import { isContending } from "@/lib/strategy/verdict/title-race";
+import { formatOdds, formatShare } from "@/lib/strategy/verdict/format-odds";
+import { TITLE_RACE_BRACKET, type PostureSeason } from "@/lib/strategy/posture/season";
 import {
   computeOwnedFuturePicks,
   totalFuturePickValue,
@@ -135,8 +138,13 @@ export function headlineFor(
   switch (category) {
     case "contender":
       return `${value}, ${future}: ${year ? `a ${year}` : "a"} contender that keeps its picks.`;
-    case "win_now":
-      return `${value} but ${future}: ${year ? `the title push is ${year}` : "the title push is this season"}.`;
+    case "win_now": {
+      // "but" only when the two ranks pull apart (strong now, thin later).
+      // A season-driven win-now can be weak on both (design-qa #412:
+      // "9th of 12 in roster value but 7th in future picks").
+      const joiner = v != null && f != null && v <= n / 2 && f > n / 2 ? " but " : ", ";
+      return `${value}${joiner}${future}: ${year ? `the title push is ${year}` : "the title push is this season"}.`;
+    }
     case "balanced":
       // The classifier's mixed-signal fallback also lands here (e.g. 5th
       // now, 11th in picks), so each axis is described on its own
@@ -165,6 +173,15 @@ export function classifyRosterPosture(args: {
     peak_year: number | null;
     peak_score: number | null;
   } | null;
+  /**
+   * This season's standing (posture/season.ts): the verdict's simulated
+   * title odds in the regular season, the bracket state in the fantasy
+   * playoffs. Roster value and picks are the multi-year read; a team still
+   * in the title race this season is never labeled tank, rebuilder or
+   * teardown. Every caller passes it (/home tile, welcome email, league
+   * page banner, Coach posture) via loadPostureSeason / postureSeason.
+   */
+  season?: PostureSeason | null;
 }): RosterPosture {
   const {
     snap,
@@ -301,6 +318,36 @@ export function classifyRosterPosture(args: {
         ? "Top half in roster value but bottom 3 in future picks: competitive now, thin later."
         : "Bottom half in roster value without top-half future picks: neither a contender nor a stocked rebuild.",
     );
+  }
+
+  // Season results outrank the roster-value read. A 9-3 title favorite
+  // with an old, low-value roster wore "Tank" beside "the 9-3 title
+  // favorite" on /home (ad funnel audit 2026-12-04, ladovina11, Sunday
+  // Empire). Still contending (title odds at or above an average team's
+  // share, the same line the analysts draw) means the push is this season.
+  const season = args.season ?? null;
+  const contendingNow = season
+    ? "title_pct" in season
+      ? isContending(season.title_pct, season.teams)
+      : TITLE_RACE_BRACKET.includes(season.bracket)
+    : false;
+  const seasonLine = !season || !contendingNow
+    ? null
+    : "title_pct" in season
+      ? `This season outranks the roster value: ${formatOdds(season.title_pct, { style: "symbol" })} to win the league, against an average team's ${formatShare(1 / Math.max(2, season.teams))}.`
+      : season.bracket === "champion"
+        ? "This season outranks the roster value: league champion."
+        : season.bracket === "bye"
+          ? "This season outranks the roster value: a playoff bye, still in the title race."
+          : "This season outranks the roster value: still alive in the playoff bracket.";
+  // Balanced flips too: its lens ("neither the roster nor the picks lead,
+  // pick one direction") would tell a title favorite to hedge, and /home
+  // and the league page must give one label for one team.
+  if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown" || category === "balanced")) {
+    category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
+    confidence = 0.7;
+    signals.length = 0;
+    signals.push(seasonLine);
   }
 
   // Contender window. Use the forecast peak_year when available; for

@@ -15,7 +15,8 @@ Month-to-date: $0 spent, $200 committed, of the $500 hard ceiling.
 | Date | Role | Item | Channel | Amount (USD) | Approved by | Running total |
 |---|---|---|---|---|---|---|
 | 2026-12-04 | growth-paid | Weekly check: no ad running. Mako lists 0 managed campaigns; the GROW-T5 draft ($200 on Mako managed ads, Mastercard on file) is not launched. The 2026-11-26 $200 commitment now funds GROW-T5 alone; GROW-T4 Reddit is deferred | Meta via Mako | 0 (200 committed) | Isaiah, 2026-11-26 decision card; launch needs his go after the launch gate | 0 |
+| 2026-12-04 | growth-paid | GROW-T5 launched: Mako managed campaign launch-test-1 (Meta, US 21+, $20/day incl. 20% Mako fee, 3 ads from approved claims C-007/C-018/C-020). Mako charged $60 at launch (3 days); tops up toward the $200 cap. Stop rule: pause at $75 with zero signups, or cost per signup over $25 after $100 | Meta via Mako | 60 (200 committed) | Isaiah, decision card 2026-12-04 4:38 PM CT ("Go: $200 on Meta, Reddit on hold"); he tapped Launch in Mako | 60 |
 
-Month-to-date: $0 spent, $200 committed, of the $500 hard ceiling.
+Month-to-date: $60 charged, $200 committed, of the $500 hard ceiling.
 
 Known recurring costs not yet measured: Anthropic API for Coach and briefings (estimate about $12 per Pro user per month, see `src/lib/budget.ts` counters), Vercel, Supabase, Upstash. The chief of staff replaces these estimates with billed numbers once Isaiah connects billing exports.

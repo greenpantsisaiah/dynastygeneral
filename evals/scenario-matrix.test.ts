@@ -670,7 +670,8 @@ async function main() {
           const stepTime = (t: string) => t.match(/ by ((?:(?:Sun|Mon|Thu|Sat) )?\d+:\d+ (?:AM|PM)) CT/)?.[1] ?? "";
           const tieBad = steps.filter((t, i) => i > 0 && !!stepTime(t) && stepTime(t) === stepTime(steps[i - 1]) && rankOf(stepLeague(t)) > rankOf(stepLeague(steps[i - 1])));
           check(`${sc.name}: same-time moves list the higher-stakes playoff game first`, tieBad.length === 0, `${tieBad.join(" | ")} || ${box}`);
-          check(`${sc.name}: a no-fit fix is a free agent everywhere, never a waiver pickup`, !/waiver/i.test(email.text));
+          // The lineup part names a no-fit fix as a free agent; "Waivers" is its own part (option A, 2026-12-05).
+          check(`${sc.name}: a no-fit fix is a free agent everywhere, never a waiver pickup`, !/waiver/i.test(email.text.split(/\n2\. WAIVERS/)[0]));
           check(`${sc.name}: "That is your big game" never follows a list of other leagues`, !/Then [^.]*\. That is your big game/.test(panelHeadline(panel)), panelHeadline(panel));
           // A keep-in claim never says "outscores" with numbers that show the opposite (live week 16:
           // "Woody Marks outscores him this season (7.8 points a game to his 8.2)").
@@ -750,6 +751,26 @@ async function main() {
         }
         if (sc.name === "sunday_send") check(`${sc.name}: the fixture has a contending seller with sell candidates`, contendingSellers > 0, `${contendingSellers}`);
         check(`${sc.name}: a contending seller is never told to sell to its title rival`, armedRivals.length === 0, armedRivals.slice(0, 3).join(" | "));
+        // A team still in this season's title race (odds at or above an average
+        // team's share, or alive / on a bye / champion in the bracket) never wears
+        // a tank, rebuilder or teardown label (design-qa on #412: the label went
+        // back to "Tank" for a 9-3 team once the bracket started).
+        const NOT_CONTENDING_LABELS = new Set(["tank", "rebuilder", "teardown"]);
+        const mislabeled: string[] = [];
+        let racingLabeled = 0;
+        for (const l of leagues) {
+          const cat = l.character?.posture?.category;
+          if (!cat) continue;
+          const v = l.verdict;
+          const racing = v
+            ? isContending(v.odds.title_pct, Object.values(v.league_odds).length)
+            : !!l.playoff && ["alive", "bye", "champion"].includes(l.playoff.status.kind);
+          if (!racing) continue;
+          racingLabeled++;
+          if (NOT_CONTENDING_LABELS.has(cat)) mislabeled.push(`${l.leagueName}: ${cat}`);
+        }
+        if (sc.name === "playoffs_week15") check(`${sc.name}: the fixture has a labeled team still in the bracket`, racingLabeled > 0, `${racingLabeled}`);
+        check(`${sc.name}: a team in the title race is never labeled tank / rebuilder / teardown`, mislabeled.length === 0, mislabeled.join(" | "));
         const model = buildTradeDeskModel({ ownerName: "izzy", tier: "pro", resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
         const { items, digest } = buildDecisionItems({ model, season: ns.season });
         const tiles = leagues.flatMap((l) => {
