@@ -167,7 +167,14 @@ and \`cannot_play\`, and a starter tagged Out or IR (or with
 \`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. Every \`me.players\` entry carries
 \`injury_status\` (Out, IR, Doubtful, Questionable, or null): never list a
 player who is Out or on IR as a starter or as starter quality this week.
-Call a player a starter ONLY when he is in \`starters\`; anyone else who is
+Call a player a starter ONLY when he is in \`starters\`. A name in
+\`bench\` is on the bench: say so first, in those words, even when the
+user calls him "playing today". When the user asks whether to start a bench
+player, answer from his \`vs\`: name the starter he would replace and
+both players' points a game; when \`clears\` is false say the engine
+leaves the starter in because the gap is not clear enough to swap, and when
+it is true the move is in \`moves\`. Never call a lineup "optimal" or
+"set" by putting a bench player in it. Anyone else who is
 hurt is on the bench or in a reserve slot, so say that (never "three
 starters are out" when one is). With no \`me.lineup_call\` (best ball, a
 skipped week) there is no lineup to read, so call no one a starter: name
@@ -1057,6 +1064,8 @@ export type CoachPrompt =
       leagueState: ReturnType<typeof buildLeagueState>;
       nextPickLabel: string | null;
       standingCallName: string | null;
+      /** This week's lineup call (null when there is none), for the post-model lineup check. */
+      lineupCall: import("./lineup-call").CoachLineupCall | null;
     };
 
 export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachPrompt> {
@@ -2293,5 +2302,6 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     leagueState,
     nextPickLabel: pickApproach?.my_pick_label ?? null,
     standingCallName: decision?.recommendation.name ?? null,
+    lineupCall: coachLineup.call,
   };
 }

@@ -275,6 +275,15 @@ export interface LeagueLineup {
   lock: Date | null;
   /** The starting lineup as read at send time, slot by slot (null id = empty slot). Saved with the emailed calls. */
   startersAtSend?: Array<{ slot: string; id: string | null; name: string | null; injury?: string | null; offRoster?: string | null }>;
+  /**
+   * The bench as read now (not starting, not IR or taxi), each healthy skill
+   * player with his points a game and the engine's read against the weakest
+   * unlocked starter he fits: `clears` is true only when the gap reaches the
+   * swap bar (SWAP_Z). Coach reads it so a bench player is never called a
+   * starter (Isaiah 2026-12-06, 12 Man.: Coach said Barkley "is starting at
+   * RB" while Sleeper had him on the bench behind Ollie Gordon II).
+   */
+  benchAtSend?: Array<{ id: string; name: string; pos: Position | null; injury: string | null; offRoster: string | null; ppg: number | null; games: number; vs: { slot: string; starter: string; starterPpg: number | null; clears: boolean } | null }>;
   /** Bracket state when this is a fantasy playoff week (null in the regular season). */
   playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
@@ -829,6 +838,22 @@ export function buildLeagueLineup(args: {
       if (isEmpty(id)) return { slot, id: null, name: null, injury: null, offRoster: null };
       const p = read(id);
       return { slot, id, name: p?.name ?? null, injury: p?.injury ?? null, offRoster: p?.offRoster ?? null };
+    }),
+    benchAtSend: bench.map((b) => {
+      // The weakest unlocked skill starter he could replace, by points a game (the Moneyballer's own rate and bar).
+      let vs: { slot: string; starter: string; starterPpg: number | null; clears: boolean } | null = null;
+      if (b.pos && SKILL.has(b.pos)) {
+        let worst: (typeof starterReads)[number] | null = null;
+        for (const s of starterReads) {
+          if (!s.p.pos || !SKILL.has(s.p.pos) || !fits(s.slot, b)) continue;
+          if (!worst || (s.p.ppg?.shrunk ?? Infinity) < (worst.p.ppg?.shrunk ?? Infinity)) worst = s;
+        }
+        if (worst) {
+          const z = swapZ(worst.p.ppg, b.ppg);
+          vs = { slot: worst.slot, starter: worst.p.name, starterPpg: worst.p.ppg ? Math.round(worst.p.ppg.raw * 10) / 10 : null, clears: healthy(b) && z != null && z >= SWAP_Z };
+        }
+      }
+      return { id: b.id, name: b.name, pos: b.pos, injury: b.injury, offRoster: b.offRoster, ppg: b.ppg ? Math.round(b.ppg.raw * 10) / 10 : null, games: b.ppg?.games ?? 0, vs };
     }),
     playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };
