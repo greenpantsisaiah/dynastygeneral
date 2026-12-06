@@ -100,23 +100,33 @@ function score(ds: Decision[], w: number): { n: number; right: number; gain: num
 }
 
 function summarize(ds: Decision[], weeks: string[]) {
+  // Per-week totals per blend, then a paired bootstrap over weeks on those totals (fast and exact).
+  const per = new Map<string, Map<number, { n: number; right: number; gain: number }>>();
   const byWeek = new Map<string, Decision[]>();
   for (const d of ds) (byWeek.get(d.week) ?? byWeek.set(d.week, []).get(d.week)!).push(d);
+  for (const [wk, list] of byWeek) {
+    const m = new Map<number, { n: number; right: number; gain: number }>();
+    for (const w of BLENDS) m.set(w, score(list, w));
+    per.set(wk, m);
+  }
   const res: Record<string, unknown> = { decisions: ds.length };
-  const base = (sel: Decision[]) => score(sel, 0);
+  const total = (keys: string[], w: number) => {
+    let n = 0, right = 0, gain = 0;
+    for (const k of keys) { const t = per.get(k)?.get(w); if (t) { n += t.n; right += t.right; gain += t.gain; } }
+    return { n, right, gain };
+  };
   for (const w of BLENDS) {
-    const s = score(ds, w);
-    // Paired bootstrap over weeks: blend w minus season rate (w = 0), accuracy points and points per decision.
+    const s = total(weeks, w);
     const diffs: number[] = [], gains: number[] = [];
     let seed = 12345;
     const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     for (let b = 0; b < BOOT; b++) {
-      const sample: Decision[] = [];
-      for (let k = 0; k < weeks.length; k++) sample.push(...(byWeek.get(weeks[Math.floor(rnd() * weeks.length)]) ?? []));
-      if (!sample.length) continue;
-      const x = score(sample, w), y = base(sample);
-      diffs.push((x.right - y.right) / sample.length);
-      gains.push((x.gain - y.gain) / sample.length);
+      const keys: string[] = [];
+      for (let k = 0; k < weeks.length; k++) keys.push(weeks[Math.floor(rnd() * weeks.length)]);
+      const x = total(keys, w), y = total(keys, 0);
+      if (!x.n) continue;
+      diffs.push((x.right - y.right) / x.n);
+      gains.push((x.gain - y.gain) / x.n);
     }
     diffs.sort((p, q) => p - q); gains.sort((p, q) => p - q);
     const q = (a: number[], p: number) => (a.length ? Math.round(a[Math.floor(p * (a.length - 1))] * 1000) / 1000 : null);
@@ -183,7 +193,7 @@ async function main() {
     const seasonOut: Record<string, unknown> = { weeks: weeksUsed.length };
     for (const field of FIELDS) {
       const ds = perField[field];
-      all[field].push(...ds);
+      for (const d of ds) all[field].push(d);
       if (field === "pts_ppr") {
         seasonOut.flex = summarize(ds.filter((d) => d.a.group === "FLEX"), weeksUsed);
         seasonOut.flex_close = summarize(ds.filter((d) => d.a.group === "FLEX" && d.close), weeksUsed);
