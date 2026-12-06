@@ -26,7 +26,7 @@ Journeys: <journeys run or added>
 Design note: docs/design/<file>.md   (or "not needed (<reason>)" for a small change)
 ```
 
-Non-trivial means more than 150 changed lines under `src/` or any new `src/` file; it needs a design note (`DESIGN_NOTE_TEMPLATE.md`) before the code. A pillar already at its WIP limit (2 open PRs) fails the check unless the PR says `WIP override: <reason>` and the reviewer agrees.
+Non-trivial means more than 150 changed lines under `src/` or any new `src/` file; it needs a design note (`DESIGN_NOTE_TEMPLATE.md`) before the code. A pillar already at its WIP limit (2 open PRs) fails the check unless the PR is exempt or overridden. Two kinds of work are exempt automatically: a bug or correctness fix (`Kind: fix`, Isaiah's standing autonomy rule) and a change that carries out something Isaiah already approved (`Kind: approved <where he approved it>`). Anything else at the limit needs `WIP override: <reason>`. The reviewer checks the Kind or override line against the diff and decides; a false line is a block. None of this goes to Isaiah: he sets goals and approves what users get, and the team owns how it reaches them (Isaiah, 2026-12-06).
 
 Rollout: a PR opened on or after 2026-12-05 is blocked by the check from its first run. A PR opened before then gets the same findings as warnings on the CI run until 2026-12-14, then it is blocked too. The dates live in `ENFORCE_FROM` and `GRANDFATHER_ENDS` in `check-pr.ts`.
 
