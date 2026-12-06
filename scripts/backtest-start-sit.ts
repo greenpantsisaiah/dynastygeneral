@@ -29,7 +29,7 @@
  *   npx tsx --tsconfig tsconfig.json scripts/backtest-start-sit.ts --seasons 2024,2025,2026 --out start-sit.json
  */
 import { writeFileSync } from "node:fs";
-import { shrinkPpg, swapZ, MIN_GAMES, SWAP_Z, type PpgRead } from "@/lib/email/game-day/lineup";
+import { shrinkPpg, swapZ, normCdf, MIN_GAMES, SWAP_Z, type PpgRead } from "@/lib/email/game-day/lineup";
 
 type Field = "pts_ppr" | "pts_half_ppr" | "pts_std";
 const FIELDS: Field[] = ["pts_ppr", "pts_half_ppr", "pts_std"];
@@ -140,6 +140,40 @@ function summarize(ds: Decision[], weeks: string[]) {
   return res;
 }
 
+/**
+ * Calibration of the chosen blend: how often the higher blended prediction
+ * wins, by the size of the predicted gap, and the probit scale s that best
+ * fits P(higher) = normCdf(gap / s). The engine needs both: a gap below which
+ * a call is a coin flip (show it as a close call, do not swap) and an honest
+ * "X% to score more" for a swap.
+ */
+const CAL_BLEND = 0.75;
+const GAP_EDGES = [0, 1, 2, 3, 4, 6, 99];
+function calibrate(ds: Decision[]) {
+  const buckets = GAP_EDGES.slice(0, -1).map((lo, i) => ({ lo, hi: GAP_EDGES[i + 1], n: 0, right: 0 }));
+  const gaps: Array<{ g: number; win: boolean }> = [];
+  for (const d of ds) {
+    if (d.a.actual === d.b.actual) continue;
+    const pa = predict(d.a, CAL_BLEND), pb = predict(d.b, CAL_BLEND);
+    const g = Math.abs(pa - pb);
+    const win = (pa >= pb ? d.a : d.b).actual > (pa >= pb ? d.b : d.a).actual;
+    gaps.push({ g, win });
+    const b = buckets.find((x) => g >= x.lo && g < x.hi);
+    if (b) { b.n++; if (win) b.right++; }
+  }
+  let best = { s: 0, ll: -Infinity };
+  for (let sc = 3; sc <= 30; sc += 0.25) {
+    let ll = 0;
+    for (const { g, win } of gaps) { const p = Math.min(1 - 1e-9, Math.max(1e-9, normCdf(g / sc))); ll += Math.log(win ? p : 1 - p); }
+    if (ll > best.ll) best = { s: sc, ll };
+  }
+  return {
+    blend: CAL_BLEND,
+    probit_scale: best.s,
+    by_gap: buckets.map((b) => ({ gap: `${b.lo} to ${b.hi === 99 ? "up" : b.hi}`, n: b.n, accuracy: b.n ? Math.round((b.right / b.n) * 1000) / 1000 : null, fitted: Math.round(normCdf((b.lo + Math.min(b.hi, b.lo + 2)) / 2 / best.s) * 1000) / 1000 })),
+  };
+}
+
 async function main() {
   const playersRaw = (await getJson("https://api.sleeper.app/v1/players/nfl")) as Record<string, { position?: string }> | null;
   if (!playersRaw) throw new Error("players blob unavailable");
@@ -211,6 +245,8 @@ async function main() {
       flex_close: summarize(ds.filter((d) => d.a.group === "FLEX" && d.close), allWeeks),
       flex_disagree: summarize(disagree.filter((d) => d.a.group === "FLEX"), allWeeks),
       qb: summarize(ds.filter((d) => d.a.group === "QB"), allWeeks),
+      calibration_flex: calibrate(ds.filter((d) => d.a.group === "FLEX")),
+      calibration_qb: calibrate(ds.filter((d) => d.a.group === "QB")),
     };
   }
   report.pooled = pooled;
@@ -222,6 +258,17 @@ async function main() {
       const r = p[set][`w${w}`] as { accuracy: number; pts_per_decision: number; vs_season_rate_accuracy_ci95: number[]; vs_season_rate_pts_ci95: number[] };
       lines.push(`| ${set} (n=${p[set].decisions}) | ${w} | ${r.accuracy} | ${r.pts_per_decision} | ${r.vs_season_rate_accuracy_ci95.join(" to ")} | ${r.vs_season_rate_pts_ci95.join(" to ")} |`);
     }
+  }
+  for (const [season, so] of Object.entries(report.seasons as Record<string, Record<string, Record<string, { accuracy: number; vs_season_rate_accuracy_ci95: number[] }>>>)) {
+    for (const set of ["flex", "flex_close"]) {
+      const r0 = so[set]?.w0, r = so[set]?.[`w${CAL_BLEND}`];
+      if (r0 && r) lines.push(`| ${season} ${set} | 0 vs ${CAL_BLEND} | ${r0.accuracy} vs ${r.accuracy} | | ${r.vs_season_rate_accuracy_ci95.join(" to ")} | |`);
+    }
+  }
+  for (const k of ["calibration_flex", "calibration_qb"]) {
+    const c = p[k] as unknown as ReturnType<typeof calibrate>;
+    lines.push("", `${k}: blend ${c.blend}, probit scale ${c.probit_scale}`, "| predicted gap | n | accuracy | fitted |", "|---|---|---|---|");
+    for (const b of c.by_gap) lines.push(`| ${b.gap} | ${b.n} | ${b.accuracy} | ${b.fitted} |`);
   }
   console.log(lines.join("\n"));
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `## Start/sit backtest (PPR, weeks ${FIRST_WEEK}+, seasons ${seasons.join(", ")})\n\n${lines.join("\n")}\n`, { flag: "a" });
