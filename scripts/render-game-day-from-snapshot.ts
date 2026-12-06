@@ -13,7 +13,7 @@ async function main() {
   const [username, outDir = "render-out", csvPath] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   if (!username || !csvPath) throw new Error("usage: render-game-day-from-snapshot.ts <username> <outDir> <games.csv> [--now=ISO]");
   const snap = loadRealLeagueSnapshot(username);
-  installSnapshotFetch(snap);
+  installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--rate-only") ? "stats-only" : true });
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");

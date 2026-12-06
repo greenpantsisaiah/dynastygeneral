@@ -9,7 +9,7 @@
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
+import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type MoneyballSwap, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
 import { rankPhrase, type DefenseRead } from "./matchup";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
@@ -36,6 +36,43 @@ const inLeague = (l: LeagueLineup) => l.leagueName;
 /** "Brian Thomas Jr." -> "Thomas Jr.", "Amon-Ra St. Brown" -> "St. Brown". */
 const surname = (full: string) => full.split(" ").slice(1).join(" ") || full;
 const kick = (p: LineupPlayer, asOf: Date) => (p.kickoff ? ctWhen(p.kickoff.at, asOf) : "");
+/** A game-time starter the user must decide on before his news (the fallback kicks off first) and keeps. */
+export const isEarlyHold = (f: StrategistFix) => f.kind === "game_time" && !!f.earlyCall && !f.earlyCall.start && !!f.replacement && !!f.starter;
+/** A game-time starter still waiting on his inactives: no early call. */
+const isPendingCheck = (f: StrategistFix) => f.kind === "game_time" && !f.startFallback && !f.earlyCall;
+const fmtAvg = (n: number) => fmt1(Math.round(n * 10) / 10);
+/**
+ * The reason for an early game-time call in one sentence (design-qa round 3 on #468, the mockup's
+ * "Monangai averages 14.2 points a game; Price averages 8.6." shape). "Averages" is only ever a raw
+ * average; every other number is labeled "expected" and is the number the engine compared.
+ * Projections: "Price's news comes after Bryant kicks off: Price 6.8 expected counting a 7 in 10 chance
+ * he plays, Bryant 8.6 expected, Monangai 8.4 next." Rate only: "Monangai averages 14.2 points a game;
+ * Price averages 8.6, and his news comes after Monangai kicks off."
+ */
+export function earlyReason(f: StrategistFix): string {
+  const c = f.earlyCall!, st = f.starter!, r = f.replacement!;
+  const S = surname(st.name), R = surname(r.name), ru = c.runnerUp ?? null;
+  // The raw averages carry the reason only when they make the call by themselves; otherwise the expected
+  // sentence below, which shows the chance he plays, so the line never reads against its own call.
+  const rawAgrees = !!st.ppg && !!r.ppg && (c.start ? r.ppg.raw > st.ppg.raw : st.ppg.raw * c.playRate >= r.ppg.raw) && (ru?.raw == null || ru.raw <= r.ppg.raw);
+  if (c.basis === "rate" && st.ppg && r.ppg && rawAgrees) {
+    const [a, b] = c.start ? [[R, r.ppg.raw], [S, st.ppg.raw]] as const : [[S, st.ppg.raw], [R, r.ppg.raw]] as const;
+    const third = ru && ru.raw != null ? `; ${surname(ru.name)} averages ${fmtAvg(ru.raw)}` : "";
+    const clock = c.start && !third ? "and his news comes" : `and ${S}'s news comes`;
+    return `${a[0]} averages ${fmtAvg(a[1])} points a game; ${b[0]} averages ${fmtAvg(b[1])}${third}, ${clock} after ${R} kicks off.`;
+  }
+  const tens = Math.max(1, Math.round(c.playRate * 10));
+  const third = ru ? `, ${surname(ru.name)} ${fmt1(ru.value)} next` : "";
+  return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} expected counting a ${tens} in 10 chance he plays, ${R} ${fmt1(c.fallback)} expected${third}.`;
+}
+/** The early hold, said as a decision with both numbers: never an if-out check whose news comes too late. */
+export function earlyHoldLine(f: StrategistFix, l: LeagueLineup, inL = true): string {
+  return `${inL ? `In ${inLeague(l)}, k` : "K"}eep ${f.starter!.name} in over ${f.replacement!.name}. ${earlyReason(f)}`;
+}
+/** The same early hold in one /home row. */
+export function earlyHoldShort(f: StrategistFix, _l: LeagueLineup, nm: (n: string) => string = (n) => n): string {
+  return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}. ${earlyReason(f)}`;
+}
 /** "at 3:25 PM" today, "Sun at 12:00 PM" on another day. */
 export const atWhen = (d: Date, asOf: Date) => {
   const w = ctWhen(d, asOf);
@@ -129,25 +166,12 @@ function gameTimeLines(gt: Fx[]): string[] {
       const r = f.replacement;
       if (!r) none.push(checkOf(f, l));
       else if (r.kickoff && r.kickoff.at.getTime() < f.inactives!.at.getTime()) {
+        // Decided before the news (earlyCall): one measure on both sides, the starter's at the chance he plays (design-qa on #468).
         const s = f.starter!;
-        const both = !!(r.ppg && s.ppg && r.ppg.games >= 3 && s.ppg.games >= 3);
-        const rates = both ? ` (${fmt1(r.ppg!.raw)} points a game to his ${fmt1(s.ppg!.raw)})` : "";
-        // "X outscores him (X's average to his)": the subject's average comes first (reviewer, 2026-11-29: it printed 6.9 to his 26.3).
-        // The keep call is made on sample-adjusted rates; print the claim on the same basis as the numbers beside it
-        // (design-qa, 2026-11-29: "outscores him (7.8 points a game to his 8.2)").
-        // design-qa on #244: a tiny adjusted edge is "about the same", not a reason worth naming.
-        const gap = both ? r.ppg!.raw - s.ppg!.raw : 0;
-        const keepWhy = !both
-          ? `${r.name} has no clear scoring edge on him`
-          : gap <= 0
-            ? `${s.name} outscores him this season (${fmt1(s.ppg!.raw)} points a game to his ${fmt1(r.ppg!.raw)})`
-            : gap <= KEEP_SAME_PPG
-              ? `${s.name} and ${r.name} score about the same (${fmt1(s.ppg!.raw)} and ${fmt1(r.ppg!.raw)} points a game), so keep your starter`
-              : `${r.name}'s ${fmt1(r.ppg!.raw)} points a game come from only ${plural(r.ppg!.games, "game")} (${s.name}: ${fmt1(s.ppg!.raw)} over ${s.ppg!.games}), too few to bench your starter for`;
         early.push(
           f.startFallback
-            ? `In ${inLeague(l)}, start ${r.name} over ${s.name} by ${kick(r, l.asOf)} CT. ${s.injury === "Doubtful" ? `Doubtful means ${s.name} is unlikely to play.` : rates ? `${r.name} averages ${fmt1(r.ppg!.raw)} points; ${s.name} averages ${fmt1(s.ppg!.raw)}.` : `${r.name} outscores him this season.`}`
-            : `In ${inLeague(l)}, keep ${s.name} in unless he is ruled out before ${kick(r, l.asOf)} CT, when your fallback ${r.name} kicks off. ${keepWhy}.`,
+            ? `In ${inLeague(l)}, start ${r.name} over ${s.name} by ${kick(r, l.asOf)} CT. ${f.earlyCall ? earlyReason(f) : ""}`.trim()
+            : earlyHoldLine(f, l),
         );
       }
       else none.push(checkOf(f, l));
@@ -243,7 +267,6 @@ export function firstLineupMove(l: LeagueLineup): string | null {
  */
 export function ifOutClause(c: PendingCheck, where = false): string {
   const inL = where ? ` in ${c.inLeague}` : "";
-  if (c.early && c.replacement) return `keep ${c.starter} in${inL} unless he is ruled out before ${c.by} CT, when ${c.replacement} kicks off`;
   return `if ${c.starter} is ruled out by ${c.by} CT, ${ifOutMove(c)}${inL}`;
 }
 
@@ -268,7 +291,6 @@ function mergedClauses(cs: PendingCheck[]): string[] {
   const out: string[] = [];
   const groups = new Map<string, PendingCheck[]>();
   for (const c of cs) {
-    if (c.early) { out.push(ifOutClause(c)); continue; }
     const k = `${c.by}|${ifOutMove(c)}`;
     groups.set(k, [...(groups.get(k) ?? []), c]);
   }
@@ -322,6 +344,8 @@ export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: bo
     // Every move opens with a verb (lineupMoves), so it needs no case change (design-qa on #244: "evan McPherson").
     return tidy(`Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
   }
+  const held = l.fixes.filter(isEarlyHold);
+  if (held.length) return tidy(`No change: ${held.map((f) => earlyHoldLine(f, l, false)).join(" ")}${extra ? ` ${extra}` : ""}`);
   if (watch.length) return tidy(`No change yet. ${extra}`);
   if (late) return tidy(extra);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
@@ -357,20 +381,44 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
   return `In ${inLeague(l)}, keep ${h.starter.name} in over ${b.name}. ${why}${tail}`;
 }
 
+/**
+ * Why a swap: Sleeper's projection for both and their season rates, then the
+ * calibrated chance (PROJ_BLEND basis); the season-rate z when either has no
+ * projection. One sentence, both numbers for both players (Isaiah, 2026-12-06:
+ * show who was compared and the numbers).
+ */
+export function swapWhy(s: MoneyballSwap): string {
+  const b = s.bench, st = s.starter;
+  if (s.basis === "projection" && b.proj != null && st.proj != null) {
+    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `, and he averages ${fmt1(b.ppg.raw)} a game to ${fmt1(st.ppg.raw)}` : "";
+    const odds = s.p_higher >= 0.95 ? "a better than 9 in 10" : `about a ${Math.round(s.p_higher * 10)} in 10`;
+    return `Sleeper projects ${b.name} for ${fmt1(b.proj)} points to ${st.name}'s ${fmt1(st.proj)}${rates}: ${odds} chance ${surname(b.name)} outscores ${surname(st.name)} this week.`;
+  }
+  return `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games to ${st.name}'s ${fmt1(st.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
+}
+
 export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   const swaps = byLock(leagues).flatMap((l) => l.swaps.map((s) => ({ s, l })));
   const checked = leagues.reduce((n, l) => n + l.checkedSlots, 0);
   const shown = swaps.slice(0, MAX_SWAPS_SHOWN);
   const lines = shown.map(({ s, l }) =>
     // Verb and clock first, like the matchup lines beside it (design-qa on #244).
-    `In ${inLeague(l)}, start ${s.bench.name} over ${s.starter.name} at ${slotLabel(s.slot)} by ${ctWhen(s.lock, l.asOf)} CT. ${s.bench.name} averages ${fmt1(s.bench.ppg!.raw)} points a game over ${s.bench.ppg!.games} games to ${s.starter.name}'s ${fmt1(s.starter.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${s.bench.name}'s rate is the higher one.`,
+    `In ${inLeague(l)}, start ${s.bench.name} over ${s.starter.name} at ${slotLabel(s.slot)} by ${ctWhen(s.lock, l.asOf)} CT. ${swapWhy(s)}`,
   );
   const mcalls = byLock(leagues).flatMap((l) => calls(l).filter((m) => m.alt).map((m) => matchupMove(m, l)));
   lines.push(...mcalls);
   lines.push(...byLock(leagues).flatMap((l) => (l.roleHolds ?? []).map((h) => roleHoldLine(h, l))));
   if (swaps.length > shown.length) lines.push(`${plural(swaps.length - shown.length, "more swap")} clear${swaps.length - shown.length === 1 ? "s" : ""} the same bar; the buttons below open those lineups.`);
   const other = swaps.length || mcalls.length || leagues.some((l) => l.fixes.length);
-  if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, by points per game this season.`);
+  // Per league (design-qa on #468): "by Sleeper's projection" only where that league's projections loaded.
+  const checkedLeagues = leagues.filter((l) => l.checkedSlots > 0);
+  const unprojected = checkedLeagues.filter((l) => !l.projected).map((l) => l.leagueName.trim());
+  const by = unprojected.length === checkedLeagues.length
+    ? "by points per game this season"
+    : unprojected.length
+      ? `by Sleeper's projection and points per game this season (points per game alone in ${andList(unprojected)}, where projections did not load)`
+      : "by Sleeper's projection and points per game this season";
+  if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, ${by}.`);
   const nMoves = swaps.length + mcalls.length;
   const title = swaps.length ? `${plural(nMoves, "slot")} ${nMoves === 1 ? "leaves" : "leave"} points on the bench` : mcalls.length ? `${plural(mcalls.length, "matchup swap")}` : "No bench upgrades";
   return { title, lines: lines.length ? lines : ["Not enough games played yet to compare starters with the bench."], source: `Points per game from this season's Sleeper scores, adjusted for how many games each player has played.${mcalls.length ? " Matchups: points each defense has allowed by position, from players rostered in that league." : ""}` };
@@ -469,7 +517,7 @@ export function playoffGamblerRead(leagues: LeagueLineup[]): VoiceRead {
  */
 export function orderBox(leagues: LeagueLineup[]): { lead: string; steps: string[]; after: string } {
   const moves = collectMoves({ week: 0, leagues, skipped: [] });
-  const gt = leagues.reduce((n, l) => n + l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback).length, 0);
+  const gt = leagues.reduce((n, l) => n + l.fixes.filter(isPendingCheck).length, 0);
   // One pending check names the player and the time (#233); several get the count.
   const firstCheck = gt === 1 ? pendingChecks({ leagues })[0] : undefined;
   const cap0 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -477,7 +525,7 @@ export function orderBox(leagues: LeagueLineup[]): { lead: string; steps: string
   // (design-qa on #330: the paragraph here restated every if-out line word for word).
   const pend = pendingChecks({ leagues });
   const after = !gt ? "" : firstCheck
-    ? firstCheck.early ? `Decide on ${firstCheck.starter} before ${firstCheck.by} CT.` : tidy(`${cap0(ifOutClause(firstCheck, true))}.${noFitNote([firstCheck])}`)
+    ? tidy(`${cap0(ifOutClause(firstCheck, true))}.${noFitNote([firstCheck])}`)
     : (() => {
         // One player started in two leagues is one game-time call, named once.
         const names = [...new Set(pend.map((c) => c.starter))];
@@ -527,13 +575,6 @@ export function actionVerb(l: LeagueLineup): "Fix" | "Check" | "Open" {
  * (VOICE RULE 2026-11-28: lead with a named move or the most interesting
  * fact, never a count).
  */
-/**
- * Copy threshold only (the keep call itself is the games-adjusted rate in
- * lineup.ts): a fallback averaging at most this many points a game more than
- * the starter reads "about the same". Under a quarter of every position's
- * weekly SD in PPG_PRIOR (6.7 to 9.4).
- */
-const KEEP_SAME_PPG = 1.5;
 
 /**
  * `clause` is the move as a lowercase verb phrase (no closing period), shared
@@ -612,8 +653,19 @@ const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
 function fallbackWhy(f: StrategistFix): string {
   const st = f.starter!, r = f.replacement!;
   const a = ppgOf(r), b = ppgOf(st);
+  if (f.earlyCall) return earlyReason(f);
   return `${st.name} is ${st.injury ?? "a game-time call"} and ${r.name} plays first${a && b ? `; ${r.name} averages ${a} to his ${b}` : ""}.`;
 }
+/** The moves-panel why for a swap: projections first when the call used them (PROJ_BLEND), else the rates. */
+function swapRowWhy(s: MoneyballSwap): string {
+  const b = s.bench, st = s.starter;
+  if (s.basis === "projection" && b.proj != null && st.proj != null) {
+    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `; they average ${fmt1(b.ppg.raw)} and ${fmt1(st.ppg.raw)} a game` : "";
+    return `Sleeper projects ${surname(b.name)} for ${fmt1(b.proj)} points, ${surname(st.name)} for ${fmt1(st.proj)}${rates}.`;
+  }
+  return rateWhy(b, st);
+}
+
 function rateWhy(bench: LineupPlayer, starter: LineupPlayer): string {
   const a = ppgOf(bench), b = ppgOf(starter);
   return a && b ? `${surname(bench.name)} averages ${fmt1(bench.ppg!.raw)} points a game; ${surname(starter.name)} averages ${fmt1(starter.ppg!.raw)}.` : `${bench.name} has the higher scoring rate this season.`;
@@ -638,7 +690,7 @@ export function collectMoves(p: LineupPanel): Move[] {
       const r = f.replacement;
       if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", fallbackWhy(f), (nm, _t, bare) => `start ${nm(r.name)} over ${nm(f.starter!.name)}${where(bare, r.kickoff!.at)}`);
     }
-    for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", rateWhy(s.bench, s.starter), (nm, _t, bare) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)}${where(bare, s.lock)}`);
+    for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", swapRowWhy(s), (nm, _t, bare) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)}${where(bare, s.lock)}`);
     for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
   }
   for (const m of moves) m.swing = stakesWeight(p.leagues.find((x) => x.leagueName === m.league));
@@ -669,10 +721,11 @@ export interface PendingCheck {
   league: string;
   /** "in 777." form of the league, as the Strategist card writes it. */
   inLeague: string;
-  /** The time the call has to be made by, e.g. "1:55 PM" (inactives) or "12:00 PM" (the fallback kicks off first). */
+  /**
+   * The starter's own inactives time, e.g. "1:55 PM". A call whose fallback kicks off before that is
+   * decided now (StrategistFix.earlyCall) and is never a pending check (design-qa on #468).
+   */
   by: string;
-  /** True when the replacement kicks off before the starter's inactives: keep him in unless he is out before `by`. */
-  early: boolean;
   at: number;
 }
 
@@ -684,18 +737,16 @@ export interface PendingCheck {
  */
 /** One game-time fix as a pending check (the deadline rule above). */
 function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
-  const rk = f.replacement?.kickoff?.at;
-  const early = !!rk && rk.getTime() < f.inactives!.at.getTime();
-  const by = early ? ctWhen(rk!, l.asOf) : f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
+  const by = f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
   const fa = !f.replacement && f.freeAgent ? faTag(f.freeAgent) : null;
-  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? f.freeAgent!.name : null, league: l.leagueName, inLeague: inLeague(l), by, early, at: (early ? rk! : f.inactives!.at).getTime() };
+  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? f.freeAgent!.name : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
 }
 
 export function pendingChecks(p: { leagues: LeagueLineup[] }): PendingCheck[] {
   const out: PendingCheck[] = [];
   for (const l of p.leagues) {
     for (const f of l.fixes) {
-      if (f.kind !== "game_time" || f.startFallback || !f.inactives || !f.starter) continue;
+      if (!isPendingCheck(f) || !f.inactives || !f.starter) continue;
       out.push(checkOf(f, l));
     }
   }
@@ -718,9 +769,7 @@ export function panelHeadline(p: LineupPanel): string {
       // Full names first; surnames when the line would run past 3 phone lines (a long league name plus a clock).
       const moveOf = (nm: (n: string) => string, short = false) => !first.replacement
         ? `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, nobody on your bench in ${first.league} fits: ${short ? ifOutMoveShort(first) : ifOutMove(first)}.`
-        : first.early
-          ? `Keep ${nm(first.starter)} in ${first.league} unless he is out before ${first.by} CT.`
-          : `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, start ${nm(first.replacement)} in ${first.league}.`;
+        : `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, start ${nm(first.replacement)} in ${first.league}.`;
       // Tightest: no bench clause, the free agent by name (the row and the lineup page carry the rest).
       const bare = !first.replacement && first.freeAgentName
         ? `If ${surname(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT in ${first.league}, add ${first.freeAgentName}.`
@@ -968,18 +1017,18 @@ export function rowLine(l: LeagueLineup): string {
     const all = pendingChecks({ leagues: [l] }).map((c) =>
       !c.replacement
         ? `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, ${tight ? "" : "nobody on your bench fits: "}${tight ? ifOutMoveShort(c) : ifOutMove(c)}.`
-        : c.early
-          ? `Keep ${nm(c.starter)} in unless he is out before ${c.by} CT, when ${nm(c.replacement)} kicks off.`
-          : `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, start ${nm(c.replacement)}.`,
+        : `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, start ${nm(c.replacement)}.`,
     );
     const checks = countChecks && all.length > 1 ? [all[0], `${all.length - 1} more to check after inactives.`] : all;
     // OR10: a league that auto-subs swaps an inactive starter itself; say so beside the check.
     // Only when a bench player fits: with no bench fit, an auto-sub has nobody to swap in (QA on #395, 12 Man.).
     const auto = checks.length && l.autoSub && pendingChecks({ leagues: [l] }).some((c) => c.replacement) ? (tight ? " Auto-subs are on." : " Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive.") : "";
     const head = moves.length ? `Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}` : "";
-    return tidy([head, ...checks].filter(Boolean).join(" ") + auto);
+    // An early hold is a decision, said once with both numbers (design-qa round 2 on #468), never an if-out check.
+    const holds = l.fixes.filter(isEarlyHold).map((f) => earlyHoldShort(f, l, nm));
+    return tidy([head || (holds.length ? "No change:" : ""), ...holds, ...checks].filter(Boolean).join(" ") + auto);
   };
-  if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length) return lineupVerdict(l, true);
+  if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold)) return lineupVerdict(l, true);
   const ladder: Array<[(n: string) => string, boolean, boolean]> = [[(n) => n, false, false], [surname, true, false], [surname, true, true]];
   let last = "";
   for (const [nm, tight, count] of ladder) {
