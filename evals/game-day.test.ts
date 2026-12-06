@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapZ, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
@@ -751,11 +751,12 @@ console.log("send guard");
         const r = buildLeagueLineup({ input: { league: x.league, rosters: x.rosters, users: x.users, matchupsByWeek: m }, sleeperUserId: snap.user.user_id, week: 13, schedule: sched13, players: pl, now: sat, playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7, freeAgents });
         const st = (x.league.settings ?? {}) as { best_ball?: number; trade_deadline?: number };
         const tw = tradeWindow({ best_ball: st.best_ball === 1, trade_deadline_week: st.trade_deadline ?? null }, 13);
+        // As load.ts: every league gets a trade window, a skipped (best ball) league included.
+        tradeStates.push({ leagueId: x.league.league_id, leagueName: x.league.name, open: tw.open, deadlineWeek: tw.deadline_week });
         if ("skip" in r) {
           skipped.push({ leagueName: x.league.name, reason: r.skip });
           return [];
         }
-        tradeStates.push({ leagueId: x.league.league_id, leagueName: x.league.name, open: tw.open, deadlineWeek: tw.deadline_week });
         return [r];
       }) as LeagueLineup[];
       const pSat = { week: 13, leagues: allSat, skipped };
@@ -785,7 +786,7 @@ console.log("send guard");
       check("Send now 12-05: the real email does print a lineup button for the & league", emOdd.html.includes("Dynasty Equity &amp; Inclusion"));
     }
     // A hole whose free agent was found says his name; "a free-agent RB" is left only where nobody with a role was.
-    check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(`${fa.name} (${fa.team} ${fa.pos}, ${fa.reason})`)), named.map(({ fa }) => fa.name).join(", "));
+    check("free agents: every named free agent is in the email by name with his reason", named.every(({ fa }) => em.text.includes(faTag(fa))), named.map(({ fa }) => fa.name).join(", "));
     for (const c of all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter))) {
       const n = em.text.split(`If ${c.starter!.name} is ruled out`).length - 1;
       check(`if-out move for ${c.starter!.name} is said at most twice in the email (headline + inactives table)`, n >= 1 && n <= 2, String(n));
@@ -822,7 +823,9 @@ console.log("send guard");
     for (const c of noFitAuto) check(`OR10: a no-fit pickup in ${c.league} never claims an auto-sub`, !new RegExp(`${c.starter}[^\n]*auto-subs are on`).test(em.text));
     // Waivers show only claims that change a lineup (a stale stash drop never resurfaces on game day).
     const stash = { leagueId: all13[0].leagueId, leagueName: all13[0].leagueName, position: "QB", add: { id: "x1", name: "Stash Guy", team: "NE", value: 10 }, drop: { id: "d1", name: "Jalen McMillan", value: 6 }, reason: "value stash", reasonKind: "stash", gain: 4, runsLabel: null, faab: false } as unknown as WaiverClaim;
-    check("option A: a stash claim is not shown on game day", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: ["d1"] }]])).length === 0);
+    // The approved mockup shows the brief's open stash claims (design-qa on #454); OR16 / OR21 hold a bad drop at brief time.
+    check("option A: an open stash claim from the brief is shown on game day", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: ["d1"] }]])).length === 1);
+    check("option A: a stash claim whose drop is gone is not shown", openClaims([stash], new Map([[all13[0].leagueId, { rosteredIds: [], myPlayerIds: [] }]])).length === 0);
     check("option A: a closed trade window hides an emailed trade", openTrades([{ id: "t1", league_id: "L", kind: "trade" } as unknown as TradeItem], [{ leagueId: "L", leagueName: "L", open: false }]).length === 0);
     // One starter used in two leagues is named once in the order box (render review: "Derrick Henry, Derrick Henry").
     const dup = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && f.starter).map((f) => ({ ...l, fixes: [f] })));

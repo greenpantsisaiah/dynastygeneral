@@ -12,7 +12,7 @@ import type { DesignContract } from "./check";
  *
  * Allowed drift, each with its reason (docs/design/2026-12-05-design-contracts.md):
  *   - "Already optimal:" where the mockup prints "Set:" (owner rule OR5, Isaiah 2026-11-28, twice).
- *   - Value stash claims are not on game day (Isaiah 2026-12-03: "keep Jalen McMillan").
+ *   - Opponents print as "Team (handle)" (managerLabel, the one manager label).
  */
 const ODDS = String.raw`(\d{1,2}%|<2%|>98%)`;
 export const GAME_DAY_OPTION_A: DesignContract = {

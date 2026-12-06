@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, collectMoves, ifOutMove, lineupMoves, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, collectMoves, lineupMoves, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", gold: "#F2A93B", goldBg: "#FFF3DB", loss: "#AE3823" };
@@ -111,7 +111,8 @@ export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set
         ? autoSub.has(c.league)
           ? `start ${c.replacement} (auto-subs are on, so Sleeper can swap him in if ${c.starter} is ruled inactive)`
           : `start ${c.replacement}`
-        : ifOutMove(c);
+        : // The mockup's table verb: "add free agent DeMario Douglas (NE WR1), start him".
+          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : `add the best free-agent ${c.pos ?? "player"}, start him`;
     const row = rows.find((r) => r.starter === c.starter && r.by === c.by);
     if (row) row.acts.push({ league: c.league, act });
     else rows.push({ starter: c.starter, by: c.by, acts: [{ league: c.league, act }] });
@@ -175,7 +176,8 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
 function claimRow(c: WaiverClaim): { title: string; why: string } {
   const drops = [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.name);
   const title = drops.length ? `Add ${c.add.name}, drop ${andList(drops)}` : `Add ${c.add.name}`;
-  return { title: tidy(title), why: tidy(c.reason) };
+  // openClaims kept only claims that can still be made, so the row says so first (option A).
+  return { title: tidy(title), why: tidy(`Still a free agent. ${c.reason}`) };
 }
 
 /** Summaries for each part, shared by the HTML and the text twin. */
@@ -191,7 +193,7 @@ export function movesSummary(a: MovesArgs) {
   const open = states.filter((s) => s.open);
   const firstCheck = checks[0]?.by;
   const lineupSummary = moves.length || checks.length
-    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checks.length ? `${plural(ifOutRows(checks).length, "check")} at ${firstCheck}` : ""].filter(Boolean).join(", ")
+    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checks.length ? `1 check at ${firstCheck}` : ""].filter(Boolean).join(", ")
     : "every lineup is set";
   const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
   const offers = trades.length ? `${plural(trades.length, "offer")} worth sending` : "nothing worth sending";
@@ -275,7 +277,7 @@ export function renderMovesHtml(a: MovesArgs): string {
 /** Shared by the HTML and the text twin. */
 // No "today": the Saturday send reads Sunday's games (#440).
 export const WAIVER_NOTE = "Free agents lock at each player's kickoff. Injury pickups are in the inactives check.";
-export const NO_CLAIM_NOTE = "No claim changes this week's lineups; value stashes wait for the next brief.";
+export const NO_CLAIM_NOTE = "No claim from this week's brief is still open.";
 
 export function renderMovesText(a: MovesArgs): string {
   const s = movesSummary(a);
@@ -339,9 +341,9 @@ export async function loadGameDayDecisions(args: {
 
 export function openClaims(claims: WaiverClaim[], rs: Map<string, { rosteredIds: string[]; myPlayerIds: string[] }>): WaiverClaim[] {
   // A claim in a league this email did not read stays off: nothing confirms it is still open.
-  // Only claims that change this week's lineup: a value stash is not a game-day decision, and its drop can be stale
-  // (Isaiah, 2026-12-03: the brief cut Jalen McMillan by value; the drop rule now holds such a claim). The brief carries stashes.
-  return claims.filter((c) => c.reasonKind !== "stash" && rs.has(c.leagueId) && claimStillOpen(c, rs.get(c.leagueId)));
+  // Stash claims show as in the approved option A mockup. A stash whose drop is projected to score is
+  // held when the brief is built (OR16 / OR21, the McMillan rule), so it never reaches this list.
+  return claims.filter((c) => rs.has(c.leagueId) && claimStillOpen(c, rs.get(c.leagueId)));
 }
 
 export function openTrades(trades: TradeItem[], states: TradeState[]): TradeItem[] {

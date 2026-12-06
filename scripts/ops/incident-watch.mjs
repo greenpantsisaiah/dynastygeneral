@@ -47,7 +47,8 @@ const OWNER = env.OWNER_LOGIN || "greenpantsisaiah";
 const DRY = env.DRY_RUN === "1";
 const MAX_NEW = Number(env.MAX_NEW_ISSUES || 8);
 
-const BASE_PROBES = ["/", "/home", "/home?item=trade%3A2026w1%3A0%3Aprobe", "/pricing", "/how-it-works", "/changelog", "/api/health"];
+// The Game Day "Apple / Outlook" link (a fixed sample event): a 4xx/5xx here means the calendar file is broken.
+const BASE_PROBES = ["/", "/home", "/home?item=trade%3A2026w1%3A0%3Aprobe", "/pricing", "/how-it-works", "/changelog", "/api/health", "/api/calendar/ics?t=Probe&d=20261206T163000Z%2F20261206T164500Z&n=probe"];
 const PROBE_TIMEOUT_MS = 90_000;
 // Every league in the committed real-league snapshot, opened the way the
 // email's league and trade links open it (signed out, ?username=). This is
