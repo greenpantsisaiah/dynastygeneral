@@ -33,7 +33,7 @@ import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
 import { owedLandingSignups, WELCOME_LAUNCHED_AT } from "../src/lib/email/welcome-send";
 import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
-import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
+import { BRIEF_CRON, GAME_DAY_CRON, GAME_DAY_WEEKDAY, nextWeeklySend } from "../src/lib/email/brief-schedule";
 import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
 import { alreadySentIds, gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
 
@@ -423,7 +423,7 @@ console.log("\n── hold links and send slots ──");
   check("hold token is not the unsubscribe token", t !== unsubscribeToken(uid, "weekly_brief"));
   process.env.EMAIL_UNSUBSCRIBE_SECRET = prev;
   check("Monday preview and Tuesday send name the same brief slot", slotDate(BRIEF_CRON, new Date("2026-12-07T13:00:00Z")) === "2026-12-08" && slotDate(BRIEF_CRON, new Date("2026-12-08T20:00:00Z")) === "2026-12-08");
-  check("Saturday preview and Sunday send name the same game-day slot", slotDate(GAME_DAY_CRON, new Date("2026-12-12T16:00:00Z")) === "2026-12-13" && slotDate(GAME_DAY_CRON, new Date("2026-12-13T17:00:00Z")) === "2026-12-13");
+  check("Friday preview and Saturday send name the same game-day slot", slotDate(GAME_DAY_CRON, new Date("2026-12-11T16:00:00Z")) === "2026-12-12" && slotDate(GAME_DAY_CRON, new Date("2026-12-12T17:00:00Z")) === "2026-12-12");
   const gate = gateFromRows(s, [
     { kind: noticeKind(s), status: "sent", sent_at: "2026-12-07T13:02:00Z" },
     { kind: noticeKind(s), status: "failed", sent_at: "2026-12-07T13:01:00Z" },
@@ -535,7 +535,8 @@ console.log("\n── missing preview notice opens an incident ──");
   const gd = vercel.crons.find((c) => c.path === "/api/cron/game-day")?.schedule ?? "";
   const [, hours, , , dow] = gd.split(" ");
   check("GAME_DAY_CRON matches the earliest vercel.json game-day hour", Number(hours.split(",")[0]) === GAME_DAY_CRON.hourUtc && Number(dow) === GAME_DAY_CRON.weekdayUtc, gd);
-  check("next game-day send from Monday is Sunday 16:00 UTC", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-13T16:00:00.000Z");
+  check("next game-day send from Monday is Saturday 16:00 UTC (10 AM CT)", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-12T16:00:00.000Z");
+  check("copy names the game-day send day from the cron", GAME_DAY_WEEKDAY === "Saturday");
   const notice = (p: string) => vercel.crons.find((c) => c.path === p)?.schedule;
   const routesForNotice = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
   check("brief notice runs hourly the day before and the day of the send", notice("/api/cron/weekly-brief/notice") === `0 * * * ${(BRIEF_CRON.weekdayUtc + 6) % 7},${BRIEF_CRON.weekdayUtc}`);

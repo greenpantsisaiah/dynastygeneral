@@ -1,5 +1,5 @@
 /**
- * Homepage sample of the Sunday game-day email (2026-11-29).
+ * Homepage sample of the game-day email (2026-11-29).
  *
  * Mirrors the real sections and wording in src/lib/email/game-day/
  * (games.ts: `renderForecastHtml`, `stakesLine`, `rematchLine`,
