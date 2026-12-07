@@ -20,7 +20,7 @@
 import type { AskLadder } from "@/lib/strategy/verdict/ask";
 import { decisionItemId, tradeItemId } from "./ids";
 
-import type { Stance, VoiceName } from "@/lib/strategy/verdict/voices";
+import { holdDissentLine, type Stance, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { MIN_CARD_VALUE_KEPT, STANCE_LABEL, hasNamedAsk, isShortAt, playoffDelta, sellLeaningCount, type DeskLeague, type TradeCard, type TradeDeskModel } from "@/lib/email/trade-desk/model";
 import { fmtPct, fmtScore, playoffRange as rangeOf, RANGE_LABEL } from "@/lib/email/trade-desk/league-week";
 import {
@@ -334,9 +334,9 @@ export const HOLD_LABEL = "Hold";
  * at once (ACTIONABLE_INTELLIGENCE AI2); the item's reason carries what
  * would flip it. Keep-side voices are unchanged.
  */
-export function holdVoice<V extends { stance: Stance; stance_label: string }>(v: V): V {
-  if (v.stance === "sell") return { ...v, stance_label: "Would sell" };
-  if (v.stance === "lean_sell") return { ...v, stance_label: "Leans sell" };
+export function holdVoice<V extends { stance: Stance; stance_label: string; line: string }>(v: V): V {
+  if (v.stance === "sell") return { ...v, stance_label: "Would sell", line: holdDissentLine(v) };
+  if (v.stance === "lean_sell") return { ...v, stance_label: "Leans sell", line: holdDissentLine(v) };
   return v;
 }
 
@@ -488,7 +488,9 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
     // the analysts' lean as the dissent (issue #226 item 6).
     stance_label: sellSide ? HOLD_LABEL : STANCE_LABEL[head],
     reason,
-    voices: sellSide ? voices.map(holdVoice) : voices,
+    // Every league call is a hold (a move is a trade card), so a sell-side
+    // voice in a split or keep call dissents the same way.
+    voices: voices.map(holdVoice),
   };
 }
 
