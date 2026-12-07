@@ -657,7 +657,7 @@ function fallbackWhy(f: StrategistFix): string {
   return `${st.name} is ${st.injury ?? "a game-time call"} and ${r.name} plays first${a && b ? `; ${r.name} averages ${a} to his ${b}` : ""}.`;
 }
 /** The moves-panel why for a swap: projections first when the call used them (PROJ_BLEND), else the rates. */
-function swapRowWhy(s: MoneyballSwap): string {
+export function swapRowWhy(s: MoneyballSwap): string {
   const b = s.bench, st = s.starter;
   if (s.basis === "projection" && b.proj != null && st.proj != null) {
     const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `; they average ${fmt1(b.ppg.raw)} and ${fmt1(st.ppg.raw)} a game` : "";
