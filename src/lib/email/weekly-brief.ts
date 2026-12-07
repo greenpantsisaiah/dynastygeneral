@@ -125,6 +125,15 @@ export function composeWeeklyBrief(args: {
       lint = runLint();
     }
   }
+  // A preview built before the week is final shows last week's results (the
+  // Monday preview read Week 12 while Tuesday's send reads Week 13; Isaiah,
+  // 2026-12-07, read the Week 12 numbers as this weekend's and they looked
+  // wrong). Say which week it shows, above everything, so it cannot be misread.
+  const staleNote = previewWeekNote({ preview: !!args.preview, resultsWeek: args.resultsWeek, nflWeek: args.nflWeek, hasLeagues: args.leagues.length > 0 });
+  if (staleNote) {
+    html = html.replace(/<body([^>]*)>/, `<body$1><div style="background-color:#FFF4D6;color:#7A4B00;font:600 13px/1.5 sans-serif;padding:12px 16px;">${esc(staleNote)}</div>`);
+    text = `${staleNote}\n\n${text}`;
+  }
   if (args.preview && lint.length > 0) {
     const { block, warn } = classifyLint(lint);
     const lines = [...block.map((l) => `Holds this email: ${l}`), ...warn.map((l) => `Sends anyway, flagged: ${l}`), ...repaired.map((l) => `Removed a repeat: ${l}`)];
@@ -133,4 +142,15 @@ export function composeWeeklyBrief(args: {
     text = `PREVIEW ONLY. The content check found:\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
   }
   return { subject, html, text, lint, repaired, items, digest, claims: model.claims ?? [] };
+}
+
+/**
+ * The preview's results week against the week the send will read. The send
+ * (Tuesday morning) reads `nflWeek` once its games are final
+ * (lastCompletedWeek); a preview built earlier reads the week before. Null
+ * when they match or this is not a preview.
+ */
+export function previewWeekNote(a: { preview: boolean; resultsWeek: number; nflWeek: number; hasLeagues: boolean }): string | null {
+  if (!a.preview || !a.hasLeagues || a.resultsWeek >= a.nflWeek) return null;
+  return `Preview built before Week ${a.nflWeek} is final, so it shows Week ${a.resultsWeek} results. The send recomputes every number from Week ${a.nflWeek} final scores.`;
 }

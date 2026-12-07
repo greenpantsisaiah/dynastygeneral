@@ -237,7 +237,10 @@ export function waiverClaims(args: {
       pool.splice(0, pool.length, ...idlePool);
     }
     usedAdds.add(add.id);
-    const statusOf = (p: P) => (reserve.has(p.id) && !isOut(p.f?.injury) ? "IR" : (p.f?.injury ?? "Out"));
+    // A healthy taxi player is "on taxi", never "Out": a missing injury tag is not an injury
+    // (Isaiah, 2026-12-07: the brief called Shedeur Sanders, on his taxi squad, Out).
+    const statusOf = (p: P) =>
+      isOut(p.f?.injury) ? p.f!.injury! : reserve.has(p.id) ? "IR" : taxi.has(p.id) ? "on taxi" : (p.f?.injury ?? "not active");
     const best = starters[0]?.f?.name;
     const out_ = mine.filter((p) => !healthy(p));
     // "Loveland and Strange are both Out." / "Bowers (Out) and Kraft (IR) are out."
@@ -247,7 +250,7 @@ export function waiverClaims(args: {
       ? ""
       : statuses.length === 1
         ? `${joinNames(names)} ${out_.length === 1 ? "is" : out_.length === 2 ? "are both" : "are all"} ${statuses[0]}.`
-        : `${out_.map((p, i) => `${names[i]} (${statusOf(p)})`).join(out_.length === 2 ? " and " : ", ")} are out.`;
+        : `${out_.map((p, i) => `${names[i]} (${statusOf(p)})`).join(out_.length === 2 ? " and " : ", ")} can't start.`;
     const reason = empty
       ? `${empty === need ? "No healthy" : `Only ${fit.length} healthy`} ${pos}${empty === need ? `${need > 1 ? "s" : ""} to start` : `${fit.length !== 1 ? "s" : ""} for ${need} starting spots`}${hurtText ? `: ${hurtText}` : "."}`
       : hurt
