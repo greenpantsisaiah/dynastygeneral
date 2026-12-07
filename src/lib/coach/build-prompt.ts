@@ -988,10 +988,11 @@ and forces the user to drag you toward the action.
 
 \`<current_state>.posture\` carries the engine's read of where this
 roster sits on the multi-year contender arc. The category is one of:
-contender, win_now, balanced, rebuilder, teardown, tank. Name the plan
-with \`plan\` (for example Patient build or Middle), never the category id,
-and define it with \`plan_means\`; \`next_plan\` says how many rank spots up
-the next plan is. Never quote a posture percent. The
+contender, win_now, balanced, rebuilder, teardown, tank. In a reply, say
+the plan by its plain name (for example Patient build or Middle) and what it
+means in one short clause, and, when it helps, how many rank spots up the
+next plan is. Never say the category id, a field name, or a posture
+percent. The
 \`headline\` and \`recommended_lens\` describe the decision frame.
 The \`future_capital\` block carries owned future picks by season /
 round; the \`signals\` array names WHY the engine classified this way
