@@ -25,7 +25,9 @@ import { installSnapshotFetch } from "./lib/snapshot-replay";
 async function main() {
   const [username, outDir = "render-out"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const cssPath = process.argv.find((a) => a.startsWith("--css="))?.split("=")[1];
-  const snap = loadRealLeagueSnapshot(username);
+  // --snapshot=<file>: an edited capture (e.g. a week's injuries set by hand), same shape as the fixture.
+  const snapFile = process.argv.find((a) => a.startsWith("--snapshot="))?.split("=")[1];
+  const snap = snapFile ? (JSON.parse(readFileSync(snapFile, "utf8")) as ReturnType<typeof loadRealLeagueSnapshot>) : loadRealLeagueSnapshot(username);
   installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--rate-only") ? "stats-only" : true });
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
