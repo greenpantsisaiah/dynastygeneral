@@ -104,21 +104,20 @@ async function main() {
 
   console.log("4. The brief section");
   const at = brief.html.indexOf("How your teams are built");
-  const sec = brief.html.slice(at, brief.html.indexOf("Explore the map on your home page", at) + 700);
+  const sec = brief.html.slice(at, brief.html.indexOf("Open the map and tap a team", at) + 200);
   check("the brief carries the section and its text twin", at > 0 && brief.text.includes("HOW YOUR TEAMS ARE BUILT"));
-  check("the section comes after Your dynasty plans", brief.html.indexOf("Your dynasty plans") < at);
+  check("the section comes before Your dynasty plans (plans read last, Isaiah 2026-12-07)", at < brief.html.indexOf("Your dynasty plans"));
   check("the image is the signed build map and links to the map on /home with the same payload", /<a href="https:\/\/dynastygeneral\.app\/home\?item=builds&amp;d=([A-Za-z0-9_-]+)&amp;s=([A-Za-z0-9_-]{22})#builds"[^>]*><img src="https:\/\/dynastygeneral\.app\/api\/img\/build-map\?d=\1&amp;s=\2"/.test(sec));
   check("the headline compares dynasty cores only, in years", /Youngest core: 12 Man\. \(24\.0 years\)\. Oldest: [^<]+ years\)\./.test(sec) && !/Oldest: 777\./.test(sec), sec.match(/Youngest[^<]*/)?.[0]);
   const { ROOMS_FOOTNOTE } = await import("../src/lib/strategy/build/bands");
-  check("the footnote names the numbers (1.25 and 0.75 times the league's average share)", ROOMS_FOOTNOTE.includes("1.25 times") && ROOMS_FOOTNOTE.includes("0.75 times") && sec.includes("starters plus one backup") && brief.text.includes(ROOMS_FOOTNOTE));
+  check("the footnote names the numbers (1.25 and 0.75 times the league's average share)", ROOMS_FOOTNOTE.includes("1.25 times") && ROOMS_FOOTNOTE.includes("0.75 times"));
+  check("the room chips are on the map page, not in the email (Isaiah 2026-12-07)", !/(Elite|Strong|Middle|Light) &middot; \d/.test(sec) && !brief.text.includes(ROOMS_FOOTNOTE));
   check("no green Strong chip sits beside 'no standout room'", !/no standout room/.test(brief.html + brief.text));
   const src = sec.match(/\/api\/img\/build-map\?d=([A-Za-z0-9_-]+)&amp;s=([A-Za-z0-9_-]+)/);
   const payload = src ? readMapQuery(src[1], src[2]) : null;
   check("the image's payload verifies and carries every roster, the reader's 8 in color", !!payload && payload.o.length + payload.m.length === 92 && payload.m.length === 8, payload ? `${payload.o.length}+${payload.m.length}` : "none");
   check("the image's alt text names each team's line", leagues.every((l) => { const b = l.builds?.find((x) => x.isMe); return !b || sec.includes(b.nameLine); }));
-  check("every chip cell with a background carries bgcolor (Gmail)", (sec.match(/<td[^>]*background-color/g) ?? []).length >= 32 && (sec.match(/<td[^>]*background-color/g) ?? []).every((x) => /bgcolor=/.test(x)));
   check("no background shorthand in the section (Gmail strips it)", !/[;"]background:/.test(sec));
-  check("redraft leagues say age matters less", /one season, so age matters less/.test(sec));
   check("no retired posture word reaches the brief", !/\bbalanced\b|BALANCED|REBUILDER/.test(brief.html + brief.text));
   check("no em dash in the section", !/—/.test(sec) && !/—/.test(brief.text));
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));

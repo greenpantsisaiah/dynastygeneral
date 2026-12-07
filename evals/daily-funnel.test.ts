@@ -11,6 +11,7 @@
  * report.
  */
 import { buildDailyFunnel, dayStartMs, dayWindows, parseResendTime, renderDailyMarkdown, type DailyFunnelInput } from "../src/lib/growth/daily-funnel";
+import { summarizeFunnel } from "../src/lib/growth/funnel";
 import { sendingDomain, trackingStatusOf } from "../src/lib/growth/resend-tracking";
 
 let failed = 0;
@@ -158,6 +159,47 @@ check("no email address or id in report", !/@/.test(md) && !md.includes("u1"));
 check("no em dash", !md.includes("—"));
 const mdPend = renderDailyMarkdown(pend);
 check("pending report says not tracked", mdPend.includes("not tracked") && !mdPend.includes("(0%)"));
+
+// --- issue #461: form steps and signup outcomes, counted like summarizeFunnel
+const ev = (hh: string, event: "landing_view" | "signup_form_start" | "signup_submit" | "signup_result", visit_id: string | null, outcome: string | null = null, utm_campaign: string | null = "launch-test-1") =>
+  ({ created_at: D("2026-12-04", hh), event, outcome, visit_id, utm_campaign });
+const steps = buildDailyFunnel({
+  ...base,
+  events: [
+    ev("17:00", "landing_view", "a1"),
+    ev("17:01", "landing_view", "a2"),
+    ev("17:02", "landing_view", "a3"),
+    ev("17:03", "signup_form_start", "a1"),
+    ev("17:04", "signup_form_start", "a2"),
+    ev("17:05", "signup_form_start", "a3"),
+    ev("17:06", "signup_submit", "a1"),
+    ev("17:07", "signup_submit", "a2"),
+    ev("17:08", "signup_result", null, "bad_username"),
+    ev("17:09", "signup_result", null, "ok"),
+    ev("17:10", "landing_view", "d1", null, null),
+  ],
+});
+const s4 = steps.days.find((d) => d.day === "2026-12-04")!;
+check("#461 day counts submits and results", s4.form_starts === 3 && s4.submits === 2 && s4.results?.ok === 1 && s4.results?.bad_username === 1, s4);
+const mdSteps = renderDailyMarkdown(steps);
+check("#461 visits line prints steps", mdSteps.includes("3 started the form, 2 submitted; results: ok 1, bad username 1"), mdSteps);
+const lt = steps.campaigns?.find((c) => c.campaign === "launch-test-1");
+check("#461 per-campaign tally", lt?.visits === 3 && lt.form_starts === 3 && lt.submits === 2 && lt.results.bad_username === 1, steps.campaigns);
+check("#461 untagged visits grouped", steps.campaigns?.some((c) => c.campaign === "no campaign tag" && c.visits === 1) === true);
+check("#461 campaign table printed", mdSteps.includes("| launch-test-1 | 3 | 3 | 2 | ok 1, bad username 1 |"), mdSteps);
+// Same counts as summarizeFunnel (the /admin/growth table) for one channel-day.
+const parity = summarizeFunnel(
+  [
+    ...["a1", "a2", "a3"].map((v) => ({ created_at: D("2026-12-04", "17:00"), event: "landing_view" as const, outcome: null, visit_id: v, utm_source: "facebook", referrer_host: null })),
+    ...["a1", "a2", "a3"].map((v) => ({ created_at: D("2026-12-04", "17:01"), event: "signup_form_start" as const, outcome: null, visit_id: v, utm_source: "facebook", referrer_host: null })),
+    ...["a1", "a2"].map((v) => ({ created_at: D("2026-12-04", "17:02"), event: "signup_submit" as const, outcome: null, visit_id: v, utm_source: "facebook", referrer_host: null })),
+    { created_at: D("2026-12-04", "17:03"), event: "signup_result" as const, outcome: "bad_username" as const, visit_id: null, utm_source: "facebook", referrer_host: null },
+    { created_at: D("2026-12-04", "17:04"), event: "signup_result" as const, outcome: "ok" as const, visit_id: null, utm_source: "facebook", referrer_host: null },
+  ],
+  [],
+)[0];
+check("#461 admin table and report agree", parity.visits === lt?.visits && parity.form_starts === lt.form_starts && parity.submits === lt.submits && parity.results.ok === lt.results.ok, parity);
+check("#461 no-events day reads not collecting", buildDailyFunnel({ ...base, events: null }).days[0].submits === null);
 
 if (failed) {
   console.error(`daily-funnel: ${failed} failed`);

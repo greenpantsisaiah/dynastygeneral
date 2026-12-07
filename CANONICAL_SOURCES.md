@@ -514,7 +514,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 ### Signup funnel events (visits to accounts, per channel)
 
-- **Canonical**: `src/lib/growth/funnel.ts` (`outcomeForBranch`, `buildFunnelRow`, `parseClientFunnelEvent`, `recordFunnelEvent`, `summarizeFunnel`), table `funnel_events` (migration 0020), client beacon `POST /api/funnel`, server `signup_result` written inside `/api/brief-signup`, read at `/admin/growth`.
+- **Canonical**: `src/lib/growth/funnel.ts` (`outcomeForBranch`, `buildFunnelRow`, `parseClientFunnelEvent`, `recordFunnelEvent`, `summarizeFunnel`, and THE step count `tallyFunnel`, which both `summarizeFunnel` and the daily report's form steps and per-campaign table count through, issue #461), table `funnel_events` (migration 0020), client beacon `POST /api/funnel`, server `signup_result` written inside `/api/brief-signup`, read at `/admin/growth`.
 - **Returns**: per UTC day and channel (utm_source, else referrer_host, else direct): distinct visits, form starts, submits, results by outcome (ok / existing / bad_username / invalid / rate_limited / sleeper_down / server_error), and accounts (auth users with `signup_source: landing_brief`, grouped by `signup_utm`).
 - **Rule**: writes are fire-and-forget and never throw; a failed insert is logged (message + stack) and dropped, so measurement can never fail a signup. Source fields reuse `signup-source.ts`. No email, IP or Sleeper username is stored; service role only (RLS on, no policies).
 - **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.

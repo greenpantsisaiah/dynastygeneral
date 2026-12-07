@@ -29,6 +29,7 @@ import {
   type FunnelEventRow,
   type FunnelUser,
 } from "./weekly-funnel";
+import { FUNNEL_OUTCOMES, tallyFunnel, type FunnelOutcome, type FunnelTally } from "./funnel";
 
 const DAY_MS = 86_400_000;
 /** A Resend row belongs to the notifications row for the same person sent within this window. */
@@ -104,6 +105,10 @@ export type DayStats = {
   partial: boolean;
   visits: number | null;
   form_starts: number | null;
+  /** Distinct visits that pressed submit; null when not collecting. */
+  submits: number | null;
+  /** /api/brief-signup results by outcome; null when not collecting. */
+  results: Record<FunnelOutcome, number> | null;
   signups: number;
   signups_with_sleeper: number;
   checkouts_started: number | null;
@@ -124,6 +129,9 @@ export type EmailEngagement = {
   clicked: number | null;
 };
 
+/** One campaign's form steps over the report span (issue #461). */
+export type CampaignFunnel = FunnelTally & { campaign: string };
+
 export type DailyFunnel = {
   generated_at: string;
   /**
@@ -134,6 +142,8 @@ export type DailyFunnel = {
   held_without_send: Record<EmailType, number>;
   timezone: string;
   days: DayStats[];
+  /** Per utm_campaign over the whole span, most visits first; null when not collecting. */
+  campaigns: CampaignFunnel[] | null;
   email: EmailEngagement[];
   totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null };
   tracking: TrackingStatus | null;
@@ -164,6 +174,11 @@ const asType = (kind: string): EmailType | null => {
   const k = emailKindOf(kind);
   return k === "weekly_brief" || k === "game_day" || k === "welcome" ? k : null;
 };
+/** Label for visits that carry no utm_campaign tag. */
+export const NO_CAMPAIGN = "no campaign tag";
+/** Campaign rows printed in the morning report. */
+export const MAX_REPORT_CAMPAIGNS = 5;
+
 const OPENED = new Set(["opened", "clicked"]);
 const PAID_STATUSES = new Set(["active", "trialing", "past_due"]);
 
@@ -190,20 +205,8 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   const internalSends = input.sends.filter((s) => !realIds.has(s.user_id) && s.status === "sent" && asType(s.kind));
 
   const days: DayStats[] = windows.map((w) => {
-    let visits: number | null = null;
-    let formStarts: number | null = null;
-    if (input.events) {
-      const v = new Set<string>();
-      const f = new Set<string>();
-      let anon = 0;
-      for (const e of input.events) {
-        if (!inWin(Date.parse(e.created_at), w)) continue;
-        if (e.event === "landing_view") v.add(e.visit_id ?? `a${anon++}`);
-        if (e.event === "signup_form_start") f.add(e.visit_id ?? `a${anon++}`);
-      }
-      visits = v.size;
-      formStarts = f.size;
-    }
+    // One step count for the admin page and this report (tallyFunnel).
+    const tally = input.events ? tallyFunnel(input.events.filter((e) => inWin(Date.parse(e.created_at), w))) : null;
     const created = real.filter((u) => inWin(Date.parse(u.created_at), w));
     const paidDay = paid?.filter((p) => inWin(p.created_ms, w) && PAID_STATUSES.has(p.status)) ?? null;
     let active: number | null = null;
@@ -217,8 +220,10 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     return {
       day: w.label,
       partial: w.partial,
-      visits,
-      form_starts: formStarts,
+      visits: tally ? tally.visits : null,
+      form_starts: tally ? tally.form_starts : null,
+      submits: tally ? tally.submits : null,
+      results: tally ? tally.results : null,
       signups: created.length,
       signups_with_sleeper: created.filter((u) => u.has_sleeper).length,
       checkouts_started: checkouts ? checkouts.filter((c) => inWin(c.created_ms, w)).length : null,
@@ -277,6 +282,22 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     ? paying.reduce((sum, p) => sum + (p.amount_cents == null ? 0 : p.interval === "year" ? Math.round(p.amount_cents / 12) : p.amount_cents), 0)
     : null;
 
+  // Per campaign over the full span (the ad-test readout, #461).
+  let campaigns: CampaignFunnel[] | null = null;
+  if (input.events) {
+    const byCampaign = new Map<string, FunnelEventRow[]>();
+    for (const e of input.events) {
+      if (!inWin(Date.parse(e.created_at), span)) continue;
+      const c = e.utm_campaign || NO_CAMPAIGN;
+      const list = byCampaign.get(c) ?? [];
+      list.push(e);
+      byCampaign.set(c, list);
+    }
+    campaigns = [...byCampaign.entries()]
+      .map(([campaign, evs]) => ({ campaign, ...tallyFunnel(evs) }))
+      .sort((a, b) => b.visits - a.visits || a.campaign.localeCompare(b.campaign));
+  }
+
   const notes: string[] = [];
   if (!input.events) notes.push("Visits are not collecting (funnel_events table missing).");
   if (!input.activeUsersByDay) notes.push("Active accounts are not tracked yet (activity sets unavailable).");
@@ -312,6 +333,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     held_without_send,
     timezone: FUNNEL_TZ,
     days,
+    campaigns,
     email,
     totals: { accounts: real.length, paying: paying ? paying.length : null, monthly_revenue_cents: monthlyRevenue },
     tracking: input.tracking,
@@ -330,6 +352,28 @@ export function dayName(day: string): string {
 }
 
 const n = (v: number | null) => (v == null ? "n/a" : String(v));
+
+/** "ok 1, bad username 1" in outcome order; "none" when no result came back. */
+export function resultsLine(results: Record<FunnelOutcome, number>): string {
+  const parts = FUNNEL_OUTCOMES.filter((o) => results[o] > 0).map((o) => `${o.replace(/_/g, " ")} ${results[o]}`);
+  return parts.length ? parts.join(", ") : "none";
+}
+
+/** The form steps summed over several days; null fields stay null. */
+function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | "results"> {
+  const results = Object.fromEntries(FUNNEL_OUTCOMES.map((o) => [o, 0])) as Record<FunnelOutcome, number>;
+  let any = false;
+  for (const d of days) if (d.results) { any = true; for (const o of FUNNEL_OUTCOMES) results[o] += d.results[o]; }
+  return { form_starts: sum(days, (d) => d.form_starts), submits: sum(days, (d) => d.submits), results: any ? results : null };
+}
+
+/** "3 started the form, 2 submitted; results: ok 1, bad username 1" (issue #461). */
+export function formSteps(d: Pick<DayStats, "form_starts" | "submits" | "results">): string {
+  if (d.form_starts == null) return "form not collecting";
+  const submitted = d.submits == null ? "" : `, ${d.submits} submitted`;
+  const results = d.results ? `; results: ${resultsLine(d.results)}` : "";
+  return `${d.form_starts} started the form${submitted}${results}`;
+}
 function sum(days: DayStats[], f: (d: DayStats) => number | null): number | null {
   let s = 0;
   for (const d of days) {
@@ -373,7 +417,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     `- **Conversions:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}. Paying now: ${n(f.totals.paying)}${f.totals.monthly_revenue_cents != null ? `, ${dollars(f.totals.monthly_revenue_cents)} a month` : ""}.`,
   );
   L.push(
-    `- **Visits:** ${y.visits == null ? "not collecting" : `${y.visits}${change(y.visits, before?.visits ?? null)} homepage visits, ${y.form_starts} started the signup form`}. 7 days: ${n(sum(last7, (d) => d.visits))}.`,
+    `- **Visits:** ${y.visits == null ? "not collecting" : `${y.visits}${change(y.visits, before?.visits ?? null)} homepage visits, ${formSteps(y)}`}. 7 days: ${y.visits == null ? n(sum(last7, (d) => d.visits)) : `${n(sum(last7, (d) => d.visits))} visits, ${formSteps(sumSteps(last7))}`}.`,
   );
   if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
   else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
@@ -382,6 +426,16 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     `- **Held, still not sent:** ${heldTotal === 0 ? "nobody" : EMAIL_TYPES.filter((t) => f.held_without_send[t] > 0).map((t) => `${f.held_without_send[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}${heldTotal ? ". Names and reasons are in the email practice run and on the next Send now result; Send now reaches them once the check is fixed" : ""}.`,
   );
   L.push(`- **Emails sent:** ${sentOf(y)} (${EMAIL_TYPES.map((t) => `${y.sent[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}).`);
+  if (f.campaigns && f.campaigns.some((c) => c.visits || c.form_starts || c.submits)) {
+    L.push("");
+    L.push(`**Signup form by campaign, since ${dayName(f.days[0].day)}**`);
+    L.push("");
+    L.push("| Campaign | Visits | Started form | Submitted | Results |");
+    L.push("|---|---|---|---|---|");
+    for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
+      L.push(`| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`);
+    }
+  }
   L.push("");
   L.push("**Email performance, last 7 days**");
   L.push("");
