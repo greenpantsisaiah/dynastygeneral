@@ -25,6 +25,7 @@ import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, wontScoreLine } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import { evenGap } from "@/lib/strategy/verdict/ask";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -284,7 +285,13 @@ export function waiverClaims(args: {
       ),
     );
   const emptyDrafts = drafts.filter((d) => d.empty);
-  const picked = emptyDrafts.length ? emptyDrafts : [...drafts].sort((a, b) => gainOf(b) - gainOf(a)).slice(0, 1);
+  // Minimum gain (#321): an upgrade that costs a bench player must clear the
+  // claim floor; an open roster spot or an empty starting slot (OR13) always clears.
+  const costsADrop = (d: (typeof drafts)[number]) => !d.empty && startSlack < 1;
+  const clears = (d: (typeof drafts)[number]) => !costsADrop(d) || gainOf(d) >= minClaimGain(d.addV);
+  const upgrades = [...drafts].sort((a, b) => gainOf(b) - gainOf(a));
+  const picked = emptyDrafts.length ? emptyDrafts : upgrades.filter(clears).slice(0, 1);
+  const tooClose = picked.length ? undefined : upgrades.find((d) => !clears(d));
   let slack = startSlack;
   const usedDrops = new Set<string>();
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
@@ -308,9 +315,24 @@ export function waiverClaims(args: {
       holds.forEach((h) => args.onHold?.(h));
     }
   }
+  // An upgrade too close to its drop to spend a claim on: say so with both numbers (OR16).
+  if (!picked.length && !holds.length && tooClose && args.onHold) {
+    const weakest = tooClose.pool[0];
+    const wName = weakest ? weakest.f?.name ?? weakest.id : null;
+    const add = tooClose.claim.add;
+    args.onHold({
+      leagueId: args.leagueId,
+      leagueName: args.leagueName,
+      position: tooClose.claim.position,
+      add,
+      keep: weakest ? { id: weakest.id, name: wName! } : null,
+      kind: "checked",
+      line: `No claim in ${args.leagueName.trim()}: the best fit, ${add.name} (${tooClose.claim.position}, ${valuePts(tooClose.addV)}), beats ${wName ? `${wName} (${valuePts(weakest!.v)})` : "your weakest bench player"} by ${valuePts(gainOf(tooClose))}, under the ${valuePts(minClaimGain(tooClose.addV))} a claim needs to be worth a roster spot.`,
+    });
+  }
   // No claim and no withdrawn stash: still say what was checked (OR16, QA on #395:
   // The Final Countdown led with "Nothing to trade" and no word on waivers).
-  if (!picked.length && !holds.length && args.onHold) {
+  if (!picked.length && !holds.length && !tooClose && args.onHold) {
     const eligible = args.available.filter(
       (p) => p.position != null && WAIVER_POSITIONS.includes(p.position) && (args.starterReqs[p.position] ?? 0) > 0 && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active"),
     );
@@ -385,6 +407,19 @@ export function waiverClaims(args: {
 
 /** Two bench values this close make the drop a judgment call: the email names both and offers Coach. */
 export const CLOSE_DROP = 2;
+
+/**
+ * The smallest value gain over its drop that makes an upgrade claim (#321).
+ * Two existing rules for "these two are even", not a new number: the trade
+ * desk's fairness band (evenGap: FAIR_BAND, 15% of the add's value: "about even by the
+ * engine's trade values") and the drop judgment-call gap (CLOSE_DROP). A gain
+ * inside either is a coin flip, not worth a roster move or waiver priority.
+ * FIXME: hardcoded, no canonical yet for value noise; stats-steward to replace
+ * with a measured week-to-week value spread (follow-up on #321).
+ */
+export function minClaimGain(addValue: number): number {
+  return Math.max(CLOSE_DROP, evenGap(addValue));
+}
 const joinNames = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
 const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`);
