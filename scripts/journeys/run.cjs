@@ -78,6 +78,27 @@ async function open(page, path, opts) {
   await page.goto(url(path), opts);
   const p = await onOurSite(page);
   if (p) throw new Error(p);
+  const b = await built(page);
+  if (b) throw new Error(b);
+}
+
+/**
+ * Pages that build a league stream a "Building your league" screen first
+ * (BuildingPage, main[aria-busy="true"]) inside a Suspense boundary. After a
+ * client-side tap, waitForURL resolves when the URL changes and networkidle is
+ * already reached, so a check that reads the page right away reads the
+ * building screen, not the page (incident #470). Every read waits here first.
+ * A page still building after BUILD_TIMEOUT_MS is a real fault and is named.
+ */
+const BUILD_TIMEOUT_MS = 60_000;
+async function built(page) {
+  const t0 = Date.now();
+  try {
+    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: BUILD_TIMEOUT_MS });
+  } catch {
+    return `page still building after ${Math.round((Date.now() - t0) / 1000)} s`;
+  }
+  return null;
 }
 
 async function noHorizontalScroll(page) {
@@ -146,6 +167,8 @@ async function signIn(page) {
   await page.locator("button, input[type=submit]").first().click();
   await page.waitForURL(/\/home/, { timeout: 60_000 });
   await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+  const b = await built(page);
+  if (b) throw new Error(`/home: ${b}`);
 }
 
 /**
@@ -262,6 +285,8 @@ async function lineupPageJourney(page, width, id, nameRe) {
     if (p) problems.push(p);
     await Promise.all([page.waitForURL(new RegExp(`/leagues/${id}`), { timeout: 90_000 }), btn.click()]);
     await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+    const still = await built(page);
+    if (still) problems.push(`after tapping the main action: ${still}`);
     const err = await noErrorBoundary(page);
     if (err) problems.push(`after tapping the main action: ${err}`);
     if (!nameRe.test(await page.locator("main, body").first().innerText())) problems.push(`league page after the tap does not name ${nameRe.source}`);
