@@ -602,6 +602,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
 
+### /home move count (the headline when lineups lead)
+
+- **Canonical**: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`
+- **Returns**: the /home headline when this week's lineups lead the page (no trade card): one count of every move rendered under it, named lineup moves (`LineupDesk.count`) plus the waiver claims on the page ("5 decisions: 3 lineup changes today and 2 waiver claims."), or null when there is nothing to count (the lineup desk's own headline leads).
+- **Anti-pattern**: a headline count built from one kind of move while another kind renders under it.
+- **Bug class avoided**: issue #221 (AI3). On game day /home read "3 lineup decisions today." with 2 claims rendered below (izzydabomb, Dec 6). Locked by `evals/home-move-count.test.tsx` (real-league snapshot).
+
 ### Roster room + drop candidates (add/drop advice)
 
 - **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)`, `dropCandidates(args)` and THE drop order `compareDrops(a, b)` (with `dropRoleOf`) in `src/lib/roster/roster-room.ts`; "lost his job" is `lostRole({ recent, out, yearsExp })` in `src/lib/players/recent-production.ts`.

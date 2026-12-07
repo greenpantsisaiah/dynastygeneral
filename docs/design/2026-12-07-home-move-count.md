@@ -1,0 +1,10 @@
+# Design note: the /home headline counts every move on the page
+
+- **Pillar and purpose.** `home` (show a manager which decision to make first and where), with the count helper in `decision-engine` (one decision set, every surface agrees), serving `win-the-decision`.
+- **The user problem.** Issue #221 (owner rules OR1, OR6; AI3). On a game weekend /home leads with this week's lineups. The real-league snapshot (izzydabomb, Sun Dec 6) read "3 lineup decisions today." while 2 waiver claims rendered under it, so the count a manager scans first left out 2 of the 5 moves on the screen. The product lead logged the same miss on production Dec 2.
+- **Designed from the purpose.** The headline is the count of every move rendered below it, then the first one. With claims on the page it reads "5 decisions: 3 lineup changes today and 2 waiver claims." with the first lineup move under it. With no claims the wording is unchanged. With claims and no lineup move it reads "2 decisions this week: 2 waiver claims."
+- **One source of truth.** `lineupLeadHeadline` in `src/lib/decisions/home-headline.ts` takes the lineup desk's own move count (`LineupDesk.count`, the Game Day count) and the claim items the page renders, so the headline cannot count something the page does not show.
+- **Failure modes.** A new kind of move added to the lineup-led page without a count would reopen the gap; the real-league test compares the headline number to the rendered lineup moves plus the claim cards on the page.
+- **What breaks at scale.** Nothing new: a count over items already built.
+- **How we will know it works.** `evals/home-move-count.test.tsx` (in `npm test`): wording cases plus every real-league snapshot rendered on game day, headline count equals lineup moves plus claim cards rendered. Fails on main ("2 lineup decisions today." with 2 claims below).
+- **Not in this change.** The Tuesday brief half of #221 (criteria 1 to 3, 5, 6). The brief sends Tue Dec 8 and its order and copy are being reworked in the brief thread; it stays open on the issue.
