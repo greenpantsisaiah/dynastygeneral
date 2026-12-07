@@ -29,6 +29,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { FINDERS_WEEK13_CAPTURED_AT, findersPriceCase } from "./fixtures/real-leagues/cases";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { readFileSync } from "node:fs";
+import { BuildingPage, LEAGUE_BUILD_STEPS } from "../src/components/home/building-page";
 
 let passed = 0;
 let failed = 0;
@@ -107,6 +109,14 @@ async function main() {
     check(`${name}: no link sends the main path to sleeper.com`, anchors.filter((a) => /sleeper\.(com|app)/.test(a.href)).every((a) => a.action === "sleeper"), anchors.map((a) => a.href).join(" "));
     check(`${name}: no copy promises to open a league in Sleeper`, !/open [^.]{0,40} in Sleeper/i.test(text), text.match(/open [^.]{0,40} in Sleeper/i)?.[0]);
   }
+
+  // Incident #470: the league page streams a building screen first. The
+  // browser journeys wait for it to clear by its aria-busy marker; if the
+  // marker moves, the journeys would read the building screen as the page.
+  const building = renderToStaticMarkup(React.createElement(BuildingPage, { title: "Building your league", note: "x", steps: LEAGUE_BUILD_STEPS }));
+  check("building screen carries the aria-busy marker the journeys wait on", /aria-busy="true"/.test(building), building.slice(0, 120));
+  const journeys = readFileSync("scripts/journeys/run.cjs", "utf8");
+  check("journeys wait for the building screen to clear before reading a page", /aria-busy="true"/.test(journeys) && /await built\(page\)/.test(journeys));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
