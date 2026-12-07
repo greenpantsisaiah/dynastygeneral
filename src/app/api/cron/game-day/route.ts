@@ -1,6 +1,6 @@
 /**
  * Game Day email cron (BUILD_SPEC PR 3, first slice: the three-analyst
- * lineup panel), Sunday 10 AM CT with an 11 AM CT catch-up run (vercel.json).
+ * lineup panel), Saturday 10 AM CT with an 11 AM CT catch-up run (vercel.json; Sunday until 2026-12-05).
  *
  * Gates (all must hold or the route sends nothing):
  * - RESEND_API_KEY, the mailing address, EMAIL_REPLY_TO and an unsubscribe
@@ -24,6 +24,7 @@
  */
 
 import { withCronIncidents } from "@/lib/ops/incidents";
+import { isDeliverableAddress } from "@/lib/email/recipient";
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
@@ -128,7 +129,7 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: true, note: "not_regular_season" });
   }
   const sendMode = preview ? "preview" : "broadcast";
-  // The notice run logs under the notice kind: that row is what lets Sunday broadcast.
+  // The notice run logs under the notice kind: that row is what lets the send broadcast.
   const sendKind = notice ? noticeKind(slot) : briefSendKind(`game_day_${nfl.season}_w${nfl.week}`, GAME_DAY_TEMPLATE_VERSION, sendMode);
   const forceResend = honorForce(force, sendMode);
 
@@ -175,7 +176,7 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of week.sentUsers) done.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
+  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
   const now = new Date();
@@ -203,6 +204,10 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (!email) {
       result.skipped++;
+      return;
+    }
+    if (!isDeliverableAddress(email)) {
+      result.undeliverable++;
       return;
     }
     if (preview && !preview.has(email)) {

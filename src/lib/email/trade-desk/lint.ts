@@ -38,20 +38,44 @@ export const BANNED: Array<[RegExp, string]> = [
 // 12 Man. bench").
 export const SENTENCE_END = /(?<!\b(?:Jr|Sr|St|Mr|Mrs|Dr|vs)\.)(?<=[.?])\s+(?![a-z0-9])/;
 
+const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "\u00b7", rarr: "\u2192", hellip: "\u2026" };
+
+/**
+ * Decodes the HTML entities our emails print, in one pass, so "&amp;lt;" stays
+ * "&lt;" and never becomes "<". Numeric entities (&#39;, &#x27;) decode to their
+ * character; a named entity outside the table above (&copy;) reads as a space. Every check that
+ * reads text back out of an email's HTML goes through this, so a league named
+ * "Dynasty Equity & Inclusion" reads back as itself (2026-12-05 Send now: the
+ * lineup-link check turned "&amp;" into a space and held a correct email).
+ */
+export function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (_m, e: string) => {
+    if (e[0] === "#") {
+      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
+    }
+    return NAMED_ENTITIES[e.toLowerCase()] ?? " ";
+  });
+}
+
+/**
+ * The form two names are compared in when a check asks "does this text name
+ * that league": Unicode-normalized, runs of whitespace as one space, trimmed,
+ * case-folded. A league name and the HTML it was printed into differ in spacing
+ * (visibleText collapses it) and in entities, never in meaning.
+ */
+export function nameKey(s: string): string {
+  return s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
 export function visibleText(html: string): string {
-  return html
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    // Cell and block ends become line breaks, so a stat tile never fuses with a sentence.
-    .replace(/<\/(td|div|p|h2|tr)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&[a-z]+;|&#\d+;/gi, " ")
-    .replace(/[ \t]+/g, " ");
+  return decodeEntities(
+    html
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      // Cell and block ends become line breaks, so a stat tile never fuses with a sentence.
+      .replace(/<\/(td|div|p|h2|tr)>/gi, "\n")
+      .replace(/<[^>]+>/g, " "),
+  ).replace(/[ \t\u00a0]+/g, " ");
 }
 
 /**
@@ -201,7 +225,8 @@ export function lintTradeDesk(args: {
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
   for (const id of args.expectedLeagueIds) if (!rendered.has(id)) f.push(`league ${id} is neither rendered nor explained`);
-  for (const l of m.leagues) if (!body.includes(l.leagueName.trim())) f.push(`league "${l.leagueName}" missing from the body`);
+  const bodyKey = nameKey(body);
+  for (const l of m.leagues) if (!bodyKey.includes(nameKey(l.leagueName))) f.push(`league "${l.leagueName}" missing from the body`);
 
   const oursText = withoutNames(args.text, names);
   const oursSubject = withoutNames(args.subject, names);

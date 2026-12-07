@@ -1,0 +1,56 @@
+name: Funnel daily
+
+# Every morning at 5:45 AM Central (11:45 UTC; 10:45 UTC would be 5:45 CDT
+# after 2027-03-14): read Resend open/click tracking status, read production's daily growth stats, and comment them on the
+# "Growth stats (daily)" issue (label `funnel-daily`). The project's
+# 7 AM CT task relays the latest comment to Isaiah. Also runs once when
+# this pipeline changes on main, so a change shows its first report the
+# same day. Contract: docs/team/FUNNEL.md "Daily stats".
+#
+# Needs (repo settings): secret HEALTH_TOKEN (same as incident-watch).
+
+on:
+  schedule:
+    - cron: "45 11 * * *"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/funnel-daily.yml"
+      - "src/lib/growth/daily-funnel.ts"
+      - "src/app/api/ops/funnel/daily/route.ts"
+      - "scripts/ops/funnel-report.mjs"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the report without commenting"
+        type: boolean
+        default: false
+
+concurrency:
+  group: funnel-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Daily stats
+        run: node scripts/ops/funnel-report.mjs
+        env:
+          PERIOD: daily
+          PROD_URL: ${{ vars.PROD_URL || 'https://www.dynastygeneral.app' }}
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          WAIT_FOR_DEPLOY_TRIES: ${{ github.event_name == 'push' && '24' || '2' }}
+          # On a merge, wait until production serves this commit (old builds answer the route too).
+          EXPECT_SHA: ${{ github.event_name == 'push' && github.sha || '' }}

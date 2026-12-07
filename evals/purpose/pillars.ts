@@ -175,6 +175,7 @@ export const PILLARS: Pillar[] = [
       "Picks up a player with no role (ranked by dynasty value, not production).",
       "Tells a manager to swap in an auto-sub league.",
       "Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).",
+      "A \"Fix lineup\" button lands on more advice and more buttons instead of the change to make (Isaiah, 2026-12-05, Finders Keepers).",
     ],
     journeys: [
       {
@@ -198,6 +199,14 @@ export const PILLARS: Pillar[] = [
         status: "live",
         test: "evals/lineup-landing-in-app.test.ts",
         gap: "The browser journey (scripts/journeys/run.cjs, lineup-page-stays-in-app) checks 390px and desktop nightly on production (preview runs are skipped until the Vercel bypass secret is set); the eval checks the rendered page on the real-league snapshot. Neither proves a Sleeper deep link opens the right league on iOS or Android, which is why Sleeper stays secondary.",
+      },
+      {
+        id: "fix-lands-on-fix",
+        story: "Isaiah taps \"Fix Finders Keepers lineup\" in the Game Day email (start Kyle Monangai for Jadarian Price) and expects the next screen to be where he makes the change.",
+        passes_when: "The lineup page lists the change as a step, checks the league name above the button, and its first and only filled button is Make the change in Sleeper; the long call paragraph and a second primary button are gone; our breakdown and Coach are secondary links. Pages with nothing to change keep our league page as the main button. At 390px and desktop.",
+        status: "live",
+        test: "evals/lineup-landing-in-app.test.ts",
+        gap: "The browser journey (scripts/journeys/run.cjs, fix-lands-on-fix) runs on live data, so it checks the fix layout only in weeks Finders Keepers has a change; the eval pins Isaiah's Monangai-for-Price case on the real-league snapshot every run.",
       },
     ],
   },
@@ -329,6 +338,7 @@ export const PILLARS: Pillar[] = [
     paths: [
       "src/lib/email/send-*.ts",
       "src/lib/email/sender.ts",
+      "src/lib/email/recipient.ts",
       "src/lib/email/holds.ts",
       "src/lib/email/lint-policy.ts",
       "src/lib/email/unsubscribe.ts",
@@ -527,6 +537,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/welcome-brief.test.ts",
         gap: "The welcome email is tested; the signup-to-first-screen path is not walked in a browser.",
+      },
+      {
+        id: "owner-daily-stats",
+        story: "Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type.",
+        passes_when: "Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted.",
+        status: "partial",
+        test: "evals/daily-funnel.test.ts",
+        gap: "Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.",
       },
     ],
   },

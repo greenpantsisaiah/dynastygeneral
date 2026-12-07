@@ -1,0 +1,9 @@
+# Design note: deliverable recipients (incident #445)
+
+- **Pillar and purpose.** `email-delivery`: every scheduled email reaches every eligible person exactly once, on time, and reports failures that need action. Also touches the senders of `weekly-brief`, `game-day-email` and `signup-onboarding` (welcome, sign-in link).
+- **The user problem.** An account signed up with an example.com address. Resend refuses reserved domains, so every game-day run logged a failed send and opened an incident (#445, Nov 29 and Dec 6). The weekly brief, welcome and sign-in link would do the same. Real failures get buried under a fault nobody can fix.
+- **Designed from the purpose.** An address that can never receive mail is not an eligible recipient. One rule decides that before any send to a user, and the run counts it separately (`undeliverable`) so it never looks like a delivery failure. Kept: the Resend error logging for real failures. Added: the check, at the point each sender has the address.
+- **One source of truth.** New canonical `isDeliverableAddress` in `src/lib/email/recipient.ts`, registered in `CANONICAL_SOURCES.md`. Reserved names per RFC 2606 and RFC 6761. Resend's test inbox (`delivered+label@resend.dev`) stays deliverable because agents use it.
+- **Failure modes.** False negative (a real inbox refused): only reserved names are refused, none of which can host mail. False positive (an undeliverable address passes): other bad domains still reach Resend and still log, which is correct, since those may be typos worth seeing.
+- **What breaks at scale.** Nothing: a pure string check per recipient.
+- **How we will know it works.** `evals/email-recipient.test.ts` covers the rule and fails any file calling `emails.send(` that is not classified as a user send (must call the check) or an admin send. The run result's `undeliverable` count shows how many were skipped; #445 stops recurring.

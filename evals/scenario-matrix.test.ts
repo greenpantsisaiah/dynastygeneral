@@ -801,7 +801,7 @@ async function main() {
         check(`${sc.name}: weekly brief passes its own send lint`, brief.lint.length === 0, brief.lint.slice(0, 3).join(" | "));
         // design-qa #317 round 2, in every scenario (playoff weeks included): Sunday not Saturday, a 3-column
         // hindsight table on phones, the lineup button named for where it goes, and no model 'we' in the look-back.
-        check(`${sc.name}: look-back never points at a Saturday game-day email`, !/Saturday's game-day/.test(brief.text));
+        check(`${sc.name}: look-back never points at the Friday notice or the old Sunday send`, !/Friday's game-day|Sunday's game-day/.test(brief.text));
         if (brief.html.includes("Lineups in hindsight")) {
           const hh = brief.html.slice(brief.html.indexOf("Lineups in hindsight"));
           const hr = hh.slice(hh.indexOf("<table"), hh.indexOf("</tr>"));
@@ -849,7 +849,7 @@ async function main() {
           if (third) check(`${sc.name}: third-place games are never called consolation games`, !/consolation game/i.test(brief.text), brief.text.split("\n").find((x) => /consolation game/i.test(x)));
           // The brief promises a Sunday email only when Sunday has a lineup to read.
           const sunday = leagues.some(hasGameDayRead);
-          check(`${sc.name}: brief promises a game-day email only when one will come`, /Sunday's game-day email sets the lineups/.test(brief.text) === sunday, `game day reads: ${sunday}`);
+          check(`${sc.name}: brief promises a game-day email only when one will come`, /Saturday's game-day email sets the lineups/.test(brief.text) === sunday, `game day reads: ${sunday}`);
           check(`${sc.name}: rendered brief shows no season odds in a playoff week`, !/playoffs [<>]?\d+%/i.test(brief.text), brief.text.match(/.{40}playoffs [<>]?\d+%.{10}/i)?.[0]);
           check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
           check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);

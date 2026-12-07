@@ -147,7 +147,7 @@ export default async function AccountPage({
                 )}
               </div>
 
-              {!isPro && founderProOpenNow && (
+              {!isPro && founderProOpenNow && !soldOut && (
                 <p className="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-foreground">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
                     Founder Pro ·

@@ -5,6 +5,7 @@
  * here: the model decides, this file only writes it down once.
  */
 
+import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import { placementName } from "@/lib/sleeper/playoff-status";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
@@ -288,7 +289,7 @@ export function heroSub(m: TradeDeskModel): string {
   const parts: string[] = [];
   if (po.length) {
     const games = m.leagues.filter(hasGameDayRead).length;
-    const sunday = games ? "Sunday's game-day email sets the lineups." : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this Sunday.`;
+    const sunday = games ? `${GAME_DAY_WEEKDAY}'s game-day email sets the lineups.` : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this ${GAME_DAY_WEEKDAY}.`;
     parts.push(`Week ${m.aheadWeek} is a playoff week in ${po.length === n ? `all ${plural(n, "league")}` : `${po.length} of your ${plural(n, "league")}`}.${po.some((l) => kindOf(l) === "alive" || kindOf(l) === "consolation") ? " The table shows each bracket game." : ""} ${sunday}`);
   }
   if (closed > 0) parts.push(closed === n ? `${n === 1 ? "Your 1 league is" : `All ${n} leagues are`} past the trade deadline or best ball.` : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
@@ -666,8 +667,8 @@ const GRADE: Record<CallGrade, { label: string; tone: Tone }> = {
 };
 export function callsHeadline(m: TradeDeskModel): string {
   const cs = checkedCalls(m);
-  // Game day sends Sunday (vercel.json "0 16,17 * * 0"); Saturday is only the Hold notice (design-qa #317).
-  if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. Grading starts with Sunday's game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and shows here the Tuesday after.`;
+  // Game day sends on GAME_DAY_CRON's day (Saturday since 2026-12-05); the day before is only the Hold notice (design-qa #317).
+  if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. Grading starts with ${GAME_DAY_WEEKDAY}'s game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and shows here the Tuesday after.`;
   const right = cs.filter((c) => c.grade === "right").length;
   const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
   const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;

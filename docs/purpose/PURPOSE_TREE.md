@@ -59,12 +59,14 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - Picks up a player with no role (ranked by dynasty value, not production).
 - Tells a manager to swap in an auto-sub league.
 - Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).
+- A "Fix lineup" button lands on more advice and more buttons instead of the change to make (Isaiah, 2026-12-05, Finders Keepers).
 
 **Journeys.**
 
 - `waiver-same-drop` (not checked): 12 Man.: both TEs are out. The email names an add and a drop; Isaiah asks Coach who to drop. Passes when: Coach names the same add and drop as the email, in every turn. Gap: No test compares Coach's drop to the email's. PR #319 (one drop rule) is blocked.
 - `lineup-who-is-playing` (checked in CI, `evals/game-day.test.ts`): Game-day email for a manager with a Questionable starter and a hot backup. Passes when: The call reads the matchup and recent points, never names a player with zero recent snaps.
 - `lineup-page-stays-in-app` (checked in CI, `evals/lineup-landing-in-app.test.ts`): Isaiah taps "Check 12 Man." on /home, reads the lineup call, and wants more. Passes when: The lineup page's main button opens our 12 Man. league page as him, Coach opens on that lineup, and Sleeper is only a secondary link that names no league, at 390px and desktop. Gap: The browser journey (scripts/journeys/run.cjs, lineup-page-stays-in-app) checks 390px and desktop nightly on production (preview runs are skipped until the Vercel bypass secret is set); the eval checks the rendered page on the real-league snapshot. Neither proves a Sleeper deep link opens the right league on iOS or Android, which is why Sleeper stays secondary.
+- `fix-lands-on-fix` (checked in CI, `evals/lineup-landing-in-app.test.ts`): Isaiah taps "Fix Finders Keepers lineup" in the Game Day email (start Kyle Monangai for Jadarian Price) and expects the next screen to be where he makes the change. Passes when: The lineup page lists the change as a step, checks the league name above the button, and its first and only filled button is Make the change in Sleeper; the long call paragraph and a second primary button are gone; our breakdown and Coach are secondary links. Pages with nothing to change keep our league page as the main button. At 390px and desktop. Gap: The browser journey (scripts/journeys/run.cjs, fix-lands-on-fix) runs on live data, so it checks the fix layout only in weeks Finders Keepers has a change; the eval pins Isaiah's Monangai-for-Price case on the real-league snapshot every run.
 
 **Code.** `src/lib/email/trade-desk/waivers.ts`, `src/lib/email/trade-desk/waiver-pool.ts`, `src/lib/email/game-day/lineup.ts`, `src/lib/sleeper/auto-sub.ts`, `src/app/lineup/**`, `src/components/lineup/**`
 
@@ -162,7 +164,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - `delivery-zero-taps` (partly checked, `evals/send-claim.test.ts`): Tuesday 7 AM CT arrives with no action from Isaiah. Passes when: Every eligible person gets exactly one brief, and a ledger records each send. Gap: Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).
 - `delivery-feedback-loop` (not checked): A reader's brief bounces, another clicks a trade item, a third replies with a complaint. Passes when: Each bounce, click and reply is recorded against that reader and that week's send, and shows on /admin/email. Gap: No bounce, click or reply tracking exists today; replies land in the shared inbox only.
 
-**Code.** `src/lib/email/send-*.ts`, `src/lib/email/sender.ts`, `src/lib/email/holds.ts`, `src/lib/email/lint-policy.ts`, `src/lib/email/unsubscribe.ts`, `src/lib/email/brief-schedule.ts`, `src/lib/email/mailing-address.ts`, `src/lib/email/feedback-notify.ts`, `src/lib/email/aar-notify.ts`, `src/app/api/cron/aar-notifications/**`, `src/app/api/email/**`, `src/app/admin/email/**`, `scripts/ops/email-dry-run.mjs`, `.github/workflows/email-dry-run.yml`
+**Code.** `src/lib/email/send-*.ts`, `src/lib/email/sender.ts`, `src/lib/email/recipient.ts`, `src/lib/email/holds.ts`, `src/lib/email/lint-policy.ts`, `src/lib/email/unsubscribe.ts`, `src/lib/email/brief-schedule.ts`, `src/lib/email/mailing-address.ts`, `src/lib/email/feedback-notify.ts`, `src/lib/email/aar-notify.ts`, `src/app/api/cron/aar-notifications/**`, `src/app/api/email/**`, `src/app/admin/email/**`, `scripts/ops/email-dry-run.mjs`, `.github/workflows/email-dry-run.yml`
 
 ## /home (`home`)
 
@@ -252,6 +254,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 **Journeys.**
 
 - `signup-first-read` (partly checked, `evals/welcome-brief.test.ts`): A new manager enters a Sleeper username on a phone. Passes when: They see their own teams characterized with real facts, and get a welcome email naming a first move or none. Gap: The welcome email is tested; the signup-to-first-screen path is not walked in a browser.
+- `owner-daily-stats` (partly checked, `evals/daily-funnel.test.ts`): Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type. Passes when: Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted. Gap: Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.
 
 **Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`
 

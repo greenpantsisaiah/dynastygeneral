@@ -15,6 +15,7 @@ import { PreviewSignInLink } from "@/components/home/preview-sign-in-link";
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { getOptionalUser } from "@/lib/auth/session";
+import { recordActivePreview } from "@/lib/growth/activity";
 import { isAdminEmail } from "@/lib/auth/admin";
 import { flagOn } from "@/lib/flags/server";
 import { createClient } from "@/lib/supabase/server";
@@ -108,6 +109,8 @@ export default async function HomePage({
   // Signed-out preview: the cookie is replayable for 24h, and each build
   // runs season simulations for every league. Per-IP limits first, then one
   // shared build per username per week (preview-cache.ts).
+  // Growth funnel stage 3 (usage): signed-out preview visitors, hashed.
+  if (previewUsername) recordActivePreview(previewUsername);
   if (previewUsername) {
     const ip = clientIpFromHeaders(await headers());
     const [burst, daily] = await Promise.all([

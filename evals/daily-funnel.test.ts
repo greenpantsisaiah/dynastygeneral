@@ -1,0 +1,166 @@
+/**
+ * Daily growth stats regression (docs/team/FUNNEL.md "Daily stats").
+ *
+ *   npx tsx --tsconfig tsconfig.json evals/daily-funnel.test.ts
+ *
+ * Locks: Central-day windows (incl. DST), signups/visits/paid per day,
+ * paid read from Stripe (not subscriptions.created_at), email opens and
+ * clicks attributed per type by matching Resend rows to the send ledger,
+ * "not tracked" (never 0%) until the tracking subdomain is verified, the
+ * missing DNS record named, Resend's timestamp format, and no PII in the
+ * report.
+ */
+import { buildDailyFunnel, dayStartMs, dayWindows, parseResendTime, renderDailyMarkdown, type DailyFunnelInput } from "../src/lib/growth/daily-funnel";
+import { sendingDomain, trackingStatusOf } from "../src/lib/growth/resend-tracking";
+
+let failed = 0;
+function check(name: string, cond: boolean, detail?: unknown) {
+  if (cond) console.log(`  ok   ${name}`);
+  else {
+    failed++;
+    console.error(`  FAIL ${name}`, detail ?? "");
+  }
+}
+
+console.log("daily-funnel");
+
+// --- days (Central)
+check("day start CST", new Date(dayStartMs(Date.parse("2026-12-06T02:00:00Z"))).toISOString() === "2026-12-05T06:00:00.000Z");
+check("day start CDT", new Date(dayStartMs(Date.parse("2026-07-08T12:00:00Z"))).toISOString() === "2026-07-08T05:00:00.000Z");
+const now = Date.parse("2026-12-06T02:00:00Z"); // Sat Dec 5, 8 PM CT
+const wins = dayWindows(now, 3);
+check("3 full days + today", wins.length === 4 && wins[3].partial && wins[3].label === "2026-12-05" && wins[2].label === "2026-12-04", wins.map((w) => w.label));
+check("contiguous", wins[0].end === wins[1].start && wins[2].end === wins[3].start);
+const dst = dayWindows(Date.parse("2026-11-03T12:00:00Z"), 3); // spans Nov 1 DST end
+check("DST day is 25h and labels stay unique", new Set(dst.map((w) => w.label)).size === 4 && dst.some((w) => w.end - w.start === 25 * 3_600_000), dst.map((w) => [w.label, (w.end - w.start) / 3.6e6]));
+
+// --- Resend time format
+check("resend time parses", parseResendTime("2026-12-04 13:00:05.123456+00") === Date.parse("2026-12-04T13:00:05.123Z"));
+check("iso time parses", parseResendTime("2026-12-04T13:00:05.000Z") === Date.parse("2026-12-04T13:00:05.000Z"));
+
+// --- tracking status
+check("sending domain", sendingDomain("Dynasty General <brief@dynastygeneral.app>") === "dynastygeneral.app");
+const pending = trackingStatusOf({
+  id: "d",
+  name: "dynastygeneral.app",
+  open_tracking: true,
+  click_tracking: true,
+  tracking_subdomain: "links",
+  records: [{ record: "Tracking", name: "links.dynastygeneral.app", type: "CNAME", value: "links1.resend-dns.com", status: "pending" }],
+});
+check("pending tracking names the DNS record", pending.subdomain_status === "pending" && pending.dns?.name === "links.dynastygeneral.app");
+const off = trackingStatusOf({ id: "d", name: "x", records: [] });
+check("no tracking = off", off.subdomain_status === "off" && !off.open && !off.click);
+
+// --- counts
+const D = (day: string, hhmmUtc: string) => `${day}T${hhmmUtc}:00.000Z`;
+const users = [
+  { id: "u1", email: "fan@gmail.com", created_at: D("2026-12-04", "18:00"), has_sleeper: true },
+  { id: "u2", email: "fan2@gmail.com", created_at: D("2026-12-04", "20:00"), has_sleeper: false },
+  { id: "u3", email: "fan3@gmail.com", created_at: D("2026-12-03", "18:00"), has_sleeper: true },
+  { id: "t1", email: "dg-reviewer-1@example.com", created_at: D("2026-12-04", "18:00"), has_sleeper: true },
+  { id: "old", email: "old@gmail.com", created_at: "2026-11-01T00:00:00.000Z", has_sleeper: true },
+];
+const sends = [
+  { user_id: "old", kind: "weekly_brief_2026_w13_x", status: "sent", sent_at: D("2026-12-01", "13:00") },
+  { user_id: "u3", kind: "weekly_brief_2026_w13_x", status: "sent", sent_at: D("2026-12-01", "13:01") },
+  { user_id: "old", kind: "game_day_2026_w14_x", status: "sent", sent_at: D("2026-12-05", "15:00") },
+  { user_id: "u1", kind: "welcome_brief", status: "sent", sent_at: D("2026-12-04", "18:01") },
+  { user_id: "u1", kind: "weekly_brief_preview_x", status: "sent", sent_at: D("2026-12-04", "18:02") },
+  { user_id: "t1", kind: "welcome_brief", status: "sent", sent_at: D("2026-12-04", "18:01") },
+];
+const resend = [
+  { created_at: "2026-12-01 13:00:02.1+00", to: ["old@gmail.com"], last_event: "clicked" },
+  { created_at: "2026-12-01 13:01:03.1+00", to: ["fan3@gmail.com"], last_event: "delivered" },
+  { created_at: "2026-12-05 15:00:01.1+00", to: ["old@gmail.com"], last_event: "opened" },
+  { created_at: "2026-12-04 18:01:01.1+00", to: ["fan@gmail.com"], last_event: "opened" },
+  // sign-in link a minute later: matched to nothing beyond the welcome window? It is within 10 min of the welcome, so pin it
+  { created_at: "2026-12-04 19:30:00.0+00", to: ["fan@gmail.com"], last_event: "clicked" },
+  { created_at: "2026-12-04 18:01:01.1+00", to: ["dg-reviewer-1@example.com"], last_event: "clicked" },
+];
+const base: DailyFunnelInput = {
+  nowMs: now,
+  days: 8,
+  excluded: new Set(),
+  users,
+  events: [
+    { created_at: D("2026-12-04", "17:00"), event: "landing_view", outcome: null, visit_id: "v1" },
+    { created_at: D("2026-12-04", "17:01"), event: "landing_view", outcome: null, visit_id: "v1" },
+    { created_at: D("2026-12-04", "17:02"), event: "landing_view", outcome: null, visit_id: "v2" },
+    { created_at: D("2026-12-04", "17:03"), event: "signup_form_start", outcome: null, visit_id: "v2" },
+    { created_at: D("2026-12-03", "17:03"), event: "landing_view", outcome: null, visit_id: "v9" },
+  ],
+  coach: [{ user_id: "u1", created_at: D("2026-12-04", "19:00") }],
+  sends,
+  activeUsersByDay: new Map([["2026-12-04", ["u1", "t1"]]]),
+  resend,
+  tracking: { open: true, click: true, subdomain_status: "verified", dns: null },
+  paid: [
+    { created_ms: Date.parse(D("2026-12-04", "21:00")), status: "active", interval: "month", amount_cents: 1000, email: "fan@gmail.com" },
+    { created_ms: Date.parse(D("2026-12-04", "22:00")), status: "active", interval: "year", amount_cents: 9000, email: "fan3@gmail.com" },
+    { created_ms: Date.parse(D("2026-12-04", "22:30")), status: "active", interval: "year", amount_cents: 9000, email: "dg-reviewer-1@example.com" },
+    { created_ms: Date.parse(D("2026-12-04", "23:00")), status: "incomplete", interval: "month", amount_cents: 1000, email: "fan2@gmail.com" },
+  ],
+  checkouts: [
+    { created_ms: Date.parse(D("2026-12-04", "20:59")), status: "complete", paid: true, email: "fan@gmail.com" },
+    { created_ms: Date.parse(D("2026-12-04", "21:59")), status: "complete", paid: true, email: "fan3@gmail.com" },
+    { created_ms: Date.parse(D("2026-12-04", "22:59")), status: "expired", paid: false, email: null },
+    { created_ms: Date.parse(D("2026-12-04", "22:29")), status: "complete", paid: true, email: "dg-reviewer-1@example.com" },
+  ],
+  offerOpen: true,
+};
+const f = buildDailyFunnel(base);
+const dec4 = f.days.find((d) => d.day === "2026-12-04")!;
+check("Dec 4 signups exclude test account", dec4.signups === 2 && dec4.signups_with_sleeper === 1, dec4);
+check("Dec 4 unique visits + form starts", dec4.visits === 2 && dec4.form_starts === 1, dec4);
+check("paid from Stripe: 2 real, incomplete and team excluded", dec4.paid_new === 2 && dec4.paid_monthly === 1 && dec4.paid_yearly === 1, dec4);
+check("checkouts: abandoned (no email) counts, team excluded", dec4.checkouts_started === 3, dec4.checkouts_started);
+check("paying now + monthly revenue ($10 + $90/12)", f.totals.paying === 2 && f.totals.monthly_revenue_cents === 1750, f.totals);
+check("active excludes team account", dec4.active === 1);
+check("welcome sent excludes team + preview", dec4.sent.welcome === 1 && dec4.sent.weekly_brief === 0, dec4.sent);
+const brief = f.email.find((e) => e.type === "weekly_brief")!;
+const gd = f.email.find((e) => e.type === "game_day")!;
+const wel = f.email.find((e) => e.type === "welcome")!;
+check("brief: 2 sent, 1 opened, 1 clicked", brief.sent === 2 && brief.tracked === 2 && brief.opened === 1 && brief.clicked === 1, brief);
+check("game day: opened attributed by time match", gd.tracked === 1 && gd.opened === 1 && gd.clicked === 0, gd);
+check("welcome: unmatched later email (sign-in link) not counted", wel.tracked === 1 && wel.opened === 1 && wel.clicked === 0, wel);
+check("real accounts total", f.totals.accounts === 4);
+check("team paying sub is a note, not a count", f.notes.some((n) => n.startsWith("1 paying Stripe subscription is on team or test accounts")), f.notes);
+
+// --- paying subs that belong to no account (old tests, other mode) are not customers
+const stray = buildDailyFunnel({
+  ...base,
+  paid: [
+    ...base.paid!,
+    { created_ms: Date.parse("2026-11-01T00:00:00Z"), status: "active", interval: "month", amount_cents: 1400, email: "someone-else@gmail.com" },
+    { created_ms: Date.parse("2026-11-02T00:00:00Z"), status: "active", interval: "month", amount_cents: 1400, email: null },
+  ],
+});
+check("unmatched Stripe subs not counted as paying", stray.totals.paying === 2 && stray.totals.monthly_revenue_cents === 1750, stray.totals);
+check("unmatched Stripe subs named in a note", stray.notes.some((n) => n.startsWith("2 paying Stripe subscriptions have an email that matches no account")), stray.notes);
+check("team send yesterday named in a note", f.notes.some((n) => n === "1 email to team or test accounts yesterday, not counted."), f.notes);
+check("brief label keeps its capital", renderDailyMarkdown(f).includes("Tuesday brief"));
+
+// --- not tracked, never 0%
+const pend = buildDailyFunnel({ ...base, tracking: { open: true, click: true, subdomain_status: "pending", dns: { type: "CNAME", name: "links.dynastygeneral.app", value: "links1.resend-dns.com" } } });
+check("pending tracking -> opens null", pend.email.every((e) => e.opened == null && e.clicked == null));
+check("pending tracking note names the record", pend.notes.some((n) => n.includes("links.dynastygeneral.app")));
+const noStripe = buildDailyFunnel({ ...base, paid: null, checkouts: null });
+check("no Stripe -> paid null + note", noStripe.days.every((d) => d.paid_new == null) && noStripe.notes.some((n) => n.includes("Stripe")));
+
+// --- markdown
+const md = renderDailyMarkdown(f);
+check("leads with yesterday", md.startsWith("**Daily growth stats, Fri Dec 4**"), md.slice(0, 60));
+check("names signups, conversions, visits, email", ["Signups:", "Conversions:", "Visits:", "Email performance"].every((s) => md.includes(s)));
+check("brief open rate printed", md.includes("| Tuesday brief | 2 | 1 (50%) | 1 (50%) |"), md);
+check("today so far row", md.includes("Sat Dec 5 (so far)"));
+check("no email address or id in report", !/@/.test(md) && !md.includes("u1"));
+check("no em dash", !md.includes("—"));
+const mdPend = renderDailyMarkdown(pend);
+check("pending report says not tracked", mdPend.includes("not tracked") && !mdPend.includes("(0%)"));
+
+if (failed) {
+  console.error(`daily-funnel: ${failed} failed`);
+  process.exit(1);
+}
+console.log("daily-funnel: all passed");
