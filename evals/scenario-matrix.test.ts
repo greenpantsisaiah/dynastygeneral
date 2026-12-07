@@ -859,7 +859,8 @@ async function main() {
           check(`${sc.name}: the plans section appears only when a dynasty or keeper team has a plan`, /YOUR DYNASTY PLANS/.test(brief.text) === (planned.length > 0), `${planned.length} plans`);
           check(`${sc.name}: every plan in the brief is named by planName`, planned.every((l) => brief.text.includes(planName(l.plan!.category))), planned.map((l) => `${l.leagueName}:${l.plan!.category}`).join(", "));
           check(`${sc.name}: no plan section line carries a simulated number in a bracket week`, !planned.some((l) => l.playoff) || !/YOUR DYNASTY PLANS[\s\S]*?%/.test(brief.text.split(/\n\n(?=[A-Z ]{12,}\n)/).find((b) => b.startsWith("YOUR DYNASTY PLANS")) ?? ""));
-          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
+          // A build line's top-3 share is a definition, not a simulated chance (team-build, 2026-12-05).
+          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "").replace(/[^\n]*of the top 15's value[^\n]*/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             if (!pc.result) continue;
             const name = leagues.find((x) => x.leagueId === lid)?.leagueName ?? lid;
@@ -867,8 +868,9 @@ async function main() {
             check(`${sc.name}: rendered brief shows the playoff result for ${name}`, /\b[WL] 1[03]0\.0-1[03]0\.0 in /.test(line), line);
           }
         }
-        const homeIds = new Set(items.map((i) => i.id));
-        const linked = [...brief.html.matchAll(/\/home\?item=([^"&]+)/g)].map((m) => decodeURIComponent(m[1]));
+        // The builds map is not a decision item: /home renders it (#builds) whenever the model has builds.
+        const homeIds = new Set([...items.map((i) => i.id), ...(model.builds ? ["builds"] : [])]);
+        const linked = [...brief.html.matchAll(/\/home\?item=([^"&#]+)/g)].map((m) => decodeURIComponent(m[1]));
         const dead = linked.filter((id) => !homeIds.has(id));
         check(`${sc.name}: every brief item link opens an item /home shows`, dead.length === 0, `${dead.length} of ${linked.length}: ${dead.slice(0, 2).join(", ")}`);
         for (const re of BANNED_COPY) check(`weekly brief copy is free of "${re.source}"`, !re.test(brief.text));

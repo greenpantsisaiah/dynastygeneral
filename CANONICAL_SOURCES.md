@@ -50,6 +50,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a string literal "Patient build" or "Win-now push" outside `plan.ts` (lint "no hardcoded plan name literal (use planName)"), a second ranks-to-plan rule, a confidence percent next to a plan.
 - **Bug class avoided**: 2026-12-05. The banner printed REBUILDER and BALANCED while /home printed Rebuilder, Balanced and the headline said Patient build; the tank lens said "Evaluate teardown" for a team that is not tearing down. Locked by `evals/dynasty-plans.test.ts` (real-league snapshot).
 
+### Team build (how a roster is built, the builds map)
+
+- **Canonical**: `classifyLeagueBuilds({ snap, valueOf, playerOf })` in `src/lib/strategy/build/classify.ts`; words and cutoffs in `bands.ts` (client-safe: `BUILD_AGE_BANDS`, `BUILD_STAR_BANDS`, `buildNameLine`, `ROOM_WORD`); map projection and dot colors in `geometry.ts` (`mapPoint`, `mapBandLines`, `placeLabels`, `BUILD_DOTS`); the signed image payload in `map-image.ts` (`mapPayload`, `signedMapQuery`, `readMapQuery`).
+- **Returns**: `TeamBuild[]` per league: value-weighted age of the top 15 and the top-3 share (two axes, fixed bands), four room chips (rank in the league, share against the league's mean share, Elite / Strong / Middle / Light), the lead room, light rooms and the name line ("Prime, WR-led, stars, light at RB"; no lead reads "no standout room", never the retired id "balanced").
+- **Rule**: bands are FIXED cutoffs at the thirds of the 92 rosters in the committed real-league snapshot, so one team reads the same in the brief, its image and /home; `evals/team-build.test.ts` recomputes the thirds. Values come from `pricedPool.playerValuesById` (the scoring seam), rooms are `getHardStarterReqs` + 1, labels `managerLabel`. A roster with fewer than 8 valued players gets no build. The build never reads record, odds or picks (that is the plan, `planName`).
+- **Consumers**: `DeskLeague.builds` (`email/build-brief.ts`), the brief section "How your teams are built" (`email/trade-desk/builds.ts`, render.ts, text twin), the image route `/api/img/build-map` (draws only a signed payload; logs `[build-map:img]`), and the /home map (`components/home/build-map.tsx`, id `builds`). League colors: `buildDots` (plan leagues keep their plan color).
+- **Anti-pattern**: a new build / archetype / "team identity" string computed in a surface, per-league thirds, or an image route that fetches Sleeper or draws unsigned input.
+- **Bug class avoided**: 2026-12-05 builds research found about 61 build strings from 8 labelers and none that placed a team against its league. Locked by `evals/team-build.test.ts` (real-league snapshot).
+
 ### Production incident log
 
 - **Canonical**: `recordIncident` / `recordIncidentSoon` / `withCronIncidents` in `src/lib/ops/incidents.ts`; read by `/api/ops/incidents` and the hourly incident watch. Contract: `docs/team/INCIDENTS.md`.
