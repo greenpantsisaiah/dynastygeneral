@@ -276,6 +276,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: building an `EvaluationContext` inline in a surface, or calling `evaluate()` outside this wrapper without consuming `getPlayerSignalsMap`. One adapter, one read.
 - **Bug class avoided**: surfaces drifting on how they hydrate the rubric, and value-scale wiring that the 2b evidence doesn't support. Locked by `evals/evaluation-wiring.test.ts`.
 
+### Rubric evidence labels (evidence rows in plain words)
+
+- **Canonical**: `evidenceLabel(signal)` and `visibleEvidence(stack, limit)` in `src/lib/engine/evaluation/evidence-labels.ts` (map `EVIDENCE_LABELS`)
+- **Returns**: the plain-words label for a rubric evidence id ("Two-TE sets" for `personnel_12_rate`), or null; `visibleEvidence` keeps labelled rows that move the value by at least 0.05 points, largest first. Contributions print as points on the 0 to 100 value scale ("+3.2 pts").
+- **Consumers**: the league page rookie-card value block (`RubricProjection` in `components/league/inflection-panel.tsx`). `/admin/evaluate` keeps raw ids on purpose (debug).
+- **Anti-pattern**: rendering `e.signal` on a user surface. An unlabelled id is hidden, never printed.
+- **Bug class avoided**: issue #194 (2026-11-28 to 2026-12-07): "MACRO personnel_12_rate +3.2" and "Point estimate 0" on every league page. Locked by `evals/rubric-evidence-labels.test.tsx` (every id parsed from the rubric sources has a label; real-league snapshot render has no snake_case token).
+
 ### Enriched player resolver (identity + market + signals + health + inflection in one object)
 
 - **Canonical**: `resolveEnrichedPlayer(player_id, args?)` and `resolveEnrichedPlayers({ playerIds, ... })` in `src/lib/players/enriched-player.ts`. Phase C2 of `MODEL_LIVE_PLAN.md`; the foundation Phase D wires `evaluate()` over.

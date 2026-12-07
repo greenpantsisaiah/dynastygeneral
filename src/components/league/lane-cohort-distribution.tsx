@@ -177,11 +177,11 @@ export function LaneCohortDistribution({
             Your roster compared to the shapes of{" "}
             <span
               className="text-foreground"
-              title={`Benchmark rosters: ${COHORT_TOTAL} real dynasty and keeper teams we pulled from ${COHORT_LEAGUE_COUNT} leagues on ${COHORT_GENERATED_AT}. The model studied them to find what each build pattern actually looks like in a built roster.`}
+              title={`Benchmark rosters: ${COHORT_TOTAL} real dynasty and keeper teams pulled from ${COHORT_LEAGUE_COUNT} leagues on ${COHORT_GENERATED_AT}. The model studied them to find what each build pattern actually looks like in a built roster.`}
             >
               {COHORT_TOTAL} real dynasty teams
             </span>{" "}
-            we benchmarked the model against. Each build below is a
+            the model was benchmarked against. Each build below is a
             value-stack shape we found repeating across those real
             rosters. Your bar tells you how close your shape is to
             each pattern.
