@@ -30,6 +30,7 @@ import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
 import { findLineupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
+import { buildProductEventRow, recordProductEvents } from "@/lib/growth/product-events";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -345,6 +346,10 @@ export async function POST(
   // analytics + post-beta enforcement work. Best-effort.
   if (gate.user.id !== "anonymous-dev") {
     await recordUse(gate.user.id, "coach", gate.user.tier);
+    // Activation and week-2 return (#365): fire-and-forget, never throws.
+    if (flagOn("product_events", gate.user.id)) {
+      void recordProductEvents([buildProductEventRow({ event: "coach_turn", userId: gate.user.id, leagueId, source: "direct" })]);
+    }
   }
 
   // Server-side chat history mirror. Pro-tier benefit: cross-device

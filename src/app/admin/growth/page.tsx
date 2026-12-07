@@ -11,6 +11,14 @@ import {
   type FunnelEvent,
   type FunnelOutcome,
 } from "@/lib/growth/funnel";
+import {
+  shareLine,
+  summarizeProductEvents,
+  type CohortAccount,
+  type CohortRow,
+  type ProductEventRead,
+} from "@/lib/growth/product-events";
+import { excludedEmailsFromEnv, isInternalAccount } from "@/lib/growth/weekly-funnel";
 
 /**
  * Signup funnel by day and channel (issue #231). Visits, form starts,
@@ -29,6 +37,8 @@ const WINDOW_DAYS = 30;
 const MAX_EVENTS = 50_000;
 const USER_PAGE = 1000;
 const MAX_USER_PAGES = 20;
+/** Signup cohorts shown for activation and week-2 return (#365). */
+const COHORT_DAYS = 56;
 
 type EventRow = {
   created_at: string;
@@ -56,6 +66,9 @@ export default async function GrowthAdminPage() {
   // Migration 0020 not applied yet: show a plain note, log nothing.
   const tableMissing = isMissingTableError(error);
   const accounts: AccountSource[] = [];
+  const cohortSince = new Date(Date.now() - COHORT_DAYS * 86_400_000).toISOString();
+  const cohortAccounts: CohortAccount[] = [];
+  const excluded = excludedEmailsFromEnv(process.env);
   let accountsError: string | null = null;
   try {
     for (let page = 1; page <= MAX_USER_PAGES; page++) {
@@ -72,6 +85,14 @@ export default async function GrowthAdminPage() {
           signup_source?: string;
           signup_utm?: { utm_source?: string; referrer_host?: string };
         };
+        if (user.created_at >= cohortSince && !isInternalAccount(user.email, excluded)) {
+          cohortAccounts.push({
+            id: user.id,
+            created_at: user.created_at,
+            utm_source: meta.signup_utm?.utm_source ?? null,
+            referrer_host: meta.signup_utm?.referrer_host ?? null,
+          });
+        }
         if (meta.signup_source !== "landing_brief") continue;
         if (user.created_at < since) continue;
         accounts.push({
@@ -91,6 +112,16 @@ export default async function GrowthAdminPage() {
   }
 
   const rows = summarizeFunnel((data ?? []) as EventRow[], accounts);
+
+  const { data: pe, error: peError } = await supabase
+    .from("product_events")
+    .select("created_at, user_id, event, source")
+    .gte("created_at", cohortSince)
+    .order("created_at", { ascending: false })
+    .limit(MAX_EVENTS);
+  const peMissing = isMissingTableError(peError);
+  if (peError && !peMissing) console.error("[admin:growth:product-events]", peError.message);
+  const cohorts = summarizeProductEvents((pe ?? []) as ProductEventRead[], cohortAccounts, Date.now());
 
   return (
     <>
@@ -168,8 +199,75 @@ export default async function GrowthAdminPage() {
               </table>
             </div>
           )}
+          <h2 className="mt-12 text-xl font-semibold tracking-tight text-foreground">
+            Activation and week-2 return.
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Accounts created in the last {COHORT_DAYS} days, team and test accounts left out, grouped by the Central week they
+            signed up. Activated: opened /home or a league page within 24 hours of signup. Week 2: came back on days 8 to 14.
+            Brief link: opened a brief or welcome email link. A week marked open is under 14 days old, so its week-2 count can
+            still grow.
+          </p>
+          {peMissing && (
+            <div className="mt-4 rounded-md border border-border-soft bg-surface px-4 py-3 text-xs text-muted">
+              Usage tracking is not collecting yet: migration 0022 (product_events) has not been applied to this database.
+            </div>
+          )}
+          {peError && !peMissing && (
+            <pre className="mt-4 rounded-md border border-danger/40 bg-danger/5 px-4 py-3 text-xs text-danger">
+              product_events failed to load: {peError.message}
+            </pre>
+          )}
+          <CohortTable title="By signup week" rows={cohorts.weeks} showSource={false} />
+          <CohortTable title="By signup week and source" rows={cohorts.bySource} showSource />
         </section>
       </main>
     </>
+  );
+}
+
+function CohortTable({ title, rows, showSource }: { title: string; rows: CohortRow[]; showSource: boolean }) {
+  if (rows.length === 0) {
+    return (
+      <div className="mt-6 rounded-md border border-border-soft bg-surface px-5 py-6 text-center text-sm text-muted">
+        {title}: no accounts in this window.
+      </div>
+    );
+  }
+  return (
+    <div className="mt-6">
+      <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">{title}</div>
+      <div className="mt-2 overflow-x-auto rounded-lg border border-border-soft">
+        <table className="w-full min-w-[640px] text-left text-sm">
+          <thead className="bg-surface font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
+            <tr>
+              <th className="px-3 py-2">Week of</th>
+              {showSource && <th className="px-3 py-2">Source</th>}
+              <th className="px-3 py-2 text-right">Accounts</th>
+              <th className="px-3 py-2 text-right text-accent">Activated</th>
+              <th className="px-3 py-2 text-right">Brief link</th>
+              <th className="px-3 py-2 text-right text-accent">Week 2</th>
+              <th className="px-3 py-2 text-right">Coach</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.week_start_ms}|${r.source}`} className="border-t border-border-soft">
+                <td className="px-3 py-2 font-mono text-xs">{r.week}</td>
+                {showSource && <td className="px-3 py-2">{r.source}</td>}
+                <td className="px-3 py-2 text-right tabular-nums">{r.accounts}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{shareLine(r.activated, r.accounts)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{shareLine(r.opened_brief, r.accounts)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {shareLine(r.week2_returned, r.accounts)}
+                  {r.week2_open ? " (open)" : ""}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums">{shareLine(r.coach_users, r.accounts)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

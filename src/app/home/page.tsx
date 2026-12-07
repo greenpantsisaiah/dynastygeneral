@@ -18,6 +18,7 @@ import { getOptionalUser } from "@/lib/auth/session";
 import { recordActivePreview } from "@/lib/growth/activity";
 import { isAdminEmail } from "@/lib/auth/admin";
 import { flagOn } from "@/lib/flags/server";
+import { recordPageView } from "@/lib/growth/product-events";
 import { createClient } from "@/lib/supabase/server";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName } from "@/lib/email/build-brief";
@@ -54,11 +55,13 @@ export const maxDuration = 120;
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ item?: string; d?: string; s?: string }>;
+  searchParams: Promise<{ item?: string; d?: string; s?: string; src?: string }>;
 }) {
-  const { item, d: mapD, s: mapS } = await searchParams;
+  const { item, d: mapD, s: mapS, src } = await searchParams;
   const loginHref = `/login?next=${encodeURIComponent(item ? `/home?item=${item}` : "/home")}`;
   const user = await getOptionalUser();
+  // Activation and week-2 return (#365): fire-and-forget, never throws.
+  if (user) recordPageView({ event: "home_view", userId: user.id, src, enabled: flagOn("product_events", user.id) });
   // Signed out: a fresh homepage signup carries a view-only preview of its
   // Sleeper username's public leagues (no session, no account data).
   const previewUsername = user ? null : readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now());
