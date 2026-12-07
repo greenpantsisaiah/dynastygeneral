@@ -78,10 +78,12 @@ async function main() {
     let compared = 0;
     for (const c of claims) {
       const l = res.panel.leagues.find((x) => x.leagueId === c.leagueId);
-      const faFixes = (l?.fixes ?? []).filter((f) => f.freeAgent && (SLOT_ELIGIBLE[f.slot] ?? []).includes(c.position) && f.starter?.pos === c.position);
-      if (!faFixes.length) continue;
+      // Every hole this claim could fill, whether the fix names a free agent OR a bench player (#494 QA:
+      // Finders Keepers claimed Mariota while the fix put WR Pat Bryant in that superflex spot).
+      const holeFixes = (l?.fixes ?? []).filter((f) => f.kind !== "game_time" && (SLOT_ELIGIBLE[f.slot] ?? []).includes(c.position) && (f.starter ? f.starter.pos === c.position : true));
+      if (!holeFixes.length) continue;
       compared++;
-      check(`${c.leagueName} ${c.position}: claim and lineup fix name one player`, faFixes.some((f) => f.freeAgent!.id === c.add.id), { claim: c.add.name, lineup: faFixes.map((f) => f.freeAgent!.name) });
+      check(`${c.leagueName} ${c.position}: claim and lineup fix name one player`, holeFixes.some((f) => f.freeAgent?.id === c.add.id), { claim: c.add.name, lineup: holeFixes.map((f) => f.freeAgent?.name ?? `bench ${f.replacement?.name}`) });
     }
     check("at least one hole is compared across the two", compared > 0, compared);
 
@@ -94,6 +96,48 @@ async function main() {
     const row = desk.rows?.find((r) => r.leagueId === man12.leagueId);
     check("/home's 12 Man. row names the same free agent", !!row && /Mariota/.test(JSON.stringify(row)), row);
     check("Coach's 12 Man. lineup call names the same free agent", /Mariota/.test(JSON.stringify(coachLineupCall(man12, res.panel.week))), coachLineupCall(man12, res.panel.week).verdict);
+
+    const finders = res.panel.leagues.find((l) => l.leagueName.startsWith("Finders Keepers"))!;
+    const sf = finders.fixes.find((f) => f.starter?.name === "Michael Penix Jr.");
+    const claimF = claims.find((c) => c.leagueId === finders.leagueId && c.position === "QB");
+    check("Finders: Penix's superflex spot goes to Mariota (starts for Daniels, Out), not bench WR Pat Bryant", sf?.freeAgent?.name === "Marcus Mariota" && !sf.replacement && sf.freeAgent.overBench?.name === "Pat Bryant", sf && { fa: sf.freeAgent, rep: sf.replacement?.name });
+    check("Finders: the brief's QB claim is Mariota, for the same reason", claimF?.add.name === "Marcus Mariota" && claimF.pickReason === "starts for Jayden Daniels (Out)", claimF && { add: claimF.add.name, why: claimF.pickReason });
+    const { lineupMoves, benchWhy } = await import("../src/lib/email/game-day/panel");
+    check("the move says why the free agent beats the bench", benchWhy(sf!) === "projected 19.4 points to Pat Bryant's 8.5", benchWhy(sf!));
+    const fLines = JSON.stringify([lineupMoves(finders), buildLineupDesk(res.panel)!.rows?.find((r) => r.leagueId === finders.leagueId)]);
+    check("no Finders line claims the bench has no fit", !/no bench fit|Nobody (healthy )?on (that|your) bench fits/.test(fLines), fLines.slice(0, 400));
+
+    console.log("\n2b. The lineups line counts the inactives table's rows (#495)");
+    const { movesSummary, ifOutRows } = await import("../src/lib/email/game-day/moves");
+    const { pendingChecks } = await import("../src/lib/email/game-day/panel");
+    const rows = ifOutRows(pendingChecks(res.panel));
+    const sum = JSON.stringify(movesSummary({ panel: res.panel } as Parameters<typeof movesSummary>[0]));
+    check("the inactives table has 2+ rows on this snapshot", rows.length >= 2, rows.length);
+    check("the summary states the table's count, never a hardcoded 1", sum.includes(`inactives check for ${rows.length} players`) && !/1 check at/.test(sum), sum.slice(0, 300));
+
+    console.log("\n2c. The headline count matches the moves, and the too-late lines are no roll call (reviewer on #494)");
+    const { moveCountLine, missedLine, hasTooLate, lineupVerdict } = await import("../src/lib/email/game-day/panel");
+    const { statusRecital } = await import("../src/lib/voice/tagline-rules");
+    const withMove = res.panel.leagues.filter((l) => lineupMoves(l).length > 0);
+    const mc = moveCountLine(res.panel);
+    const m = mc.match(/^(\d+) of \d+ lineups? needs? a change/);
+    check("every league with a live move is counted as needing a change", !!m && Number(m[1]) === res.panel.leagues.filter((l) => lineupVerdict(l).startsWith("Make ")).length && Number(m[1]) >= withMove.filter((l) => lineupVerdict(l).startsWith("Make ")).length, { mc, withMove: withMove.map((l) => l.leagueName) });
+    check("Finders (a live move) is in the change count", lineupVerdict(finders).startsWith("Make ") && !!m, { verdict: lineupVerdict(finders), mc });
+    const lateText = res.panel.leagues.filter(hasTooLate).map(missedLine).join(" ");
+    check("too-late lines carry no status roll call (OR20)", statusRecital(lateText) === null, statusRecital(lateText) ?? lateText);
+
+    // Sunday 12:30 PM CT: Penix is locked in Out in three leagues while live moves remain elsewhere.
+    console.log = () => {};
+    const sun = await loadLineupPanel({ username: "izzydabomb", season: ns.season, week: ns.week, now: new Date("2026-12-06T18:30:00Z"), schedule, logTag: "eval", claimAdds: new Map() });
+    console.log = log;
+    if ("error" in sun) throw new Error(sun.error);
+    const sl = sun.panel.leagues;
+    const smc = moveCountLine(sun.panel);
+    const nums = [...smc.matchAll(/(?:^|; )(\d+)(?: of \d+ lineups?)? (?:needs?|waits?|is|are|has|have)\b/g)].map((x) => Number(x[1]));
+    check("Sunday: the count's buckets add up to every lineup", nums.reduce((a, b) => a + b, 0) === sl.length, { smc, n: sl.length });
+    check("Sunday: a league with a live move and a too-late slot counts as a change", Number(smc.match(/^(\d+) of/)?.[1]) === sl.filter((l) => lineupVerdict(l).startsWith("Make ")).length && sl.some((l) => lineupVerdict(l).startsWith("Make ") && hasTooLate(l)), smc);
+    const sunLate = sl.filter(hasTooLate).map(missedLine).join(" ");
+    check("Sunday: too-late lines carry no status roll call (OR20)", sunLate.length > 0 && statusRecital(sunLate) === null, statusRecital(sunLate) ?? sunLate);
 
     console.log("\n3. A pinned claim add that still qualifies is the lineup's pick");
     // Rudolph (PIT QB1, projected) qualifies for Daniels's hole; pinned, he goes first.

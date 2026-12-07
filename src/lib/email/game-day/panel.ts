@@ -129,6 +129,8 @@ export function faShort(fa: StrategistFix["freeAgent"], pos: string | null, nm: 
  */
 export function claimLineupNote(c: { leagueId: string; add: { name: string } }, leagues: readonly LeagueLineup[] | null | undefined): string | null {
   const l = leagues?.find((x) => x.leagueId === c.leagueId);
+  // The add fills a hole in this league (any fix): the claim and the lineup agree, nothing to say.
+  if (l?.fixes.some((x) => x.freeAgent?.name === c.add.name)) return null;
   const f = l?.fixes.find((x) => x.claimSkip?.name === c.add.name);
   if (!f?.claimSkip) return null;
   const lead = f.freeAgent ? `This week's lineup fix starts free agent ${f.freeAgent.name} instead` : "This week's lineup fix cannot use him";
@@ -146,8 +148,19 @@ export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
   return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})`;
 }
 
+/**
+ * Why the fix is a free agent and not the bench, in the parentheses after the move: "no bench fit", or, when
+ * the free agent beat a healthy bench fit on this week's projection (holeFill, #494 Finders Keepers),
+ * "projected 19.4 points to Pat Bryant's 8.5".
+ */
+export function benchWhy(f: StrategistFix): string {
+  const o = f.freeAgent?.overBench;
+  return o ? `projected ${fmt1(o.faPoints)} points to ${o.name}'s ${fmt1(o.points)}` : "no bench fit";
+}
+
 function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
+  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${f.freeAgent.name} is ${benchWhy(f)}. Pick up ${faName(f.freeAgent, fixPos(f))} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent, fixPos(f))} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r) return `Nobody healthy on that bench fits the slot, and ${NO_FA_WHY}: add any ${fixPos(f)} you can${f.lock ? ` by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
@@ -307,10 +320,10 @@ export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string;
     const at = f.kind === "game_time" ? r?.kickoff?.at : f.lock ?? r?.kickoff?.at;
     const by = at ? ` by ${ctWhen(at, l.asOf)} CT` : "";
     // A /home row keeps a short reason on a free-agent move ("(bye)", "(out)"); the card and box say the long one.
-    if (f.kind === "empty") moves.push(r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)} with ${fa(f.freeAgent, fixPos(f))}${by}${opts.row ? "" : " (no bench fit)"}`);
+    if (f.kind === "empty") moves.push(r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)} with ${fa(f.freeAgent, fixPos(f))}${by}${opts.row ? "" : ` (${benchWhy(f)})`}`);
     else if (r) moves.push(`start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
     else if (opts.row) moves.push(`replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"}) with ${fa(f.freeAgent, fixPos(f))}${by}`);
-    else moves.push(`replace ${nm(f.starter!.name)} with ${fa(f.freeAgent, fixPos(f))}${by} (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`);
+    else moves.push(`replace ${nm(f.starter!.name)} with ${fa(f.freeAgent, fixPos(f))}${by} (${f.kind === "bye" ? "he is on bye" : "he can't play"}; ${benchWhy(f)})`);
   }
   for (const sw of l.swaps) moves.push(`start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
   for (const m of calls(l)) if (m.alt) moves.push(`start ${nm(m.alt.name)} over ${nm(m.starter.name)}${opts.row ? "" : " (matchup)"}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
@@ -724,7 +737,7 @@ function fixWhy(f: StrategistFix): string {
   const injury = (st?.injury ?? "out").toLowerCase() === "ir" ? "on IR" : `listed ${st?.injury ?? "out"}`;
   const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${surname(st!.name)} is on bye.` : `${surname(st!.name)} ${st!.offRoster ? `is ${st!.offRoster}` : `is ${injury}`} in Sleeper.`;
   const r = f.replacement;
-  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent ? " Nobody on your bench fits." : "";
+  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent?.overBench ? ` ${surname(f.freeAgent.name)} is ${benchWhy(f)}, your best healthy fit on the bench.` : f.freeAgent ? " Nobody on your bench fits." : "";
   return `${lead}${fill}`;
 }
 const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
@@ -761,8 +774,8 @@ export function collectMoves(p: LineupPanel): Move[] {
       if (f.kind === "game_time") continue;
       const r = f.replacement;
       add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", fixWhy(f), (nm, tight, bare) => f.kind === "empty"
-        ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent, fixPos(f), nm) : faName(f.freeAgent, fixPos(f))}${bare ? "" : by(f.lock)}${tight || bare ? "" : " (no bench fit)"}`
-        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent, fixPos(f), nm) : faName(f.freeAgent, fixPos(f))}${bare ? "" : by(f.lock)}${tight || bare ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
+        ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent, fixPos(f), nm) : faName(f.freeAgent, fixPos(f))}${bare ? "" : by(f.lock)}${tight || bare ? "" : ` (${benchWhy(f)})`}`
+        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent, fixPos(f), nm) : faName(f.freeAgent, fixPos(f))}${bare ? "" : by(f.lock)}${tight || bare ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; ${benchWhy(f)})`}`);
     }
     for (const f of l.fixes) {
       const r = f.replacement;
@@ -1057,19 +1070,28 @@ export interface LineupDesk {
 export function moveCountLine(p: LineupPanel): string {
   if (!p.leagues.length) return "";
   const n = p.leagues.length;
-  const wait = p.leagues.filter((l) => lineupVerdict(l).startsWith("No change yet"));
-  const missed = missedLeagues(p.leagues);
-  // A league playing with a slot too late to fill is not "no changes" (#239): it is counted on its own.
-  const change = p.leagues.filter((l) => lineupVerdict(l).startsWith("Make ") && !wait.includes(l) && !missed.includes(l)).length;
-  const fine = p.leagues.filter((l) => !lineupVerdict(l).startsWith("Make ") && !wait.includes(l) && !missed.includes(l)).length;
+  // Every lineup lands in one bucket: a change first (a league with a live move is counted as needing a
+  // change even when another slot is too late: #494 QA, Finders' Mariota move went uncounted), then waiting
+  // on inactives, then too late only, then set. The parts add up to n; a too-late slot in a league that
+  // also needs a change is said after the count.
+  const allMissed = missedLeagues(p.leagues);
+  const changeL = p.leagues.filter((l) => lineupVerdict(l).startsWith("Make "));
+  const wait = p.leagues.filter((l) => !changeL.includes(l) && lineupVerdict(l).startsWith("No change yet"));
+  const missed = allMissed.filter((l) => !changeL.includes(l) && !wait.includes(l));
+  // A too-late slot in a league counted as a change or a wait, said inside that part.
+  const alsoLate = (ls: LeagueLineup[]) => {
+    const k = ls.filter((l) => allMissed.includes(l)).length;
+    return k ? ` (${k === ls.length ? (k === 1 ? "it also has" : "each also has") : `${k} also ${k === 1 ? "has" : "have"}`} a slot too late to change)` : "";
+  };
+  const change = changeL.length;
+  const fine = n - change - wait.length - missed.length;
   const late = missed.length ? `${missed.length} ${missed.length === 1 ? "has a slot" : "have slots"} too late to change` : "";
   // Stated positively from the same count (#310: "0 of 7 lineups need no changes" read as a bug).
-  // Every lineup lands in one bucket (missed, then waiting, then change or set), so the parts add up to n.
   const verb = (k: number, one: string, many: string) => (k === 1 ? one : many);
-  if (change === 0 && !wait.length && !missed.length) return n === 1 ? "Your lineup is set." : `All ${plural(n, "lineup")} are set.`;
+  if (change === 0 && !wait.length && !allMissed.length) return n === 1 ? "Your lineup is set." : `All ${plural(n, "lineup")} are set.`;
   const parts = [
-    change ? `${change} of ${plural(n, "lineup")} ${verb(change, "needs", "need")} a change` : "",
-    wait.length ? `${change ? wait.length : plural(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives` : "",
+    change ? `${change} of ${plural(n, "lineup")} ${verb(change, "needs", "need")} a change${alsoLate(changeL)}` : "",
+    wait.length ? `${change ? wait.length : plural(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives${alsoLate(wait)}` : "",
     fine ? `${fine} ${verb(fine, "is", "are")} set` : "",
     late,
   ].filter(Boolean);

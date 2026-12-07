@@ -45,6 +45,8 @@ export interface WaiverPlayerFact {
   /** Sleeper years_exp (0 = rookie). */
   yearsExp?: number | null;
   age?: number | null;
+  /** His team's ruled-out starter at his position, when he is next up (waiver-pool.ts; free-agent-pick.ts). */
+  startsFor?: { id: string; name: string; injury: string } | null;
 }
 
 const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);

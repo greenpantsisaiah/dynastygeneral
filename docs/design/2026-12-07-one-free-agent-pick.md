@@ -1,0 +1,25 @@
+# Design note: one free agent per hole (PR #494, issues #485, #476, #495)
+
+- **Pillar and purpose.** `lineup-waivers` (one call for this week's lineup and pickups), parent `decision-engine` ("win the decision in front of you"). It touches `weekly-brief` (the "Worth claiming" card), `game-day-email` (the lineup fix and the moves summary) and `coach` (`me.lineup_call`). Journeys: `one-hole-one-player`, `engine-one-call`, `lineup-who-is-playing`.
+- **The user problem.** On the Dec 7 capture, the brief and Game Day named different players for one hole. In 12 Man., the claim said Mason Rudolph and the fix said Marcus Mariota. In Finders Keepers, the claim said Mariota and the fix put WR Pat Bryant in the same superflex spot. A manager who reads both can't tell which to do, so they trust neither.
+- **Designed from the purpose.** One hole gets one answer, from one rule.
+  - `pickHoleFreeAgent` (`src/lib/roster/free-agent-pick.ts`) names the free agent for every empty or lost starting spot. Only a player with a job this week qualifies.
+  - A free agent who is his team's next man behind a ruled-out starter (`startsFor`, set by the shared waiver pool) is ranked on that starter's projection. Sleeper keeps projecting the Out starter (Daniels 18.0) and has no row for the backup.
+  - The lineup's `holeFill` compares the hole's free agent with the best healthy bench fit on this week's projection. The free agent wins only by `SWAP_GAP_PTS` (2 points). That is the start/sit bar, so the claim and the fix agree: Mariota is projected 19.4 points against Pat Bryant's 8.5. The move says so: "(he can't play; projected 19.4 points to Pat Bryant's 8.5)".
+- **One source of truth.** The brief's empty-slot claim and `buildLeagueLineup` both call the picker over the same pool (`loadWaiverPool`). /home, /lineup, the league page and Coach all read `loadLineupPanel`.
+  - The brief's pinned claim add is kept while he qualifies.
+  - When the fix passes him over, the claim card says who the fix starts and why (`claimLineupNote`). It never says this when the add fills another hole.
+- **Counts read the rows they count.**
+  - The lineups line counts the inactives table's rows (`checkSummary` over `ifOutRows`, #495). Before, it printed "1 check" over a two-player table.
+  - `moveCountLine` puts a league with a live move under "needs a change" even when another slot is too late. The too-late slot is said inside that part, so the buckets add up to every lineup.
+- **Failure modes.**
+  - No projections read: ranking falls back to role, and a bench fit is never overridden.
+  - A starter with no depth chart: no `startsFor`.
+  - The free agent has no game after the clock: he does not qualify.
+  - Too-late lines state the status in words, not as a "Name (Out)" roll call (OR20).
+- **How we will know it works.** `evals/one-free-agent-pick.test.ts` runs on the real-league snapshot:
+  - the claim and the fix agree in every league with an empty-slot claim, bench fills included;
+  - the Finders case;
+  - the #495 count;
+  - Saturday and Sunday count lines add up to every lineup;
+  - OR20 on the too-late lines.

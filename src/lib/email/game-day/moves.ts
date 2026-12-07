@@ -182,6 +182,19 @@ function claimRow(c: WaiverClaim, leagues: readonly LeagueLineup[] = []): { titl
   return { title: tidy(title), why: tidy(`Still a free agent. ${c.reason}${note ? ` ${note}` : ""}`) };
 }
 
+/**
+ * The lineups line's check count, read from the same rows the inactives table
+ * prints (ifOutRows: one row per starter), so the count matches the table (#495).
+ * One calendar event at the earliest clock; a later clock reads "from".
+ */
+export function checkSummary(checks: PendingCheck[]): string {
+  if (!checks.length) return "";
+  const rows = ifOutRows(checks);
+  const times = new Set(rows.map((r) => r.by));
+  const who = rows.length === 1 ? `${rows[0].starter}` : plural(rows.length, "player");
+  return `inactives check for ${who} ${times.size > 1 ? "from" : "at"} ${rows[0].by}`;
+}
+
 /** Summaries for each part, shared by the HTML and the text twin. */
 export function movesSummary(a: MovesArgs) {
   const p = a.panel;
@@ -199,7 +212,7 @@ export function movesSummary(a: MovesArgs) {
   // Slots too late to change are stated, and a summary with any never says "every lineup is set" (#293, #474).
   const tooLate = byLock(p.leagues).filter(hasTooLate).map(missedLine);
   const lineupSummary = moves.length || checks.length
-    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checks.length ? `1 check at ${firstCheck}` : ""].filter(Boolean).join(", ")
+    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checks.length ? checkSummary(checks) : ""].filter(Boolean).join(", ")
     : tooLate.length ? "nothing left to change" : "every lineup is set";
   const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
   const offers = trades.length ? `${plural(trades.length, "offer")} worth sending` : "nothing worth sending";

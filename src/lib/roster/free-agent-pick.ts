@@ -33,6 +33,14 @@ export interface HoleCandidate {
   status?: string | null;
   /** Sleeper depth chart slot (1 = starter). */
   depthOrder?: number | null;
+  /**
+   * He is his team's next man at his position and the starter is ruled out
+   * (waiver-pool.ts). Sleeper keeps projecting the Out starter and has no row
+   * for the backup, so the backup is ranked and compared on the starter's
+   * projection (Finders Keepers, Dec 7: Mariota, Daniels Out, had no row and
+   * lost a superflex spot to a WR projected 8.5).
+   */
+  startsFor?: { id: string; name: string; injury: string } | null;
 }
 
 export interface HoleStarter {
@@ -49,6 +57,8 @@ export interface HolePick<C extends HoleCandidate = HoleCandidate> {
   /** Why him, in a few words: "Jayden Daniels's backup", "projected 11.6 points this week", "21.8 last week". */
   reason: string;
   basis: "preferred" | "backup" | "projection" | "role" | "depth";
+  /** The projection he was ranked on (his own, or the Out starter's he steps in for); null when none is known. */
+  points: number | null;
 }
 
 const fmtPts = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
@@ -93,25 +103,31 @@ export function rankHoleFreeAgents<C extends HoleCandidate>(
     const backup = !!s && s.team === c.team && s.pos === c.position && c.depthOrder != null && s.depthOrder != null && c.depthOrder === s.depthOrder + 1;
     const r = ctx.recentOf?.(c.id) ?? null;
     const role = hasRecentRole(r);
-    const pts = ctx.projectionOf?.(c.id) ?? 0;
+    const own = ctx.projectionOf?.(c.id) ?? 0;
+    // A backup stepping in for a ruled-out starter is ranked on that starter's projection (startsFor).
+    const inherited = own <= 0 && c.startsFor ? ctx.projectionOf?.(c.startsFor.id) ?? 0 : 0;
+    const pts = own > 0 ? own : inherited;
+    const stepsIn = !backup && !!c.startsFor && own <= 0;
     const projected = projKnown && pts > 0;
     const depth = c.depthOrder === 1;
     if (!backup && !role && !projected && !depth) continue;
     const basis: HolePick["basis"] = backup ? "backup" : projected ? "projection" : role ? "role" : "depth";
     const reason = backup
       ? `${s!.name}'s backup`
-      : projected
+      : stepsIn && projected
+        ? `starts for ${c.startsFor!.name} (${c.startsFor!.injury})`
+        : projected
         ? `projected ${fmtPts(pts)} points this week`
         : role
           ? ctx.week != null && r!.lastWeek === ctx.week - 1 ? `${fmtPts(r!.last)} last week` : `${fmtPts(r!.avg)} a game over his last ${r!.known}`
           : `${c.team}'s starting ${c.position}`;
-    out.push({ c, kickoff, reason, basis, backup, pts, avg: r?.avg ?? -1 });
+    out.push({ c, kickoff, reason, basis, backup, pts, avg: r?.avg ?? -1, points: projKnown && pts > 0 ? pts : null });
   }
   out.sort((a, b) => Number(b.backup) - Number(a.backup) || b.pts - a.pts || b.avg - a.avg);
   const prefer = ctx.prefer ?? [];
   const firstPref = prefer.map((id) => out.find((o) => o.c.id === id)).find((o) => !!o);
   const ranked = firstPref ? [firstPref, ...out.filter((o) => o !== firstPref)] : out;
-  return ranked.map(({ c, kickoff, reason, basis }, i) => ({ c, kickoff, reason, basis: i === 0 && firstPref ? "preferred" : basis }));
+  return ranked.map(({ c, kickoff, reason, basis, points }, i) => ({ c, kickoff, reason, basis: i === 0 && firstPref ? "preferred" : basis, points }));
 }
 
 /** The one free agent for a hole, or null when nobody qualifies. */
