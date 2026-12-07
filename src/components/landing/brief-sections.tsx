@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
+import { priceLine } from "@/lib/landing/pricing-includes";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { ANALYSTS } from "@/components/landing/analysts";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
@@ -10,13 +13,13 @@ import { SampleTradeCard } from "@/components/landing/sample-trade-card";
  * or "beats the market" claims: the prediction log is not live.
  */
 
-/** Sunday game-day email (2026-11-29): lineup fixes, the big game, who to root for. */
+/** Game-day email (2026-11-29): lineup fixes, the big game, who to root for. */
 export function GameDaySection() {
   return (
     <section className="border-b border-border-soft">
       <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
-          <Kicker>Sunday, before kickoff</Kicker>
+          <Kicker>{GAME_DAY_WEEKDAY}, before the weekend&apos;s games</Kicker>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             Every game you&apos;re in, in one email.
           </h2>
@@ -84,7 +87,7 @@ export function FinalCta() {
           Your Sleeper username is all it takes to look.
         </h2>
         <p className="mx-auto mt-3 max-w-xl text-sm text-muted">
-          Free during the beta. Dynasty, redraft, keeper and best ball.
+          {priceLine(founderProOpen())} Dynasty, redraft, keeper and best ball.
         </p>
         <Link
           href="#start"
@@ -192,7 +195,7 @@ export function HonestySection() {
             </li>
             <li>
               <span className="font-semibold">No ads, no affiliate banners.</span>{" "}
-              Free during the beta. Replies to the brief go to the founder.
+              Replies to the brief go to the founder.
             </li>
           </ul>
         </div>

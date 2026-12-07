@@ -44,9 +44,6 @@ export function TeamIdentityPanel({
         <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
           Team identity · this is your team
         </span>
-        <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-          v1 prototype
-        </span>
       </div>
 
       {/* Headline */}
@@ -77,7 +74,7 @@ export function TeamIdentityPanel({
           </p>
         )}
         <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          {Math.round(data.build.primary_confidence * 100)}% archetype fit
+          {Math.round(data.build.primary_confidence * 100)}% match to this build
         </div>
       </div>
 

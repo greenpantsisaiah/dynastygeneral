@@ -97,6 +97,15 @@ export function versionDate(version: string | undefined): Date | null {
 /** Hours before a weekly send by which its preview notice must have gone out (it goes about 24h ahead). */
 export const NOTICE_ALERT_HOURS = 20;
 
+/**
+ * A signup whose welcome was held (no preview notice yet, or inside the
+ * HOLD_LEAD_HOURS window) is marked pending and sent by the hourly
+ * welcome-notice run once the version clears. With an hourly notice that is
+ * at most about 13 hours; a signup still waiting after this long means the
+ * catch-up is broken, so the watch opens an incident.
+ */
+export const WELCOME_WAIT_ALERT_HOURS = 24;
+
 export interface EmailSendStatusRow {
   email: "weekly-brief" | "game-day" | "welcome";
   deployed: string;
@@ -106,10 +115,15 @@ export interface EmailSendStatusRow {
   next_send: string | null;
   notice_sent: boolean;
   held: boolean;
+  /** Welcome only: when the longest-waiting held signup signed up (ISO), or null when nobody waits. */
+  waiting_since: string | null;
   /**
-   * True when users will miss the send because no preview notice went out:
-   * a weekly send within NOTICE_ALERT_HOURS with no notice, or a welcome
-   * version deployed more than 2 days ago with no notice.
+   * True when users will miss the send: a weekly send within
+   * NOTICE_ALERT_HOURS with no notice, or (welcome) a signup still waiting
+   * for its welcome after WELCOME_WAIT_ALERT_HOURS. The welcome rule reads
+   * real waiting signups, not the version's date prefix: a flag flip (the
+   * ".fp" Founder Pro suffix, 2026-12-06) changes the version without a new
+   * date, and the old rule fired within the hour (#444).
    */
   alert: boolean;
 }
@@ -121,18 +135,16 @@ export interface EmailSendStatusRow {
  */
 export function emailSendStatus(args: {
   now: Date;
-  rows: Array<{ email: EmailSendStatusRow["email"]; deployed: string; slot: string; nextSend: Date | null; noticeSentAt: Date | null; held: boolean }>;
+  rows: Array<{ email: EmailSendStatusRow["email"]; deployed: string; slot: string; nextSend: Date | null; noticeSentAt: Date | null; held: boolean; waitingSince?: Date | null }>;
 }): EmailSendStatusRow[] {
   return args.rows.map((r) => {
     const noticed = r.noticeSentAt != null;
+    const waiting = r.waitingSince ?? null;
     let alert = false;
-    if (!noticed && !r.held) {
-      if (r.nextSend) alert = r.nextSend.getTime() - args.now.getTime() <= NOTICE_ALERT_HOURS * 3_600_000;
-      else {
-        const d = versionDate(r.deployed);
-        alert = d != null && args.now.getTime() - d.getTime() > 2 * 86_400_000;
-      }
+    if (!r.held) {
+      if (r.nextSend) alert = !noticed && r.nextSend.getTime() - args.now.getTime() <= NOTICE_ALERT_HOURS * 3_600_000;
+      else alert = waiting != null && args.now.getTime() - waiting.getTime() > WELCOME_WAIT_ALERT_HOURS * 3_600_000;
     }
-    return { email: r.email, deployed: r.deployed, slot: r.slot, next_send: r.nextSend?.toISOString() ?? null, notice_sent: noticed, held: r.held, alert };
+    return { email: r.email, deployed: r.deployed, slot: r.slot, next_send: r.nextSend?.toISOString() ?? null, notice_sent: noticed, held: r.held, waiting_since: waiting?.toISOString() ?? null, alert };
   });
 }

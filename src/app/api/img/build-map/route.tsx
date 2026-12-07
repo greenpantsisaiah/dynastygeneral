@@ -1,0 +1,111 @@
+import { ImageResponse } from "next/og";
+import { readMapQuery, type MapPayload } from "@/lib/strategy/build/map-image";
+import { IMAGE_MAP, imageMapLayout, leaderLine, mapBandLines } from "@/lib/strategy/build/geometry";
+
+/**
+ * The brief's build map (Isaiah, 2026-12-05): a PNG of the reader's leagues,
+ * since Gmail strips inline SVG. It draws only the signed payload the brief
+ * built at send time (map-image.ts); a bad signature gets a 400, never an image.
+ */
+
+export const runtime = "nodejs";
+
+const PROBE_PAYLOAD: MapPayload = {
+  o: [[240, 380], [255, 420], [262, 460], [270, 400], [281, 350]],
+  m: [
+    [250, 470, 0, "Probe League", "Young, WR-led, stars, light at RB", "e1,s4,m6,l10"],
+    [268, 390, 1, "Probe Two", "Prime, deep, no Elite room", "m5,m6,s3,m7"],
+  ],
+};
+
+const { W, H, PAD, LINE } = IMAGE_MAP;
+const PW = W - PAD.l - PAD.r;
+const PH = H - PAD.t - PAD.b;
+const INK = "#1F2937";
+const MUTE = "#6B7280";
+const RULE = "#D6D3CC";
+
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  // The hourly incident watch draws a fixed sample (no user data) to prove the renderer and its fonts still work.
+  const p = url.searchParams.get("probe") === "1" ? PROBE_PAYLOAD : readMapQuery(url.searchParams.get("d"), url.searchParams.get("s"));
+  if (!p) {
+    console.error("[build-map:img]", "bad or unsigned payload", url.searchParams.get("d")?.length ?? 0);
+    return new Response("Bad map", { status: 400 });
+  }
+  try {
+    const lines = mapBandLines();
+    const { at, mine, spots } = imageMapLayout(p.m);
+    return new ImageResponse(
+      (
+        <div style={{ width: W, height: H, display: "flex", position: "relative", backgroundColor: "#FBFAF7", fontFamily: "sans-serif" }}>
+          <div style={{ position: "absolute", left: PAD.l, top: PAD.t, width: PW, height: PH, border: `2px solid ${RULE}`, display: "flex" }} />
+          {lines.ageX.map((x, i) => (
+            <div key={`a${i}`} style={{ position: "absolute", left: PAD.l + x * PW, top: PAD.t, width: 2, height: PH, backgroundColor: RULE, display: "flex" }} />
+          ))}
+          {lines.starY.map((y, i) => (
+            <div key={`s${i}`} style={{ position: "absolute", left: PAD.l, top: PAD.t + y * PH, width: PW, height: 2, backgroundColor: RULE, display: "flex" }} />
+          ))}
+          {[
+            { t: "Young", x: lines.ageX[0] / 2 },
+            { t: "Prime", x: (lines.ageX[0] + lines.ageX[1]) / 2 },
+            { t: "Veteran", x: (lines.ageX[1] + 1) / 2 },
+          ].map((b) => (
+            <div key={b.t} style={{ position: "absolute", left: PAD.l + b.x * PW - 90, top: H - PAD.b + 10, width: 180, display: "flex", justifyContent: "center", fontSize: 36, color: MUTE }}>{b.t}</div>
+          ))}
+          {[
+            { t: "Stars", y: lines.starY[0] / 2 },
+            { t: "Even", y: (lines.starY[0] + lines.starY[1]) / 2 },
+            { t: "Deep", y: (lines.starY[1] + 1) / 2 },
+          ].map((b) => (
+            <div key={b.t} style={{ position: "absolute", left: 2, top: PAD.t + b.y * PH - 22, width: 108, display: "flex", justifyContent: "flex-end", fontSize: 34, color: MUTE }}>{b.t}</div>
+          ))}
+          {p.o.map(([a, s], i) => {
+            const q = at(a, s);
+            return <div key={`o${i}`} style={{ position: "absolute", left: q.x - 10, top: q.y - 10, width: 20, height: 20, borderRadius: 10, backgroundColor: "#C9C6BE", display: "flex" }} />;
+          })}
+          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0 }}>
+            {mine.map((q, i) => {
+              if (!spots[i].moved) return null;
+              const ln = leaderLine(q, spots[i], IMAGE_MAP.DOT_R);
+              const rad = (ln.deg * Math.PI) / 180;
+              return <line key={`ld${i}`} x1={ln.x} y1={ln.y} x2={ln.x + Math.cos(rad) * ln.len} y2={ln.y + Math.sin(rad) * ln.len} stroke={q.color} strokeWidth={3} />;
+            })}
+          </svg>
+          {mine.map((q, i) => (
+            <div key={`m${i}`} style={{ position: "absolute", left: q.x - 20, top: q.y - 20, width: 40, height: 40, borderRadius: 20, backgroundColor: q.color, border: "4px solid #FFFFFF", display: "flex" }} />
+          ))}
+          {mine.map((q, i) => {
+            const sp = spots[i];
+            const w = 420;
+            return (
+              <div
+                key={`l${i}`}
+                style={{
+                  position: "absolute",
+                  left: sp.align === "left" ? sp.x : sp.x - w,
+                  top: sp.y - LINE / 2,
+                  width: w,
+                  height: LINE,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: sp.align === "left" ? "flex-start" : "flex-end",
+                  fontSize: 37,
+                  fontWeight: 700,
+                  color: INK,
+                }}
+              >
+                {q.label}
+              </div>
+            );
+          })}
+          <div style={{ position: "absolute", left: PAD.l, right: PAD.r, bottom: 12, display: "flex", justifyContent: "space-between", fontSize: 30, color: MUTE }}><span>Across: core age. Up: top 3 share.</span><span>dynastygeneral.app</span></div>
+        </div>
+      ),
+      { width: W, height: H, headers: { "Cache-Control": "public, max-age=604800, immutable" } },
+    );
+  } catch (err) {
+    console.error("[build-map:img]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return new Response("Map failed", { status: 500 });
+  }
+}

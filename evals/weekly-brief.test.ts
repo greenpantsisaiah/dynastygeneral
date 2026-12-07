@@ -31,8 +31,9 @@ import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
+import { owedLandingSignups, WELCOME_LAUNCHED_AT } from "../src/lib/email/welcome-send";
 import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
-import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
+import { BRIEF_CRON, GAME_DAY_CRON, GAME_DAY_WEEKDAY, nextWeeklySend } from "../src/lib/email/brief-schedule";
 import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
 import { alreadySentIds, gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
 
@@ -422,7 +423,7 @@ console.log("\n── hold links and send slots ──");
   check("hold token is not the unsubscribe token", t !== unsubscribeToken(uid, "weekly_brief"));
   process.env.EMAIL_UNSUBSCRIBE_SECRET = prev;
   check("Monday preview and Tuesday send name the same brief slot", slotDate(BRIEF_CRON, new Date("2026-12-07T13:00:00Z")) === "2026-12-08" && slotDate(BRIEF_CRON, new Date("2026-12-08T20:00:00Z")) === "2026-12-08");
-  check("Saturday preview and Sunday send name the same game-day slot", slotDate(GAME_DAY_CRON, new Date("2026-12-12T16:00:00Z")) === "2026-12-13" && slotDate(GAME_DAY_CRON, new Date("2026-12-13T17:00:00Z")) === "2026-12-13");
+  check("Friday preview and Saturday send name the same game-day slot", slotDate(GAME_DAY_CRON, new Date("2026-12-11T16:00:00Z")) === "2026-12-12" && slotDate(GAME_DAY_CRON, new Date("2026-12-12T17:00:00Z")) === "2026-12-12");
   const gate = gateFromRows(s, [
     { kind: noticeKind(s), status: "sent", sent_at: "2026-12-07T13:02:00Z" },
     { kind: noticeKind(s), status: "failed", sent_at: "2026-12-07T13:01:00Z" },
@@ -522,13 +523,20 @@ console.log("\n── missing preview notice opens an incident ──");
   check("notice sent: no alert", row(mon, new Date("2026-12-07T13:01:00Z")).alert === false);
   check("held: no alert (Isaiah chose it)", row(mon, null, true).alert === false);
   check("Sunday, before the notice is due: no alert", row(sun, null).alert === false);
-  check("welcome version 3 days old with no notice: alert", row(new Date("2026-12-09T12:00:00Z"), null, false, null).alert === true);
-  check("welcome version deployed today: no alert yet", row(new Date("2026-12-06T20:00:00Z"), null, false, null).alert === false);
+  // Welcome (#444): the alert reads signups actually waiting, not the version's date prefix.
+  const welcome = (now: Date, noticeSentAt: Date | null, waitingSince: Date | null, held = false) =>
+    emailSendStatus({ now, rows: [{ email: "welcome", deployed: "2026-11-29.welcome6.fp", slot: "live", nextSend: null, noticeSentAt, held, waitingSince }] })[0];
+  check("#444: a flag flip on a Nov 29 version, minutes old, nobody waiting: no alert", welcome(new Date("2026-12-06T01:37:00Z"), null, null).alert === false);
+  check("welcome signup waiting 5h (inside the Hold window): no alert", welcome(new Date("2026-12-06T07:00:00Z"), null, new Date("2026-12-06T02:00:00Z")).alert === false);
+  check("welcome signup waiting 25h: alert", welcome(new Date("2026-12-07T03:00:00Z"), new Date("2026-12-06T02:10:00Z"), new Date("2026-12-06T02:00:00Z")).alert === true);
+  check("welcome held by Isaiah: no alert even with signups waiting", welcome(new Date("2026-12-08T03:00:00Z"), new Date("2026-12-06T02:10:00Z"), new Date("2026-12-06T02:00:00Z"), true).alert === false);
+  check("welcome status reports when the oldest signup started waiting", welcome(new Date("2026-12-06T07:00:00Z"), null, new Date("2026-12-06T02:00:00Z")).waiting_since === "2026-12-06T02:00:00.000Z");
   const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: Array<{ path: string; schedule: string }> };
   const gd = vercel.crons.find((c) => c.path === "/api/cron/game-day")?.schedule ?? "";
   const [, hours, , , dow] = gd.split(" ");
   check("GAME_DAY_CRON matches the earliest vercel.json game-day hour", Number(hours.split(",")[0]) === GAME_DAY_CRON.hourUtc && Number(dow) === GAME_DAY_CRON.weekdayUtc, gd);
-  check("next game-day send from Monday is Sunday 16:00 UTC", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-13T16:00:00.000Z");
+  check("next game-day send from Monday is Saturday 16:00 UTC (10 AM CT)", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-12T16:00:00.000Z");
+  check("copy names the game-day send day from the cron", GAME_DAY_WEEKDAY === "Saturday");
   const notice = (p: string) => vercel.crons.find((c) => c.path === p)?.schedule;
   const routesForNotice = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
   check("brief notice runs hourly the day before and the day of the send", notice("/api/cron/weekly-brief/notice") === `0 * * * ${(BRIEF_CRON.weekdayUtc + 6) % 7},${BRIEF_CRON.weekdayUtc}`);
@@ -538,7 +546,29 @@ console.log("\n── missing preview notice opens an incident ──");
   check("no preview after the send time (it would describe a send already past)", !inNoticeWindow(BRIEF_CRON, new Date("2026-12-08T14:00:00Z")));
   check("no notice on Wednesday for next week's brief", !inNoticeWindow(BRIEF_CRON, new Date("2026-12-09T00:00:00Z")));
   check("both crons skip a notice outside the window", routesForNotice.every((r) => /notice && !inNoticeWindow\(/.test(r)));
-  check("welcome notice runs daily", notice("/api/cron/welcome-notice") === "0 15 * * *");
+  check("welcome notice runs hourly (a flag flip changes the version at any hour, #444)", notice("/api/cron/welcome-notice") === "0 * * * *");
+  const watch0 = readFileSync(join(process.cwd(), "scripts/ops/incident-watch.mjs"), "utf8");
+  const welcomeSend = readFileSync(join(process.cwd(), "src/lib/email/welcome-send.ts"), "utf8");
+  const welcomeCron = readFileSync(join(process.cwd(), "src/app/api/cron/welcome-notice/route.ts"), "utf8");
+  check("a held welcome marks the signup pending instead of dropping it", /guard\.mode === "preview"\) await markWelcomePending\(/.test(welcomeSend));
+  check("marking pending never overwrites a sent welcome", /WELCOME_PENDING[\s\S]*?ignoreDuplicates: true/.test(welcomeSend));
+  check("the hourly sweep enqueues every owed homepage signup since the welcome shipped", /owedLandingSignups\(u\.users, WELCOME_LAUNCHED_AT, adminList\)/.test(welcomeSend) && /for \(const id of owed\) await markWelcomePending\(/.test(welcomeSend));
+  check("failed welcomes from before the catch-up are retried once, never every hour", /\.eq\("status", "failed"\)\s*\.lt\("sent_at", WELCOME_RETRY_FAILED_BEFORE\)/.test(welcomeSend));
+  {
+    const users = [
+      { id: "today", email: "a@gmail.com", created_at: "2026-12-06T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "dec2", email: "b@gmail.com", created_at: "2026-12-02T18:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "nosource", email: "c@gmail.com", created_at: "2026-12-06T02:00:00Z", user_metadata: {} },
+      { id: "prelaunch", email: "d@gmail.com", created_at: "2026-11-20T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "testalias", email: "isaiah+dgtest@nextupleader.com", created_at: "2026-12-05T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "admin", email: "isaiah@nextupleader.com", created_at: "2026-12-05T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+    ];
+    const ids = owedLandingSignups(users, WELCOME_LAUNCHED_AT, ["isaiah@nextupleader.com"]);
+    check("a Dec 2 signup that never got a welcome is owed one (coordinator 12-06)", ids.includes("dec2"), ids.join(","));
+    check("owed: homepage signups since the welcome shipped, never pre-launch accounts or admin test aliases", ids.join(",") === "today,dec2,admin", ids.join(","));
+  }
+  check("the hourly welcome run sends waiting signups after the notice", /sendWelcomeNotice\(\);[\s\S]*sendPendingWelcomes\(\)/.test(welcomeCron));
+  check("the watch expects a welcome-notice heartbeat every few hours", /"welcome-notice": 3\b/.test(watch0));
   check("no cron path uses a query string", vercel.crons.every((c) => !c.path.includes("?")));
   const watch = readFileSync(join(process.cwd(), "scripts/ops/incident-watch.mjs"), "utf8");
   check("the incident watch reads /api/ops/email-approvals and files alerts as red", /\/api\/ops\/email-approvals/.test(watch) && /email_approval"\) return "red"/.test(watch));

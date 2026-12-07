@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
 
@@ -56,7 +57,8 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
  * button opens a view-only /home preview of those leagues (public Sleeper
  * data, no session); signing in keeps it. There is no confirm click.
  */
-export function BriefSignupForm() {
+/** priceTag: `priceShort(founderProOpen())` from the server parent. */
+export function BriefSignupForm({ priceTag }: { priceTag: string }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
 
@@ -129,7 +131,7 @@ export function BriefSignupForm() {
           You&apos;re in
         </div>
         <p className="mt-2 text-base text-foreground">
-          Opening your teams now. Your emails come Sunday before kickoff
+          Opening your teams now. Your emails come {GAME_DAY_WEEKDAY}, before the weekend&apos;s games,
           and Tuesday during the season.
         </p>
         <Link
@@ -164,7 +166,7 @@ export function BriefSignupForm() {
           type="email"
           required
           autoComplete="email"
-          placeholder="Email (for the Sunday and Tuesday emails)"
+          placeholder={`Email (for the ${GAME_DAY_WEEKDAY} and Tuesday emails)`}
           className={inputCls}
         />
       </label>
@@ -181,8 +183,8 @@ export function BriefSignupForm() {
         </p>
       )}
       <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-        Free during the beta · Sleeper read-only · Unsubscribe from any
-        email, no login
+        {priceTag} · Sleeper read-only · Unsubscribe from any email, no
+        login
       </p>
       <p className="mt-2 text-xs text-muted-2">
         By signing up you agree to the{" "}

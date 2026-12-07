@@ -13,7 +13,7 @@ async function main() {
   const [username, outDir = "render-out", csvPath] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   if (!username || !csvPath) throw new Error("usage: render-game-day-from-snapshot.ts <username> <outDir> <games.csv> [--now=ISO]");
   const snap = loadRealLeagueSnapshot(username);
-  installSnapshotFetch(snap);
+  installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--rate-only") ? "stats-only" : true });
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
@@ -24,7 +24,23 @@ async function main() {
   const schedule = parseNflSchedule(readFileSync(csvPath, "utf8"), ns.season, ns.week);
   const res = await loadLineupPanel({ username, season: ns.season, week: ns.week, now, schedule, logTag: "render" });
   if ("error" in res) throw new Error(res.error);
+  // Waivers and trades read what the brief emailed: render that brief from the same snapshot, then keep what is still open.
+  const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
+  const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
+  const { openClaims, openTrades } = await import("../src/lib/email/game-day/moves");
+  const nsb = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
+  const briefNow = new Date(snap.captured_at);
+  const { leagues: bl, resultsWeek } = await buildBriefLeagues({ username, season: nsb.season, nflWeek: nsb.week, seasonType: nsb.season_type, logTag: "render", now: briefNow, lastCalls: [] });
+  const brief = composeWeeklyBrief({
+    ownerName: "", sleeperUsername: username, tier: "pro", leagues: bl, resultsWeek, nflWeek: nsb.week, seasonStartDate: nsb.season_start_date, season: nsb.season,
+    appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x", mailingAddress: "x", sendDate: briefNow, preview: true,
+  } as Parameters<typeof composeWeeklyBrief>[0]);
+  const trades = brief.items.filter((i): i is import("../src/lib/decisions/items").TradeItem => i.kind === "trade" && (!i.deadline || new Date(i.deadline) > now));
+  const claims = openClaims(brief.claims, new Map(res.rosterStates.map((r) => [r.leagueId, r])));
   const email = composeGameDayEmail({
+    claims,
+    trades: openTrades(trades, res.tradeStates),
+    tradeStates: res.tradeStates,
     ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
     panel: res.panel,
     appUrl: "https://dynastygeneral.app",

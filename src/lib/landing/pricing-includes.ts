@@ -53,3 +53,30 @@ export const FOUNDER_PRO_LINES: ReadonlyArray<{ claim: string; text: string }> =
     text: "Nothing you use free today moves behind Founder Pro.",
   },
 ];
+
+/**
+ * The one price line every public surface prints (homepage hero, signup
+ * form, /how-it-works, /pricing, page metadata). Before checkout opens it
+ * is C-013 "Free during the beta."; the day flag `founder_pro_offer` turns
+ * on, every surface switches to C-030 together, so no page keeps saying
+ * "free during the beta" next to a paid plan (C-013 retires at checkout
+ * launch). `short` is the mono microline form. Pass the flag value in
+ * (server: `founderProOpen()` in src/lib/billing/founder-pro-open.ts).
+ * Lint: evals/founder-pro-price.test.ts bans the literal elsewhere.
+ */
+export const PRICE_LINES = {
+  beta: { claim: "C-013", text: "Free during the beta.", short: "Free during the beta" },
+  founder: {
+    claim: "C-030",
+    text: "Free to use. Founder Pro is $10 a month or $90 a year for the first 100 accounts.",
+    short: "Free to use",
+  },
+} as const;
+
+export function priceLine(founderProOpen: boolean): string {
+  return (founderProOpen ? PRICE_LINES.founder : PRICE_LINES.beta).text;
+}
+
+export function priceShort(founderProOpen: boolean): string {
+  return (founderProOpen ? PRICE_LINES.founder : PRICE_LINES.beta).short;
+}

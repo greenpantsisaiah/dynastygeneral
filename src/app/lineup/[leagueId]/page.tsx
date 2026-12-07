@@ -3,6 +3,7 @@
  * are public, like /scout). Every Game Day email "Fix / Open lineup" button
  * and every /home lineup button lands here, because a direct sleeper.com link
  * opens the last-viewed league in Sleeper's phone app (Isaiah, 2026-11-29).
+ * Its main action is our own league page, not Sleeper (Isaiah, 2026-12-04).
  * See src/lib/email/game-day/links.ts.
  */
 
@@ -37,12 +38,14 @@ export default async function LineupPage({ params, searchParams }: { params: Pro
   let skipped: string | null = null;
   let week: number | null = null;
   let leagueName = "this league";
+  let season: string | null = null;
   let unknownUser = false;
   let notMember = false;
   try {
     const [nfl, league] = await Promise.all([getNflState(), getLeague(leagueId)]);
     if (league?.name) leagueName = league.name;
     week = nfl?.week ?? null;
+    season = nfl?.season ?? null;
     if (nfl?.week && USERNAME.test(username)) {
       const res = await loadLineupPanel({ username, season: nfl.season, week: nfl.week, now: new Date(), logTag: "lineup-page", onlyLeagueId: leagueId });
       // A username Sleeper doesn't know is the link's problem, not ours: no incident (reviewer, 2026-11-29).
@@ -62,7 +65,7 @@ export default async function LineupPage({ params, searchParams }: { params: Pro
     console.error("[lineup-page]", leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
   }
   const miss = lineup || skipped ? undefined : !username ? "no_username" : !USERNAME.test(username) || unknownUser ? "unknown_username" : notMember ? "not_member" : "unreadable";
-  const v = buildLineupLanding({ leagueId, leagueName, week, lineup, skipped, miss });
+  const v = buildLineupLanding({ leagueId, leagueName, week, lineup, skipped, miss, username: USERNAME.test(username) ? username : null, season });
 
   return (
     <Shell>

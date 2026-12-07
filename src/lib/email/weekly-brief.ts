@@ -13,6 +13,7 @@ import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/emai
 import { deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
 import { lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
+import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
 
 /**
@@ -21,7 +22,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * button) for that send went to the admin list and nobody held it
  * (src/lib/email/holds.ts), so a new template always reaches Isaiah first.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-01.desk19";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-05.desk-builds";
 
 export type { BriefTier, DeskLeague };
 
@@ -49,6 +50,8 @@ export interface ComposedBrief {
   /** The shared decision items and digest the email was written from (/home reads the same). */
   items: DecisionItem[];
   digest: DecisionDigest;
+  /** The "Worth claiming" set this email names (the same claims the brief saves for /home and Game Day). */
+  claims: WaiverClaim[];
 }
 
 export function composeWeeklyBrief(args: {
@@ -129,5 +132,5 @@ export function composeWeeklyBrief(args: {
     html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
     text = `PREVIEW ONLY. The content check found:\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
   }
-  return { subject, html, text, lint, repaired, items, digest };
+  return { subject, html, text, lint, repaired, items, digest, claims: model.claims ?? [] };
 }

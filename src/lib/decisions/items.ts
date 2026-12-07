@@ -377,7 +377,13 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
     return {
       ...base,
       priority: 100 + Math.round(playoffs * 10),
-      title: "Nothing to trade this week.",
+      // A hold says why (AI1, issue #298): never a bare "Nothing to trade".
+      title:
+        v.trade_window.reason === "best_ball"
+          ? "No trades in best ball: the lineup sets itself each week."
+          : v.trade_window.deadline_week != null
+            ? `No trades this week: the deadline passed after week ${v.trade_window.deadline_week}.`
+            : "No trades this week: the trade deadline has passed.",
       stance: null,
       stance_label: "Nothing to trade",
       reason: v.trade_window.label,
@@ -477,7 +483,7 @@ export function claimItems(m: TradeDeskModel, season: string): ClaimItem[] {
     reason: c.reason,
     value_line: claimValue(c),
     drop_line: claimDrop(c),
-    coach_ask: claimAsk(c),
+    coach_ask: claimAsk(c, { from: "app" }),
     coach_label: c.drop ? "Talk the drop through with Coach" : "Ask Coach about this claim",
     note: i === cs.length - 1 ? CLAIM_NOTE : null,
     claim: c,

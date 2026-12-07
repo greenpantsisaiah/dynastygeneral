@@ -4,11 +4,11 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 
-export function EmailSignInForm({ next = "/" }: { next?: string }) {
+export function EmailSignInForm({ next = "/", initialEmail = "" }: { next?: string; initialEmail?: string }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   // The link is the default path: homepage signups have no password.
   const [usePassword, setUsePassword] = useState(false);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +48,12 @@ export function EmailSignInForm({ next = "/" }: { next?: string }) {
       if (err) {
         setError(err.message);
       } else {
+        // A route handler (the checkout redirect to Stripe) needs a full
+        // page load; a client-router push would fetch it as a page.
+        if (next.startsWith("/api/")) {
+          window.location.assign(next);
+          return;
+        }
         router.push(next);
         router.refresh();
       }
