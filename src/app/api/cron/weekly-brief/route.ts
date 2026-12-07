@@ -43,7 +43,8 @@ import { briefFrom } from "@/lib/email/sender";
 import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
-import { claimSend } from "@/lib/email/send-claim";
+import { claimSend, recordHeld } from "@/lib/email/send-claim";
+import { loadHeldWithoutSend } from "@/lib/email/held-ledger";
 import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
@@ -317,6 +318,8 @@ async function handleCron(request: Request): Promise<Response> {
       result.lint_blocked++;
       for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
       console.error("[cron:weekly-brief:lint]", userId, JSON.stringify(verdict.block));
+      // The ledger keeps the hold, so this person never goes missing (held-ledger.ts).
+      if (!dry && !notice) await recordHeld(admin, userId, sendKind, verdict.block);
       return;
     }
     if (!preview && verdict.warn.length > 0) {
@@ -402,7 +405,16 @@ async function handleCron(request: Request): Promise<Response> {
   // (flag_off = override not live, skipped = opted out / already sent).
   console.log("[cron:weekly-brief:result]", JSON.stringify({ ...result, profiles: (profiles ?? []).length, from }));
   if (audit) return NextResponse.json({ ...result, audit: auditRows.sort((a, b) => a.user.localeCompare(b.user)) });
-  return NextResponse.json(result);
+  // Everyone held this week whose brief still has not gone out (this run or an earlier one).
+  let heldWithoutSend: Array<{ user: string; reasons: string[] }> | null = null;
+  if (!dry && !preview && !notice) {
+    try {
+      heldWithoutSend = (await loadHeldWithoutSend(admin, `${weekKind}_`)).map((h) => ({ user: h.username ?? `account ${h.user_id.slice(0, 8)}`, reasons: h.reasons }));
+    } catch (err) {
+      console.error("[cron:weekly-brief:held-ledger]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
+  return NextResponse.json({ ...result, held_without_send: heldWithoutSend });
 }
 
 // A throw or 5xx records a cron incident; a clean run stamps the heartbeat
