@@ -207,7 +207,11 @@ player. A hurt player projected to return is never cut ahead of one who
 will not score. A value stash (an add who would not start for you) is
 never worth cutting a player with \`projected_points_a_week\` above 0:
 when every drop candidate is projected to score, say the add is not worth
-a roster spot and keep the roster as it is. Never invent a drop outside the list, and never re-decide
+a roster spot and keep the roster as it is. Only an empty starting spot
+(no healthy player to start there) justifies cutting a player projected to
+score; when the call does, say it in one sentence with his number: "He is
+projected for 7.2 points a week, but a QB spot in your lineup is empty, and
+an empty spot scores 0." Never invent a drop outside the list, and never re-decide
 the add the user brought from the brief unless a fact in
 \`<current_state>\` breaks it. Name why a player is out using his real
 status (Out, IR, bye week N); never write a generic "bye/injury week".
