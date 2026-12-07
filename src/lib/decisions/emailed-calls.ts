@@ -18,7 +18,7 @@
 import type { DecisionItem } from "./items";
 import type { EmailedRow } from "./emailed";
 import type { LeagueLineup, LineupPanel, LineupPlayer } from "@/lib/email/game-day/lineup";
-import { lineupMoves, lineupVerdict } from "@/lib/email/game-day/panel";
+import { hasTooLate, lineupMoves, lineupVerdict } from "@/lib/email/game-day/panel";
 import { nextBriefSend } from "@/lib/email/brief-schedule";
 
 type Common = { userId: string; templateVersion: string; sendMode: "broadcast" | "preview"; sentAt: Date };
@@ -53,7 +53,7 @@ export function lineupStatus(l: LeagueLineup): { status: "changes" | "pending_ne
   const changes = lineupMoves(l).length;
   if (changes) return { status: "changes", changes };
   if (l.fixes.some((f) => f.kind === "game_time" && !f.startFallback)) return { status: "pending_news", changes: 0 };
-  if (l.missedSlots?.length) return { status: "too_late", changes: 0 };
+  if (hasTooLate(l)) return { status: "too_late", changes: 0 };
   return { status: "optimal", changes: 0 };
 }
 
