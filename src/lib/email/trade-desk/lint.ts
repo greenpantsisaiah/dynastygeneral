@@ -6,7 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
-import { cardTitle, deskSubject, hasLookBack, heroHeadline, lookBackHeadline } from "./render";
+import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
@@ -289,8 +289,10 @@ export function approvedSections(m: TradeDeskModel, body: string): string[] {
   // That a look-back gets built at all is checked on the real snapshot in evals/look-back.test.ts.
   if (hasLookBack(m)) {
     if (!has(`Week ${m.resultsWeek}, checked`)) f.push(`approved section missing: "Week ${m.resultsWeek}, checked"`);
-    if (lookBackHeadline(m) && !has("Lineups in hindsight")) f.push(`approved section missing: "Lineups in hindsight"`);
+    // "Lineups in hindsight" and "Checked waivers" were removed by Isaiah (2026-12-07): they must not come back unnoticed.
+    if (has("Lineups in hindsight")) f.push(`removed section is back: "Lineups in hindsight"`);
   }
+  if (has("Checked waivers")) f.push(`removed section is back: "Checked waivers"`);
   for (const c of m.claims ?? []) {
     if (!has("Worth claiming")) f.push(`approved section missing: "Worth claiming"`);
     else if (!has(`Add ${c.add.name}`)) f.push(`waiver claim for ${c.add.name} is in the model but not in the email`);

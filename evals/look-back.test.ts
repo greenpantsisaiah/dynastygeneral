@@ -196,7 +196,7 @@ async function main() {
     starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => tv[id],
   });
   check("no healthy TE fires an empty-slot claim, even for a low-value TE", te.length === 1 && te[0].reasonKind === "empty_slot" && te[0].add.name === "Waiver TE", JSON.stringify(te[0]));
-  check("the empty-slot reason names both hurt TEs", te[0]?.reason === "No healthy TE to start: Brock Bowers (Out) and Backup TE (IR) are out.", te[0]?.reason);
+  check("the empty-slot reason names both hurt TEs", te[0]?.reason === "No healthy TE to start: Brock Bowers (Out) and Backup TE (IR) can't start.", te[0]?.reason);
   check("the drop comes from the bench at any position, never the hurt TE", te[0]?.drop?.name === "Deep RB", te[0]?.drop?.name);
   check("the drop says why, and names the close second", /lowest-value player on your .+ bench/.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
   // 2026-12-02 Send now: the same lowest bench player in two leagues rendered one
@@ -249,7 +249,7 @@ async function main() {
   const origError = console.error;
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
-  const { lookBackHeadline, lookBackRows } = await import("../src/lib/email/trade-desk/render");
+  const { lookBackHeadline, lookBackRows, swapAvgLine } = await import("../src/lib/email/trade-desk/render");
   type TradeItem = import("../src/lib/decisions/items").TradeItem;
   for (const username of listRealLeagueSnapshots()) {
     // izzydabomb reads the Dec 1 capture, where week 12 is final in every league
@@ -297,6 +297,12 @@ async function main() {
       const dd = leagues.find((l) => l.leagueName.startsWith("Dynasty Disasters"))?.lookBack?.lineup;
       check("Dynasty Disasters: week 12 final, 103.7-134.8, 5.7 left, no flip", dd?.actual === 103.7 && dd.opp === 134.8 && dd.left === 5.7 && dd.flipped === false, JSON.stringify(dd && { a: dd.actual, o: dd.opp, l: dd.left, f: dd.flipped }));
       check("Dynasty Disasters: Matt Hibner over Xavier Hutchinson leads the swaps", dd?.swaps[0]?.sat.name === "Matt Hibner" && dd.swaps[0].started?.name === "Xavier Hutchinson", dd?.swaps[0] && `${dd.swaps[0].sat.name} / ${dd.swaps[0].started?.name}`);
+      // Reviewer follow-up on #317: Loveland started, scored 0 and is listed Out; that miss was a tag, not "not visible".
+      const eu = leagues.find((l) => l.leagueName.startsWith("Europa"))?.lookBack?.lineup;
+      const lov = eu?.swaps.find((s) => s.started?.name === "Colston Loveland");
+      check("Europa: Loveland's 0 carries his Out tag", lov?.startedTag === "Out" && lov.started?.pts === 0, JSON.stringify(lov && { tag: lov.startedTag, pts: lov.started?.pts }));
+      check("Europa: the swap line says listed Out, never 'not visible'", !!lov && /Loveland is listed Out and scored 0: check tags before kickoff$/.test(swapAvgLine(lov) ?? "") && !/not visible/.test(swapAvgLine(lov) ?? ""), lov ? swapAvgLine(lov) ?? "null" : "no swap");
+      check("Europa: the brief never calls Loveland's miss 'not visible'", !/Loveland avg [\d.]+, \S+ [\d.]+: not visible/.test(brief.text));
       const calls = leagues.flatMap((l) => l.lookBack?.calls ?? []);
       check("every emailed trade comes back as a checked call", calls.length === lastCalls.length, `${calls.length} of ${lastCalls.length}`);
       check("a kept call reads his results-week points", calls.every((c) => c.outcome === "gone" || c.points != null));
@@ -331,7 +337,10 @@ async function main() {
     const m = { leagues, resultsWeek: first.resultsWeek } as never;
     const head = lookBackHeadline(m);
     const wk = first.resultsWeek;
-    check("both approved look-back sections render in HTML and text", brief.html.includes(`Week ${wk}, checked`) && brief.html.includes("Lineups in hindsight") && brief.text.includes(`WEEK ${wk}, CHECKED`) && brief.text.includes("LINEUPS IN HINDSIGHT"));
+    check("'Week N, checked' renders in HTML and text", brief.html.includes(`Week ${wk}, checked`) && brief.text.includes(`WEEK ${wk}, CHECKED`));
+    // Isaiah 2026-12-07: "Lineups in hindsight" and "Checked waivers" are out of the email.
+    check("'Lineups in hindsight' is out of the email (HTML and text)", !brief.html.includes("Lineups in hindsight") && !brief.text.includes("LINEUPS IN HINDSIGHT"));
+    check("'Checked waivers' is out of the email", !brief.html.includes("Checked waivers") && !brief.text.includes("Checked waivers"));
     check("headline leads with the points left", head != null && (lookBackRows(m).length === 0 || /^\d+(\.\d)? points? sat on your benches/.test(head)), head ?? "null");
     check("brief lint stays clean with the look-back", brief.lint.length === 0, brief.lint.join(" | "));
     check("look-back copy says games, never 'final games' or 'not final' (OR18)", !/final games|not final/i.test(brief.text));
@@ -342,9 +351,8 @@ async function main() {
     const { approvedSections } = await import("../src/lib/email/trade-desk/lint");
     const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
     const dm = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: first.resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
-    const stripped = brief.html.replace(/Lineups in hindsight/gi, "").replace(/Worth claiming/gi, "");
+    const stripped = brief.html.replace(new RegExp(`Week ${wk}, checked`, "gi"), "").replace(/Worth claiming/gi, "");
     check("QA fails a preview that drops an approved section", approvedSections(dm, brief.html).length === 0 && approvedSections(dm, stripped).length > 0, approvedSections(dm, stripped).join(" | "));
-    check("lineups card ends in an action or an explicit no-action", /No lineup habit to change\.|Recheck \S+ vs \S+ before Sunday\./.test(brief.text));
     const claims = (leagues.flatMap((l) => l.waivers ?? []));
     if (claims.length) check("waiver claims render as 'Worth claiming' with add and drop", brief.html.includes("Worth claiming") && topClaims(claims).every((c) => brief.text.includes(`Add ${c.add.name}`)));
 
@@ -353,12 +361,7 @@ async function main() {
     // The send day comes from GAME_DAY_CRON (Saturday since 2026-12-05); the Friday Hold notice is never named.
     check("look-back names the game-day send day, never the notice day", !/Friday's game-day|Sunday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /Grading starts with Saturday's game-day email/.test(brief.text)));
     check("look-back copy never says 'we' for the model", !/\b(we|We|us|our|ours)\b/.test(lb(brief.text)), (lb(brief.text).match(/[^.]*\b(we|We|us|our|ours)\b[^.]*\./) ?? [""])[0]);
-    check("the lineup button says where it goes", brief.html.includes("Set this week's lineups") && !brief.html.includes("See every lineup"));
-    // Isaiah 2026-12-01: the button dropped him at the top of /home. It lands on the lineup list itself.
-    check("the lineup button lands on the lineup list (/home#lineups)", /href="[^"]*\/home#lineups"[^>]*>Set this week's lineups/.test(brief.html));
-    const hindHead = brief.html.slice(brief.html.indexOf("Lineups in hindsight"));
-    const headRow = hindHead.slice(hindHead.indexOf("<table"), hindHead.indexOf("</tr>"));
-    check("lineups in hindsight fits a phone: 2 short columns, swap on its own full-width line", (headRow.match(/<td/g) ?? []).length === 2 && hindHead.includes("Biggest swap:") && /colspan="2"/.test(hindHead), String((headRow.match(/<td/g) ?? []).length));
+    check("QA flags a removed section that comes back", approvedSections(dm, brief.html + "Lineups in hindsight").some((x) => /removed section is back/.test(x)));
     const graded = dm.leagues.some((l) => (l.lookBack?.checked ?? []).length > 0);
     check("the grading key shows only when a graded call renders", graded === brief.text.includes("How calls are graded"));
     const claimLine = dm.claims?.length ? `${dm.claims.length === 1 ? "1 claim" : `${dm.claims.length} claims`} worth making: add ${dm.claims[0].add.name}` : null;

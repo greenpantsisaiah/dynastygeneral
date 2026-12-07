@@ -63,15 +63,18 @@ export default async function HomePage({
   // Sleeper username's public leagues (no session, no account data).
   const previewUsername = user ? null : readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now());
   const hasSignupEmail = !user && readSignupEmail((await cookies()).get(SIGNUP_EMAIL_COOKIE)?.value, Date.now()) !== null;
+  // The brief's build map (/home?item=builds&d=&s=) opens straight to the map
+  // the email drew, signed in or out: the signed payload is all it shows, so
+  // it loads without building every league (Isaiah, 2026-12-07: the tap
+  // waited 8 seconds on the full /home and never showed the map).
+  if (item === BUILDS_ITEM) {
+    const payload = readMapQuery(mapD ?? null, mapS ?? null);
+    if (payload) return <EmailedBuildsView payload={payload} loginHref={loginHref} signedIn={!!user} />;
+  }
   if (!user && !previewUsername) {
     // An email button (/home?item=trade:...) still opens its card without a
     // sign-in: the saved copy of that one emailed trade, view-only. The old
     // league trade link opened signed out; the /home link must too.
-    // The brief's build map (/home?item=builds&d=&s=): the signed payload the email drew is all it shows.
-    if (item === BUILDS_ITEM) {
-      const payload = readMapQuery(mapD ?? null, mapS ?? null);
-      if (payload) return <EmailedBuildsView payload={payload} loginHref={loginHref} />;
-    }
     if (item?.startsWith("trade:")) {
       const ip = clientIpFromHeaders(await headers());
       const [burst, daily] = await Promise.all([

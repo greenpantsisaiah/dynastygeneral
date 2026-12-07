@@ -27,9 +27,8 @@ import {
 import type { CallGrade, CallReceipt, CheckedCall, LineupSwap } from "./look-back";
 import type { ClaimHold, WaiverClaim } from "./waivers";
 import { PLANS_KICKER, type PlansEntry, type PlansSection } from "./plans";
-import { BUILDS_KICKER, buildKindNote, type BuildsEntry } from "./builds";
+import { BUILDS_KICKER } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
-import { ROOM_WORD, ROOMS_FOOTNOTE, BUILD_POSITIONS, type RoomRead } from "@/lib/strategy/build/classify";
 import { planName } from "@/lib/strategy/posture/plan";
 
 /** A league page link that identifies the reader's roster even when signed out. */
@@ -718,6 +717,10 @@ export function swapLine(s: LineupSwap): string {
 }
 /** "Barkley avg 9.0, Hill 3.8: not visible", the pre-kickoff read on the swap. */
 export function swapAvgLine(s: LineupSwap): string | null {
+  if (s.started && s.startedTag) {
+    const tag = `${lastName(s.started.name)} is listed ${s.startedTag} and scored 0: check tags before kickoff`;
+    return s.satAvg != null && s.startedAvg != null ? `${lastName(s.started.name)} avg ${s.startedAvg.toFixed(1)}, ${lastName(s.sat.name)} ${s.satAvg.toFixed(1)}, but ${tag}` : tag;
+  }
   if (s.satAvg == null || !s.started || s.startedAvg == null) return null;
   return `${lastName(s.started.name)} avg ${s.startedAvg.toFixed(1)}, ${lastName(s.sat.name)} ${s.satAvg.toFixed(1)}: ${s.visible ? "arguable" : "not visible"}`;
 }
@@ -726,15 +729,23 @@ export function lookBackResult(lb: LookBackRow["lb"]): string {
   if (lb.opp == null || lb.won == null) return lb.actual < 0.05 ? "no points" : `${fmtScore(lb.actual)} pts`;
   return `${lb.won ? "W" : "L"} ${fmtScore(lb.actual)}-${fmtScore(lb.opp)}`;
 }
-const leftSub = (lb: LookBackRow["lb"]) =>
-  lb.won == null || lb.opp == null ? "" : lb.won ? "already won" : lb.flipped ? "would have won" : `lost by ${fmtPts(lb.opp - lb.actual)}: no flip`;
 export function callLine(c: CallReceipt): string {
   return `${c.leagueName}: ${checkedTradeCallText(c)}`;
 }
 const checkedTradeCallText = (c: CallReceipt) => (c.outcome === "gone" ? `${c.player} is off your roster now.` : `you passed on selling ${c.player}.`);
 /** The look-back's action line: always an action or an explicit "No action, because". */
 export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string } {
-  const arguable = lookBackRows(m).flatMap((r) => r.lb.swaps.filter((s) => s.visible && s.started).slice(0, 1).map((s) => ({ r, s })));
+  const rows = lookBackRows(m);
+  // A starter listed Out who scored 0 is the plainest miss: lead with it (2026-12-01, Loveland in Europa).
+  const tagged = rows.flatMap((r) => r.lb.swaps.filter((s) => s.startedTag && s.started).slice(0, 1).map((s) => ({ r, s })));
+  if (tagged.length) {
+    const { r, s } = tagged[0];
+    return {
+      lead: "Check injury tags before kickoff.",
+      rest: `In ${r.league}, ${s.started!.name} scored 0 in your lineup and is listed ${s.startedTag}, while ${s.sat.name} scored ${fmtScore(s.sat.pts)} on your bench. Before Sunday, swap any starter tagged Out or Doubtful for a healthy bench player at his position.`,
+    };
+  }
+  const arguable = rows.flatMap((r) => r.lb.swaps.filter((s) => s.visible && s.started).slice(0, 1).map((s) => ({ r, s })));
   if (arguable.length === 0) return { lead: "No lineup habit to change.", rest: "None of the big misses was visible before kickoff: each bench player had averaged less than the starter he sat behind." };
   const { r, s } = arguable[0];
   // A named move with units, not a generic rule (design-qa #317: "start the bench player" on 12.5 vs 9.9 with no units).
@@ -743,8 +754,8 @@ export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string 
     rest: `In ${r.league}, ${s.sat.name} averaged ${s.satAvg!.toFixed(1)} pts per game to ${s.started!.name}'s ${(s.startedAvg ?? 0).toFixed(1)} going into Week ${m.resultsWeek}, and ${lastName(s.started!.name)} stayed in. If those averages still lead by that much, start ${lastName(s.sat.name)}.`,
   };
 }
-const CALLS_ACTION = "No action this week. Every call above is settled or locked. This week's calls are at the top of this email.";
-const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more. No credit marks a move you had already made when the email went out. Open marks a sell call you did not take; its value is checked in January. \"Left on bench\" is your best legal lineup minus your score, from Sleeper's points for last week's games. \"Not visible\" means the bench player's season average was lower going in. Fixes you would have made anyway are listed, not graded, and a call to keep a clear starter in is left out.";
+const CALLS_ACTION = "No action this week. Every call above is settled or locked. This week's calls are earlier in this email.";
+const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more. No credit marks a move you had already made when the email went out. Open marks a sell call you did not take; its value is checked in January. Fixes you would have made anyway are listed, not graded, and a call to keep a clear starter in is left out.";
 const actionBox = (lead: string, rest: string) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td style="background-color:${C.amberBg};border-radius:8px;padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(lead)}</b> ${esc(rest)}</td></tr></table>`;
 function callsCardHtml(m: TradeDeskModel): string {
@@ -758,31 +769,7 @@ function callsCardHtml(m: TradeDeskModel): string {
     .join("");
   return card(`${kicker(`Week ${m.resultsWeek}, checked · the calls that could have changed something`)}
 ${cs.length ? h(esc(callsHeadline(m)), 20, 8) : p(esc(callsHeadline(m)), 15, C.ink2, 8)}${cs.length ? `<div style="margin-top:10px;line-height:2;">${callChips(cs)}</div>` : ""}
-${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;">${rows}</table>` : ""}${ng.length ? p(esc(`Not graded: ${ng.join(" and ")}. You'd have done ${ng.length === 1 ? "it" : "them"} anyway, so ${ng.length === 1 ? "it proves" : "they prove"} nothing.`), 12, C.mute, 10) : ""}${cs.length ? actionBox("No action this week.", CALLS_ACTION.replace(/^No action this week\. /, "")) : ""}`, C.gold);
-}
-function lineupsCardHtml(m: TradeDeskModel, appUrl: string): string {
-  const head = lookBackHeadline(m);
-  if (!head) return "";
-  const td = (x: string, extra = "") => `<td valign="top" style="padding:10px 8px 10px 0;border-top:1px solid ${C.rule};${extra}">${x}</td>`;
-  // Two short columns, then the swap on its own full-width line, so no column squeezes prose at 390px
-  // (design-qa #317 round 2, OR15).
-  const rows = lookBackRows(m)
-    .map((r) => {
-      const res = lookBackResult(r.lb);
-      const tone = r.lb.won == null ? C.ink2 : r.lb.won ? C.green : C.red;
-      const s = r.lb.swaps[0];
-      const avg = s ? swapAvgLine(s) : null;
-      const resHtml = r.lb.won == null ? `<span style="font:12px ${SANS};color:${C.ink2};">${esc(res)}</span>` : `<span style="font:700 12px ${SANS};color:${tone};">${esc(res.slice(0, 1))}</span> <span style="font:12px ${SANS};color:${C.ink2};">${esc(res.slice(2))}</span>`;
-      return `<tr>${td(`<div style="font:13px/1.3 ${SANS};color:${C.ink};">${esc(r.league)}</div><div style="margin-top:2px;white-space:nowrap;">${resHtml}</div>`, "")}${td(`<div style="font:700 17px ${SANS};color:${r.lb.flipped ? C.red : C.ink};">${fmtPts(r.lb.left)}</div><div style="font:11px/1.3 ${SANS};color:${C.mute};white-space:nowrap;">${esc(leftSub(r.lb))}</div>`, "width:120px;padding-right:0;")}</tr><tr><td colspan="2" style="padding:0 0 10px 0;">${s ? `<div style="font:13px/1.4 ${SANS};color:${C.ink};"><span style="color:${C.mute};">Biggest swap:</span> ${esc(swapLine(s))}</div>${avg ? `<div style="font:11px/1.35 ${SANS};color:${C.mute};">${esc(avg)}</div>` : ""}` : `<span style="font:12px ${SANS};color:${C.mute};">Best lineup started</span>`}</td></tr>`;
-    })
-    .join("");
-  const act = lookBackAction(m);
-  const bb = bestBallSkipped(m);
-  return card(`${kicker("Lineups in hindsight · best possible lineup vs yours")}
-${h(esc(head), 20, 8)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding:0 8px 6px 0;">${kicker("League")}</td><td style="padding:0 0 6px 0;">${kicker("Left on bench")}</td></tr>${rows}</table>
-${bb ? p(esc(bb), 12, C.mute, 8) : ""}${actionBox(act.lead, act.rest)}<div style="margin-top:14px;">${button("Set this week's lineups &rarr;", `${appUrl}/home#lineups`)}</div>
-${checkedCalls(m).length ? p(esc(HOW_WE_GRADE), 11, C.mute, 14) : ""}`, C.gold);
+${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;">${rows}</table>` : ""}${ng.length ? p(esc(`Not graded: ${ng.join(" and ")}. You'd have done ${ng.length === 1 ? "it" : "them"} anyway, so ${ng.length === 1 ? "it proves" : "they prove"} nothing.`), 12, C.mute, 10) : ""}${cs.length ? actionBox("No action this week.", CALLS_ACTION.replace(/^No action this week\. /, "")) + p(esc(HOW_WE_GRADE), 11, C.mute, 14) : ""}`, C.gold);
 }
 /** Best ball sets its own lineup, so it has no hindsight row; say so instead of leaving it out silently. */
 export function bestBallSkipped(m: TradeDeskModel): string | null {
@@ -790,9 +777,10 @@ export function bestBallSkipped(m: TradeDeskModel): string | null {
   if (!bb.length) return null;
   return `Not here: ${bb.join(" and ")}. Best ball picks your lineup for you, so there is no bench call to check.`;
 }
-function lookBackHtml(m: TradeDeskModel, appUrl: string): string {
+function lookBackHtml(m: TradeDeskModel): string {
   if (!hasLookBack(m)) return "";
-  return callsCardHtml(m) + lineupsCardHtml(m, appUrl);
+  // "Lineups in hindsight" left the email (Isaiah, 2026-12-07); the calls card stays.
+  return callsCardHtml(m);
 }
 function lookBackText(m: TradeDeskModel): string[] {
   if (!hasLookBack(m)) return [];
@@ -802,21 +790,7 @@ function lookBackText(m: TradeDeskModel): string[] {
   }
   const ng = notGradedAll(m);
   if (ng.length) out.push(`Not graded: ${ng.join(" and ")}.`);
-  if (checkedCalls(m).length) out.push(CALLS_ACTION);
-  const head = lookBackHeadline(m);
-  if (head) {
-    out.push("", "LINEUPS IN HINDSIGHT", head);
-    for (const r of lookBackRows(m)) {
-      const s = r.lb.swaps[0];
-      const sub = leftSub(r.lb);
-      out.push(`  - ${r.league}, ${lookBackResult(r.lb)}: ${fmtPts(r.lb.left)} pts left${sub ? `, ${sub}` : ""}.${s ? ` ${swapLine(s)}${swapAvgLine(s) ? ` (${swapAvgLine(s)})` : ""}.` : ""}`);
-    }
-    const bb = bestBallSkipped(m);
-    if (bb) out.push(bb);
-    const act = lookBackAction(m);
-    out.push(`${act.lead} ${act.rest}`);
-    if (checkedCalls(m).length) out.push(HOW_WE_GRADE);
-  }
+  if (checkedCalls(m).length) out.push(CALLS_ACTION, HOW_WE_GRADE);
   return out;
 }
 
@@ -894,19 +868,6 @@ export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): 
   const base = leagueHref(appUrl, m, h.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(holdAsk(h))}`;
 }
-/** "Checked waivers": one line per league where a stash claim was withdrawn (OR16: say what was checked). */
-function holdsHtml(m: TradeDeskModel, appUrl: string): string {
-  return (m.claimHolds ?? []).filter((h) => h.kind !== "checked")
-    .map((h) =>
-      card(`${kicker(`Checked waivers · ${esc(h.leagueName)}`, C.green)}
-${p(esc(h.line), 15, C.ink, 6)}
-<div style="margin-top:14px;">${button("Ask Coach about this &rarr;", holdCoachHref(appUrl, m, h))}</div>`, C.green),
-    )
-    .join("");
-}
-function holdsText(m: TradeDeskModel, appUrl: string): string[] {
-  return (m.claimHolds ?? []).filter((h) => h.kind !== "checked").flatMap((h) => [`CHECKED WAIVERS · ${h.leagueName}`, h.line, `Ask Coach: ${holdCoachHref(appUrl, m, h)}`, ""]);
-}
 function claimsText(m: TradeDeskModel, appUrl: string): string[] {
   const cs = m.claims ?? [];
   return cs.flatMap((c, i) => [
@@ -976,13 +937,9 @@ function plansText(m: TradeDeskModel, appUrl: string): string[] {
 }
 
 // ---------- How your teams are built ----------
-const ROOM_CHIP: Record<RoomRead["level"], { bg: string; fg: string }> = {
-  elite: { bg: "#047857", fg: "#FFFFFF" },
-  strong: { bg: "#D1FAE5", fg: "#065F46" },
-  middle: { bg: "#EEEEE8", fg: "#4B5563" },
-  light: { bg: "#FEE2E2", fg: "#991B1B" },
-};
 const BUILD_INK = "#0E7490";
+/** The per-team room chips live on the map page, not in the email: the plans section above already reads each league (Isaiah, 2026-12-07). */
+const BUILDS_CTA = "Open the map and tap a team to see its rooms";
 /**
  * The live map on /home. It carries the same signed payload as the image, so a
  * signed-out reader (most taps from a phone's mail app) lands on a view-only
@@ -990,18 +947,6 @@ const BUILD_INK = "#0E7490";
  */
 function buildsHref(appUrl: string, q: string | null): string {
   return `${appUrl.replace(/\/$/, "")}/home?item=builds${q ? `&${q}` : ""}#builds`;
-}
-function roomChipHtml(r: RoomRead): string {
-  const c = ROOM_CHIP[r.level];
-  return `<td bgcolor="${c.bg}" style="padding:3px 7px;background-color:${c.bg};border-radius:9px;font:600 11px ${SANS};color:${c.fg};white-space:nowrap;">${r.pos} ${ROOM_WORD[r.level]} &middot; ${ordinal(r.rank)}</td><td width="4" style="font-size:0;">&nbsp;</td>`;
-}
-function buildsEntryHtml(e: BuildsEntry, href: string): string {
-  const note = buildKindNote(e.kind);
-  const chips = BUILD_POSITIONS.map((pos) => roomChipHtml(e.build.rooms[pos])).join("");
-  return `<div style="padding:12px 0;border-top:1px solid ${C.rule};"><span style="font:700 11px ${SANS};letter-spacing:.04em;text-transform:uppercase;color:${C.ink};">${dot(e.dot)}${esc(e.leagueName)}</span>
-<div style="margin-top:5px;font:700 16px/1.35 ${SERIF};color:${C.ink};">${esc(e.build.nameLine)}</div>
-<div style="margin-top:3px;font:13px/1.45 ${SANS};color:${C.ink2};">Core age ${e.build.age.toFixed(1)}, top 3 hold ${Math.round(e.build.topShare * 100)}% of the top 15's value${note ? ` (${esc(note)})` : ""}.</div>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:7px;"><tr>${chips}</tr></table></div>`;
 }
 function buildsHtml(m: TradeDeskModel, appUrl: string): string {
   const s = m.builds;
@@ -1012,19 +957,14 @@ function buildsHtml(m: TradeDeskModel, appUrl: string): string {
     ? `<a href="${esc(href)}" style="display:block;margin-top:12px;"><img src="${esc(`${appUrl}/api/img/build-map?${q}`)}" width="552" alt="${esc(s.alt)}" style="display:block;width:100%;max-width:552px;height:auto;border:1px solid ${C.rule};border-radius:8px;"></a>`
     : "";
   return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${BUILDS_KICKER}</div>
-${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${img}${s.entries.map((e) => buildsEntryHtml(e, href)).join("")}
-<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${BUILD_INK};">Explore the map on your home page &rarr;</a></div>
-<div style="margin-top:6px;font:11px/1.4 ${SANS};color:${C.mute};">${esc(ROOMS_FOOTNOTE)}</div>`, BUILD_INK);
+${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${img}
+<div style="margin-top:10px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${BUILD_INK};">${BUILDS_CTA} &rarr;</a></div>`, BUILD_INK);
 }
 function buildsText(m: TradeDeskModel, appUrl: string): string[] {
   const s = m.builds;
   if (!s) return [];
-  const out = [BUILDS_KICKER.toUpperCase(), s.headline, ""];
-  for (const e of s.entries) {
-    const note = buildKindNote(e.kind);
-    out.push(`${e.leagueName}: ${e.build.nameLine}`, `Core age ${e.build.age.toFixed(1)}, top 3 hold ${Math.round(e.build.topShare * 100)}% of the top 15's value${note ? ` (${note})` : ""}.`, BUILD_POSITIONS.map((pos) => `${pos} ${ROOM_WORD[e.build.rooms[pos].level]} ${ordinal(e.build.rooms[pos].rank)}`).join(" · "), "");
-  }
-  out.push(`Explore the map: ${buildsHref(appUrl, signedMapQuery(s.map))}`, ROOMS_FOOTNOTE, "");
+  const out = [BUILDS_KICKER.toUpperCase(), s.headline, s.sub, ""];
+  out.push(`${BUILDS_CTA}: ${buildsHref(appUrl, signedMapQuery(s.map))}`, "");
   return out;
 }
 
@@ -1035,7 +975,10 @@ ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
   const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
   const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
-  const body = hero + cards + claimsHtml(m, a.appUrl) + holdsHtml(m, a.appUrl) + plansHtml(m, a.appUrl) + buildsHtml(m, a.appUrl) + (m.leagues.length ? weekHtml(m, a.appUrl) + lookBackHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + founder;
+  // Order (Isaiah, 2026-12-07): what happened last week and who moved come
+  // first, the moves next, the long per-league plan read last. "Lineups in
+  // hindsight" and "Checked waivers" are out of the email (unclear, no action).
+  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl) + plansHtml(m, a.appUrl) + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -1048,30 +991,11 @@ ${body}
 }
 
 // ---------- text ----------
-export function renderDeskText(a: DeskRenderArgs): string {
-  const m = a.model;
+function weekText(m: TradeDeskModel): string[] {
   const out: string[] = [];
-  out.push(`DYNASTY GENERAL WEEKLY BRIEF (BETA) · ${headerRight(m, a.sendDate)}`, "");
-  out.push([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).join(" · "));
-  out.push(heroHeadline(m), heroSub(m), "");
-  if (m.leagues.length === 0) out.push(`Connect Sleeper: ${a.appUrl}/connect`, "");
-  m.cards.forEach((c, i) => {
-    const v = c.verdict;
-    const eff = sellEffect(c);
-    out.push(`WORTH TRYING ${i + 1} OF ${m.cards.length} · ${c.leagueName} · ${deadlineChip(c)}`);
-    out.push(cardTitle(c));
-    out.push(`Playoffs: ${RANGE_LABEL[playoffRange(c.playoffPct)]} (${fmtPct(c.playoffPct)}, ${ordinal(v.league.rank_by_title_odds)} of ${v.league.teams} by odds). Win the league ${fmtPct(v.odds.title_pct)} (${avgTeamLine(v)}). ${sellingLabel(c)}: ${eff.big.replace("&minus;", "-").replace("&lt;", "<")}, ${eff.sub}.`);
-    for (const x of c.panel.voices) out.push(`  ${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}. ${x.line}`);
-    out.push(verdictLine(c), `If it doesn't land: ${fallbackLine(c)}`);
-    out.push(m.tier === "pro" ? `Open the offer to ${c.buyer.label}: ${tradeHref(a.appUrl, m, c, a.season)}` : `Pro: the ready-to-send offer and message. ${a.appUrl}/pricing`, "");
-  });
-  out.push(...claimsText(m, a.appUrl));
-  out.push(...holdsText(m, a.appUrl));
-  out.push(...plansText(m, a.appUrl));
-  out.push(...buildsText(m, a.appUrl));
-  if (m.leagues.length) out.push(`WEEK ${m.resultsWeek} ACROSS YOUR ${plural(m.leagues.length, "LEAGUE").toUpperCase()}`);
+  out.push(`WEEK ${m.resultsWeek} ACROSS YOUR ${plural(m.leagues.length, "LEAGUE").toUpperCase()}`);
   const wh = playoffHeadline(m) ?? weekHeadline(m);
-  if (m.leagues.length && wh) out.push(wh);
+  if (wh) out.push(wh);
   for (const l of weekOrder(m)) {
     const w = l.week;
     const r = w?.result;
@@ -1089,7 +1013,6 @@ export function renderDeskText(a: DeskRenderArgs): string {
   }
   const swing = biggestSwing(m);
   if (swing) out.push(swing);
-  if (m.leagues.length) out.push(...lookBackText(m));
   const shifts = allShifts(m);
   if (shifts.length) {
     out.push("", "LEAGUE SHIFTS SINCE LAST WEEK", shiftsHeadline(shifts, m));
@@ -1097,8 +1020,34 @@ export function renderDeskText(a: DeskRenderArgs): string {
       const mv = s.from && s.to ? `${RANGE_LABEL[s.from]} to ${RANGE_LABEL[s.to]}` : "Key injury";
       out.push(`  ${s.manager} (${s.league}): ${mv}. ${s.why}.${m.tier === "pro" && forYou(s, m) ? ` For you: ${forYou(s, m)!.text.replace(/\.$/, "")}.` : ""}`);
     }
-    out.push(RANGES_LEGEND);
+    out.push(RANGES_LEGEND, "");
   }
+  if (!shifts.length) out.push("");
+  return out;
+}
+
+export function renderDeskText(a: DeskRenderArgs): string {
+  const m = a.model;
+  const out: string[] = [];
+  out.push(`DYNASTY GENERAL WEEKLY BRIEF (BETA) · ${headerRight(m, a.sendDate)}`, "");
+  out.push([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).join(" · "));
+  out.push(heroHeadline(m), heroSub(m), "");
+  if (m.leagues.length === 0) out.push(`Connect Sleeper: ${a.appUrl}/connect`, "");
+  if (m.leagues.length) out.push(...weekText(m));
+  m.cards.forEach((c, i) => {
+    const v = c.verdict;
+    const eff = sellEffect(c);
+    out.push(`WORTH TRYING ${i + 1} OF ${m.cards.length} · ${c.leagueName} · ${deadlineChip(c)}`);
+    out.push(cardTitle(c));
+    out.push(`Playoffs: ${RANGE_LABEL[playoffRange(c.playoffPct)]} (${fmtPct(c.playoffPct)}, ${ordinal(v.league.rank_by_title_odds)} of ${v.league.teams} by odds). Win the league ${fmtPct(v.odds.title_pct)} (${avgTeamLine(v)}). ${sellingLabel(c)}: ${eff.big.replace("&minus;", "-").replace("&lt;", "<")}, ${eff.sub}.`);
+    for (const x of c.panel.voices) out.push(`  ${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}. ${x.line}`);
+    out.push(verdictLine(c), `If it doesn't land: ${fallbackLine(c)}`);
+    out.push(m.tier === "pro" ? `Open the offer to ${c.buyer.label}: ${tradeHref(a.appUrl, m, c, a.season)}` : `Pro: the ready-to-send offer and message. ${a.appUrl}/pricing`, "");
+  });
+  out.push(...claimsText(m, a.appUrl));
+  if (m.leagues.length) out.push(...lookBackText(m), "");
+  out.push(...buildsText(m, a.appUrl));
+  out.push(...plansText(m, a.appUrl));
   out.push("", founderAsk(m), "Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", "Isaiah, founder", "");
   out.push(METHOD(m), VALUES_CREDIT_PLAIN, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   return out.join("\n");
