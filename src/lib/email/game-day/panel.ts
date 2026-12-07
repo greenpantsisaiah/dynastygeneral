@@ -121,6 +121,20 @@ export function faShort(fa: StrategistFix["freeAgent"], pos: string | null, nm: 
   // Tight form (headline, /home row): the reason none is named rides in the order box and the card.
   return fa ? `free agent ${nm(fa.name)}` : `any ${pos ?? "player"} left`;
 }
+/**
+ * The claim card's line when this week's lineup fix passes over the brief's
+ * claim add (pickHoleFreeAgent `prefer` could not keep him): "This week's
+ * lineup fix starts free agent Mason Rudolph instead: Marcus Mariota is listed
+ * Out." Null when the fix took the claim's add or no fix weighed him (#476).
+ */
+export function claimLineupNote(c: { leagueId: string; add: { name: string } }, leagues: readonly LeagueLineup[] | null | undefined): string | null {
+  const l = leagues?.find((x) => x.leagueId === c.leagueId);
+  const f = l?.fixes.find((x) => x.claimSkip?.name === c.add.name);
+  if (!f?.claimSkip) return null;
+  const lead = f.freeAgent ? `This week's lineup fix starts free agent ${f.freeAgent.name} instead` : "This week's lineup fix cannot use him";
+  return `${lead}: ${c.add.name} ${f.claimSkip.why}.`;
+}
+
 /** The position a fix's free agent must play: the starter's, else the slot's label. */
 export const fixPos = (f: StrategistFix): string => f.starter?.pos ?? slotLabel(f.slot);
 /** "Kenneth Gainwell (PIT RB, 21.8 last week)": the reason he has a role rides with the name (design-qa on #332). */
@@ -215,8 +229,13 @@ function tooLateFacts(l: LeagueLineup): string[] {
   if (m.length) out.push(`every bench fit for the empty ${andList(m.map(slotLabel))} has kicked off`);
   const lo = l.lockedOut ?? [];
   if (lo.length) {
-    const who = andList(lo.map((x) => `${x.name} (${x.why})`));
-    out.push(`${who} ${lo.length === 1 ? "is" : "are"} locked in, since ${lo.length === 1 ? "his game has" : "their games have"} kicked off`);
+    // "Jayden Daniels and Michael Penix Jr. are Out and locked in": the status is the reason, stated in words,
+    // never a "Name (Out)" roll call (OR20; the Dec 7 capture put four Out starters in one headline).
+    const groups = new Map<string, string[]>();
+    for (const x of lo) groups.set(x.why, [...(groups.get(x.why) ?? []), x.name]);
+    const parts = [...groups].map(([why, ns]) => `${andList(ns)} ${ns.length === 1 ? "is" : "are"} ${why}`);
+    const since = `since ${lo.length === 1 ? "his game has" : "their games have"} kicked off`;
+    out.push(parts.length === 1 ? `${parts[0]} and locked in, ${since}` : `${parts.join(" and ")}, all locked in ${since}`);
   }
   return out;
 }
@@ -838,7 +857,18 @@ export function panelHeadline(p: LineupPanel): string {
     }
     // A slot nobody can fill any more is stated, never covered by "every lineup is set" (#239).
     const missed = missedLeagues(p.leagues);
-    if (missed.length) return tidy(`No decisions left today. ${missed.map(missedLine).join(" ")}`);
+    if (missed.length) {
+      // Fit 3 phone lines: the per-league facts when they fit, else the count (each league card names them).
+      const full = tidy(`No decisions left today. ${missed.map(missedLine).join(" ")}`);
+      if (fitsHeadline(full)) return full;
+      const locked = missed.reduce((n, l) => n + (l.lockedOut ?? []).length, 0);
+      const empty = missed.reduce((n, l) => n + (l.missedSlots ?? []).length, 0);
+      const what = andList([
+        locked ? `${locked} starter${locked === 1 ? " who can't play is" : "s who can't play are"} locked in` : "",
+        empty ? `${empty} empty slot${empty === 1 ? " has" : "s have"} no bench fit left` : "",
+      ].filter(Boolean));
+      return tidy(`No decisions left today: ${what}, in ${missed.length === 1 ? missed[0].leagueName : `${missed.length} leagues`}.`);
+    }
     const day = slateWhen(p);
     if (!top) return `No decisions${day}: every lineup is already your best.`;
     const v = lineupVerdict(top);
@@ -1015,6 +1045,8 @@ export interface LineupDesk {
   settled: string | null;
   /** One row per league with nothing to change, carrying its verdict ("Already optimal: ..."), for the league page (QA on #395). */
   settledRows?: Array<{ leagueId: string; leagueName: string; verb: "Set"; when: string; verdict: string }>;
+  /** Holes whose fix passed over the brief's claim add, with the line for that claim's card (claimLineupNote). */
+  claimNotes?: Array<{ leagueId: string; addName: string; note: string }>;
 }
 
 /**
@@ -1109,7 +1141,14 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   const rs = reads(p);
   const moves = collectMoves(p);
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const claimNotes = p.leagues.flatMap((l) =>
+    l.fixes.flatMap((f) => {
+      const note = f.claimSkip ? claimLineupNote({ leagueId: l.leagueId, add: { name: f.claimSkip.name } }, [l]) : null;
+      return note ? [{ leagueId: l.leagueId, addName: f.claimSkip!.name, note }] : [];
+    }),
+  );
   return {
+    claimNotes,
     week: p.week,
     count: moves.length,
     countWhen: moves[0] ? (movesWhen(p, moves[0].at) === " today" ? "today" : "this week") : "this week",

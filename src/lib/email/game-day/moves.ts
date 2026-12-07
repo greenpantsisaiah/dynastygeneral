@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, collectMoves, earlyHoldLine, hasTooLate, missedLine, isEarlyHold, lineupMoves, noFreeAgentAct, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, claimLineupNote, collectMoves, earlyHoldLine, hasTooLate, missedLine, isEarlyHold, lineupMoves, noFreeAgentAct, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", gold: "#F2A93B", goldBg: "#FFF3DB", loss: "#AE3823" };
@@ -173,11 +173,13 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   return tidy(parts.join(" "));
 }
 
-function claimRow(c: WaiverClaim): { title: string; why: string } {
+function claimRow(c: WaiverClaim, leagues: readonly LeagueLineup[] = []): { title: string; why: string } {
   const drops = [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.name);
   const title = drops.length ? `Add ${c.add.name}, drop ${andList(drops)}` : `Add ${c.add.name}`;
   // openClaims kept only claims that can still be made, so the row says so first (option A).
-  return { title: tidy(title), why: tidy(`Still a free agent. ${c.reason}`) };
+  // One hole, one player: when this week's lineup fix passed over this add, the row says who and why (#476).
+  const note = claimLineupNote(c, leagues);
+  return { title: tidy(title), why: tidy(`Still a free agent. ${c.reason}${note ? ` ${note}` : ""}`) };
 }
 
 /** Summaries for each part, shared by the HTML and the text twin. */
@@ -265,7 +267,7 @@ export function renderMovesHtml(a: MovesArgs): string {
 
   const claimRows = s.claims
     .map((c) => {
-      const r = claimRow(c);
+      const r = claimRow(c, p.leagues);
       return `<tr><td style="padding:9px 0;border-bottom:1px solid ${C.rule};">${leagueTag(c.leagueName, colorOf(p, c.leagueId))}<div style="margin-top:3px;font:600 15px/1.4 ${SANS};color:${C.ink};">${esc(r.title)}</div><div style="margin-top:2px;font:13px/1.4 ${SANS};color:${C.ink2};">${esc(r.why)}</div></td></tr>`;
     })
     .join("");
@@ -312,7 +314,7 @@ export function renderMovesText(a: MovesArgs): string {
   if (s.set) out.push(`  Already optimal: ${s.set}`);
   out.push("", `2. WAIVERS: ${s.waiverSummary}`);
   for (const c of s.claims) {
-    const r = claimRow(c);
+    const r = claimRow(c, a.panel.leagues);
     out.push(`  ${tidy(c.leagueName.trim())}: ${r.title}. ${r.why}`);
   }
   out.push(`  ${s.claims.length ? WAIVER_NOTE : `${NO_CLAIM_NOTE} ${WAIVER_NOTE}`}`);

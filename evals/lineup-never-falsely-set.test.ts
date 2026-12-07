@@ -33,6 +33,7 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 
 const MAN12_QBS = ["11566", "11559", "12545", "12524"]; // Daniels, Penix Jr., Shough, Sanders
+const IMAG_WRS = ["11632", "12501"]; // Malik Nabers, Matthew Golden
 const CANT = new Set(["Out", "IR", "PUP", "Sus", "NA"]);
 // "a free agent" / "the best free-agent WR" with no name and no reason (#460, #476).
 const BARE_FA = /\ba free agent\b(?! has)|\bthe best free-agent\b|\ba free-agent (QB|RB|WR|TE|K|DEF|FLEX|player)\b/i;
@@ -41,6 +42,8 @@ async function main() {
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
   const ns = snap.nfl_state as { season: string; week: number };
   for (const id of MAN12_QBS) (snap.players as Record<string, { injury_status?: string | null }>)[id].injury_status = "Out";
+  // #460 as Imaginary Football saw it Saturday: Nabers and Golden both Questionable (a fresher capture cleared Nabers).
+  for (const id of IMAG_WRS) (snap.players as Record<string, { injury_status?: string | null }>)[id].injury_status = "Questionable";
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {
     const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
@@ -98,13 +101,14 @@ async function main() {
       const man12 = p.leagues.find((l) => l.leagueName === "12 Man.")!;
       if (iso === "2026-12-07T01:18:00Z") {
         const v = lineupVerdict(man12);
-        check("#474 12 Man.: the verdict names Daniels and Penix as too late to change", /Too late to change/.test(v) && /Jayden Daniels \(Out\)/.test(v) && /Michael Penix Jr\. \(Out\)/.test(v), v);
+        check("#474 12 Man.: the verdict names Daniels and Penix as too late to change", /Too late to change/.test(v) && /Jayden Daniels and Michael Penix Jr\. are Out and locked in/.test(v), v);
         check("#474 12 Man.: status is too_late", lineupStatus(man12).status === "too_late", lineupStatus(man12));
       }
       if (iso === "2026-12-05T16:00:00Z") {
         const imag = p.leagues.find((l) => l.leagueName === "Imaginary Football")!;
         const wr = imag.fixes.filter((f) => f.kind === "game_time" && f.starter?.pos === "WR" && !f.replacement);
-        check("#460 Imaginary Football: both Questionable WRs have a named free agent", wr.length === 2 && wr.every((f) => !!f.freeAgent), wr.map((f) => `${f.starter?.name}: ${f.freeAgent?.name ?? "none"}`));
+        // The Dec 7 capture added Romeo Doubs to that bench, so one WR is covered from the bench; every WR hole left names a free agent.
+        check("#460 Imaginary Football: every Questionable WR with no bench fit has a named free agent", wr.length >= 1 && wr.every((f) => !!f.freeAgent), wr.map((f) => `${f.starter?.name}: ${f.freeAgent?.name ?? "none"}`));
         check("#460 the two free agents are different players", new Set(wr.map((f) => f.freeAgent?.id)).size === wr.length);
         const daniels = man12.fixes.find((f) => f.starter?.name === "Jayden Daniels");
         check("12 Man. before kickoff: Daniels (Out) is a hole with a named free agent", !!daniels && daniels.kind === "cant_play" && !!(daniels.replacement || daniels.freeAgent), daniels && { rep: daniels.replacement?.name, fa: daniels.freeAgent?.name });

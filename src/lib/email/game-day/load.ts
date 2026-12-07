@@ -18,6 +18,7 @@ import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { TradeState } from "./moves";
+import { loadClaimAddsForUsername } from "@/lib/decisions/emailed-claims";
 
 /** Who rosters what in one league, so an emailed claim is shown only while it can still be made (claimStillOpen). */
 export interface LeagueRosterState {
@@ -36,10 +37,15 @@ export async function loadLineupPanel(args: {
   logTag: string;
   /** Read only this league (the per-league lineup page); the user must be in it. */
   onlyLeagueId?: string;
+  /** The last brief's claim adds by league; read from the send ledger when absent (loadClaimAddsForUsername). */
+  claimAdds?: Map<string, string[]>;
 }): Promise<{ panel: LineupPanel; userNames: string[]; tradeStates: TradeState[]; rosterStates: LeagueRosterState[] } | { error: string }> {
   const su = await getUserByUsername(args.username);
   if (!su) return { error: "Sleeper user not found" };
-  const schedule = args.schedule ?? (await fetchNflSchedule(args.season, args.week));
+  const [schedule, claimAdds] = await Promise.all([
+    args.schedule ? Promise.resolve(args.schedule) : fetchNflSchedule(args.season, args.week),
+    args.claimAdds ? Promise.resolve(args.claimAdds) : loadClaimAddsForUsername(args.username, args.now),
+  ]);
   if (!schedule) return { error: "NFL schedule unavailable" };
   const leagues: LeagueLineup[] = [];
   const skipped: LineupPanel["skipped"] = [];
@@ -112,6 +118,7 @@ export async function loadLineupPanel(args: {
       }
       const res = buildLeagueLineup({
         freeAgents,
+        claimAdds: claimAdds.get(lg.league_id) ?? [],
         statsByWeek,
         projections,
         playoff,

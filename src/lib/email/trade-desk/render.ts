@@ -788,7 +788,10 @@ const dropNames = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((
 export const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${dropNames(c)}.` : `Add ${c.add.name}.`);
 export const claimValue = (c: WaiverClaim) =>
   c.reasonKind === "empty_slot"
-    ? `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the best healthy ${c.position} on waivers, ${valuePts(c.add.value)} on the 0-100 value scale.`
+    ? c.pickReason
+      ? // Picked by the hole picker (pickHoleFreeAgent): why him this week, the same pick as the lineup fix.
+        `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the ${c.position} to start this week: ${c.pickReason}. ${valuePts(c.add.value)} on the 0-100 value scale.`
+      : `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the best healthy ${c.position} on waivers, ${valuePts(c.add.value)} on the 0-100 value scale.`
     : c.drop ? `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale to ${c.drop.name}'s ${c.drop.value < 1 ? "under 1" : c.drop.value}.` : `${c.add.name} is worth ${valuePts(c.add.value)} on the 0-100 value scale.`;
 /** Why this drop, and the close second when there is one (Isaiah, 2026-12-01: "which player to drop is agonizing"). */
 export const claimDrop = (c: WaiverClaim) =>

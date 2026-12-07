@@ -25,6 +25,7 @@ import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, wontScoreLine } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -114,6 +115,8 @@ export interface WaiverClaim {
   overLimit?: number;
   /** Why the claim fires, as a plain fact. */
   reason: string;
+  /** Empty slot: why this add is the one to start this week (pickHoleFreeAgent reason, "Jayden Daniels's backup"). */
+  pickReason?: string | null;
   /** empty_slot: nobody healthy to start. stash: a starter is out but healthy players cover the spot, so the add is a value upgrade. thin: no starter-tier depth. */
   reasonKind: "empty_slot" | "stash" | "thin";
   /** Value the add has over the drop (0-100 scale). */
@@ -192,6 +195,8 @@ export function waiverClaims(args: {
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
   const holdPools: P[][] = [];
+  // This week's projection read answered (projectedReader.next): the hole picker ranks on it.
+  const weekProjKnown = !!args.projectedOf && args.available.some((p) => args.projectedOf!(p.id)?.next != null);
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -208,9 +213,23 @@ export function waiverClaims(args: {
     const sameSpot = (empty ? droppable : mine.filter((p) => !reserve.has(p.id) && !taxi.has(p.id))).filter((p) => p.f?.position === pos);
     const pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
     const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0); // pool is value-ordered here
-    const add = args.available.find(
-      (p) => p.position === pos && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active") && !usedAdds.has(p.id) && (args.valueOf(p.id) ?? 0) > floor,
-    );
+    // An empty starting slot is a lineup hole this week: THE hole picker names the add, so the Game Day
+    // fix, /home and Coach name the same player (pickHoleFreeAgent; Dec 7: Mariota vs Rudolph for one QB hole).
+    // Upgrades (stash, thin) stay ranked by value: they are not this week's lineup.
+    const hole = empty
+      ? pickHoleFreeAgent(args.available, {
+          positions: [pos],
+          starter: hurt ? { name: hurt.f?.name ?? hurt.id, team: hurt.f?.team ?? null, pos, depthOrder: hurt.f?.depthOrder ?? null } : null,
+          recentOf: args.recentOf,
+          projectionOf: weekProjKnown ? (id) => args.projectedOf?.(id)?.next ?? 0 : null,
+          used: usedAdds,
+        })
+      : null;
+    const add =
+      hole?.c ??
+      args.available.find(
+        (p) => p.position === pos && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active") && !usedAdds.has(p.id) && (args.valueOf(p.id) ?? 0) > floor,
+      );
     if (!add) continue;
     const addV = args.valueOf(add.id) ?? 0;
     if (!empty && addV < 1) continue;
@@ -269,6 +288,7 @@ export function waiverClaims(args: {
         add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
         reason,
         reasonKind: empty ? "empty_slot" : hurt ? "stash" : "thin",
+        pickReason: hole?.c.id === add.id ? hole.reason : null,
         runsLabel: runs.label,
         faab: runs.faab,
       },
