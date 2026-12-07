@@ -5,6 +5,7 @@ import Link from "next/link";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
+import { signupFieldProblem } from "@/lib/growth/signup-fields";
 
 type State =
   | { kind: "idle" }
@@ -61,6 +62,7 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
 export function BriefSignupForm({ priceTag }: { priceTag: string }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     beacon("landing_view");
@@ -70,6 +72,7 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
     if (started.current) return;
     started.current = true;
     beacon("signup_form_start");
+    keepFormInView(formRef.current);
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -77,8 +80,16 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
     const fd = new FormData(e.currentTarget);
     const email = String(fd.get("email") ?? "").trim();
     const sleeper_username = String(fd.get("sleeper_username") ?? "").trim();
-    setState({ kind: "submitting" });
+    // A tap on the button counts as a submit even when a field is missing,
+    // so "submitted, no result" in the daily report reads as "stopped by
+    // a field check" instead of vanishing (issue #487).
     beacon("signup_submit");
+    const problem = signupFieldProblem({ email, sleeper_username });
+    if (problem) {
+      setState({ kind: "error", message: problem });
+      return;
+    }
+    setState({ kind: "submitting" });
     try {
       const res = await fetch("/api/brief-signup", {
         method: "POST",
@@ -146,7 +157,13 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
 
   const submitting = state.kind === "submitting";
   return (
-    <form id="start" onSubmit={onSubmit} onFocus={onFormStart} className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
+    <form
+      id="start"
+      ref={formRef}
+      noValidate
+      onSubmit={onSubmit}
+      onFocus={onFormStart}
+      className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
       <label className="block">
         <span className="sr-only">Sleeper username</span>
         <input
@@ -166,7 +183,8 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
           type="email"
           required
           autoComplete="email"
-          placeholder={`Email (for the ${GAME_DAY_WEEKDAY} and Tuesday emails)`}
+          inputMode="email"
+          placeholder="Your email"
           className={inputCls}
         />
       </label>
@@ -203,6 +221,21 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
       </p>
     </form>
   );
+}
+
+/**
+ * Phones (issue #487): once the keyboard opens, the email field and the
+ * button sit under it, so a visitor who typed a username never sees how
+ * to finish. Scroll the form to the top of the screen after the keyboard
+ * settles so the button stays above it. No-op on wide screens.
+ */
+function keepFormInView(form: HTMLFormElement | null) {
+  try {
+    if (!form || window.innerWidth >= 640) return;
+    window.setTimeout(() => form.scrollIntoView({ block: "start", behavior: "smooth" }), 350);
+  } catch {
+    // Layout help only; never reaches the signup.
+  }
 }
 
 // text-base (16px) prevents iOS Safari auto-zoom on focus.
