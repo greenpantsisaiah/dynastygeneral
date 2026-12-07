@@ -43,6 +43,9 @@ export const FUTURE_PICK_HORIZON = 5;
 // rebuilders accumulating 2027 picks "with little to no interest in
 // 2026 picks." KTC corroborates: 2027 Early 1st (6913) > 2026 Mid 1st
 // (4677). Refresh annually; default 1.0 for unknown seasons.
+/** When the class-strength read above was taken; surfaces print it so the premium reads as dated. */
+export const CLASS_STRENGTH_AS_OF = "April 2026";
+
 export const CLASS_STRENGTH_MULTIPLIER: Record<string, number> = {
   "2026": 0.95,
   "2027": 1.10,

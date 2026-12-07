@@ -127,12 +127,13 @@ function guardLabelMap() {
     badLabels.map(([k]) => k).join(", ") || undefined,
   );
   const hidden = visibleEvidence([
-    { signal: "made_up_signal", contribution: 5 },
-    { signal: "ktc_value", contribution: 0.01 },
-    { signal: "age_curve", contribution: -0.8 },
+    { signal: "made_up_signal", value: 5 },
+    { signal: "ktc_value", value: 11 },
+    { signal: "personnel_12_rate", value: 0.01 },
+    { signal: "age_curve", value: -0.8 },
   ]);
   check(
-    "unknown ids and zero rows are hidden",
+    "unknown ids, zero rows and the market base are not adjustment rows",
     hidden.length === 1 && hidden[0].label === "Age",
     JSON.stringify(hidden.map((h) => h.label)),
   );
@@ -160,6 +161,8 @@ async function guardRealLeagueRender() {
   const leaks: string[] = [];
   const noUnit: string[] = [];
   const zeroRows: string[] = [];
+  const noBase: string[] = [];
+  const baseAsRow: string[] = [];
   try {
     for (const username of listRealLeagueSnapshots()) {
       const snap = loadRealLeagueSnapshot(username, { allowStale: true });
@@ -218,7 +221,14 @@ async function guardRealLeagueRender() {
               if (hit) leaks.push(`${name}/${id}: ${hit[0]}`);
               if (!/of 100/.test(text)) noUnit.push(`${name}/${id}`);
               if (/[+-]0\.0 pts/.test(text)) zeroRows.push(`${name}/${id}`);
-              if (/ pts/.test(text)) withRows++;
+              if (/ pts/.test(text)) {
+                withRows++;
+                // design-qa #490: the rows need a base to add to.
+                if (!/Starts from the market price,\s+\d+ of 100/.test(text))
+                  noBase.push(`${name}/${id}`);
+                if (/Trade market value/.test(text))
+                  baseAsRow.push(`${name}/${id}`);
+              }
             }
           }
         }
@@ -249,6 +259,16 @@ async function guardRealLeagueRender() {
     "the value carries its unit (of 100)",
     noUnit.length === 0,
     noUnit.slice(0, 5).join("; ") || undefined,
+  );
+  check(
+    "rows start from the market price",
+    noBase.length === 0,
+    noBase.slice(0, 5).join("; ") || undefined,
+  );
+  check(
+    "the market price is the base, never an adjustment row",
+    baseAsRow.length === 0,
+    baseAsRow.slice(0, 5).join("; ") || undefined,
   );
   check(
     "no +0.0 rows",

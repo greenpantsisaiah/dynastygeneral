@@ -182,7 +182,7 @@ export function LaneCohortDistribution({
               {COHORT_TOTAL} real dynasty teams
             </span>{" "}
             the model was benchmarked against. Each build below is a
-            value-stack shape we found repeating across those real
+            value-stack shape that repeats across those real
             rosters. Your bar tells you how close your shape is to
             each pattern.
           </p>

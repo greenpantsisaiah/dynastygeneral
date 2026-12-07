@@ -278,8 +278,8 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 ### Rubric evidence labels (evidence rows in plain words)
 
-- **Canonical**: `evidenceLabel(signal)` and `visibleEvidence(stack, limit)` in `src/lib/engine/evaluation/evidence-labels.ts` (map `EVIDENCE_LABELS`)
-- **Returns**: the plain-words label for a rubric evidence id ("Two-TE sets" for `personnel_12_rate`), or null; `visibleEvidence` keeps labelled rows that move the value by at least 0.05 points, largest first. Contributions print as points on the 0 to 100 value scale ("+3.2 pts").
+- **Canonical**: `evidenceLabel(signal)`, `marketBase(stack)` and `visibleEvidence(stack, limit)` in `src/lib/engine/evaluation/evidence-labels.ts` (map `EVIDENCE_LABELS`, `MARKET_BASE_SIGNALS`)
+- **Returns**: the plain-words label for a rubric evidence id ("Two-TE sets" for `personnel_12_rate`), or null. `marketBase` is the market price the rubric started from (the prior row's `value`); `visibleEvidence` keeps the other labelled rows whose `value` (points the row moved the rubric's read, 0 to 100 scale) is at least 0.05, largest first. Surfaces print "Starts from the market price, N of 100, then:", each row as "+3.2 pts", and that the engine blends the read back with the market price. A row's `contribution` (weight x value) is an internal weight and never prints as points (design-qa on #490: "+3.3 pts" with no base read as a log).
 - **Consumers**: the league page rookie-card value block (`RubricProjection` in `components/league/inflection-panel.tsx`). `/admin/evaluate` keeps raw ids on purpose (debug).
 - **Anti-pattern**: rendering `e.signal` on a user surface. An unlabelled id is hidden, never printed.
 - **Bug class avoided**: issue #194 (2026-11-28 to 2026-12-07): "MACRO personnel_12_rate +3.2" and "Point estimate 0" on every league page. Locked by `evals/rubric-evidence-labels.test.tsx` (every id parsed from the rubric sources has a label; real-league snapshot render has no snake_case token).

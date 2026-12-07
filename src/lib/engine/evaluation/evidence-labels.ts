@@ -8,8 +8,14 @@
  * one label map. An id with no label returns null and the row is not
  * shown, so a new rubric signal can never leak its raw id onto a page.
  *
- * Contributions are points on the same 0 to 100 value scale the point
- * estimate uses, so a surface prints them as "+3.2 pts".
+ * Each rubric starts from a market price (the prior row: `ktc_value`,
+ * `rank_fallback`, `neutral_fallback`, ...) and then moves its own read
+ * by each signal's `value`, in points on the same 0 to 100 scale. The
+ * final number blends that read back toward the market price. So a
+ * surface prints the market price as the base ("Starts from the market
+ * price, 11 of 100") and each other row's `value` as an adjustment
+ * ("+3.2 pts"). The row's `contribution` (weight x value) is an
+ * internal weight, not points moved, and is never printed as points.
  *
  * Locked by evals/rubric-evidence-labels.test.ts: every id a rubric can
  * emit (parsed from the rubric sources) has a label here.
@@ -71,18 +77,40 @@ export function evidenceLabel(signal: string): string | null {
   return EVIDENCE_LABELS[signal] ?? null;
 }
 
+/** Signal ids that are the market-price starting point, not an adjustment. */
+export const MARKET_BASE_SIGNALS: ReadonlySet<string> = new Set([
+  "ktc_value",
+  "rank_fallback",
+  "adp",
+  "search_rank",
+  "neutral_fallback",
+]);
+
 /**
- * Rows worth printing: labelled, and moving the number by at least a
- * tenth of a point (a "+0.0" row tells the reader nothing). Largest
- * first.
+ * The market price the rubric started from (0 to 100), or null when the
+ * stack carries no base row.
+ */
+export function marketBase(
+  stack: Array<{ signal: string; value: number }>,
+): number | null {
+  const row = stack.find((e) => MARKET_BASE_SIGNALS.has(e.signal));
+  return row ? row.value : null;
+}
+
+/**
+ * Adjustment rows worth printing: not the market base, labelled, and
+ * moving the read by at least a tenth of a point (a "+0.0" row tells
+ * the reader nothing). `value` is the points the row moved the rubric's
+ * read. Largest first.
  */
 export function visibleEvidence<
-  T extends { signal: string; contribution: number },
+  T extends { signal: string; value: number },
 >(stack: T[], limit = 3): Array<T & { label: string }> {
   return stack
-    .filter((e) => Math.abs(e.contribution) >= 0.05)
+    .filter((e) => !MARKET_BASE_SIGNALS.has(e.signal))
+    .filter((e) => Math.abs(e.value) >= 0.05)
     .map((e) => ({ ...e, label: evidenceLabel(e.signal) }))
     .filter((e): e is T & { label: string } => e.label != null)
-    .sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution))
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
     .slice(0, limit);
 }
