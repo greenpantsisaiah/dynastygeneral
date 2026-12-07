@@ -231,7 +231,8 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
     const bigSet = { ...calm, leagueId: "12", leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup;
     const quiet = (i: number) => ({ ...calm, leagueId: `q${i}`, leagueName: `Quiet ${i}`, swing: null }) as LeagueLineup;
     const cases: Array<[string, LeagueLineup[], RegExp]> = [
-      ["zero moves, big game", [bigSet, quiet(1)], /^No decisions today: every lineup is set\. 12 Man\. is your big game, playoffs 95% with a win, 55% with a loss\.$/],
+      // #485: the old "every lineup is set" line ran to 108 characters; the count already says it, so it is cut to fit 3 lines.
+      ["zero moves, big game", [bigSet, quiet(1)], /^No decisions today\. 12 Man\. is your big game: playoffs 95% with a win, 55% with a loss\.$/],
       ["zero moves, no big game", [quiet(1), quiet(2)], /^No decisions today: every lineup is already your best\.$/],
       ["the 2026-11-29 email: one move elsewhere, big game set", [bigSet, dd, quiet(1), quiet(2)], new RegExp(`^1 decision today: start ${sw.bench.name} over ${sw.starter.name} in Dynasty Disasters by .+ CT\\.$`)],
       ["one move in the big game", [{ ...dd, leagueName: "12 Man.", swing: swing(0.35, 0.95, 0.55) } as LeagueLineup, quiet(1)], /^1 decision today: start .+ in 12 Man\. by .+ CT, your big game\.$/],
@@ -304,7 +305,8 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
       // Saturday send (design-qa #440): read the day before Sunday's games, a zero-move line never says "today".
       const sat = (l: LeagueLineup) => ({ ...l, asOf: new Date("2026-11-28T16:00:00Z") }) as LeagueLineup;
       const satBig = panelHeadline({ week: 12, leagues: [sat(bigSet), sat(quiet(1))], skipped: [] });
-      check("Saturday: zero moves reads 'this week', never 'today'", /^No decisions this week: every lineup is set\. 12 Man\. is your big game/.test(satBig), satBig);
+      check("Saturday: zero moves reads 'this week', never 'today'", /^No decisions this week\. 12 Man\. is your big game/.test(satBig), satBig);
+      check("#485: the zero-move big-game headline fits 3 phone lines", fitsHeadline(satBig), `${[...satBig].length}: ${satBig}`);
       const satQuiet = panelHeadline({ week: 12, leagues: [sat(quiet(1)), sat(quiet(2))], skipped: [] });
       check("Saturday: no big game reads 'No decisions this week'", satQuiet === "No decisions this week: every lineup is already your best.", satQuiet);
       const satSub = gameDaySubject({ week: 12, leagues: [sat(bigSet)], skipped: [] });
@@ -951,7 +953,7 @@ console.log("send guard");
       { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
       { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
     ];
-    check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, pick up the best free-agent RB for each one and start them. Nobody on that bench fits.", ifOutSentence(pend));
+    check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, nobody on that bench fits: pick up the best free-agent RB for each one and start them.", ifOutSentence(pend));
   }
   check("statusRecital catches 'Check the inactives for X and Y'", !!statusRecital("12 Man. lineup: Check the inactives for Ollie Gordon II and Saquon Barkley."));
   check("statusRecital catches the inactives-news count line", !!statusRecital("Check the inactives news for your 5 starters listed Questionable or Doubtful."));

@@ -639,7 +639,10 @@ async function main() {
           // design-qa on #244: a list always names every move, and "by lock time" means lock times never go backwards.
           check(`${sc.name}: order box never points at a list it does not show`, !/in the order above/.test(box), box);
           if (/^In this order, by lock time[.;]/.test(box)) {
-            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? "Sun"] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
+            // A clock with no weekday is on the send day (ctWhen), not always Sunday (#485: the Thursday read's 7:15 PM
+            // lock printed with no day and parsed as Sunday night, after the Sunday noon moves).
+            const sendDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(new Date(sc.now));
+            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? sendDay] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
             check(`${sc.name}: "by lock time" list is in lock-time order`, mins.every((x, i) => i === 0 || mins[i - 1] <= x), box);
           }
           // design-qa on #244 round 2: every league card's moves open with a verb (no "evan McPherson"), every

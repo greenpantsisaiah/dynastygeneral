@@ -27,6 +27,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { FINDERS_WEEK13_CAPTURED_AT, findersPriceCase } from "./fixtures/real-leagues/cases";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -41,7 +42,9 @@ const USER = "izzydabomb";
 const TWELVE_MAN = "1360709342365519872";
 
 async function main() {
-  const snap = loadRealLeagueSnapshot(USER);
+  // Finders Keepers replays Isaiah's week-13 case (Price starting and Questionable, read on the Thursday night it
+  // happened), whatever the latest capture says (#485: the 2026-12-07 capture had Price Out and already benched).
+  const snap = findersPriceCase(loadRealLeagueSnapshot(USER));
   installSnapshotFetch(snap);
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { buildLineupLanding, SLEEPER_OPEN_LABEL } = await import("../src/lib/email/game-day/landing");
@@ -52,7 +55,8 @@ async function main() {
   check("the snapshot has 12 Man.", ordered[0]?.league_id === TWELVE_MAN, ordered.map((l) => l.name).join(", "));
 
   for (const lg of ordered) {
-    const res = await loadLineupPanel({ username: USER, season: ns.season, week: ns.week, now: new Date(snap.captured_at), logTag: "eval", onlyLeagueId: lg.league_id });
+    const now = new Date(/Finders/.test(lg.name) ? FINDERS_WEEK13_CAPTURED_AT : snap.captured_at);
+    const res = await loadLineupPanel({ username: USER, season: ns.season, week: ns.week, now, logTag: "eval", onlyLeagueId: lg.league_id });
     if ("error" in res) {
       check(`${lg.name}: lineup read`, false, res.error);
       continue;
@@ -98,7 +102,7 @@ async function main() {
     }
     if (/Finders Keepers/.test(name)) {
       // His exact case: the email card said "Start Kyle Monangai for Jadarian Price", button "Fix Finders Keepers lineup".
-      check(`${name}: Isaiah's case lands on the Monangai-for-Price step`, v.verb === "Fix" && v.steps.some((s) => /^Start Kyle Monangai for Jadarian Price/.test(s)), v.steps.join(" | "));
+      check(`${name}: Isaiah's case lands on the Monangai-for-Price step`, v.verb === "Fix" && v.steps.some((s) => /^Start Kyle Monangai for Jadarian Price/.test(s)), `${v.verb}: ${v.steps.join(" | ")}`);
     }
     check(`${name}: no link sends the main path to sleeper.com`, anchors.filter((a) => /sleeper\.(com|app)/.test(a.href)).every((a) => a.action === "sleeper"), anchors.map((a) => a.href).join(" "));
     check(`${name}: no copy promises to open a league in Sleeper`, !/open [^.]{0,40} in Sleeper/i.test(text), text.match(/open [^.]{0,40} in Sleeper/i)?.[0]);

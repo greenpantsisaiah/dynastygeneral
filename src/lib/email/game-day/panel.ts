@@ -108,8 +108,8 @@ export function faName(fa: StrategistFix["freeAgent"]): string {
   return fa ? `free agent ${faTag(fa)}` : "a free agent";
 }
 /** "free agent Kenneth Gainwell": the headline's tight form; the tag and reasons ride in the order box. */
-export function faShort(fa: StrategistFix["freeAgent"]): string {
-  return fa ? `free agent ${fa.name}` : "a free agent";
+export function faShort(fa: StrategistFix["freeAgent"], nm: (n: string) => string = (n) => n): string {
+  return fa ? `free agent ${nm(fa.name)}` : "a free agent";
 }
 /** "Kenneth Gainwell (PIT RB, 21.8 last week)": the reason he has a role rides with the name (design-qa on #332). */
 export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
@@ -236,7 +236,7 @@ function toughList(ms: MatchupCall[]): string {
 /** The named lineup moves for one league, lowercase, in the order they lock. */
 export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string; row?: boolean; tightFa?: boolean } = {}): string[] {
   const nm = opts.nm ?? ((n: string) => n);
-  const fa = (x: StrategistFix["freeAgent"]) => (opts.tightFa ? faShort(x) : faName(x));
+  const fa = (x: StrategistFix["freeAgent"]) => (opts.tightFa ? faShort(x, nm) : faName(x));
   const moves: string[] = [];
   for (const f of l.fixes) {
     if (f.kind === "game_time" && !f.startFallback) continue;
@@ -267,8 +267,15 @@ export function firstLineupMove(l: LeagueLineup): string | null {
  */
 export function ifOutClause(c: PendingCheck, where = false): string {
   const inL = where ? ` in ${c.inLeague}` : "";
-  return `if ${c.starter} is ruled out by ${c.by} CT, ${ifOutMove(c)}${inL}`;
+  return `if ${c.starter} is ruled out by ${c.by} CT, ${noFit(c)}${ifOutMove(c)}${inL}`;
 }
+
+/**
+ * Why the move is a free agent, said inside the clause it explains ("..., nobody on that bench fits: pick up ..."),
+ * the same shape the headline and the /home row print. Never a sentence of its own after the moves: a bare
+ * "Nobody on that bench fits." read as a step with no verb and no clock (#485, AI1 / AI7).
+ */
+const noFit = (c: PendingCheck) => (c.replacement ? "" : "nobody on that bench fits: ");
 
 /** ifOutMove's short form: the free agent by name only ("start free agent Emanuel Wilson"). */
 export function ifOutMoveShort(c: PendingCheck): string {
@@ -296,7 +303,7 @@ function mergedClauses(cs: PendingCheck[]): string[] {
   }
   for (const g of groups.values()) {
     if (g.length === 1) out.push(ifOutClause(g[0]));
-    else out.push(`if ${orList(g.map((c) => c.starter))} is ruled out by ${g[0].by} CT, ${ifOutMove(g[0], true)}`);
+    else out.push(`if ${orList(g.map((c) => c.starter))} is ruled out by ${g[0].by} CT, ${noFit(g[0])}${ifOutMove(g[0], true)}`);
   }
   return out;
 }
@@ -304,21 +311,19 @@ function mergedClauses(cs: PendingCheck[]): string[] {
 /** "A", "A or B", "A, B or C". */
 const orList = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
 
-/** "Nobody on that bench fits." once, after the clauses that need a free agent. */
-const noFitNote = (cs: PendingCheck[]) => (cs.some((c) => !c.replacement) ? " Nobody on that bench fits." : "");
 
 /** Pending checks as sentences, each league named once ("In 12 Man.: if A ...; if B ..."). */
 export function ifOutLines(checks: PendingCheck[]): string[] {
   const byLeague = new Map<string, PendingCheck[]>();
   for (const c of checks) byLeague.set(c.inLeague, [...(byLeague.get(c.inLeague) ?? []), c]);
-  return [...byLeague].map(([where, cs]) => tidy(`In ${where}: ${mergedClauses(cs).join("; ")}.${noFitNote(cs)}`));
+  return [...byLeague].map(([where, cs]) => tidy(`In ${where}: ${mergedClauses(cs).join("; ")}.`));
 }
 
 /** The same moves inside one league's card (the league is already named). */
 export function ifOutSentence(cs: PendingCheck[]): string {
   if (!cs.length) return "";
   const t = mergedClauses(cs).join("; ");
-  return tidy(`${t.charAt(0).toUpperCase()}${t.slice(1)}.${noFitNote(cs)}`);
+  return tidy(`${t.charAt(0).toUpperCase()}${t.slice(1)}.`);
 }
 
 /**
@@ -525,7 +530,7 @@ export function orderBox(leagues: LeagueLineup[]): { lead: string; steps: string
   // (design-qa on #330: the paragraph here restated every if-out line word for word).
   const pend = pendingChecks({ leagues });
   const after = !gt ? "" : firstCheck
-    ? tidy(`${cap0(ifOutClause(firstCheck, true))}.${noFitNote([firstCheck])}`)
+    ? tidy(`${cap0(ifOutClause(firstCheck, true))}.`)
     : (() => {
         // One player started in two leagues is one game-time call, named once.
         const names = [...new Set(pend.map((c) => c.starter))];
@@ -683,8 +688,8 @@ export function collectMoves(p: LineupPanel): Move[] {
       if (f.kind === "game_time") continue;
       const r = f.replacement;
       add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", fixWhy(f), (nm, tight, bare) => f.kind === "empty"
-        ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${bare ? "" : by(f.lock)}${tight || bare ? "" : " (no bench fit)"}`
-        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${bare ? "" : by(f.lock)}${tight || bare ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
+        ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent, nm) : faName(f.freeAgent)}${bare ? "" : by(f.lock)}${tight || bare ? "" : " (no bench fit)"}`
+        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`} with ${tight ? faShort(f.freeAgent, nm) : faName(f.freeAgent)}${bare ? "" : by(f.lock)}${tight || bare ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}; no bench fit)`}`);
     }
     for (const f of l.fixes) {
       const r = f.replacement;
@@ -784,7 +789,14 @@ export function panelHeadline(p: LineupPanel): string {
     if (!top) return `No decisions${day}: every lineup is already your best.`;
     const v = lineupVerdict(top);
     const state = v.startsWith("No change yet") ? ", so check its inactives before kickoff" : "";
-    return tidy(`No decisions${day}: every lineup is set. ${top.leagueName} is your big game, ${stakes}${state}.`);
+    // Fit 3 lines at 390 px (#485: a long league name plus both odds ran to 112 characters). The big game and its
+    // stakes stay; "every lineup is set" goes first (the count already says it), then the inactives nudge.
+    const tries = [
+      `No decisions${day}: every lineup is set. ${top.leagueName} is your big game, ${stakes}${state}.`,
+      `No decisions${day}. ${top.leagueName} is your big game: ${stakes}${state}.`,
+      `No decisions${day}. ${top.leagueName} is your big game: ${stakes}.`,
+    ].map(tidy);
+    return tries.find(fitsHeadline) ?? tries[tries.length - 1];
   }
   const first = moves[0];
   // Count plus the first move with its lock time, nothing else (#243: a 9-line headline at 390 px). Every other move is

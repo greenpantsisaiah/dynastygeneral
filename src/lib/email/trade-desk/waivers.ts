@@ -86,8 +86,12 @@ export interface ClaimHold {
   line: string;
   /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
   changedFrom?: string | null;
-  /** "stash": a claim the engine withdrew. "checked": no claim fired, and the line says what was checked (OR16). */
-  kind?: "stash" | "checked";
+  /**
+   * "stash": a claim the engine withdrew. "checked": no claim fired, and the line says what was checked (OR16).
+   * "capped": a claim that fired but missed the email's cap (topClaims), said as a lower-priority move (#485).
+   * "checked" and "capped" show only for a league with no other move.
+   */
+  kind?: "stash" | "checked" | "capped";
 }
 
 export interface WaiverClaim {
@@ -394,6 +398,36 @@ export const MAX_EMAIL_CLAIMS = 2;
 /** A starting slot with nobody healthy to fill it always makes the email, past the cap (Isaiah, 2026-12-01: both 12 Man. TEs Out). */
 export const MAX_EMPTY_SLOT_CLAIMS = 4;
 const RANK: Record<WaiverClaim["reasonKind"], number> = { empty_slot: 2, stash: 1, thin: 0 };
+/**
+ * The claims topClaims cut, one line per league, so a league whose only claim missed the email's cap still says
+ * what to do instead of nothing (#485, 2026-12-07 capture: two empty-slot claims filled the cap, and Europa,
+ * Imaginary Football and Dynasty Disasters showed neither a claim nor a checked-waivers line on /home or their page).
+ */
+export function cappedClaimHolds(all: WaiverClaim[], kept: WaiverClaim[]): ClaimHold[] {
+  const keptSet = new Set(kept);
+  const keptEmpty = kept.filter((c) => c.reasonKind === "empty_slot").length;
+  const byLeague = new Map<string, WaiverClaim[]>();
+  for (const c of all) if (!keptSet.has(c)) byLeague.set(c.leagueId, [...(byLeague.get(c.leagueId) ?? []), c]);
+  return [...byLeague.values()].map((cs) => {
+    const c = [...cs].sort((a, b) => b.gain - a.gain)[0];
+    const name = c.leagueName.trim();
+    const drop = c.drop ? `, dropping ${c.drop.name} (${valuePts(c.drop.value)})` : "";
+    const runs = c.runsLabel ? ` ${c.runsLabel}.` : "";
+    const why = keptEmpty === kept.length && keptEmpty > 0
+      ? `this week's ${kept.length === 1 ? "claim goes" : `${kept.length} claims go`} to empty starting slots`
+      : `this week's ${kept.length === 1 ? "top claim is" : `${kept.length} top claims are`} worth more`;
+    return {
+      leagueId: c.leagueId,
+      leagueName: c.leagueName,
+      position: c.position,
+      add: c.add,
+      keep: null,
+      kind: "capped" as const,
+      line: `Lower priority in ${name}: claim ${c.add.name} (${c.position}, ${valuePts(c.add.value)})${drop}; ${why}.${runs}`,
+    };
+  });
+}
+
 export function topClaims(all: WaiverClaim[]): WaiverClaim[] {
   const sorted = [...all].sort((a, b) => RANK[b.reasonKind] - RANK[a.reasonKind] || b.gain - a.gain);
   const empty = sorted.filter((c) => c.reasonKind === "empty_slot").slice(0, MAX_EMPTY_SLOT_CLAIMS);

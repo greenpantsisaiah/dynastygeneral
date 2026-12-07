@@ -46,7 +46,7 @@ async function main() {
     const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
     if (nfl.season_type !== "regular") continue;
     const now = new Date(snap.captured_at);
-    const restore = installSnapshotFetch(snap);
+    const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
     try {
       const base = { username, season: nfl.season, week: nfl.week, seasonType: nfl.season_type, now };
       const compose = (inputs: Awaited<ReturnType<typeof loadWeekInputs>>) =>
@@ -138,6 +138,25 @@ async function main() {
   const homeSrc = readFileSync(join(__dirname, "..", "src", "app", "home", "page.tsx"), "utf8");
   check("/home reads week-decisions", /loadWeekInputs\(/.test(homeSrc) && /composeWeekDecisions\(/.test(homeSrc));
   check("/home builds no trade desk model of its own", !/buildTradeDeskModel\(|buildDecisionItems\(/.test(homeSrc));
+
+  // #485: a claim cut by the email's cap is still said, as a lower-priority move, for a league with nothing else.
+  {
+    const { cappedClaimHolds, topClaims } = await import("../src/lib/email/trade-desk/waivers");
+    const claim = (leagueId: string, name: string, reasonKind: "empty_slot" | "stash" | "thin", gain: number) => ({
+      leagueId, leagueName: leagueId, position: "QB" as const, add: { id: name, name, team: "WAS", value: 12 },
+      drop: { id: "d", name: "Bench Guy", value: 3 }, reason: "r", reasonKind, gain, runsLabel: "Waivers run Wed", faab: false,
+    });
+    const all = [claim("12 Man.", "Mason Rudolph", "empty_slot", 9), claim("Finders", "Marcus Mariota", "empty_slot", 8), claim("Europa", "Mac Jones", "stash", 5)];
+    const kept = topClaims(all);
+    const capped = cappedClaimHolds(all, kept);
+    check("a capped claim becomes one lower-priority line for its league", capped.length === 1 && capped[0].leagueId === "Europa" && capped[0].kind === "capped", JSON.stringify(capped));
+    check(
+      "the capped line names the add, the drop, why it missed the email and when waivers run",
+      capped[0]?.line === "Lower priority in Europa: claim Mac Jones (QB, 12 value points), dropping Bench Guy (3 value points); this week's 2 claims go to empty starting slots. Waivers run Wed.",
+      capped[0]?.line,
+    );
+    check("no capped line when every claim made the email", cappedClaimHolds(kept, kept).length === 0);
+  }
 
   console.warn = origWarn;
   console.error = origError;

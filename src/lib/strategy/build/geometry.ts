@@ -88,9 +88,11 @@ export function placeLabels(
           const crosses = (q: Rect) => dy !== 0 && onSeg(seg, q);
           // A label with no leader must read as its own dot's: no other named dot nearer to it.
           const nearer = dy === 0 && pts.some((q, j) => j !== i && gapTo(r, q) < gapTo(r, p)) ? 1 : 0;
+          // A dot that overlaps this one (two teams with nearly the same build, #485: Europa and Finders Keepers
+          // 16 px apart) sits on every leader out of it, so only the label box is held against it.
           const hits =
             placed.filter((q) => over(r, q) || crosses(q)).length +
-            dots.filter((d, j) => j !== i && (over(r, d) || crosses(d))).length +
+            dots.filter((d, j) => j !== i && (over(r, d) || (crosses(d) && !over(d, dots[i])))).length +
             leaders.filter((g) => onSeg(g, r)).length +
             nearer;
           const score = hits * 1000 + Math.abs(dy) * 10 + (dx === 1 ? 0 : 1);

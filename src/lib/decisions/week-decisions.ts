@@ -153,7 +153,8 @@ export function composeWeekDecisions(args: {
   // other move, where it answers "did you look at waivers" (QA on #395).
   const moved = (leagueId: string) =>
     items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
-  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !moved(h.leagueId));
+  // A claim cut by the email's cap ("capped") follows the same rule: it answers an otherwise empty league.
+  const holds = (pinned.claimHolds ?? []).filter((h) => (h.kind !== "checked" && h.kind !== "capped") || !moved(h.leagueId));
   return { items, digest, holds };
 }
 

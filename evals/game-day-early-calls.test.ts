@@ -15,6 +15,7 @@
  */
 import { readFileSync } from "node:fs";
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { findersPriceCase } from "./fixtures/real-leagues/cases";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -25,7 +26,8 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  // Price is Questionable and starting, as on the week-13 Saturday send, whatever the latest capture says (#485).
+  const snap = findersPriceCase(loadRealLeagueSnapshot("izzydabomb", { allowStale: true }));
   const ns = snap.nfl_state as { season: string; week: number };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {

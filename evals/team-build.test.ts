@@ -89,11 +89,11 @@ async function main() {
   check("exactly one build per league is the reader's", leagues.every((l) => (l.builds ?? []).filter((b) => b.isMe).length === 1));
 
   const want: Array<[string, string]> = [
-    ["Europa", "Prime, WR-led, stars, light at RB"],
+    ["Europa", "Prime, WR-led, even, light at RB"],
     ["12 Man.", "Young, deep, no Elite room"],
     ["The Final Countdown", "Prime, RB-led, even"],
     ["Dynasty Disasters", "Young, stars, no Elite room, light at RB and WR"],
-    ["Finders Keepers", "Prime, WR-led, stars, light at RB"],
+    ["Finders Keepers", "Prime, WR-led, even"],
     ["777.", "Prime, deep, no Elite room"],
   ];
   for (const [name, line] of want) {
@@ -156,7 +156,9 @@ async function main() {
       if (!spots[i].moved && dots.some((_, j) => j !== i && near(j) < near(i))) bad.push(`${labels[i]} sits nearer another team's dot`);
       if (spots[i].moved) {
         const ex = spots[i].align === "left" ? bx.l - 4 : bx.r + 4;
-        if (boxes.some((o, j) => j !== i && segHits(dots[i].x, dots[i].y, ex, spots[i].y, o)) || dotBoxes.some((d, j) => j !== i && segHits(dots[i].x, dots[i].y, ex, spots[i].y, d))) bad.push(`${labels[i]} leader crosses another team`);
+        // A dot overlapping this team's own dot sits on every leader out of it (two near-identical builds, #485),
+        // so the leader is held only against dots it could avoid; its label box still may not cover that dot.
+        if (boxes.some((o, j) => j !== i && segHits(dots[i].x, dots[i].y, ex, spots[i].y, o)) || dotBoxes.some((d, j) => j !== i && !hit(d, dotBoxes[i]) && segHits(dots[i].x, dots[i].y, ex, spots[i].y, d))) bad.push(`${labels[i]} leader crosses another team`);
       }
     });
     return bad;
