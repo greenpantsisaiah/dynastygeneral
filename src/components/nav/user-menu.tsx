@@ -162,7 +162,8 @@ export function UserMenu({ name, email, avatarUrl, tier }: Props) {
               Methodology
             </MenuLink>
             <MenuLink href="/pricing" onClick={() => setOpen(false)}>
-              {tier === "pro" ? "Manage plan" : "Upgrade to Pro"}
+              {/* "Pricing" stays true whether or not Founder Pro is sold out (design-qa #435). */}
+              {tier === "pro" ? "Manage plan" : "Pricing"}
             </MenuLink>
           </div>
           <div className="border-t border-border-soft py-1">

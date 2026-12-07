@@ -96,7 +96,7 @@ export const FLAGS = {
     created: "2026-12-03",
     expires: "2027-03-31",
     variants: ["off", "on"],
-    rollout: [0],
+    rollout: [100],
   },
   landing_hero_short_sub: {
     description:

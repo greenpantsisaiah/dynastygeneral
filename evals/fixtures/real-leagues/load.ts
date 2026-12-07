@@ -45,9 +45,16 @@ export function isStale(capturedAt: string, now = Date.now()): boolean {
   return !Number.isFinite(age) || age > MAX_AGE_DAYS;
 }
 
+// Season-wide companion fixtures (Sleeper weekly stats and projections,
+// captured by scripts/capture-sleeper-weeks.ts) live beside the user
+// snapshots but are not user snapshots.
+const COMPANION_FIXTURE = /^sleeper-weeks-\d{4}\.json$/;
+
 export function listRealLeagueSnapshots(): string[] {
   if (!existsSync(DIR)) return [];
-  return readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, ""));
+  return readdirSync(DIR)
+    .filter((f) => f.endsWith(".json") && !COMPANION_FIXTURE.test(f))
+    .map((f) => f.replace(/\.json$/, ""));
 }
 
 export function loadRealLeagueSnapshot(username: string, opts: { allowStale?: boolean } = {}): RealLeagueSnapshot {

@@ -492,6 +492,17 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: naming a pickup or a "would start over" claim from trade value alone.
 - **Bug class avoided**: #332 design-qa (2026-12-02). The game-day email named Kendre Miller (no depth slot, 0 points weeks 8-12) and Nicholas Singleton (TEN RB2) because the pool was ranked by dynasty value; a seller line said Kaelon Black (0.6 points) would start over Jordan Mason (16.2). Locked by `evals/recent-production.test.ts`, `evals/game-day.test.ts` and `evals/seller-line-offers.test.ts`.
 
+### Start/sit comparison (bench vs starter, this week)
+
+- **Canonical**: `swapEdge(starter, bench)` and `expectedPts(p)` in `src/lib/email/game-day/lineup.ts` (with `PROJ_BLEND`, `PROBIT_SCALE`, `SWAP_GAP_PTS`; the season-rate path is `swapZ` / `SWAP_Z`).
+- **Returns**: `SwapEdge` = `{ basis: "projection" | "rate", bench, starter, p_higher, clears }`. With Sleeper's projection for both: expected points = 75% projection + 25% shrunk season rate (projection alone under `MIN_GAMES` on the roster), chance = `normCdf(gap / scale)` (FLEX 8, QB 10.5), a swap needs a 2-point gap. Without: the season-rate z.
+- **Inputs**: each player's `ppg` (`shrinkPpg`) and `proj` (`fetchWeekProjections`, the league's reception scoring, threaded as `buildLeagueLineup({ projections })`; a map under `MIN_PROJECTED_ENTRIES` is a failed read).
+- **Consumers**: the Moneyballer swap loop, hole fills (`bestFor`), `benchAtSend` (Coach's bench comparisons), the Game Day swap copy (`swapWhy`, `swapRowWhy`).
+- **Evidence**: `scripts/backtest-start-sit.ts` (PR #467): 2024 to 2026 weeks 4 to 17, every same-group pair projected within 6 points. Season rate 58.4%, blend 61.8% (+3.4 pts, CI +2.9 to +3.9), stable each season; where the two disagree, rate 42.8% vs blend 57.2%. Calibration: 1-point gap 53%, 2 points 58%, 4 points 67%.
+- **Anti-pattern**: a start/sit, "would start over", or hole-fill ranking on season rate alone when this week's projection is known; a second calibration.
+- **Bug class avoided**: 2026-12-06 Isaiah, 12 Man.: Barkley stayed benched while Sleeper projected him 10.8 to Josh Cameron's 8.4 and Malachi Fields's 7.9 at FLEX. Cameron (1 game for this roster) and Fields (0) were never compared at all, because the rate needs 3 games. Locked by `evals/game-day.test.ts` ("projection blend", real-league snapshot).
+- **Early game-time calls**: `earlyCallFor(starter, fallback)` and `PLAY_RATE` in the same file. When the only bench fit kicks off before a questionable starter's inactives, the call is made now on one measure (`expectedPts ?? ppg.shrunk` for both, the measure `bestFor` ranks on), with the starter's number times his chance to play (Questionable 0.707, Doubtful 0.069: Footballguys injury index, 2017 to 2024, 2,000+ cases). Start the fallback when his number is higher; otherwise it is an early hold (`isEarlyHold`), printed by `earlyReason` (one sentence, at most 30 words): with projections, the numbers compared, labeled "expected" ("Price 6.8 points expected counting a 7 in 10 chance he plays, Bryant 8.5 points expected, Monangai 8.4 next best"); rate only, the approved "Monangai averages 14.2 points a game; Price averages 8.6" plus the clock, only when the raw averages make the call alone. "Averages" is only ever a raw average, and a runner-up within `SWAP_GAP_PTS` is named (`earlyCall.runnerUp`). Holds use `earlyHoldLine` (email) and `earlyHoldShort` (/home row). Never an if-out check: that news comes after the fallback has locked. Bug class: design-qa round 2 on #468, Finders Keepers printed "keep Jadarian Price in unless he is out" against Kyle Monangai's 1:00 PM label while Pat Bryant kicked off first, with the fallback ranked on projection and the decision on season rate. Locked by `evals/game-day-early-calls.test.ts` (real-league snapshot).
+
 ### Signup source attribution (which channel sent a signup)
 
 - **Canonical**: `parseSignupSource(input)` and `signupSourceFromLanding({ search, referrer, ownHost })` in `src/lib/growth/signup-source.ts`
@@ -509,12 +520,36 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.
 - **Bug class avoided**: 2026-11-29 nobody on the team could read GTM/GA, so channel conversion was unmeasurable before any ad spend (issue #231). Locked by `evals/funnel.test.ts`.
 
+### Deliverable recipient (can this address get mail)
+
+- **Canonical**: `isDeliverableAddress(email)` in `src/lib/email/recipient.ts`
+- **Returns**: `boolean`. False for reserved names that never deliver (RFC 2606 / 6761): `example.com` / `.net` / `.org` and their subdomains, anything under `.example`, `.test`, `.invalid`, `.localhost`, and malformed addresses. Resend's test inbox (`delivered+label@resend.dev`) stays deliverable.
+- **Consumers**: every send to a user's own address: the weekly brief and game-day crons (counted as `undeliverable`, no error), the welcome (`no_account`), the sign-in link, the AAR notice.
+- **Anti-pattern**: a new `emails.send(` to a user address without the check. `evals/email-recipient.test.ts` fails any file that calls `emails.send(` and is not classified as a user send (checked) or an admin send (exempt).
+- **Bug class avoided**: incident #445 (2026-12-06). An account signed up with an example.com address; Resend refused it with a validation_error, which logged as a failed game-day send and opened an incident on every broadcast.
+
 ### Weekly brief send time (next brief day)
 
 - **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)
 - **Returns**: the next Tuesday 13:00 UTC send, and its Central-time label ("Tue Dec 1").
 - **Use**: any copy that says when the next brief reprices something (the /home closed-trade note).
 - **Anti-pattern**: hardcoding "Tuesday" or a date in copy. `evals/decision-home.test.tsx` fails if `BRIEF_CRON` drifts from the `vercel.json` cron.
+
+### Weekly growth funnel (visits, signups, usage, email, paid)
+
+- **Canonical**: `buildWeeklyFunnel(input)` + `renderFunnelMarkdown(f)` + `isInternalAccount(email, excluded)` in `src/lib/growth/weekly-funnel.ts`; rows loaded by `GET /api/ops/funnel` (Bearer `HEALTH_TOKEN`); weekly active sets written by `recordActiveUser` / `recordActivePreview` in `src/lib/growth/activity.ts`. Contract and seat ownership: `docs/team/FUNNEL.md`.
+- **Returns**: per Central week (Monday start) counts for the five stages plus named gaps (`notes`). Counts only, never an email or id.
+- **Rule**: every team number about users (the Monday brief, seat reports, growth claims) comes from this one count, with test, agent and team accounts excluded by `isInternalAccount`.
+- **Anti-pattern**: a seat counting users by hand from auth, a second test-account filter, or a report that pastes emails.
+- **Bug class avoided**: 2026-11-30 nobody on the team could answer "how many new users this week". Locked by `evals/weekly-funnel.test.ts`.
+
+### Daily growth stats (Isaiah's morning report)
+
+- **Canonical**: `buildDailyFunnel(input)` + `renderDailyMarkdown(f)` in `src/lib/growth/daily-funnel.ts`; rows loaded by `GET /api/ops/funnel/daily` through the shared loaders in `src/lib/growth/funnel-load.ts`; Resend tracking kept on by `readResendTracking({ ensure: true })` in `src/lib/growth/resend-tracking.ts` (`POST /api/ops/email-tracking`).
+- **Returns**: per Central day signups, visits, paid (from Stripe), checkouts, active accounts, Coach questions, sends per email type; 7-day opens and clicks per email type; paying total and monthly revenue; named gaps.
+- **Rule**: paid conversions come from Stripe, never `subscriptions.created_at` (the signup time). Opens and clicks are attributed to an email type by matching each Resend email to the send ledger row for the same recipient within `MATCH_WINDOW_MS`; unverified tracking prints "not tracked", never 0%. Same internal-account filter as the weekly count.
+- **Anti-pattern**: counting purchases from the `subscriptions` row's creation time, a second open-rate calculation per surface, or turning tracking on by hand in a dashboard.
+- **Bug class avoided**: 2026-12-05 Isaiah asked for daily stats the night Founder Pro went live; the weekly count would have dated every purchase to the buyer's signup day. Locked by `evals/daily-funnel.test.ts`.
 
 ### Feature flags and experiments
 

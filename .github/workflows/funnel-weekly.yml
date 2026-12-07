@@ -1,0 +1,49 @@
+name: Funnel weekly
+
+# Mondays 3:00 PM Central (21:00 UTC; 4:00 PM CDT after 2027-03-14), before
+# the chief of staff's 6:00 PM brief: read production's weekly funnel
+# counts and comment them on the "Growth funnel (weekly)" issue (label
+# `funnel`). Run it by hand any time for a fresh count. Contract:
+# docs/team/FUNNEL.md.
+#
+# Needs (repo settings): secret HEALTH_TOKEN (the same one incident-watch
+# uses). Optional variable PROD_URL.
+
+on:
+  schedule:
+    - cron: "0 21 * * 1"
+  workflow_dispatch:
+    inputs:
+      weeks:
+        description: "Full weeks to include in the trend (1 to 16)"
+        default: "6"
+      dry_run:
+        description: "Print the report without commenting"
+        type: boolean
+        default: false
+
+concurrency:
+  group: funnel-weekly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Funnel report
+        run: node scripts/ops/funnel-report.mjs
+        env:
+          PROD_URL: ${{ vars.PROD_URL || 'https://www.dynastygeneral.app' }}
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          WEEKS: ${{ inputs.weeks || '6' }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}

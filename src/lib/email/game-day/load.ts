@@ -13,7 +13,7 @@ import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type Lin
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
-import { fetchWeekPoints, RECENT_WEEKS } from "@/lib/players/recent-production";
+import { fetchWeekPoints, fetchWeekProjections, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
@@ -98,10 +98,14 @@ export async function loadLineupPanel(args: {
       const rec = Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0);
       const statsByWeek = new Map<number, Map<string, number>>();
       for (let w = args.week - 1; w >= Math.max(1, args.week - RECENT_WEEKS); w--) statsByWeek.set(w, await fetchWeekPoints(args.season, w, rec));
+      // Sleeper's projection for this week feeds the start/sit math (PROJ_BLEND, backtest PR #467). An empty
+      // or short map leaves the season rate alone; fetchWeekProjections logs the failed read.
+      const projections = await fetchWeekProjections(args.season, args.week, rec);
       try {
         const draftState = await resolveDraftState(lg.league_id, su.user_id);
         const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
-        tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week).open });
+        const tw = tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week);
+        tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tw.open, deadlineWeek: tw.deadline_week });
         freeAgents = (await loadWaiverPool({ available: ctx.pricedPool.available, valueOf: (id) => ctx.pricedPool.playerValuesById[id] })).pool;
       } catch (err) {
         console.error(`[${args.logTag}:free-agents]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -109,6 +113,7 @@ export async function loadLineupPanel(args: {
       const res = buildLeagueLineup({
         freeAgents,
         statsByWeek,
+        projections,
         playoff,
         input: { league: lg, rosters, users, matchupsByWeek },
         sleeperUserId: su.user_id,
