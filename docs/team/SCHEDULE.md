@@ -11,11 +11,11 @@ All times America/Chicago. Manage them at claude.ai/code/routines (Isaiah's "sch
 | Seat | Agent file | When (Central) | What one run does |
 |---|---|---|---|
 | Product lead (PM) | `product-steward` | Daily 6:37 am | Reads every signal since the last run, ranks the backlog, writes acceptance criteria, keeps 5 or more `ready` issues. Wednesday adds a vision note. |
-| Engineer, lane A | `engineer` | Daily 7:23 am | Claims the top `ready` issue, ships one PR with tests and real-data renders, labels it `needs-review`. |
-| Engineer, lane B | `engineer` | Daily 1:13 pm (OFF until the week-3 gate below) | Same contract, second lane. |
+| Engineer, lane A | `engineer` | Every 2 hours, 7 am to 11 pm | Claims the top `ready` issue, ships a PR with tests and real-data renders, labels it `needs-review`, and pulls the next one if time is left. No WIP cap. |
+| Engineer, lane B | `engineer` | Every 2 hours, 8 am to midnight (on since 2026-12-07) | Same contract, second lane. Takes lane A's issues when its own lane is empty. |
 | On-call engineer | `engineer` | 4:41 am, 1:41 pm, 7:41 pm | Fixes `incident` issues, failing reproduction first. Exits fast when there is none. |
-| QA | `design-qa` | 11:47 am, 3:47 pm, 9:47 pm | Clean-context check of every `needs-review` PR against its issue's acceptance criteria; scorecard for anything user-facing. |
-| Reviewer | `reviewer` | 7:00 am and 4:00 pm | Principles gate, merge, production watch, revert. |
+| QA | `design-qa` | Every hour, 7 am to 11 pm | Clean-context check of every `needs-review` PR against its issue's acceptance criteria; scorecard for anything user-facing. |
+| Reviewer | `reviewer` | On arrival (the merge thread), plus the scheduled backstop | Principles gate, merge, production watch, revert. Any day, any hour; the only timing rule is the email send-window guard in `reviewer.md` gate 15. |
 | Customer seats (nightly) | `customer-council` | 2:17 am | Walks the winning, middling and losing seats on real rosters against production; files every miss as a backlog issue. |
 | Marketing lead (daily sync) | `marketing-lead` | 8:43 pm | Keeps the site true to what shipped that day. |
 
@@ -40,14 +40,9 @@ All times America/Chicago. Manage them at claude.ai/code/routines (Isaiah's "sch
 - **Anytime:** `interrupt` issues for red-tier approvals, tripwires, and replies from creators.
 - **Nothing else.** Seats do not file their own weekly reports. Each run leaves one comment on the week's activity-log issue, and its findings become backlog issues for the product lead.
 
-## Rollout gates (each step gated on a number)
+## Rollout gates (retired 2026-12-07)
 
-| Week | Change | Move on when |
-|---|---|---|
-| 1 (from 2026-11-28) | This schedule, the label pipeline, the activity log, PM daily, one daily engineer, QA three times a day, nightly customer seats, marketing lead mandate, evaluator, draft rubrics | PM keeps 5 or more `ready` issues and the engineer ships at least 3 PRs that pass QA |
-| 2 | Persona suite v1 in CI: the seats become committed fixtures plus assertions that run on every PR and nightly | Suite green on main for 3 nights, or every red maps to an open issue |
-| 3 | Turn on engineer lane B | Review queue under 4, reverts under 10% of merges, plan usage not hitting limits mid-week |
-| 4 | First monthly calibration: Isaiah blind-grades 10 sampled items; evaluator rubric rules updated from disagreements | Escape rate (bugs found by people, not the team) falling week over week |
+The week-by-week gates (one engineer until the review queue stayed under 4, lane B off until week 3) were retired on 2026-12-07. Isaiah: "This is not yet a performing and money-making product and I need it to move fast and actually get there before we start pretending we're stable." The quality gates on each PR (tests, real-league renders, design-qa, reviewer, the post-deploy tripwire) stay; the throughput gates are gone.
 
 ## Why these harness choices (for the case study)
 
@@ -59,7 +54,7 @@ A harness is what wraps a model so it can act: the tools it can call, the files 
 
 **Why separate seats, not one session playing every role.** A failure in one seat does not stop the others; each run's log shows what that seat did; and QA, the reviewer and the evaluator are always different sessions from the author, so no agent grades its own work. That separation is the eval.
 
-**Why one or two engineers, not five.** Parallel agents that write code make conflicting implicit decisions (Cognition, 2025 and 2026), and review throughput caps what can land. This repo's canonicals file exists because parallel implementations drifted. Extra seats that add judgment (QA, customer seats, evaluator) parallelize well; extra writers do not. A second engineer turns on at the week-3 gate.
+**Why two lanes, running often, and not more.** Parallel agents that write code make conflicting implicit decisions (Cognition, 2025 and 2026), and this repo's canonicals file exists because parallel implementations drifted. So the guard against drift is the canonicals lint, claiming an issue before building it, and the reviewer, not a cap on how much waits for review. Two lanes running every two hours keep the backlog moving; more writers at once is where the drift risk grows.
 
 **Why customer seats run nightly on real rosters.** Isaiah wants winning, middling and losing managers ghosting real teams to catch edge cases. Each seat already stands in a real team's spot (`docs/team/council/PERSONAS.md`). Nightly checks catch the don't-miss class (inactive players recommended, expired deadlines, email and app disagreeing); the Sunday judged walkthrough covers feel. In week 2 the nightly checks move into CI as fixtures plus assertions, which costs nothing per run.
 
