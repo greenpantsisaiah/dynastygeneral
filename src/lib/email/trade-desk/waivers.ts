@@ -23,7 +23,7 @@
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
-import { compareDrops, dropRoleOf, wontScoreLine } from "@/lib/roster/roster-room";
+import { compareDrops, dropRoleOf, emptySpotCostLine, projectedPtsLine, wontScoreLine } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
@@ -67,8 +67,9 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
   return `nobody on your bench should go for ${adds === 1 ? "him" : "them"}: ${parts.join("; ")}`;
 }
 
-const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null) =>
-  `No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}` : ""}.`;
+// "Keep X, projected for 7.2 points a week": the same number the card that cuts him for an empty spot prints.
+const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null, keepProjected?: string | null) =>
+  `No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}.`;
 
 /**
  * A claim the engine checked and withdrew: the add would only be a stash and
@@ -188,6 +189,7 @@ export function waiverClaims(args: {
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
   const holdPools: P[][] = [];
+  const holdKeeps: (P | undefined)[] = [];
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -229,8 +231,9 @@ export function waiverClaims(args: {
           position: pos,
           add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
           keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
-          line: holdLine(args.leagueName, [{ name: add.name, value: addV }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null),
+          line: holdLine(args.leagueName, [{ name: add.name, value: addV }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null, keep ? projectedPtsLine(keep.projected) : null),
         });
+        holdKeeps.push(keep);
         holdPools.push([...pool]);
         continue;
       }
@@ -302,7 +305,7 @@ export function waiverClaims(args: {
       args.onHold?.({
         ...first,
         alsoAdds: rest.map((h) => h.add),
-        line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null),
+        line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null, holdKeeps[0] ? projectedPtsLine(holdKeeps[0].projected) : null),
       });
     } else {
       holds.forEach((h) => args.onHold?.(h));
@@ -356,9 +359,20 @@ export function waiverClaims(args: {
             : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
               ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
               : drop
-                ? `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`
+                ? [
+                    `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`,
+                    // A player projected to score goes only to fill an empty starting spot; say so, so this card
+                    // and a "Keep him" line elsewhere read as one rule (Isaiah, 2026-12-07, McMillan).
+                    d.empty ? emptySpotCostLine(drop, d.claim.position) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
                 : null,
-      dropAlt: drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP ? { name: next.f?.name ?? next.id, value: Math.round(next.v) } : null,
+      // Close call is by value; a second option projected to score is no close call against a drop who will not.
+      dropAlt:
+        drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP && !(projectedPtsLine(next.projected) && drop.projected && drop.projected.of > 0 && !projectedPtsLine(drop.projected))
+          ? { name: next.f?.name ?? next.id, value: Math.round(next.v) }
+          : null,
       dropVoices:
         dropsNeeded > 0
           ? dropVoices(

@@ -172,6 +172,7 @@ export const PILLARS: Pillar[] = [
     ],
     failure_modes: [
       "Email and Coach name different drops for the same add.",
+      "A card cuts a player projected to score without saying why, while another card keeps him (Isaiah, 2026-12-07, McMillan: \"drop\" in 12 Man., \"Keep\" in Europa). Only an empty starting spot justifies that cut, and both cards print his projection.",
       "Picks up a player with no role (ranked by dynasty value, not production).",
       "Tells a manager to swap in an auto-sub league.",
       "Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).",
