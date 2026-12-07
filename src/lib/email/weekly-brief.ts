@@ -11,6 +11,7 @@
 
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
 import { deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
+import { tagEmailLinks } from "@/lib/email/link-source";
 import { lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
@@ -95,8 +96,9 @@ export function composeWeeklyBrief(args: {
     season,
   };
   const subject = deskSubject(model);
-  let html = renderDeskHtml(r);
-  let text = renderDeskText(r);
+  // Every link into our pages carries src=email_brief (#365, tagEmailLinks).
+  let html = tagEmailLinks(renderDeskHtml(r), args.appUrl, "email_brief", { html: true });
+  let text = tagEmailLinks(renderDeskText(r), args.appUrl, "email_brief", { html: false });
   const { items, digest } = buildDecisionItems({ model, season });
   const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
     model,

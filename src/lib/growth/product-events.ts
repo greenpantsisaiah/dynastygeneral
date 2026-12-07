@@ -136,6 +136,29 @@ export function recordPageView(args: {
   }
 }
 
+/**
+ * An email link landing on a page that is not a home or league view (the
+ * Game Day lineup page, Coach): only the `email_open_click` row, and only
+ * when the URL carries an email `src=`. Same fire-and-forget contract as
+ * `recordPageView`.
+ */
+export function recordEmailClick(args: {
+  userId: string | null | undefined;
+  leagueId?: string | null;
+  src?: unknown;
+  enabled?: boolean;
+  getClient?: () => Inserter | Promise<Inserter>;
+}): void {
+  try {
+    if (!args.userId || args.enabled === false) return;
+    const email = parseEmailSource(args.src);
+    if (!email) return;
+    void recordProductEvents([buildProductEventRow({ event: "email_open_click", userId: args.userId, leagueId: args.leagueId, source: email })], args.getClient);
+  } catch (err) {
+    logErr("[product-events]", err);
+  }
+}
+
 // ---------------------------------------------------------------- read side
 
 export type ProductEventRead = {

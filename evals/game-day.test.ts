@@ -16,6 +16,7 @@ import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
 import { buildLineupLanding, sleeperLabelFor, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
+import { untaggedAppLinks } from "../src/lib/email/link-source";
 import { checkDesignContract } from "./design-contracts/check";
 import { GAME_DAY_OPTION_A } from "./design-contracts/game-day-option-a";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
@@ -536,7 +537,7 @@ console.log("owner rules");
   // Owner feedback 2026-11-29 (lineup links): every lineup button lands on the league it names, never a raw Sleeper link.
   check("OR7: compose lint passes the lineup-link check", !em.lint.some((l) => /lineup button|names .* but opens/.test(l)), em.lint.join(" | "));
   const hrefs = [...em.html.matchAll(/href="([^"]+)"[^>]*>(?:Fix|Check|Open)[^<]*/g)].map((m) => m[1].replace(/&amp;/g, "&"));
-  check("OR7: every lineup button opens /lineup/{that league}?u={user}", hrefs.length > 0 && hrefs.every((h) => h === "https://dynastygeneral.app/lineup/L1?u=izzy"), hrefs.join(" "));
+  check("OR7: every lineup button opens /lineup/{that league}?u={user}&src=email_game_day (#365)", hrefs.length > 0 && hrefs.every((h) => h === "https://dynastygeneral.app/lineup/L1?u=izzy&src=email_game_day"), hrefs.join(" "));
   check("OR7: no sleeper.com link anywhere in the email", !/sleeper\.(com|app)/.test(em.html) && !/sleeper\.(com|app)/.test(em.text));
   const L2 = [{ leagueId: "111", leagueName: "12 Man." }, { leagueId: "222", leagueName: "Europa" }];
   check("OR7: lint catches a button that names one league and opens another", lintLineupLinks(`<a href="https://d.app/lineup/222?u=x">Fix 12 Man. &rarr;</a>`, L2).some((l) => /names 12 Man\. but opens league 222/.test(l)));
@@ -829,6 +830,8 @@ console.log("send guard");
     const p13 = { week: 13, leagues: all13, skipped: [] };
     const s13checks = pendingChecks(p13).length;
     const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
+    // #365: every link into our pages carries src=email_game_day, so the landing page can count the click.
+    check("real leagues: every app link in the html and text carries src=email_game_day (#365)", untaggedAppLinks(em.html, "https://dynastygeneral.app").length === 0 && untaggedAppLinks(em.text, "https://dynastygeneral.app").length === 0 && em.html.includes("src=email_game_day"), [...untaggedAppLinks(em.html, "https://dynastygeneral.app"), ...untaggedAppLinks(em.text, "https://dynastygeneral.app")].slice(0, 3).join(" "));
     // Isaiah 2026-12-05: the shipped email kept the old root-for list though he approved option A.
     // The contract is read from the mockup, must pass on the mockup itself, then on the real email.
     {

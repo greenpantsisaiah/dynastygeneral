@@ -8,6 +8,7 @@
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
+import { tagEmailLinks } from "@/lib/email/link-source";
 import { nothingToSet, type LineupPanel } from "./lineup";
 import { collectMoves, gameDaySubject, heroSubLine, panelHeadline, swingLeague, tidy } from "./panel";
 import { ifOutRows } from "./moves";
@@ -169,6 +170,9 @@ ${hero}${panel}${ask}
     `Unsubscribe: ${args.unsubscribeUrl}`,
     `Dynasty General · ${args.mailingAddress}`,
   ].join("\n");
+  // Every link into our pages carries src=email_game_day (#365, tagEmailLinks).
+  html = tagEmailLinks(html, args.appUrl, "email_game_day", { html: true });
+  text = tagEmailLinks(text, args.appUrl, "email_game_day", { html: false });
 
   // The cron skips a nothing-to-set panel before composing (counted, no error tag); this only guards a direct call.
   const lint = p.leagues.length === 0 ? [nothingToSet(p) ? "no league has a lineup to set this week; the send skips this user" : "no lineup was read, so there is nothing true to send"] : [];

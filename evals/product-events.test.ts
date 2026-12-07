@@ -19,6 +19,7 @@ import {
   parseEmailSource,
   productEventsSilent,
   purgeProductEvents,
+  recordEmailClick,
   recordPageView,
   recordProductEvents,
   summarizeProductEvents,
@@ -103,6 +104,17 @@ async function main() {
   check("an email link writes the view plus email_open_click", captured[0]?.length === 2 && captured[0][0].event === "league_view" && captured[0][1].event === "email_open_click" && captured[0][1].source === "email_brief" && captured[0][1].league_id === "L123");
   check("a plain visit writes one direct view", captured[1]?.length === 1 && captured[1][0].source === "direct");
   check("signed out and flag off write nothing", captured.length === 2 && flat.length === 3);
+  const clicks: ProductEventRow[][] = [];
+  const capC = () => ({ from: () => ({ insert: async (r: ProductEventRow[]) => (clicks.push(r), { error: null }) }) });
+  recordEmailClick({ userId: U1, leagueId: "L9", src: "email_game_day", getClient: capC });
+  recordEmailClick({ userId: U1, leagueId: "L9", getClient: capC });
+  recordEmailClick({ userId: U1, leagueId: "L9", src: "nope", getClient: capC });
+  recordEmailClick({ userId: null, src: "email_game_day", getClient: capC });
+  let clickThrew = false;
+  try { recordEmailClick({ userId: U1, src: "email_brief", getClient: () => Promise.reject(new Error("boom")) }); } catch { clickThrew = true; }
+  await new Promise((r) => setTimeout(r, 10));
+  check("a lineup or Coach landing from an email writes only email_open_click", clicks.length === 1 && clicks[0].length === 1 && clicks[0][0].event === "email_open_click" && clicks[0][0].source === "email_game_day" && clicks[0][0].league_id === "L9");
+  check("recordEmailClick with a rejecting client never throws", !clickThrew);
 
   console.log("\n── cohort math ──");
   const signup = Date.parse("2026-12-01T18:00:00Z"); // a Tuesday, Central
@@ -153,6 +165,12 @@ async function main() {
   check("league page writes league_view with the league id", /recordPageView\(\{ event: "league_view", userId: authUser\.id, leagueId/.test(league));
   check("Coach writes coach_turn after the reply", /event: "coach_turn"/.test(coach) && coach.indexOf('event: "coach_turn"') < coach.lastIndexOf("return NextResponse.json({\n    reply"));
   check("Coach does not await the write", /void recordProductEvents\(/.test(coach));
+  const lineup = read("src/app/lineup/[leagueId]/page.tsx");
+  const coachPage = read("src/app/leagues/[leagueId]/coach/page.tsx");
+  check("Game Day lineup page counts an email click", /recordEmailClick\(\{ userId: viewer\.id, leagueId, src/.test(lineup));
+  check("Coach page counts an email click and keeps src through sign-in", /recordEmailClick\(\{ userId: authUser\.id, leagueId, src/.test(coachPage) && /q\.set\("src"/.test(coachPage));
+  const tagged = ["src/lib/email/weekly-brief.ts", "src/lib/email/game-day/email.ts", "src/lib/email/welcome-brief.ts"].map((f) => [f, read(f)] as const);
+  for (const [f, body] of tagged) check(`${f} tags its links (tagEmailLinks)`, /tagEmailLinks\(/.test(body));
   check("the daily report runs the silent check and the purge", /\[product-events:silent\]/.test(daily) && /purgeProductEvents\(/.test(daily));
   check("registered flag", /product_events: \{/.test(read("src/lib/flags/registry.ts")));
   check("admin page shows the cohorts", /summarizeProductEvents\(/.test(read("src/app/admin/growth/page.tsx")));
