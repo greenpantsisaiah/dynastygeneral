@@ -18,7 +18,7 @@ import { getOptionalUser } from "@/lib/auth/session";
 import { recordActivePreview } from "@/lib/growth/activity";
 import { isAdminEmail } from "@/lib/auth/admin";
 import { flagOn } from "@/lib/flags/server";
-import { recordPageView } from "@/lib/growth/product-events";
+import { recordPageView, signInHref } from "@/lib/growth/product-events";
 import { createClient } from "@/lib/supabase/server";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName } from "@/lib/email/build-brief";
@@ -58,7 +58,7 @@ export default async function HomePage({
   searchParams: Promise<{ item?: string; d?: string; s?: string; src?: string }>;
 }) {
   const { item, d: mapD, s: mapS, src } = await searchParams;
-  const loginHref = `/login?next=${encodeURIComponent(item ? `/home?item=${item}` : "/home")}`;
+  const loginHref = signInHref(item ? `/home?item=${encodeURIComponent(item)}` : "/home", src);
   const user = await getOptionalUser();
   // Activation and week-2 return (#365): fire-and-forget, never throws.
   if (user) recordPageView({ event: "home_view", userId: user.id, src, enabled: flagOn("product_events", user.id) });

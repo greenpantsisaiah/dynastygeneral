@@ -22,6 +22,7 @@ import {
   recordEmailClick,
   recordPageView,
   recordProductEvents,
+  signInHref,
   summarizeProductEvents,
   type ProductEventRow,
 } from "../src/lib/growth/product-events";
@@ -168,7 +169,22 @@ async function main() {
   const lineup = read("src/app/lineup/[leagueId]/page.tsx");
   const coachPage = read("src/app/leagues/[leagueId]/coach/page.tsx");
   check("Game Day lineup page counts an email click", /recordEmailClick\(\{ userId: viewer\.id, leagueId, src/.test(lineup));
-  check("Coach page counts an email click and keeps src through sign-in", /recordEmailClick\(\{ userId: authUser\.id, leagueId, src/.test(coachPage) && /q\.set\("src"/.test(coachPage));
+  check("Coach page counts an email click and keeps src through sign-in", /recordEmailClick\(\{ userId: authUser\.id, leagueId, src/.test(coachPage) && /signInHref\(next, src\)/.test(coachPage));
+
+  // A signed-out email click keeps its source through sign-in (design-qa
+  // round 2 on #493): the login next must carry src, or the page records a
+  // view but no email_open_click for exactly the readers who had to sign in.
+  const homeNext = decodeURIComponent(signInHref("/home?item=trade:abc", "email_brief").replace("/login?next=", ""));
+  check("signed-out /home?item=x&src=email_brief: login next keeps src", homeNext === "/home?item=trade:abc&src=email_brief", homeNext);
+  check("signInHref adds ? when the path has no query", decodeURIComponent(signInHref("/home", "email_game_day")) === "/login?next=/home?src=email_game_day");
+  check("signInHref drops a source that is not an email", signInHref("/home", "evil<script>") === "/login?next=%2Fhome");
+  check("signInHref does not double-tag", decodeURIComponent(signInHref("/home?src=email_brief", "email_brief")) === "/login?next=/home?src=email_brief");
+  check("/home builds its sign-in link with signInHref and src", /const loginHref = signInHref\([^;]*, src\)/.test(home));
+  const leaguePage = league;
+  check("league page sign-in links keep src", !/\/login\?next=/.test(leaguePage) && (leaguePage.match(/signInHref\(/g) ?? []).length >= 2);
+  for (const [f, body] of [["home", home], ["league", leaguePage], ["coach", coachPage], ["lineup", lineup]] as const) {
+    check(`${f} page has no raw /login?next= link`, !/\/login\?next=/.test(body));
+  }
   const tagged = ["src/lib/email/weekly-brief.ts", "src/lib/email/game-day/email.ts", "src/lib/email/welcome-brief.ts"].map((f) => [f, read(f)] as const);
   for (const [f, body] of tagged) check(`${f} tags its links (tagEmailLinks)`, /tagEmailLinks\(/.test(body));
   check("the daily report runs the silent check and the purge", /\[product-events:silent\]/.test(daily) && /purgeProductEvents\(/.test(daily));

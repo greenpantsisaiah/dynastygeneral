@@ -13,7 +13,7 @@ import { CoachChat } from "@/components/league/coach-chat";
 import { UsageChip } from "@/components/billing/usage-meter";
 import { getOptionalUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { recordEmailClick } from "@/lib/growth/product-events";
+import { recordEmailClick, signInHref } from "@/lib/growth/product-events";
 import { flagOn } from "@/lib/flags/server";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
 import { leagueKind } from "@/lib/email/build-brief";
@@ -45,9 +45,8 @@ export default async function CoachPage({
     const q = new URLSearchParams();
     if (urlUsername) q.set("username", urlUsername);
     if (initialPrompt) q.set("ask", initialPrompt);
-    if (src) q.set("src", src.slice(0, 40));
     const next = `/leagues/${leagueId}/coach${q.size ? `?${q.toString()}` : ""}`;
-    redirect(`/login?next=${encodeURIComponent(next)}`);
+    redirect(signInHref(next, src));
   }
   // An email "Ask Coach" link (#365): count the click. Fire-and-forget.
   recordEmailClick({ userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });

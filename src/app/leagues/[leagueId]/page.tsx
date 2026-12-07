@@ -256,7 +256,7 @@ import {
 import type { ActivePathCommitment } from "@/lib/strategy/path-commitment/types";
 import { SamePathThreatsCard } from "@/components/league/same-path-threats";
 import { buildPathCompetition } from "@/lib/strategy/same-path-threats/build";
-import { recordPageView } from "@/lib/growth/product-events";
+import { recordPageView, signInHref } from "@/lib/growth/product-events";
 import type { PathCompetition } from "@/lib/strategy/same-path-threats/build";
 import type {
   RankedArchetype,
@@ -2604,7 +2604,7 @@ async function LeagueHub({
               </p>
               {!authUser && (
                 <Link
-                  href={`/login?next=${encodeURIComponent(`/leagues/${leagueId}`)}`}
+                  href={signInHref(`/leagues/${leagueId}`, src)}
                   className="mt-3 inline-flex min-h-10 items-center rounded-md border border-border-strong px-4 text-sm font-semibold text-foreground hover:border-accent"
                 >
                   Sign in
@@ -3582,7 +3582,7 @@ async function LeagueHub({
                     </div>
                     <div className="flex flex-wrap gap-3">
                       <Link
-                        href={`/login?next=/leagues/${leagueId}${cleanedUsername ? `?username=${encodeURIComponent(cleanedUsername)}` : ""}`}
+                        href={signInHref(`/leagues/${leagueId}${cleanedUsername ? `?username=${encodeURIComponent(cleanedUsername)}` : ""}`, src)}
                         className="rounded-md bg-accent px-4 py-2 font-mono text-xs uppercase tracking-[0.14em] text-black transition hover:brightness-110"
                       >
                         Sign in →

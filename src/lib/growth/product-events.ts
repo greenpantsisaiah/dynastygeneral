@@ -47,6 +47,19 @@ export function parseEmailSource(src: unknown): EmailSource | null {
   return v === "email_brief" || v === "email_game_day" || v === "email_welcome" ? v : null;
 }
 
+/**
+ * The sign-in link for a page an email can land on, keeping the email's
+ * `src` so the page records `email_open_click` after sign-in (#365). A
+ * signed-out phone is the common email case; dropping `src` at the login
+ * redirect undercounts exactly those readers. Only a real email source is
+ * carried; anything else is left off.
+ */
+export function signInHref(next: string, src: unknown): string {
+  const source = parseEmailSource(src);
+  const target = source && !/[?&]src=/.test(next) ? `${next}${next.includes("?") ? "&" : "?"}src=${source}` : next;
+  return `/login?next=${encodeURIComponent(target)}`;
+}
+
 export type ProductEventRow = {
   user_id: string | null;
   anon_id: string | null;
