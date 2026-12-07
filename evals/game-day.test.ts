@@ -339,7 +339,7 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
       const mp = { week: 12, leagues: [missedL, bigSet], skipped: [] };
       check("#239: headline states the too-late hole", panelHeadline(mp) === "No decisions left today. 777. plays without a K: every bench fit has kicked off.", panelHeadline(mp));
       check("#239: Strategist names the too-late hole, never 'every slot is filled'", /777\. plays without a K/.test(strategistRead(mp.leagues).lines.join(" ")) && !/every slot is filled/.test(strategistRead(mp.leagues).lines.join(" ")), strategistRead(mp.leagues).lines.join(" "));
-      check("#239: count line does not call the too-late league set", !/2 of 2 lineups need no changes|All 2 lineups are set/.test(heroSubLine(mp)) && /too late to fill/.test(heroSubLine(mp)), heroSubLine(mp));
+      check("#239: count line does not call the too-late league set", !/2 of 2 lineups need no changes|All 2 lineups are set/.test(heroSubLine(mp)) && /too late to (fill|change)/.test(heroSubLine(mp)), heroSubLine(mp));
     }
     {
       // Reviewer 2026-11-29: under a "1 decision" headline the first analyst must own that decision, not say "no change".
@@ -391,11 +391,11 @@ console.log("not playing");
   const r = buildLeagueLineup({ ...base, players: extra, now: sunday10 }) as LeagueLineup;
   const p = { week: 12, leagues: [r], skipped: [] };
   const both = `${panelHeadline(p)} || ${agreeLine([r])}`;
-  check("no-fit hole is a verb-first move with a clock: replace him with a free agent by the next kickoff", /replace Quinn Arm in Test League with a free agent by 12:00 PM CT \(he can't play; no bench fit\)/i.test(both), both);
+  check("no-fit hole is a verb-first move with a clock: replace him with a free agent by the next kickoff", /replace Quinn Arm in Test League with any QB you can add \(no free agent has a role or a projection this week\) by 12:00 PM CT \(he can't play; no bench fit\)/i.test(both), both);
   // 2026-12-04 fresh snapshot: a long league name plus a free-agent tag ran 4 phone lines; the headline drops the tag and reason (the order box keeps both).
   const longNo = { ...r, leagueName: "Dynasty Disasters" } as LeagueLineup;
   const hLong = panelHeadline({ week: 12, leagues: [longNo], skipped: [] });
-  check("a long league name still fits 3 phone lines, move and clock kept", fitsHeadline(hLong) && /replace Arm in Dynasty Disasters with a free agent by 12:00 PM CT/.test(hLong) && !/no bench fit/.test(hLong), `${hLong.length}: ${hLong}`);
+  check("a long league name still fits 3 phone lines, move and clock kept", fitsHeadline(hLong) && /replace Arm in Dynasty Disasters with any QB left by 12:00 PM CT/.test(hLong) && !/no bench fit/.test(hLong), `${hLong.length}: ${hLong}`);
   check("the order box keeps the full reason", /\(he can't play; no bench fit\)/.test(agreeLine([longNo])), agreeLine([longNo]));
   // design-qa on #383: a row that fits keeps every waiting starter's clock and fallback; "Then N more." never hides a move.
   const rowPend = { ...r, leagueName: "Test League", fixes: [], swaps: [] } as LeagueLineup;
@@ -407,9 +407,9 @@ console.log("not playing");
   check("a /home row stays one short line (ROW_MAX_CHARS)", rowLine(longNo).length <= ROW_MAX_CHARS, rowLine(longNo));
   check("a list whose items carry commas uses semicolons", andList(["replace A (he is on bye, no bench fit)", "replace B (he can't play, no bench fit)"]) === "replace A (he is on bye, no bench fit); and replace B (he can't play, no bench fit)");
   const card = lineupVerdict(r);
-  check("league card names the no-fit move verb-first, with the same clock", /^Make \d+ changes?: [a-z]/.test(card) && /replace Quinn Arm with a free agent by 12:00 PM CT/.test(card), card);
+  check("league card names the no-fit move verb-first, with the same clock", /^Make \d+ changes?: [a-z]/.test(card) && /replace Quinn Arm with any QB you can add \(no free agent has a role or a projection this week\) by 12:00 PM CT/.test(card), card);
   const strat = strategistRead([r]).lines.join(" ");
-  check("one name for the fix: free agent, never waiver pickup", /free agent, picked up and started by 12:00 PM CT/.test(strat) && !/waiver/i.test(`${strat} ${card} ${both}`), strat);
+  check("one name for the fix: free agent, never waiver pickup", /no free agent has a role or a projection this week: add any QB you can by 12:00 PM CT/.test(strat) && !/waiver/i.test(`${strat} ${card} ${both}`), strat);
   check("no lowercased player name in the headline or order box", !/(?:First[,:]|Then|today:) [a-z]+ [A-Z][a-z]+ (?:can't|is|has)/.test(both) && !/quinn Arm/.test(both), both);
 }
 
@@ -951,7 +951,7 @@ console.log("send guard");
       { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
       { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
     ];
-    check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, pick up the best free-agent RB for each one and start them. Nobody on that bench fits.", ifOutSentence(pend));
+    check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, add any RB you can (no free agent has a role or a projection this week) and start them. Nobody on that bench fits.", ifOutSentence(pend));
   }
   check("statusRecital catches 'Check the inactives for X and Y'", !!statusRecital("12 Man. lineup: Check the inactives for Ollie Gordon II and Saquon Barkley."));
   check("statusRecital catches the inactives-news count line", !!statusRecital("Check the inactives news for your 5 starters listed Questionable or Doubtful."));

@@ -330,6 +330,12 @@ export interface LeagueLineup {
   scheduleKnown?: boolean;
   /** Empty slots whose bench fits have all kicked off: too late to fill. */
   missedSlots?: string[];
+  /**
+   * Starters who can't play (Out, IR, suspended, off a roster) whose game has
+   * kicked off: Sleeper has locked them in, so the slot is too late to change.
+   * `why` is the CANT_PLAY phrase ("Out", "on IR").
+   */
+  lockedOut?: Array<{ slot: string; name: string; why: string }>;
   /** Every starter's game has kicked off (or he has no game): Sleeper has locked the lineup. */
   allKickedOff?: boolean;
   swing: SwingGame | null;
@@ -714,7 +720,8 @@ export function buildLeagueLineup(args: {
    * because the pool is ranked by dynasty value): the ruled-out starter's own
    * backup first, then a depth-chart starter or a player who scored in
    * SCORED_WEEKS_FOR_ROLE of the last RECENT_WEEKS, by recent points.
-   * Nobody clears that bar: null, and the move says "a free agent".
+   * Nobody clears that bar: the free agent Sleeper projects highest this
+   * week. Nobody projected either: null, and the move says what was checked.
    */
   const recent = recentProductionReader({ matchupsByWeek, throughWeek: args.week - 1, statsByWeek: args.statsByWeek });
   const usedFa = new Set<string>();
@@ -742,9 +749,25 @@ export function buildLeagueLineup(args: {
     });
     ok.sort((a, b) => Number(b.backup) - Number(a.backup) || b.avg - a.avg);
     const best = ok[0];
-    if (!best) return null;
-    usedFa.add(best.c.id);
-    return { id: best.c.id, name: best.c.name, pos: best.c.position!, team: best.c.team!, kickoff: best.k.at, reason: best.reason, depth: best.c.depthOrder ?? null };
+    if (best) {
+      usedFa.add(best.c.id);
+      return { id: best.c.id, name: best.c.name, pos: best.c.position!, team: best.c.team!, kickoff: best.k.at, reason: best.reason, depth: best.c.depthOrder ?? null };
+    }
+    // Nobody with a role: the free agent Sleeper projects highest for this week, so the move names a player
+    // instead of "a free agent" (#460, #476: Imaginary Football's second Questionable WR, 777.'s Ferguson slot).
+    // A projection above zero is Sleeper's own read that he plays this week; nobody projected leaves null.
+    const projected = (args.freeAgents ?? []).flatMap((c) => {
+      if (usedFa.has(c.id) || !c.position || !c.team || c.injury || (c.status != null && c.status !== "Active")) return [];
+      if (!(SLOT_ELIGIBLE[slot] ?? []).includes(c.position)) return [];
+      const k = args.schedule.byTeam.get(c.team);
+      const pts = projections?.get(c.id) ?? 0;
+      if (!k || k.at.getTime() <= after.getTime() || !(pts > 0)) return [];
+      return [{ c, k, pts }];
+    }).sort((a, b) => b.pts - a.pts);
+    const top = projected[0];
+    if (!top) return null;
+    usedFa.add(top.c.id);
+    return { id: top.c.id, name: top.c.name, pos: top.c.position!, team: top.c.team!, kickoff: top.k.at, reason: `projected ${fmtPts(top.pts)} points this week`, depth: top.c.depthOrder ?? null };
   };
   const minTime = (...ds: Array<Date | null | undefined>): Date | null => {
     const t = ds.filter((d): d is Date => !!d).map((d) => d.getTime());
@@ -754,6 +777,7 @@ export function buildLeagueLineup(args: {
   // Strategist first: holes, then game-time decisions.
   const fixes: StrategistFix[] = [];
   const missed: string[] = [];
+  const lockedOut: Array<{ slot: string; name: string; why: string }> = [];
   const owned = new Set<number>();
   const starterReads: Array<{ i: number; slot: string; p: LineupPlayer }> = [];
   // A hole with no bench fit needs a free agent; the next kickoff is the clock, because after it every
@@ -772,8 +796,15 @@ export function buildLeagueLineup(args: {
       return;
     }
     const p = read(id);
-    if (!p || p.locked) return;
+    if (!p) return;
     const cant = (p.injury && CANT_PLAY[p.injury]) || p.offRoster;
+    // A starter who can't play and whose game has kicked off is locked in by Sleeper: too late to change,
+    // and never "already optimal" (#293, #474: 12 Man. Sunday night, Jayden Daniels and Michael Penix Jr.
+    // listed Out in both QB slots while /home said "every lineup is set").
+    if (p.locked) {
+      if (cant) lockedOut.push({ slot, name: p.name, why: cant });
+      return;
+    }
     if (cant || p.bye) {
       owned.add(i);
       const rep = bestFor(slot);
@@ -961,6 +992,7 @@ export function buildLeagueLineup(args: {
     projected: !!projections,
     scheduleKnown: args.schedule.byTeam.size > 0,
     missedSlots: missed,
+    lockedOut,
     allKickedOff: args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; }),
     autoSub: readAutoSubPolicy(settings).auto_sub,
     swing,
