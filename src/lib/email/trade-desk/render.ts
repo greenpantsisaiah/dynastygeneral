@@ -705,6 +705,10 @@ export function swapLine(s: LineupSwap): string {
 }
 /** "Barkley avg 9.0, Hill 3.8: not visible", the pre-kickoff read on the swap. */
 export function swapAvgLine(s: LineupSwap): string | null {
+  if (s.started && s.startedTag) {
+    const tag = `${lastName(s.started.name)} is listed ${s.startedTag} and scored 0: check tags before kickoff`;
+    return s.satAvg != null && s.startedAvg != null ? `${lastName(s.started.name)} avg ${s.startedAvg.toFixed(1)}, ${lastName(s.sat.name)} ${s.satAvg.toFixed(1)}, but ${tag}` : tag;
+  }
   if (s.satAvg == null || !s.started || s.startedAvg == null) return null;
   return `${lastName(s.started.name)} avg ${s.startedAvg.toFixed(1)}, ${lastName(s.sat.name)} ${s.satAvg.toFixed(1)}: ${s.visible ? "arguable" : "not visible"}`;
 }
@@ -719,7 +723,17 @@ export function callLine(c: CallReceipt): string {
 const checkedTradeCallText = (c: CallReceipt) => (c.outcome === "gone" ? `${c.player} is off your roster now.` : `you passed on selling ${c.player}.`);
 /** The look-back's action line: always an action or an explicit "No action, because". */
 export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string } {
-  const arguable = lookBackRows(m).flatMap((r) => r.lb.swaps.filter((s) => s.visible && s.started).slice(0, 1).map((s) => ({ r, s })));
+  const rows = lookBackRows(m);
+  // A starter listed Out who scored 0 is the plainest miss: lead with it (2026-12-01, Loveland in Europa).
+  const tagged = rows.flatMap((r) => r.lb.swaps.filter((s) => s.startedTag && s.started).slice(0, 1).map((s) => ({ r, s })));
+  if (tagged.length) {
+    const { r, s } = tagged[0];
+    return {
+      lead: "Check injury tags before kickoff.",
+      rest: `In ${r.league}, ${s.started!.name} scored 0 in your lineup and is listed ${s.startedTag}, while ${s.sat.name} scored ${fmtScore(s.sat.pts)} on your bench. Before Sunday, swap any starter tagged Out or Doubtful for a healthy bench player at his position.`,
+    };
+  }
+  const arguable = rows.flatMap((r) => r.lb.swaps.filter((s) => s.visible && s.started).slice(0, 1).map((s) => ({ r, s })));
   if (arguable.length === 0) return { lead: "No lineup habit to change.", rest: "None of the big misses was visible before kickoff: each bench player had averaged less than the starter he sat behind." };
   const { r, s } = arguable[0];
   // A named move with units, not a generic rule (design-qa #317: "start the bench player" on 12.5 vs 9.9 with no units).
