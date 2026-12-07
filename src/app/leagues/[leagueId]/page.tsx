@@ -149,6 +149,8 @@ import {
 } from "@/lib/strategy/team-identity";
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
+import { PlanCardView } from "@/components/league/plan-card";
+import { planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
@@ -175,6 +177,7 @@ import type { Play, PlayCommitment } from "@/lib/strategy/plays/types";
 import type { DismissedSuggestion } from "@/lib/plays-storage";
 import type { OppHolder } from "@/lib/strategy/plays/coverage";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import type { TradeOpportunity } from "@/lib/strategy/trade-opportunities/detect";
 import {
   summarizeUpcomingDraft,
@@ -287,8 +290,13 @@ function captureError(
 
 // The building screen lives here, not in a loading.tsx: a segment
 // loading.tsx would also wrap /coach, /pick, /trade, /strategy and /aar
-// under this league (design-qa on #412).
-export default function LeagueHubPage(props: PageProps) {
+// under this league (design-qa on #412). The league lookup runs before
+// the boundary so a bad league id still answers 404: notFound() inside a
+// streamed Suspense boundary renders the not-found page with HTTP 200.
+// getLeague is fetch-cached (300s), so LeagueHub's own call is a cache hit.
+export default async function LeagueHubPage(props: PageProps) {
+  const { leagueId } = await props.params;
+  if (!(await getLeague(leagueId))) notFound();
   return (
     <Suspense fallback={<BuildingPage title="Building your league" note="One league takes a few seconds." steps={LEAGUE_BUILD_STEPS} />}>
       <LeagueHub {...props} />
@@ -2261,6 +2269,28 @@ async function LeagueHub({
   // (rebuilder, patient build, future capital) does not apply there.
   const thisSeasonOnly = ["redraft", "best_ball"].includes(leagueKind(league));
   const seasonStripShown = inSeasonLayout && !noRosterIdentified && standing != null;
+  // "Your plan": the same plan the weekly brief prints (build-brief plan +
+  // plans.ts planCardFor), so the page and the email say one thing. In season,
+  // dynasty and keeper leagues only; null when the brief inputs failed to load.
+  const planLeague = inSeasonLayout && !thisSeasonOnly ? (weekInputs?.leagues.find((l) => l.leagueId === leagueId) ?? null) : null;
+  const planRead = planLeague?.plan ?? null;
+  const planSale =
+    contendOrSell && weekCall?.kind === "trade" && weekCall.direction === "sell" && contendOrSell.candidates[0]
+      ? { player: contendOrSell.candidates[0].player.name, buyer: weekCall.manager }
+      : null;
+  // Same clock and claim as the email: the next brief (or trades locking first) and this league's add.
+  const planCard =
+    planLeague && planRead
+      ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null })
+      : null;
+  const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
+  const planOthers = (() => {
+    const others = (weekInputs?.leagues ?? []).filter((l) => l.leagueId !== leagueId && l.plan && l.plan.category !== "balanced");
+    if (!others.length || !planRead) return null;
+    const byPlan = new Map<string, string[]>();
+    for (const l of others) byPlan.set(l.plan!.name, [...(byPlan.get(l.plan!.name) ?? []), l.leagueName]);
+    return `Your other plans: ${[...byPlan].map(([name, names]) => `${names.join(" and ")} (${name})`).join(", ")}.`;
+  })();
   const ownerNameByRoster = new Map(
     (leagueSnapshot?.rosters ?? []).map((r) => [r.roster_id, managerLabel(r)] as const),
   );
@@ -2358,6 +2388,12 @@ async function LeagueHub({
                 </DashboardSection>
     ) : null;
 
+  // The posture lens names trades; after the deadline (or in best ball) it
+  // switches to trade-free copy. Canonical window: tradeWindow.
+  const postureTradesOpen = leagueSnapshot
+    ? tradeWindow(buildFormatRulesFromSnapshot(leagueSnapshot), typeof nflState?.week === "number" ? nflState.week : null).open
+    : true;
+
   return (
     <>
       <SiteNav />
@@ -2392,7 +2428,7 @@ async function LeagueHub({
                 latestPick={companionLatestPick}
                 snipes={companionSnipes}
               />
-              {rosterPosture && <PostureBanner posture={rosterPosture} />}
+              {rosterPosture && <PostureBanner posture={rosterPosture} tradesOpen={postureTradesOpen} />}
             </>
           )}
 
@@ -2824,6 +2860,19 @@ async function LeagueHub({
                 </div>
               )}
 
+              {planCard && planRead && (
+                <PlanCardView
+                  card={planCard}
+                  plan={planRead}
+                  leagueId={leagueId}
+                  leagueName={league.name.trim()}
+                  kind={planLeague?.kind ?? "dynasty"}
+                  dot={planDot}
+                  coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: `Walk me through my ${planCard.name.toLowerCase()} plan` })}`}
+                  otherPlans={planOthers}
+                />
+              )}
+
               {inSeasonLayout && (
                 <>
                   {/* The season strip already states the record and
@@ -3225,12 +3274,11 @@ async function LeagueHub({
                         : undefined
                     }
                   >
-                    {/* In-season the weekly call leads the page; the
-                        multi-year posture is a long-term read, so it sits
-                        here under the team, and only in leagues that
-                        carry rosters into next year. */}
-                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && (
-                      <PostureBanner posture={rosterPosture} longTerm />
+                    {/* In-season the multi-year read is the "Your plan" card
+                        under the week's call (PlanCardView); the long-term
+                        banner stays only when that card could not be built. */}
+                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && !planCard && (
+                      <PostureBanner posture={rosterPosture} longTerm tradesOpen={postureTradesOpen} />
                     )}
                     {teamIdentity && (
                       <TeamIdentityPanel

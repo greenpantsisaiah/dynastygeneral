@@ -320,6 +320,24 @@ console.log("Sold out and signed-out buyers (design-qa follow-ups on #394)");
   check("/pricing leads the card with the sold-out line", /soldOut \? \([\s\S]*soldOut \/>[\s\S]*\) : null\}\s*<ul/.test(pricingSrc));
   check("checkout refuses (no raw 500) when Stripe is not configured", co.includes('"[checkout:stripe-config]"') && /try \{\s*stripe = getStripe\(\);/.test(co));
   check("a new account's signup flag rides through Stripe's return URLs", co.includes("SIGNUP_FLAG_PARAM") && co.includes("returnPath(`/account?checkout=success") && co.includes('returnPath("/pricing?checkout=canceled")'));
+  const og = readFileSync("src/app/opengraph-image.tsx", "utf8");
+  check("share image drops 'Private beta' once Founder Pro is on sale (per request, so the kill switch flips it)", og.includes('founderProOpen() ? "Free to use" : "Private beta"') && og.includes('export const dynamic = "force-dynamic"') && !/>\s*Private beta\s*</.test(og));
+  const meter = readFileSync("src/components/billing/usage-meter.tsx", "utf8");
+  const usageRoute = readFileSync("src/app/api/account/usage/route.ts", "utf8");
+  const detailUnenforced = (() => {
+    const start = meter.indexOf("if (!enforced) {", meter.indexOf("export function UsageDetail"));
+    const end = meter.indexOf("\n  return (", start + 20);
+    return start >= 0 && end > start ? meter.slice(start, end) : "";
+  })();
+  const chipUnenforced = (() => {
+    const start = meter.indexOf("if (!enforced) {");
+    const end = meter.indexOf("const tone", start);
+    return start >= 0 && end > start ? meter.slice(start, end) : "";
+  })();
+  check("usage API says whether caps are enforced (from isBetaOpenMode)", /enforced:\s*!isBetaOpenMode\(\)/.test(usageRoute));
+  check("usage meter never mentions Pro or 'left' while caps are not enforced (design-qa #435)", detailUnenforced.length > 0 && chipUnenforced.length > 0 && !/\bPro\b|left|f\.cap|remaining|near_cap|resetShort/.test(detailUnenforced.replace(/tier: \{data\.tier\}/, "")) && !/\bPro\b|left/.test(chipUnenforced) && meter.includes("data.enforced === true"));
+  const pricingSoldOut = readFileSync("src/app/pricing/page.tsx", "utf8");
+  check("sold-out /pricing card keeps only C-029, no sales line", pricingSoldOut.includes('!soldOut || item.claim === "C-029"') && pricingSoldOut.includes("{soldOut ? null : <li>{FOUNDER_PRO_ADDS}</li>}"));
 }
 
 stripeChecks().then(

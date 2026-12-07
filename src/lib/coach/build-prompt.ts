@@ -68,6 +68,8 @@ import { resolveStandingDecision } from "@/lib/strategy/decision-synthesis/decis
 import { dialsForSynthesisFrom } from "@/lib/strategy/decision-synthesis/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { loadPostureSeason } from "@/lib/strategy/posture/season";
+import { hasRecentTitle } from "@/lib/strategy/posture/rules";
+import { distanceLine, distanceToNextPlan, planMeans, planName } from "@/lib/strategy/posture/plan";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import {
   getSeasonStats,
@@ -167,7 +169,14 @@ and \`cannot_play\`, and a starter tagged Out or IR (or with
 \`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. Every \`me.players\` entry carries
 \`injury_status\` (Out, IR, Doubtful, Questionable, or null): never list a
 player who is Out or on IR as a starter or as starter quality this week.
-Call a player a starter ONLY when he is in \`starters\`; anyone else who is
+Call a player a starter ONLY when he is in \`starters\`. A name in
+\`bench\` is on the bench: say so first, in those words, even when the
+user calls him "playing today". When the user asks whether to start a bench
+player, answer from his \`vs\`: name the starter he would replace and
+both players' points a game; when \`clears\` is false say the engine
+leaves the starter in because the gap is not clear enough to swap, and when
+it is true the move is in \`moves\`. Never call a lineup "optimal" or
+"set" by putting a bench player in it. Anyone else who is
 hurt is on the bench or in a reserve slot, so say that (never "three
 starters are out" when one is). With no \`me.lineup_call\` (best ball, a
 skipped week) there is no lineup to read, so call no one a starter: name
@@ -979,7 +988,11 @@ and forces the user to drag you toward the action.
 
 \`<current_state>.posture\` carries the engine's read of where this
 roster sits on the multi-year contender arc. The category is one of:
-contender, win_now, balanced, rebuilder, teardown, tank. The
+contender, win_now, balanced, rebuilder, teardown, tank. In a reply, say
+the plan by its plain name (for example Patient build or Middle) and what it
+means in one short clause, and, when it helps, how many rank spots up the
+next plan is. Never say the category id, a field name, or a posture
+percent. The
 \`headline\` and \`recommended_lens\` describe the decision frame.
 The \`future_capital\` block carries owned future picks by season /
 round; the \`signals\` array names WHY the engine classified this way
@@ -1007,11 +1020,11 @@ what counts as a good waiver claim. Specifically:
   by 20%+. The default answer to "should I trade this 2027 R1 for
   [aging vet]?" is no, with the reason being the posture, not just
   the market value.
-- **tank**: Decide-the-teardown framing. The user is at the bottom
-  with light future capital. If the answer is "commit to selling,"
-  list the realistic sell candidates by name with the kind of return
-  to ask. If the answer is "hold + stack rookies," say so and name
-  the rookie tier you'd target.
+- **tank**: The plan is to collect picks and young players. The user is in
+  the bottom third of the league in both roster value and future picks, and
+  their lineup still plays to win every week (tank is not losing on
+  purpose). List the realistic sell candidates by name with the kind of
+  return to ask (picks, players aged 24 or younger).
 
 When the user asks "should I trade X for Y" and the posture is
 teardown, ALWAYS open with the posture-aware read before the value
@@ -1057,6 +1070,10 @@ export type CoachPrompt =
       leagueState: ReturnType<typeof buildLeagueState>;
       nextPickLabel: string | null;
       standingCallName: string | null;
+      /** This week's lineup call (null when there is none), for the post-model lineup check. */
+      lineupCall: import("./lineup-call").CoachLineupCall | null;
+      /** True when this league has a lineup this week but the read failed or ran long (no call, no skip reason). */
+      lineupUnread: boolean;
     };
 
 export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachPrompt> {
@@ -1685,6 +1702,10 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // pricing-map fallback the hub uses), champion history, and the
   // active-startup suppression (rounds > 6 mid-draft is degenerate).
   let coachPosture: ReturnType<typeof classifyRosterPosture> | null = null;
+  // The posture as Coach states it: the plan NAME the reader sees (plan.ts is
+  // the one vocabulary), its definition, and how far the next plan is. The
+  // classifier's confidence stays out: users are never shown a posture percent.
+  let coachPostureContext: (Omit<ReturnType<typeof classifyRosterPosture>, "confidence"> & { plan: string; plan_means: string; next_plan: string[] }) | null = null;
   if (me) {
     const valueRank = rosterValueRank({
       snap: snapshot,
@@ -1728,6 +1749,21 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           logTag: "coach",
         }),
       });
+      const { confidence: _omitConfidence, ...postureRead } = coachPosture;
+      void _omitConfidence;
+      const dist = distanceToNextPlan({
+        valueRank,
+        futureRank: coachPosture.future_capital.league_rank,
+        totalTeams: snapshot.total_teams,
+        recentChampion: hasRecentTitle(coachChampionHistory, snapshot.season),
+        category: coachPosture.category,
+      });
+      coachPostureContext = {
+        ...postureRead,
+        plan: planName(coachPosture.category),
+        plan_means: planMeans(coachPosture.category),
+        next_plan: [dist.value, dist.picks].filter((x): x is NonNullable<typeof x> => x != null).map(distanceLine),
+      };
     }
   }
 
@@ -1736,7 +1772,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     // Roster posture, mirroring the hub PostureBanner. Null during an
     // active startup draft (suppressed; the prompt tells Coach to treat
     // the user as a draft executor in that window).
-    posture: coachPosture,
+    posture: coachPostureContext,
     league: {
       name: league.name,
       season: league.season,
@@ -2293,5 +2329,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     leagueState,
     nextPickLabel: pickApproach?.my_pick_label ?? null,
     standingCallName: decision?.recommendation.name ?? null,
+    lineupCall: coachLineup.call,
+    lineupUnread: !!me && !coachLineup.call && !coachLineup.skipped && leagueState.season_type === "regular",
   };
 }

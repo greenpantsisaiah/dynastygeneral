@@ -107,6 +107,27 @@ async function open(page, path, opts) {
   await page.goto(url(path), opts);
   const p = await onOurSite(page);
   if (p) throw new Error(p);
+  const b = await built(page);
+  if (b) throw new Error(b);
+}
+
+/**
+ * Pages that build a league stream a "Building your league" screen first
+ * (BuildingPage, main[aria-busy="true"]) inside a Suspense boundary. After a
+ * client-side tap, waitForURL resolves when the URL changes and networkidle is
+ * already reached, so a check that reads the page right away reads the
+ * building screen, not the page (incident #470). Every read waits here first.
+ * A page still building after BUILD_TIMEOUT_MS is a real fault and is named.
+ */
+const BUILD_TIMEOUT_MS = 60_000;
+async function built(page) {
+  const t0 = Date.now();
+  try {
+    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: BUILD_TIMEOUT_MS });
+  } catch {
+    return `page still building after ${Math.round((Date.now() - t0) / 1000)} s`;
+  }
+  return null;
 }
 
 async function noHorizontalScroll(page) {
@@ -175,6 +196,8 @@ async function signIn(page) {
   await page.locator("button, input[type=submit]").first().click();
   await page.waitForURL(/\/home/, { timeout: 60_000 });
   await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+  const b = await built(page);
+  if (b) throw new Error(`/home: ${b}`);
 }
 
 /**
@@ -220,6 +243,84 @@ function namesIn(move) {
   return words
     .map((w) => w.split(/\s+/).filter((x) => !stop.test(x)).join(" "))
     .filter((w) => w.split(" ").length >= 2);
+}
+
+/**
+ * The lineup page an email or /home lineup button opens (/lineup/{id}). Live
+ * data decides the state, so the checks follow it:
+ * - A change to make ("Fix"): the page is the fix step. The changes are listed
+ *   as steps, the league-name check sits above the Sleeper button, Sleeper is
+ *   the first and only filled button, and the long call paragraph is gone
+ *   (Isaiah, 2026-12-05: "email says to fix as CTA, so I expect next screen to
+ *   be a spot I fix it").
+ * - Nothing to change: our league page is the main button (Isaiah, 2026-12-04),
+ *   Sleeper is a plain secondary link, and the tap lands on the league page.
+ * Either way no Sleeper label names a league and nothing scrolls sideways.
+ */
+async function lineupPageJourney(page, width, id, nameRe) {
+  const problems = [];
+  await open(page, `/lineup/${id}?u=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
+  for (const check of [noHorizontalScroll, noErrorBoundary]) {
+    const p = await check(page);
+    if (p) problems.push(`${width}: ${p}`);
+  }
+  const links = await page.locator("main a").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href") || "", text: (a.innerText || "").trim(), action: a.getAttribute("data-action"), cls: a.className || "" })));
+  const body = await page.locator("main").innerText();
+  for (const l of links.filter((l) => /sleeper\.(com|app)/.test(l.href))) {
+    if (l.action !== "sleeper") problems.push(`a Sleeper link is not the marked one: "${l.text}"`);
+    if ((nameRe && nameRe.test(l.text)) || /^open .* in sleeper/i.test(l.text)) problems.push(`Sleeper link promises a league: "${l.text}"`);
+  }
+  const promise = body.match(/open [^.\n]{0,40} in Sleeper/i);
+  if (promise) problems.push(`copy promises to open a league in Sleeper: "${promise[0]}"`);
+  const firstMain = links.find((l) => l.action);
+  const vh = page.viewportSize().height;
+  const fix = (await page.locator('main [data-section="steps"] li').count()) > 0;
+  if (fix) {
+    const steps = await page.locator('main [data-section="steps"] li').allInnerTexts();
+    if (!steps.every((s) => /^(Start|Put|Fill|Replace) /.test(s.trim()))) problems.push(`a step does not open with the move: ${steps.join(" | ")}`);
+    if (!firstMain || firstMain.action !== "sleeper") problems.push(`first action on the fix page is "${firstMain?.text}", not the Sleeper button`);
+    const filled = links.filter((l) => /\bbg-accent\b/.test(l.cls));
+    if (filled.length !== 1 || filled[0].action !== "sleeper") problems.push(`filled buttons on the fix page: ${filled.map((l) => l.text).join(", ") || "none"}`);
+    const check = body.search(/check that the top of Sleeper says/i);
+    const btnAt = body.search(/Make (the change|these changes) in Sleeper/);
+    if (check < 0) problems.push("no league-name check on the fix page");
+    if (btnAt < 0) problems.push("the Sleeper button does not say to make the change");
+    if (check >= 0 && btnAt >= 0 && check > btnAt) problems.push("the league-name check sits below the Sleeper button");
+    if (/Make \d+ changes?:/.test(body)) problems.push("the fix page repeats the long call paragraph");
+    const btn = page.locator('main a[data-action="sleeper"]');
+    const box = await btn.boundingBox();
+    if (!box || box.y + box.height > vh * 1.5) problems.push(`Sleeper button is ${box ? Math.round(box.y) : "?"}px down (viewport ${vh})`);
+    await btn.scrollIntoViewIfNeeded();
+    const p = await uncovered(page, btn, "Sleeper button");
+    if (p) problems.push(p);
+    const league = links.find((l) => l.action === "league");
+    if (!league || !league.href.startsWith(`/leagues/${id}`)) problems.push(`no secondary link to our league page (${league?.href})`);
+    return problems;
+  }
+  const primary = links.find((l) => l.action === "primary");
+  if (!primary) problems.push("no main action on the lineup page");
+  else {
+    if (!primary.href.startsWith(`/leagues/${id}`)) problems.push(`main action opens ${primary.href}, not our league page`);
+    if (/sleeper/i.test(primary.text) || /sleeper\.(com|app)/.test(primary.href)) problems.push(`main action sends to Sleeper: "${primary.text}"`);
+  }
+  if (firstMain && firstMain.action !== "primary") problems.push(`first action on the page is "${firstMain.text}", not our league page`);
+  if (/make the change|before you change/i.test(body)) problems.push("a page with nothing to change says to change something");
+  if (primary) {
+    const btn = page.locator('main a[data-action="primary"]');
+    const box = await btn.boundingBox();
+    if (!box || box.y + box.height > vh * 1.5) problems.push(`main action is ${box ? Math.round(box.y) : "?"}px down (viewport ${vh})`);
+    await btn.scrollIntoViewIfNeeded();
+    const p = await uncovered(page, btn, "main action");
+    if (p) problems.push(p);
+    await Promise.all([page.waitForURL(new RegExp(`/leagues/${id}`), { timeout: 90_000 }), btn.click()]);
+    await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+    const still = await built(page);
+    if (still) problems.push(`after tapping the main action: ${still}`);
+    const err = await noErrorBoundary(page);
+    if (err) problems.push(`after tapping the main action: ${err}`);
+    if (nameRe && !nameRe.test(await page.locator("main, body").first().innerText())) problems.push(`league page after the tap does not name ${nameRe.source}`);
+  }
+  return problems;
 }
 
 const JOURNEYS = [
@@ -373,46 +474,20 @@ const JOURNEYS = [
     pillar: "lineup-waivers",
     story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more (2026-12-04).",
     async run(page, width) {
-      const problems = [];
-      const id = process.env.JOURNEY_LINEUP_LEAGUE || LEAGUES[0]; // 12 Man. for the fixture user
-      await open(page, `/lineup/${id}?u=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
-      for (const check of [noHorizontalScroll, noErrorBoundary]) {
-        const p = await check(page);
-        if (p) problems.push(`${width}: ${p}`);
-      }
-      const links = await page.locator("main a").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href") || "", text: (a.innerText || "").trim(), action: a.getAttribute("data-action") })));
-      const primary = links.find((l) => l.action === "primary");
-      if (!primary) problems.push("no main action on the lineup page");
-      else {
-        if (!primary.href.startsWith(`/leagues/${id}`)) problems.push(`main action opens ${primary.href}, not our league page`);
-        if (/sleeper/i.test(primary.text) || /sleeper\.(com|app)/.test(primary.href)) problems.push(`main action sends to Sleeper: "${primary.text}"`);
-      }
-      const firstMain = links.find((l) => l.action);
-      if (firstMain && firstMain.action !== "primary") problems.push(`first action on the page is "${firstMain.text}", not our league page`);
-      for (const l of links.filter((l) => /sleeper\.(com|app)/.test(l.href))) {
-        if (l.action !== "sleeper") problems.push(`a Sleeper link is not the secondary one: "${l.text}"`);
-        if (/12 Man/i.test(l.text) || /^open .* in sleeper/i.test(l.text)) problems.push(`Sleeper link promises a league: "${l.text}"`);
-      }
-      const body = await page.locator("main").innerText();
-      const promise = body.match(/open [^.\n]{0,40} in Sleeper/i);
-      if (promise) problems.push(`copy promises to open a league in Sleeper: "${promise[0]}"`);
-      if (primary) {
-        const btn = page.locator('main a[data-action="primary"]');
-        const box = await btn.boundingBox();
-        const vh = page.viewportSize().height;
-        if (!box || box.y + box.height > vh * 1.5) problems.push(`main action is ${box ? Math.round(box.y) : "?"}px down (viewport ${vh})`);
-        await btn.scrollIntoViewIfNeeded();
-        const p = await uncovered(page, btn, "main action");
-        if (p) problems.push(p);
-        await Promise.all([page.waitForURL(new RegExp(`/leagues/${id}`), { timeout: 90_000 }), btn.click()]);
-        await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
-        const err = await noErrorBoundary(page);
-        if (err) problems.push(`after tapping the main action: ${err}`);
-        // The name check is for the fixture league; another user's league
-        // is checked by the URL match above.
-        if (id === FIXTURE_LEAGUES[0] && !/12 Man/.test(await page.locator("main, body").first().innerText())) problems.push("league page after the tap does not name 12 Man.");
-      }
-      return problems;
+      // 12 Man. for the fixture user; another user's first league otherwise.
+      const id = process.env.JOURNEY_LINEUP_LEAGUE || LEAGUES[0];
+      return lineupPageJourney(page, width, id, id === FIXTURE_LEAGUES[0] ? /12 Man/ : null);
+    },
+  },
+  {
+    id: "fix-lands-on-fix",
+    pillar: "lineup-waivers",
+    story: "Isaiah taps \"Fix Finders Keepers lineup\" in the Game Day email and expects to land where he makes the change (2026-12-05).",
+    async run(page, width) {
+      // Finders Keepers for the fixture user; another user's second league otherwise.
+      const fixture = USER.toLowerCase() === FIXTURE_USER;
+      const id = process.env.JOURNEY_FIX_LEAGUE || (fixture ? "1344495382889000960" : LEAGUES[1] || LEAGUES[0]);
+      return lineupPageJourney(page, width, id, id === "1344495382889000960" ? /Finders Keepers/ : null);
     },
   },
   {

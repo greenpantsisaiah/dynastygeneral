@@ -7,12 +7,19 @@
  * His question: why send him to Sleeper at all when our own league page has
  * the deeper read?
  *
+ * Then (Isaiah, 2026-12-05, Finders Keepers): the email's "Fix Finders Keepers
+ * lineup" button landed on more advice, and he made the change through the
+ * small Sleeper link. A "Fix" button must land on the fix.
+ *
  * On the committed real-league snapshot, for every league the user is in
  * (12 Man. first), the rendered lineup page must:
- *   - make our own league page its main action, read as this user,
+ *   - with a change to make: list it as steps (no long call paragraph), check
+ *     the league name above the button, and make "Make the change in Sleeper"
+ *     the first and only filled button; our league page and Coach secondary,
+ *   - with nothing to change: make our own league page its main action, read
+ *     as this user, with Sleeper a secondary link,
  *   - offer Coach opened on this lineup,
- *   - keep Sleeper as a secondary link that names no league,
- *   - never promise to open a league in Sleeper, in any copy.
+ *   - never name a league on a Sleeper label or promise to open one in Sleeper.
  *
  *   npx tsx --tsconfig tsconfig.json evals/lineup-landing-in-app.test.ts
  */
@@ -21,6 +28,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { readFileSync } from "node:fs";
+import { BuildingPage, LEAGUE_BUILD_STEPS } from "../src/components/home/building-page";
 
 let passed = 0;
 let failed = 0;
@@ -37,7 +46,7 @@ async function main() {
   const snap = loadRealLeagueSnapshot(USER);
   installSnapshotFetch(snap);
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
-  const { buildLineupLanding, SLEEPER_CHANGE_LABEL, SLEEPER_OPEN_LABEL } = await import("../src/lib/email/game-day/landing");
+  const { buildLineupLanding, SLEEPER_OPEN_LABEL } = await import("../src/lib/email/game-day/landing");
   const { LineupLandingView } = await import("../src/components/lineup/lineup-landing");
   const ns = snap.nfl_state as { season: string; week: number };
   const leagues = (snap.leagues as Array<{ league: { league_id: string; name: string } }>).map((l) => l.league);
@@ -67,20 +76,43 @@ async function main() {
     const sleeper = anchors.find((a) => a.action === "sleeper");
     const first = anchors[0];
 
-    check(`${name}: the first link on the page is the main action`, first?.action === "primary", JSON.stringify(first));
-    check(`${name}: the main action opens our league page as this user`, primary?.href === `/leagues/${lg.league_id}?username=${USER}`, primary?.href);
-    check(`${name}: the main action is styled as the primary button and names no app but ours`, !!primary && /bg-accent/.test(primary.attrs) && !/sleeper/i.test(primary.text), primary?.text);
+    const league = anchors.find((a) => a.action === "league");
+    if (v.verb === "Fix") {
+      // Isaiah, 2026-12-05: "email says to fix as CTA, so I expect next screen to be a spot I fix it." The Fix page IS the fix step.
+      check(`${name}: a page with a change lists it as steps`, v.steps.length > 0 && v.steps.every((s) => text.includes(s.replace(/\.$/, ""))), v.steps.join(" | "));
+      check(`${name}: the fix page does not repeat the long call paragraph`, !text.includes(v.call), v.call.slice(0, 60));
+      check(`${name}: the first link on the fix page is Sleeper, styled as the main button`, first?.action === "sleeper" && /bg-accent/.test(first.attrs), JSON.stringify(first));
+      check(`${name}: the Sleeper button says to make the change and names no league`, !!sleeper && /^Make (the change|these changes) in Sleeper/.test(sleeper.text) && !sleeper.text.includes(name), sleeper?.text);
+      check(`${name}: the league-name check sits above the Sleeper button`, text.indexOf(`says "${name.replace(/\.+$/, "")}"`) >= 0 && text.indexOf(`says "${name.replace(/\.+$/, "")}"`) < text.indexOf(sleeper?.text ?? "\u0000"), text.slice(0, 400));
+      check(`${name}: our breakdown is a secondary link, as this user`, league?.href === `/leagues/${lg.league_id}?username=${USER}` && !/bg-accent/.test(league.attrs), JSON.stringify(league));
+      check(`${name}: no other primary button competes with Sleeper`, !primary, JSON.stringify(primary));
+    } else {
+      check(`${name}: the first link on the page is the main action`, first?.action === "primary", JSON.stringify(first));
+      check(`${name}: the main action opens our league page as this user`, primary?.href === `/leagues/${lg.league_id}?username=${USER}`, primary?.href);
+      check(`${name}: the main action is styled as the primary button and names no app but ours`, !!primary && /bg-accent/.test(primary.attrs) && !/sleeper/i.test(primary.text), primary?.text);
+      check(`${name}: Sleeper is a secondary link whose label names no league`, !!sleeper && !sleeper.text.includes(name) && !/bg-accent/.test(sleeper.attrs), JSON.stringify(sleeper));
+      check(`${name}: the Sleeper label just opens Sleeper (${v.verb})`, !!sleeper && sleeper.text.startsWith(SLEEPER_OPEN_LABEL), `${v.verb} | ${sleeper?.text}`);
+      check(`${name}: a call with nothing to change never says to change anything`, !/make the change|before you change/i.test(text), text.match(/[^.]*(make the change|before you change)[^.]*/i)?.[0]);
+      check(`${name}: no steps on a page with nothing to change`, v.steps.length === 0, v.steps.join(" | "));
+    }
     if (lineup) {
       check(`${name}: Coach opens on this lineup`, !!coach && coach.href.startsWith(`/leagues/${lg.league_id}/coach?username=${USER}&season=${ns.season}&ask=`), coach?.href);
     }
-    check(`${name}: Sleeper is a secondary link whose label names no league`, !!sleeper && !sleeper.text.includes(name) && !/bg-accent/.test(sleeper.attrs), JSON.stringify(sleeper));
-    // design-qa on #400: "Make the change" only when the call has a change; skipped, kicked off, optimal and unread states just open Sleeper.
-    const expected = v.verb === "Fix" ? SLEEPER_CHANGE_LABEL : SLEEPER_OPEN_LABEL;
-    check(`${name}: the Sleeper label follows the call (${v.verb})`, !!sleeper && sleeper.text.startsWith(expected), `${v.verb} | ${sleeper?.text}`);
-    check(`${name}: a call with nothing to change never says to change anything`, v.verb === "Fix" || !/make the change|before you change/i.test(text), text.match(/[^.]*(make the change|before you change)[^.]*/i)?.[0]);
+    if (/Finders Keepers/.test(name)) {
+      // His exact case: the email card said "Start Kyle Monangai for Jadarian Price", button "Fix Finders Keepers lineup".
+      check(`${name}: Isaiah's case lands on the Monangai-for-Price step`, v.verb === "Fix" && v.steps.some((s) => /^Start Kyle Monangai for Jadarian Price/.test(s)), v.steps.join(" | "));
+    }
     check(`${name}: no link sends the main path to sleeper.com`, anchors.filter((a) => /sleeper\.(com|app)/.test(a.href)).every((a) => a.action === "sleeper"), anchors.map((a) => a.href).join(" "));
     check(`${name}: no copy promises to open a league in Sleeper`, !/open [^.]{0,40} in Sleeper/i.test(text), text.match(/open [^.]{0,40} in Sleeper/i)?.[0]);
   }
+
+  // Incident #470: the league page streams a building screen first. The
+  // browser journeys wait for it to clear by its aria-busy marker; if the
+  // marker moves, the journeys would read the building screen as the page.
+  const building = renderToStaticMarkup(React.createElement(BuildingPage, { title: "Building your league", note: "x", steps: LEAGUE_BUILD_STEPS }));
+  check("building screen carries the aria-busy marker the journeys wait on", /aria-busy="true"/.test(building), building.slice(0, 120));
+  const journeys = readFileSync("scripts/journeys/run.cjs", "utf8");
+  check("journeys wait for the building screen to clear before reading a page", /aria-busy="true"/.test(journeys) && /await built\(page\)/.test(journeys));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);

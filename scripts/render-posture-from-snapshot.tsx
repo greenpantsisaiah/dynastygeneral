@@ -28,6 +28,8 @@ async function main() {
   const { leagueKind } = await import("../src/lib/email/build-brief");
   const { loadContendOrSellVerdict } = await import("../src/lib/strategy/verdict/load");
   const { loadPostureSeason } = await import("../src/lib/strategy/posture/season");
+  const { tradeWindow } = await import("../src/lib/strategy/verdict/trade-window");
+  const { buildFormatRulesFromSnapshot } = await import("../src/lib/engine/llm-contract");
   const { PostureBanner } = await import("../src/components/league/posture-banner");
   const ns = snap.nfl_state as { season: string; week?: number | string | null; season_type?: string | null };
   const nflWeek = ns.week != null ? Number(ns.week) : null;
@@ -61,7 +63,7 @@ async function main() {
       championHistory: null,
       season,
     });
-    parts.push(`<h2 class="mt-6 font-semibold">${lg.name}</h2>${renderToStaticMarkup(<PostureBanner posture={posture} longTerm />)}`);
+    parts.push(`<h2 class="mt-6 font-semibold">${lg.name}</h2>${renderToStaticMarkup(<PostureBanner posture={posture} longTerm tradesOpen={tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), nflWeek).open} />)}`);
     console.log(`${lg.name}: ${posture.headline}`);
   }
   const css = cssPath ? readFileSync(cssPath, "utf8") : "";

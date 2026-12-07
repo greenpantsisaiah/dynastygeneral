@@ -34,6 +34,10 @@ check("/home has a loading screen", read("src/app/home/loading.tsx").includes("H
 const hub = read("src/app/leagues/[leagueId]/page.tsx");
 check("league page shows its own building screen", /<Suspense fallback=\{<BuildingPage[^>]*steps=\{LEAGUE_BUILD_STEPS\}/.test(hub));
 // design-qa on #412: a segment loading.tsx also wrapped /coach, /pick, /trade and /aar.
+// design-qa #412 follow-up: notFound() inside the streamed boundary answered HTTP 200.
+const defaultExport = hub.slice(hub.indexOf("export default async function LeagueHubPage"), hub.indexOf("async function LeagueHub("));
+check("a bad league id 404s before the building screen streams", /notFound\(\)/.test(defaultExport) && defaultExport.indexOf("notFound()") < defaultExport.indexOf("<Suspense"));
+check("/home note matches the measured 14 to 21 seconds", read("src/app/home/loading.tsx").includes("15 to 20"));
 check("no league-segment loading.tsx wrapping the league subpages", !existsSync("src/app/leagues/[leagueId]/loading.tsx"));
 check("league copy is about one league", !/Several leagues/.test(hub) && /Building your league/.test(hub) && LEAGUE_BUILD_STEPS.every((s) => !/each league|your leagues/.test(s)));
 for (const [name, steps] of [["home", HOME_BUILD_STEPS], ["league", LEAGUE_BUILD_STEPS]] as const) {
@@ -42,6 +46,20 @@ for (const [name, steps] of [["home", HOME_BUILD_STEPS], ["league", LEAGUE_BUILD
   check(`${name}: the last step holds, never past the end`, stepAt(10 * 60_000, steps.length) === steps.length - 1);
   // C-007: the simulator declines before week 2 and in the playoffs, so no step claims it runs every load.
   check(`${name}: no always-on simulation claim`, steps.every((s) => !/simulat|5,000|seasons/i.test(s)));
+}
+
+console.log("\n2b. posture lens is trade-free once trades close");
+{
+  const banner = read("src/components/league/posture-banner.tsx");
+  const closed = banner.slice(banner.indexOf("export const LENS_CLOSED"), banner.indexOf("export function PostureBanner"));
+  const lines = [...closed.matchAll(/: "([^"]+)"/g)].map((m) => m[1]);
+  check("every lens has closed-window copy", lines.length === 6, String(lines.length));
+  for (const l of lines) {
+    const rest = l.replace(/^Trades are closed for the season\. /, "").replace(/until trading reopens|before trading reopens/g, "");
+    check(`closed lens names no trade action: ${l.slice(0, 40)}`, l.startsWith("Trades are closed for the season.") && !/\b(trade|sell|buy|offer|target|acquire|convert)\b/i.test(rest.replace(/selling aging starters waits/, "")), l);
+  }
+  const uses = [...hub.matchAll(/<PostureBanner[^>]*>/g)].map((m) => m[0]);
+  check("every league-page posture banner gets the trade window", uses.length > 0 && uses.every((u) => u.includes("tradesOpen={postureTradesOpen}")), uses.join(" | "));
 }
 
 console.log("\n3. sign-in page greets a new account");

@@ -25,7 +25,7 @@ export type RecommendedLens =
   | "balance_both"
   | "patient_build"
   | "preserve_capital"
-  | "evaluate_teardown";
+  | "collect_picks";
 
 export type FutureCapitalSummary = {
   /**

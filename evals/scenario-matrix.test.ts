@@ -24,6 +24,7 @@
  * regress silently after it merges.
  */
 
+import { planName } from "../src/lib/strategy/posture/plan";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -670,7 +671,8 @@ async function main() {
           const stepTime = (t: string) => t.match(/ by ((?:(?:Sun|Mon|Thu|Sat) )?\d+:\d+ (?:AM|PM)) CT/)?.[1] ?? "";
           const tieBad = steps.filter((t, i) => i > 0 && !!stepTime(t) && stepTime(t) === stepTime(steps[i - 1]) && rankOf(stepLeague(t)) > rankOf(stepLeague(steps[i - 1])));
           check(`${sc.name}: same-time moves list the higher-stakes playoff game first`, tieBad.length === 0, `${tieBad.join(" | ")} || ${box}`);
-          check(`${sc.name}: a no-fit fix is a free agent everywhere, never a waiver pickup`, !/waiver/i.test(email.text));
+          // The lineup part names a no-fit fix as a free agent; "Waivers" is its own part (option A, 2026-12-05).
+          check(`${sc.name}: a no-fit fix is a free agent everywhere, never a waiver pickup`, !/waiver/i.test(email.text.split(/\n2\. WAIVERS/)[0]));
           check(`${sc.name}: "That is your big game" never follows a list of other leagues`, !/Then [^.]*\. That is your big game/.test(panelHeadline(panel)), panelHeadline(panel));
           // A keep-in claim never says "outscores" with numbers that show the opposite (live week 16:
           // "Woody Marks outscores him this season (7.8 points a game to his 8.2)").
@@ -799,7 +801,7 @@ async function main() {
         check(`${sc.name}: weekly brief passes its own send lint`, brief.lint.length === 0, brief.lint.slice(0, 3).join(" | "));
         // design-qa #317 round 2, in every scenario (playoff weeks included): Sunday not Saturday, a 3-column
         // hindsight table on phones, the lineup button named for where it goes, and no model 'we' in the look-back.
-        check(`${sc.name}: look-back never points at a Saturday game-day email`, !/Saturday's game-day/.test(brief.text));
+        check(`${sc.name}: look-back never points at the Friday notice or the old Sunday send`, !/Friday's game-day|Sunday's game-day/.test(brief.text));
         if (brief.html.includes("Lineups in hindsight")) {
           const hh = brief.html.slice(brief.html.indexOf("Lineups in hindsight"));
           const hr = hh.slice(hh.indexOf("<table"), hh.indexOf("</tr>"));
@@ -847,12 +849,18 @@ async function main() {
           if (third) check(`${sc.name}: third-place games are never called consolation games`, !/consolation game/i.test(brief.text), brief.text.split("\n").find((x) => /consolation game/i.test(x)));
           // The brief promises a Sunday email only when Sunday has a lineup to read.
           const sunday = leagues.some(hasGameDayRead);
-          check(`${sc.name}: brief promises a game-day email only when one will come`, /Sunday's game-day email sets the lineups/.test(brief.text) === sunday, `game day reads: ${sunday}`);
+          check(`${sc.name}: brief promises a game-day email only when one will come`, /Saturday's game-day email sets the lineups/.test(brief.text) === sunday, `game day reads: ${sunday}`);
           check(`${sc.name}: rendered brief shows no season odds in a playoff week`, !/playoffs [<>]?\d+%/i.test(brief.text), brief.text.match(/.{40}playoffs [<>]?\d+%.{10}/i)?.[0]);
           check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
           check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);
           check(`${sc.name}: no "no result, no odds yet" after a played playoff round`, !/no result, no odds yet/.test(brief.text));
-          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
+          // Your dynasty plans: present exactly when a dynasty or keeper team has a plan, every plan word is the canonical name, in every clock (trades closed, bracket weeks).
+          const planned = leagues.filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan);
+          check(`${sc.name}: the plans section appears only when a dynasty or keeper team has a plan`, /YOUR DYNASTY PLANS/.test(brief.text) === (planned.length > 0), `${planned.length} plans`);
+          check(`${sc.name}: every plan in the brief is named by planName`, planned.every((l) => brief.text.includes(planName(l.plan!.category))), planned.map((l) => `${l.leagueName}:${l.plan!.category}`).join(", "));
+          check(`${sc.name}: no plan section line carries a simulated number in a bracket week`, !planned.some((l) => l.playoff) || !/YOUR DYNASTY PLANS[\s\S]*?%/.test(brief.text.split(/\n\n(?=[A-Z ]{12,}\n)/).find((b) => b.startsWith("YOUR DYNASTY PLANS")) ?? ""));
+          // A build line's top-3 share is a definition, not a simulated chance (team-build, 2026-12-05).
+          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "").replace(/[^\n]*of the top 15's value[^\n]*/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             if (!pc.result) continue;
             const name = leagues.find((x) => x.leagueId === lid)?.leagueName ?? lid;
@@ -860,8 +868,9 @@ async function main() {
             check(`${sc.name}: rendered brief shows the playoff result for ${name}`, /\b[WL] 1[03]0\.0-1[03]0\.0 in /.test(line), line);
           }
         }
-        const homeIds = new Set(items.map((i) => i.id));
-        const linked = [...brief.html.matchAll(/\/home\?item=([^"&]+)/g)].map((m) => decodeURIComponent(m[1]));
+        // The builds map is not a decision item: /home renders it (#builds) whenever the model has builds.
+        const homeIds = new Set([...items.map((i) => i.id), ...(model.builds ? ["builds"] : [])]);
+        const linked = [...brief.html.matchAll(/\/home\?item=([^"&#]+)/g)].map((m) => decodeURIComponent(m[1]));
         const dead = linked.filter((id) => !homeIds.has(id));
         check(`${sc.name}: every brief item link opens an item /home shows`, dead.length === 0, `${dead.length} of ${linked.length}: ${dead.slice(0, 2).join(", ")}`);
         for (const re of BANNED_COPY) check(`weekly brief copy is free of "${re.source}"`, !re.test(brief.text));
