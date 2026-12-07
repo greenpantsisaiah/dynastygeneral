@@ -115,7 +115,7 @@ export function rankHoleFreeAgents<C extends HoleCandidate>(
     const reason = backup
       ? `${s!.name}'s backup`
       : stepsIn && projected
-        ? `starts for ${c.startsFor!.name} (${c.startsFor!.injury})`
+        ? `${c.startsFor!.name}'s backup`
         : projected
         ? `projected ${fmtPts(pts)} points this week`
         : role
