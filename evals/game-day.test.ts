@@ -29,7 +29,8 @@ import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { buildSimInputFromSleeper } from "../src/lib/strategy/verdict/from-sleeper";
 import { openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
 import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
-import { buildIcs } from "../src/lib/email/game-day/ics";
+import { buildIcs, lintCalendarLinks } from "../src/lib/email/game-day/ics";
+import { GET as icsRoute } from "../src/app/api/calendar/ics/route";
 import type { WaiverClaim } from "../src/lib/email/trade-desk/waivers";
 import type { TradeItem } from "../src/lib/decisions/items";
 
@@ -868,6 +869,11 @@ console.log("send guard");
       check("approved design: the Saturday send of real week 13 matches every option A section", onSat.length === 0, onSat.join(" | "));
       check("approved design: the Saturday send names the skipped best ball league", skipped.length > 0 && skipped.every((x) => emSat.text.includes(x.leagueName)), JSON.stringify(skipped));
       check("approved design: the Saturday send passes its own lint", emSat.lint.length === 0, emSat.lint.join(" | "));
+      // Calendar links are checked at send time, so the public route can 400 junk without an incident (coordinator, 2026-12-07).
+      const icsLinks = [...emSat.html.matchAll(/href="([^"]*\/api\/calendar\/ics\?[^"]*)"/g)];
+      check("calendar: the real Saturday send carries an Apple / Outlook link and every one builds a file", icsLinks.length > 0 && lintCalendarLinks(emSat.html, sat).length === 0, String(icsLinks.length));
+      const brokeIcs = emSat.html.replace(/(\/api\/calendar\/ics\?[^"]*?d=)[^&"]*/, "$1garbage");
+      check("calendar: a calendar link that would not build a file fails the send lint", brokeIcs !== emSat.html && lintCalendarLinks(brokeIcs, sat).length === 1);
       // The free-agent tag is the mockup's depth form "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
       const oldTag = emSat.html.replace("Devin Singletary (NYG RB2)", "Devin Singletary (NYG RB, Cam Skattebo's backup)");
       check("approved design: the contract catches the old backup tag", oldTag !== emSat.html && checkDesignContract(oldTag, GAME_DAY_OPTION_A).some((e) => /backup/.test(e)));
@@ -983,9 +989,20 @@ console.log("send guard");
   check("partial split: 3 fill-in games dropped, 8 kept at 6.0", !!read && read.roleShift?.fillInGames === 3 && read.ppg?.games === 8 && Math.abs(read.ppg.raw - 6) < 1e-9, JSON.stringify(read?.ppg));
 }
 
-if (failed > 0) {
-  console.log(`\n${failed} failed`);
-  process.exit(1);
-}
-console.log("\nall game-day checks passed");
+void (async () => {
+  // The route is public: a junk link is a 400 and logs no error (an error log opens an incident per request).
+  const errs: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => { errs.push(a); };
+  const bad = await icsRoute(new Request("https://dynastygeneral.app/api/calendar/ics?d=garbage&t=x"));
+  const good = await icsRoute(new Request("https://dynastygeneral.app/api/calendar/ics?d=20261206T163000Z%2F20261206T164500Z&t=x&n=y"));
+  console.error = orig;
+  check("calendar route: a junk link answers 400 and logs no error", bad.status === 400 && errs.length === 0, JSON.stringify(errs));
+  check("calendar route: a good link answers the file", good.status === 200 && (await good.text()).includes("DTSTART:20261206T163000Z"));
 
+  if (failed > 0) {
+    console.log(`\n${failed} failed`);
+    process.exit(1);
+  }
+  console.log("\nall game-day checks passed");
+})();
