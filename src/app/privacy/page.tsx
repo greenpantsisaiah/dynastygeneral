@@ -18,7 +18,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 font-mono text-xs uppercase tracking-[0.18em] text-muted-2">
-            Last updated 2026-12-03
+            Last updated 2026-12-06
           </p>
 
           <div className="mt-8 space-y-6 text-sm leading-relaxed text-muted sm:text-base">
@@ -100,6 +100,15 @@ export default function PrivacyPage() {
                   managers it names, its deadline, and when it was sent. We
                   keep them so the app shows the same call until its
                   deadline and the next brief can check how it played out.
+                </li>
+                <li>
+                  Whether you opened an email and which of its links you
+                  clicked. Our email provider (Resend) records this with a
+                  small image in the email and by routing links through
+                  its servers, and keeps that record per email on its
+                  systems. We use it only to count how each kind of email
+                  performs; our reports show totals per kind of email and
+                  name no one.
                 </li>
               </ul>
               <p className="mt-4">
@@ -271,7 +280,8 @@ export default function PrivacyPage() {
                 <li>
                   <strong>Resend</strong> delivers the weekly brief and
                   other product email. It receives your email address and
-                  the content of each email.
+                  the content of each email, and records whether each
+                  email was opened and which links were clicked.
                 </li>
                 <li>
                   <strong>Google Tag Manager</strong> measures site usage

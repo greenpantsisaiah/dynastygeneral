@@ -123,6 +123,8 @@ export type FunnelEventRow = {
   event: "landing_view" | "signup_form_start" | "signup_submit" | "signup_result";
   outcome: string | null;
   visit_id: string | null;
+  /** Ad / creator campaign tag (issue #461); absent on older loaders. */
+  utm_campaign?: string | null;
 };
 
 export type CoachMessage = { user_id: string; created_at: string };
