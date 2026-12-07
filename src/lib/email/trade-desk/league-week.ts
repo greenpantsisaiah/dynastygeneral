@@ -133,6 +133,8 @@ export function buildLeagueWeek(args: {
   valueById?: Record<string, number>;
   /** Snapshot league_type: what the user may offer a seller (offerablePieces). Defaults to redraft (the strict rule). */
   leagueType?: "redraft" | "keeper" | "dynasty";
+  /** Players a seller line never offers: a build plan's young core (plan-read keep), so League shifts and Your dynasty plans agree. */
+  protectedIds?: Set<string>;
   /** NFL teams with a game in the week ahead; null or absent skips the bye check. */
   playingTeams?: Set<string> | null;
 }): LeagueWeek {
@@ -249,7 +251,7 @@ export function buildLeagueWeek(args: {
             : alive && (hurt || intoHunt)
               ? "buyer"
               : null;
-      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType, offered, playingTeams: args.playingTeams, recent }) : null;
+      const act = role ? shiftAction({ role, roster: r, me, sim, hurt: hurt ? { name, position: hurt.position ?? null } : null, players: args.players, valueById: args.valueById, playoffPct: b, leagueType: args.leagueType, offered, protectedIds: args.protectedIds, playingTeams: args.playingTeams, recent }) : null;
       shifts.push({
         roster_id: r.roster_id,
         manager: r.manager,
@@ -309,6 +311,8 @@ export function shiftAction(a: {
   leagueType?: "redraft" | "keeper" | "dynasty";
   /** Give pieces already offered to another seller in this league; the pick is added to it. */
   offered?: Set<string>;
+  /** Never offered (a build plan's young core). */
+  protectedIds?: Set<string>;
   /** NFL teams with a game in the week ahead (null: schedule unknown, no bye check). */
   playingTeams?: Set<string> | null;
   /** Recent points (recentProductionReader over this league's finished weeks). */
@@ -350,7 +354,7 @@ export function shiftAction(a: {
     // an injured or older piece only on the rebuilder's terms.
     const rebuilding = a.playoffPct != null && a.playoffPct < 0.5;
     const bench = a.me.player_ids
-      .filter((id) => !myStarters.has(id) && !a.offered?.has(id))
+      .filter((id) => !myStarters.has(id) && !a.offered?.has(id) && !a.protectedIds?.has(id))
       .map((id) => {
         const p = a.players?.get(id);
         return { player_id: id, name: playerName(p), position: pos(p), value: v(id), age: typeof p?.age === "number" ? p.age : null, status: p?.injury_status ?? null };

@@ -27,6 +27,8 @@ import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
 import { topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
+import type { PlanRead } from "@/lib/strategy/posture/plan-read";
+import { buildPlansSection, type PlansSection } from "./plans";
 
 export type LeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 export type BriefTier = "free" | "pro";
@@ -57,6 +59,10 @@ export interface DeskLeague {
   rosteredIds?: string[];
   /** The user's own player ids in this league (taxi and reserve included). */
   myPlayerIds?: string[];
+  /** Dynasty and keeper only: the facts behind this team's plan (plan-read.ts). */
+  plan?: PlanRead | null;
+  /** The league's playoff calendar, for the date a closed trade window reopens (tradeReopens). */
+  playoffRules?: { playoffWeekStart: number; playoffTeams: number; playoffRoundType: number } | null;
 }
 
 export interface DeskLookBack {
@@ -188,6 +194,8 @@ export interface TradeDeskModel {
   claimHolds?: ClaimHold[];
   /** "Dec 6": the next game-day email, for the look-back's empty state. Null without a send time. */
   nextGameDay?: string | null;
+  /** "Your dynasty plans": one card per dynasty or keeper team (plans.ts). Null when the reader has none. */
+  plans?: PlansSection | null;
 }
 
 export function buildTradeDeskModel(args: {
@@ -234,6 +242,7 @@ export function buildTradeDeskModel(args: {
     );
     return { ...l, week: { ...l.week, shifts } };
   });
+  const claims = topClaims(args.leagues.flatMap((l) => l.waivers ?? []));
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -266,7 +275,7 @@ export function buildTradeDeskModel(args: {
     aheadWeek: args.resultsWeek + 1,
     sims: DEFAULT_SIMS,
     cards,
-    claims: topClaims(args.leagues.flatMap((l) => l.waivers ?? [])),
+    claims,
     claimHolds: args.leagues.flatMap((l) => l.waiverHolds ?? []),
     leagues,
     recsByLeague,
@@ -275,6 +284,7 @@ export function buildTradeDeskModel(args: {
     fell,
     tradeByPassed,
     nextGameDay: args.now ? nextGameDayLabel(args.now) : null,
+    plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1, now: args.now ?? null, claims }),
   };
 }
 

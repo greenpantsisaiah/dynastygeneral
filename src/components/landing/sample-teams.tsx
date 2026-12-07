@@ -1,4 +1,5 @@
 import { YourTeams, type TeamTile } from "@/components/home/decision-feed";
+import { planName } from "@/lib/strategy/posture/plan";
 import { teamTile, type LeagueCharacter } from "@/lib/decisions/character";
 import { sampleYears } from "@/lib/landing/sample-time";
 
@@ -51,7 +52,7 @@ export function sampleCharacters(now: Date): SampleCharacter[] {
     name: "Superflex Startup",
     c: {
       kind: "dynasty",
-      posture: { category: "rebuilder", headline: `Patient build: 11th of 12 in roster value, 4 future firsts through ${y.fourthDraft}. Title window opens ${y.plus2}.` },
+      posture: { category: "rebuilder", headline: `${planName("rebuilder")}: 11th of 12 in roster value, 4 future firsts through ${y.fourthDraft}. Title window opens ${y.plus2}.` },
       strongest: { position: "QB", rank: 2, total: 12 },
       weakest: { position: "RB", rank: 12, total: 12 },
       me: { wins: 3, losses: 9, ties: 0, playoff_pct: 0.05, title_pct: 0.01 },
