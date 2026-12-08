@@ -47,6 +47,11 @@ export interface ComposedBrief {
   lint: string[];
   /** Repeated sentences cut from their later spot before the lint ran again. */
   repaired: string[];
+  /**
+   * Size steps taken so the email fits under MAX_HTML_BYTES (the plans
+   * section shortened). Not a content fault: logged without opening an incident.
+   */
+  compacted: string[];
   /** The shared decision items and digest the email was written from (/home reads the same). */
   items: DecisionItem[];
   digest: DecisionDigest;
@@ -106,7 +111,7 @@ export function composeWeeklyBrief(args: {
     if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES || !model.plans) break;
     html = renderDeskHtml({ ...r, compact: level });
     text = renderDeskText({ ...r, compact: level });
-    compacted.push(level === 1 ? "Plans shortened to one line each to fit the size limit" : `Plans listed up to ${COMPACT_PLAN_ROWS}, the rest linked, to fit the size limit`);
+    compacted.push(level === 1 ? "each plan printed as one line" : `the first ${COMPACT_PLAN_ROWS} plans printed as one line, the rest named with a link`);
   }
   const { items, digest } = buildDecisionItems({ model, season });
   const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
@@ -122,7 +127,7 @@ export function composeWeeklyBrief(args: {
   let lint = runLint();
   // A sentence that renders twice is cut from its later spot, then the lint
   // runs again (2026-12-02: one repeated line held 15 whole briefs).
-  let repaired: string[] = [...compacted];
+  let repaired: string[] = [];
   // The hidden inbox preheader repeats the subject on purpose and comes
   // first in the HTML, so it never counts: cutting the "later" copy there
   // would empty the visible hero instead (reviewer, PR #345).
@@ -132,7 +137,7 @@ export function composeWeeklyBrief(args: {
     if (fixed.removed.length) {
       html = fixed.html;
       text = fixed.text;
-      repaired = [...compacted, ...fixed.removed];
+      repaired = fixed.removed;
       lint = runLint();
     }
   }
@@ -145,14 +150,14 @@ export function composeWeeklyBrief(args: {
     html = html.replace(/<body([^>]*)>/, `<body$1><div style="background-color:#FFF4D6;color:#7A4B00;font:600 13px/1.5 sans-serif;padding:12px 16px;">${esc(staleNote)}</div>`);
     text = `${staleNote}\n\n${text}`;
   }
-  if (args.preview && lint.length > 0) {
+  if (args.preview && (lint.length > 0 || compacted.length > 0)) {
     const { block, warn } = classifyLint(lint);
-    const lines = [...block.map((l) => `Holds this email: ${l}`), ...warn.map((l) => `Sends anyway, flagged: ${l}`), ...repaired.map((l) => `Removed a repeat: ${l}`)];
+    const lines = [...block.map((l) => `Holds this email: ${l}`), ...warn.map((l) => `Sends anyway, flagged: ${l}`), ...repaired.map((l) => `Removed a repeat: ${l}`), ...compacted.map((l) => `Shortened to fit: ${l}`)];
     const banner = `<div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content check found:<br>${lines.map(esc).join("<br>")}</div>`;
     html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
     text = `PREVIEW ONLY. The content check found:\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
   }
-  return { subject, html, text, lint, repaired, items, digest, claims: model.claims ?? [] };
+  return { subject, html, text, lint, repaired, compacted, items, digest, claims: model.claims ?? [] };
 }
 
 /**

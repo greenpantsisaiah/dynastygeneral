@@ -917,17 +917,25 @@ function plansCompactRows(s: PlansSection, level: 1 | 2): { rows: PlansEntry[]; 
   const rows = level === 2 ? s.entries.slice(0, COMPACT_PLAN_ROWS) : s.entries;
   return { rows, more: s.entries.length - rows.length };
 }
+/** One line per plan: the chip, the verdict word, and the fact that earns it (a leak names the pick and who has it). */
 function plansEntryLine(e: PlansEntry): string {
   const c = e.card;
-  return [c.chip.replace(" \u00b7 ", ", "), c.verdict?.label].filter(Boolean).join(". ");
+  const head = [c.chip.replace(" \u00b7 ", ", "), c.verdict?.label].filter(Boolean).join(". ");
+  return c.verdictLine ? `${head}. ${c.verdictLine.replace(/\.$/, "")}` : head;
 }
+/** Said above a shortened plans section, so the reader knows the full card is one tap away. */
+export const PLANS_SHORTENED_NOTE = "Shortened to fit this email. Tap a league to read its full plan.";
+const moreLeaguesLabel = (more: number) => `${more} more ${more === 1 ? "plan" : "plans"}, each on its league page:`;
 function plansCompactHtml(s: PlansSection, m: TradeDeskModel, appUrl: string, level: 1 | 2): string {
   const { rows, more } = plansCompactRows(s, level);
   const list = rows
     .map((e) => `<div style="padding:8px 0;border-top:1px solid ${C.rule};font:13px/1.45 ${SANS};color:${C.ink2};">${dot(e.dot)}<a href="${esc(`${leagueHref(appUrl, m, e.leagueId)}#plan`)}" style="font-weight:600;color:${PLAN_PURPLE};">${esc(e.leagueName)}</a>: ${esc(plansEntryLine(e))}</div>`)
     .join("");
-  const moreLine = more > 0 ? `<div style="padding:8px 0;border-top:1px solid ${C.rule};font:600 13px ${SANS};"><a href="${esc(appUrl.replace(/\/$/, ""))}/home" style="color:${PLAN_PURPLE};">${more} more ${more === 1 ? "plan" : "plans"} on your home page &rarr;</a></div>` : "";
-  return `<div style="margin-top:10px;">${list}${moreLine}</div>`;
+  const rest = s.entries.slice(rows.length);
+  const moreLine = more > 0
+    ? `<div style="padding:8px 0;border-top:1px solid ${C.rule};font:13px/1.6 ${SANS};color:${C.ink2};">${esc(moreLeaguesLabel(more))} ${rest.map((e) => `<a href="${esc(`${leagueHref(appUrl, m, e.leagueId)}#plan`)}" style="font-weight:600;color:${PLAN_PURPLE};">${esc(e.leagueName)}</a>`).join(", ")}</div>`
+    : "";
+  return `<div style="margin-top:6px;font:12px/1.45 ${SANS};color:${C.mute};">${esc(PLANS_SHORTENED_NOTE)}</div><div style="margin-top:8px;">${list}${moreLine}</div>`;
 }
 function plansHtml(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): string {
   const s = m.plans;
@@ -948,8 +956,12 @@ function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): str
   const out = [PLANS_KICKER.toUpperCase(), s.headline, ""];
   if (level > 0) {
     const { rows, more } = plansCompactRows(s, level as 1 | 2);
+    out.push(PLANS_SHORTENED_NOTE, "");
     for (const e of rows) out.push(`${e.leagueName}: ${plansEntryLine(e)}. ${leagueHref(appUrl, m, e.leagueId)}#plan`);
-    if (more > 0) out.push(`${more} more ${more === 1 ? "plan" : "plans"} on your home page: ${appUrl.replace(/\/$/, "")}/home`);
+    if (more > 0) {
+      out.push(moreLeaguesLabel(more));
+      for (const e of s.entries.slice(rows.length)) out.push(`${e.leagueName}: ${leagueHref(appUrl, m, e.leagueId)}#plan`);
+    }
     if (s.oneSeasonLine) out.push(s.oneSeasonLine);
     out.push("");
     return out;
