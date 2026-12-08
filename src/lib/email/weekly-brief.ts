@@ -10,8 +10,8 @@
  */
 
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
-import { COMPACT_PLAN_ROWS, deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
-import { MAX_HTML_BYTES, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
+import { deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
+import { lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
@@ -97,17 +97,6 @@ export function composeWeeklyBrief(args: {
   const subject = deskSubject(model);
   let html = renderDeskHtml(r);
   let text = renderDeskText(r);
-  // Size fallback: Gmail clips past ~102 KB, so the lint holds an email over
-  // MAX_HTML_BYTES. Before that hold, shorten the plans section (one line per
-  // plan, then the first few plus a link) so a reader with many leagues still
-  // gets the brief (2026-12-08: a 24-league reader rendered 132 KB).
-  const compacted: string[] = [];
-  for (const level of [1, 2] as const) {
-    if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES || !model.plans) break;
-    html = renderDeskHtml({ ...r, compact: level });
-    text = renderDeskText({ ...r, compact: level });
-    compacted.push(level === 1 ? "Plans shortened to one line each to fit the size limit" : `Plans listed up to ${COMPACT_PLAN_ROWS}, the rest linked, to fit the size limit`);
-  }
   const { items, digest } = buildDecisionItems({ model, season });
   const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
     model,
@@ -122,7 +111,7 @@ export function composeWeeklyBrief(args: {
   let lint = runLint();
   // A sentence that renders twice is cut from its later spot, then the lint
   // runs again (2026-12-02: one repeated line held 15 whole briefs).
-  let repaired: string[] = [...compacted];
+  let repaired: string[] = [];
   // The hidden inbox preheader repeats the subject on purpose and comes
   // first in the HTML, so it never counts: cutting the "later" copy there
   // would empty the visible hero instead (reviewer, PR #345).
@@ -132,7 +121,7 @@ export function composeWeeklyBrief(args: {
     if (fixed.removed.length) {
       html = fixed.html;
       text = fixed.text;
-      repaired = [...compacted, ...fixed.removed];
+      repaired = fixed.removed;
       lint = runLint();
     }
   }

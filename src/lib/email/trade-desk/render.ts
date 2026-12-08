@@ -50,18 +50,7 @@ export interface DeskRenderArgs {
   sendDate: Date;
   /** nfl_state.season, for the item ids the buttons deep-link to on /home. */
   season: string;
-  /**
-   * Size fallback (composeWeeklyBrief): 0 renders in full. 1 prints each
-   * dynasty plan as one line with its link instead of a full card and drops
-   * the plans map; 2 also lists at most COMPACT_PLAN_ROWS plans in the email
-   * and points to the rest on the app. Used only when the full email is over
-   * MAX_HTML_BYTES (a 24-league reader hit 132 KB on 2026-12-08).
-   */
-  compact?: 0 | 1 | 2;
 }
-
-/** Plans listed in the email at compact level 2; the rest are one tap away. */
-export const COMPACT_PLAN_ROWS = 8;
 
 const C = {
   bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4",
@@ -913,47 +902,18 @@ ${c.statLine ? `<div style="margin-top:3px;font:13px/1.45 ${SANS};color:${C.ink2
 <div style="margin-top:6px;font:14px/1.45 ${SANS};color:${C.ink};">${esc(c.move.text)}${c.rootLine ? ` ${esc(c.rootLine)}` : ""}</div>
 <div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">${esc(e.leagueName)}: your plan &rarr;</a></div></div>`;
 }
-function plansCompactRows(s: PlansSection, level: 1 | 2): { rows: PlansEntry[]; more: number } {
-  const rows = level === 2 ? s.entries.slice(0, COMPACT_PLAN_ROWS) : s.entries;
-  return { rows, more: s.entries.length - rows.length };
-}
-function plansEntryLine(e: PlansEntry): string {
-  const c = e.card;
-  return [c.chip.replace(" \u00b7 ", ", "), c.verdict?.label].filter(Boolean).join(". ");
-}
-function plansCompactHtml(s: PlansSection, m: TradeDeskModel, appUrl: string, level: 1 | 2): string {
-  const { rows, more } = plansCompactRows(s, level);
-  const list = rows
-    .map((e) => `<div style="padding:8px 0;border-top:1px solid ${C.rule};font:13px/1.45 ${SANS};color:${C.ink2};">${dot(e.dot)}<a href="${esc(`${leagueHref(appUrl, m, e.leagueId)}#plan`)}" style="font-weight:600;color:${PLAN_PURPLE};">${esc(e.leagueName)}</a>: ${esc(plansEntryLine(e))}</div>`)
-    .join("");
-  const moreLine = more > 0 ? `<div style="padding:8px 0;border-top:1px solid ${C.rule};font:600 13px ${SANS};"><a href="${esc(appUrl.replace(/\/$/, ""))}/home" style="color:${PLAN_PURPLE};">${more} more ${more === 1 ? "plan" : "plans"} on your home page &rarr;</a></div>` : "";
-  return `<div style="margin-top:10px;">${list}${moreLine}</div>`;
-}
-function plansHtml(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): string {
+function plansHtml(m: TradeDeskModel, appUrl: string): string {
   const s = m.plans;
   if (!s) return "";
-  if (level > 0) {
-    const tail = s.oneSeasonLine ? `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(s.oneSeasonLine)}</div>` : "";
-    return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">Week ${s.week}</span>${PLANS_KICKER}</div>
-${h(esc(s.headline), 21, 8)}${plansCompactHtml(s, m, appUrl, level as 1 | 2)}${tail}`, PLAN_PURPLE);
-  }
   const mids = s.middles.map((x) => `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};border-top:1px solid ${C.rule};margin-top:6px;">${esc(x.leagueName)} (${esc(KIND_LABEL[x.kind].toLowerCase())}) reads ${esc(x.line)}</div>`).join("");
   const tail = s.oneSeasonLine ? `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(s.oneSeasonLine)}</div>` : "";
   return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">Week ${s.week}</span>${PLANS_KICKER}</div>
 ${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${plansMapHtml(s)}${s.entries.map((e) => plansEntryHtml(e, m, appUrl)).join("")}${mids}${tail}`, PLAN_PURPLE);
 }
-function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): string[] {
+function plansText(m: TradeDeskModel, appUrl: string): string[] {
   const s = m.plans;
   if (!s) return [];
   const out = [PLANS_KICKER.toUpperCase(), s.headline, ""];
-  if (level > 0) {
-    const { rows, more } = plansCompactRows(s, level as 1 | 2);
-    for (const e of rows) out.push(`${e.leagueName}: ${plansEntryLine(e)}. ${leagueHref(appUrl, m, e.leagueId)}#plan`);
-    if (more > 0) out.push(`${more} more ${more === 1 ? "plan" : "plans"} on your home page: ${appUrl.replace(/\/$/, "")}/home`);
-    if (s.oneSeasonLine) out.push(s.oneSeasonLine);
-    out.push("");
-    return out;
-  }
   for (const e of s.entries) {
     const c = e.card;
     out.push(`${e.leagueName}: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.rootLine ? ` ${c.rootLine}` : ""}`, `${e.leagueName}: your plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
@@ -1006,7 +966,7 @@ ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px
   // Order (Isaiah, 2026-12-07): what happened last week and who moved come
   // first, the moves next, the long per-league plan read last. "Lineups in
   // hindsight" and "Checked waivers" are out of the email (unclear, no action).
-  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl) + plansHtml(m, a.appUrl, a.compact ?? 0) + founder;
+  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl) + plansHtml(m, a.appUrl) + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -1075,7 +1035,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
   out.push(...claimsText(m, a.appUrl));
   if (m.leagues.length) out.push(...lookBackText(m), "");
   out.push(...buildsText(m, a.appUrl));
-  out.push(...plansText(m, a.appUrl, a.compact ?? 0));
+  out.push(...plansText(m, a.appUrl));
   out.push("", founderAsk(m), "Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", "Isaiah, founder", "");
   out.push(METHOD(m), VALUES_CREDIT_PLAIN, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   return out.join("\n");
