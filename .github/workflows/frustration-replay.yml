@@ -1,0 +1,41 @@
+name: frustration-replay
+
+# Can a clean-context grader catch what reached Isaiah? Replays the 26
+# severity-3 frustrations (evals/frustration-replay/cases.json) through a
+# grader on a different model from the builders. Scored as catch rate (target
+# 20 of 26) and false alarms on the fixed versions (3 or fewer). Weekly before
+# the Monday brief, on demand, and on a PR labelled `frustration-replay`.
+# Cost: about $1 a run on Sonnet. Without ANTHROPIC_API_KEY it builds the
+# prompts and passes.
+
+on:
+  schedule:
+    - cron: "30 13 * * 1" # Monday 7:30 AM Central
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Grader model: sonnet or haiku"
+        required: false
+        default: "sonnet"
+  pull_request:
+    types: [labeled]
+
+jobs:
+  replay:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'frustration-replay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        model: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.model)) || fromJSON('["sonnet","haiku"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Replay
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/frustration-replay.ts --model ${{ matrix.model }}
