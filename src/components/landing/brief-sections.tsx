@@ -25,19 +25,22 @@ export function GameDaySection() {
           </h2>
           <ul className="mt-6 space-y-4 text-sm leading-relaxed text-muted">
             <li>
-              <span className="font-semibold text-foreground">Your weekend forecast.</span>{" "}
-              Your chance to win each matchup, from 5,000 simulated seasons of
-              that league.
+              <span className="font-semibold text-foreground">This weekend.</span>{" "}
+              Your chance to win each game, from 5,000 simulated seasons of
+              that league, biggest playoff swing first. Under each one: what
+              a win or a loss does to your playoff chance, and the last score
+              if it&apos;s a rematch or a revenge game.
             </li>
             <li>
-              <span className="font-semibold text-foreground">The game that matters.</span>{" "}
-              Your playoff chance with a win and with a loss, and the score
-              from last time if it&apos;s a rematch or a revenge game.
+              <span className="font-semibold text-foreground">Your moves, once each.</span>{" "}
+              Lineups, waivers and trades, in that order. Each lineup change
+              by name with its league, its deadline and one reason. Leagues
+              with nothing to change are named once.
             </li>
             <li>
-              <span className="font-semibold text-foreground">Lineup fixes.</span>{" "}
-              Starters on bye or carrying an injury tag, and bench players who
-              clearly beat a starter, by name.
+              <span className="font-semibold text-foreground">The inactives check.</span>{" "}
+              Starters who are game-time decisions, what to do in each league
+              if one is ruled out, and a calendar reminder for the check.
             </li>
             <li>
               <span className="font-semibold text-foreground">Who to root for.</span>{" "}

@@ -41,8 +41,8 @@ export function methodLine(p: LineupPanel): string {
   return `${simmed ? SIM_METHOD : ""}${bracket}${REST_METHOD}${matchup}`;
 }
 /** Isaiah, 2026-12-05: ask about the decision he is stuck on, with Coach one tap away. */
-const ASK = "What's one decision you're stuck on before kickoff?";
-const ASK_SUB = "Hit reply and I'll read it, or ask Coach now for an answer in a minute.";
+export const ASK = "What's one decision you're stuck on before kickoff?";
+export const ASK_SUB = "Hit reply and I'll read it, or ask Coach now for an answer in a minute.";
 
 export interface GameDayEmail {
   subject: string;
