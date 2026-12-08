@@ -910,8 +910,12 @@ function plansEntryHtml(e: PlansEntry, m: TradeDeskModel, appUrl: string): strin
 <div style="margin-top:4px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.definitionLine)}</div>
 ${verdict}${c.verdictLine ? `<div style="margin-top:4px;font:700 16px/1.35 ${SERIF};color:${C.ink};">${esc(c.verdictLine)}</div>` : ""}
 ${c.statLine ? `<div style="margin-top:3px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.statLine)}</div>` : ""}
-<div style="margin-top:6px;font:14px/1.45 ${SANS};color:${C.ink};">${esc(c.move.text)}${c.rootLine ? ` ${esc(c.rootLine)}` : ""}</div>
+<div style="margin-top:6px;font:14px/1.45 ${SANS};color:${C.ink};">${esc(c.move.text)}${c.pickSlots ? ` ${esc(c.pickSlots)}` : ""}${c.rootLine ? ` ${esc(c.rootLine)}` : ""}</div>
 <div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">${esc(e.leagueName)}: your plan &rarr;</a></div></div>`;
+}
+/** A Middle row: the plan, its ranks and its hold, plus the projected-slot line until the email is shortened to the first few plans. */
+function middleLine(x: PlansSection["middles"][number], level: 0 | 1 | 2): string {
+  return level < 2 && x.slots ? `${x.line} ${x.slots}` : x.line;
 }
 function plansCompactRows(s: PlansSection, level: 1 | 2): { rows: PlansEntry[]; more: number } {
   const rows = level === 2 ? s.entries.slice(0, COMPACT_PLAN_ROWS) : s.entries;
@@ -940,7 +944,7 @@ function plansCompactHtml(s: PlansSection, m: TradeDeskModel, appUrl: string, le
 function plansHtml(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): string {
   const s = m.plans;
   if (!s) return "";
-  const mids = s.middles.map((x) => `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};border-top:1px solid ${C.rule};margin-top:6px;">${esc(x.leagueName)} (${esc(KIND_LABEL[x.kind].toLowerCase())}) reads ${esc(x.line)}</div>`).join("");
+  const mids = s.middles.map((x) => `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};border-top:1px solid ${C.rule};margin-top:6px;">${esc(x.leagueName)} (${esc(KIND_LABEL[x.kind].toLowerCase())}) reads ${esc(middleLine(x, level))}</div>`).join("");
   if (level > 0) {
     const tail = s.oneSeasonLine ? `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(s.oneSeasonLine)}</div>` : "";
     return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">Week ${s.week}</span>${PLANS_KICKER}</div>
@@ -962,16 +966,16 @@ function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): str
       out.push(moreLeaguesLabel(more));
       for (const e of s.entries.slice(rows.length)) out.push(`${e.leagueName}: ${leagueHref(appUrl, m, e.leagueId)}#plan`);
     }
-    for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${x.line}`);
+    for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${middleLine(x, level)}`);
     if (s.oneSeasonLine) out.push(s.oneSeasonLine);
     out.push("");
     return out;
   }
   for (const e of s.entries) {
     const c = e.card;
-    out.push(`${e.leagueName}: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.rootLine ? ` ${c.rootLine}` : ""}`, `${e.leagueName}: your plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
+    out.push(`${e.leagueName}: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.pickSlots ? ` ${c.pickSlots}` : ""}${c.rootLine ? ` ${c.rootLine}` : ""}`, `${e.leagueName}: your plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
   }
-  for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${x.line}`);
+  for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${middleLine(x, 0)}`);
   if (s.oneSeasonLine) out.push(s.oneSeasonLine);
   out.push("");
   return out;

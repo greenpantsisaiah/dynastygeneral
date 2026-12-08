@@ -14,7 +14,7 @@ import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import type { RosterPosture, PostureCategory } from "./types";
 import { hasRecentTitle } from "./rules";
 import type { ChampionHistory } from "./types";
-import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
+import { computeOwnedFuturePicks, ownedPicksWithOrigin, projectedDraftSlots, resolveRookieRounds, type ProjectedSlot } from "@/lib/players/future-picks";
 import { managerLabel } from "@/lib/coach/league-identity";
 import { peakPosition } from "@/lib/players/age-curve";
 import { distanceToNextPlan, planDefinition, planName, type PlanDistance } from "./plan";
@@ -47,6 +47,12 @@ export interface PlanRead {
   leaks: Array<{ season: string; holder: string }>;
   /** 1sts of other teams you own. */
   heldFirsts: Array<{ season: string; from: string; fromRosterId: number }>;
+  /**
+   * The next draft's 1sts this team holds, with the slot each projects to by
+   * current standings (`projectedDraftSlots`). `from` is null for the team's
+   * own pick. Empty before any game is played.
+   */
+  nextFirsts: Array<{ season: string; from: string | null; record: string; slot: ProjectedSlot }>;
   /** Managers to root against this week: you hold their next 1st and they do not play you or each other. */
   rootAgainst: string[];
   /** Young core (at or before the position's peak window), best value first. */
@@ -132,6 +138,24 @@ export function buildPlanRead(args: {
     }
   }
 
+  // The next draft's 1sts I hold, each at the slot its original owner's record projects to.
+  const slots = projectedDraftSlots(snap.rosters);
+  const recordOf = (rid: number) => {
+    const r = snap.rosters.find((x) => x.roster_id === rid);
+    return r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}` : "";
+  };
+  const nextFirsts: PlanRead["nextFirsts"] = slots
+    ? ownedPicksWithOrigin({ rosterId: mine.roster_id, rosterIds, tradedPicks: snap.draft.traded_picks, season: nextSeason, rounds })
+        .filter((p) => p.round === 1 && slots.has(p.original_owner))
+        .map((p) => ({
+          season: p.season,
+          from: p.original_owner === mine.roster_id ? null : (label.get(p.original_owner) ?? `Roster ${p.original_owner}`),
+          record: recordOf(p.original_owner),
+          slot: slots.get(p.original_owner)!,
+        }))
+        .sort((a, b) => a.slot.lo - b.slot.lo || a.slot.hi - b.slot.hi)
+    : [];
+
   // Keep (young core) and sell (past peak) lists from the position's own peak window.
   const owned = mine.player_ids
     .map((id) => ({ id, p: args.playerOf(id), v: args.valueOf(id) ?? 0 }))
@@ -166,6 +190,7 @@ export function buildPlanRead(args: {
     ownNextFirst,
     leaks,
     heldFirsts,
+    nextFirsts,
     rootAgainst,
     keep,
     sell,
