@@ -13,6 +13,7 @@ import { Waitlist } from "@/components/landing/waitlist";
 import { flagOn } from "@/lib/flags/server";
 import { priceLine } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { messageArmFor } from "@/lib/landing/message-test";
 
 const DESCRIPTION =
   `What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. ${priceLine(founderProOpen())}`;
@@ -54,7 +55,14 @@ const jsonLd = {
 // Re-render daily so a statically built page never shows last season.
 export const revalidate = 86400;
 
-export default function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  // Homepage message test (bet 1): only a visit from one of the test's ads
+  // (utm_campaign msg-test-1 plus an arm in utm_content) changes the hero.
+  const arm = flagOn("ad_message_test", "homepage") ? messageArmFor(await searchParams) : null;
   return (
     <>
       <script
@@ -63,7 +71,7 @@ export default function HomePage() {
       />
       <SiteNav />
       <main className="flex-1">
-        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} />
+        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} arm={arm} />
         <GameDaySection />
         <TuesdaySection />
         <AnalystsSection />

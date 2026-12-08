@@ -125,6 +125,8 @@ export type FunnelEventRow = {
   visit_id: string | null;
   /** Ad / creator campaign tag (issue #461); absent on older loaders. */
   utm_campaign?: string | null;
+  /** Ad variant tag; the homepage message test puts its arm here. */
+  utm_content?: string | null;
 };
 
 export type CoachMessage = { user_id: string; created_at: string };

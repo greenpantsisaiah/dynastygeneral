@@ -548,6 +548,34 @@ const JOURNEYS = [
       return problems;
     },
   },
+  {
+    id: "ad-arm-lands",
+    pillar: "marketing-site",
+    story: "A manager taps one of the three homepage message-test ads (bet 1) and lands on that arm with the signup button in view.",
+    async run(page) {
+      // Headlines: src/lib/landing/message-test.ts (MESSAGE_ARMS).
+      const ARMS = {
+        "arm-a": "Don't let one lineup call end your season.",
+        "arm-b": "See where every one of your teams really stands.",
+        "arm-c": "Out of the playoffs? Your next season starts now.",
+      };
+      const problems = [];
+      for (const [arm, headline] of Object.entries(ARMS)) {
+        await open(page, `/?utm_source=meta&utm_medium=paid&utm_campaign=msg-test-1&utm_content=${arm}`, { waitUntil: "networkidle", timeout: 60_000 });
+        for (const check of [noHorizontalScroll, noErrorBoundary]) {
+          const p = await check(page);
+          if (p) problems.push(`${arm}: ${p}`);
+        }
+        const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+        if (h1 !== headline) problems.push(`${arm}: headline reads "${h1}", expected "${headline}"`);
+        const button = page.locator("form button[type=submit]").first();
+        const box = await button.boundingBox().catch(() => null);
+        const vh = page.viewportSize().height;
+        if (!box || box.y + box.height > vh) problems.push(`${arm}: signup button bottom at ${Math.round((box?.y ?? 0) + (box?.height ?? 0))}px, below the ${vh}px screen`);
+      }
+      return problems;
+    },
+  },
 ];
 
 (async () => {

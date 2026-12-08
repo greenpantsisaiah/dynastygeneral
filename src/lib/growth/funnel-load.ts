@@ -60,7 +60,7 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
 
 export function loadEvents(admin: Admin, since: string) {
   return fetchAll<FunnelEventRow>((a, b) =>
-    admin.from("funnel_events").select("created_at, event, outcome, visit_id, utm_campaign").gte("created_at", since).order("created_at").range(a, b),
+    admin.from("funnel_events").select("created_at, event, outcome, visit_id, utm_campaign, utm_content").gte("created_at", since).order("created_at").range(a, b),
   );
 }
 
