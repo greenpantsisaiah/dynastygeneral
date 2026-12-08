@@ -276,7 +276,7 @@ async function setTeamAccountAction(form: FormData) {
   const { error } = await supabase.auth.admin.updateUserById(userId, {
     app_metadata: { ...(data.user.app_metadata ?? {}), dg_team: team },
   });
-  if (error) console.error("[admin:growth:team]", error.message, userId);
-  else console.info(`[admin:growth:team] ${team ? "marked" : "unmarked"} by admin`);
+  if (!error) console.info(`[admin:growth:team] ${team ? "marked" : "unmarked"} by admin`);
+  else console.error("[admin:growth:team]", error.message, userId);
   redirect("/admin/growth");
 }
