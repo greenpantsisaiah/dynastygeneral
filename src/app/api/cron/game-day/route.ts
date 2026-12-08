@@ -38,7 +38,8 @@ import { classifyLint } from "@/lib/email/lint-policy";
 import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
-import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { OPT_OUT, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
 import { flagOn } from "@/lib/flags/server";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { nothingToSet } from "@/lib/email/game-day/lineup";
@@ -82,7 +83,7 @@ async function handleCron(request: Request): Promise<Response> {
     console.warn("[cron:game-day:exit] email_unconfigured", missing);
     return NextResponse.json({ ok: false, error: "email_unconfigured", missing }, { status: 503 });
   }
-  if (!dry && !unsubscribeUrl("https://x", "preflight")) {
+  if (!dry && !unsubscribeUrl("https://x", "preflight", "game_day")) {
     console.warn("[cron:game-day:exit] unsubscribe_secret_unconfigured");
     return NextResponse.json({ ok: false, error: "unsubscribe_secret_unconfigured" }, { status: 503 });
   }
@@ -145,9 +146,9 @@ async function handleCron(request: Request): Promise<Response> {
         .select("user_id, kind, status, sent_at")
         .in("user_id", ids)
         .eq("league_id", OPT_OUT.league_id)
-        .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), sendKind])
+        .in("kind", [...optOutKinds("game_day"), sendKind])
     : { data: [] as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }> };
-  const optedOut = new Set((marks ?? []).filter((m) => m.kind !== sendKind).map((m) => m.user_id as string));
+  const optedOut = optedOutUsers((marks ?? []) as Array<{ user_id: string; kind: string }>, "game_day");
   const done = alreadySentIds((marks ?? []) as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }>, { kind: sendKind, notice, slot, force: forceResend });
 
   // One game-day email per person per week (2026-11-29: a template bump after
@@ -214,7 +215,7 @@ async function handleCron(request: Request): Promise<Response> {
       result.not_admin++;
       return;
     }
-    const unsub = unsubscribeUrl(appUrl, userId, WEEKLY_BRIEF_LIST);
+    const unsub = unsubscribeUrl(appUrl, userId, "game_day");
     if (!unsub) {
       result.skipped++;
       return;
@@ -278,6 +279,11 @@ async function handleCron(request: Request): Promise<Response> {
         result.skipped++;
         return;
       }
+    }
+    // Last check before the send: a list that is off never gets mail (issue #371).
+    if (!sendAllowed({ userId, list: "game_day", optedOut })) {
+      result.skipped++;
+      return;
     }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
     const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;

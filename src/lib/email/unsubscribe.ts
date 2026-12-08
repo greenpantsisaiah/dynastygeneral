@@ -7,6 +7,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { ListId } from "@/lib/email/subscriptions";
 
 export const WEEKLY_BRIEF_LIST = "weekly_brief";
 
@@ -32,12 +33,17 @@ export function verifyUnsubscribeToken(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function unsubscribeUrl(appUrl: string, userId: string, list = WEEKLY_BRIEF_LIST): string | null {
+/**
+ * The per-list unsubscribe link (issue #371). `v=2` marks a link that
+ * stops only its own list; links sent before #371 carry no `v` and keep
+ * meaning "stop everything", which is what they promised.
+ */
+export function unsubscribeUrl(appUrl: string, userId: string, list: ListId): string | null {
   const t = unsubscribeToken(userId, list);
   if (!t) return null;
-  const q = new URLSearchParams({ u: userId, l: list, t });
+  const q = new URLSearchParams({ u: userId, l: list, t, v: "2" });
   return `${appUrl.replace(/\/$/, "")}/api/email/unsubscribe?${q.toString()}`;
 }
 
-/** notifications row that records an opt-out (no migration needed). */
+/** notifications rows that record opt-outs (no migration needed). Read list state only through `@/lib/email/subscriptions`. */
 export const OPT_OUT = { league_id: "*", kind: (list: string) => `${list}_optout` };
