@@ -27,7 +27,7 @@ import {
 import type { CallGrade, CallReceipt, CheckedCall, LineupSwap } from "./look-back";
 import type { ClaimHold, WaiverClaim } from "./waivers";
 import { PLANS_KICKER, type PlansEntry, type PlansSection } from "./plans";
-import { BUILDS_KICKER } from "./builds";
+import { BUILDS_KICKER, MAP_TAP_SENTENCE } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
 import { planName } from "@/lib/strategy/posture/plan";
 
@@ -57,10 +57,11 @@ export interface DeskRenderArgs {
    * and points to the rest on the app. Used only when the full email is over
    * MAX_HTML_BYTES (a 24-league reader hit 132 KB on 2026-12-08).
    * Past the plans: 3 lists quiet leagues (nothing to do, odds moved under
-   * BIG_MOVE_PTS) on one line under the week table; 4 drops the map payload
-   * from the map link (the image keeps it); 5 drops the map image, the link
-   * stays (incident #529: the same reader was still 98 KB, because the signed
-   * map payload prints twice and the week table has a row per league).
+   * BIG_MOVE_PTS) on one line under the week table; 4 leaves out the map
+   * picture (the "Open the map" link keeps its payload, so a signed-out reader
+   * still lands on the map); 5, the last resort, drops the payload from that
+   * link (incident #529: the same reader was still 98 KB, because the signed
+   * map payload prints three times and the week table has a row per league).
    */
   compact?: CompactLevel;
 }
@@ -73,8 +74,8 @@ export const COMPACT_STEPS: ReadonlyArray<{ level: Exclude<CompactLevel, 0>; rea
   { level: 1, reason: "each plan printed as one line" },
   { level: 2, reason: `the first ${COMPACT_PLAN_ROWS} plans printed as one line, the rest named with a link` },
   { level: 3, reason: "quiet leagues listed on one line under the week table" },
-  { level: 4, reason: "map link opens the map on your home page" },
-  { level: 5, reason: "map picture left out, the map link stays" },
+  { level: 4, reason: "map picture left out, the map link stays" },
+  { level: 5, reason: "map link opens the map on your home page" },
 ];
 /** Said where the week table lists its quiet leagues on one line. */
 export const QUIET_LEAGUES_LABEL = (n: number) => `${n} quiet ${n === 1 ? "league" : "leagues"}, nothing to act on and odds moved under ${BIG_MOVE_PTS} pts:`;
@@ -1019,25 +1020,29 @@ const BUILDS_CTA = "Open the map and tap a team to see its rooms";
 function buildsHref(appUrl: string, q: string | null): string {
   return `${appUrl.replace(/\/$/, "")}/home?item=builds${q ? `&${q}` : ""}#builds`;
 }
+/** With the picture left out (step 4+), the sub no longer says to tap it. */
+const buildsSub = (sub: string, level: CompactLevel) => (level >= 4 ? sub.replace(` ${MAP_TAP_SENTENCE}`, "") : sub);
 function buildsHtml(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0): string {
   const s = m.builds;
   if (!s) return "";
   const q = signedMapQuery(s.map);
-  // Size fallback: the signed payload prints in both the image and the link,
-  // so the link drops it first (signed in, /home shows the map), then the image goes.
-  const href = buildsHref(appUrl, level >= 4 ? null : q);
-  const img = q && level < 5
+  // Size fallback: the signed payload prints three times (image src, image
+  // link, "Open the map" link). Step 4 drops the picture and its link; step 5,
+  // the last resort, drops the payload from the remaining link (signed out,
+  // that link asks for sign-in first).
+  const href = buildsHref(appUrl, level >= 5 ? null : q);
+  const img = q && level < 4
     ? `<a href="${esc(href)}" style="display:block;margin-top:12px;"><img src="${esc(`${appUrl}/api/img/build-map?${q}`)}" width="552" alt="${esc(s.alt)}" style="display:block;width:100%;max-width:552px;height:auto;border:1px solid ${C.rule};border-radius:8px;"></a>`
     : "";
   return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${BUILDS_KICKER}</div>
-${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${img}
+${h(esc(s.headline), 21, 8)}${p(esc(buildsSub(s.sub, level)), 14, C.ink2, 4)}${img}
 <div style="margin-top:10px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${BUILD_INK};">${BUILDS_CTA} &rarr;</a></div>`, BUILD_INK);
 }
 function buildsText(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0): string[] {
   const s = m.builds;
   if (!s) return [];
-  const out = [BUILDS_KICKER.toUpperCase(), s.headline, s.sub, ""];
-  out.push(`${BUILDS_CTA}: ${buildsHref(appUrl, level >= 4 ? null : signedMapQuery(s.map))}`, "");
+  const out = [BUILDS_KICKER.toUpperCase(), s.headline, buildsSub(s.sub, level), ""];
+  out.push(`${BUILDS_CTA}: ${buildsHref(appUrl, level >= 5 ? null : signedMapQuery(s.map))}`, "");
   return out;
 }
 

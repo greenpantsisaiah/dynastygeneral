@@ -98,9 +98,27 @@ async function main() {
       const label = /\d+ quiet leagues?, nothing to act on/;
       check("quiet leagues are listed on one line, each with its league link", label.test(b.html) && label.test(b.text) && /quiet leagues?, nothing to act on[^<]*<a href="https:\/\/dynastygeneral\.app\/leagues\//.test(b.html), QUIET_LEAGUES_LABEL(2));
     }
+    if (b.compacted.some((c) => c.startsWith("map picture"))) {
+      check("map picture left out, the link keeps its payload (signed out lands on the map)", !/api\/img\/build-map/.test(b.html) && /item=builds&amp;d=/.test(b.html));
+      check("no 'tap the map' line without a map", !/Tap the map to explore it/.test(b.html + b.text));
+    }
     if (b.compacted.some((c) => c.startsWith("map link"))) {
       check("map link still opens the map", b.html.includes("item=builds#builds"));
     }
+  }
+
+  // Steps 4 and 5 only fire on bigger emails than the snapshot makes; render them directly.
+  {
+    const { renderDeskHtml, renderDeskText } = await import("../src/lib/email/trade-desk/render");
+    const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
+    const model = buildTradeDeskModel({ ownerName: "Izzy", sleeperUsername: snap.user.username, tier: "pro", resultsWeek, leagues: base, seasonStartDate: ns.season_start_date, now });
+    const r = { model, appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?x=1", mailingAddress: "1 Sample Street, Chicago, IL", sendDate: now, season: ns.season };
+    console.log("map steps rendered directly");
+    const s4 = renderDeskHtml({ ...r, compact: 4 }) + renderDeskText({ ...r, compact: 4 });
+    check("step 4: map picture left out, the link keeps its payload", !/api\/img\/build-map/.test(s4) && /item=builds&amp;d=/.test(s4));
+    check("step 4: no 'tap the map' line without a map", !/Tap the map to explore it/.test(s4));
+    const s5 = renderDeskHtml({ ...r, compact: 5 });
+    check("step 5: the map link still opens the map", s5.includes("/home?item=builds#builds"));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);
