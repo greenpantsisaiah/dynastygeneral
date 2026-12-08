@@ -62,7 +62,8 @@ export function homeMapPoint(age: number, topShare: number) {
   return { x: PAD.l + q.x * PW, y: PAD.t + q.y * PH };
 }
 
-export function BuildMap({ leagues, othersTappable = true, footer = null }: { leagues: BuildMapLeague[]; othersTappable?: boolean; footer?: ReactNode }) {
+/** `planLink` is false on the homepage sample, whose made-up leagues have no plan page. */
+export function BuildMap({ leagues, othersTappable = true, footer = null, planLink = true }: { leagues: BuildMapLeague[]; othersTappable?: boolean; footer?: ReactNode; planLink?: boolean }) {
   const [only, setOnly] = useState<string | null>(null);
   const mineFirst = leagues.find((l) => l.builds.some((b) => b.isMe));
   const firstMine = mineFirst ? { leagueId: mineFirst.leagueId, rosterId: mineFirst.builds.find((b) => b.isMe)!.rosterId } : null;
@@ -193,7 +194,7 @@ export function BuildMap({ leagues, othersTappable = true, footer = null }: { le
               Top 3: {selBuild.top.map((t) => `${t.name}${t.age != null ? ` (${t.age})` : ""}`).join(", ")}
             </p>
           )}
-          {selBuild.isMe && (
+          {selBuild.isMe && planLink && (
             <a href={`${sel.href}#plan`} className="text-sm font-semibold text-accent">
               {sel.leagueName}: your plan &rarr;
             </a>

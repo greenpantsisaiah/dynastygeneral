@@ -3,6 +3,7 @@ import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { priceLine } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { ANALYSTS } from "@/components/landing/analysts";
+import { SampleBuilds } from "@/components/landing/sample-builds";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
 
@@ -12,6 +13,36 @@ import { SampleTradeCard } from "@/components/landing/sample-trade-card";
  * Claims stay at register level 0 (what the product does). No accuracy
  * or "beats the market" claims: the prediction log is not live.
  */
+
+/**
+ * Builds map (2026-12-08, PR #441): the direct answer to the hero's question.
+ * Copy is claim C-035; the sample is the real `BuildMap` (sample-builds.tsx).
+ */
+export function BuildsSection() {
+  return (
+    <section className="border-b border-border-soft">
+      <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div>
+          <Kicker>How your teams are built</Kicker>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Every roster in your leagues, on one map.
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            See how every team in your leagues is built: how old its core is,
+            how much of its value sits in its top 3 players, and where your
+            QB, RB, WR and TE rooms rank in each league.
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Each of your teams gets a one-line build, like &ldquo;Prime,
+            WR-led, stars, light at TE&rdquo;, on your home page and in the
+            Tuesday brief.
+          </p>
+        </div>
+        <SampleBuilds />
+      </div>
+    </section>
+  );
+}
 
 /** Game-day email (2026-11-29): lineup fixes, the big game, who to root for. */
 export function GameDaySection() {
