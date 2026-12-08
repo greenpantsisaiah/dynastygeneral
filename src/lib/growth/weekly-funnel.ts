@@ -52,7 +52,7 @@ export function isInternalAccount(email: string | null | undefined, extra: Reado
 
 /**
  * Env exclusions plus every account marked team in Supabase
- * (`app_metadata.dg_team`, set by migration 0021 for Minhaj's test purchases).
+ * (`app_metadata.dg_team`, set from /admin/growth "Mark as team").
  * The one exclusion set every report and /admin/growth use.
  */
 export function excludedEmails(env: Record<string, string | undefined>, users: ReadonlyArray<Pick<FunnelUser, "email" | "team">>): Set<string> {
