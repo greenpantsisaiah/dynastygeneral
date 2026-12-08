@@ -25,6 +25,7 @@ import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, wontScoreLine } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import { evenGap } from "@/lib/strategy/verdict/ask";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -274,7 +275,9 @@ export function waiverClaims(args: {
     });
   }
   // Every empty starting slot gets its claim; otherwise the league's best upgrade.
-  const gainOf = (d: (typeof drafts)[number]) => Math.round(d.addV - Math.max(0, d.empty ? -1 : startSlack >= 1 ? 0 : (d.pool[0]?.v ?? 0)));
+  // The gain is the difference of the two PRINTED values, so a line that prints
+  // both values and the gain never disagrees with itself (design-qa on #502).
+  const gainOf = (d: (typeof drafts)[number]) => Math.round(d.addV) - Math.round(Math.max(0, d.empty ? -1 : startSlack >= 1 ? 0 : (d.pool[0]?.v ?? 0)));
   // The drop order (compareDrops): a veteran without a job goes first, but only when the add outvalues him.
   const dropOrder = (d: (typeof drafts)[number]) =>
     [...d.pool].sort((a, b) =>
@@ -284,7 +287,13 @@ export function waiverClaims(args: {
       ),
     );
   const emptyDrafts = drafts.filter((d) => d.empty);
-  const picked = emptyDrafts.length ? emptyDrafts : [...drafts].sort((a, b) => gainOf(b) - gainOf(a)).slice(0, 1);
+  // Minimum gain (#321): an upgrade that costs a bench player must clear the
+  // claim floor; an open roster spot or an empty starting slot (OR13) always clears.
+  const costsADrop = (d: (typeof drafts)[number]) => !d.empty && startSlack < 1;
+  const clears = (d: (typeof drafts)[number]) => !costsADrop(d) || gainOf(d) >= minClaimGain(d.addV);
+  const upgrades = [...drafts].sort((a, b) => gainOf(b) - gainOf(a));
+  const picked = emptyDrafts.length ? emptyDrafts : upgrades.filter(clears).slice(0, 1);
+  const tooClose = picked.length ? undefined : upgrades.find((d) => !clears(d));
   let slack = startSlack;
   const usedDrops = new Set<string>();
   const asDrop = (p: P) => ({ id: p.id, name: p.f?.name ?? p.id, value: Math.round(p.v), position: p.f?.position ?? null });
@@ -308,9 +317,24 @@ export function waiverClaims(args: {
       holds.forEach((h) => args.onHold?.(h));
     }
   }
+  // An upgrade too close to its drop to spend a claim on: say so with both numbers (OR16).
+  if (!picked.length && !holds.length && tooClose && args.onHold) {
+    const weakest = tooClose.pool[0];
+    const wName = weakest ? weakest.f?.name ?? weakest.id : null;
+    const add = tooClose.claim.add;
+    args.onHold({
+      leagueId: args.leagueId,
+      leagueName: args.leagueName,
+      position: tooClose.claim.position,
+      add,
+      keep: weakest ? { id: weakest.id, name: wName! } : null,
+      kind: "checked",
+      line: tooCloseLine({ leagueName: args.leagueName, addName: add.name, position: tooClose.claim.position, addValue: tooClose.addV, dropName: wName, dropValue: weakest?.v ?? 0, gain: gainOf(tooClose) }),
+    });
+  }
   // No claim and no withdrawn stash: still say what was checked (OR16, QA on #395:
   // The Final Countdown led with "Nothing to trade" and no word on waivers).
-  if (!picked.length && !holds.length && args.onHold) {
+  if (!picked.length && !holds.length && !tooClose && args.onHold) {
     const eligible = args.available.filter(
       (p) => p.position != null && WAIVER_POSITIONS.includes(p.position) && (args.starterReqs[p.position] ?? 0) > 0 && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active"),
     );
@@ -385,6 +409,28 @@ export function waiverClaims(args: {
 
 /** Two bench values this close make the drop a judgment call: the email names both and offers Coach. */
 export const CLOSE_DROP = 2;
+
+/**
+ * The smallest value gain over its drop that makes an upgrade claim (#321).
+ * Two existing rules for "these two are even", not a new number: the trade
+ * desk's fairness band (evenGap: FAIR_BAND, 15% of the add's value: "about even by the
+ * engine's trade values") and the drop judgment-call gap (CLOSE_DROP). A gain
+ * inside either is a coin flip, not worth a roster move or waiver priority.
+ * FIXME: hardcoded, no canonical yet for value noise; stats-steward to replace
+ * with a measured week-to-week value spread (follow-up on #321).
+ */
+export function minClaimGain(addValue: number): number {
+  // Whole value points, rounded up: the floor is compared against a whole-point
+  // gain and printed as one, so 15% of 14.6 (2.19) reads and acts as 3.
+  return Math.ceil(Math.max(CLOSE_DROP, evenGap(addValue)) - 1e-9);
+}
+
+/** The hold line for an upgrade too close to its drop (#321): the decision and the two numbers. */
+export function tooCloseLine(a: { leagueName: string; addName: string; position: string; addValue: number; dropName: string | null; dropValue: number; gain: number }): string {
+  const vs = a.dropName ? `${a.dropName} (${Math.round(a.dropValue)})` : "your weakest bench player";
+  const better = a.gain < 1 ? `is no better than ${vs}` : `is only ${valuePts(a.gain)} better than ${vs}`;
+  return `No claim in ${a.leagueName.trim()}: ${a.addName} (${a.position}, ${valuePts(a.addValue)}) ${better}. A claim needs ${minClaimGain(a.addValue)}.`;
+}
 const joinNames = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
 const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`);
