@@ -75,6 +75,10 @@ export type PaidRow = {
   interval: "month" | "year" | null;
   amount_cents: number | null;
   email: string | null;
+  /** When the subscription ended (Stripe canceled_at / ended_at), if it has. */
+  ended_ms?: number | null;
+  /** Paying now but set to end at the period end. */
+  cancel_at_period_end?: boolean;
 };
 
 /** One Stripe Checkout session, reduced. */
@@ -140,7 +144,9 @@ export type DailyFunnel = {
   email: EmailEngagement[];
   totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null };
   /** Each live paying subscription (real accounts only), oldest first: no email or id. */
-  paying_detail: Array<{ started: string; account_since: string | null; amount_cents: number | null; interval: "month" | "year" | null; status: string }>;
+  paying_detail: Array<{ started: string; account_since: string | null; amount_cents: number | null; interval: "month" | "year" | null; status: string; ending?: boolean }>;
+  /** Paying changes on the last full Central day (real accounts only); null when Stripe was unreadable. */
+  paying_changes: { day: string; started: number; ended: number; ending: number; past_due: number } | null;
   tracking: TrackingStatus | null;
   notes: string[];
 };
@@ -286,6 +292,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
         amount_cents: p.amount_cents,
         interval: p.interval,
         status: p.status,
+        ending: p.cancel_at_period_end === true,
       };
     });
   const monthlyRevenue = paying
@@ -325,6 +332,16 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     notes.push(`${paidUnmatched} paying Stripe subscription${paidUnmatched === 1 ? " has" : "s have"} an email that matches no account, not counted. Check them in Stripe.`);
   const todayWin = windows.find((w) => w.partial);
   const lastFull = [...windows].reverse().find((w) => !w.partial);
+  const payingChanges =
+    paid && lastFull
+      ? {
+          day: lastFull.label,
+          started: paid.filter((p) => inWin(p.created_ms, lastFull) && PAID_STATUSES.has(p.status)).length,
+          ended: paid.filter((p) => p.ended_ms != null && inWin(p.ended_ms, lastFull)).length,
+          ending: (paying ?? []).filter((p) => p.cancel_at_period_end).length,
+          past_due: (paying ?? []).filter((p) => p.status === "past_due").length,
+        }
+      : null;
   for (const [w, label] of [
     [lastFull, "yesterday"],
     [todayWin, "today so far"],
@@ -343,6 +360,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     email,
     totals: { accounts: real.length, paying: paying ? paying.length : null, monthly_revenue_cents: monthlyRevenue },
     paying_detail: payingDetail,
+    paying_changes: payingChanges,
     tracking: input.tracking,
     notes,
   };
@@ -415,23 +433,28 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   const L: string[] = [];
   L.push(`**Daily growth stats, ${dayName(y.day)}** (Central)`);
   L.push("");
+  // Paying customers lead the report (Isaiah 2026-12-08: paying customers are the key number).
+  const plan = (p: DailyFunnel["paying_detail"][number]) =>
+    p.amount_cents == null ? "unknown price" : `${dollars(p.amount_cents)} a ${p.interval ?? "period"}`;
+  const c = f.paying_changes;
+  const changeLine = c
+    ? ` ${dayName(c.day)}: ${c.started} new, ${c.ended} cancelled${c.ending ? `; ${c.ending} set to cancel at the period end` : ""}${c.past_due ? `; ${c.past_due} with a failed payment` : ""}.`
+    : "";
+  L.push(
+    `- **Paying customers:** ${f.totals.paying == null ? "not readable from Stripe today" : `${f.totals.paying} paying${f.totals.monthly_revenue_cents != null ? `, ${dollars(f.totals.monthly_revenue_cents)} a month` : ""}.${changeLine}`}`,
+  );
+  for (const p of f.paying_detail) {
+    L.push(
+      `  - ${plan(p)}, paying since ${dayName(p.started)}${p.account_since ? `, account since ${dayName(p.account_since)}` : ""}${p.ending ? ", set to cancel" : ""}${p.status === "active" ? "" : `, ${p.status.replace("_", " ")}`}.`,
+    );
+  }
+  if (f.paying_detail.length) L.push("  - Names and emails: dynastygeneral.app/admin/growth, Paying customers.");
   L.push(`- **Signups:** ${y.signups}${change(y.signups, before?.signups ?? null)}, ${y.signups_with_sleeper} connected Sleeper. 7 days: ${sum(last7, (d) => d.signups)}. ${f.totals.accounts} real accounts total.`);
   const paidLine =
     y.paid_new == null
       ? "not readable from Stripe today"
       : `${y.paid_new} new${y.paid_new ? ` (${y.paid_monthly} monthly, ${y.paid_yearly} yearly)` : ""}${y.checkouts_started != null ? ` from ${y.checkouts_started} checkouts opened` : ""}`;
-  L.push(
-    `- **Conversions:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}. Paying now: ${n(f.totals.paying)}${f.totals.monthly_revenue_cents != null ? `, ${dollars(f.totals.monthly_revenue_cents)} a month` : ""}.`,
-  );
-  if (f.paying_detail.length) {
-    const plan = (p: DailyFunnel["paying_detail"][number]) =>
-      p.amount_cents == null ? "unknown price" : `${dollars(p.amount_cents)} a ${p.interval ?? "period"}`;
-    L.push(
-      `  - Who is paying: ${f.paying_detail
-        .map((p) => `${plan(p)} since ${dayName(p.started)}${p.account_since ? ` (account since ${dayName(p.account_since)})` : ""}${p.status === "active" ? "" : `, ${p.status.replace("_", " ")}`}`)
-        .join("; ")}. Names are on /admin/growth.`,
-    );
-  }
+  L.push(`- **Conversions:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}.`);
   L.push(
     `- **Visits:** ${y.visits == null ? "not collecting" : `${y.visits}${change(y.visits, before?.visits ?? null)} homepage visits, ${formSteps(y)}`}. 7 days: ${y.visits == null ? n(sum(last7, (d) => d.visits)) : `${n(sum(last7, (d) => d.visits))} visits, ${formSteps(sumSteps(last7))}`}.`,
   );

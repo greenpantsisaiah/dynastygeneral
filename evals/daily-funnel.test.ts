@@ -125,7 +125,34 @@ check(
     !JSON.stringify(f.paying_detail).includes("@"),
   f.paying_detail,
 );
-check("report names plan and start, never an email", /Who is paying: \$10 a month since Fri Dec 4/.test(renderDailyMarkdown(f)) && !/fan@gmail/.test(renderDailyMarkdown(f)), null);
+const payMd = renderDailyMarkdown(f);
+check("report names plan and start, never an email", /\$10 a month, paying since Fri Dec 4/.test(payMd) && !/fan@gmail/.test(payMd), payMd);
+check(
+  "paying customers lead the report, above signups (Isaiah 2026-12-08)",
+  payMd.indexOf("**Paying customers:**") > 0 && payMd.indexOf("**Paying customers:**") < payMd.indexOf("**Signups:**"),
+  payMd,
+);
+check("paying line carries the total and the month", /\*\*Paying customers:\*\* 2 paying, \$17\.50 a month\./.test(payMd), payMd);
+check("report points at the names page", payMd.includes("dynastygeneral.app/admin/growth, Paying customers"), payMd);
+
+// --- paying changes on the last full day: new, ended, set to cancel, failed payment
+const lastDay = f.days.filter((d) => !d.partial).at(-1)!.day;
+const ch = buildDailyFunnel({
+  ...base,
+  paid: [
+    { created_ms: Date.parse(D(lastDay, "10:00")), status: "active", interval: "month", amount_cents: 1000, email: "fan@gmail.com" },
+    { created_ms: Date.parse(D("2026-11-20", "10:00")), status: "active", interval: "month", amount_cents: 1400, email: "fan3@gmail.com", cancel_at_period_end: true },
+    { created_ms: Date.parse(D("2026-11-20", "11:00")), status: "canceled", interval: "month", amount_cents: 1400, email: "fan2@gmail.com", ended_ms: Date.parse(D(lastDay, "12:00")) },
+  ],
+});
+check(
+  "paying changes: 1 new, 1 cancelled, 1 set to cancel",
+  ch.paying_changes?.day === lastDay && ch.paying_changes.started === 1 && ch.paying_changes.ended === 1 && ch.paying_changes.ending === 1 && ch.paying_changes.past_due === 0,
+  ch.paying_changes,
+);
+const chMd = renderDailyMarkdown(ch);
+check("report states the day's changes", /1 new, 1 cancelled; 1 set to cancel at the period end\./.test(chMd), chMd);
+check("a sub set to cancel is marked", /\$14 a month, paying since [^\n]*, set to cancel\./.test(chMd), chMd);
 check("active excludes team account", dec4.active === 1);
 check("welcome sent excludes team + preview", dec4.sent.welcome === 1 && dec4.sent.weekly_brief === 0, dec4.sent);
 const brief = f.email.find((e) => e.type === "weekly_brief")!;

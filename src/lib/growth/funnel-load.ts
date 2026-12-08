@@ -138,6 +138,8 @@ export async function loadStripePaid(): Promise<PaidRow[] | null> {
         interval: price?.recurring?.interval === "year" ? "year" : price?.recurring?.interval === "month" ? "month" : null,
         amount_cents: price?.unit_amount ?? null,
         email,
+        ended_ms: s.ended_at ? s.ended_at * 1000 : s.canceled_at && s.status === "canceled" ? s.canceled_at * 1000 : null,
+        cancel_at_period_end: s.cancel_at_period_end === true,
       });
       if (rows.length >= 5000) break;
     }
