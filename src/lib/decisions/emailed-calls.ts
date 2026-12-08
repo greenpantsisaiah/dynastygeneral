@@ -8,7 +8,9 @@
  *   lineup_verdict     the game-day verdict for a league and the starters at send
  *   lineup_swap        "start X over Y" (a rate swap or a matchup swap)
  *   lineup_fallback    a named fix or "if X sits, start Z"
- *   matchup_forecast   the week's game and the win % the email showed
+ *   matchup_forecast   the week's game and the win % the email showed; when the
+ *                      email printed a chance it is also the logged prediction for
+ *                      matchup_win_odds@v1 (#536, read with gameLineOf)
  *
  * Every reader of the table filters kind === "trade" (emailed.ts), so these
  * rows never reach /home. Grading is a later PR. Saving goes through
@@ -20,6 +22,10 @@ import type { EmailedRow } from "./emailed";
 import type { LeagueLineup, LineupPanel, LineupPlayer } from "@/lib/email/game-day/lineup";
 import { lineupMoves, lineupVerdict } from "@/lib/email/game-day/panel";
 import { nextBriefSend } from "@/lib/email/brief-schedule";
+import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
+
+/** The registry id a printed Game Day win chance is scored as (src/lib/predictions/registry.ts). */
+export const GAME_LINE_PREDICTION = "matchup_win_odds@v1";
 
 type Common = { userId: string; templateVersion: string; sendMode: "broadcast" | "preview"; sentAt: Date };
 
@@ -123,9 +129,16 @@ export function gameDayRows(args: Common & { panel: LineupPanel; season: string 
       });
     }
     if (l.game) {
+      const p = l.game.win_pct;
       add("matchup_forecast", "forecast", l.lock, {
         opponent: l.game.opponent,
-        win_pct: l.game.win_pct,
+        roster_id: l.game.rosterId ?? null,
+        opponent_roster_id: l.game.oppRosterId ?? null,
+        // The game line as printed (#536): the email's words and their value, the model's raw chance, and the type it is scored as.
+        prediction_type: p == null ? null : GAME_LINE_PREDICTION,
+        printed: p == null ? null : formatOdds(p),
+        printed_pct: p == null ? null : printedPct(p),
+        win_pct: p,
         playoff_now: l.game.playoff_now,
         playoff_if_win: l.game.playoff_if_win,
         playoff_if_loss: l.game.playoff_if_loss,
@@ -134,4 +147,54 @@ export function gameDayRows(args: Common & { panel: LineupPanel; season: string 
     }
   }
   return rows;
+}
+
+/** One printed Game Day game line, as the stats steward scores it (#536). */
+export interface GameLine {
+  prediction_type: typeof GAME_LINE_PREDICTION;
+  season: string;
+  week: number;
+  league_id: string;
+  roster_id: number;
+  opponent_roster_id: number;
+  /** What the email printed ("55%", "under 2%") and that value as a 0..1 number. */
+  printed: string;
+  printed_pct: number;
+  /** The simulator's chance before rounding. */
+  model_pct: number;
+  /** Rows from a preview are not predictions users acted on; score broadcast only. */
+  send_mode: "broadcast" | "preview";
+  sent_at: string;
+}
+
+/** The scoreable game line in a saved matchup_forecast row, or null when the email printed none (sim declined, playoff week) or the row predates #536. */
+export function gameLineOf(row: { kind: string; item: unknown; send_mode: string; sent_at: string }): GameLine | null {
+  if (row.kind !== "matchup_forecast") return null;
+  const it = row.item as Record<string, unknown> | null;
+  if (!it || it.prediction_type !== GAME_LINE_PREDICTION) return null;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const roster = num(it.roster_id);
+  const opp = num(it.opponent_roster_id);
+  const model = num(it.win_pct);
+  const printed = num(it.printed_pct);
+  if (roster == null || opp == null || model == null || printed == null || typeof it.printed !== "string") return null;
+  return {
+    prediction_type: GAME_LINE_PREDICTION,
+    season: String(it.season),
+    week: Number(it.week),
+    league_id: String(it.league_id),
+    roster_id: roster,
+    opponent_roster_id: opp,
+    printed: it.printed,
+    printed_pct: printed,
+    model_pct: model,
+    send_mode: row.send_mode === "broadcast" ? "broadcast" : "preview",
+    sent_at: row.sent_at,
+  };
+}
+
+/** Split game-day rows: the game lines (saved under their own failure tag) and every other call. */
+export function splitGameLines(rows: EmailedRow[]): { lines: EmailedRow[]; calls: EmailedRow[] } {
+  const isLine = (r: EmailedRow) => r.kind === "matchup_forecast";
+  return { lines: rows.filter(isLine), calls: rows.filter((r) => !isLine(r)) };
 }

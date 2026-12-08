@@ -163,8 +163,7 @@ async function main() {
   check("the brief maps one-season leagues out", /one-season leagues, so there is no plan to track/.test(brief.text));
   check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb#plan`)));
   check("every map and card cell with a background carries bgcolor", (sec.match(/<td[^>]*background-color/g) ?? []).every((t) => /bgcolor=/.test(t)) || !(sec.match(/<td[^>]*background-color/g) ?? []).length);
-  // Moved past the version before the plans section (desk19); later brief changes bump it again.
-  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION !== "2026-12-01.desk19");
+  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-08.desk-lookback-grading");
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));
   check("no posture percent reaches the brief", !/confidence/i.test(sec));
 
@@ -239,6 +238,38 @@ async function main() {
   }
   check("the tank lens no longer says evaluate the teardown", !/Evaluate teardown/i.test(renderToStaticMarkup(React.createElement(PostureBanner, { posture: posture("tank", "collect_picks") }))));
   check("the tank lens says collect picks and young players", /Collect picks and young players/.test(renderToStaticMarkup(React.createElement(PostureBanner, { posture: posture("tank", "collect_picks") }))));
+
+  console.log("8. Projected slots for the 1sts a team holds (#258 AC 3)");
+  const { projectedDraftSlots, slotLabel } = await import("../src/lib/players/future-picks");
+  const { pickSlotsLine } = await import("../src/lib/strategy/posture/plan-card");
+  const rr = (roster_id: number, wins: number, losses: number, ties = 0) => ({ roster_id, wins, losses, ties });
+  const sl = projectedDraftSlots([rr(1, 0, 12), rr(2, 3, 9), rr(3, 3, 9), rr(4, 10, 2)]);
+  check("the worst record projects 1.01", sl?.get(1)?.lo === 1 && sl?.get(1)?.hi === 1 && slotLabel(sl!.get(1)!) === "1.01");
+  check("teams level on record share a range, never a guessed order", slotLabel(sl!.get(2)!) === "1.02 or 1.03" && slotLabel(sl!.get(3)!) === "1.02 or 1.03");
+  check("three-way ties read as a span", slotLabel({ lo: 4, hi: 6 }) === "1.04 to 1.06");
+  check("the best record projects last", slotLabel(sl!.get(4)!) === "1.04");
+  check("a tie counts half a win", projectedDraftSlots([rr(1, 5, 6, 1), rr(2, 5, 7)])?.get(2)?.lo === 1);
+  check("no games played, no projection", projectedDraftSlots([rr(1, 0, 0), rr(2, 0, 0)]) === null);
+  for (const l of leagues.filter((x) => x.plan)) {
+    const p = l.plan!;
+    check(`${l.leagueName.trim()}: every projected 1st carries a record and a slot inside the league`, p.nextFirsts.every((x) => /^\d+-\d+(-\d+)?$/.test(x.record) && x.slot.lo >= 1 && x.slot.hi <= p.totalTeams && x.slot.lo <= x.slot.hi), JSON.stringify(p.nextFirsts));
+  }
+  const fk = byName("Finders Keepers")!;
+  const fkCard = planCardFor(fk, fk.plan!, ns.season_start_date ?? null, null, false, { now });
+  check("Finders Keepers (2-10, trades closed): the hold names its 1st at 1.01, labelled by current standings", fkCard.pickSlots === "By current standings, your 2027 1st projects 1.01 (your own, 2-10)." && fkCard.move.kind === "hold" && fk.plan!.record.wins === 2, fkCard.pickSlots ?? "none");
+  const euCard = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, true, { now });
+  check("Europa (Tank, trades closed): the hold names the 1st's projected slot", /By current standings in Europa, your 2027 1st projects 1\.\d\d/.test(euCard.pickSlots ?? ""), euCard.pickSlots ?? "none");
+  const tw = byName("12 Man.")!;
+  const twCard = planCardFor(tw, tw.plan!, ns.season_start_date ?? null, null, false, { now });
+  check("12 Man.: a 1st held from another team names that team and its record", tw.plan!.nextFirsts.some((x) => x.from) && tw.plan!.nextFirsts.every((x) => !x.from || (twCard.pickSlots ?? "").includes(`from ${x.from}, ${x.record}`)), twCard.pickSlots ?? "none");
+  const fc = byName("The Final Countdown")!;
+  const fcCard = planCardFor(fc, fc.plan!, ns.season_start_date ?? null, null, false, { now });
+  check("a contender holding only its own 1st gets no slot line (its late 1st is not the story)", fcCard.pickSlots === null, fcCard.pickSlots ?? "none");
+  check("Dynasty Disasters: its own 2027 1st is traded, so it is never listed as 'your own'", !byName("Dynasty Disasters")!.plan!.nextFirsts.some((x) => x.from === null) || !byName("Dynasty Disasters")!.plan!.leaks.some((x) => x.season === "2027"));
+  check("the slot line is null when a team holds no next 1st", pickSlotsLine({ ...eu.plan!, nextFirsts: [] }) === null);
+  const pageHtml = renderToStaticMarkup(React.createElement(PlanCardView, { card: fkCard, plan: fk.plan!, leagueId: fk.leagueId, leagueName: fk.leagueName, kind: fk.kind, dot: null, coachHref: "/c", otherPlans: null }));
+  check("the league page card prints the slot line after the hold", pageHtml.includes("By current standings, your 2027 1st projects 1.01 (your own, 2-10)."));
+  check("the brief prints the slot line for a closed-window build", /By current standings in (Europa|12 Man\.|Finders Keepers)/.test(brief.text));
 
   // Coach reads the same plan name.
   const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
