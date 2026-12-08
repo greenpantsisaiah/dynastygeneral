@@ -25,7 +25,7 @@ import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
-import { topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
+import { cappedClaimHolds, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
@@ -248,7 +248,8 @@ export function buildTradeDeskModel(args: {
     );
     return { ...l, week: { ...l.week, shifts } };
   });
-  const claims = topClaims(args.leagues.flatMap((l) => l.waivers ?? []));
+  const allClaims = args.leagues.flatMap((l) => l.waivers ?? []);
+  const claims = topClaims(allClaims);
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -282,7 +283,7 @@ export function buildTradeDeskModel(args: {
     sims: DEFAULT_SIMS,
     cards,
     claims,
-    claimHolds: args.leagues.flatMap((l) => l.waiverHolds ?? []),
+    claimHolds: [...args.leagues.flatMap((l) => l.waiverHolds ?? []), ...cappedClaimHolds(allClaims, claims)],
     leagues,
     recsByLeague,
     record,

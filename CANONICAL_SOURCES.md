@@ -654,6 +654,17 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new email or value surface without the credit, or wording that implies FantasyCalc endorses Dynasty General.
 - **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
 
+### Free agent for a hole (one player per empty or lost starting spot)
+
+- **Canonical**: `pickHoleFreeAgent(candidates, ctx)` / `rankHoleFreeAgents` in `src/lib/roster/free-agent-pick.ts`; pinned claim adds read by `loadClaimAddsForUsername` (`decisions/emailed-claims.ts`) inside `loadLineupPanel`.
+- **Returns**: the free agent for one hole with `reason` and `basis` (`preferred` / `backup` / `projection` / `role` / `depth`), or null.
+- **Backups stepping in**: a free agent who is his team's next man behind a ruled-out starter carries `startsFor` (set once in `loadWaiverPool` from `depthStarters()` in `players/cache.ts`) and is ranked and compared on that starter's projection (reason "Jayden Daniels's backup", printed "(WAS QB2)").
+- **Bench vs free agent**: `holeFill` in `email/game-day/lineup.ts` names the hole's free agent over a healthy bench fit only when he is projected `SWAP_GAP_PTS` above it (`FreeAgentPick.overBench`, printed by `benchWhy`), so the brief's claim and the lineup fix never split one hole (Finders Keepers, Dec 7: claim Mariota, fix Pat Bryant).
+- **Rule**: qualifies only with a job this week (the ruled-out starter's backup, a depth-chart starter, a recent role, or projected above 0), healthy, Active, on a team, at a slot position, kicking off after the slot's clock when one is given. Order: backup first (Sleeper still projects the Out starter and has no row for his backup), then this week's projection when the read is known, then recent points. A brief claim add that still qualifies goes first, so the lineup fix keeps the email's add.
+- **Consumers**: the brief's empty-slot claim (`waiverClaims`, this week's projection from `projectedReader.next`), the lineup fix (`freeAgentFor` in `email/game-day/lineup.ts`), and through `loadLineupPanel` the Game Day email, /home, the league page, /lineup and Coach `me.lineup_call`. Upgrade claims (stash, thin) stay ranked by value.
+- **Anti-pattern**: a second free-agent ranking for a lineup hole, or naming an empty-slot add by dynasty value alone.
+- **Bug class avoided**: 2026-12-07 capture: the Game Day fix named Marcus Mariota and the claim named Mason Rudolph for the same 12 Man. QB hole. Locked by `evals/one-free-agent-pick.test.ts` (real-league snapshot).
+
 ### Coach lineup call (this week's start/sit for Coach)
 
 - **Canonical**: `loadCoachLineupCall(args)` / `coachLineupCall(l, week)` in `src/lib/coach/lineup-call.ts`, a thin adapter over the game-day canonicals (`loadLineupPanel`, `rowLine`, `lineupMoves`, `actionVerb`).

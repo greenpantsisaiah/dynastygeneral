@@ -198,6 +198,13 @@ export const PILLARS: Pillar[] = [
         test: "evals/game-day.test.ts",
       },
       {
+        id: "one-hole-one-player",
+        story: "12 Man.: Jayden Daniels is Out and nobody on the bench plays QB. Isaiah reads the brief's claim, the Game Day lineup fix, /home and asks Coach.",
+        passes_when: "Every surface names the same free agent for the hole (Marcus Mariota, Daniels's backup), picked by one rule: the starter's backup, then this week's projection, then recent points; a pinned brief claim that still qualifies is kept.",
+        status: "live",
+        test: "evals/one-free-agent-pick.test.ts",
+      },
+      {
         id: "lineup-page-stays-in-app",
         story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more.",
         passes_when: "The lineup page's main button opens our 12 Man. league page as him, Coach opens on that lineup, and Sleeper is only a secondary link that names no league, at 390px and desktop.",

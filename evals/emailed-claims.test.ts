@@ -76,11 +76,12 @@ async function main() {
   const first = emailed!.claims[0];
   const taken = live.leagues.map((l) => (l.leagueId === first.leagueId ? { ...l, rosteredIds: [...(l.rosteredIds ?? []), first.add.id] } : l));
   const afterTaken = pinEmailedClaims({ model: { ...live, leagues: taken }, emailed });
-  check("the rostered add is gone", !(afterTaken.claims ?? []).some((c) => c.add.id === first.add.id));
+  // The same free agent can be the claim in two leagues (Mariota in 12 Man. and Finders): match the league too.
+  check("the rostered add is gone", !(afterTaken.claims ?? []).some((c) => c.leagueId === first.leagueId && c.add.id === first.add.id));
   check("no live claim fills its place until the next brief", !(afterTaken.claims ?? []).some((c) => c.add.id.endsWith("-later")));
   if (first.drop) {
     const dropped = live.leagues.map((l) => (l.leagueId === first.leagueId ? { ...l, myPlayerIds: (l.myPlayerIds ?? []).filter((id) => id !== first.drop!.id) } : l));
-    check("a claim whose drop already left the roster drops off", !(pinEmailedClaims({ model: { ...live, leagues: dropped }, emailed }).claims ?? []).some((c) => c.add.id === first.add.id));
+    check("a claim whose drop already left the roster drops off", !(pinEmailedClaims({ model: { ...live, leagues: dropped }, emailed }).claims ?? []).some((c) => c.leagueId === first.leagueId && c.add.id === first.add.id));
   }
 
   console.log("\n5. The drop order changed after the brief (Isaiah, 2026-12-03): the add stays, the drop follows the engine");

@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, claimLineupNote, collectMoves, earlyHoldLine, hasTooLate, missedLine, isEarlyHold, lineupMoves, noFreeAgentAct, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", gold: "#F2A93B", goldBg: "#FFF3DB", loss: "#AE3823" };
@@ -110,7 +110,7 @@ export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set
           ? `start ${c.replacement} (auto-subs are on, so Sleeper can swap him in if ${c.starter} is ruled inactive)`
           : `start ${c.replacement}`
         : // The mockup's table verb: "add free agent DeMario Douglas (NE WR1), start him".
-          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : `add the best free-agent ${c.pos ?? "player"}, start him`;
+          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : noFreeAgentAct(c.pos);
     const row = rows.find((r) => r.starter === c.starter && r.by === c.by);
     if (row) row.acts.push({ league: c.league, act });
     else rows.push({ starter: c.starter, by: c.by, acts: [{ league: c.league, act }] });
@@ -160,8 +160,9 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   const moved = new Set(moves.map((m) => m.leagueId));
   const waiting = new Set(checks.map((c) => c.league));
   // A league with a call held before the news is not "already optimal": the call is listed under "Decided before the news" (design-qa on #468).
-  const done = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold));
-  const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName));
+  // A league with a slot too late to change is not "already optimal" either (#293): it is said in the Strategist lines.
+  const done = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !hasTooLate(l));
+  const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName) && !hasTooLate(l));
   const all = p.leagues.map((l) => l.leagueName);
   const names = (ls: LeagueLineup[]) => andList(ls.map((l) => shortLeague(l.leagueName, all)));
   // "Already optimal", not the mockup's bare "Set:" label: owner rule OR5 (Isaiah, 2026-11-28, twice) bans "Set:".
@@ -172,11 +173,26 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   return tidy(parts.join(" "));
 }
 
-function claimRow(c: WaiverClaim): { title: string; why: string } {
+function claimRow(c: WaiverClaim, leagues: readonly LeagueLineup[] = []): { title: string; why: string } {
   const drops = [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.name);
   const title = drops.length ? `Add ${c.add.name}, drop ${andList(drops)}` : `Add ${c.add.name}`;
   // openClaims kept only claims that can still be made, so the row says so first (option A).
-  return { title: tidy(title), why: tidy(`Still a free agent. ${c.reason}`) };
+  // One hole, one player: when this week's lineup fix passed over this add, the row says who and why (#476).
+  const note = claimLineupNote(c, leagues);
+  return { title: tidy(title), why: tidy(`Still a free agent. ${c.reason}${note ? ` ${note}` : ""}`) };
+}
+
+/**
+ * The lineups line's check count, read from the same rows the inactives table
+ * prints (ifOutRows: one row per starter), so the count matches the table (#495).
+ * One calendar event at the earliest clock; a later clock reads "from".
+ */
+export function checkSummary(checks: PendingCheck[]): string {
+  if (!checks.length) return "";
+  const rows = ifOutRows(checks);
+  const times = new Set(rows.map((r) => r.by));
+  const who = rows.length === 1 ? `${rows[0].starter}` : plural(rows.length, "player");
+  return `inactives check for ${who} ${times.size > 1 ? "from" : "at"} ${rows[0].by}`;
 }
 
 /** Summaries for each part, shared by the HTML and the text twin. */
@@ -193,9 +209,11 @@ export function movesSummary(a: MovesArgs) {
   const closed = states.filter((s) => !s.open);
   const open = states.filter((s) => s.open);
   const firstCheck = checks[0]?.by;
+  // Slots too late to change are stated, and a summary with any never says "every lineup is set" (#293, #474).
+  const tooLate = byLock(p.leagues).filter(hasTooLate).map(missedLine);
   const lineupSummary = moves.length || checks.length
-    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checks.length ? `1 check at ${firstCheck}` : ""].filter(Boolean).join(", ")
-    : "every lineup is set";
+    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checks.length ? checkSummary(checks) : ""].filter(Boolean).join(", ")
+    : tooLate.length ? "nothing left to change" : "every lineup is set";
   const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
   const offers = trades.length ? `${plural(trades.length, "offer")} worth sending` : "nothing worth sending";
   const tradeSummary = open.length ? `open in ${open.length} of ${states.length} leagues, ${offers}` : states.length ? "closed in every league" : offers;
@@ -211,7 +229,7 @@ export function movesSummary(a: MovesArgs) {
   })();
   // The panel's kicker: the analysts are shown only where they split (option A).
   const agree = moves.length ? (holds.length ? `Analysts split on ${plural(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : `all ${moves.length}`}`) : "";
-  return { moves, checks, holds, decided, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks) };
+  return { moves, checks, holds, decided, tooLate, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks) };
 }
 
 /** One numbered card row (a lineup move or a trade), the option A mockup's layout. */
@@ -252,16 +270,17 @@ export function renderMovesHtml(a: MovesArgs): string {
     : "";
   const decided = s.decided.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Decided before the news:</b> ${s.decided.map(esc).join(" ")}</div>` : "";
   const holds = s.holds.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Where the analysts split:</b> ${s.holds.map(esc).join(" ")}</div>` : "";
+  const late = s.tooLate.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Too late to change:</b> ${s.tooLate.map(esc).join(" ")}</div>` : "";
   const set = s.set ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Already optimal:</b> ${esc(s.set)}</div>` : "";
   const stakes = playoffStakes(p);
   const stakesHtml = stakes
     ? `<div style="margin-top:10px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">${esc(stakes.title)}.</b> ${esc(stakes.line)}</div>${stakes.rows.map((r) => `<div style="margin-top:4px;">${leagueTag(r.league, colorOf(p, r.leagueId))} <span style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(r.stakes)}</span></div>`).join("")}`
     : "";
-  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${set}`;
+  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${late}${set}`;
 
   const claimRows = s.claims
     .map((c) => {
-      const r = claimRow(c);
+      const r = claimRow(c, p.leagues);
       return `<tr><td style="padding:9px 0;border-bottom:1px solid ${C.rule};">${leagueTag(c.leagueName, colorOf(p, c.leagueId))}<div style="margin-top:3px;font:600 15px/1.4 ${SANS};color:${C.ink};">${esc(r.title)}</div><div style="margin-top:2px;font:13px/1.4 ${SANS};color:${C.ink2};">${esc(r.why)}</div></td></tr>`;
     })
     .join("");
@@ -304,10 +323,11 @@ export function renderMovesText(a: MovesArgs): string {
   }
   if (s.decided.length) out.push(`  Decided before the news: ${s.decided.join(" ")}`);
   if (s.holds.length) out.push(`  Where the analysts split: ${s.holds.join(" ")}`);
+  if (s.tooLate.length) out.push(`  Too late to change: ${s.tooLate.join(" ")}`);
   if (s.set) out.push(`  Already optimal: ${s.set}`);
   out.push("", `2. WAIVERS: ${s.waiverSummary}`);
   for (const c of s.claims) {
-    const r = claimRow(c);
+    const r = claimRow(c, a.panel.leagues);
     out.push(`  ${tidy(c.leagueName.trim())}: ${r.title}. ${r.why}`);
   }
   out.push(`  ${s.claims.length ? WAIVER_NOTE : `${NO_CLAIM_NOTE} ${WAIVER_NOTE}`}`);

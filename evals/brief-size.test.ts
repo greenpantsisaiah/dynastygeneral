@@ -52,6 +52,10 @@ async function main() {
       unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?x=1", mailingAddress: "1 Sample Street, Chicago, IL", sendDate: now,
     });
   };
+  const leaguesNamedInWeek = (html: string, copies: number) => {
+    const week = html.slice(0, html.indexOf("League shifts since last week") > 0 ? html.indexOf("League shifts since last week") : html.length);
+    return base.every((l) => Array.from({ length: copies }, (_, i) => (i === 0 ? l.leagueName : `${l.leagueName} ${i + 1}`)).every((n) => week.includes(n.replace(/&/g, "&amp;").replace(/'/g, "&#39;"))));
+  };
   const kb = (html: string) => Math.round(Buffer.byteLength(html, "utf8") / 1024);
   const sizeLint = (lint: string[]) => lint.filter((l) => /^HTML is \d+ KB/.test(l));
 
@@ -73,11 +77,15 @@ async function main() {
       check("no plans link points at /home (it has no plans)", !/more plans? on your home page/.test(b.html + b.text));
       check("a leak verdict names the pick and who has it", !/one leak|\d leaks/.test(b.text) || /On plan, (one leak|\d leaks)\. [^\n]*has it\)/.test(b.text));
     }
-    if (b.compacted.length === 2) {
+    if (b.compacted.length >= 2) {
       const sec = b.text.slice(b.text.indexOf("YOUR DYNASTY PLANS"));
       const more = Number(/(\d+) more plans, each on its league page:/.exec(sec)?.[1] ?? NaN);
       const linked = sec.split("\n").filter((l) => l.endsWith("#plan")).length;
       check(`${COMPACT_PLAN_ROWS} plans as lines, the rest named, each with its league page`, /more plans, each on its league page:/.test(b.html) && Number.isFinite(more) && linked === COMPACT_PLAN_ROWS + more, `${linked} linked, ${more} more`);
+    }
+    if (b.compacted.length === 3) {
+      const { QUIET_WEEK_NOTE } = await import("../src/lib/email/trade-desk/render");
+      check("quiet leagues fold into one line each, every league still named in the week card", b.html.includes(QUIET_WEEK_NOTE) && leaguesNamedInWeek(b.html, copies));
     }
     check("every week row still prints", (b.text.match(/ in pts of | W \d| L \d/g) ?? []).length >= 1);
   }

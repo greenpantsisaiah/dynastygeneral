@@ -25,6 +25,7 @@ import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, wontScoreLine } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -44,6 +45,8 @@ export interface WaiverPlayerFact {
   /** Sleeper years_exp (0 = rookie). */
   yearsExp?: number | null;
   age?: number | null;
+  /** His team's ruled-out starter at his position, when he is next up (waiver-pool.ts; free-agent-pick.ts). */
+  startsFor?: { id: string; name: string; injury: string } | null;
 }
 
 const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);
@@ -86,8 +89,12 @@ export interface ClaimHold {
   line: string;
   /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
   changedFrom?: string | null;
-  /** "stash": a claim the engine withdrew. "checked": no claim fired, and the line says what was checked (OR16). */
-  kind?: "stash" | "checked";
+  /**
+   * "stash": a claim the engine withdrew. "checked": no claim fired, and the line says what was checked (OR16).
+   * "capped": a claim that fired but missed the email's cap (topClaims), said as a lower-priority move (#485).
+   * "checked" and "capped" show only for a league with no other move.
+   */
+  kind?: "stash" | "checked" | "capped";
 }
 
 export interface WaiverClaim {
@@ -110,6 +117,8 @@ export interface WaiverClaim {
   overLimit?: number;
   /** Why the claim fires, as a plain fact. */
   reason: string;
+  /** Empty slot: why this add is the one to start this week (pickHoleFreeAgent reason, "Jayden Daniels's backup"). */
+  pickReason?: string | null;
   /** empty_slot: nobody healthy to start. stash: a starter is out but healthy players cover the spot, so the add is a value upgrade. thin: no starter-tier depth. */
   reasonKind: "empty_slot" | "stash" | "thin";
   /** Value the add has over the drop (0-100 scale). */
@@ -188,6 +197,8 @@ export function waiverClaims(args: {
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
   const holdPools: P[][] = [];
+  // This week's projection read answered (projectedReader.next): the hole picker ranks on it.
+  const weekProjKnown = !!args.projectedOf && args.available.some((p) => args.projectedOf!(p.id)?.next != null);
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -204,9 +215,23 @@ export function waiverClaims(args: {
     const sameSpot = (empty ? droppable : mine.filter((p) => !reserve.has(p.id) && !taxi.has(p.id))).filter((p) => p.f?.position === pos);
     const pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
     const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0); // pool is value-ordered here
-    const add = args.available.find(
-      (p) => p.position === pos && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active") && !usedAdds.has(p.id) && (args.valueOf(p.id) ?? 0) > floor,
-    );
+    // An empty starting slot is a lineup hole this week: THE hole picker names the add, so the Game Day
+    // fix, /home and Coach name the same player (pickHoleFreeAgent; Dec 7: Mariota vs Rudolph for one QB hole).
+    // Upgrades (stash, thin) stay ranked by value: they are not this week's lineup.
+    const hole = empty
+      ? pickHoleFreeAgent(args.available, {
+          positions: [pos],
+          starter: hurt ? { name: hurt.f?.name ?? hurt.id, team: hurt.f?.team ?? null, pos, depthOrder: hurt.f?.depthOrder ?? null } : null,
+          recentOf: args.recentOf,
+          projectionOf: weekProjKnown ? (id) => args.projectedOf?.(id)?.next ?? 0 : null,
+          used: usedAdds,
+        })
+      : null;
+    const add =
+      hole?.c ??
+      args.available.find(
+        (p) => p.position === pos && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active") && !usedAdds.has(p.id) && (args.valueOf(p.id) ?? 0) > floor,
+      );
     if (!add) continue;
     const addV = args.valueOf(add.id) ?? 0;
     if (!empty && addV < 1) continue;
@@ -265,6 +290,7 @@ export function waiverClaims(args: {
         add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
         reason,
         reasonKind: empty ? "empty_slot" : hurt ? "stash" : "thin",
+        pickReason: hole?.c.id === add.id ? hole.reason : null,
         runsLabel: runs.label,
         faab: runs.faab,
       },
@@ -394,6 +420,36 @@ export const MAX_EMAIL_CLAIMS = 2;
 /** A starting slot with nobody healthy to fill it always makes the email, past the cap (Isaiah, 2026-12-01: both 12 Man. TEs Out). */
 export const MAX_EMPTY_SLOT_CLAIMS = 4;
 const RANK: Record<WaiverClaim["reasonKind"], number> = { empty_slot: 2, stash: 1, thin: 0 };
+/**
+ * The claims topClaims cut, one line per league, so a league whose only claim missed the email's cap still says
+ * what to do instead of nothing (#485, 2026-12-07 capture: two empty-slot claims filled the cap, and Europa,
+ * Imaginary Football and Dynasty Disasters showed neither a claim nor a checked-waivers line on /home or their page).
+ */
+export function cappedClaimHolds(all: WaiverClaim[], kept: WaiverClaim[]): ClaimHold[] {
+  const keptSet = new Set(kept);
+  const keptEmpty = kept.filter((c) => c.reasonKind === "empty_slot").length;
+  const byLeague = new Map<string, WaiverClaim[]>();
+  for (const c of all) if (!keptSet.has(c)) byLeague.set(c.leagueId, [...(byLeague.get(c.leagueId) ?? []), c]);
+  return [...byLeague.values()].map((cs) => {
+    const c = [...cs].sort((a, b) => b.gain - a.gain)[0];
+    const name = c.leagueName.trim();
+    const drop = c.drop ? `, dropping ${c.drop.name} (${valuePts(c.drop.value)})` : "";
+    const runs = c.runsLabel ? ` ${c.runsLabel}.` : "";
+    const why = keptEmpty === kept.length && keptEmpty > 0
+      ? `this week's ${kept.length === 1 ? "claim goes" : `${kept.length} claims go`} to empty starting slots`
+      : `this week's ${kept.length === 1 ? "top claim is" : `${kept.length} top claims are`} worth more`;
+    return {
+      leagueId: c.leagueId,
+      leagueName: c.leagueName,
+      position: c.position,
+      add: c.add,
+      keep: null,
+      kind: "capped" as const,
+      line: `Lower priority in ${name}: claim ${c.add.name} (${c.position}, ${valuePts(c.add.value)})${drop}; ${why}.${runs}`,
+    };
+  });
+}
+
 export function topClaims(all: WaiverClaim[]): WaiverClaim[] {
   const sorted = [...all].sort((a, b) => RANK[b.reasonKind] - RANK[a.reasonKind] || b.gain - a.gain);
   const empty = sorted.filter((c) => c.reasonKind === "empty_slot").slice(0, MAX_EMPTY_SLOT_CLAIMS);

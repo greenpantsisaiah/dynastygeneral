@@ -147,13 +147,22 @@ export function composeWeekDecisions(args: {
   });
   const pinned = pinEmailedClaims({ model, emailed: args.emailedClaims });
   const live = buildDecisionItems({ model: pinned, season: args.season });
-  const { items, digest } = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
+  const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
+  const { digest } = overlaid;
+  // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
+  const notes = args.lineups?.claimNotes ?? [];
+  const items = overlaid.items.map((i) => {
+    if (i.kind !== "claim") return i;
+    const n = notes.find((x) => x.leagueId === i.league_id && x.addName === i.claim.add.name);
+    return n ? { ...i, reason: `${i.reason} ${n.note}` } : i;
+  });
   // A claim the engine checked and did not make ("Checked waivers"), OR16. A
   // "checked" hold (no claim fired at all) shows only for a league with no
   // other move, where it answers "did you look at waivers" (QA on #395).
   const moved = (leagueId: string) =>
     items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
-  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !moved(h.leagueId));
+  // A claim cut by the email's cap ("capped") follows the same rule: it answers an otherwise empty league.
+  const holds = (pinned.claimHolds ?? []).filter((h) => (h.kind !== "checked" && h.kind !== "capped") || !moved(h.leagueId));
   return { items, digest, holds };
 }
 
