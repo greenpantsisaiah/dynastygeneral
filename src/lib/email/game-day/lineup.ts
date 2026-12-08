@@ -183,6 +183,12 @@ export interface StrategistFix {
    */
   startFallback?: boolean;
   /**
+   * Game-time only: the starter clearly outscores the fallback (isStudKeep),
+   * so "keep him in" is not a real call: the look-back never grades it (OR18, #316).
+   * The email still prints the early hold with both numbers (earlyHoldLine).
+   */
+  studKeep?: boolean;
+  /**
    * Game-time only, the fallback kicks off before the starter's inactives:
    * the call is made now, before the news, on expectedPts (else the shrunk
    * rate) on both sides, the starter's counted at PLAY_RATE. `start` is
@@ -450,6 +456,19 @@ export function earlyCallFor(
 export function swapZ(starter: PpgRead | null, bench: PpgRead | null): number | null {
   if (!starter || !bench || starter.games < MIN_GAMES || bench.games < MIN_GAMES) return null;
   return (bench.shrunk - starter.shrunk) / Math.sqrt(bench.var + starter.var);
+}
+
+/**
+ * A keep-your-stud call (OR18, #316): the starter clearly outscores his
+ * fallback, by the same bar a swap must clear the other way (SWAP_Z combined
+ * standard errors on shrunk rates). "Keep Jaxon Smith-Njigba in" proves
+ * nothing, so the game-day email names only the fallback and the look-back
+ * neither grades nor lists it. Unknown (under MIN_GAMES either side) is not
+ * a stud: the call stays.
+ */
+export function isStudKeep(starter: PpgRead | null, fallback: PpgRead | null): boolean {
+  const z = swapZ(starter, fallback);
+  return z != null && z <= -SWAP_Z;
 }
 
 function pointsMap(row: SleeperMatchup | undefined): Record<string, number> {
@@ -809,6 +828,7 @@ export function buildLeagueLineup(args: {
       freeAgent: rep ? null : freeAgentFor(slot, at, p),
       startFallback: !!earlyCall?.start,
       earlyCall,
+      studKeep: !!rep && p.injury !== "Doubtful" && isStudKeep(p.ppg, rep.ppg),
     });
   }
 
