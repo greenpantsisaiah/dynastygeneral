@@ -286,6 +286,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: building an `EvaluationContext` inline in a surface, or calling `evaluate()` outside this wrapper without consuming `getPlayerSignalsMap`. One adapter, one read.
 - **Bug class avoided**: surfaces drifting on how they hydrate the rubric, and value-scale wiring that the 2b evidence doesn't support. Locked by `evals/evaluation-wiring.test.ts`.
 
+### Rubric evidence labels (evidence rows in plain words)
+
+- **Canonical**: `evidenceLabel(signal)`, `marketBase(stack)` and `visibleEvidence(stack, limit)` in `src/lib/engine/evaluation/evidence-labels.ts` (map `EVIDENCE_LABELS`, `MARKET_BASE_SIGNALS`)
+- **Returns**: the plain-words label for a rubric evidence id ("Two-TE sets" for `personnel_12_rate`), or null. `marketBase` is the market price the rubric started from (the prior row's `value`); `visibleEvidence` keeps the other labelled rows whose `value` (points the row moved the rubric's read, 0 to 100 scale) is at least 0.05, largest first. Surfaces print "Starts from the market price, N of 100, then:", each row as "+3.2 pts", and that the engine blends the read back with the market price. A row's `contribution` (weight x value) is an internal weight and never prints as points (design-qa on #490: "+3.3 pts" with no base read as a log).
+- **Consumers**: the league page rookie-card value block (`RubricProjection` in `components/league/inflection-panel.tsx`). `/admin/evaluate` keeps raw ids on purpose (debug).
+- **Anti-pattern**: rendering `e.signal` on a user surface. An unlabelled id is hidden, never printed.
+- **Bug class avoided**: issue #194 (2026-11-28 to 2026-12-07): "MACRO personnel_12_rate +3.2" and "Point estimate 0" on every league page. Locked by `evals/rubric-evidence-labels.test.tsx` (every id parsed from the rubric sources has a label; real-league snapshot render has no snake_case token).
+
 ### Enriched player resolver (identity + market + signals + health + inflection in one object)
 
 - **Canonical**: `resolveEnrichedPlayer(player_id, args?)` and `resolveEnrichedPlayers({ playerIds, ... })` in `src/lib/players/enriched-player.ts`. Phase C2 of `MODEL_LIVE_PLAN.md`; the foundation Phase D wires `evaluate()` over.
@@ -663,6 +671,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: the site footer (`components/landing/footer.tsx`), the weekly brief (`email/trade-desk/render.ts`), Game Day (`email/game-day/email.ts`), the welcome email (`email/welcome-brief.ts`).
 - **Anti-pattern**: a new email or value surface without the credit, or wording that implies FantasyCalc endorses Dynasty General.
 - **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
+
+### Look-back grading (last week's calls, checked)
+
+- **Canonical**: `gradeGameDayCalls(args)` and `scoresFinal(args)` in `src/lib/email/trade-desk/look-back.ts`; the keep-your-stud test is `isStudKeep(starter, fallback)` in `src/lib/email/game-day/lineup.ts` (written on the fix as `studKeep`, saved on the game-day row as `stud_keep`).
+- **Rule (OR18, #316)**: grade against the starters saved at send (a call the user had already made, or a "fill the empty slot" when that slot was filled, gets a neutral "No credit" pill and counts as neither right nor wrong); a keep-your-stud call (the starter beats his fallback by `SWAP_Z` combined standard errors, the swap bar mirrored) is neither graded nor listed, and the game-day email names only the fallback for it; a league whose results week is not final (a game not `GAME_FINAL_HOURS` past kickoff, a played starter with no score, or most played starters at 0) gets no look-back and logs `[lookback:not-final]`. The brief lint blocks "not final" / "final games".
+- **Anti-pattern**: grading against the lineup after the user changed it, a second "is this a close call" threshold, or printing a look-back on live scores.
+- **Bug class avoided**: 2026-12-01 look-back mockup: credit for Zvada already in K, "Obviously I'll play JSN", Dynasty Disasters graded at 14.4 on Monday night. Locked by `evals/look-back.test.ts` and `evals/game-day.test.ts`.
 
 ### Coach lineup call (this week's start/sit for Coach)
 
