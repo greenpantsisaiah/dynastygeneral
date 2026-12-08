@@ -109,7 +109,7 @@ export const FLAGS = {
   },
   landing_hero_short_sub: {
     description:
-      "Homepage hero at phone width: 'on' replaces the 7-line subhead with the one line 'Type your Sleeper username to see yours.' so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage'). Rolled to 100 for issue #487: on the default hero the signup button sat below a 390x664 phone screen (bottom at 716px) and paid visitors started the form 6 times with 0 submits.",
+      "Homepage hero at phone width: 'on' replaces the 7-line subhead with one short line ('Advice on picks, trades and lineups for every Sleeper league you're in. Type your username to see yours.') so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage'). Rolled to 100 for issue #487: on the default hero the signup button sat below a 390x664 phone screen (bottom at 716px) and paid visitors started the form 6 times with 0 submits.",
     owner: "marketing lead",
     created: "2026-12-03",
     expires: "2027-01-31",

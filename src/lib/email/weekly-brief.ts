@@ -12,7 +12,7 @@
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
 import { COMPACT_STEPS, deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
 import { tagEmailLinks } from "@/lib/email/link-source";
-import { MAX_HTML_BYTES, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
+import { MAX_HTML_BYTES, leagueFacts, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
@@ -23,7 +23,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * button) for that send went to the admin list and nobody held it
  * (src/lib/email/holds.ts), so a new template always reaches Isaiah first.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-08.desk-src";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-08.desk-lookback-src";
 
 export type { BriefTier, DeskLeague };
 
@@ -123,6 +123,8 @@ export function composeWeeklyBrief(args: {
     compacted.push(step.reason);
   }
   const { items, digest } = buildDecisionItems({ model, season });
+  // Which leagues print each sentence: a fact true in two leagues is kept in both (2026-12-08, #539 to #543).
+  const facts = leagueFacts(model, items.filter((i) => i.delivery.emailed), userSuppliedNames(model));
   const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
     model,
     html,
@@ -132,6 +134,7 @@ export function composeWeeklyBrief(args: {
     expectedLeagueIds: args.expectedLeagueIds ?? args.leagues.map((l) => l.leagueId),
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
+    facts,
   })];
   let lint = runLint();
   // A sentence that renders twice is cut from its later spot, then the lint
@@ -140,7 +143,7 @@ export function composeWeeklyBrief(args: {
   // The hidden inbox preheader repeats the subject on purpose and comes
   // first in the HTML, so it never counts: cutting the "later" copy there
   // would empty the visible hero instead (reviewer, PR #345).
-  const dups = repeatedSentences(visibleText(withoutHiddenPreheader(html)));
+  const dups = repeatedSentences(visibleText(withoutHiddenPreheader(html)), facts);
   if (dups.length) {
     const fixed = dropRepeatedSentences(html, text, dups);
     if (fixed.removed.length) {

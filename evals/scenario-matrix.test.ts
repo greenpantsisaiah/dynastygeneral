@@ -25,6 +25,7 @@
  */
 
 import { planName } from "../src/lib/strategy/posture/plan";
+import { printedPct } from "../src/lib/strategy/verdict/format-odds";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -772,6 +773,22 @@ async function main() {
         }
         if (sc.name === "playoffs_week15") check(`${sc.name}: the fixture has a labeled team still in the bracket`, racingLabeled > 0, `${racingLabeled}`);
         check(`${sc.name}: a team in the title race is never labeled tank / rebuilder / teardown`, mislabeled.length === 0, mislabeled.join(" | "));
+        // The other direction (#258): a team out of the race (printed playoff
+        // odds under 2%, or out of the title bracket) is never read as
+        // mid-pack or better now. Vic, 12 Man. (0-12): "mid-pack now and later".
+        const outReads: string[] = [];
+        const outMisread: string[] = [];
+        for (const l of leagues) {
+          const p = l.character?.posture;
+          if (!p) continue;
+          const v = l.verdict;
+          const out = v ? printedPct(v.odds.playoff_pct) < 0.02 : !!l.playoff && ["eliminated", "consolation"].includes(l.playoff.status.kind);
+          if (!out) continue;
+          outReads.push(`${l.leagueName}: ${p.headline}`);
+          if (/(mid-pack|near the top) now|contender that keeps its picks|the title push is/.test(p.headline)) outMisread.push(`${l.leagueName}: ${p.headline}`);
+        }
+        if (process.env.SCENARIO_VERBOSE) console.log(`    out of the race (${sc.name}): ${outReads.join(" | ") || "none"}`);
+        check(`${sc.name}: a team out of the race is never read as mid-pack or better now`, outMisread.length === 0, outMisread.join(" | "));
         const model = buildTradeDeskModel({ ownerName: "izzy", tier: "pro", resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
         const { items, digest } = buildDecisionItems({ model, season: ns.season });
         const tiles = leagues.flatMap((l) => {

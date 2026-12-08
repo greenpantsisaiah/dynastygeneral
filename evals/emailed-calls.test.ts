@@ -29,7 +29,11 @@ async function main() {
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
-  const { briefItemRows, gameDayRows, lineupStatus } = await import("../src/lib/decisions/emailed-calls");
+  const { briefItemRows, gameDayRows, gameLineOf, lineupStatus, splitGameLines, GAME_LINE_PREDICTION } = await import("../src/lib/decisions/emailed-calls");
+  const { stakesLine, renderGamesText } = await import("../src/lib/email/game-day/games");
+  const { pctOf } = await import("../src/lib/email/game-day/panel");
+  const { printedPct } = await import("../src/lib/strategy/verdict/format-odds");
+  let sawLines = 0;
   const { emailedTradeRows, loadEmailedTrades, overlayEmailedTrades, saveEmailedTrades } = await import("../src/lib/decisions/emailed");
   const gamesCsv = readFileSync(join(__dirname, "fixtures", "real-leagues", "nflverse-games-2026.csv"), "utf8");
   const KINDS = new Set(["lineup_verdict", "lineup_swap", "lineup_fallback", "matchup_forecast"]);
@@ -78,9 +82,34 @@ async function main() {
         if (l.game && l.game.win_pct != null) {
           const f = rows.find((r) => r.kind === "matchup_forecast" && r.league_id === l.leagueId);
           check(`${l.leagueName}: the win % shown is saved`, !!f && (f.item as { win_pct: number }).win_pct === l.game.win_pct);
+          // #536: the printed game line is a scoreable matchup_win_odds row, equal to what the email shows.
+          const line = f ? gameLineOf(f) : null;
+          sawLines += line ? 1 : 0;
+          const shown = pctOf(l.game.win_pct);
+          const gamesText = renderGamesText({ leagues: res.panel.leagues, lineupHref: () => "https://dynastygeneral.app/lineup" });
+          check(`${l.leagueName}: game line logged with the printed and model chance`,
+            !!line && line.prediction_type === GAME_LINE_PREDICTION && line.printed === shown && line.printed_pct === printedPct(l.game.win_pct) && line.model_pct === l.game.win_pct,
+            line ? `${line.printed} printed, ${line.model_pct.toFixed(3)} model` : "no line");
+          check(`${l.leagueName}: the logged line is the one the email prints`, stakesLine(l.game).startsWith(`${shown} to win`) && gamesText.includes(`${shown} to win`), shown);
+          check(`${l.leagueName}: the line names both rosters from Sleeper's pairing`,
+            !!line && line.roster_id === l.game.rosterId && line.opponent_roster_id === l.game.oppRosterId && line.roster_id !== line.opponent_roster_id && line.week === res.panel.week && line.league_id === l.leagueId,
+            line ? `${line.roster_id} vs ${line.opponent_roster_id}, wk ${line.week}` : "");
+        } else {
+          const f = rows.find((r) => r.kind === "matchup_forecast" && r.league_id === l.leagueId);
+          check(`${l.leagueName}: no printed chance, no scoreable line`, !f || gameLineOf(f) === null, l.game ? "sim declined or playoff week" : "no game");
         }
         check(`${l.leagueName}: one fallback row per fix, one swap row per swap`, rows.filter((r) => r.kind === "lineup_fallback" && r.league_id === l.leagueId).length === l.fixes.length && rows.filter((r) => r.kind === "lineup_swap" && r.league_id === l.leagueId && (r.item as { source: string }).source === "moneyball").length === l.swaps.length);
       }
+      // A second render writes nothing new: the upsert key (user_id, item_id) repeats exactly.
+      const store = new Map<string, unknown>();
+      const fakeDb = { from: () => ({ upsert: async (rs: Array<{ user_id: string; item_id: string }>) => { for (const r of rs) store.set(`${r.user_id}|${r.item_id}`, r); return { error: null }; } }) };
+      const again = gameDayRows({ userId: "u", panel: res.panel, season: ns.season, templateVersion: "eval", sendMode: "preview", sentAt: now });
+      await saveEmailedTrades(fakeDb, splitGameLines(rows).lines, "[predictions:game-line]");
+      const afterFirst = store.size;
+      await saveEmailedTrades(fakeDb, splitGameLines(again).lines, "[predictions:game-line]");
+      check("game-day: a second render logs no new game line", store.size === afterFirst, `${afterFirst} line(s)`);
+      const split = splitGameLines(rows);
+      check("game-day: split keeps every row once", split.lines.length + split.calls.length === rows.length && split.lines.every((r) => r.kind === "matchup_forecast") && split.calls.every((r) => r.kind !== "matchup_forecast"));
       // A non-trade row never surfaces as a trade.
       const stored = rows.map((r) => ({ item: r.item, sent_at: r.sent_at, kind: r.kind }));
       const db = { from: () => ({ select: () => ({ eq: () => ({ gt: () => ({ order: async () => ({ data: stored, error: null }) }) }) }) }) };
@@ -105,6 +134,10 @@ async function main() {
     restore();
   }
   check("game-day rows were built for at least one league", sawGd > 0, `${sawGd}`);
+  check("game lines were logged for at least one league", sawLines > 0, `${sawLines}`);
+  // A row saved before #536 (no roster ids, no prediction type) is not scoreable, rather than guessed.
+  check("a pre-#536 forecast row reads as no line", gameLineOf({ kind: "matchup_forecast", item: { opponent: "x", win_pct: 0.6 }, send_mode: "broadcast", sent_at: "2026-12-05T15:00:00Z" }) === null);
+  check("a broadcast row keeps its send mode", gameLineOf({ kind: "matchup_forecast", item: { prediction_type: GAME_LINE_PREDICTION, season: "2026", week: 14, league_id: "1", roster_id: 3, opponent_roster_id: 7, printed: "55%", printed_pct: 0.55, win_pct: 0.553 }, send_mode: "broadcast", sent_at: "2026-12-12T16:00:00Z" })?.send_mode === "broadcast");
   check("brief rows were built for at least one user", sawBrief > 0, `${sawBrief}`);
 
   // Saves are fire-and-forget: a failing insert logs [emailed-items] and never throws.
@@ -119,7 +152,10 @@ async function main() {
   }
   const errDb = { from: () => ({ upsert: async () => ({ error: { message: "missing table" } }) }) };
   await saveEmailedTrades(errDb, [{ user_id: "u", item_id: "gd:x", kind: "lineup_verdict", league_id: "1", deadline: null, item: {}, template_version: "t", send_mode: "preview", sent_at: new Date().toISOString() }]);
+  await saveEmailedTrades(errDb, [{ user_id: "u", item_id: "gd:x:forecast", kind: "matchup_forecast", league_id: "1", deadline: null, item: {}, template_version: "t", send_mode: "broadcast", sent_at: new Date().toISOString() }], "[predictions:game-line]");
   console.error = origError;
+  check("a failed game-line save logs [predictions:game-line] (opens an incident)", logged.length === 3 && logged[2].startsWith("[predictions:game-line]"), logged[2]?.slice(0, 60));
+  logged.pop();
   check("a failed save never throws", !threw);
   check("a failed save logs [emailed-items] with the message and stack", logged.length === 2 && logged.every((l) => l.startsWith("[emailed-items")) && /does not exist[\s\S]*at /.test(logged[0]), logged[0]?.slice(0, 80));
 

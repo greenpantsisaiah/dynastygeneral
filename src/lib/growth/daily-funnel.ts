@@ -374,10 +374,14 @@ function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | 
   return { form_starts: sum(days, (d) => d.form_starts), submits: sum(days, (d) => d.submits), results: any ? results : null };
 }
 
-/** "3 started the form, 2 submitted; results: ok 1, bad username 1" (issue #461). */
+/**
+ * "3 started the form, 2 tapped sign up; results: ok 1, bad username 1"
+ * (issues #461, #487). A tap counts even when a field check stopped it, so
+ * taps minus results = taps the form stopped before the server.
+ */
 export function formSteps(d: Pick<DayStats, "form_starts" | "submits" | "results">): string {
   if (d.form_starts == null) return "form not collecting";
-  const submitted = d.submits == null ? "" : `, ${d.submits} submitted`;
+  const submitted = d.submits == null ? "" : `, ${d.submits} tapped sign up`;
   const results = d.results ? `; results: ${resultsLine(d.results)}` : "";
   return `${d.form_starts} started the form${submitted}${results}`;
 }
@@ -442,7 +446,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     L.push("");
     L.push(`**Signup form by campaign, since ${dayName(f.days[0].day)}**`);
     L.push("");
-    L.push("| Campaign | Visits | Started form | Submitted | Results |");
+    L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
     L.push("|---|---|---|---|---|");
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
       L.push(`| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`);

@@ -344,6 +344,43 @@ const JOURNEYS = [
     },
   },
   {
+    id: "signed-in-skips-homepage",
+    pillar: "signup-onboarding",
+    signedIn: true,
+    story: "Isaiah, signed in, types dynastygeneral.app and expects his own teams, not the signup page (2026-12-08).",
+    async run(page) {
+      const problems = [];
+      await signIn(page);
+      // The bare homepage, with ad tags: a signed-in visitor lands on /home and keeps the tags.
+      await open(page, "/?utm_source=journey&utm_campaign=signed-in-check", { waitUntil: "networkidle", timeout: 90_000 });
+      const here = new URL(page.url());
+      if (here.pathname !== "/home") problems.push(`signed-in visit to / ended on ${here.pathname}, not /home`);
+      if (here.searchParams.get("utm_campaign") !== "signed-in-check") problems.push(`utm tags dropped on the way to /home (${here.search})`);
+      const body = (await page.locator("body").innerText().catch(() => "")) || "";
+      for (const bad of [/show me what i built/i, /made-up leagues/i, /no login/i, /your sleeper username/i]) {
+        if (bad.test(body)) problems.push(`signed-in user still sees signed-out copy "${bad.source}"`);
+      }
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(p);
+      }
+      // /pricing's "See your teams" opens /home for a signed-in user.
+      await open(page, "/pricing", { waitUntil: "networkidle", timeout: 60_000 });
+      const teams = page.getByRole("link", { name: /see your teams/i }).first();
+      if (await teams.count()) {
+        await Promise.all([page.waitForURL(/\/(home|leagues)(\?|$)/, { timeout: 90_000 }).catch(() => {}), teams.click()]);
+        const p = new URL(page.url()).pathname;
+        if (p !== "/home" && p !== "/leagues") problems.push(`/pricing "See your teams" opened ${p} for a signed-in user`);
+      }
+      // The team can still review the public homepage while signed in.
+      await open(page, "/?view=public", { waitUntil: "networkidle", timeout: 60_000 });
+      if (new URL(page.url()).pathname !== "/") problems.push("/?view=public did not keep the public homepage");
+      // Leave the shot on /home, the page this journey is about.
+      await open(page, "/", { waitUntil: "networkidle", timeout: 90_000 });
+      return problems;
+    },
+  },
+  {
     id: "league-page-matches-home",
     pillar: "league-page",
     signedIn: true,
