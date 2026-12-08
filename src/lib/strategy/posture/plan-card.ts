@@ -123,7 +123,10 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
           ? `The picks are in place: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
           : clock.inBracket
             ? `Built to win: the bracket${clock.leagueName ? ` in ${clock.leagueName.trim()}` : ""} is this week's test.`
-            : `Built to win, not yet the favorite: ${formatOdds(p.title?.pct ?? 0)} for the title${p.title ? `, ${ordinal(p.title.rank)} best` : ""}${p.title?.rival ? ` (${p.title.rival.manager} ${formatOdds(p.title.rival.pct)})` : ""}.`;
+            : share === "level" && p.title?.rival
+              ? // Odds that print the same are a tie, never "2nd best" or "not yet the favorite" (#531).
+                `Built to win, tied for the best title chance: ${formatOdds(p.title.pct)}, level with ${p.title.rival.manager}.`
+              : `Built to win, not yet the favorite: ${formatOdds(p.title?.pct ?? 0)} for the title${p.title ? `, ${p.title.tied ? "tied for " : ""}${ordinal(p.title.rank)} best` : ""}${p.title?.rival ? ` (${p.title.rival.manager} ${formatOdds(p.title.rival.pct)})` : ""}.`;
         break;
     }
   }

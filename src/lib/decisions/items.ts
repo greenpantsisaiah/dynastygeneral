@@ -18,6 +18,7 @@
  * so the email and /home cannot word a decision two ways.
  */
 import type { AskLadder } from "@/lib/strategy/verdict/ask";
+import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { decisionItemId, tradeItemId } from "./ids";
 
 import type { Stance, VoiceName } from "@/lib/strategy/verdict/voices";
@@ -310,7 +311,7 @@ function tradeItem(c: TradeCard, i: number, m: TradeDeskModel, season: string): 
     direction: "sell",
     kicker: `Worth trying · ${i + 1} of ${m.cards.length} · ${c.leagueName}`,
     stats: [
-      { label: "Playoffs", value: RANGE_LABEL[rangeOf(c.playoffPct)], sub: `${fmtPct(c.playoffPct)} · ${ordinal(v.league.rank_by_title_odds)} of ${v.league.teams} by odds` },
+      { label: "Playoffs", value: RANGE_LABEL[rangeOf(c.playoffPct)], sub: `${fmtPct(c.playoffPct)} · ${titleRankOf({ rank: v.league.rank_by_title_odds, tied: v.league.tied_by_title_odds ?? 0 }, v.league.teams)} by odds` },
       { label: "Win the league", value: fmtPct(v.odds.title_pct), sub: avgTeamLine(v) },
       { label: sellingLabel(c), value: deEntity(eff.big), sub: deEntity(eff.sub) },
     ],
