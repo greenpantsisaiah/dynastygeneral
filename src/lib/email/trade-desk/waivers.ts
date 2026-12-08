@@ -275,7 +275,9 @@ export function waiverClaims(args: {
     });
   }
   // Every empty starting slot gets its claim; otherwise the league's best upgrade.
-  const gainOf = (d: (typeof drafts)[number]) => Math.round(d.addV - Math.max(0, d.empty ? -1 : startSlack >= 1 ? 0 : (d.pool[0]?.v ?? 0)));
+  // The gain is the difference of the two PRINTED values, so a line that prints
+  // both values and the gain never disagrees with itself (design-qa on #502).
+  const gainOf = (d: (typeof drafts)[number]) => Math.round(d.addV) - Math.round(Math.max(0, d.empty ? -1 : startSlack >= 1 ? 0 : (d.pool[0]?.v ?? 0)));
   // The drop order (compareDrops): a veteran without a job goes first, but only when the add outvalues him.
   const dropOrder = (d: (typeof drafts)[number]) =>
     [...d.pool].sort((a, b) =>
@@ -327,7 +329,7 @@ export function waiverClaims(args: {
       add,
       keep: weakest ? { id: weakest.id, name: wName! } : null,
       kind: "checked",
-      line: `No claim in ${args.leagueName.trim()}: the best fit, ${add.name} (${tooClose.claim.position}, ${valuePts(tooClose.addV)}), beats ${wName ? `${wName} (${valuePts(weakest!.v)})` : "your weakest bench player"} by ${valuePts(gainOf(tooClose))}, under the ${valuePts(minClaimGain(tooClose.addV))} a claim needs to be worth a roster spot.`,
+      line: tooCloseLine({ leagueName: args.leagueName, addName: add.name, position: tooClose.claim.position, addValue: tooClose.addV, dropName: wName, dropValue: weakest?.v ?? 0, gain: gainOf(tooClose) }),
     });
   }
   // No claim and no withdrawn stash: still say what was checked (OR16, QA on #395:
@@ -418,7 +420,16 @@ export const CLOSE_DROP = 2;
  * with a measured week-to-week value spread (follow-up on #321).
  */
 export function minClaimGain(addValue: number): number {
-  return Math.max(CLOSE_DROP, evenGap(addValue));
+  // Whole value points, rounded up: the floor is compared against a whole-point
+  // gain and printed as one, so 15% of 14.6 (2.19) reads and acts as 3.
+  return Math.ceil(Math.max(CLOSE_DROP, evenGap(addValue)) - 1e-9);
+}
+
+/** The hold line for an upgrade too close to its drop (#321): the decision and the two numbers. */
+export function tooCloseLine(a: { leagueName: string; addName: string; position: string; addValue: number; dropName: string | null; dropValue: number; gain: number }): string {
+  const vs = a.dropName ? `${a.dropName} (${Math.round(a.dropValue)})` : "your weakest bench player";
+  const better = a.gain < 1 ? `is no better than ${vs}` : `is only ${valuePts(a.gain)} better than ${vs}`;
+  return `No claim in ${a.leagueName.trim()}: ${a.addName} (${a.position}, ${valuePts(a.addValue)}) ${better}. A claim needs ${minClaimGain(a.addValue)}.`;
 }
 const joinNames = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
