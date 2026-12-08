@@ -18,7 +18,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { lineupPageHref, lintLineupLinks } from "./links";
 import { renderForecastHtml, renderForecastText, renderRootHtml, renderRootText } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-12-05.gameday15";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-12-08.gameday16";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";

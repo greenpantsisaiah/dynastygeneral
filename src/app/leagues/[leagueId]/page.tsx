@@ -973,6 +973,11 @@ async function LeagueHub({
             decision,
             rosterPositionsRaw: league.roster_positions ?? [],
             playersFetchedAt: fetchedAtMs,
+            viewer: {
+              sleeperUserId: sleeperUser?.user_id ?? null,
+              isLeagueMember:
+                !!sleeperUser && users.some((u) => u.user_id === sleeperUser.user_id),
+            },
           });
           if (integrityReport.severity !== "ok") {
             const logger =

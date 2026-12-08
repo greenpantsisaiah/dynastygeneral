@@ -27,7 +27,7 @@ import {
 import type { CallGrade, CallReceipt, CheckedCall, LineupSwap } from "./look-back";
 import type { ClaimHold, WaiverClaim } from "./waivers";
 import { PLANS_KICKER, type PlansEntry, type PlansSection } from "./plans";
-import { BUILDS_KICKER } from "./builds";
+import { BUILDS_KICKER, MAP_TAP_SENTENCE } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
 import { planName } from "@/lib/strategy/posture/plan";
 
@@ -50,7 +50,38 @@ export interface DeskRenderArgs {
   sendDate: Date;
   /** nfl_state.season, for the item ids the buttons deep-link to on /home. */
   season: string;
+  /**
+   * Size fallback (composeWeeklyBrief): 0 renders in full. 1 prints each
+   * dynasty plan as one line with its link instead of a full card and drops
+   * the plans map; 2 also lists at most COMPACT_PLAN_ROWS plans in the email
+   * and points to the rest on the app. Used only when the full email is over
+   * MAX_HTML_BYTES (a 24-league reader hit 132 KB on 2026-12-08).
+   * Past the plans: 3 lists quiet leagues (nothing to do, odds moved under
+   * BIG_MOVE_PTS) on one line under the week table; 4 leaves out the map
+   * picture (the "Open the map" link keeps its payload, so a signed-out reader
+   * still lands on the map); 5, the last resort, drops the payload from that
+   * link (incident #529: the same reader was still 98 KB, because the signed
+   * map payload prints three times and the week table has a row per league).
+   */
+  compact?: CompactLevel;
 }
+
+/** Plans listed in the email at compact level 2; the rest are one tap away. */
+export const COMPACT_PLAN_ROWS = 8;
+/** Size fallback steps, in the order composeWeeklyBrief takes them. */
+export type CompactLevel = 0 | 1 | 2 | 3 | 4 | 5;
+export const COMPACT_STEPS: ReadonlyArray<{ level: Exclude<CompactLevel, 0>; reason: string }> = [
+  { level: 1, reason: "each plan printed as one line" },
+  { level: 2, reason: `the first ${COMPACT_PLAN_ROWS} plans printed as one line, the rest named with a link` },
+  { level: 3, reason: "quiet leagues listed on one line under the week table" },
+  { level: 4, reason: "map picture left out, the map link stays" },
+  { level: 5, reason: "map link opens the map on your home page" },
+];
+/** Said where the week table lists its quiet leagues on one line. */
+export const QUIET_LEAGUES_LABEL = (n: number) => `${n} quiet ${n === 1 ? "league" : "leagues"}, nothing to act on and odds moved under ${BIG_MOVE_PTS} pts:`;
+
+/** The plans section's own step: levels past 2 keep the level-2 plans list. */
+const plansLevel = (c: CompactLevel | undefined): 0 | 1 | 2 => (Math.min(c ?? 0, 2) as 0 | 1 | 2);
 
 const C = {
   bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4",
@@ -592,11 +623,22 @@ export function weekOrder(m: TradeDeskModel): DeskLeague[] {
   const move = (l: DeskLeague) => Math.abs(playoffDelta(l.week) ?? 0);
   return [...m.leagues].sort((a, b) => recs(b) - recs(a) || playoffRank(a) - playoffRank(b) || move(b) - move(a) || Number(!!b.week) - Number(!!a.week));
 }
-function weekHtml(m: TradeDeskModel, appUrl: string): string {
+/** A regular-season league with no trade worth trying and an odds move under BIG_MOVE_PTS: the row a shortened email folds into one line. */
+export function isQuietWeekRow(m: TradeDeskModel, l: DeskLeague): boolean {
+  return !l.playoff && (m.recsByLeague[l.leagueId] ?? 0) === 0 && Math.abs(playoffDelta(l.week) ?? 0) < BIG_MOVE_PTS;
+}
+const weekRecord = (l: DeskLeague) => (l.week ? `${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}` : "");
+function weekHtml(m: TradeDeskModel, appUrl: string, fold = false): string {
   const td = (x: string, extra = "") => `<td style="padding:10px 6px 10px 0;border-top:1px solid ${C.rule};${extra}">${x}</td>`;
   // No trade in any league: drop the "Worth trying" column instead of printing it empty.
   const anyRecs = m.leagues.some((l) => (m.recsByLeague[l.leagueId] ?? 0) > 0);
+  const quietRows = fold ? weekOrder(m).filter((l) => isQuietWeekRow(m, l)) : [];
+  const quietIds = new Set(quietRows.map((l) => l.leagueId));
+  const quietLine = quietRows.length
+    ? `<tr><td colspan="${anyRecs ? 4 : 3}" style="padding:10px 0;border-top:1px solid ${C.rule};font:13px/1.6 ${SANS};color:${C.ink2};">${esc(QUIET_LEAGUES_LABEL(quietRows.length))} ${quietRows.map((l) => `<a href="${esc(leagueHref(appUrl, m, l.leagueId))}" style="color:${C.ink};">${esc(l.leagueName)}</a>${weekRecord(l) ? ` (${weekRecord(l)})` : ""}`).join(", ")}</td></tr>`
+    : "";
   const rows = weekOrder(m)
+    .filter((l) => !quietIds.has(l.leagueId))
     .map((l) => {
       const rec = l.week ? `${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}` : "";
       const quiet = (m.recsByLeague[l.leagueId] ?? 0) === 0 && Math.abs(playoffDelta(l.week) ?? 0) < BIG_MOVE_PTS;
@@ -607,7 +649,7 @@ function weekHtml(m: TradeDeskModel, appUrl: string): string {
   const swing = biggestSwing(m);
   return card(`${kicker(`Week ${m.resultsWeek} across your ${plural(m.leagues.length, "league")}`)}
 ${(playoffHeadline(m) ?? weekHeadline(m)) ? h(esc((playoffHeadline(m) ?? weekHeadline(m))!), 20, 8) : ""}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding-bottom:6px;">${kicker("League")}</td><td style="padding:0 6px 6px 0;">${kicker(`Week ${m.resultsWeek}`)}</td><td style="padding:0 6px 6px 0;">${kicker(m.leagues.some((l) => l.playoff) ? `Week ${m.aheadWeek}` : "Playoffs")}</td>${anyRecs ? `<td align="right" style="padding-bottom:6px;">${kicker("Worth trying")}</td>` : ""}</tr>${rows}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding-bottom:6px;">${kicker("League")}</td><td style="padding:0 6px 6px 0;">${kicker(`Week ${m.resultsWeek}`)}</td><td style="padding:0 6px 6px 0;">${kicker(m.leagues.some((l) => l.playoff) ? `Week ${m.aheadWeek}` : "Playoffs")}</td>${anyRecs ? `<td align="right" style="padding-bottom:6px;">${kicker("Worth trying")}</td>` : ""}</tr>${rows}${quietLine}</table>
 ${swing ? p(esc(swing), 13, C.mute, 10) : ""}${notes.length ? p(notes.join("<br>"), 12, C.mute, 8) : ""}`);
 }
 function shiftsHtml(m: TradeDeskModel, appUrl: string): string {
@@ -902,18 +944,60 @@ ${c.statLine ? `<div style="margin-top:3px;font:13px/1.45 ${SANS};color:${C.ink2
 <div style="margin-top:6px;font:14px/1.45 ${SANS};color:${C.ink};">${esc(c.move.text)}${c.rootLine ? ` ${esc(c.rootLine)}` : ""}</div>
 <div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">${esc(e.leagueName)}: your plan &rarr;</a></div></div>`;
 }
-function plansHtml(m: TradeDeskModel, appUrl: string): string {
+function plansCompactRows(s: PlansSection, level: 1 | 2): { rows: PlansEntry[]; more: number } {
+  const rows = level === 2 ? s.entries.slice(0, COMPACT_PLAN_ROWS) : s.entries;
+  return { rows, more: s.entries.length - rows.length };
+}
+/** One line per plan: the chip, the verdict word, and the fact that earns it (a leak names the pick and who has it). */
+function plansEntryLine(e: PlansEntry): string {
+  const c = e.card;
+  const head = [c.chip.replace(" \u00b7 ", ", "), c.verdict?.label].filter(Boolean).join(". ");
+  return c.verdictLine ? `${head}. ${c.verdictLine.replace(/\.$/, "")}` : head;
+}
+/** Said above a shortened plans section, so the reader knows the full card is one tap away. */
+export const PLANS_SHORTENED_NOTE = "Shortened to fit this email. Tap a league to read its full plan.";
+const moreLeaguesLabel = (more: number) => `${more} more ${more === 1 ? "plan" : "plans"}, each on its league page:`;
+function plansCompactHtml(s: PlansSection, m: TradeDeskModel, appUrl: string, level: 1 | 2): string {
+  const { rows, more } = plansCompactRows(s, level);
+  const list = rows
+    .map((e) => `<div style="padding:8px 0;border-top:1px solid ${C.rule};font:13px/1.45 ${SANS};color:${C.ink2};">${dot(e.dot)}<a href="${esc(`${leagueHref(appUrl, m, e.leagueId)}#plan`)}" style="font-weight:600;color:${PLAN_PURPLE};">${esc(e.leagueName)}</a>: ${esc(plansEntryLine(e))}</div>`)
+    .join("");
+  const rest = s.entries.slice(rows.length);
+  const moreLine = more > 0
+    ? `<div style="padding:8px 0;border-top:1px solid ${C.rule};font:13px/1.6 ${SANS};color:${C.ink2};">${esc(moreLeaguesLabel(more))} ${rest.map((e) => `<a href="${esc(`${leagueHref(appUrl, m, e.leagueId)}#plan`)}" style="font-weight:600;color:${PLAN_PURPLE};">${esc(e.leagueName)}</a>`).join(", ")}</div>`
+    : "";
+  return `<div style="margin-top:6px;font:12px/1.45 ${SANS};color:${C.mute};">${esc(PLANS_SHORTENED_NOTE)}</div><div style="margin-top:8px;">${list}${moreLine}</div>`;
+}
+function plansHtml(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): string {
   const s = m.plans;
   if (!s) return "";
   const mids = s.middles.map((x) => `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};border-top:1px solid ${C.rule};margin-top:6px;">${esc(x.leagueName)} (${esc(KIND_LABEL[x.kind].toLowerCase())}) reads ${esc(x.line)}</div>`).join("");
+  if (level > 0) {
+    const tail = s.oneSeasonLine ? `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(s.oneSeasonLine)}</div>` : "";
+    return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">Week ${s.week}</span>${PLANS_KICKER}</div>
+${h(esc(s.headline), 21, 8)}${plansCompactHtml(s, m, appUrl, level as 1 | 2)}${mids}${tail}`, PLAN_PURPLE);
+  }
   const tail = s.oneSeasonLine ? `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(s.oneSeasonLine)}</div>` : "";
   return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">Week ${s.week}</span>${PLANS_KICKER}</div>
 ${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${plansMapHtml(s)}${s.entries.map((e) => plansEntryHtml(e, m, appUrl)).join("")}${mids}${tail}`, PLAN_PURPLE);
 }
-function plansText(m: TradeDeskModel, appUrl: string): string[] {
+function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): string[] {
   const s = m.plans;
   if (!s) return [];
   const out = [PLANS_KICKER.toUpperCase(), s.headline, ""];
+  if (level > 0) {
+    const { rows, more } = plansCompactRows(s, level as 1 | 2);
+    out.push(PLANS_SHORTENED_NOTE, "");
+    for (const e of rows) out.push(`${e.leagueName}: ${plansEntryLine(e)}. ${leagueHref(appUrl, m, e.leagueId)}#plan`);
+    if (more > 0) {
+      out.push(moreLeaguesLabel(more));
+      for (const e of s.entries.slice(rows.length)) out.push(`${e.leagueName}: ${leagueHref(appUrl, m, e.leagueId)}#plan`);
+    }
+    for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${x.line}`);
+    if (s.oneSeasonLine) out.push(s.oneSeasonLine);
+    out.push("");
+    return out;
+  }
   for (const e of s.entries) {
     const c = e.card;
     out.push(`${e.leagueName}: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.rootLine ? ` ${c.rootLine}` : ""}`, `${e.leagueName}: your plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
@@ -936,23 +1020,29 @@ const BUILDS_CTA = "Open the map and tap a team to see its rooms";
 function buildsHref(appUrl: string, q: string | null): string {
   return `${appUrl.replace(/\/$/, "")}/home?item=builds${q ? `&${q}` : ""}#builds`;
 }
-function buildsHtml(m: TradeDeskModel, appUrl: string): string {
+/** With the picture left out (step 4+), the sub no longer says to tap it. */
+const buildsSub = (sub: string, level: CompactLevel) => (level >= 4 ? sub.replace(` ${MAP_TAP_SENTENCE}`, "") : sub);
+function buildsHtml(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0): string {
   const s = m.builds;
   if (!s) return "";
   const q = signedMapQuery(s.map);
-  const href = buildsHref(appUrl, q);
-  const img = q
+  // Size fallback: the signed payload prints three times (image src, image
+  // link, "Open the map" link). Step 4 drops the picture and its link; step 5,
+  // the last resort, drops the payload from the remaining link (signed out,
+  // that link asks for sign-in first).
+  const href = buildsHref(appUrl, level >= 5 ? null : q);
+  const img = q && level < 4
     ? `<a href="${esc(href)}" style="display:block;margin-top:12px;"><img src="${esc(`${appUrl}/api/img/build-map?${q}`)}" width="552" alt="${esc(s.alt)}" style="display:block;width:100%;max-width:552px;height:auto;border:1px solid ${C.rule};border-radius:8px;"></a>`
     : "";
   return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${BUILDS_KICKER}</div>
-${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${img}
+${h(esc(s.headline), 21, 8)}${p(esc(buildsSub(s.sub, level)), 14, C.ink2, 4)}${img}
 <div style="margin-top:10px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${BUILD_INK};">${BUILDS_CTA} &rarr;</a></div>`, BUILD_INK);
 }
-function buildsText(m: TradeDeskModel, appUrl: string): string[] {
+function buildsText(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0): string[] {
   const s = m.builds;
   if (!s) return [];
-  const out = [BUILDS_KICKER.toUpperCase(), s.headline, s.sub, ""];
-  out.push(`${BUILDS_CTA}: ${buildsHref(appUrl, signedMapQuery(s.map))}`, "");
+  const out = [BUILDS_KICKER.toUpperCase(), s.headline, buildsSub(s.sub, level), ""];
+  out.push(`${BUILDS_CTA}: ${buildsHref(appUrl, level >= 5 ? null : signedMapQuery(s.map))}`, "");
   return out;
 }
 
@@ -966,7 +1056,7 @@ ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px
   // Order (Isaiah, 2026-12-07): what happened last week and who moved come
   // first, the moves next, the long per-league plan read last. "Lineups in
   // hindsight" and "Checked waivers" are out of the email (unclear, no action).
-  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl) + plansHtml(m, a.appUrl) + founder;
+  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl, (a.compact ?? 0) >= 3) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl, a.compact ?? 0) + plansHtml(m, a.appUrl, plansLevel(a.compact)) + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -979,12 +1069,15 @@ ${body}
 }
 
 // ---------- text ----------
-function weekText(m: TradeDeskModel): string[] {
+function weekText(m: TradeDeskModel, appUrl: string, fold = false): string[] {
   const out: string[] = [];
   out.push(`WEEK ${m.resultsWeek} ACROSS YOUR ${plural(m.leagues.length, "LEAGUE").toUpperCase()}`);
   const wh = playoffHeadline(m) ?? weekHeadline(m);
   if (wh) out.push(wh);
+  const quietRows = fold ? weekOrder(m).filter((l) => isQuietWeekRow(m, l)) : [];
+  const quietIds = new Set(quietRows.map((l) => l.leagueId));
   for (const l of weekOrder(m)) {
+    if (quietIds.has(l.leagueId)) continue;
     const w = l.week;
     const r = w?.result;
     const res = !r ? "no result" : r.kind === "points_rank" ? `${ordinal(r.rank)} in pts of ${r.teams}` : `${r.won == null ? "T" : r.won ? "W" : "L"} ${fmtScore(r.my)}-${fmtScore(r.opp)}`;
@@ -998,6 +1091,10 @@ function weekText(m: TradeDeskModel): string[] {
       continue;
     }
     out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${res}, ${po}${recs ? `, ${plural(recs, "trade")} worth trying` : ""}${!w && l.note ? `. ${l.note}` : ""}`);
+  }
+  if (quietRows.length) {
+    out.push(`  ${QUIET_LEAGUES_LABEL(quietRows.length)}`);
+    for (const l of quietRows) out.push(`    ${l.leagueName}${weekRecord(l) ? ` (${weekRecord(l)})` : ""}: ${leagueHref(appUrl, m, l.leagueId)}`);
   }
   const swing = biggestSwing(m);
   if (swing) out.push(swing);
@@ -1021,7 +1118,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
   out.push([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).join(" · "));
   out.push(heroHeadline(m), heroSub(m), "");
   if (m.leagues.length === 0) out.push(`Connect Sleeper: ${a.appUrl}/connect`, "");
-  if (m.leagues.length) out.push(...weekText(m));
+  if (m.leagues.length) out.push(...weekText(m, a.appUrl, (a.compact ?? 0) >= 3));
   m.cards.forEach((c, i) => {
     const v = c.verdict;
     const eff = sellEffect(c);
@@ -1034,8 +1131,8 @@ export function renderDeskText(a: DeskRenderArgs): string {
   });
   out.push(...claimsText(m, a.appUrl));
   if (m.leagues.length) out.push(...lookBackText(m), "");
-  out.push(...buildsText(m, a.appUrl));
-  out.push(...plansText(m, a.appUrl));
+  out.push(...buildsText(m, a.appUrl, a.compact ?? 0));
+  out.push(...plansText(m, a.appUrl, plansLevel(a.compact)));
   out.push("", founderAsk(m), "Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", "Isaiah, founder", "");
   out.push(METHOD(m), VALUES_CREDIT_PLAIN, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   return out.join("\n");
