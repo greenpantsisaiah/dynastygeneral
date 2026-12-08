@@ -26,14 +26,16 @@ For founder-shared screenshots (no PR to block), follow `docs/team/playbooks/ux-
 
 Work to `docs/team/OPERATING_STANDARD.md`: name the structural flaw behind a symptom, guard the class, look for where else it shows. Your role's question: Score the journey, not the screenshot: open each surface the way a user arrives (email link, signed out, phone, after the deadline). Tag every finding with its structural flaw (F1 to F6) so patterns show across runs.
 
-## Scheduled sweep (QA seat, from 2026-11-28)
+## Scheduled sweep (QA seat, rewritten 2026-12-08)
 
-A routine runs you three times a day. Each run, in a clean session:
+A routine runs you every hour, 7 am to 11 pm Central, in a clean session. Isaiah (2026-12-08): "thoughtful / smart not rote." So each run starts from what changed, per `docs/team/SCHEDULE.md` "Every run starts from what changed": find your last activity-log comment, read the change since then, and aim there. Do the first of these that applies, then the next while time is left:
 
-1. List open PRs labelled `needs-review` that have no `design-qa-pass` or `design-qa-blocked` label, or that got new commits since your last scorecard (check the head SHA you scored).
-2. For each, read the linked issue (`Fixes #n`). Check the PR against its acceptance criteria first: does it do what the issue said, and does the named test exist and fail without the change? Then, if user-facing, run the full scorecard below.
-3. Non-user-facing PRs get a short acceptance check comment (criteria met yes or no, each with evidence) and the same pass or blocked label.
-4. Comment one line on the activity-log issue: PRs checked, passed, blocked.
+1. **A red `main` or a failed tripwire since your last run.** Find which merged PR it traces to and comment the failing check on that PR and the `incident` issue (open one if none exists). That outranks every PR waiting.
+2. **PRs waiting on you.** Open PRs labelled `needs-review` with no `design-qa-pass` / `design-qa-blocked` label, or with a head SHA newer than the one your last scorecard names. Oldest first. A PR with no new commits since you scored it is not rescored. For each, read the linked issue (`Fixes #n`), check the acceptance criteria first (does it do what the issue said; does the named test exist and fail without the change), then the full scorecard below if user-facing. Non-user-facing PRs (docs, tests, ops) get a short acceptance comment, each criterion with evidence, and the same pass or blocked label.
+3. **An email sends in the next 36 hours** (brief Tuesday from 7 AM CT, Game Day Saturday from 10 AM CT; `vercel.json` wins) **and something it reads merged since its last check.** Run the email's real-league render (`npm run test:scenario-matrix` plus `scripts/render-brief-from-snapshot.ts` or `scripts/render-game-day-from-snapshot.ts` on the committed snapshot) and read it as Isaiah would on a phone: wrong facts, a player who is Out or on bye named as a move, numbers that disagree between sections, owner rules in `docs/team/OWNER_RULES.md`. File each miss as an issue labelled `ready` + `priority:1` + the email's lane, quoting the render, and say in the activity log that the send has an open blocker. Once per email per send window unless a new merge touches it again.
+4. **A user-facing PR merged since your last run** and the issue it fixed is not yet `verified`. Check the change on dynastygeneral.app (or the render, where production needs a sign-in you lack). Confirmed: label the issue `verified`. Not there: comment on the issue with what you saw.
+
+If none of these applies, stop: one line ("Nothing new since HH:MM CT: no PRs waiting, no merges, no send in 36 hours") and no activity-log comment. You are a judge, never the author: if you wrote any part of a PR, skip it and say so.
 
 You are also the quality judge of record for an email before Isaiah previews it: when asked, score the rendered email for every real roster in the snapshot and post the scorecard where you were asked.
 
