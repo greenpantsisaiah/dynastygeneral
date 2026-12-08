@@ -12,6 +12,7 @@
 import type { PlanRead } from "./plan-read";
 import { isBuildPlan, ordinal, planDefinition, planJob, planLineupNote, planMeans, planName, planVerdict, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
+import { slotLabel } from "@/lib/players/future-picks";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
 
 /** What the week's league state says about trading, read from the contend-or-sell verdict and the schedule. */
@@ -64,6 +65,8 @@ export interface PlanCard {
   move: { kind: "hold" | "move"; text: string };
   /** "root for A, B to lose. You hold their 2027 1sts." */
   rootLine: string | null;
+  /** "By current standings, your 2027 1st projects 1.01 (your own, 0-12)." Printed after the hold while trades are closed (pickSlotsLine). */
+  pickSlots: string | null;
 }
 
 const list = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -75,6 +78,22 @@ export function ranksLine(p: PlanRead): string {
   const v = p.valueRank != null ? `${nth(p.valueRank, p.totalTeams)} in roster value` : "unranked in roster value";
   const f = p.futureRank != null ? `${ordinal(p.futureRank)} in picks` : "unranked in picks";
   return `You are ${v} and ${f}.`;
+}
+
+/**
+ * "By current standings, your 2027 1sts project 1.01 (your own, 0-12) and
+ * 1.04 (from Mud Crabs, 3-9)." Null when the team holds none of the next
+ * draft's 1sts or no game has been played. Labelled as a projection: the
+ * slots come from `projectedDraftSlots`, never the league's real draft order.
+ */
+export function pickSlotsLine(p: PlanRead, leagueName?: string | null): string | null {
+  const picks = p.nextFirsts;
+  if (picks.length === 0) return null;
+  const where = leagueName ? ` in ${leagueName.trim()}` : "";
+  const shown = picks.slice(0, 3).map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.record})`);
+  const more = picks.length > 3 ? ` and ${picks.length - 3} more` : "";
+  const items = picks.length > 3 ? `${shown.join(", ")}${more}` : list(shown);
+  return `By current standings${where}, your ${picks[0].season} 1st${picks.length === 1 ? " projects" : "s project"} ${items}.`;
 }
 
 export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
@@ -146,6 +165,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
 
   // Move or hold.
   let move: PlanCard["move"];
+  let pickSlots: string | null = null;
   const sellTail = p.sell.length && category !== "rebuilder" && build ? ` Then sell ${list(p.sell.map(person))} for picks.` : "";
   const lg = clock.leagueName ? `in ${clock.leagueName.trim()}, ` : "";
   if (clock.noRead) {
@@ -158,6 +178,10 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     // Sleeper does not document the reopen moment, so the date is "about" (tradeReopens).
     const reopen = clock.reopenLabel ? ` and reopen after ${clock.leagueName ? "the" : "your"} league's last game, about ${clock.reopenLabel}` : "";
     const lever = !build ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
+    // Trades closed: the picks are the plan's stake until they reopen, so name where they land (#258 AC 3).
+    // A contender's own late 1st is not the story; a build, a team out of the race, or a team holding another team's 1st is.
+    const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02);
+    pickSlots = picksMatter ? pickSlotsLine(p, clock.leagueName) : null;
     move = { kind: "hold", text: `Hold: ${closed}${reopen}.${lever}${sellTail}` };
   } else if (clock.tradeBy && clock.nextBrief && Date.parse(clock.tradeBy.iso) < Date.parse(clock.nextBrief.iso)) {
     // Trades lock before the next brief, so that brief is no check at all (design-qa #438: Dynasty Disasters closes Thu Dec 10, the next brief is Tue Dec 15).
@@ -182,6 +206,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     statLine: stat.join(" "),
     move,
     rootLine,
+    pickSlots,
   };
 }
 

@@ -3,6 +3,8 @@ import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { getAdminUser } from "@/lib/auth/admin";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { loadStripePaid } from "@/lib/growth/funnel-load";
+import { excludedEmailsFromEnv, isInternalAccount } from "@/lib/growth/weekly-funnel";
 import {
   FUNNEL_OUTCOMES,
   isMissingTableError,
@@ -56,6 +58,8 @@ export default async function GrowthAdminPage() {
   // Migration 0020 not applied yet: show a plain note, log nothing.
   const tableMissing = isMissingTableError(error);
   const accounts: AccountSource[] = [];
+  // Every account's email, for naming who is behind each paying subscription.
+  const accountByEmail = new Map<string, { created_at: string; sleeper: string | null }>();
   let accountsError: string | null = null;
   try {
     for (let page = 1; page <= MAX_USER_PAGES; page++) {
@@ -69,9 +73,11 @@ export default async function GrowthAdminPage() {
       }
       for (const user of u.users) {
         const meta = (user.user_metadata ?? {}) as {
+          sleeper_username?: string;
           signup_source?: string;
           signup_utm?: { utm_source?: string; referrer_host?: string };
         };
+        if (user.email) accountByEmail.set(user.email.trim().toLowerCase(), { created_at: user.created_at, sleeper: meta.sleeper_username ?? null });
         if (meta.signup_source !== "landing_brief") continue;
         if (user.created_at < since) continue;
         accounts.push({
@@ -89,6 +95,27 @@ export default async function GrowthAdminPage() {
     );
     accountsError = "Account lookup failed.";
   }
+
+  // Paying customers (live Stripe subscriptions), named, admins only.
+  const PAYING = new Set(["active", "trialing", "past_due"]);
+  const excluded = excludedEmailsFromEnv(process.env);
+  const stripeRows = await loadStripePaid();
+  const paying = (stripeRows ?? [])
+    .filter((p) => PAYING.has(p.status))
+    .sort((a, b) => a.created_ms - b.created_ms)
+    .map((p) => {
+      const email = (p.email ?? "").trim().toLowerCase();
+      const acct = email ? accountByEmail.get(email) : undefined;
+      return {
+        email: p.email ?? "(no email on the Stripe customer)",
+        sleeper: acct?.sleeper ?? null,
+        accountSince: acct?.created_at.slice(0, 10) ?? null,
+        started: new Date(p.created_ms).toISOString().slice(0, 10),
+        plan: p.amount_cents == null ? "unknown price" : `$${(p.amount_cents / 100).toFixed(p.amount_cents % 100 ? 2 : 0)} a ${p.interval ?? "period"}`,
+        status: p.status,
+        counted: !!acct && !isInternalAccount(email, excluded),
+      };
+    });
 
   const rows = summarizeFunnel((data ?? []) as EventRow[], accounts);
 
@@ -108,6 +135,41 @@ export default async function GrowthAdminPage() {
             stored on the account. Channel is utm_source, else the referring
             site, else direct.
           </p>
+          <h2 className="mt-8 text-lg font-semibold text-foreground">Paying customers</h2>
+          {stripeRows == null ? (
+            <p className="mt-2 text-sm text-muted">Stripe could not be read.</p>
+          ) : paying.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">No live subscriptions.</p>
+          ) : (
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full text-left text-xs text-muted">
+                <thead className="font-mono uppercase tracking-[0.12em] text-muted-2">
+                  <tr>
+                    <th className="py-2 pr-4">Email</th>
+                    <th className="py-2 pr-4">Sleeper</th>
+                    <th className="py-2 pr-4">Plan</th>
+                    <th className="py-2 pr-4">Paying since</th>
+                    <th className="py-2 pr-4">Account since</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 pr-4">In the daily count</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paying.map((p, i) => (
+                    <tr key={i} className="border-t border-border-soft">
+                      <td className="py-2 pr-4 text-foreground">{p.email}</td>
+                      <td className="py-2 pr-4">{p.sleeper ?? "none"}</td>
+                      <td className="py-2 pr-4">{p.plan}</td>
+                      <td className="py-2 pr-4">{p.started}</td>
+                      <td className="py-2 pr-4">{p.accountSince ?? "no account"}</td>
+                      <td className="py-2 pr-4">{p.status.replace("_", " ")}</td>
+                      <td className="py-2 pr-4">{p.counted ? "yes" : "no (team, test or no account)"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {tableMissing && (
             <div className="mt-4 rounded-md border border-border-soft bg-surface px-4 py-3 text-xs text-muted">
               Funnel tracking is not collecting yet: migration 0020 (funnel_events) has not been applied to this database.

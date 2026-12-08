@@ -286,3 +286,47 @@ export function totalFuturePickValue(
   }
   return total;
 }
+
+/** A projected rookie-draft slot range: `lo === hi` for a team alone on its record. */
+export interface ProjectedSlot {
+  lo: number;
+  hi: number;
+}
+
+/**
+ * Where each team's NEXT rookie-draft 1st projects to land, read from the
+ * current standings (council #258, Isaiah's Sam and Vic seats: "your 2027
+ * 1sts: projected slots 1, 4 and 9"). The worst record picks first. Teams
+ * level on record share a range ("1.01 or 1.02"): the snapshot carries no
+ * points tiebreak, so the projection never claims an order it cannot see.
+ *
+ * A projection, not the league's draft order: Sleeper leagues set their own
+ * order (playoff finish, lottery, max points), so every surface labels it
+ * "by current standings". Null before any game is played.
+ *
+ * The one source for a projected slot; never re-rank records inline.
+ */
+export function projectedDraftSlots(
+  rosters: ReadonlyArray<{ roster_id: number; wins: number; losses: number; ties: number }>,
+): Map<number, ProjectedSlot> | null {
+  const pct = (r: { wins: number; losses: number; ties: number }) => {
+    const g = r.wins + r.losses + r.ties;
+    return g > 0 ? (r.wins + 0.5 * r.ties) / g : null;
+  };
+  if (rosters.length === 0 || rosters.some((r) => pct(r) == null)) return null;
+  const out = new Map<number, ProjectedSlot>();
+  for (const r of rosters) {
+    const mine = pct(r) as number;
+    const worse = rosters.filter((o) => (pct(o) as number) < mine).length;
+    const level = rosters.filter((o) => o.roster_id !== r.roster_id && pct(o) === mine).length;
+    out.set(r.roster_id, { lo: worse + 1, hi: worse + 1 + level });
+  }
+  return out;
+}
+
+/** "1.01", "1.01 or 1.02", "1.04 to 1.06": a projected slot the way managers say it. */
+export function slotLabel(s: ProjectedSlot, round = 1): string {
+  const at = (n: number) => `${round}.${String(n).padStart(2, "0")}`;
+  if (s.lo === s.hi) return at(s.lo);
+  return s.hi - s.lo === 1 ? `${at(s.lo)} or ${at(s.hi)}` : `${at(s.lo)} to ${at(s.hi)}`;
+}

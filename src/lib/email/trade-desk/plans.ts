@@ -44,7 +44,8 @@ export interface PlansSection {
   /** Plans with a verdict to track (everything but Middle). */
   entries: PlansEntry[];
   /** Middle teams: no plan to be on or off, so one line each. */
-  middles: Array<{ leagueName: string; kind: LeagueKind; line: string }>;
+  /** `slots` is the plan's projected-slot line, dropped when the email is shortened to fit. */
+  middles: Array<{ leagueName: string; kind: LeagueKind; line: string; slots: string | null }>;
   /** "777., Imaginary Football and Smells like jabroni spirit are one-season leagues, so there is no plan to track." */
   oneSeasonLine: string | null;
 }
@@ -140,7 +141,7 @@ export function buildPlansSection(args: {
     const card = planCardFor(l, plan, args.seasonStartDate, tradeCard ? { player: tradeCard.lead.player.name, buyer: tradeCard.buyer.label } : null, true, { now: args.now, claim });
     if (plan.category === "balanced") {
       // A Middle row still ends in the move or hold the page prints (design-qa #438, AI1).
-      middles.push({ leagueName: l.leagueName, kind: l.kind, line: `${plan.name}: ${plan.valueRank != null ? ordinal(plan.valueRank) : "unranked"} of ${plan.totalTeams} in roster value, ${plan.futureRank != null ? ordinal(plan.futureRank) : "unranked"} in picks. ${card.move.text}` });
+      middles.push({ leagueName: l.leagueName, kind: l.kind, line: `${plan.name}: ${plan.valueRank != null ? ordinal(plan.valueRank) : "unranked"} of ${plan.totalTeams} in roster value, ${plan.futureRank != null ? ordinal(plan.futureRank) : "unranked"} in picks. ${card.move.text}`, slots: card.pickSlots });
       continue;
     }
     entries.push({ leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind, dot: dotOf.get(l.leagueId)!, plan, card });

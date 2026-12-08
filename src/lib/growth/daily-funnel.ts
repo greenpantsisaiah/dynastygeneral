@@ -139,6 +139,8 @@ export type DailyFunnel = {
   campaigns: CampaignFunnel[] | null;
   email: EmailEngagement[];
   totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null };
+  /** Each live paying subscription (real accounts only), oldest first: no email or id. */
+  paying_detail: Array<{ started: string; account_since: string | null; amount_cents: number | null; interval: "month" | "year" | null; status: string }>;
   tracking: TrackingStatus | null;
   notes: string[];
 };
@@ -271,6 +273,21 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   });
 
   const paying = paid ? paid.filter((p) => PAID_STATUSES.has(p.status)) : null;
+  const sinceOf = new Map(real.map((u) => [(u.email ?? "").trim().toLowerCase(), u.created_at]));
+  const centralDay = (ms: number) => new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const payingDetail = (paying ?? [])
+    .slice()
+    .sort((a, b) => a.created_ms - b.created_ms)
+    .map((p) => {
+      const acct = sinceOf.get(stripeEmail(p.email));
+      return {
+        started: centralDay(p.created_ms),
+        account_since: acct ? centralDay(Date.parse(acct)) : null,
+        amount_cents: p.amount_cents,
+        interval: p.interval,
+        status: p.status,
+      };
+    });
   const monthlyRevenue = paying
     ? paying.reduce((sum, p) => sum + (p.amount_cents == null ? 0 : p.interval === "year" ? Math.round(p.amount_cents / 12) : p.amount_cents), 0)
     : null;
@@ -325,6 +342,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     campaigns,
     email,
     totals: { accounts: real.length, paying: paying ? paying.length : null, monthly_revenue_cents: monthlyRevenue },
+    paying_detail: payingDetail,
     tracking: input.tracking,
     notes,
   };
@@ -356,10 +374,14 @@ function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | 
   return { form_starts: sum(days, (d) => d.form_starts), submits: sum(days, (d) => d.submits), results: any ? results : null };
 }
 
-/** "3 started the form, 2 submitted; results: ok 1, bad username 1" (issue #461). */
+/**
+ * "3 started the form, 2 tapped sign up; results: ok 1, bad username 1"
+ * (issues #461, #487). A tap counts even when a field check stopped it, so
+ * taps minus results = taps the form stopped before the server.
+ */
 export function formSteps(d: Pick<DayStats, "form_starts" | "submits" | "results">): string {
   if (d.form_starts == null) return "form not collecting";
-  const submitted = d.submits == null ? "" : `, ${d.submits} submitted`;
+  const submitted = d.submits == null ? "" : `, ${d.submits} tapped sign up`;
   const results = d.results ? `; results: ${resultsLine(d.results)}` : "";
   return `${d.form_starts} started the form${submitted}${results}`;
 }
@@ -405,6 +427,15 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   L.push(
     `- **Conversions:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}. Paying now: ${n(f.totals.paying)}${f.totals.monthly_revenue_cents != null ? `, ${dollars(f.totals.monthly_revenue_cents)} a month` : ""}.`,
   );
+  if (f.paying_detail.length) {
+    const plan = (p: DailyFunnel["paying_detail"][number]) =>
+      p.amount_cents == null ? "unknown price" : `${dollars(p.amount_cents)} a ${p.interval ?? "period"}`;
+    L.push(
+      `  - Who is paying: ${f.paying_detail
+        .map((p) => `${plan(p)} since ${dayName(p.started)}${p.account_since ? ` (account since ${dayName(p.account_since)})` : ""}${p.status === "active" ? "" : `, ${p.status.replace("_", " ")}`}`)
+        .join("; ")}. Names are on /admin/growth.`,
+    );
+  }
   L.push(
     `- **Visits:** ${y.visits == null ? "not collecting" : `${y.visits}${change(y.visits, before?.visits ?? null)} homepage visits, ${formSteps(y)}`}. 7 days: ${y.visits == null ? n(sum(last7, (d) => d.visits)) : `${n(sum(last7, (d) => d.visits))} visits, ${formSteps(sumSteps(last7))}`}.`,
   );
@@ -415,7 +446,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     L.push("");
     L.push(`**Signup form by campaign, since ${dayName(f.days[0].day)}**`);
     L.push("");
-    L.push("| Campaign | Visits | Started form | Submitted | Results |");
+    L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
     L.push("|---|---|---|---|---|");
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
       L.push(`| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`);
