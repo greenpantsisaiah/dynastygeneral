@@ -940,12 +940,12 @@ function plansCompactHtml(s: PlansSection, m: TradeDeskModel, appUrl: string, le
 function plansHtml(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): string {
   const s = m.plans;
   if (!s) return "";
+  const mids = s.middles.map((x) => `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};border-top:1px solid ${C.rule};margin-top:6px;">${esc(x.leagueName)} (${esc(KIND_LABEL[x.kind].toLowerCase())}) reads ${esc(x.line)}</div>`).join("");
   if (level > 0) {
     const tail = s.oneSeasonLine ? `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(s.oneSeasonLine)}</div>` : "";
     return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">Week ${s.week}</span>${PLANS_KICKER}</div>
-${h(esc(s.headline), 21, 8)}${plansCompactHtml(s, m, appUrl, level as 1 | 2)}${tail}`, PLAN_PURPLE);
+${h(esc(s.headline), 21, 8)}${plansCompactHtml(s, m, appUrl, level as 1 | 2)}${mids}${tail}`, PLAN_PURPLE);
   }
-  const mids = s.middles.map((x) => `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};border-top:1px solid ${C.rule};margin-top:6px;">${esc(x.leagueName)} (${esc(KIND_LABEL[x.kind].toLowerCase())}) reads ${esc(x.line)}</div>`).join("");
   const tail = s.oneSeasonLine ? `<div style="padding:10px 0 0;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(s.oneSeasonLine)}</div>` : "";
   return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};"><span style="float:right;color:${C.ink2};letter-spacing:.06em;">Week ${s.week}</span>${PLANS_KICKER}</div>
 ${h(esc(s.headline), 21, 8)}${p(esc(s.sub), 14, C.ink2, 4)}${plansMapHtml(s)}${s.entries.map((e) => plansEntryHtml(e, m, appUrl)).join("")}${mids}${tail}`, PLAN_PURPLE);
@@ -962,6 +962,7 @@ function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): str
       out.push(moreLeaguesLabel(more));
       for (const e of s.entries.slice(rows.length)) out.push(`${e.leagueName}: ${leagueHref(appUrl, m, e.leagueId)}#plan`);
     }
+    for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${x.line}`);
     if (s.oneSeasonLine) out.push(s.oneSeasonLine);
     out.push("");
     return out;
