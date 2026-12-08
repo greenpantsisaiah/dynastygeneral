@@ -25,7 +25,8 @@ import { buildPlanRead, type PlanRead } from "@/lib/strategy/posture/plan-read";
 import { isBuildPlan } from "@/lib/strategy/posture/plan";
 import { managerLabel } from "@/lib/coach/league-identity";
 import type { TradeItem } from "@/lib/decisions/items";
-import { callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, type GameDayCallRow } from "@/lib/email/trade-desk/look-back";
+import { callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, scoresFinal, type GameDayCallRow } from "@/lib/email/trade-desk/look-back";
+import { seasonPpg, shrinkPpg } from "@/lib/email/game-day/lineup";
 import type { DeskLookBack } from "@/lib/email/trade-desk/model";
 import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
@@ -67,11 +68,12 @@ export async function buildBriefLeagues(args: {
   const leagues: DeskLeague[] = [];
   let resultsWeek = args.nflWeek - 1;
   // NFL teams playing in a week (one schedule fetch per week): a seller line's target must play this week.
-  const schedules = new Map<number, Promise<Set<string> | null>>();
-  const playingTeamsFor = (week: number) => {
-    if (!schedules.has(week)) schedules.set(week, fetchNflSchedule(args.season, week).then((s) => (s ? new Set(s.byTeam.keys()) : null)));
+  const schedules = new Map<number, ReturnType<typeof fetchNflSchedule>>();
+  const scheduleFor = (week: number) => {
+    if (!schedules.has(week)) schedules.set(week, fetchNflSchedule(args.season, week));
     return schedules.get(week)!;
   };
+  const playingTeamsFor = (week: number) => scheduleFor(week).then((s) => (s ? new Set(s.byTeam.keys()) : null));
   const su = await getUserByUsername(args.username);
   if (!su) return { leagues, resultsWeek };
   const all = await getLeaguesForUser(su.user_id, args.season);
@@ -137,7 +139,21 @@ export async function buildBriefLeagues(args: {
       let lookBack: DeskLookBack | null = null;
       try {
         const me = ctx.snapshot.rosters.find((r) => r.is_me);
+        const myResultRow = me ? resultRows.find((m) => m.roster_id === me.roster_id) : undefined;
+        // OR18 (#316): grade only on final scores. A league whose results week is not final yet gets no
+        // look-back (never a "not final" line); the tag opens an incident so a Tuesday send never hides it.
+        let finalRead: ReturnType<typeof scoresFinal> = { final: true };
         if (me && resultRows.length) {
+          const teamPlayers = await resolvePlayers((myResultRow?.starters ?? []).filter((id) => id && id !== "0"));
+          finalRead = scoresFinal({
+            myRow: myResultRow,
+            schedule: await scheduleFor(resultsWeek),
+            teamOf: (id) => (teamPlayers.get(id) as { team?: string | null } | undefined)?.team ?? null,
+            now: args.now ?? new Date(),
+          });
+          if (!finalRead.final) console.error("[lookback:not-final]", lg.league_id, `week ${resultsWeek}`, finalRead.reason);
+        }
+        if (me && resultRows.length && finalRead.final) {
           // Its own map: the results week can name a player dropped since. The
           // shared map stays roster-only so the odds match the page (surface parity).
           const lbPlayers = await resolvePlayers([...new Set([...ctx.snapshot.rosters.flatMap((r) => r.player_ids), ...resultRows.flatMap((m) => m.players ?? [])])]);
@@ -161,7 +177,13 @@ export async function buildBriefLeagues(args: {
             .filter((i) => i.league_id === lg.league_id)
             .map((item) => callReceipt({ item, leagueName: base.leagueName, myPlayerIds: me.player_ids, myRow, nameOf }))
             .filter((c): c is NonNullable<typeof c> => c != null);
-          const gd = gradeGameDayCalls({ rows: args.lastGameDayCalls ?? [], week: resultsWeek, leagueId: lg.league_id, leagueName: base.leagueName, myRow, lineup });
+          const gd = gradeGameDayCalls({
+            rows: args.lastGameDayCalls ?? [], week: resultsWeek, leagueId: lg.league_id, leagueName: base.leagueName, myRow, lineup,
+            ppgOf: (id, pos) => {
+              const g = seasonPpg(matchupsByWeek as Record<number, typeof resultRows>, me.roster_id, id, resultsWeek);
+              return pos ? shrinkPpg(pos, g.games, g.raw) : null;
+            },
+          });
           lookBack = { lineup, calls, checked: [...gd.checked, ...calls.map(checkedTradeCall)], notGraded: gd.notGraded };
         }
       } catch (err) {

@@ -694,7 +694,7 @@ export function lookBackCalls(m: TradeDeskModel): CallReceipt[] {
   return m.leagues.flatMap((l) => l.lookBack?.calls ?? []);
 }
 export function checkedCalls(m: TradeDeskModel): CheckedCall[] {
-  const order: Record<CallGrade, number> = { wrong: 0, stale: 0, right: 1, jan: 2, gone: 2 };
+  const order: Record<CallGrade, number> = { wrong: 0, right: 1, stale: 2, jan: 3, gone: 3 };
   return m.leagues.flatMap((l) => l.lookBack?.checked ?? []).sort((a, b) => order[a.grade] - order[b.grade]);
 }
 const notGradedAll = (m: TradeDeskModel) => m.leagues.flatMap((l) => l.lookBack?.notGraded ?? []);
@@ -702,10 +702,11 @@ const notGradedAll = (m: TradeDeskModel) => m.leagues.flatMap((l) => l.lookBack?
 export function hasLookBack(m: TradeDeskModel): boolean {
   return m.leagues.some((l) => l.lookBack);
 }
-const GRADE: Record<CallGrade, { label: string; tone: Tone }> = {
+export const GRADE: Record<CallGrade, { label: string; tone: Tone }> = {
   right: { label: "Right", tone: "green" },
   wrong: { label: "Wrong", tone: "red" },
-  stale: { label: "Wrong", tone: "red" },
+  // A move you had already made when the email went out: neither right nor wrong, so a neutral pill (design-qa #391 round 2).
+  stale: { label: "No credit", tone: "grey" },
   jan: { label: "Open", tone: "amber" },
   gone: { label: "Traded", tone: "grey" },
 };
@@ -713,20 +714,31 @@ export function callsHeadline(m: TradeDeskModel): string {
   const cs = checkedCalls(m);
   // Game day sends on GAME_DAY_CRON's day (Saturday since 2026-12-05); the day before is only the Hold notice (design-qa #317).
   if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. Grading starts with ${GAME_DAY_WEEKDAY}'s game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and shows here the Tuesday after.`;
-  const right = cs.filter((c) => c.grade === "right").length;
-  const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
-  const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;
+  // A stale call (a move you had already made when the email went out) is Wrong with no credit, but it
+  // was never a real call: the headline counts real calls and names the stale ones apart (design-qa #391).
+  const stale = cs.filter((c) => c.grade === "stale").length;
+  const real = cs.filter((c) => c.grade !== "stale");
+  const staleLine = stale ? `${stale === 1 ? "1 call was" : `${stale} calls were`} a move you had already made when the email went out: no credit.` : "";
+  if (real.length === 0) return `Last week's emails made ${plural(stale, "call")}, and ${stale === 1 ? "it was" : "each was"} a move you had already made when the email went out: no credit.`;
+  const right = real.filter((c) => c.grade === "right").length;
+  const wrong = real.filter((c) => c.grade === "wrong").length;
+  const later = real.filter((c) => c.grade === "jan" || c.grade === "gone").length;
   const graded = right + wrong;
-  const parts = [`Last week's emails made ${plural(cs.length, "real call")}.`];
+  const parts = [`Last week's emails made ${plural(real.length, "real call")}.`];
   if (graded) parts.push(wrong === 0 ? `${right === 1 ? "It was" : `All ${right} were`} right.` : right === 0 ? `${wrong === 1 ? "It was" : `${graded === wrong && graded > 1 ? "All " : ""}${wrong} were`} wrong.` : `${right} right, ${wrong} wrong.`);
-  if (later) parts.push(later === cs.length ? (later === 1 ? "It is a sell call January decides." : "Each is a sell call January decides.") : `${later === 1 ? "The other is a sell call" : `${later} are sell calls`} January decides.`);
+  if (later) parts.push(later === real.length ? (later === 1 ? "It is a sell call January decides." : "Each is a sell call January decides.") : `${later === 1 ? "The other is a sell call" : `${later} are sell calls`} January decides.`);
+  if (staleLine) parts.push(staleLine);
   return parts.join(" ");
 }
-const callChips = (cs: CheckedCall[]) => {
+/** The note under the pill, left out when it would repeat the pill ("No credit" over "no credit"). */
+export const subOf = (c: CheckedCall) => (c.sub.toLowerCase() === GRADE[c.grade].label.toLowerCase() ? "" : c.sub);
+export const callChips = (cs: CheckedCall[]) => {
   const right = cs.filter((c) => c.grade === "right").length;
-  const wrong = cs.filter((c) => c.grade === "wrong" || c.grade === "stale").length;
+  const wrong = cs.filter((c) => c.grade === "wrong").length;
+  const stale = cs.filter((c) => c.grade === "stale").length;
   const later = cs.filter((c) => c.grade === "jan" || c.grade === "gone").length;
-  return [right || wrong ? chip(`${right} right`, "green") : "", wrong ? chip(`${wrong} wrong`, "red") : "", later ? chip(`${later} open till Jan`, "amber") : ""].filter(Boolean).join(" ");
+  // Chips count what the headline counts: stale calls are never right or wrong (design-qa #391 round 2).
+  return [right || wrong ? chip(`${right} right`, "green") : "", wrong ? chip(`${wrong} wrong`, "red") : "", stale ? chip(`${stale} no credit`, "grey") : "", later ? chip(`${later} open till Jan`, "amber") : ""].filter(Boolean).join(" ");
 };
 export function lookBackHeadline(m: TradeDeskModel): string | null {
   const rows = lookBackRows(m);
@@ -785,7 +797,7 @@ export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string 
   };
 }
 const CALLS_ACTION = "No action this week. Every call above is settled or locked. This week's calls are earlier in this email.";
-const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more or the call was based on a stale read. Open marks a sell call you did not take; its value is checked in January. Fixes you would have made anyway are listed, not graded.";
+const HOW_WE_GRADE = "How calls are graded: a call is Right when following it scored more than the alternative it named, Wrong when the alternative scored more. No credit marks a move you had already made when the email went out. Open marks a sell call you did not take; its value is checked in January. Fixes you would have made anyway are listed, not graded, and a call to keep a clear starter in is left out.";
 const actionBox = (lead: string, rest: string) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td style="background-color:${C.amberBg};border-radius:8px;padding:12px 14px;font:14px/1.5 ${SANS};color:${C.ink};"><b>${esc(lead)}</b> ${esc(rest)}</td></tr></table>`;
 function callsCardHtml(m: TradeDeskModel): string {
@@ -794,7 +806,7 @@ function callsCardHtml(m: TradeDeskModel): string {
   const rows = cs
     .map((c) => {
       const g = GRADE[c.grade];
-      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div><div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div></td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}<div style="margin-top:6px;font:11px ${SANS};color:${C.mute};white-space:nowrap;">${esc(c.sub)}</div></td></tr>`;
+      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div>${c.why ? `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div>` : ""}</td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}${subOf(c) ? `<div style="margin-top:6px;font:11px ${SANS};color:${C.mute};white-space:nowrap;">${esc(subOf(c))}</div>` : ""}</td></tr>`;
     })
     .join("");
   return card(`${kicker(`Week ${m.resultsWeek}, checked · the calls that could have changed something`)}
@@ -816,7 +828,7 @@ function lookBackText(m: TradeDeskModel): string[] {
   if (!hasLookBack(m)) return [];
   const out = ["", `WEEK ${m.resultsWeek}, CHECKED`, callsHeadline(m)];
   for (const c of checkedCalls(m)) {
-    out.push(`  - ${c.leagueName} · ${c.source}: "${c.quote}" ${GRADE[c.grade].label} (${c.sub}).`, `    ${c.did} ${c.why}`);
+    out.push(`  - ${c.leagueName} · ${c.source}: "${c.quote}" ${GRADE[c.grade].label}${subOf(c) ? ` (${subOf(c)})` : ""}.`, `    ${c.did}${c.why ? ` ${c.why}` : ""}`);
   }
   const ng = notGradedAll(m);
   if (ng.length) out.push(`Not graded: ${ng.join(" and ")}.`);
