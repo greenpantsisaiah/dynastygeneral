@@ -136,6 +136,7 @@
     "test:emailed-trade-real-league": "tsx --tsconfig tsconfig.json evals/emailed-trade-real-league.test.ts",
     "test:emailed-calls": "tsx --tsconfig tsconfig.json evals/emailed-calls.test.ts",
     "test:floating-pills": "tsx --tsconfig tsconfig.json evals/floating-pills.test.ts",
+    "test:rubric-evidence-labels": "tsx --tsconfig tsconfig.json evals/rubric-evidence-labels.test.tsx",
     "test:sim-players": "tsx --tsconfig tsconfig.json evals/sim-players.test.ts",
     "test:brief-size": "tsx --tsconfig tsconfig.json evals/brief-size.test.ts",
     "test:best-ball-points": "tsx --tsconfig tsconfig.json evals/best-ball-points.test.ts",

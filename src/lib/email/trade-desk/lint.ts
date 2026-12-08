@@ -217,6 +217,9 @@ export function lintTradeDesk(args: {
   // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
   const zero = body.match(/[^\n]{0,60}(?:\b0 (?:value )?(?:points|pts)\b|about 0\b|worth 0\b)[^\n]{0,20}/);
   if (zero) f.push(`a zero value line: "${zero[0].trim()}"`);
+  // OR18 (#316): the look-back grades only final scores and says "games", so neither phrase ever reaches a reader.
+  const notFinal = body.match(/[^\n]{0,40}\b(?:not final|final games)\b[^\n]{0,20}/i);
+  if (notFinal) f.push(`look-back on unfinished scores: "${notFinal[0].trim()}"`);
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
