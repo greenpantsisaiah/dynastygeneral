@@ -78,6 +78,25 @@ async function main() {
   const legacy = new URL(`https://dynastygeneral.app/api/email/unsubscribe?u=${U}&l=weekly_brief&t=${unsubscribeToken(U, "weekly_brief")}`);
   const pl = s.parseUnsubscribeLink(legacy);
   check("a link sent before #371 (no v=2) still stops everything", pl.valid && pl.legacy && pl.scope === "all");
+  const wl = new URL(unsubscribeUrl("https://dynastygeneral.app", U, "welcome")!);
+  const pw = s.parseUnsubscribeLink(wl);
+  check("a welcome link stops everything (a one-time email has nothing of its own to stop)", pw.valid && pw.l === "welcome" && pw.stopsAll && pw.scope === "all");
+  const writes: Array<{ kind: string }> = [];
+  const fakeDb = { from: () => ({ upsert: (rows: Array<{ kind: string }>) => { writes.push(...rows); return Promise.resolve({ error: null }); } }) };
+  await s.recordOptOut(fakeDb, U, pw.scope === "all" ? "all" : pw.l!);
+  check("one-click on a welcome link writes STOP_ALL_KIND", writes.length === 1 && writes[0].kind === s.STOP_ALL_KIND, writes);
+  check("a one-time list's link stops all; recurring lists stop themselves", s.LISTS.every((l) => (l.accountToggle ? l.linkStops === "list" : l.linkStops === "all")));
+  check("confirm-page phrases never read 'Stop Weekly brief emails'", s.LISTS.every((l) => !/Stop [A-Z][a-z]+ [a-z]+ emails/.test(l.stop.title + l.stop.button)));
+
+  console.log("\nConfirm pages (route)");
+  const route = await import("../src/app/api/email/unsubscribe/route");
+  const confirm = async (u: URL) => (await route.GET(new Request(u.toString()))).text();
+  const briefPage = await confirm(new URL(unsubscribeUrl("https://dynastygeneral.app", U, "weekly_brief")!));
+  check("weekly brief confirm reads 'Stop the weekly brief?'", briefPage.includes("Stop the weekly brief?") && briefPage.includes(">Stop the weekly brief</button>") && briefPage.includes(">Stop all emails</button>"));
+  const welcomePage = await confirm(wl);
+  check("welcome confirm offers only stop everything", welcomePage.includes("Stop all Dynasty General emails?") && !welcomePage.includes("Welcome email") && (welcomePage.match(/<button/g) ?? []).length === 1);
+  const gdPage = await confirm(new URL(unsubscribeUrl("https://dynastygeneral.app", U, "game_day")!));
+  check("game day confirm reads 'Stop Game Day emails?'", gdPage.includes("Stop Game Day emails?"));
   const forged = new URL(unsubscribeUrl("https://dynastygeneral.app", U, "game_day")!);
   forged.searchParams.set("l", "weekly_brief");
   check("a token for one list does not unsubscribe another", !s.parseUnsubscribeLink(forged).valid);

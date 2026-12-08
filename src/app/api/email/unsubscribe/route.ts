@@ -9,6 +9,8 @@
  * login and cannot unsubscribe someone else.
  *
  * Links sent before #371 carry no `v=2` and stop everything, as they promised.
+ * So does a one-time email's link (the welcome): stopping only itself would
+ * stop nothing the reader gets again.
  * Storage and list state: `@/lib/email/subscriptions`.
  */
 
@@ -41,13 +43,13 @@ export async function GET(request: Request): Promise<Response> {
   };
   const def = listDef(p.l);
   const all = `<form method="post" action="${action("all")}" style="display:inline"><button type="submit" style="${BUTTON};background:#2a2a2a;color:#e5e5e5">Stop all emails</button></form>`;
-  if (p.legacy) {
+  if (p.stopsAll) {
     return page(
       `<h1 style="font-size:20px">Stop all Dynasty General emails?</h1><p style="color:#bbb">You will stop getting the weekly brief, Game Day and every other email we send about your leagues. Your account and leagues are not affected. To keep some, choose them on your Account page after you sign in.</p>${all.replace("#2a2a2a;color:#e5e5e5", "#f5a524;color:#0a0a0a")}`,
     );
   }
   return page(
-    `<h1 style="font-size:20px">Stop ${def.name.replace(/ email$/, "")} emails?</h1><p style="color:#bbb">${def.blurb} Your other emails, your account and your leagues are not affected. You can turn emails back on from your Account page.</p><form method="post" action="${action("list")}" style="display:inline"><button type="submit" style="${BUTTON};background:#f5a524;color:#0a0a0a">Stop ${def.name.replace(/ email$/, "")} emails</button></form>${all}`,
+    `<h1 style="font-size:20px">${def.stop.title}</h1><p style="color:#bbb">${def.blurb} Your other emails, your account and your leagues are not affected. You can turn emails back on from your Account page.</p><form method="post" action="${action("list")}" style="display:inline"><button type="submit" style="${BUTTON};background:#f5a524;color:#0a0a0a">${def.stop.button}</button></form>${all}`,
   );
 }
 
@@ -63,6 +65,6 @@ export async function POST(request: Request): Promise<Response> {
   }
   const accept = request.headers.get("accept") ?? "";
   if (!accept.includes("text/html")) return NextResponse.json({ ok: true, scope: p.scope === "all" ? "all" : p.l });
-  const what = p.scope === "all" ? "No more emails from Dynasty General." : `No more ${listDef(p.l).name} emails. Your other emails keep coming.`;
+  const what = p.scope === "all" ? "No more emails from Dynasty General." : `${listDef(p.l).stop.done} Your other emails keep coming.`;
   return page(`<h1 style="font-size:20px">Unsubscribed.</h1><p style="color:#bbb">${what} You can turn emails back on from your Account page.</p>`);
 }

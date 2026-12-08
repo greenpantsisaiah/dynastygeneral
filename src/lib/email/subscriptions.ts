@@ -30,12 +30,20 @@ export interface ListDef {
   name: string;
   /** One line: what it is and when it comes. */
   blurb: string;
+  /**
+   * What this email's unsubscribe link stops. "list" for a recurring email
+   * (the link stops that email only); "all" for a one-time email, where
+   * stopping only itself would stop nothing the reader gets again.
+   */
+  linkStops: "list" | "all";
+  /** The unsubscribe confirm page, in a sentence a person would say. */
+  stop: { title: string; button: string; done: string };
 }
 
 export const LISTS = [
-  { id: "weekly_brief", channel: "email", legal: "marketing", defaultOn: true, accountToggle: true, name: "Weekly brief", blurb: "Tuesdays in season: last week's results, trades, waiver claims and your plans." },
-  { id: "game_day", channel: "email", legal: "marketing", defaultOn: true, accountToggle: true, name: "Game Day", blurb: "Before kickoff in season: lineup calls and the weekend's forecast." },
-  { id: "welcome", channel: "email", legal: "marketing", defaultOn: true, accountToggle: false, name: "Welcome email", blurb: "Once, when you sign up: a read of each of your teams." },
+  { id: "weekly_brief", channel: "email", legal: "marketing", defaultOn: true, accountToggle: true, name: "Weekly brief", blurb: "Tuesdays in season: last week's results, trades, waiver claims and your plans.", linkStops: "list", stop: { title: "Stop the weekly brief?", button: "Stop the weekly brief", done: "No more weekly briefs." } },
+  { id: "game_day", channel: "email", legal: "marketing", defaultOn: true, accountToggle: true, name: "Game Day", blurb: "Before kickoff in season: lineup calls and the weekend's forecast.", linkStops: "list", stop: { title: "Stop Game Day emails?", button: "Stop Game Day emails", done: "No more Game Day emails." } },
+  { id: "welcome", channel: "email", legal: "marketing", defaultOn: true, accountToggle: false, name: "Welcome email", blurb: "Once, when you sign up: a read of each of your teams.", linkStops: "all", stop: { title: "Stop all Dynasty General emails?", button: "Stop all emails", done: "No more emails from Dynasty General." } },
 ] as const satisfies readonly ListDef[];
 
 export type ListId = (typeof LISTS)[number]["id"];
@@ -149,16 +157,20 @@ export async function recordOptOut(db: Db, userId: string, target: ListId | "all
 
 /**
  * Read an unsubscribe link. A link sent before #371 carries no `v=2` and
- * stops everything, as it promised; a new link stops its own list unless the
- * reader pressed "stop everything" (`scope=all`).
+ * stops everything, as it promised. A one-time email's link (`linkStops:
+ * "all"`, the welcome) stops everything too. Any other link stops its own
+ * list unless the reader pressed "stop everything" (`scope=all`).
+ * `stopsAll` is true when the link can only stop everything, so the confirm
+ * page offers that one choice.
  */
-export function parseUnsubscribeLink(url: URL): { u: string; l: ListId | null; legacy: boolean; scope: "list" | "all"; valid: boolean } {
+export function parseUnsubscribeLink(url: URL): { u: string; l: ListId | null; legacy: boolean; stopsAll: boolean; scope: "list" | "all"; valid: boolean } {
   const u = url.searchParams.get("u") ?? "";
   const raw = url.searchParams.get("l") ?? "weekly_brief";
   const t = url.searchParams.get("t") ?? "";
   const legacy = url.searchParams.get("v") !== "2";
   const l = isListId(raw) ? raw : null;
   const valid = !!l && /^[0-9a-f-]{36}$/i.test(u) && verifyUnsubscribeToken(u, t, raw);
-  const scope = legacy || url.searchParams.get("scope") === "all" ? "all" : "list";
-  return { u, l, legacy, scope, valid };
+  const stopsAll = legacy || (!!l && listDef(l).linkStops === "all");
+  const scope = stopsAll || url.searchParams.get("scope") === "all" ? "all" : "list";
+  return { u, l, legacy, stopsAll, scope, valid };
 }
