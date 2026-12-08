@@ -336,6 +336,11 @@ export interface LeagueLineup {
   game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
   lock: Date | null;
+  /**
+   * Every player on this roster (starters, bench, IR, taxi) by name. The scope for short names (#530): a line
+   * says "Williams" only when no other player here is a Williams (`shortNamer`, src/lib/players/short-name.ts).
+   */
+  rosterNames?: string[];
   /** The starting lineup as read at send time, slot by slot (null id = empty slot). Saved with the emailed calls. */
   startersAtSend?: Array<{ slot: string; id: string | null; name: string | null; injury?: string | null; offRoster?: string | null }>;
   /**
@@ -967,6 +972,7 @@ export function buildLeagueLineup(args: {
     game,
     lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),
     asOf: args.now,
+    rosterNames: [...new Set([...rosterIds, ...reserve])].map((id) => playerName(id, args.players.get(id))).filter((n): n is string => !!n),
     startersAtSend: slots.map((slot, i) => {
       const id = starters[i];
       if (isEmpty(id)) return { slot, id: null, name: null, injury: null, offRoster: null };

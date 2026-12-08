@@ -32,7 +32,7 @@ async function main() {
     const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
     const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
     const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
-    const { pendingChecks, collectMoves, earlyReason } = await import("../src/lib/email/game-day/panel");
+    const { pendingChecks, collectMoves, earlyReason, namerFor } = await import("../src/lib/email/game-day/panel");
     const { ifOutRows } = await import("../src/lib/email/game-day/moves");
     const { INACTIVES_LEAD_MIN, PLAY_RATE, SWAP_GAP_PTS, ctWhen } = await import("../src/lib/email/game-day/lineup");
     type Fix = import("../src/lib/email/game-day/lineup").StrategistFix;
@@ -40,8 +40,8 @@ async function main() {
     // Price averages 8.6."). The reason stays one sentence of at most MAX_REASON_WORDS words, "averages" is
     // only ever the raw average Sleeper shows, and a runner-up within the swap bar is named.
     const MAX_REASON_WORDS = 30;
-    const reasonChecks = (label: string, f: Fix) => {
-      const t = earlyReason(f);
+    const reasonChecks = (label: string, f: Fix, l: import("../src/lib/email/game-day/lineup").LeagueLineup) => {
+      const t = earlyReason(f, namerFor(l));
       const words = t.split(/\s+/).filter(Boolean).length;
       check(`${label}: the reason is one sentence of at most ${MAX_REASON_WORDS} words`, words <= MAX_REASON_WORDS && !/\.\s+[A-Z]/.test(t), `${words} words: ${t}`);
       const raws = new Map<string, number | null>();
@@ -79,9 +79,9 @@ async function main() {
         if (ec) check(`${l.leagueName}: ${f.starter!.name}'s early call counts him at the ${f.starter!.injury} play rate`, Math.abs(ec.starterIfPlays - ec.starter * (PLAY_RATE[f.starter!.injury ?? ""] ?? 1)) < 1e-9 && ec.start === ec.fallback > ec.starterIfPlays, ec);
         check(`${l.leagueName}: ${f.starter!.name} is not an if-out row`, !checks.some((c) => c.league === l.leagueName && c.starter === f.starter!.name));
         if (ec) {
-          reasonChecks(`${l.leagueName}: ${f.starter!.name}`, f);
+          reasonChecks(`${l.leagueName}: ${f.starter!.name}`, f, l);
           // The same call on the rate-only path (Sleeper projections missing) prints raw averages.
-          reasonChecks(`${l.leagueName}: ${f.starter!.name} (rate only)`, { ...f, earlyCall: { ...ec, basis: "rate" } });
+          reasonChecks(`${l.leagueName}: ${f.starter!.name} (rate only)`, { ...f, earlyCall: { ...ec, basis: "rate" } }, l);
         }
       }
     }
