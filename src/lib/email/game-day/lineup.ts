@@ -290,6 +290,9 @@ export interface WeekGame {
   /** "Team name (handle)", never a roster number. */
   opponent: string;
   oppRecord: string;
+  /** Sleeper roster ids of the two sides, so a saved game line can be scored against final points (#536). */
+  rosterId?: number;
+  oppRosterId?: number;
   /** Null when the simulator declined (too few scored weeks). */
   win_pct: number | null;
   playoff_now: number | null;
@@ -923,6 +926,8 @@ export function buildLeagueLineup(args: {
       myRecord: recordOf(mine),
       opponent: teamLabel(oppRoster, users) ?? "your opponent",
       oppRecord: recordOf(oppRoster),
+      rosterId: mine.roster_id,
+      oppRosterId: oppRoster.roster_id,
       win_pct: ok ? res.week_one!.win_pct : null,
       playoff_now: res.ok ? res.odds[mine.roster_id]?.playoff_pct ?? null : null,
       playoff_if_win: ok ? res.week_one!.playoff_if_win : null,

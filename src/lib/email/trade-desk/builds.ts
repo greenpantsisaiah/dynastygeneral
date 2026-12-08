@@ -13,6 +13,9 @@ import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { mapPayload, type MapPayload } from "@/lib/strategy/build/map-image";
 import { packRooms, type TeamBuild } from "@/lib/strategy/build/classify";
 
+/** The sub's last sentence; the size fallback drops it with the map picture (render.ts). */
+export const MAP_TAP_SENTENCE = "Tap the map to explore it.";
+
 export const BUILDS_KICKER = "How your teams are built";
 
 export interface BuildsEntry {
@@ -77,7 +80,7 @@ export function buildBuildsSection(leagues: DeskLeague[]): BuildsSection | null 
     const e = longRun[0] ?? entries[0];
     headline = `${e.leagueName}: ${e.build.nameLine}.`;
   }
-  const sub = `Each dot is one of the ${rosters} rosters in your leagues. Left is younger, higher means more value in the top 3 players. Tap the map to explore it.`;
+  const sub = `Each dot is one of the ${rosters} rosters in your leagues. Left is younger, higher means more value in the top 3 players. ${MAP_TAP_SENTENCE}`;
   return {
     headline,
     sub,
