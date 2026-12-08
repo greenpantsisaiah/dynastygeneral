@@ -5,7 +5,7 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { graderRules, graderSystem, loadCases } from "../scripts/frustration-replay";
+import { graderRules, graderSystem, loadCases, parseVerdict, splitOf } from "../scripts/frustration-replay";
 
 let failed = 0;
 function check(name: string, cond: boolean, detail?: string) {
@@ -41,6 +41,9 @@ const roleLeaks = readdirSync(roleDir).filter((f) => {
   return cases.some((c) => t.includes(c.bad.slice(0, 40)));
 });
 check("no seat's role file carries case text (held out)", roleLeaks.length === 0, roleLeaks.join(", "));
+
+check("a truncated answer is no verdict, never a catch", parseVerdict('{"verdict":"fail","reas').verdict === "none");
+check("half the cases are held out for the gate", cases.filter((_, i) => splitOf(i) === "test").length === 13);
 
 if (failed) {
   console.log(`\n${failed} check(s) failed`);
