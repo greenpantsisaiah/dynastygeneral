@@ -59,6 +59,8 @@ export interface HolePick<C extends HoleCandidate = HoleCandidate> {
   basis: "preferred" | "backup" | "projection" | "role" | "depth";
   /** The projection he was ranked on (his own, or the Out starter's he steps in for); null when none is known. */
   points: number | null;
+  /** `points` is the ruled-out starter's projection (Sleeper has none for him): name that starter, never print it as his. */
+  pointsFrom: string | null;
 }
 
 const fmtPts = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
@@ -121,13 +123,13 @@ export function rankHoleFreeAgents<C extends HoleCandidate>(
         : role
           ? ctx.week != null && r!.lastWeek === ctx.week - 1 ? `${fmtPts(r!.last)} last week` : `${fmtPts(r!.avg)} a game over his last ${r!.known}`
           : `${c.team}'s starting ${c.position}`;
-    out.push({ c, kickoff, reason, basis, backup, pts, avg: r?.avg ?? -1, points: projKnown && pts > 0 ? pts : null });
+    out.push({ c, kickoff, reason, basis, backup, pts, avg: r?.avg ?? -1, points: projKnown && pts > 0 ? pts : null, pointsFrom: projKnown && own <= 0 && inherited > 0 ? c.startsFor!.name : null });
   }
   out.sort((a, b) => Number(b.backup) - Number(a.backup) || b.pts - a.pts || b.avg - a.avg);
   const prefer = ctx.prefer ?? [];
   const firstPref = prefer.map((id) => out.find((o) => o.c.id === id)).find((o) => !!o);
   const ranked = firstPref ? [firstPref, ...out.filter((o) => o !== firstPref)] : out;
-  return ranked.map(({ c, kickoff, reason, basis, points }, i) => ({ c, kickoff, reason, basis: i === 0 && firstPref ? "preferred" : basis, points }));
+  return ranked.map(({ c, kickoff, reason, basis, points, pointsFrom }, i) => ({ c, kickoff, reason, basis: i === 0 && firstPref ? "preferred" : basis, points, pointsFrom }));
 }
 
 /** The one free agent for a hole, or null when nobody qualifies. */

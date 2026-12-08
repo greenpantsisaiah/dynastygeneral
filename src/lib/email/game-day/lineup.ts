@@ -220,8 +220,10 @@ export interface FreeAgentPick {
   fromClaim?: boolean;
   /** The projection he was ranked on (his own, or the Out starter's he steps in for); null when unknown. */
   points?: number | null;
+  /** `points` is this ruled-out starter's projection, the job he steps into (Sleeper has none for him). */
+  pointsFrom?: string | null;
   /** Named over a healthy bench fit: the bench player and both projections (holeFill, SWAP_GAP_PTS). */
-  overBench?: { name: string; points: number; faPoints: number } | null;
+  overBench?: { name: string; points: number; faPoints: number; faPointsFrom?: string | null } | null;
 }
 
 /** The brief's claim add fits a hole but is not its pick, and why ("is listed Out"). */
@@ -774,7 +776,7 @@ export function buildLeagueLineup(args: {
     }
     if (!pick) return null;
     usedFa.add(pick.c.id);
-    return { id: pick.c.id, name: pick.c.name, pos: pick.c.position!, team: pick.c.team!, kickoff: pick.kickoff!, reason: pick.reason, depth: pick.c.depthOrder ?? null, fromClaim: pick.basis === "preferred", points: pick.points };
+    return { id: pick.c.id, name: pick.c.name, pos: pick.c.position!, team: pick.c.team!, kickoff: pick.kickoff!, reason: pick.reason, depth: pick.c.depthOrder ?? null, fromClaim: pick.basis === "preferred", points: pick.points, pointsFrom: pick.pointsFrom };
   };
   /**
    * One hole, one answer (#494, Finders Keepers): the bench fit and the hole's free agent are compared on
@@ -789,7 +791,7 @@ export function buildLeagueLineup(args: {
     const faProj = fa?.points ?? null;
     const repEv = rep ? expectedPts(rep) : null;
     if (rep && fa && faProj != null && repEv != null && faProj - repEv >= SWAP_GAP_PTS) {
-      return { rep: null, fa: { ...fa, overBench: { name: rep.name, points: repEv, faPoints: faProj } }, skip };
+      return { rep: null, fa: { ...fa, overBench: { name: rep.name, points: repEv, faPoints: faProj, faPointsFrom: fa.pointsFrom ?? null } }, skip };
     }
     if (rep) {
       if (fa) usedFa.delete(fa.id);

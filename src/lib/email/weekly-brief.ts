@@ -107,11 +107,14 @@ export function composeWeeklyBrief(args: {
   // plan, then the first few plus a link) so a reader with many leagues still
   // gets the brief (2026-12-08: a 24-league reader rendered 132 KB).
   const compacted: string[] = [];
-  for (const level of [1, 2] as const) {
-    if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES || !model.plans) break;
+  // Third rung (2026-12-08, a 64-league reader at 100 KB): quiet leagues in
+  // the week table print as one plain line each.
+  for (const level of [1, 2, 3] as const) {
+    if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES) break;
+    if (level < 3 && !model.plans) continue;
     html = renderDeskHtml({ ...r, compact: level });
     text = renderDeskText({ ...r, compact: level });
-    compacted.push(level === 1 ? "each plan printed as one line" : `the first ${COMPACT_PLAN_ROWS} plans printed as one line, the rest named with a link`);
+    compacted.push(level === 1 ? "each plan printed as one line" : level === 2 ? `the first ${COMPACT_PLAN_ROWS} plans printed as one line, the rest named with a link` : "quiet leagues in the week table printed as one line each");
   }
   const { items, digest } = buildDecisionItems({ model, season });
   const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({

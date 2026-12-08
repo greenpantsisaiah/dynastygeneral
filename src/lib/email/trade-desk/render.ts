@@ -55,9 +55,12 @@ export interface DeskRenderArgs {
    * dynasty plan as one line with its link instead of a full card and drops
    * the plans map; 2 also lists at most COMPACT_PLAN_ROWS plans in the email
    * and points to the rest on the app. Used only when the full email is over
-   * MAX_HTML_BYTES (a 24-league reader hit 132 KB on 2026-12-08).
+   * MAX_HTML_BYTES (a 24-league reader hit 132 KB on 2026-12-08). 3 also
+   * prints each quiet league in the week table (no trade, playoff chance
+   * moved under BIG_MOVE_PTS) as one plain line under the table, still with
+   * its record, result and playoff chance; the text twin is unchanged.
    */
-  compact?: 0 | 1 | 2;
+  compact?: 0 | 1 | 2 | 3;
 }
 
 /** Plans listed in the email at compact level 2; the rest are one tap away. */
@@ -603,11 +606,23 @@ export function weekOrder(m: TradeDeskModel): DeskLeague[] {
   const move = (l: DeskLeague) => Math.abs(playoffDelta(l.week) ?? 0);
   return [...m.leagues].sort((a, b) => recs(b) - recs(a) || playoffRank(a) - playoffRank(b) || move(b) - move(a) || Number(!!b.week) - Number(!!a.week));
 }
-function weekHtml(m: TradeDeskModel, appUrl: string): string {
+/** Week-table note at compact level 3, printed above the quiet leagues' lines. */
+export const QUIET_WEEK_NOTE = `Quiet this week (no trade, playoff chance moved under ${BIG_MOVE_PTS} points):`;
+function quietWeekLine(l: DeskLeague): string {
+  const rec = l.week ? `${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}` : "";
+  const odds = l.week?.playoff_now != null ? `, playoffs ${fmtPct(l.week.playoff_now)}` : "";
+  // resultCell's markup is already escaped; drop the tags, keep the words.
+  const res = resultCell(l).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  return `${esc(l.leagueName)} (${KIND_LABEL[l.kind]}${rec ? ` ${rec}` : ""}): ${res}${odds}`;
+}
+function weekHtml(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 | 3 = 0): string {
   const td = (x: string, extra = "") => `<td style="padding:10px 6px 10px 0;border-top:1px solid ${C.rule};${extra}">${x}</td>`;
   // No trade in any league: drop the "Worth trying" column instead of printing it empty.
   const anyRecs = m.leagues.some((l) => (m.recsByLeague[l.leagueId] ?? 0) > 0);
+  const isQuiet = (l: DeskLeague) => !l.playoff && (m.recsByLeague[l.leagueId] ?? 0) === 0 && Math.abs(playoffDelta(l.week) ?? 0) < BIG_MOVE_PTS;
+  const folded = level >= 3 ? weekOrder(m).filter((l) => l.week && isQuiet(l)) : [];
   const rows = weekOrder(m)
+    .filter((l) => !folded.includes(l))
     .map((l) => {
       const rec = l.week ? `${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}` : "";
       const quiet = (m.recsByLeague[l.leagueId] ?? 0) === 0 && Math.abs(playoffDelta(l.week) ?? 0) < BIG_MOVE_PTS;
@@ -619,7 +634,7 @@ function weekHtml(m: TradeDeskModel, appUrl: string): string {
   return card(`${kicker(`Week ${m.resultsWeek} across your ${plural(m.leagues.length, "league")}`)}
 ${(playoffHeadline(m) ?? weekHeadline(m)) ? h(esc((playoffHeadline(m) ?? weekHeadline(m))!), 20, 8) : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td style="padding-bottom:6px;">${kicker("League")}</td><td style="padding:0 6px 6px 0;">${kicker(`Week ${m.resultsWeek}`)}</td><td style="padding:0 6px 6px 0;">${kicker(m.leagues.some((l) => l.playoff) ? `Week ${m.aheadWeek}` : "Playoffs")}</td>${anyRecs ? `<td align="right" style="padding-bottom:6px;">${kicker("Worth trying")}</td>` : ""}</tr>${rows}</table>
-${swing ? p(esc(swing), 13, C.mute, 10) : ""}${notes.length ? p(notes.join("<br>"), 12, C.mute, 8) : ""}`);
+${folded.length ? p(`${esc(QUIET_WEEK_NOTE)}<br>${folded.map(quietWeekLine).join("<br>")}`, 12, C.ink2, 10) : ""}${swing ? p(esc(swing), 13, C.mute, 10) : ""}${notes.length ? p(notes.join("<br>"), 12, C.mute, 8) : ""}`);
 }
 function shiftsHtml(m: TradeDeskModel, appUrl: string): string {
   const rows = allShifts(m);
@@ -1022,7 +1037,7 @@ ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px
   // Order (Isaiah, 2026-12-07): what happened last week and who moved come
   // first, the moves next, the long per-league plan read last. "Lineups in
   // hindsight" and "Checked waivers" are out of the email (unclear, no action).
-  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl) + plansHtml(m, a.appUrl, a.compact ?? 0) + founder;
+  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl, a.compact ?? 0) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl) + plansHtml(m, a.appUrl, Math.min(a.compact ?? 0, 2) as 0 | 1 | 2) + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -1091,7 +1106,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
   out.push(...claimsText(m, a.appUrl));
   if (m.leagues.length) out.push(...lookBackText(m), "");
   out.push(...buildsText(m, a.appUrl));
-  out.push(...plansText(m, a.appUrl, a.compact ?? 0));
+  out.push(...plansText(m, a.appUrl, Math.min(a.compact ?? 0, 2) as 0 | 1 | 2));
   out.push("", founderAsk(m), "Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", "Isaiah, founder", "");
   out.push(METHOD(m), VALUES_CREDIT_PLAIN, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   return out.join("\n");

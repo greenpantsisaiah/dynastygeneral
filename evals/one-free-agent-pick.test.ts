@@ -103,7 +103,8 @@ async function main() {
     check("Finders: Penix's superflex spot goes to Mariota (Daniels's backup, Daniels Out), not bench WR Pat Bryant", sf?.freeAgent?.name === "Marcus Mariota" && !sf.replacement && sf.freeAgent.overBench?.name === "Pat Bryant", sf && { fa: sf.freeAgent, rep: sf.replacement?.name });
     check("Finders: the brief's QB claim is Mariota, for the same reason", claimF?.add.name === "Marcus Mariota" && claimF.pickReason === "Jayden Daniels's backup", claimF && { add: claimF.add.name, why: claimF.pickReason });
     const { lineupMoves, benchWhy } = await import("../src/lib/email/game-day/panel");
-    check("the move says why the free agent beats the bench", benchWhy(sf!) === "projected 19.4 points to Pat Bryant's 8.5", benchWhy(sf!));
+    check("the move says why the free agent beats the bench", benchWhy(sf!) === "Sleeper projects Daniels's job for 19.4 points and has none for Mariota yet, to Pat Bryant's 8.5", benchWhy(sf!));
+    check("no line credits Daniels's projection to Mariota", !/Mariota[^.;]{0,40}projected 19\.4/.test(benchWhy(sf!)), benchWhy(sf!));
     const fLines = JSON.stringify([lineupMoves(finders), buildLineupDesk(res.panel)!.rows?.find((r) => r.leagueId === finders.leagueId)]);
     check("no Finders line claims the bench has no fit", !/no bench fit|Nobody (healthy )?on (that|your) bench fits/.test(fLines), fLines.slice(0, 400));
 

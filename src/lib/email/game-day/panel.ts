@@ -155,12 +155,29 @@ export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
  */
 export function benchWhy(f: StrategistFix): string {
   const o = f.freeAgent?.overBench;
-  return o ? `projected ${fmt1(o.faPoints)} points to ${o.name}'s ${fmt1(o.points)}` : "no bench fit";
+  if (!o) return "no bench fit";
+  // A backup stepping in has no Sleeper projection of his own: the number is the Out starter's, labelled as his
+  // job's (design-qa on #494: "Mariota is projected 19.4" printed Jayden Daniels's projection as Mariota's).
+  if (o.faPointsFrom) return `Sleeper projects ${surname(o.faPointsFrom)}'s job for ${fmt1(o.faPoints)} points and has none for ${surname(f.freeAgent!.name)} yet, to ${o.name}'s ${fmt1(o.points)}`;
+  return `projected ${fmt1(o.faPoints)} points to ${o.name}'s ${fmt1(o.points)}`;
+}
+
+/**
+ * The free agent over the bench player as a sentence (benchWhy's numbers): "Mariota is projected 9.1 points to
+ * Bryant's 8.5, your best healthy fit on the bench." For a backup stepping in, the number is labelled as his
+ * starter's: "Mariota takes Daniels's job; Sleeper projects that job for 19.4 points and has none for Mariota
+ * yet. Pat Bryant, your best healthy fit on the bench, is projected 8.5."
+ */
+export function benchSentence(f: StrategistFix, named = false): string {
+  const fa = f.freeAgent!, o = fa.overBench!;
+  const bench = named ? `${o.name}, your best healthy fit on the bench,` : o.name;
+  if (o.faPointsFrom) return `${surname(fa.name)} takes ${surname(o.faPointsFrom)}'s job; Sleeper projects that job for ${fmt1(o.faPoints)} points and has none for ${surname(fa.name)} yet. ${bench} is projected ${fmt1(o.points)}.`;
+  return named ? `${surname(fa.name)} is projected ${fmt1(o.faPoints)} points to ${surname(o.name)}'s ${fmt1(o.points)}, your best healthy fit on the bench.` : `${surname(fa.name)} is projected ${fmt1(o.faPoints)} points to ${o.name}'s ${fmt1(o.points)}.`;
 }
 
 function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
-  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${f.freeAgent.name} is ${benchWhy(f)}. Pick up ${faName(f.freeAgent, fixPos(f))} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
+  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${benchSentence(f)} Pick up ${faName(f.freeAgent, fixPos(f))} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent, fixPos(f))} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r) return `Nobody healthy on that bench fits the slot, and ${NO_FA_WHY}: add any ${fixPos(f)} you can${f.lock ? ` by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
@@ -737,7 +754,7 @@ function fixWhy(f: StrategistFix): string {
   const injury = (st?.injury ?? "out").toLowerCase() === "ir" ? "on IR" : `listed ${st?.injury ?? "out"}`;
   const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${surname(st!.name)} is on bye.` : `${surname(st!.name)} ${st!.offRoster ? `is ${st!.offRoster}` : `is ${injury}`} in Sleeper.`;
   const r = f.replacement;
-  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent?.overBench ? ` ${surname(f.freeAgent.name)} is ${benchWhy(f)}, your best healthy fit on the bench.` : f.freeAgent ? " Nobody on your bench fits." : "";
+  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent?.overBench ? ` ${benchSentence(f, true)}` : f.freeAgent ? " Nobody on your bench fits." : "";
   return `${lead}${fill}`;
 }
 const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
