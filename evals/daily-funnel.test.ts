@@ -117,6 +117,15 @@ check("Dec 4 unique visits + form starts", dec4.visits === 2 && dec4.form_starts
 check("paid from Stripe: 2 real, incomplete and team excluded", dec4.paid_new === 2 && dec4.paid_monthly === 1 && dec4.paid_yearly === 1, dec4);
 check("checkouts: abandoned (no email) counts, team excluded", dec4.checkouts_started === 3, dec4.checkouts_started);
 check("paying now + monthly revenue ($10 + $90/12)", f.totals.paying === 2 && f.totals.monthly_revenue_cents === 1750, f.totals);
+check(
+  "who is paying: plan + start date per live sub, oldest first, no email",
+  f.paying_detail.length === 2 &&
+    f.paying_detail[0].amount_cents === 1000 && f.paying_detail[0].interval === "month" && f.paying_detail[0].started === "2026-12-04" &&
+    f.paying_detail[1].interval === "year" &&
+    !JSON.stringify(f.paying_detail).includes("@"),
+  f.paying_detail,
+);
+check("report names plan and start, never an email", /Who is paying: \$10 a month since Fri Dec 4/.test(renderDailyMarkdown(f)) && !/fan@gmail/.test(renderDailyMarkdown(f)), null);
 check("active excludes team account", dec4.active === 1);
 check("welcome sent excludes team + preview", dec4.sent.welcome === 1 && dec4.sent.weekly_brief === 0, dec4.sent);
 const brief = f.email.find((e) => e.type === "weekly_brief")!;
