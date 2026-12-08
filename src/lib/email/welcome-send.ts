@@ -20,6 +20,7 @@
  * Every failure path logs a `[welcome-brief:*]` tag, so it becomes an incident.
  */
 
+import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
@@ -280,14 +281,19 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     }
     if (verdict.warn.length > 0) console.error("[email:lint-warn]", "welcome", userId, JSON.stringify(verdict.warn));
 
+    // A team test account's welcome says so (audience.ts, 2026-12-08).
+    const marked = markForAudience(
+      { subject: brief.subject, html: brief.html, text: brief.text },
+      { audience: audienceFor(email, audienceConfigFromEnv()), email, sleeperUsername: username },
+    );
     const { Resend } = await import("resend");
     const { error: sendErr } = await new Resend(apiKey).emails.send({
       from: briefFrom(),
       to: email,
       replyTo,
-      subject: brief.subject,
-      html: brief.html,
-      text: brief.text,
+      subject: marked.subject,
+      html: marked.html,
+      text: marked.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
     await admin.from("notifications").upsert(

@@ -528,6 +528,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new `emails.send(` to a user address without the check. `evals/email-recipient.test.ts` fails any file that calls `emails.send(` and is not classified as a user send (checked) or an admin send (exempt).
 - **Bug class avoided**: incident #445 (2026-12-06). An account signed up with an example.com address; Resend refused it with a validation_error, which logged as a failed game-day send and opened an incident on every broadcast.
 
+### Email audience (test account or customer, one copy per person)
+
+- **Canonical**: `audienceFor(email, cfg)`, `planAudience(rows, cfg)` and `markForAudience(email, audience)` in `src/lib/email/audience.ts`; `loadAudiencePlan(admin, profiles)` in `src/lib/email/audience-load.ts` loads every auth email once per run.
+- **Returns**: per account `{ audience: "customer" | "test", duplicateOf }`. Test = `isInternalAccount` over the team list (ADMIN_EMAILS, FUNNEL_EXCLUDE_EMAILS, EMAIL_PREVIEW_TO, EMAIL_REPLY_TO, plus the journey account's inbox), except an exact team address, which is that person's real account. Duplicate = same inbox (plus tag and Gmail dots ignored) and same Sleeper user as an account already sending, or a test account on a customer's Sleeper user.
+- **Rule**: a test account's email starts "[Test]" and opens with a banner naming the account and Sleeper user; a duplicate is not sent. Consumers: weekly brief and game-day crons (mark + skip duplicates), welcome send (mark).
+- **Anti-pattern**: a content send that uses the rendered subject directly, or a second test-account filter. `evals/email-audience.test.ts` checks the three content sends.
+- **Bug class avoided**: 2026-12-08 Week 13 brief. Isaiah got six briefs in a minute, four to test aliases under customer subjects, and could not tell whether anything was wrong.
+
 ### Weekly brief send time (next brief day)
 
 - **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)
