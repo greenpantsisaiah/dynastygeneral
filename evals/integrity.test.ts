@@ -161,6 +161,25 @@ function run() {
     check("missing 'me' roster fires severe", has(r.issues, "roster_not_found"));
   }
 
+  console.log("\n── 3a. roster_not_found: only a league member's missing roster is a fault ──");
+  {
+    const snap = makeSnapshot({
+      rosters: [
+        { ...makeSnapshot().rosters[0], is_me: false } as never,
+      ],
+    });
+    const base = {
+      snap, available: [], playerValues: new Map(), decision: null,
+      rosterPositionsRaw: ["QB"], playersFetchedAt: Date.now(),
+    };
+    const sev = (viewer: { sleeperUserId: string | null; isLeagueMember: boolean }) =>
+      runEngineIntegrityChecks({ ...base, viewer }).issues.find((i) => i.kind === "roster_not_found")?.severity;
+    // Incident #432: ladovina11 opened 12 Man., a league he is not in.
+    check("non-member viewer: warning, not severe", sev({ sleeperUserId: "u-stranger", isLeagueMember: false }) === "warning");
+    check("signed-out viewer: warning, not severe", sev({ sleeperUserId: null, isLeagueMember: false }) === "warning");
+    check("member viewer with no matched roster: still severe", sev({ sleeperUserId: "u-member", isLeagueMember: true }) === "severe");
+  }
+
   console.log("\n── 4. position_unknown ──");
   {
     // Roster has 5 player_ids but position_counts only sums to 3:

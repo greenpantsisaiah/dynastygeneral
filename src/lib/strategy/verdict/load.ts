@@ -17,6 +17,7 @@
 import { getMatchups } from "@/lib/sleeper/client";
 import type { SleeperLeague, SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { resolvePlayers } from "@/lib/players/cache";
+import { bestBallWeekPoints, matchupPlayerIds } from "@/lib/sleeper/best-ball-points";
 import { getRealisticStarterMax } from "@/lib/engine/roster-fit";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { tradeWindow } from "./trade-window";
@@ -70,6 +71,15 @@ export async function fetchSeasonMatchups(league: SleeperLeague): Promise<Record
       out[w] = await getMatchups(league.league_id, w);
     }),
   );
+  // Best ball: Sleeper's `points` is the set lineup until it finalizes the
+  // week; score every row on its best lineup so no surface reads a 6.0 that
+  // Sleeper will settle at 49.9 (best-ball-points.ts).
+  if (league.settings?.best_ball === 1) {
+    const players = await resolvePlayers(matchupPlayerIds(out));
+    for (const w of weeks) {
+      if (out[w]?.length) out[w] = bestBallWeekPoints({ rows: out[w], rosterPositions: league.roster_positions, players });
+    }
+  }
   return out;
 }
 
