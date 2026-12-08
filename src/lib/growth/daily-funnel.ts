@@ -29,6 +29,7 @@ import {
   type FunnelUser,
 } from "./weekly-funnel";
 import { FUNNEL_OUTCOMES, tallyFunnel, type FunnelOutcome, type FunnelTally } from "./funnel";
+import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, type PaidRow, type PaidSummary } from "./paid";
 
 const DAY_MS = 86_400_000;
 /** A Resend row belongs to the notifications row for the same person sent within this window. */
@@ -68,14 +69,8 @@ export type TrackingStatus = {
   dns?: { type: string; name: string; value: string } | null;
 };
 
-/** One Stripe subscription, reduced. */
-export type PaidRow = {
-  created_ms: number;
-  status: string;
-  interval: "month" | "year" | null;
-  amount_cents: number | null;
-  email: string | null;
-};
+/** One Stripe subscription, reduced. The paid canonical lives in `paid.ts`. */
+export type { PaidRow } from "./paid";
 
 /** One Stripe Checkout session, reduced. */
 export type CheckoutRow = { created_ms: number; status: string | null; paid: boolean; email: string | null };
@@ -138,7 +133,8 @@ export type DailyFunnel = {
   /** Per utm_campaign over the whole span, most visits first; null when not collecting. */
   campaigns: CampaignFunnel[] | null;
   email: EmailEngagement[];
-  totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null };
+  /** `paying` / `monthly_revenue_cents` exclude free trials; `paid` is the full canonical summary (null = Stripe unreadable). */
+  totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null; paid: PaidSummary | null };
   tracking: TrackingStatus | null;
   notes: string[];
 };
@@ -173,7 +169,6 @@ export const NO_CAMPAIGN = "no campaign tag";
 export const MAX_REPORT_CAMPAIGNS = 5;
 
 const OPENED = new Set(["opened", "clicked"]);
-const PAID_STATUSES = new Set(["active", "trialing", "past_due"]);
 
 /** Count every day. Pure. */
 export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
@@ -185,12 +180,11 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   // (non-team, non-test) account: a subscription with no email, or one no
   // account owns, cannot be a customer of this app. The rest are reported
   // as a note, never silently dropped.
-  const realEmails = new Set(real.map((u) => (u.email ?? "").trim().toLowerCase()).filter(Boolean));
-  const stripeEmail = (email: string | null) => (email ?? "").trim().toLowerCase();
-  const paid = input.paid?.filter((p) => realEmails.has(stripeEmail(p.email))) ?? null;
-  const paidInternal = input.paid?.filter((p) => PAID_STATUSES.has(p.status) && p.email != null && isInternalAccount(p.email, input.excluded)).length ?? 0;
-  const paidUnmatched =
-    input.paid?.filter((p) => PAID_STATUSES.has(p.status) && !realEmails.has(stripeEmail(p.email)) && !(p.email != null && isInternalAccount(p.email, input.excluded))).length ?? 0;
+  // One rule for both reports: `customerPaidRows` in paid.ts (#505).
+  const cust = input.paid ? customerPaidRows(input.paid, real, (e) => isInternalAccount(e, input.excluded)) : null;
+  const paid = cust ? cust.rows : null;
+  const paidInternal = cust?.internal ?? 0;
+  const paidUnmatched = cust?.unmatched ?? 0;
   // Checkouts opened: a row without an email (abandoned before the email step) still counts.
   const customer = (email: string | null) => email == null || !isInternalAccount(email, input.excluded);
   const checkouts = input.checkouts?.filter((c) => customer(c.email)) ?? null;
@@ -201,7 +195,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     // One step count for the admin page and this report (tallyFunnel).
     const tally = input.events ? tallyFunnel(input.events.filter((e) => inWin(Date.parse(e.created_at), w))) : null;
     const created = real.filter((u) => inWin(Date.parse(u.created_at), w));
-    const paidDay = paid?.filter((p) => inWin(p.created_ms, w) && PAID_STATUSES.has(p.status)) ?? null;
+    const paidDay = paid ? paidStarts(paid, w) : null;
     let active: number | null = null;
     if (input.activeUsersByDay && input.activeUsersByDay.has(w.label)) {
       const s = new Set((input.activeUsersByDay.get(w.label) ?? []).filter((id) => realIds.has(id)));
@@ -220,9 +214,9 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       signups: created.length,
       signups_with_sleeper: created.filter((u) => u.has_sleeper).length,
       checkouts_started: checkouts ? checkouts.filter((c) => inWin(c.created_ms, w)).length : null,
-      paid_new: paidDay ? paidDay.length : null,
-      paid_monthly: paidDay ? paidDay.filter((p) => p.interval === "month").length : null,
-      paid_yearly: paidDay ? paidDay.filter((p) => p.interval === "year").length : null,
+      paid_new: paidDay ? paidDay.started : null,
+      paid_monthly: paidDay ? paidDay.monthly : null,
+      paid_yearly: paidDay ? paidDay.yearly : null,
       active,
       coach_questions: input.coach.filter((m) => realIds.has(m.user_id) && inWin(Date.parse(m.created_at), w)).length,
       sent,
@@ -270,10 +264,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     };
   });
 
-  const paying = paid ? paid.filter((p) => PAID_STATUSES.has(p.status)) : null;
-  const monthlyRevenue = paying
-    ? paying.reduce((sum, p) => sum + (p.amount_cents == null ? 0 : p.interval === "year" ? Math.round(p.amount_cents / 12) : p.amount_cents), 0)
-    : null;
+  const paidNow = paid ? summarizePaid(paid) : null;
 
   // Per campaign over the full span (the ad-test readout, #461).
   let campaigns: CampaignFunnel[] | null = null;
@@ -303,9 +294,9 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
         : `Email opens and clicks are not recording yet (Resend tracking: ${input.tracking.subdomain_status ?? "off"}).`,
     );
   else notes.push("Opens are a floor and a ceiling at once: some apps block the pixel, others preload it. Read clicks as the firmer number.");
-  if (paidInternal) notes.push(`${paidInternal} paying Stripe subscription${paidInternal === 1 ? " is" : "s are"} on team or test accounts, not counted.`);
+  if (paidInternal) notes.push(`${paidInternal} paying or trialing Stripe subscription${paidInternal === 1 ? " is" : "s are"} on team or test accounts, not counted.`);
   if (paidUnmatched)
-    notes.push(`${paidUnmatched} paying Stripe subscription${paidUnmatched === 1 ? " has" : "s have"} an email that matches no account, not counted. Check them in Stripe.`);
+    notes.push(`${paidUnmatched} paying or trialing Stripe subscription${paidUnmatched === 1 ? " has" : "s have"} an email that matches no account, not counted. Check them in Stripe.`);
   const todayWin = windows.find((w) => w.partial);
   const lastFull = [...windows].reverse().find((w) => !w.partial);
   for (const [w, label] of [
@@ -324,7 +315,12 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     days,
     campaigns,
     email,
-    totals: { accounts: real.length, paying: paying ? paying.length : null, monthly_revenue_cents: monthlyRevenue },
+    totals: {
+      accounts: real.length,
+      paying: paidNow ? paidNow.paying : null,
+      monthly_revenue_cents: paidNow ? paidNow.monthly_revenue_cents : null,
+      paid: paidNow,
+    },
     tracking: input.tracking,
     notes,
   };
@@ -378,7 +374,6 @@ function change(cur: number | null, prev: number | null): string {
   return d === 0 ? " (same)" : d > 0 ? ` (+${d})` : ` (${d})`;
 }
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "n/a");
-const dollars = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 
 /**
  * The morning report. Leads with yesterday (the last full Central day)
@@ -403,7 +398,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
       ? "not readable from Stripe today"
       : `${y.paid_new} new${y.paid_new ? ` (${y.paid_monthly} monthly, ${y.paid_yearly} yearly)` : ""}${y.checkouts_started != null ? ` from ${y.checkouts_started} checkouts opened` : ""}`;
   L.push(
-    `- **Conversions:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}. Paying now: ${n(f.totals.paying)}${f.totals.monthly_revenue_cents != null ? `, ${dollars(f.totals.monthly_revenue_cents)} a month` : ""}.`,
+    `- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}. Now: ${f.totals.paid ? payingNowLine(f.totals.paid) : "not readable from Stripe"}.`,
   );
   L.push(
     `- **Visits:** ${y.visits == null ? "not collecting" : `${y.visits}${change(y.visits, before?.visits ?? null)} homepage visits, ${formSteps(y)}`}. 7 days: ${y.visits == null ? n(sum(last7, (d) => d.visits)) : `${n(sum(last7, (d) => d.visits))} visits, ${formSteps(sumSteps(last7))}`}.`,

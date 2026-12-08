@@ -5,7 +5,7 @@
  *   2. Signups  (real accounts created; auth users minus internal/test accounts)
  *   3. Usage    (weekly active accounts, preview visitors, Coach users, week-2 return)
  *   4. Email    (briefs / game-day / welcome sent and failed; opens and clicks from Resend)
- *   5. Paid     (paying and trialing Pro accounts; billing on or off)
+ *   5. Paid     (paying and trialing Pro accounts from Stripe, via paid.ts)
  *
  * Pure: the ops endpoint loads rows, this module counts them, and the
  * same function feeds tests. Counts only, never an email, id or username,
@@ -14,6 +14,7 @@
  * Weeks start Monday 00:00 America/Chicago (Isaiah's time zone, and the
  * day the Monday brief runs). Contract: docs/team/FUNNEL.md.
  */
+import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, type PaidRow } from "./paid";
 
 export const FUNNEL_TZ = "America/Chicago";
 const DAY_MS = 86_400_000;
@@ -131,12 +132,6 @@ export type CoachMessage = { user_id: string; created_at: string };
 
 export type EmailSendRow = { user_id: string; kind: string; status: string; sent_at: string };
 
-export type SubscriptionRow = {
-  user_id: string;
-  tier: string;
-  status: string | null;
-  created_at: string;
-};
 
 /** One Resend email, reduced to what the funnel needs. */
 export type ResendEmailRow = { created_at: string; to: string[]; last_event: string | null };
@@ -150,7 +145,8 @@ export type WeeklyFunnelInput = {
   events: FunnelEventRow[] | null;
   coach: CoachMessage[];
   sends: EmailSendRow[];
-  subscriptions: SubscriptionRow[];
+  /** Every Stripe subscription (`loadStripePaid`); null = Stripe could not be read. */
+  paid: PaidRow[] | null;
   /** Central day -> signed-in user ids seen that day. Missing day = not tracked. */
   activeUsersByDay: Map<string, string[]>;
   /** Central day -> hashed preview usernames seen that day. */
@@ -198,7 +194,15 @@ export type WeekFunnel = {
     clicked: number | null;
     resend_sent: number | null;
   };
-  paid: { paying: number; trialing: number; new_paid: number; billing_live: boolean };
+  /** null = Stripe could not be read. Counted by `summarizePaid` / `paidStarts` (paid.ts), the daily report's rule. */
+  paid: null | {
+    paying: number;
+    trialing: number;
+    new_paid: number;
+    monthly_revenue_cents: number;
+    trial_monthly_cents: number;
+    billing_live: boolean;
+  };
 };
 
 export type WeeklyFunnel = {
@@ -252,6 +256,8 @@ export function buildWeeklyFunnel(input: WeeklyFunnelInput): WeeklyFunnel {
     for (const m of input.coach) if (realIds.has(m.user_id) && inWindow(m.created_at, w)) s.add(m.user_id);
     return s;
   };
+
+  const custPaid = input.paid ? customerPaidRows(input.paid, real, (e) => isInternalAccount(e, input.excluded)) : null;
 
   const weeks: WeekFunnel[] = windows.map((w, i) => {
     // 1. Visits
@@ -343,13 +349,22 @@ export function buildWeeklyFunnel(input: WeeklyFunnelInput): WeeklyFunnel {
     };
 
     // 5. Paid
-    const subsReal = input.subscriptions.filter((s) => realIds.has(s.user_id) && s.tier === "pro");
-    const paid = {
-      paying: subsReal.filter((s) => s.status === "active" && Date.parse(s.created_at) < w.end).length,
-      trialing: subsReal.filter((s) => s.status === "trialing" && Date.parse(s.created_at) < w.end).length,
-      new_paid: subsReal.filter((s) => s.status === "active" && inWindow(s.created_at, w)).length,
-      billing_live: input.billingLive,
-    };
+    // One count with the daily report (#505): Stripe rows owned by a real
+    // account, trials apart from paying. Status is today's, so a past
+    // week reads "subscriptions started by then, in their state now".
+    const paid: WeekFunnel["paid"] = custPaid
+      ? (() => {
+          const sum = summarizePaid(custPaid.rows, w.end);
+          return {
+            paying: sum.paying,
+            trialing: sum.trialing,
+            new_paid: paidStarts(custPaid.rows, w).started,
+            monthly_revenue_cents: sum.monthly_revenue_cents,
+            trial_monthly_cents: sum.trial_monthly_cents,
+            billing_live: input.billingLive,
+          };
+        })()
+      : null;
 
     return { week: w.label, partial: w.partial, visits, signups, usage, email, paid };
   });
@@ -360,6 +375,13 @@ export function buildWeeklyFunnel(input: WeeklyFunnelInput): WeeklyFunnel {
   else notes.push(`Activity tracking started ${firstTracked}; earlier weeks show no active count.`);
   if (!input.resend) notes.push("Email opens and clicks are unavailable: Resend open/click tracking is off or the Resend read failed.");
   if (!input.billingLive) notes.push("Billing is off (beta open mode), so paid conversion is 0 by design until the 2027 rookie-draft launch.");
+  if (!custPaid) notes.push("Stripe could not be read, so paid numbers are missing this week.");
+  else {
+    if (custPaid.internal)
+      notes.push(`${custPaid.internal} paying or trialing Stripe subscription${custPaid.internal === 1 ? " is" : "s are"} on team or test accounts, not counted.`);
+    if (custPaid.unmatched)
+      notes.push(`${custPaid.unmatched} paying or trialing Stripe subscription${custPaid.unmatched === 1 ? " has" : "s have"} an email that matches no account, not counted. Check them in Stripe.`);
+  }
   return { generated_at: new Date(input.nowMs).toISOString(), timezone: FUNNEL_TZ, weeks, notes };
 }
 
@@ -412,8 +434,13 @@ export function renderFunnelMarkdown(f: WeeklyFunnel): string {
   lines.push(
     `| 4. Email (sent to real accounts) | ${sent}${delta(sent, psent)} | ${psent ?? "n/a"} | ${cur.email.weekly_brief_sent} Tuesday briefs, ${cur.email.game_day_sent} game-day, ${cur.email.welcome_sent} welcome, ${cur.email.failed} failed; ${cur.email.opened != null && cur.email.resend_sent ? `opened ${pct(cur.email.opened, cur.email.resend_sent)}, clicked ${pct(cur.email.clicked ?? 0, cur.email.resend_sent)}` : "opens and clicks not tracked"} |`,
   );
+  const cp = cur.paid;
+  const pp = prev?.paid ?? null;
+  const livePaid = live.paid;
   lines.push(
-    `| 5. Paid | ${cur.paid.paying}${delta(cur.paid.paying, prev?.paid.paying ?? null)} | ${prev?.paid.paying ?? "n/a"} | ${cur.paid.billing_live ? `${cur.paid.trialing} trialing, ${cur.paid.new_paid} new` : "billing off until launch"} |`,
+    cp
+      ? `| 5. Paid (paying, trials apart) | ${cp.paying}${delta(cp.paying, pp?.paying ?? null)} | ${pp ? pp.paying : "n/a"} | ${cp.billing_live ? `${cp.trialing} on a free trial, ${cp.new_paid} Pro starts this week. Now: ${livePaid ? payingNowLine({ paying: livePaid.paying, trialing: livePaid.trialing, monthly_revenue_cents: livePaid.monthly_revenue_cents, trial_monthly_cents: livePaid.trial_monthly_cents }) : "not readable from Stripe"}` : "billing off until launch"} |`
+      : `| 5. Paid | not readable from Stripe | ${pp ? pp.paying : "n/a"} | Stripe read failed |`,
   );
   lines.push("");
   lines.push("### Where people drop (this week)");
@@ -431,7 +458,7 @@ export function renderFunnelMarkdown(f: WeeklyFunnel): string {
   for (const w of f.weeks) {
     const s = w.email.weekly_brief_sent + w.email.game_day_sent + w.email.welcome_sent;
     lines.push(
-      `| ${w.week}${w.partial ? " (so far)" : ""} | ${w.visits ? w.visits.unique_visits : "-"} | ${w.signups.new_accounts} | ${w.usage.active_accounts ?? "-"} | ${w.usage.coach_questions} | ${s} | ${w.paid.paying} |`,
+      `| ${w.week}${w.partial ? " (so far)" : ""} | ${w.visits ? w.visits.unique_visits : "-"} | ${w.signups.new_accounts} | ${w.usage.active_accounts ?? "-"} | ${w.usage.coach_questions} | ${s} | ${w.paid ? w.paid.paying : "-"} |`,
     );
   }
   if (live && live !== cur) lines.push("");

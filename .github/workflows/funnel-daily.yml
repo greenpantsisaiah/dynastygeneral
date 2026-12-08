@@ -9,14 +9,21 @@ name: Funnel daily
 #
 # Needs (repo settings): secret HEALTH_TOKEN (same as incident-watch).
 
+#
+# GitHub delays and drops scheduled runs here (#505), so a catch-up cron
+# runs before the 7 AM CT relay; ONCE_PER_PERIOD keeps it from posting
+# the same day twice.
+
 on:
   schedule:
     - cron: "45 11 * * *"
+    - cron: "22 12 * * *"
   push:
     branches: [main]
     paths:
       - ".github/workflows/funnel-daily.yml"
       - "src/lib/growth/daily-funnel.ts"
+      - "src/lib/growth/paid.ts"
       - "src/app/api/ops/funnel/daily/route.ts"
       - "scripts/ops/funnel-report.mjs"
   workflow_dispatch:
@@ -51,6 +58,7 @@ jobs:
           HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          ONCE_PER_PERIOD: ${{ github.event_name == 'schedule' && '1' || '0' }}
           WAIT_FOR_DEPLOY_TRIES: ${{ github.event_name == 'push' && '24' || '2' }}
           # On a merge, wait until production serves this commit (old builds answer the route too).
           EXPECT_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
