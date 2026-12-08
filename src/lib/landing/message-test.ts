@@ -34,14 +34,14 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     label: "A, fear of loss",
     feeling: "Fear of losing a must-win week to one wrong start (teams still alive in week 14 and the playoffs).",
     headline: "Don't let one lineup call end your season.",
-    subhead: "Start and sit calls for every Sleeper league you're in, before kickoff.",
+    subhead: "Start and sit calls for every Sleeper lineup you set, before kickoff.",
   },
   "arm-b": {
     id: "arm-b",
     label: "B, where you stand",
     feeling: "Clarity and pride: knowing your leagues better than your league-mates do (everyone).",
     headline: "See where every one of your teams really stands.",
-    subhead: "Playoff and title odds, your best and thinnest position group, and the rival you're chasing, in every Sleeper league.",
+    subhead: "Your best and thinnest position group against the league, in every Sleeper league you're in.",
   },
   "arm-c": {
     id: "arm-c",
