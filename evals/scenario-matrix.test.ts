@@ -24,6 +24,8 @@
  * regress silently after it merges.
  */
 
+import { planName } from "../src/lib/strategy/posture/plan";
+import { printedPct } from "../src/lib/strategy/verdict/format-odds";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -771,6 +773,22 @@ async function main() {
         }
         if (sc.name === "playoffs_week15") check(`${sc.name}: the fixture has a labeled team still in the bracket`, racingLabeled > 0, `${racingLabeled}`);
         check(`${sc.name}: a team in the title race is never labeled tank / rebuilder / teardown`, mislabeled.length === 0, mislabeled.join(" | "));
+        // The other direction (#258): a team out of the race (printed playoff
+        // odds under 2%, or out of the title bracket) is never read as
+        // mid-pack or better now. Vic, 12 Man. (0-12): "mid-pack now and later".
+        const outReads: string[] = [];
+        const outMisread: string[] = [];
+        for (const l of leagues) {
+          const p = l.character?.posture;
+          if (!p) continue;
+          const v = l.verdict;
+          const out = v ? printedPct(v.odds.playoff_pct) < 0.02 : !!l.playoff && ["eliminated", "consolation"].includes(l.playoff.status.kind);
+          if (!out) continue;
+          outReads.push(`${l.leagueName}: ${p.headline}`);
+          if (/(mid-pack|near the top) now|contender that keeps its picks|the title push is/.test(p.headline)) outMisread.push(`${l.leagueName}: ${p.headline}`);
+        }
+        if (process.env.SCENARIO_VERBOSE) console.log(`    out of the race (${sc.name}): ${outReads.join(" | ") || "none"}`);
+        check(`${sc.name}: a team out of the race is never read as mid-pack or better now`, outMisread.length === 0, outMisread.join(" | "));
         const model = buildTradeDeskModel({ ownerName: "izzy", tier: "pro", resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
         const { items, digest } = buildDecisionItems({ model, season: ns.season });
         const tiles = leagues.flatMap((l) => {
@@ -853,7 +871,13 @@ async function main() {
           check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
           check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);
           check(`${sc.name}: no "no result, no odds yet" after a played playoff round`, !/no result, no odds yet/.test(brief.text));
-          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
+          // Your dynasty plans: present exactly when a dynasty or keeper team has a plan, every plan word is the canonical name, in every clock (trades closed, bracket weeks).
+          const planned = leagues.filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan);
+          check(`${sc.name}: the plans section appears only when a dynasty or keeper team has a plan`, /YOUR DYNASTY PLANS/.test(brief.text) === (planned.length > 0), `${planned.length} plans`);
+          check(`${sc.name}: every plan in the brief is named by planName`, planned.every((l) => brief.text.includes(planName(l.plan!.category))), planned.map((l) => `${l.leagueName}:${l.plan!.category}`).join(", "));
+          check(`${sc.name}: no plan section line carries a simulated number in a bracket week`, !planned.some((l) => l.playoff) || !/YOUR DYNASTY PLANS[\s\S]*?%/.test(brief.text.split(/\n\n(?=[A-Z ]{12,}\n)/).find((b) => b.startsWith("YOUR DYNASTY PLANS")) ?? ""));
+          // A build line's top-3 share is a definition, not a simulated chance (team-build, 2026-12-05).
+          check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/https?:\/\/\S+/g, "").replace(/[^\n]*of the top 15's value[^\n]*/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             if (!pc.result) continue;
             const name = leagues.find((x) => x.leagueId === lid)?.leagueName ?? lid;
@@ -861,8 +885,9 @@ async function main() {
             check(`${sc.name}: rendered brief shows the playoff result for ${name}`, /\b[WL] 1[03]0\.0-1[03]0\.0 in /.test(line), line);
           }
         }
-        const homeIds = new Set(items.map((i) => i.id));
-        const linked = [...brief.html.matchAll(/\/home\?item=([^"&]+)/g)].map((m) => decodeURIComponent(m[1]));
+        // The builds map is not a decision item: /home renders it (#builds) whenever the model has builds.
+        const homeIds = new Set([...items.map((i) => i.id), ...(model.builds ? ["builds"] : [])]);
+        const linked = [...brief.html.matchAll(/\/home\?item=([^"&#]+)/g)].map((m) => decodeURIComponent(m[1]));
         const dead = linked.filter((id) => !homeIds.has(id));
         check(`${sc.name}: every brief item link opens an item /home shows`, dead.length === 0, `${dead.length} of ${linked.length}: ${dead.slice(0, 2).join(", ")}`);
         for (const re of BANNED_COPY) check(`weekly brief copy is free of "${re.source}"`, !re.test(brief.text));

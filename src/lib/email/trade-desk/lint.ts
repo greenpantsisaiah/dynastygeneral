@@ -6,11 +6,12 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
-import { cardTitle, deskSubject, hasLookBack, heroHeadline, lookBackHeadline } from "./render";
+import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
 import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
+import { PLAN_NAME } from "@/lib/strategy/posture/plan";
 
 export const MAX_HTML_BYTES = 95 * 1024;
 
@@ -209,12 +210,16 @@ export function lintTradeDesk(args: {
   // Before this exemption one abandoned roster blocked the whole Tuesday
   // send (scenario matrix, 2026-11-29).
   if (/\b0\.0\b/.test(withoutScorePairs(body))) f.push("\"0.0\" rendered");
-  const names = userSuppliedNames(m);
+  // The plan names are our own approved vocabulary (the win-now one would trip the \bpush rule), blanked like a user's names.
+  const names = [...userSuppliedNames(m), ...Object.values(PLAN_NAME)].sort((a, b) => b.length - a.length);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
   // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
   const zero = body.match(/[^\n]{0,60}(?:\b0 (?:value )?(?:points|pts)\b|about 0\b|worth 0\b)[^\n]{0,20}/);
   if (zero) f.push(`a zero value line: "${zero[0].trim()}"`);
+  // OR18 (#316): the look-back grades only final scores and says "games", so neither phrase ever reaches a reader.
+  const notFinal = body.match(/[^\n]{0,40}\b(?:not final|final games)\b[^\n]{0,20}/i);
+  if (notFinal) f.push(`look-back on unfinished scores: "${notFinal[0].trim()}"`);
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
@@ -284,8 +289,10 @@ export function approvedSections(m: TradeDeskModel, body: string): string[] {
   // That a look-back gets built at all is checked on the real snapshot in evals/look-back.test.ts.
   if (hasLookBack(m)) {
     if (!has(`Week ${m.resultsWeek}, checked`)) f.push(`approved section missing: "Week ${m.resultsWeek}, checked"`);
-    if (lookBackHeadline(m) && !has("Lineups in hindsight")) f.push(`approved section missing: "Lineups in hindsight"`);
+    // "Lineups in hindsight" and "Checked waivers" were removed by Isaiah (2026-12-07): they must not come back unnoticed.
+    if (has("Lineups in hindsight")) f.push(`removed section is back: "Lineups in hindsight"`);
   }
+  if (has("Checked waivers")) f.push(`removed section is back: "Checked waivers"`);
   for (const c of m.claims ?? []) {
     if (!has("Worth claiming")) f.push(`approved section missing: "Worth claiming"`);
     else if (!has(`Add ${c.add.name}`)) f.push(`waiver claim for ${c.add.name} is in the model but not in the email`);

@@ -1,0 +1,38 @@
+name: start-sit-backtest
+
+# Measures whether Sleeper's weekly projection picks start/sit winners better
+# than the season rate the lineup engine uses (scripts/backtest-start-sit.ts).
+# Runs on GitHub's runners, which can reach Sleeper; the result is the job
+# summary plus a start-sit.json artifact. Read-only: no writes anywhere.
+
+on:
+  pull_request:
+    paths:
+      - scripts/backtest-start-sit.ts
+      - .github/workflows/start-sit-backtest.yml
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: "Comma-separated seasons"
+        default: "2024,2025,2026"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Backtest
+        run: npx tsx --tsconfig tsconfig.json scripts/backtest-start-sit.ts --seasons "${{ inputs.seasons || '2024,2025,2026' }}" --out start-sit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: start-sit
+          path: start-sit.json

@@ -26,7 +26,7 @@ async function main() {
   const [username, outDir = "render-out"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const cssPath = process.argv.find((a) => a.startsWith("--css="))?.split("=")[1];
   const snap = loadRealLeagueSnapshot(username);
-  installSnapshotFetch(snap);
+  installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--rate-only") ? "stats-only" : true });
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
   const { overlayEmailedTrades, emailedTradeRows } = await import("../src/lib/decisions/emailed");

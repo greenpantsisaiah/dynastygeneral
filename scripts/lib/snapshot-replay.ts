@@ -18,7 +18,23 @@ function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 }
 
-export function installSnapshotFetch(snap: RealLeagueSnapshot): () => void {
+const weeksCache = new Map<string, { stats?: Record<string, unknown[]>; projections?: Record<string, unknown[]> } | null>();
+/** The captured Sleeper weeks for a season, or null when none were captured. */
+function sleeperWeeks(season: string) {
+  if (!weeksCache.has(season)) {
+    const path = join(__dirname, `../../evals/fixtures/real-leagues/sleeper-weeks-${season}.json`);
+    weeksCache.set(season, existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
+  }
+  return weeksCache.get(season) ?? null;
+}
+
+/**
+ * `sleeperWeeks`: serve captured ("stats-only": stats, no projections, the rate-only baseline) weekly stats + projections (sleeper-weeks-<season>.json). Off by default so
+ * existing evals keep their [] baseline until they are moved over on purpose; renders turn it on
+ * (or SNAPSHOT_SLEEPER_WEEKS=1).
+ */
+export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWeeks?: boolean | "stats-only" } = {}): () => void {
+  const withWeeks = opts.sleeperWeeks ?? process.env.SNAPSHOT_SLEEPER_WEEKS === "1";
   const original = globalThis.fetch;
   const leagues = new Map(snap.leagues.map((l) => [l.league.league_id, l]));
   const drafts = new Map<string, Record<string, unknown>>();
@@ -30,7 +46,12 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot): () => void {
 
   const replay = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    if (url.hostname === "api.sleeper.com") return json([]); // stats + projections: not captured
+    if (url.hostname === "api.sleeper.com") {
+      // Weekly stats + projections from sleeper-weeks-<season>.json (capture-sleeper-weeks.ts); [] when a week was not captured.
+      const m = url.pathname.match(/^\/(stats|projections)\/nfl\/([^/]+)\/(\d+)$/);
+      const wk = m && withWeeks && !(withWeeks === "stats-only" && m[1] === "projections") ? sleeperWeeks(m[2])?.[m[1] as "stats" | "projections"]?.[m[3]] : null;
+      return json(wk ?? []);
+    }
     if (url.hostname === "api.sleeper.app") {
       const p = url.pathname.replace(/^\/v1/, "");
       let m: RegExpMatchArray | null;
