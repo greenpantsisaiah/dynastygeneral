@@ -50,6 +50,16 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a string literal "Patient build" or "Win-now push" outside `plan.ts` (lint "no hardcoded plan name literal (use planName)"), a second ranks-to-plan rule, a confidence percent next to a plan.
 - **Bug class avoided**: 2026-12-05. The banner printed REBUILDER and BALANCED while /home printed Rebuilder, Balanced and the headline said Patient build; the tank lens said "Evaluate teardown" for a team that is not tearing down. Locked by `evals/dynasty-plans.test.ts` (real-league snapshot).
 
+### Projected rookie-draft slot (where a held 1st lands)
+
+- **Canonical**: `projectedDraftSlots(rosters)` and `slotLabel(slot)` in `src/lib/players/future-picks.ts`
+- **Returns**: `Map<roster_id, { lo, hi }> | null`: the slot each team's next 1st projects to from current standings (worst record first, a tie counts half a win). Teams level on record share a range ("1.02 or 1.03"); the snapshot has no points tiebreak, so no order is guessed. Null before any game is played.
+- **Consumers**: `PlanRead.nextFirsts` (`posture/plan-read.ts`, the next draft's 1sts a team holds with their original owner's record) and `pickSlotsLine` (`posture/plan-card.ts`), printed in the plan's hold while trades are closed for a build, a team out of the race, or a team holding another team's 1st. The brief and the league page both render that hold.
+- **Rule**: always labelled "by current standings". It is a projection, not the league's draft order (Sleeper leagues may order by playoff finish, lottery or max points).
+- **Distinct**: `tierOf` in `verdict/load.ts` prices a buyer's next 1st as Early / Mid / Late from the simulator's mean wins (FantasyCalc's three price bands), a market tier, not a slot.
+- **Anti-pattern**: sorting rosters by wins inline to say where a pick lands.
+- **Bug class avoided**: council #258 (Sam, Vic, Kelsey): losing dynasty teams holding 2027 1sts saw no read on where those picks land. Locked by `evals/dynasty-plans.test.ts` section 8 (real-league snapshot).
+
 ### Team build (how a roster is built, the builds map)
 
 - **Canonical**: `classifyLeagueBuilds({ snap, valueOf, playerOf })` in `src/lib/strategy/build/classify.ts`; words and cutoffs in `bands.ts` (client-safe: `BUILD_AGE_BANDS`, `BUILD_STAR_BANDS`, `buildNameLine`, `ROOM_WORD`); map projection and dot colors in `geometry.ts` (`mapPoint`, `mapBandLines`, `placeLabels`, `BUILD_DOTS`); the signed image payload in `map-image.ts` (`mapPayload`, `signedMapQuery`, `readMapQuery`).
@@ -275,6 +285,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Use**: Phase 3c wiring. Currently consumed ONLY for rostered rookies (the user's `years_exp === 0` players) and surfaced as a Layer-3 footer on the inflection rookie-debut card, never into value scoring or `synthesize` (the Stage 2b backtest showed opportunity-class signals carry no marginal forward-VALUE edge; the rubric's value-wiring stays parked). `isRubricPriorDriven` flags reads dominated by the Bayesian prior so the UI footer renders an honest caveat instead of a confident projection it isn't.
 - **Anti-pattern**: building an `EvaluationContext` inline in a surface, or calling `evaluate()` outside this wrapper without consuming `getPlayerSignalsMap`. One adapter, one read.
 - **Bug class avoided**: surfaces drifting on how they hydrate the rubric, and value-scale wiring that the 2b evidence doesn't support. Locked by `evals/evaluation-wiring.test.ts`.
+
+### Rubric evidence labels (evidence rows in plain words)
+
+- **Canonical**: `evidenceLabel(signal)`, `marketBase(stack)` and `visibleEvidence(stack, limit)` in `src/lib/engine/evaluation/evidence-labels.ts` (map `EVIDENCE_LABELS`, `MARKET_BASE_SIGNALS`)
+- **Returns**: the plain-words label for a rubric evidence id ("Two-TE sets" for `personnel_12_rate`), or null. `marketBase` is the market price the rubric started from (the prior row's `value`); `visibleEvidence` keeps the other labelled rows whose `value` (points the row moved the rubric's read, 0 to 100 scale) is at least 0.05, largest first. Surfaces print "Starts from the market price, N of 100, then:", each row as "+3.2 pts", and that the engine blends the read back with the market price. A row's `contribution` (weight x value) is an internal weight and never prints as points (design-qa on #490: "+3.3 pts" with no base read as a log).
+- **Consumers**: the league page rookie-card value block (`RubricProjection` in `components/league/inflection-panel.tsx`). `/admin/evaluate` keeps raw ids on purpose (debug).
+- **Anti-pattern**: rendering `e.signal` on a user surface. An unlabelled id is hidden, never printed.
+- **Bug class avoided**: issue #194 (2026-11-28 to 2026-12-07): "MACRO personnel_12_rate +3.2" and "Point estimate 0" on every league page. Locked by `evals/rubric-evidence-labels.test.tsx` (every id parsed from the rubric sources has a label; real-league snapshot render has no snake_case token).
 
 ### Enriched player resolver (identity + market + signals + health + inflection in one object)
 
@@ -522,10 +540,10 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 ### Signup funnel events (visits to accounts, per channel)
 
-- **Canonical**: `src/lib/growth/funnel.ts` (`outcomeForBranch`, `buildFunnelRow`, `parseClientFunnelEvent`, `recordFunnelEvent`, `summarizeFunnel`, and THE step count `tallyFunnel`, which both `summarizeFunnel` and the daily report's form steps and per-campaign table count through, issue #461), table `funnel_events` (migration 0020), client beacon `POST /api/funnel`, server `signup_result` written inside `/api/brief-signup`, read at `/admin/growth`.
+- **Canonical**: `src/lib/growth/funnel.ts` (`outcomeForBranch`, `buildFunnelRow`, `parseClientFunnelEvent`, `recordFunnelEvent`, `summarizeFunnel`, THE step count `tallyFunnel`, which `summarizeFunnel`, the weekly report and the daily report's form steps and per-campaign table all count through, issue #461, and THE submit-to-account rate `submitToAccount`: real `landing_brief` accounts over submits minus the team's own form signups, because a funnel row carries no email, issue #535), table `funnel_events` (migration 0020), client beacon `POST /api/funnel`, server `signup_result` written inside `/api/brief-signup`, read at `/admin/growth`.
 - **Returns**: per UTC day and channel (utm_source, else referrer_host, else direct): distinct visits, form starts, submits, results by outcome (ok / existing / bad_username / invalid / rate_limited / sleeper_down / server_error), and accounts (auth users with `signup_source: landing_brief`, grouped by `signup_utm`).
 - **Rule**: writes are fire-and-forget and never throw; a failed insert is logged (message + stack) and dropped, so measurement can never fail a signup. Source fields reuse `signup-source.ts`. No email, IP or Sleeper username is stored; service role only (RLS on, no policies).
-- **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.
+- **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, storing PII on a funnel row, or a submit-to-account rate built from raw `ok` results (they include journey tests and reviewer logins: 7 ok vs 1 real account, week of 2026-11-30).
 - **Bug class avoided**: 2026-11-29 nobody on the team could read GTM/GA, so channel conversion was unmeasurable before any ad spend (issue #231). Locked by `evals/funnel.test.ts`.
 
 ### Deliverable recipient (can this address get mail)
@@ -610,6 +628,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
 
+### /home move count (the headline when lineups lead)
+
+- **Canonical**: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`
+- **Returns**: the /home headline when this week's lineups lead the page (no trade card): one count of every move rendered under it, named lineup moves (`LineupDesk.count`) plus the waiver claims on the page ("4 decisions: 2 lineup changes today and 2 waiver claims."), or null when there is nothing to count (the lineup desk's own headline leads).
+- **Anti-pattern**: a headline count built from one kind of move while another kind renders under it.
+- **Bug class avoided**: issue #221 (AI3). On game day /home read "2 lineup decisions today." with 2 claims rendered below (izzydabomb, Dec 6). Locked by `evals/home-move-count.test.tsx` (real-league snapshot).
+
 ### Roster room + drop candidates (add/drop advice)
 
 - **Canonical**: `rosterRoom(args)`, `activeRosterSpots(rosterPositions)`, `dropCandidates(args)` and THE drop order `compareDrops(a, b)` (with `dropRoleOf`) in `src/lib/roster/roster-room.ts`; "lost his job" is `lostRole({ recent, out, yearsExp })` in `src/lib/players/recent-production.ts`.
@@ -650,7 +675,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Canonical**: `waiverClaims(args)` and `topClaims(all)` in `src/lib/email/trade-desk/waivers.ts` (with `waiverRuns`, `isOut`, `MAX_EMAIL_CLAIMS`, `MAX_EMPTY_SLOT_CLAIMS`, `CLOSE_DROP`)
 - **Returns**: `WaiverClaim[]` per league: the add, the drop (or none when a roster spot is open), why that player is the drop and a close second, the plain-fact reason, `reasonKind` (`empty_slot` / `starter_out` / `thin`), the value gain and the league's waiver timing. `topClaims` picks the email set: every empty starting slot (up to `MAX_EMPTY_SLOT_CLAIMS`), then the best upgrades up to `MAX_EMAIL_CLAIMS`.
 - **Inputs**: the user's rostered, reserve and taxi ids, realistic starter needs (`effectiveStarterReqs`), canonical startable depth (`startable_counts`), the unrostered pool best first, a facts lookup, the scoring value seam and `rosterSpots`. Pure; `email/build-brief.ts` passes everything in.
-- **Rule**: a claim fires only from facts the engine has (an empty slot, a hurt top starter, or startable depth below need). An empty starting slot always gets a claim (owner rule OR13). The add is on an NFL team, healthy and Active. No FAAB amount or points projection until bids are graded.
+- **Rule**: a claim fires only from facts the engine has (an empty slot, a hurt top starter, or startable depth below need). An empty starting slot always gets a claim (owner rule OR13). An upgrade that costs a bench player fires only when its value gain over the drop is at least `minClaimGain(addValue)` = max(`CLOSE_DROP`, `evenGap(addValue)`, which is `FAIR_BAND` of the add value in ask.ts): the same two "these are even" rules the drop call and the trade desk use, not a new number (FIXME until stats-steward measures value noise). Below it the league gets one checked line naming the add, the bench player and both numbers (#321). The add is on an NFL team, healthy and Active. No FAAB amount or points projection until bids are graded.
 - **Anti-pattern**: a second pickup / waiver recommender for the brief or /home. `src/lib/decisions/pickups.ts` in PR #308 (also "desk19") is that duplicate: fold it onto `waiverClaims` rather than merging a parallel one.
 - **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: both TEs Out and the brief named no pickup; two pickup engines would let the email and /home disagree on the add and the drop. Locked by `evals/look-back.test.ts`.
 
@@ -661,6 +686,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: the site footer (`components/landing/footer.tsx`), the weekly brief (`email/trade-desk/render.ts`), Game Day (`email/game-day/email.ts`), the welcome email (`email/welcome-brief.ts`).
 - **Anti-pattern**: a new email or value surface without the credit, or wording that implies FantasyCalc endorses Dynasty General.
 - **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
+
+### Look-back grading (last week's calls, checked)
+
+- **Canonical**: `gradeGameDayCalls(args)` and `scoresFinal(args)` in `src/lib/email/trade-desk/look-back.ts`; the keep-your-stud test is `isStudKeep(starter, fallback)` in `src/lib/email/game-day/lineup.ts` (written on the fix as `studKeep`, saved on the game-day row as `stud_keep`).
+- **Rule (OR18, #316)**: grade against the starters saved at send (a call the user had already made, or a "fill the empty slot" when that slot was filled, gets a neutral "No credit" pill and counts as neither right nor wrong); a keep-your-stud call (the starter beats his fallback by `SWAP_Z` combined standard errors, the swap bar mirrored) is neither graded nor listed, and the game-day email names only the fallback for it; a league whose results week is not final (a game not `GAME_FINAL_HOURS` past kickoff, a played starter with no score, or most played starters at 0) gets no look-back and logs `[lookback:not-final]`. The brief lint blocks "not final" / "final games".
+- **Anti-pattern**: grading against the lineup after the user changed it, a second "is this a close call" threshold, or printing a look-back on live scores.
+- **Bug class avoided**: 2026-12-01 look-back mockup: credit for Zvada already in K, "Obviously I'll play JSN", Dynasty Disasters graded at 14.4 on Monday night. Locked by `evals/look-back.test.ts` and `evals/game-day.test.ts`.
 
 ### Coach lineup call (this week's start/sit for Coach)
 

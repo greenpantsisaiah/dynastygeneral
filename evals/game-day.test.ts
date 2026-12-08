@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapEdge, swapZ, PROBIT_SCALE, PROJ_BLEND, SWAP_GAP_PTS, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { ifOutClause, faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
@@ -23,6 +23,7 @@ import type { WeekGame } from "../src/lib/email/game-day/lineup";
 import { resolveSendMode } from "../src/lib/email/send-guard";
 import { weekGuard } from "../src/lib/email/game-day/week-guard";
 import { gameDayFrom } from "../src/lib/email/sender";
+import { gameDayRows } from "../src/lib/decisions/emailed-calls";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
@@ -452,6 +453,24 @@ console.log("not playing");
   // Rate only, and the raw averages make the call alone: the mockup's "averages" sentence, kept starter first.
   const m = /keep Ty Q in over Tad Hurt\. Q averages ([\d.]+) points a game; Hurt averages ([\d.]+), and Q's news comes after Hurt kicks off\./.exec(lines);
   check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
+
+  // OR18 (#316): "Obviously I'll play JSN." A starter who clearly outscores his fallback (20 vs 4 a game)
+  // is a stud keep. The email still prints the early hold with both numbers (the 2026-12-06 hold rule, #468);
+  // the flag only keeps the look-back from grading it as a call.
+  const stud = r;
+  const sf = stud.fixes.find((f) => f.starter?.id === "t1");
+  check("a 20-a-game starter over a 4-a-game fallback is a stud keep", sf?.studKeep === true && !sf.startFallback, JSON.stringify(sf && { stud: sf.studKeep, sfb: sf.startFallback }));
+
+  // A closer pair (14 vs 9 a game): at a 7 in 10 chance he plays the fallback wins, so it is a start call
+  // the look-back grades (it skips only stud keeps that held the starter).
+  const mw2 = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw2)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 14, t2: 9 });
+  const close = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw2 }, now: sunday10 }) as LeagueLineup;
+  const cf = close.fixes.find((f) => f.starter?.id === "t1");
+  check("a closer pair starts the fallback, so the look-back grades it", cf?.startFallback === true, JSON.stringify(cf && { stud: cf.studKeep, sfb: cf.startFallback, early: cf.earlyCall }));
+  const saved = gameDayRows({ userId: "u", panel: { week: 12, leagues: [stud], skipped: [] } as never, season: "2026", templateVersion: "t", sendMode: "preview", sentAt: sunday10 })
+    .find((x) => x.kind === "lineup_fallback" && (x.item as { fix?: string }).fix === "game_time");
+  check("the saved game-day row carries stud_keep for the look-back", (saved?.item as { stud_keep?: boolean } | undefined)?.stud_keep === true);
 }
 
 {
@@ -948,8 +967,8 @@ console.log("send guard");
   {
     // Clauses that share a league, a deadline and a move merge into one (design-qa on #330).
     const pend = [
-      { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
-      { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
+      { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, keep: false, at: 1 },
+      { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, keep: false, at: 1 },
     ];
     check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, pick up the best free-agent RB for each one and start them. Nobody on that bench fits.", ifOutSentence(pend));
   }

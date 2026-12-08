@@ -40,6 +40,7 @@ const ordinal = (n: number) => {
 
 /** One cast everywhere: same names and colors as the email (off the red/green axis). */
 import { ANALYST } from "@/lib/decisions/analysts";
+import { lineupLeadHeadline } from "@/lib/decisions/home-headline";
 
 export { ANALYST };
 
@@ -900,11 +901,11 @@ export function DecisionHome({
   // A short headline with the count, the first move under it (Isaiah, 2026-12-01: an 8-line headline was
   // overwhelming). The email keeps its own long subject line; the facts are the same.
   const shortLead = lineupsLead && lineups!.count > 0 && !!lineups!.first;
-  const headline = shortLead
-    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} ${lineups!.countWhen ?? "this week"}.`
-    : lineupsLead
-      ? lineups!.headline
-      : digest.headline;
+  // One count of every move rendered below it, lineup moves and claims (issue #221, AI3).
+  const countLead = lineupsLead
+    ? lineupLeadHeadline({ lineupMoves: shortLead ? lineups!.count : 0, when: lineups!.countWhen ?? "this week", claims: claims.length })
+    : null;
+  const headline = countLead ?? (lineupsLead ? lineups!.headline : digest.headline);
   const subline = shortLead ? `First: ${lineups!.first}` : lineupsLead ? lineups!.sub : digest.subline;
   // The email's lineup button links to #lineups, so the anchor always exists (design-qa on #319): with no
   // lineup read yet, it says so and where to set them.

@@ -191,7 +191,7 @@ const steps = buildDailyFunnel({
 const s4 = steps.days.find((d) => d.day === "2026-12-04")!;
 check("#461 day counts submits and results", s4.form_starts === 3 && s4.submits === 2 && s4.results?.ok === 1 && s4.results?.bad_username === 1, s4);
 const mdSteps = renderDailyMarkdown(steps);
-check("#461 visits line prints steps", mdSteps.includes("3 started the form, 2 submitted; results: ok 1, bad username 1"), mdSteps);
+check("#461 visits line prints steps", mdSteps.includes("3 started the form, 2 tapped sign up; results: ok 1, bad username 1"), mdSteps);
 const lt = steps.campaigns?.find((c) => c.campaign === "launch-test-1");
 check("#461 per-campaign tally", lt?.visits === 3 && lt.form_starts === 3 && lt.submits === 2 && lt.results.bad_username === 1, steps.campaigns);
 check("#461 untagged visits grouped", steps.campaigns?.some((c) => c.campaign === "no campaign tag" && c.visits === 1) === true);
