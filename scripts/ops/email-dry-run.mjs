@@ -66,8 +66,8 @@ export function report(body) {
   const head = `**${count("would_send") + count("would_send_flagged")} of ${rows.length} would send** (${count("would_send_flagged")} with a flagged line), **${held.length} held**, ${count("already_sent")} already sent, ${count("deferred")} not reached in time${other.length ? `, ${other.join(", ")}` : ""}. Template ${body.template ?? "?"}, ${body.week ?? ""}.`;
   const esc = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
   const table = rows.length
-    ? ["| Person | Result | Leagues | Why held | Flagged lines | Repeats cut |", "| --- | --- | --- | --- | --- | --- |",
-       ...rows.map((r) => `| ${esc(r.user)} | ${LABEL[r.status] ?? r.status} | ${r.leagues ?? ""} | ${esc((r.block ?? []).join("; "))} | ${esc((r.warn ?? []).join("; "))} | ${(r.repaired ?? []).length} |`)].join("\n")
+    ? ["| Person | Result | Leagues | Why held | Flagged lines | Repeats cut | Shortened to fit |", "| --- | --- | --- | --- | --- | --- | --- |",
+       ...rows.map((r) => `| ${esc(r.user)} | ${LABEL[r.status] ?? r.status} | ${r.leagues ?? ""} | ${esc((r.block ?? []).join("; "))} | ${esc((r.warn ?? []).join("; "))} | ${(r.repaired ?? []).length} | ${esc((r.compacted ?? []).join("; "))} |`)].join("\n")
     : "_No recipients rendered._";
   return { head, table, held };
 }

@@ -28,7 +28,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: One call computed once is the only way email, /home, the league page and Coach can agree.
 
-**Owner.** engineer (engine lane). Open PRs touching this pillar: at most 2.
+**Owner.** engineer (engine lane). Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -51,7 +51,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `decision-engine`: Lineup and waiver calls are most of the weekly moves a manager can act on.
 
-**Owner.** engineer (engine lane). Open PRs touching this pillar: at most 2.
+**Owner.** engineer (engine lane). Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -76,7 +76,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `decision-engine`: Trades are the decisions managers most want help with and least trust themselves on.
 
-**Owner.** trade-advisor. Open PRs touching this pillar: at most 2.
+**Owner.** trade-advisor. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -96,7 +96,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `decision-engine`: Contend or sell sets the direction for every trade and waiver call.
 
-**Owner.** stats-steward. Open PRs touching this pillar: at most 2.
+**Owner.** stats-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -115,7 +115,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: The brief is the weekly habit and the main growth lever; it renders the engine's calls, it does not make its own.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -136,7 +136,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: Lineup moves are time-boxed; this is the one reminder that lands in the window.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **Journeys.**
 
@@ -150,7 +150,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `weekly-brief`: A brief that does not arrive serves nobody.
 
-**Owner.** engineer (on call). Open PRs touching this pillar: at most 2.
+**Owner.** engineer (on call). Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -172,7 +172,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: Multi-league managers are the target customer; this is their front door.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -192,7 +192,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: This is where a manager checks the why behind a call before acting on it.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -212,7 +212,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: Debate builds the trust that makes a manager act on the call.
 
-**Owner.** coach-quality. Open PRs touching this pillar: at most 2.
+**Owner.** coach-quality. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -235,7 +235,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `grow`: Every ad, creator link and search lands here first.
 
-**Owner.** marketing-lead. Open PRs touching this pillar: at most 2.
+**Owner.** marketing-lead. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **Journeys.**
 
@@ -249,14 +249,15 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `grow`: The first read is when a visitor decides whether this is worth coming back to.
 
-**Owner.** marketing-lead. Open PRs touching this pillar: at most 2.
+**Owner.** marketing-lead. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **Journeys.**
 
+- `signed-in-skips-homepage` (checked in CI, `scripts/journeys/run.cjs`): Isaiah, signed in, types dynastygeneral.app and expects his own teams, not the signup page. Passes when: At 390px and 1280px a signed-in visit to / lands on /home with its utm tags, shows no signup copy, /pricing's See your teams opens /home, and signed-out visitors (ads, the homepage message test) still get the homepage.
 - `signup-first-read` (partly checked, `evals/welcome-brief.test.ts`): A new manager enters a Sleeper username on a phone. Passes when: They see their own teams characterized with real facts, and get a welcome email naming a first move or none. Gap: The welcome email is tested; the signup-to-first-screen path is not walked in a browser.
 - `owner-daily-stats` (partly checked, `evals/daily-funnel.test.ts`): Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type. Passes when: Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted. Gap: Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.
 
-**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`
+**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`, `src/proxy.ts`
 
 ## Billing (`billing`)
 
@@ -264,7 +265,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `earn`: This is the revenue.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **Journeys.**
 

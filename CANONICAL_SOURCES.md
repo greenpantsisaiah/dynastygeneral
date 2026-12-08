@@ -50,6 +50,16 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a string literal "Patient build" or "Win-now push" outside `plan.ts` (lint "no hardcoded plan name literal (use planName)"), a second ranks-to-plan rule, a confidence percent next to a plan.
 - **Bug class avoided**: 2026-12-05. The banner printed REBUILDER and BALANCED while /home printed Rebuilder, Balanced and the headline said Patient build; the tank lens said "Evaluate teardown" for a team that is not tearing down. Locked by `evals/dynasty-plans.test.ts` (real-league snapshot).
 
+### Projected rookie-draft slot (where a held 1st lands)
+
+- **Canonical**: `projectedDraftSlots(rosters)` and `slotLabel(slot)` in `src/lib/players/future-picks.ts`
+- **Returns**: `Map<roster_id, { lo, hi }> | null`: the slot each team's next 1st projects to from current standings (worst record first, a tie counts half a win). Teams level on record share a range ("1.02 or 1.03"); the snapshot has no points tiebreak, so no order is guessed. Null before any game is played.
+- **Consumers**: `PlanRead.nextFirsts` (`posture/plan-read.ts`, the next draft's 1sts a team holds with their original owner's record) and `pickSlotsLine` (`posture/plan-card.ts`), printed in the plan's hold while trades are closed for a build, a team out of the race, or a team holding another team's 1st. The brief and the league page both render that hold.
+- **Rule**: always labelled "by current standings". It is a projection, not the league's draft order (Sleeper leagues may order by playoff finish, lottery or max points).
+- **Distinct**: `tierOf` in `verdict/load.ts` prices a buyer's next 1st as Early / Mid / Late from the simulator's mean wins (FantasyCalc's three price bands), a market tier, not a slot.
+- **Anti-pattern**: sorting rosters by wins inline to say where a pick lands.
+- **Bug class avoided**: council #258 (Sam, Vic, Kelsey): losing dynasty teams holding 2027 1sts saw no read on where those picks land. Locked by `evals/dynasty-plans.test.ts` section 8 (real-league snapshot).
+
 ### Team build (how a roster is built, the builds map)
 
 - **Canonical**: `classifyLeagueBuilds({ snap, valueOf, playerOf })` in `src/lib/strategy/build/classify.ts`; words and cutoffs in `bands.ts` (client-safe: `BUILD_AGE_BANDS`, `BUILD_STAR_BANDS`, `buildNameLine`, `ROOM_WORD`); map projection and dot colors in `geometry.ts` (`mapPoint`, `mapBandLines`, `placeLabels`, `BUILD_DOTS`); the signed image payload in `map-image.ts` (`mapPayload`, `signedMapQuery`, `readMapQuery`).
@@ -275,6 +285,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Use**: Phase 3c wiring. Currently consumed ONLY for rostered rookies (the user's `years_exp === 0` players) and surfaced as a Layer-3 footer on the inflection rookie-debut card, never into value scoring or `synthesize` (the Stage 2b backtest showed opportunity-class signals carry no marginal forward-VALUE edge; the rubric's value-wiring stays parked). `isRubricPriorDriven` flags reads dominated by the Bayesian prior so the UI footer renders an honest caveat instead of a confident projection it isn't.
 - **Anti-pattern**: building an `EvaluationContext` inline in a surface, or calling `evaluate()` outside this wrapper without consuming `getPlayerSignalsMap`. One adapter, one read.
 - **Bug class avoided**: surfaces drifting on how they hydrate the rubric, and value-scale wiring that the 2b evidence doesn't support. Locked by `evals/evaluation-wiring.test.ts`.
+
+### Rubric evidence labels (evidence rows in plain words)
+
+- **Canonical**: `evidenceLabel(signal)`, `marketBase(stack)` and `visibleEvidence(stack, limit)` in `src/lib/engine/evaluation/evidence-labels.ts` (map `EVIDENCE_LABELS`, `MARKET_BASE_SIGNALS`)
+- **Returns**: the plain-words label for a rubric evidence id ("Two-TE sets" for `personnel_12_rate`), or null. `marketBase` is the market price the rubric started from (the prior row's `value`); `visibleEvidence` keeps the other labelled rows whose `value` (points the row moved the rubric's read, 0 to 100 scale) is at least 0.05, largest first. Surfaces print "Starts from the market price, N of 100, then:", each row as "+3.2 pts", and that the engine blends the read back with the market price. A row's `contribution` (weight x value) is an internal weight and never prints as points (design-qa on #490: "+3.3 pts" with no base read as a log).
+- **Consumers**: the league page rookie-card value block (`RubricProjection` in `components/league/inflection-panel.tsx`). `/admin/evaluate` keeps raw ids on purpose (debug).
+- **Anti-pattern**: rendering `e.signal` on a user surface. An unlabelled id is hidden, never printed.
+- **Bug class avoided**: issue #194 (2026-11-28 to 2026-12-07): "MACRO personnel_12_rate +3.2" and "Point estimate 0" on every league page. Locked by `evals/rubric-evidence-labels.test.tsx` (every id parsed from the rubric sources has a label; real-league snapshot render has no snake_case token).
 
 ### Enriched player resolver (identity + market + signals + health + inflection in one object)
 

@@ -44,7 +44,7 @@ import { flagOn } from "@/lib/flags/server";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { nothingToSet } from "@/lib/email/game-day/lineup";
 import { saveEmailedTrades } from "@/lib/decisions/emailed";
-import { gameDayRows } from "@/lib/decisions/emailed-calls";
+import { gameDayRows, splitGameLines } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { loadGameDayDecisions } from "@/lib/email/game-day/moves";
 
@@ -350,8 +350,11 @@ async function handleCron(request: Request): Promise<Response> {
       { onConflict: "user_id,league_id,kind" },
     );
     // The calls this email made, saved for the look-back. Best-effort; never fails the send.
+    // The game lines are also the logged predictions for matchup_win_odds@v1 (#536): a failed save opens its own incident.
     if (!sendErr) {
-      await saveEmailedTrades(admin, gameDayRows({ userId, panel: res.panel, season: nfl.season, templateVersion: GAME_DAY_TEMPLATE_VERSION, sendMode, sentAt: now }));
+      const { lines, calls } = splitGameLines(gameDayRows({ userId, panel: res.panel, season: nfl.season, templateVersion: GAME_DAY_TEMPLATE_VERSION, sendMode, sentAt: now }));
+      await saveEmailedTrades(admin, calls);
+      await saveEmailedTrades(admin, lines, "[predictions:game-line]");
     }
     if (sendErr) {
       result.failed++;
