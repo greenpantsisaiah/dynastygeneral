@@ -17,6 +17,7 @@
  * Pure: the ops endpoint loads rows, this module counts and renders.
  * Contract: docs/team/FUNNEL.md "Daily stats".
  */
+import { heldWithoutSend } from "@/lib/email/held-ledger";
 import {
   centralDay,
   emailKindOf,
@@ -135,6 +136,12 @@ export type CampaignFunnel = FunnelTally & { campaign: string };
 
 export type DailyFunnel = {
   generated_at: string;
+  /**
+   * People the content check held whose email for that week never went out,
+   * per email, over the report's window (held-ledger.ts heldWithoutSend).
+   * Real accounts only; each entry is one person and one week.
+   */
+  held_without_send: Record<EmailType, number>;
   timezone: string;
   days: DayStats[];
   /** Per utm_campaign over the whole span, most visits first; null when not collecting. */
@@ -340,8 +347,12 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   }
   if (!input.offerOpen) notes.push("Founder Pro checkout is closed (flag off), so no conversions are possible.");
 
+  const heldRows = heldWithoutSend(input.sends.filter((s) => realIds.has(s.user_id)));
+  const held_without_send = Object.fromEntries(EMAIL_TYPES.map((t) => [t, heldRows.filter((h) => h.email === t).length])) as Record<EmailType, number>;
+
   return {
     generated_at: new Date(input.nowMs).toISOString(),
+    held_without_send,
     timezone: FUNNEL_TZ,
     days,
     campaigns,
@@ -454,6 +465,10 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   );
   if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
   else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
+  const heldTotal = EMAIL_TYPES.reduce((a, t) => a + (f.held_without_send?.[t] ?? 0), 0);
+  L.push(
+    `- **Held, still not sent:** ${heldTotal === 0 ? "nobody" : EMAIL_TYPES.filter((t) => f.held_without_send[t] > 0).map((t) => `${f.held_without_send[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}${heldTotal ? ". Names and reasons are in the email practice run and on the next Send now result; Send now reaches them once the check is fixed" : ""}.`,
+  );
   L.push(`- **Emails sent:** ${sentOf(y)} (${EMAIL_TYPES.map((t) => `${y.sent[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}).`);
   if (f.campaigns && f.campaigns.some((c) => c.visits || c.form_starts || c.submits)) {
     L.push("");

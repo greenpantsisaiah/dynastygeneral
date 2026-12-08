@@ -12,6 +12,11 @@ on:
     - cron: "0 23 * * 1"
   workflow_dispatch:
     inputs:
+      email:
+        description: "Which email to render"
+        type: choice
+        options: [weekly-brief, game-day]
+        default: weekly-brief
       dry_run:
         description: "Print the result without touching issues"
         type: boolean
@@ -41,3 +46,4 @@ jobs:
           HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          EMAIL: ${{ inputs.email || 'weekly-brief' }}

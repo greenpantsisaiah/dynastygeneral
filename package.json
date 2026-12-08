@@ -100,6 +100,7 @@
     "test:known-absences": "tsx --tsconfig tsconfig.json evals/known-absences.test.ts",
     "test:value-sanity": "tsx --tsconfig tsconfig.json evals/value-sanity.test.ts",
     "test:prediction-registry": "tsx --tsconfig tsconfig.json evals/prediction-registry.test.ts",
+    "test:held-ledger": "tsx --tsconfig tsconfig.json evals/held-ledger.test.ts",
     "test:db-url-normalize": "tsx --tsconfig tsconfig.json evals/db-url-normalize.test.ts",
     "test:db-migrate-schema-check": "tsx --tsconfig tsconfig.json evals/db-migrate-schema-check.test.ts",
     "test:flags": "tsx --tsconfig tsconfig.json evals/flags.test.ts",
