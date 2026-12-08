@@ -34,8 +34,7 @@ export function BuildsSection() {
           </p>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             Each of your teams gets a one-line build, like &ldquo;Prime,
-            WR-led, stars, light at TE&rdquo;, on your home page and in the
-            Tuesday brief.
+            WR-led, stars, light at TE&rdquo;, on your home page.
           </p>
         </div>
         <SampleBuilds />
