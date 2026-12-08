@@ -1,7 +1,7 @@
 /**
  * Issue #221 (AI3): when this week's lineups lead /home, the headline counts
  * every move rendered under it, lineup moves AND waiver claims. Real-league
- * snapshot (izzydabomb, Sun Dec 6, 9 AM CT): /home read "3 lineup decisions
+ * snapshot (izzydabomb, Sun Dec 6, 9 AM CT): /home read "2 lineup decisions
  * today." with 2 claims rendered below. Same assembly as src/app/home/page.tsx.
  */
 import * as React from "react";

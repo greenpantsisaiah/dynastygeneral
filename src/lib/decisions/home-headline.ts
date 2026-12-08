@@ -2,7 +2,7 @@
  * The /home headline when this week's lineups lead the page (no trade card).
  * One count of every move the page renders below it (issue #221, AI3): the
  * named lineup moves AND the waiver claims. Before this, a game weekend read
- * "3 lineup decisions today." with 2 claims rendered under it (real-league
+ * "2 lineup decisions today." with 2 claims rendered under it (real-league
  * snapshot, izzydabomb, Sun Dec 6).
  *
  * Pure and client-safe: the lineup count comes from the lineup desk
