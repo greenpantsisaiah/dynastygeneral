@@ -253,10 +253,11 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Journeys.**
 
+- `signed-in-skips-homepage` (checked in CI, `scripts/journeys/run.cjs`): Isaiah, signed in, types dynastygeneral.app and expects his own teams, not the signup page. Passes when: At 390px and 1280px a signed-in visit to / lands on /home with its utm tags, shows no signup copy, /pricing's See your teams opens /home, and signed-out visitors (ads, the homepage message test) still get the homepage.
 - `signup-first-read` (partly checked, `evals/welcome-brief.test.ts`): A new manager enters a Sleeper username on a phone. Passes when: They see their own teams characterized with real facts, and get a welcome email naming a first move or none. Gap: The welcome email is tested; the signup-to-first-screen path is not walked in a browser.
 - `owner-daily-stats` (partly checked, `evals/daily-funnel.test.ts`): Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type. Passes when: Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted. Gap: Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.
 
-**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`
+**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`, `src/proxy.ts`
 
 ## Billing (`billing`)
 
