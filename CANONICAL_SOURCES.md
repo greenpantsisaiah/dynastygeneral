@@ -620,6 +620,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
 
+### Keep-or-sell card under a hold (league page)
+
+- **Canonical**: `keepOrSellView({ verdict, call, seasonStartDate })` in `src/lib/decisions/keep-or-sell-view.ts`, rendered by `ContendOrSellCard` (`components/league/contend-or-sell-card.tsx`, prop `view`).
+- **Returns**: `{ held, label, voices, condition, axis }`. The verdict's lean prints as a move only when the week's call is a sell trade card, the same test the plan card's `planSale` uses. Otherwise the card is a hold: the league call's chip ("Hold"), its voices (sell leans as dissents through `holdVoice`), what would flip it, and the trade clock from `tradeBy` (the plan card's clock).
+- **Anti-pattern**: a card that prints `v.panel.headline` or the raw voice stances beside a plan card that holds.
+- **Bug class avoided**: issue #564 (2026-12-08, Dynasty Disasters): "Lean sell ... cash the chips" over "Hold. No sale clears the bar." Locked by `evals/league-page-parity.test.ts` (real-league snapshot).
+
 ### /home move count (the headline when lineups lead)
 
 - **Canonical**: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`
