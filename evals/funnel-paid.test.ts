@@ -98,6 +98,8 @@ const wmd = renderFunnelMarkdown(w);
 check("daily report prints the shared sentence", dmd.includes(now7), dmd);
 check("weekly report prints the same sentence", wmd.includes(now7), wmd);
 check("daily report never says 'Paying now: 2'", !dmd.includes("Paying now: 2"));
+check("who-is-paying lists the 2 real trials, labelled, never the team or incomplete row", d.paying_detail.length === 2 && d.paying_detail.every((p) => p.status === "trialing"), d.paying_detail);
+check("who-is-paying says a trial is a trial", (dmd.match(/in free trial/g) ?? []).length === 2, dmd);
 check("weekly Pro starts this week counts trials started Dec 6 (week of Nov 30)", w.weeks.find((x) => x.week === "2026-11-30")?.paid?.new_paid === 2, w.weeks.map((x) => [x.week, x.paid]));
 check("daily Pro starts Dec 6 = 2 real (team, incomplete excluded)", d.days.find((x) => x.day === "2026-12-06")?.paid_new === 2, d.days.map((x) => [x.day, x.paid_new]));
 
@@ -111,6 +113,7 @@ const dc = daily(converted);
 const wc = weekly(converted);
 const lc = wc.weeks[wc.weeks.length - 1].paid!;
 check("converted: active + past_due are paying", dc.totals.paying === 2 && dc.totals.monthly_revenue_cents === 1750, dc.totals);
+check("converted: past due is named, a paid-up plan adds nothing", /past due/.test(renderDailyMarkdown(dc)) && !/in free trial/.test(renderDailyMarkdown(dc)), renderDailyMarkdown(dc));
 check("converted: weekly agrees", lc.paying === 2 && lc.monthly_revenue_cents === 1750, lc);
 
 // --- the filter itself

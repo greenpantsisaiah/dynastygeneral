@@ -134,9 +134,6 @@ export function DraftProgressPanel({
             picks in
           </span>
         </div>
-        <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-          v2 prototype
-        </span>
       </div>
 
       <p

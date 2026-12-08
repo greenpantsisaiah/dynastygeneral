@@ -83,6 +83,12 @@ jobs:
                 fi ;;
             esac
             echo "base=$BASE" >> "$GITHUB_OUTPUT"
+            # Only a run against the live site is a production check. A run
+            # someone dispatched against a PR preview reports to its PR, never
+            # as a production incident (incident #415).
+            case "${BASE%/}" in
+              https://www.dynastygeneral.app|https://dynastygeneral.app) echo "prod=true" >> "$GITHUB_OUTPUT" ;;
+            esac
           fi
       - name: Walk the journeys
         if: steps.site.outputs.skip != 'true'
@@ -102,8 +108,11 @@ jobs:
           name: journeys
           path: journeys-out/
           retention-days: 14
+      - name: Say why a failed non-production run opened no incident
+        if: failure() && steps.site.outputs.base != '' && steps.site.outputs.prod != 'true'
+        run: echo "::notice::Journeys failed against ${{ steps.site.outputs.base }}, which is not production, so no incident was opened. See the journeys artifact."
       - name: Open an incident when production breaks a journey
-        if: failure() && github.event_name != 'deployment_status' && steps.site.outputs.base == 'https://www.dynastygeneral.app'
+        if: failure() && steps.site.outputs.prod == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

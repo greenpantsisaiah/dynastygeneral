@@ -29,7 +29,7 @@ import {
   type FunnelUser,
 } from "./weekly-funnel";
 import { FUNNEL_OUTCOMES, tallyFunnel, type FunnelOutcome, type FunnelTally } from "./funnel";
-import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, type PaidRow, type PaidSummary } from "./paid";
+import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, dollarsOf, PAYING_STATUSES, TRIAL_STATUSES, type PaidRow, type PaidSummary } from "./paid";
 
 const DAY_MS = 86_400_000;
 /** A Resend row belongs to the notifications row for the same person sent within this window. */
@@ -135,6 +135,8 @@ export type DailyFunnel = {
   email: EmailEngagement[];
   /** `paying` / `monthly_revenue_cents` exclude free trials; `paid` is the full canonical summary (null = Stripe unreadable). */
   totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null; paid: PaidSummary | null };
+  /** Each live Pro subscription (paying or in its free trial, real accounts only), oldest first: no email or id. */
+  paying_detail: Array<{ started: string; account_since: string | null; amount_cents: number | null; interval: "month" | "year" | null; status: string }>;
   tracking: TrackingStatus | null;
   notes: string[];
 };
@@ -265,6 +267,23 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   });
 
   const paidNow = paid ? summarizePaid(paid) : null;
+  // Live rows by the same canonical statuses `summarizePaid` counts (#505): a trial is listed but labelled.
+  const live = paid ? paid.filter((p) => PAYING_STATUSES.has(p.status) || TRIAL_STATUSES.has(p.status)) : [];
+  const sinceOf = new Map(real.map((u) => [(u.email ?? "").trim().toLowerCase(), u.created_at]));
+  const centralDay = (ms: number) => new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const payingDetail = live
+    .slice()
+    .sort((a, b) => a.created_ms - b.created_ms)
+    .map((p) => {
+      const acct = sinceOf.get((p.email ?? "").trim().toLowerCase());
+      return {
+        started: centralDay(p.created_ms),
+        account_since: acct ? centralDay(Date.parse(acct)) : null,
+        amount_cents: p.amount_cents,
+        interval: p.interval,
+        status: p.status,
+      };
+    });
 
   // Per campaign over the full span (the ad-test readout, #461).
   let campaigns: CampaignFunnel[] | null = null;
@@ -321,6 +340,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       monthly_revenue_cents: paidNow ? paidNow.monthly_revenue_cents : null,
       paid: paidNow,
     },
+    paying_detail: payingDetail,
     tracking: input.tracking,
     notes,
   };
@@ -331,6 +351,9 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-12-04" -> "Fri Dec 4". */
+/** What a live subscription's status adds after its plan in "Who is paying"; a paid-up one adds nothing. */
+const STATUS_NOTE: Record<string, string> = { trialing: ", in free trial", past_due: ", past due" };
+
 export function dayName(day: string): string {
   const d = new Date(`${day}T12:00:00Z`);
   return `${WD[d.getUTCDay()]} ${MO[d.getUTCMonth()]} ${d.getUTCDate()}`;
@@ -352,10 +375,14 @@ function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | 
   return { form_starts: sum(days, (d) => d.form_starts), submits: sum(days, (d) => d.submits), results: any ? results : null };
 }
 
-/** "3 started the form, 2 submitted; results: ok 1, bad username 1" (issue #461). */
+/**
+ * "3 started the form, 2 tapped sign up; results: ok 1, bad username 1"
+ * (issues #461, #487). A tap counts even when a field check stopped it, so
+ * taps minus results = taps the form stopped before the server.
+ */
 export function formSteps(d: Pick<DayStats, "form_starts" | "submits" | "results">): string {
   if (d.form_starts == null) return "form not collecting";
-  const submitted = d.submits == null ? "" : `, ${d.submits} submitted`;
+  const submitted = d.submits == null ? "" : `, ${d.submits} tapped sign up`;
   const results = d.results ? `; results: ${resultsLine(d.results)}` : "";
   return `${d.form_starts} started the form${submitted}${results}`;
 }
@@ -400,6 +427,15 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   L.push(
     `- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}. Now: ${f.totals.paid ? payingNowLine(f.totals.paid) : "not readable from Stripe"}.`,
   );
+  if (f.paying_detail.length) {
+    const plan = (p: DailyFunnel["paying_detail"][number]) =>
+      p.amount_cents == null ? "unknown price" : `${dollarsOf(p.amount_cents)} a ${p.interval ?? "period"}`;
+    L.push(
+      `  - Who is paying: ${f.paying_detail
+        .map((p) => `${plan(p)} since ${dayName(p.started)}${p.account_since ? ` (account since ${dayName(p.account_since)})` : ""}${STATUS_NOTE[p.status] ?? ""}`)
+        .join("; ")}. Names are on /admin/growth.`,
+    );
+  }
   L.push(
     `- **Visits:** ${y.visits == null ? "not collecting" : `${y.visits}${change(y.visits, before?.visits ?? null)} homepage visits, ${formSteps(y)}`}. 7 days: ${y.visits == null ? n(sum(last7, (d) => d.visits)) : `${n(sum(last7, (d) => d.visits))} visits, ${formSteps(sumSteps(last7))}`}.`,
   );
@@ -410,7 +446,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     L.push("");
     L.push(`**Signup form by campaign, since ${dayName(f.days[0].day)}**`);
     L.push("");
-    L.push("| Campaign | Visits | Started form | Submitted | Results |");
+    L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
     L.push("|---|---|---|---|---|");
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
       L.push(`| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`);
