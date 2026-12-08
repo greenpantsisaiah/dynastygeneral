@@ -147,6 +147,20 @@ async function main() {
         });
         const tag = `${username} / one league "${one.leagueName}"`;
         check(`${tag}: lint clean`, w.lint.length === 0, w.lint.join(" | "));
+        // Incident #414: a league, team or manager name with an em dash or "!" is the user's
+        // text, not ours. The copy rules police our words only (same as the weekly brief lint).
+        const dash = "\u2014";
+        const named = {
+          ...one,
+          leagueName: `${one.leagueName} ${dash} Dynasty!`,
+          character: one.character?.rival ? { ...one.character, rival: { ...one.character.rival, manager: `Team ${dash} Push (owner!)` } } : one.character,
+        };
+        const wn = composeWelcomeFromLeagues({
+          username, displayName: `Izzy ${dash} GM!`, tier: "pro", appUrl: "https://dynastygeneral.app", unsubscribeUrl: unsub,
+          mailingAddress: "1 Sample Street, Chicago, IL", leagues: [named], resultsWeek: built.resultsWeek, season: nfl.season,
+          seasonStartDate: nfl.season_start_date, now: new Date(snap.captured_at),
+        });
+        check(`${tag}: user names with an em dash or "!" do not trip the copy lint (#414)`, wn.text.includes(dash) && wn.lint.length === 0, wn.lint.join(" | "));
         check(`${tag}: singular, never "1 team(s) stand" or "best shot"`, !/\b1 teams?\b|team stand\b|best shot/.test(`${w.subject}\n${w.text}`), w.subject);
         check(`${tag}: headline says where your team stands`, w.text.includes("Where your team stands"), w.subject);
         check(`${tag}: no slogan or bare stance as the first call (issue #228)`, !sloganLine(w.text) && (!w.firstCall || w.firstCall.kind === "trade" || !/^(Keep going|Lean keep|Lean sell|Sell now|Split|Nothing to trade)\.?$/.test(w.firstCall.title)), w.firstCall?.title);

@@ -12,11 +12,14 @@
  * that shows a team's character says it the same way.
  */
 
+import { postureSeason } from "@/lib/strategy/posture/season";
+import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import type { RankedArchetype } from "@/lib/strategy/archetypes/schema";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
-import type { ChampionHistory, PostureCategory } from "@/lib/strategy/posture/types";
+import type { ChampionHistory, PostureCategory, RosterPosture } from "@/lib/strategy/posture/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
+import { planName } from "@/lib/strategy/posture/plan";
 import { analyzeTeamIdentity } from "@/lib/strategy/team-identity/analyze";
 import { fmtPct, printedPct } from "@/lib/email/trade-desk/league-week";
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
@@ -40,14 +43,6 @@ export interface LeagueCharacter {
   rival: { manager: string; wins: number; losses: number; ties: number; title_pct: number } | null;
 }
 
-export const POSTURE_LABEL: Record<PostureCategory, string> = {
-  contender: "Contender",
-  win_now: "Win-now",
-  balanced: "Balanced",
-  rebuilder: "Rebuilder",
-  teardown: "Teardown",
-  tank: "Tank",
-};
 
 export function buildLeagueCharacter(args: {
   kind: LeagueKind;
@@ -57,6 +52,10 @@ export function buildLeagueCharacter(args: {
   nameOf: (id: string) => { name: string; position: string | null } | null;
   verdict: ContendOrSellVerdict | null;
   championHistory?: ChampionHistory | null;
+  /** Bracket state in a fantasy playoff week (the verdict declines then). */
+  bracket?: PlayoffStatus | null;
+  /** The classifier's read when the caller already ran it (build-brief does, for the plan section). */
+  posture?: RosterPosture | null;
 }): LeagueCharacter | null {
   const { snap } = args;
   const mine = snap.rosters.find((r) => r.is_me);
@@ -65,13 +64,16 @@ export function buildLeagueCharacter(args: {
 
   let posture: LeagueCharacter["posture"] = null;
   if (args.kind === "dynasty" || args.kind === "keeper") {
-    const p = classifyRosterPosture({
-      snap,
-      myRosterId: mine.roster_id,
-      myCurrentValueRank: rosterValueRank({ snap, rosterId: mine.roster_id, valueOf }),
-      totalTeams: snap.total_teams,
-      championHistory: args.championHistory ?? null,
-    });
+    const p =
+      args.posture ??
+      classifyRosterPosture({
+        snap,
+        myRosterId: mine.roster_id,
+        myCurrentValueRank: rosterValueRank({ snap, rosterId: mine.roster_id, valueOf }),
+        totalTeams: snap.total_teams,
+        championHistory: args.championHistory ?? null,
+        season: postureSeason({ verdict: args.verdict, teams: snap.total_teams, bracket: args.bracket ?? null }),
+      });
     posture = { category: p.category, headline: p.headline };
   }
 
@@ -110,7 +112,7 @@ const rec = (x: { wins: number; losses: number; ties: number }) => `${x.wins}-${
  * win the league" beside a rival line that says otherwise (design-qa, #171).
  */
 export function characterChip(c: LeagueCharacter): string | null {
-  if (c.posture) return POSTURE_LABEL[c.posture.category];
+  if (c.posture) return planName(c.posture.category);
   if (c.me) return `Playoffs ${fmtPct(c.me.playoff_pct)}`;
   return null;
 }
@@ -303,7 +305,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
   return {
     leagueId,
     leagueName,
-    chip: c.posture ? POSTURE_LABEL[c.posture.category] : KIND_CHIP[c.kind],
+    chip: c.posture ? planName(c.posture.category) : KIND_CHIP[c.kind],
     note,
     move: null,
     playoff: me ? pct(me.playoff_pct) : null,

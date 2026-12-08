@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { TrackEvent } from "@/components/track-event";
+import { BuildingPage, LEAGUE_BUILD_STEPS } from "@/components/home/building-page";
 
 export const metadata: Metadata = {
   title: "League Hub",
@@ -76,7 +78,7 @@ import { forLeaguePage, leagueDecision } from "@/lib/decisions/league-decision";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import type { LeagueCallItem, TradeItem } from "@/lib/decisions/items";
-import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, type LeagueWeekMoves } from "@/lib/decisions/week-decisions";
+import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, weekLeads, type LeagueWeekMoves } from "@/lib/decisions/week-decisions";
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { holdAsk } from "@/lib/email/trade-desk/render";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
@@ -147,7 +149,10 @@ import {
 } from "@/lib/strategy/team-identity";
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
+import { PlanCardView } from "@/components/league/plan-card";
+import { planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
+import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import type { RosterPosture } from "@/lib/strategy/posture/types";
@@ -172,6 +177,7 @@ import type { Play, PlayCommitment } from "@/lib/strategy/plays/types";
 import type { DismissedSuggestion } from "@/lib/plays-storage";
 import type { OppHolder } from "@/lib/strategy/plays/coverage";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import type { TradeOpportunity } from "@/lib/strategy/trade-opportunities/detect";
 import {
   summarizeUpcomingDraft,
@@ -282,7 +288,23 @@ function captureError(
   if (bag) bag.push({ stage, message, stack });
 }
 
-export default async function LeagueHubPage({
+// The building screen lives here, not in a loading.tsx: a segment
+// loading.tsx would also wrap /coach, /pick, /trade, /strategy and /aar
+// under this league (design-qa on #412). The league lookup runs before
+// the boundary so a bad league id still answers 404: notFound() inside a
+// streamed Suspense boundary renders the not-found page with HTTP 200.
+// getLeague is fetch-cached (300s), so LeagueHub's own call is a cache hit.
+export default async function LeagueHubPage(props: PageProps) {
+  const { leagueId } = await props.params;
+  if (!(await getLeague(leagueId))) notFound();
+  return (
+    <Suspense fallback={<BuildingPage title="Building your league" note="One league takes a few seconds." steps={LEAGUE_BUILD_STEPS} />}>
+      <LeagueHub {...props} />
+    </Suspense>
+  );
+}
+
+async function LeagueHub({
   params,
   searchParams,
 }: PageProps) {
@@ -946,6 +968,11 @@ export default async function LeagueHubPage({
             decision,
             rosterPositionsRaw: league.roster_positions ?? [],
             playersFetchedAt: fetchedAtMs,
+            viewer: {
+              sleeperUserId: sleeperUser?.user_id ?? null,
+              isLeagueMember:
+                !!sleeperUser && users.some((u) => u.user_id === sleeperUser.user_id),
+            },
           });
           if (integrityReport.severity !== "ok") {
             const logger =
@@ -1021,6 +1048,13 @@ export default async function LeagueHubPage({
   let lastVisitPositionCountDeltas: Partial<Record<string, number>> = {};
   let lastVisitLeagueRankDelta: number | null = null;
   let rosterPosture: RosterPosture | null = null;
+  // Re-runs the posture classifier with this season's title odds once the
+  // contend-or-sell verdict has loaded (it loads further down), so the
+  // banner never calls a title contender "Tank".
+  let classifyPostureWithSeason:
+    | ((season: PostureSeason) => RosterPosture)
+    | null = null;
+  let postureRosterId: number | null = null;
   let upcomingDraft: UpcomingDraftSummary | null = null;
   let classStrength: ClassStrength | null = null;
   let draftPathProjection: DraftPathProjection | null = null;
@@ -1300,15 +1334,19 @@ export default async function LeagueHubPage({
             (leagueSnapshot.draft.rounds ?? 0) > 6;
           const inActiveStartup =
             draftActive && isStartupDraft;
-          rosterPosture = inActiveStartup
-            ? null
-            : classifyRosterPosture({
-                snap: leagueSnapshot,
-                myRosterId: myRoster.roster_id,
-                myCurrentValueRank: valueRank,
-                totalTeams: leagueSnapshot.total_teams,
-                championHistory,
-              });
+          if (!inActiveStartup) {
+            const postureArgs = {
+              snap: leagueSnapshot,
+              myRosterId: myRoster.roster_id,
+              myCurrentValueRank: valueRank,
+              totalTeams: leagueSnapshot.total_teams,
+              championHistory,
+            };
+            rosterPosture = classifyRosterPosture(postureArgs);
+            postureRosterId = myRoster.roster_id;
+            classifyPostureWithSeason = (season) =>
+              classifyRosterPosture({ ...postureArgs, season });
+          }
 
           // Upcoming-draft summary. Only meaningful in pre-draft state
           // for now; we compute it always for cheap access by the
@@ -2067,6 +2105,20 @@ export default async function LeagueHubPage({
         contendOrSell = res.verdict;
         contendResultsWeek = res.resultsWeek;
       }
+      // The banner's label reads this season: the verdict's odds, or the
+      // bracket once the playoffs start (posture/season.ts).
+      if (classifyPostureWithSeason && postureRosterId != null) {
+        const season = await loadPostureSeason({
+          league,
+          rosterId: postureRosterId,
+          teams: leagueSnapshot.total_teams,
+          nflWeek: nflState?.week ?? null,
+          seasonType: nflState?.season_type ?? null,
+          verdict: res.ok ? res.verdict : null,
+          logTag: "hub",
+        });
+        if (season) rosterPosture = classifyPostureWithSeason(season);
+      }
     } catch (err) {
       captureError(issues, "hub:contend-or-sell", err);
     }
@@ -2121,6 +2173,7 @@ export default async function LeagueHubPage({
   }
   // A lineup change, a claim or a trade leads; "Nothing to trade" never does.
   const weekHasMove = !!weekMoves && hasWeekMove(weekMoves);
+  const weekHasLead = !!weekMoves && weekLeads(weekMoves);
 
   // Draft journal entries: user's own picks_made with player names
   // resolved + pick label formatted. Powers the post-Quadrant
@@ -2216,6 +2269,28 @@ export default async function LeagueHubPage({
   // (rebuilder, patient build, future capital) does not apply there.
   const thisSeasonOnly = ["redraft", "best_ball"].includes(leagueKind(league));
   const seasonStripShown = inSeasonLayout && !noRosterIdentified && standing != null;
+  // "Your plan": the same plan the weekly brief prints (build-brief plan +
+  // plans.ts planCardFor), so the page and the email say one thing. In season,
+  // dynasty and keeper leagues only; null when the brief inputs failed to load.
+  const planLeague = inSeasonLayout && !thisSeasonOnly ? (weekInputs?.leagues.find((l) => l.leagueId === leagueId) ?? null) : null;
+  const planRead = planLeague?.plan ?? null;
+  const planSale =
+    contendOrSell && weekCall?.kind === "trade" && weekCall.direction === "sell" && contendOrSell.candidates[0]
+      ? { player: contendOrSell.candidates[0].player.name, buyer: weekCall.manager }
+      : null;
+  // Same clock and claim as the email: the next brief (or trades locking first) and this league's add.
+  const planCard =
+    planLeague && planRead
+      ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null })
+      : null;
+  const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
+  const planOthers = (() => {
+    const others = (weekInputs?.leagues ?? []).filter((l) => l.leagueId !== leagueId && l.plan && l.plan.category !== "balanced");
+    if (!others.length || !planRead) return null;
+    const byPlan = new Map<string, string[]>();
+    for (const l of others) byPlan.set(l.plan!.name, [...(byPlan.get(l.plan!.name) ?? []), l.leagueName]);
+    return `Your other plans: ${[...byPlan].map(([name, names]) => `${names.join(" and ")} (${name})`).join(", ")}.`;
+  })();
   const ownerNameByRoster = new Map(
     (leagueSnapshot?.rosters ?? []).map((r) => [r.roster_id, managerLabel(r)] as const),
   );
@@ -2313,6 +2388,12 @@ export default async function LeagueHubPage({
                 </DashboardSection>
     ) : null;
 
+  // The posture lens names trades; after the deadline (or in best ball) it
+  // switches to trade-free copy. Canonical window: tradeWindow.
+  const postureTradesOpen = leagueSnapshot
+    ? tradeWindow(buildFormatRulesFromSnapshot(leagueSnapshot), typeof nflState?.week === "number" ? nflState.week : null).open
+    : true;
+
   return (
     <>
       <SiteNav />
@@ -2347,7 +2428,7 @@ export default async function LeagueHubPage({
                 latestPick={companionLatestPick}
                 snipes={companionSnipes}
               />
-              {rosterPosture && <PostureBanner posture={rosterPosture} />}
+              {rosterPosture && <PostureBanner posture={rosterPosture} tradesOpen={postureTradesOpen} />}
             </>
           )}
 
@@ -2538,7 +2619,7 @@ export default async function LeagueHubPage({
               totalTeams={totalRosters}
               verdict={contendOrSell}
               call={
-                weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasMove
+                weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
                   : null
               }
@@ -2718,7 +2799,7 @@ export default async function LeagueHubPage({
               {/* This week: the same moves /home names for this league, in
                   one order (lineup, claims, then the trade or the call), so
                   "Nothing to trade" never leads when there is a move. */}
-              {inSeasonLayout && weekMoves && (weekHasMove || weekMoves.holds.length > 0 || !!weekMoves.lineupSet) && (
+              {inSeasonLayout && weekMoves && weekHasLead && (
                 <section aria-label="This week's moves" className="mt-6 flex flex-col gap-4">
                   <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
                     This week
@@ -2740,7 +2821,7 @@ export default async function LeagueHubPage({
                       leagueName={h.leagueName}
                       line={h.line}
                       changedFrom={h.changedFrom ?? null}
-                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: holdAsk(h) })}`}
+                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: holdAsk(h, { from: "app" }) })}`}
                     />
                   ))}
                   {weekCall?.kind === "trade" && (
@@ -2777,6 +2858,19 @@ export default async function LeagueHubPage({
                 <div className="mt-6">
                   <ContendOrSellCard verdict={contendOrSell} />
                 </div>
+              )}
+
+              {planCard && planRead && (
+                <PlanCardView
+                  card={planCard}
+                  plan={planRead}
+                  leagueId={leagueId}
+                  leagueName={league.name.trim()}
+                  kind={planLeague?.kind ?? "dynasty"}
+                  dot={planDot}
+                  coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: `Walk me through my ${planCard.name.toLowerCase()} plan` })}`}
+                  otherPlans={planOthers}
+                />
               )}
 
               {inSeasonLayout && (
@@ -3180,12 +3274,11 @@ export default async function LeagueHubPage({
                         : undefined
                     }
                   >
-                    {/* In-season the weekly call leads the page; the
-                        multi-year posture is a long-term read, so it sits
-                        here under the team, and only in leagues that
-                        carry rosters into next year. */}
-                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && (
-                      <PostureBanner posture={rosterPosture} longTerm />
+                    {/* In-season the multi-year read is the "Your plan" card
+                        under the week's call (PlanCardView); the long-term
+                        banner stays only when that card could not be built. */}
+                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && !planCard && (
+                      <PostureBanner posture={rosterPosture} longTerm tradesOpen={postureTradesOpen} />
                     )}
                     {teamIdentity && (
                       <TeamIdentityPanel
@@ -3316,16 +3409,18 @@ export default async function LeagueHubPage({
                           return null;
                         }
                         return (
-                          <details className="rounded-lg border border-border-soft bg-surface px-4 py-3 sm:px-5">
+                          <details id="scout" className="scroll-mt-4 rounded-lg border border-border-soft bg-surface px-4 py-3 sm:px-5">
+                            {/* Ad 3 promises "Scout every team in the league" (ad funnel audit 2026-12-05):
+                                the scouting reads are named for what they are and lead the panel. */}
                             <summary className="cursor-pointer text-sm text-foreground">
-                              Roster value and preseason reads
+                              {opponentCharacterizations.length > 0 ? "Scout every team: how each one is building" : "Roster value and preseason reads"}
                               <span className="ml-2 text-xs text-muted-2">
-                                ranked by player value, not this season&apos;s results; written at the draft
+                                ranked by player value, not this season&apos;s results
                               </span>
                             </summary>
                             <div className="mt-4 space-y-6">
-                              {rosterValue}
                               {opponentReads}
+                              {rosterValue}
                               {preseasonSwot}
                             </div>
                           </details>

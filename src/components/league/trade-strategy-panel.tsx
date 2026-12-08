@@ -37,9 +37,6 @@ export function TradeStrategyPanel({ data }: { data: LeagueRead | null }) {
         <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
           League read · trade leverage
         </span>
-        <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-          v1 prototype
-        </span>
       </div>
 
       <div className="px-5 py-3 text-sm leading-snug text-foreground">

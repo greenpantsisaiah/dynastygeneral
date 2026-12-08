@@ -6,16 +6,17 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
-import { cardTitle, deskSubject, hasLookBack, heroHeadline, lookBackHeadline } from "./render";
+import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
 import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
+import { PLAN_NAME } from "@/lib/strategy/posture/plan";
 
 export const MAX_HTML_BYTES = 95 * 1024;
 
 export const BANNED: Array<[RegExp, string]> = [
-  [/—/, "em dash"],
+  [/\u2014/, "em dash"],
   [/!/, "exclamation point"],
   [/\bpush/i, "the word \"push\""],
   [/title odds/i, "the phrase \"title odds\""],
@@ -37,20 +38,44 @@ export const BANNED: Array<[RegExp, string]> = [
 // 12 Man. bench").
 export const SENTENCE_END = /(?<!\b(?:Jr|Sr|St|Mr|Mrs|Dr|vs)\.)(?<=[.?])\s+(?![a-z0-9])/;
 
+const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "\u00b7", rarr: "\u2192", hellip: "\u2026" };
+
+/**
+ * Decodes the HTML entities our emails print, in one pass, so "&amp;lt;" stays
+ * "&lt;" and never becomes "<". Numeric entities (&#39;, &#x27;) decode to their
+ * character; a named entity outside the table above (&copy;) reads as a space. Every check that
+ * reads text back out of an email's HTML goes through this, so a league named
+ * "Dynasty Equity & Inclusion" reads back as itself (2026-12-05 Send now: the
+ * lineup-link check turned "&amp;" into a space and held a correct email).
+ */
+export function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (_m, e: string) => {
+    if (e[0] === "#") {
+      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
+    }
+    return NAMED_ENTITIES[e.toLowerCase()] ?? " ";
+  });
+}
+
+/**
+ * The form two names are compared in when a check asks "does this text name
+ * that league": Unicode-normalized, runs of whitespace as one space, trimmed,
+ * case-folded. A league name and the HTML it was printed into differ in spacing
+ * (visibleText collapses it) and in entities, never in meaning.
+ */
+export function nameKey(s: string): string {
+  return s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
 export function visibleText(html: string): string {
-  return html
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    // Cell and block ends become line breaks, so a stat tile never fuses with a sentence.
-    .replace(/<\/(td|div|p|h2|tr)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&[a-z]+;|&#\d+;/gi, " ")
-    .replace(/[ \t]+/g, " ");
+  return decodeEntities(
+    html
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      // Cell and block ends become line breaks, so a stat tile never fuses with a sentence.
+      .replace(/<\/(td|div|p|h2|tr)>/gi, "\n")
+      .replace(/<[^>]+>/g, " "),
+  ).replace(/[ \t\u00a0]+/g, " ");
 }
 
 /**
@@ -58,7 +83,7 @@ export function visibleText(html: string): string {
  * The copy rules police OUR words: a team called "Pushkin" or "100% Juice"
  * must never block that user's brief every week (coordinator, 2026-11-26).
  */
-export function userSuppliedNames(m: TradeDeskModel): string[] {
+export function userSuppliedNames(m: Pick<TradeDeskModel, "ownerName" | "leagues">): string[] {
   const names = new Set<string>();
   const add = (n: string | null | undefined) => {
     const t = n?.trim();
@@ -67,6 +92,8 @@ export function userSuppliedNames(m: TradeDeskModel): string[] {
   add(m.ownerName);
   for (const l of m.leagues) {
     add(l.leagueName);
+    // The welcome tile and /home name the top rival from the team character.
+    add(l.character?.rival?.manager);
     const r = l.week?.result;
     if (r?.kind === "h2h") add(r.opp_label);
     for (const sh of l.week?.shifts ?? []) {
@@ -183,7 +210,8 @@ export function lintTradeDesk(args: {
   // Before this exemption one abandoned roster blocked the whole Tuesday
   // send (scenario matrix, 2026-11-29).
   if (/\b0\.0\b/.test(withoutScorePairs(body))) f.push("\"0.0\" rendered");
-  const names = userSuppliedNames(m);
+  // The plan names are our own approved vocabulary (the win-now one would trip the \bpush rule), blanked like a user's names.
+  const names = [...userSuppliedNames(m), ...Object.values(PLAN_NAME)].sort((a, b) => b.length - a.length);
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
   // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
@@ -197,7 +225,8 @@ export function lintTradeDesk(args: {
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
   for (const id of args.expectedLeagueIds) if (!rendered.has(id)) f.push(`league ${id} is neither rendered nor explained`);
-  for (const l of m.leagues) if (!body.includes(l.leagueName.trim())) f.push(`league "${l.leagueName}" missing from the body`);
+  const bodyKey = nameKey(body);
+  for (const l of m.leagues) if (!bodyKey.includes(nameKey(l.leagueName))) f.push(`league "${l.leagueName}" missing from the body`);
 
   const oursText = withoutNames(args.text, names);
   const oursSubject = withoutNames(args.subject, names);
@@ -257,8 +286,10 @@ export function approvedSections(m: TradeDeskModel, body: string): string[] {
   // That a look-back gets built at all is checked on the real snapshot in evals/look-back.test.ts.
   if (hasLookBack(m)) {
     if (!has(`Week ${m.resultsWeek}, checked`)) f.push(`approved section missing: "Week ${m.resultsWeek}, checked"`);
-    if (lookBackHeadline(m) && !has("Lineups in hindsight")) f.push(`approved section missing: "Lineups in hindsight"`);
+    // "Lineups in hindsight" and "Checked waivers" were removed by Isaiah (2026-12-07): they must not come back unnoticed.
+    if (has("Lineups in hindsight")) f.push(`removed section is back: "Lineups in hindsight"`);
   }
+  if (has("Checked waivers")) f.push(`removed section is back: "Checked waivers"`);
   for (const c of m.claims ?? []) {
     if (!has("Worth claiming")) f.push(`approved section missing: "Worth claiming"`);
     else if (!has(`Add ${c.add.name}`)) f.push(`waiver claim for ${c.add.name} is in the model but not in the email`);

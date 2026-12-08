@@ -43,7 +43,7 @@ You are also the quality judge of record for an email before Isaiah previews it:
 2. **Check coverage.** Confirm the renders came from the real-league snapshot (capture date within 8 days) and cover dynasty, redraft, best ball, deadline passed, no leagues, and many leagues (7 or more), at desktop and phone width. Also check the states a manager lives in, not only league types: Saturday, the Sunday send, after the early games, Sunday night, Tuesday results, the first playoff week, a starter who is Out, on IR, on bye or Questionable, and a league Sleeper failed to return. `npm run test:scenario-matrix` runs all of them on the real snapshot; read its output and name any state the PR touches that it does not cover. Name any missing case. For a PR that claims the small-change lane, confirm it qualifies (copy, spacing or color only inside an existing surface), then check its one screenshot and score only lines 2, 3, 4 and 9.
 2a. **Check the owner rules.** Read `docs/team/OWNER_RULES.md`. Each rule that applies to the output is pass or fail, with a quote. One fail blocks, whatever the rubric total. When a new rule lands, you own two jobs: write it into `QUALITY_BAR.md` "Owner rules" with a good and bad example, and add an automated check where a machine can tell (a lint in `evals/owner-rules.test.ts`, a renderer assertion, or a persona-suite assertion). Link the check in the rule's row.
 3. **Score the rubric.** Ten lines, 0 to 2 each. For each score, quote the rendered output as evidence. Read it as the user would: a sharp manager with several leagues, on a phone, with 10 seconds.
-4. **Compare to the approved design.** List every place the shipped output differs from the mockup Isaiah approved. A deviation is fine only if the PR explains it.
+4. **Match the approved design, section by section.** When the PR implements something Isaiah approved, its `Approved design:` line links the mockup and where he approved it. No link on such a PR is a block: ask the author for it, and don't reconstruct it yourself. Build a side-by-side for every section, with the approved mockup on the left and the real render on the right, at 390px and 1280px. Attach the side-by-side images to the scorecard. For each section, write `match` or `drift: <what differs>`, covering order, presence, layout (rows vs cards, columns, chips), labels and copy, buttons, and emphasis. Any drift is a block, whatever the rubric total, unless the PR names it and either (a) the real data forces it (for example, a section with nothing to show is hidden) or (b) Isaiah approved the change in his own words, linked. "Explained in the PR" is not enough by itself. The fix is to match the mockup, not to ask Isaiah again. A section the mockup has but the render lacks is drift. So is a section the render adds. Bug class: 2026-12-05, Game Day's root-for/against section shipped in a layout Isaiah had not approved (option A was approved), and design-qa passed it because nothing compared the render to the mockup.
 5. **Sanity-check numbers.** Flag any number whose magnitude looks wrong for the situation (a value that should be large reads as zero or one, odds that do not add up, a cost of 0.0). Route doubtful numbers to the `stats-steward`; do not let them ship on the hope they are right.
 6. **Post the scorecard** as a PR comment (format below), then label: `design-qa-pass` at 16 of 20 or more with no zero on lines 1 to 4 (small lane: no zero on lines 2, 3, 4 and 9), else `design-qa-blocked` with the specific fixes.
 
@@ -59,7 +59,11 @@ Cases rendered: dynasty [x] redraft [x] best ball [x] deadline passed [x] no lea
 | 1 | Fits the user's situation | 2 | ... |
 ...
 
-Deviations from the approved mockup: ...
+Approved design: <link + where Isaiah approved it> | none (not an approved design)
+Section by section vs the mockup (side-by-side images attached):
+| Section | 390px | 1280px |
+|---|---|---|
+| <name> | match | drift: <what differs> (allowed: data-forced / Isaiah approved <link>) |
 Fixes required to pass: 1. ... 2. ...
 Owner rules: OR1 pass|fail|n/a "<quote>" · OR2 ... · OR3 ... · OR4 ... (every rule in OWNER_RULES.md that applies)
 ```

@@ -15,7 +15,7 @@
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { FOUNDER_PRO_LINES, PRICING_INCLUDES } from "../src/lib/landing/pricing-includes";
+import { FOUNDER_PRO_LINES, PRICE_LINES, PRICING_INCLUDES } from "../src/lib/landing/pricing-includes";
 import { FLAGS } from "../src/lib/flags/registry";
 
 let passed = 0;
@@ -48,7 +48,7 @@ for (const item of PRICING_INCLUDES) {
 
 console.log("\n1b. Founder Pro lines exist in the register; flag stays dark until approved");
 const founderRollout = (FLAGS.founder_pro_offer.rollout as readonly number[])[0] ?? 0;
-for (const item of FOUNDER_PRO_LINES) {
+for (const item of [...FOUNDER_PRO_LINES, PRICE_LINES.founder]) {
   const row = rows.get(item.claim);
   check(`${item.claim} exists`, !!row);
   if (!row) continue;
@@ -58,6 +58,11 @@ for (const item of FOUNDER_PRO_LINES) {
     founderRollout === 0 || /^approved/.test(row.status),
     row.status,
   );
+}
+
+{
+  const row = rows.get(PRICE_LINES.beta.claim);
+  check("beta price line is the C-013 text", !!row && row.text === PRICE_LINES.beta.text, row?.text);
 }
 
 console.log("\n2. No retired claim phrase on a live marketing page");

@@ -1,0 +1,171 @@
+/**
+ * Row loaders for the growth funnel (weekly and daily). Server-only:
+ * service-role Supabase, Upstash, Resend and Stripe reads. The pure
+ * counting lives in weekly-funnel.ts / daily-funnel.ts; this file only
+ * fetches. Every external read degrades to null (named as a gap in the
+ * report) instead of failing the whole count.
+ */
+import { getAdminClient } from "@/lib/supabase/admin";
+import { isMissingTableError } from "@/lib/growth/funnel";
+import { getStripe } from "@/lib/stripe/client";
+import type { CheckoutRow, PaidRow, ResendRow } from "./daily-funnel";
+import type { CoachMessage, EmailSendRow, FunnelEventRow, FunnelUser, SubscriptionRow } from "./weekly-funnel";
+
+const PAGE = 1000;
+const MAX_ROWS = 100_000;
+
+export function logFunnelErr(tag: string, err: unknown): void {
+  console.error(tag, err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
+}
+
+type Admin = ReturnType<typeof getAdminClient>;
+
+/** Page through a select until it runs dry. Returns null on a missing table. */
+export async function fetchAll<T>(
+  build: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>,
+): Promise<T[] | null> {
+  const rows: T[] = [];
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const { data, error } = await build(from, from + PAGE - 1);
+    if (error) {
+      if (isMissingTableError(error)) return null;
+      throw error instanceof Error ? error : new Error((error as { message?: string }).message ?? "query failed");
+    }
+    const page = (data ?? []) as T[];
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return rows;
+}
+
+export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
+  const users: FunnelUser[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: PAGE });
+    if (error) throw new Error(error.message);
+    for (const u of data.users) {
+      const meta = (u.user_metadata ?? {}) as { signup_source?: string };
+      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null });
+    }
+    if (data.users.length < PAGE) break;
+  }
+  const profiles =
+    (await fetchAll<{ id: string; sleeper_username: string | null }>((a, b) =>
+      admin.from("profiles").select("id, sleeper_username").range(a, b),
+    )) ?? [];
+  const withSleeper = new Set(profiles.filter((p) => p.sleeper_username).map((p) => p.id));
+  for (const u of users) u.has_sleeper = withSleeper.has(u.id);
+  return users;
+}
+
+export function loadEvents(admin: Admin, since: string) {
+  return fetchAll<FunnelEventRow>((a, b) =>
+    admin.from("funnel_events").select("created_at, event, outcome, visit_id, utm_campaign").gte("created_at", since).order("created_at").range(a, b),
+  );
+}
+
+export function loadCoach(admin: Admin, since: string) {
+  return fetchAll<CoachMessage>((a, b) =>
+    admin.from("chat_history").select("user_id, created_at").eq("role", "user").gte("created_at", since).order("created_at").range(a, b),
+  );
+}
+
+export function loadSends(admin: Admin, since: string) {
+  return fetchAll<EmailSendRow>((a, b) =>
+    admin.from("notifications").select("user_id, kind, status, sent_at").gte("sent_at", since).order("sent_at").range(a, b),
+  );
+}
+
+export function loadSubscriptions(admin: Admin) {
+  return fetchAll<SubscriptionRow>((a, b) => admin.from("subscriptions").select("user_id, tier, status, created_at").range(a, b));
+}
+
+/** Resend's email list back to `sinceMs` (last_event = delivered / opened / clicked / bounced). */
+export async function loadResendEmails(sinceMs: number): Promise<ResendRow[] | null> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return null;
+  const { parseResendTime } = await import("./daily-funnel");
+  const out: ResendRow[] = [];
+  let after: string | null = null;
+  try {
+    for (let i = 0; i < 50; i++) {
+      const url = new URL("https://api.resend.com/emails");
+      url.searchParams.set("limit", "100");
+      if (after) url.searchParams.set("after", after);
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" });
+      if (!res.ok) {
+        console.error("[ops:funnel:resend]", res.status, (await res.text()).slice(0, 300));
+        return null;
+      }
+      const body = (await res.json()) as {
+        data?: Array<{ id: string; to?: string[] | string; created_at: string; last_event?: string | null }>;
+        has_more?: boolean;
+      };
+      const data = body.data ?? [];
+      let older = false;
+      for (const e of data) {
+        const t = parseResendTime(e.created_at);
+        if (t < sinceMs) {
+          older = true;
+          continue;
+        }
+        out.push({ created_at: new Date(t).toISOString(), to: Array.isArray(e.to) ? e.to : e.to ? [e.to] : [], last_event: e.last_event ?? null });
+      }
+      if (!body.has_more || older || data.length === 0) break;
+      after = data[data.length - 1].id;
+    }
+  } catch (err) {
+    logFunnelErr("[ops:funnel:resend]", err);
+    return null;
+  }
+  return out;
+}
+
+/** Stripe subscriptions created since `sinceMs`, plus every live one (for "paying now"). */
+export async function loadStripePaid(): Promise<PaidRow[] | null> {
+  if (!process.env.STRIPE_SECRET_KEY) return null;
+  try {
+    const stripe = getStripe();
+    const rows: PaidRow[] = [];
+    for await (const s of stripe.subscriptions.list({ status: "all", limit: 100, expand: ["data.customer"] })) {
+      const item = s.items.data[0];
+      const price = item?.price;
+      const cust = s.customer;
+      const email = typeof cust === "object" && cust && !("deleted" in cust && cust.deleted) ? (cust as { email?: string | null }).email ?? null : null;
+      rows.push({
+        created_ms: s.created * 1000,
+        status: s.status,
+        interval: price?.recurring?.interval === "year" ? "year" : price?.recurring?.interval === "month" ? "month" : null,
+        amount_cents: price?.unit_amount ?? null,
+        email,
+      });
+      if (rows.length >= 5000) break;
+    }
+    return rows;
+  } catch (err) {
+    logFunnelErr("[ops:funnel:stripe]", err);
+    return null;
+  }
+}
+
+/** Stripe Checkout sessions opened since `sinceMs` (opened vs paid = checkout conversion). */
+export async function loadStripeCheckouts(sinceMs: number): Promise<CheckoutRow[] | null> {
+  if (!process.env.STRIPE_SECRET_KEY) return null;
+  try {
+    const stripe = getStripe();
+    const rows: CheckoutRow[] = [];
+    for await (const c of stripe.checkout.sessions.list({ created: { gte: Math.floor(sinceMs / 1000) }, limit: 100 })) {
+      rows.push({
+        created_ms: c.created * 1000,
+        status: c.status ?? null,
+        paid: c.payment_status === "paid" || c.status === "complete",
+        email: c.customer_details?.email ?? c.customer_email ?? null,
+      });
+      if (rows.length >= 5000) break;
+    }
+    return rows;
+  } catch (err) {
+    logFunnelErr("[ops:funnel:stripe-checkout]", err);
+    return null;
+  }
+}

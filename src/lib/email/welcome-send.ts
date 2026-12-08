@@ -9,7 +9,10 @@
  *   deployed WELCOME_BRIEF_TEMPLATE_VERSION once its preview notice (Hold
  *   button, sent by the daily /api/cron/welcome-notice run) went to the
  *   admin list at least HOLD_LEAD_HOURS earlier and nobody tapped Hold.
- *   Until then the welcome is held (logged, nothing sent),
+ *   Until then the welcome is held: the signup is marked pending and the
+ *   hourly welcome-notice run sends it once the version clears
+ *   (sendPendingWelcomes), so a signup in a new version's hold window
+ *   still gets its welcome, only later (#444),
  * - the account has not opted out and was never sent a welcome,
  * - the content lint is clean.
  *
@@ -28,13 +31,94 @@ import { briefRenderTier } from "@/lib/email/weekly-brief";
 import { parseEmailList, resolveSendMode } from "@/lib/email/send-guard";
 import { WELCOME_SLOT, holdUrl, readSendGate, recordNotice, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { briefFrom } from "@/lib/email/sender";
+import { isDeliverableAddress } from "@/lib/email/recipient";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
 import { effectiveTier } from "@/lib/auth/session";
 
 /** notifications.kind for a sent welcome (one per account, ever). */
 export const WELCOME_KIND = "welcome_brief";
+/** notifications.status for a signup whose welcome is waiting on the send guard. */
+export const WELCOME_PENDING = "pending";
+/** Outcomes that end a pending welcome without sending (the row is closed so the sweep stops retrying). */
+const WELCOME_TERMINAL: ReadonlySet<WelcomeOutcome> = new Set(["opted_out", "already_sent", "no_account", "no_leagues", "lint_blocked"]);
+/** Pending welcomes the hourly run tries per pass (each builds the user's leagues from Sleeper). */
+export const WELCOME_SWEEP_LIMIT = 40;
+/**
+ * The hourly run also enqueues every homepage signup since the welcome
+ * shipped (PR #175, 2026-11-28) that has no welcome row at all: a signup
+ * whose held welcome predates the pending mark, or whose after() never ran.
+ * Insert-only, so a sent or closed welcome is never repeated. A fixed date,
+ * not a rolling window: a signup held on Dec 2 is as owed as one held today.
+ */
+export const WELCOME_LAUNCHED_AT = Date.parse("2026-11-28T00:00:00Z");
+/**
+ * Welcome rows that failed before the catch-up existed are retried once by
+ * reopening them. Later failures stay failed (they log [welcome-brief:send]
+ * and open an incident) so a hard bounce is never retried every hour.
+ */
+export const WELCOME_RETRY_FAILED_BEFORE = "2026-12-06T04:00:00Z";
+const USER_PAGE = 200;
+const MAX_USER_PAGES = 10;
+
+/** Strips a +tag: "isaiah+dgtest@x.com" -> "isaiah@x.com". */
+function baseAddress(email: string): string {
+  const e = email.trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return e;
+  return `${e.slice(0, at).split("+")[0]}${e.slice(at)}`;
+}
+
+/**
+ * Homepage signups (signup_source landing_brief) created at or after
+ * `sinceMs` that are owed a welcome. Test aliases of the admin preview list
+ * (isaiah+dgtest@...) are left out: they already see every version as a
+ * preview, and a backfill would flood that inbox.
+ */
+export function owedLandingSignups(
+  users: Array<{ id: string; email?: string | null; created_at?: string | null; user_metadata?: Record<string, unknown> | null }>,
+  sinceMs: number,
+  adminList: string[] = [],
+): string[] {
+  const admins = new Set(adminList.map(baseAddress));
+  return users
+    .filter((u) => (u.user_metadata as { signup_source?: string } | null)?.signup_source === "landing_brief")
+    .filter((u) => {
+      const t = u.created_at ? Date.parse(u.created_at) : NaN;
+      return Number.isFinite(t) && t >= sinceMs;
+    })
+    .filter((u) => !(u.email && admins.has(baseAddress(u.email)) && u.email.includes("+")))
+    .map((u) => u.id);
+}
+
+// Minimal structural type of the Supabase admin client calls used here.
+type Db = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Marks a signup's welcome as waiting. Never overwrites an existing row (a sent welcome stays sent). */
+export async function markWelcomePending(db: Db, userId: string): Promise<void> {
+  const { error } = await db.from("notifications").upsert(
+    { user_id: userId, league_id: OPT_OUT.league_id, kind: WELCOME_KIND, status: WELCOME_PENDING, error_message: null, sent_at: new Date().toISOString() },
+    { onConflict: "user_id,league_id,kind", ignoreDuplicates: true },
+  );
+  if (error) console.error("[welcome-pending:mark]", userId, error.message);
+}
+
+/** When the longest-waiting held signup signed up, or null when nobody waits. Throws on a query error. */
+export async function oldestWaitingWelcome(db: Db): Promise<Date | null> {
+  const { data, error } = await db
+    .from("notifications")
+    .select("sent_at")
+    .eq("league_id", OPT_OUT.league_id)
+    .eq("kind", WELCOME_KIND)
+    .eq("status", WELCOME_PENDING)
+    .order("sent_at", { ascending: true })
+    .limit(1);
+  if (error) throw new Error(`pending welcome read failed: ${error.message}`);
+  const t = data?.[0]?.sent_at ? Date.parse(data[0].sent_at as string) : NaN;
+  return Number.isFinite(t) ? new Date(t) : null;
+}
 
 /** The welcome for one Sleeper username, from the same builders /home uses. */
 export async function buildWelcomeBrief(args: {
@@ -101,6 +185,7 @@ export function composeWelcomeFromLeagues(args: {
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
     preview: args.preview,
+    founderPro: founderProOpen(),
   });
 }
 
@@ -142,6 +227,7 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     if (guard.mode !== "broadcast") {
       // Expected in the 12 hours after a new version's preview, or while held: not an incident.
       console.info("[welcome-brief:held]", userId, guard.reason, WELCOME_BRIEF_TEMPLATE_VERSION);
+      if (guard.mode === "preview") await markWelcomePending(admin, userId);
       return "held_unapproved";
     }
 
@@ -164,6 +250,8 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
       console.error("[welcome-brief:account]", userId, JSON.stringify({ username: !!username, email: !!email }));
       return "no_account";
     }
+    // A reserved address (example.com, .test) has no inbox: nothing to send to (#445).
+    if (!isDeliverableAddress(email)) return "no_account";
 
     const brief = await buildWelcomeBrief({
       username,
@@ -282,4 +370,85 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
   }
   if (sent === 0) console.error("[welcome-notice:none]", "no admin-list account with a Sleeper username got the welcome preview", WELCOME_BRIEF_TEMPLATE_VERSION);
   return { ok: sent > 0, note: "notice_sent", sent };
+}
+
+/**
+ * Sends every waiting welcome once the deployed version clears the send
+ * guard (hourly, after the notice). Oldest first, WELCOME_SWEEP_LIMIT per
+ * run. A send writes the row as sent or failed; a skip (opted out, no
+ * leagues, lint block) closes it as `skipped_<outcome>`; anything else
+ * (Sleeper down, config) leaves it pending for the next hour.
+ */
+export async function sendPendingWelcomes(): Promise<{ waiting: number; sent: number; skipped: number; note: string }> {
+  const admin = getAdminClient();
+  try {
+    const adminList = parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(process.env.EMAIL_REPLY_TO);
+    const owed: string[] = [];
+    for (let page = 1; page <= MAX_USER_PAGES; page++) {
+      const { data: u, error: uErr } = await admin.auth.admin.listUsers({ page, perPage: USER_PAGE });
+      if (uErr) {
+        console.error("[welcome-pending:backfill]", uErr.message);
+        break;
+      }
+      owed.push(...owedLandingSignups(u.users, WELCOME_LAUNCHED_AT, adminList));
+      if (u.users.length < USER_PAGE) break;
+    }
+    for (const id of owed) await markWelcomePending(admin, id);
+    if (owed.length) {
+      const { error: reErr } = await admin
+        .from("notifications")
+        .update({ status: WELCOME_PENDING, error_message: null, sent_at: new Date().toISOString() })
+        .eq("league_id", OPT_OUT.league_id)
+        .eq("kind", WELCOME_KIND)
+        .eq("status", "failed")
+        .lt("sent_at", WELCOME_RETRY_FAILED_BEFORE)
+        .in("user_id", owed);
+      if (reErr) console.error("[welcome-pending:retry-failed]", reErr.message);
+    }
+  } catch (err) {
+    console.error("[welcome-pending:backfill]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+  }
+  const gate = await readSendGate(admin, WELCOME_SEND_SLOT);
+  const guard = resolveSendMode({
+    templateVersion: WELCOME_BRIEF_TEMPLATE_VERSION,
+    previewTo: process.env.EMAIL_PREVIEW_TO,
+    replyTo: process.env.EMAIL_REPLY_TO?.trim(),
+    requestedMode: null,
+    noticeSentAt: gate.noticeSentAt,
+    held: gate.held,
+    now: new Date(),
+  });
+  const { data, error } = await admin
+    .from("notifications")
+    .select("user_id, sent_at")
+    .eq("league_id", OPT_OUT.league_id)
+    .eq("kind", WELCOME_KIND)
+    .eq("status", WELCOME_PENDING)
+    .order("sent_at", { ascending: true })
+    .limit(WELCOME_SWEEP_LIMIT);
+  if (error) {
+    console.error("[welcome-pending:read]", error.message);
+    return { waiting: 0, sent: 0, skipped: 0, note: "pending_read_failed" };
+  }
+  const rows = (data ?? []) as Array<{ user_id: string }>;
+  if (guard.mode !== "broadcast") return { waiting: rows.length, sent: 0, skipped: 0, note: `waiting: ${guard.reason}` };
+  let sent = 0;
+  let skipped = 0;
+  for (const r of rows) {
+    const outcome = await sendWelcomeBriefIfDue(r.user_id);
+    if (outcome === "sent") sent++;
+    else if (WELCOME_TERMINAL.has(outcome)) {
+      skipped++;
+      const { error: e } = await admin
+        .from("notifications")
+        .update({ status: `skipped_${outcome}` })
+        .eq("user_id", r.user_id)
+        .eq("league_id", OPT_OUT.league_id)
+        .eq("kind", WELCOME_KIND)
+        .eq("status", WELCOME_PENDING);
+      if (e) console.error("[welcome-pending:close]", r.user_id, e.message);
+    }
+  }
+  console.info("[welcome-pending:sweep]", JSON.stringify({ waiting: rows.length, sent, skipped }));
+  return { waiting: rows.length, sent, skipped, note: "swept" };
 }

@@ -26,7 +26,7 @@ Journeys: <journeys run or added>
 Design note: docs/design/<file>.md   (or "not needed (<reason>)" for a small change)
 ```
 
-Non-trivial means more than 150 changed lines under `src/` or any new `src/` file; it needs a design note (`DESIGN_NOTE_TEMPLATE.md`) before the code. A pillar already at its WIP limit (2 open PRs) fails the check unless the PR says `WIP override: <reason>` and the reviewer agrees.
+Non-trivial means more than 150 changed lines under `src/` or any new `src/` file; it needs a design note (`DESIGN_NOTE_TEMPLATE.md`) before the code. There is no WIP limit (removed 2026-12-07, Isaiah: "I need it to move fast"). When a pillar already has 3 or more open PRs the check prints a note so the reviewer watches for overlap; it never fails the check. `Kind:` lines stay optional context for the reviewer. None of this goes to Isaiah: he sets goals and approves what users get, and the team owns how it reaches them (Isaiah, 2026-12-06).
 
 Rollout: a PR opened on or after 2026-12-05 is blocked by the check from its first run. A PR opened before then gets the same findings as warnings on the CI run until 2026-12-14, then it is blocked too. The dates live in `ENFORCE_FROM` and `GRANDFATHER_ENDS` in `check-pr.ts`.
 
@@ -36,9 +36,9 @@ Real Chromium at 390px and 1280px, real Sleeper data, walking what a user does: 
 
 The real-league snapshot that the unit journeys read is now refreshed every Monday by GitHub (`capture-snapshot.yml`), not by Isaiah's Mac.
 
-### 4. Owners and WIP
+### 4. Owners
 
-Each pillar has one accountable owner (named in the tree). The owner's job is that pillar's journeys passing, not a ticket count. At most 2 open PRs per pillar.
+Each pillar has one accountable owner (named in the tree). The owner's job is that pillar's journeys passing, not a ticket count. No cap on open PRs per pillar; 3 or more gets an overlap note in CI.
 
 ## What the reviewer does with it (gate item 15)
 

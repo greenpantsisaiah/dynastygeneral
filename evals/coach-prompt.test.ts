@@ -47,6 +47,35 @@ async function main() {
   const missing = await buildCoachPrompt({ leagueId: "1", username: "", message: "hi", activePlays: [], companionBeat: null, userId: "anonymous-dev" });
   check("an unknown league returns 404, not a throw", !missing.ok && missing.status === 404);
 
+  console.log("1b. Coach's posture reads the season odds with every flag at its default");
+  // design-qa on #412: with contend_or_sell_verdict dark (its default), the
+  // verdict never loaded, so Coach called title contenders "tank".
+  const savedOverrides = process.env.FLAG_OVERRIDES;
+  delete process.env.FLAG_OVERRIDES;
+  const { flagOn } = await import("../src/lib/flags/server");
+  check("contend_or_sell_verdict is dark by default", !flagOn("contend_or_sell_verdict", "izzydabomb"));
+  const oddsLeagues: string[] = [];
+  console.warn = () => {};
+  console.error = () => {};
+  try {
+    for (const e of snap.leagues) {
+      const b = await buildCoachPrompt({ leagueId: e.league.league_id, username: "izzydabomb", message: "am I a contender?", activePlays: [], companionBeat: null, userId: "anonymous-dev" });
+      if (!b.ok) continue;
+      const payload = b.contextPayload as { posture?: { category?: string; signals?: string[] } | null; contend_or_sell?: unknown };
+      const odds = (payload.posture?.signals ?? []).some((x) => /to win the league, against an average team/.test(x));
+      if (odds) {
+        oddsLeagues.push(e.league.name);
+        const cat = payload.posture?.category ?? "";
+        if (["tank", "rebuilder", "teardown"].includes(cat)) check(`${e.league.name}: a team in the title race is not labeled ${cat}`, false);
+      }
+      if (payload.contend_or_sell !== undefined) check(`${e.league.name}: the flagged contend_or_sell field stays out while the flag is dark`, false);
+    }
+  } finally {
+    Object.assign(console, quiet);
+    if (savedOverrides !== undefined) process.env.FLAG_OVERRIDES = savedOverrides;
+  }
+  check("the posture cites the season odds in at least one contending league", oddsLeagues.length > 0, oddsLeagues.join(", "));
+
   console.log("2. The route and the harness send the same request");
   const route = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
   const harness = readFileSync("scripts/coach-eval.ts", "utf8");

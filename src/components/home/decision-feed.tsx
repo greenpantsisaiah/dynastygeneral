@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 import { ClientCopy } from "@/components/decision/client-copy";
 import { FocusScroll } from "@/components/home/focus-scroll";
+import { BuildMap, BUILDS_ITEM, type BuildMapLeague } from "@/components/home/build-map";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import type {
   ClaimItem,
@@ -628,7 +629,11 @@ export function LineupRowCard({ row, week, href }: { row: LineupDesk["rows"][num
           {row.verb === "Fix" ? "Fix this lineup" : row.verb === "Set" ? "See this lineup" : "Check this lineup"} →
         </Button>
       </div>
-      <p className="text-xs text-muted-2">Dynasty General can&apos;t change Sleeper lineups for you. The button opens the call, then Sleeper.</p>
+      <p className="text-xs text-muted-2">
+        {row.verb === "Fix"
+          ? "Dynasty General can't change Sleeper lineups for you. The button lists the change and links you to Sleeper to make it."
+          : "Dynasty General can't change Sleeper lineups for you. The button opens the full call, with a link to Sleeper."}
+      </p>
     </section>
   );
 }
@@ -851,7 +856,10 @@ export function DecisionHome({
   teams = [],
   closedNote = null,
   holds = [],
+  builds = [],
 }: {
+  /** The build map (classifyLeagueBuilds per league), shown under the team tiles. */
+  builds?: Omit<BuildMapLeague, "href">[];
   /** "Checked waivers": stash claims the engine withdrew (every drop projected to score), one line each (OR16). */
   holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string }[];
   digest: DecisionDigest;
@@ -893,7 +901,7 @@ export function DecisionHome({
   // overwhelming). The email keeps its own long subject line; the facts are the same.
   const shortLead = lineupsLead && lineups!.count > 0 && !!lineups!.first;
   const headline = shortLead
-    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} today.`
+    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} ${lineups!.countWhen ?? "this week"}.`
     : lineupsLead
       ? lineups!.headline
       : digest.headline;
@@ -927,7 +935,7 @@ export function DecisionHome({
         </section>
 
         {closedNote && <ClosedNote note={closedNote} />}
-        <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : null} />
+        <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : focusId === BUILDS_ITEM && builds.length ? "builds" : null} />
 
         <YourTeams teams={teams} leagueHref={hrefs.league} />
 
@@ -967,6 +975,9 @@ export function DecisionHome({
 
 
         <QuietList items={quiet} hrefFor={hrefs.item} />
+
+        {/* Below the week's decisions (design-qa #441): who your teams are, after what needs you. */}
+        <BuildMap leagues={builds.map((b) => ({ ...b, href: hrefs.league(b.leagueId) }))} />
 
         {actCalls.length > 0 && (
           <section className="flex flex-col gap-3">

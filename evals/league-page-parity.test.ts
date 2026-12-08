@@ -37,7 +37,7 @@ async function main() {
   const origError = console.error;
   console.warn = () => {};
   console.error = () => {};
-  const { loadWeekInputs, composeWeekDecisions, leagueWeekMoves, hasWeekMove } = await import("../src/lib/decisions/week-decisions");
+  const { loadWeekInputs, composeWeekDecisions, leagueWeekMoves, hasWeekMove, weekLeads } = await import("../src/lib/decisions/week-decisions");
 
   let leaguesChecked = 0;
   let movesSeen = 0;
@@ -92,6 +92,10 @@ async function main() {
           JSON.stringify(homeMoves.holds.map((h) => h.line)) === JSON.stringify(pageMoves.holds.map((h) => h.line)),
         );
         check(`${name}: same trade or call`, callKey(homeMoves.call) === callKey(pageMoves.call), `home=${callKey(homeMoves.call)} page=${callKey(pageMoves.call)}`);
+        // A hold says why (AI1): the call is never a bare "Nothing to trade" (launch gate 2026-12-04, Europa).
+        if (pageMoves.call?.kind === "league_call") {
+          check(`${name}: the call names why there is no trade`, !/^nothing to/i.test(pageMoves.call.title), pageMoves.call.title);
+        }
         check(`${name}: the page leads with a move whenever /home has one`, hasWeekMove(homeMoves) === hasWeekMove(pageMoves));
         check(`${name}: same "no change needed" lineup verdict`, (homeMoves.lineupSet?.verdict ?? null) === (pageMoves.lineupSet?.verdict ?? null));
         // QA on #395 (The Final Countdown): a league with no move still says what
@@ -102,6 +106,8 @@ async function main() {
         } else if (!hasWeekMove(pageMoves) && pageInputs.lineups) {
           check(`${name}: no move, so the page shows the lineup verdict`, !!pageMoves.lineupSet?.verdict, "missing lineupSet");
           check(`${name}: no move, so the page shows the waiver check`, pageMoves.holds.length > 0, "missing checked-waivers line");
+          // Europa, Dec 5: a hold week still led with "Nothing to trade this week."
+          check(`${name}: a hold week leads with the hold, not the call line`, weekLeads(pageMoves));
         }
         const verdicts = [pageMoves.lineup?.verdict, pageMoves.lineupSet?.verdict].filter(Boolean).join(" ");
         check(`${name}: no "check the news" without a named move`, !/check the news/i.test(verdicts), verdicts);
@@ -127,7 +133,7 @@ async function main() {
   const callAt = pageSrc.indexOf('aria-label="This week\'s call"');
   check("league page renders the moves section before the call", movesAt > 0 && callAt > movesAt);
   check("league page reads week-decisions (one build with /home)", /composeWeekDecisions\(/.test(pageSrc) && /leagueWeekMoves\(/.test(pageSrc));
-  check("season strip call line stands down when there is a move", /showContendOrSellCard && !weekHasMove/.test(pageSrc));
+  check("season strip call line stands down when there is a move or a hold", /showContendOrSellCard && !weekHasLead/.test(pageSrc) && /weekLeads\(weekMoves\)/.test(pageSrc));
   check("the trade or call card stands down when the moves section carries it", /weekCall\.kind === "trade" \? !weekHasMove/.test(pageSrc));
   const homeSrc = readFileSync(join(__dirname, "..", "src", "app", "home", "page.tsx"), "utf8");
   check("/home reads week-decisions", /loadWeekInputs\(/.test(homeSrc) && /composeWeekDecisions\(/.test(homeSrc));

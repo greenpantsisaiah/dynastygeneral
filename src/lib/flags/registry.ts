@@ -67,7 +67,7 @@ export const FLAGS = {
   },
   brief_pro_split: {
     description:
-      "Free vs Pro split in the weekly brief (locked offer panel, /pricing links, blurred for-you labels). Off = beta: every account gets the full brief, matching the site's \"Free during the beta\". Turn on only after Isaiah makes the free/Pro call and billing is live.",
+      "Free vs Pro split in the weekly brief (locked offer panel, /pricing links, blurred for-you labels). Off = beta: every account gets the full brief, matching the site's beta price line (PRICE_LINES.beta). Turn on only after Isaiah makes the free/Pro call and billing is live.",
     owner: "product steward",
     created: "2026-11-26",
     expires: "2027-06-30",
@@ -96,16 +96,16 @@ export const FLAGS = {
     created: "2026-12-03",
     expires: "2027-03-31",
     variants: ["off", "on"],
-    rollout: [0],
+    rollout: [100],
   },
   landing_hero_short_sub: {
     description:
-      "Homepage hero at phone width: 'on' replaces the 7-line subhead with the one line 'Type your Sleeper username to see yours.' so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage').",
+      "Homepage hero at phone width: 'on' replaces the 7-line subhead with the one line 'Type your Sleeper username to see yours.' so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage'). Rolled to 100 for issue #487: on the default hero the signup button sat below a 390x664 phone screen (bottom at 716px) and paid visitors started the form 6 times with 0 submits.",
     owner: "marketing lead",
     created: "2026-12-03",
     expires: "2027-01-31",
     variants: ["off", "on"],
-    rollout: [0],
+    rollout: [100],
   },
   // example_experiment: {
   //   description: "Lead the first-run Team Card with the verdict line.",

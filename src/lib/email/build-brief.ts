@@ -19,12 +19,17 @@ import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { DeskLeague, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
+import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
+import { postureSeason } from "@/lib/strategy/posture/season";
+import { buildPlanRead, type PlanRead } from "@/lib/strategy/posture/plan-read";
+import { isBuildPlan } from "@/lib/strategy/posture/plan";
 import { managerLabel } from "@/lib/coach/league-identity";
 import type { TradeItem } from "@/lib/decisions/items";
 import { callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, type GameDayCallRow } from "@/lib/email/trade-desk/look-back";
 import type { DeskLookBack } from "@/lib/email/trade-desk/model";
 import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import { waiverClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
@@ -96,7 +101,8 @@ export async function buildBriefLeagues(args: {
       });
       const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(lg);
       const resultRows = matchupsByWeek[resultsWeek] ?? [];
-      const week =
+      // Built after the plan (below), so a seller line never offers a build plan's young core (design-qa #438).
+      const weekFor = async (protectedIds: Set<string>) =>
         args.seasonType === "regular" && resultsWeek >= 1 && resultsWeek < playoffWeekStart
           ? buildLeagueWeek({
               rosters: ctx.snapshot.rosters.map((r) => ({
@@ -124,6 +130,7 @@ export async function buildBriefLeagues(args: {
               players,
               valueById: ctx.pricedPool.playerValuesById,
               leagueType: ctx.snapshot.league_type,
+              protectedIds,
               playingTeams: await playingTeamsFor(resultsWeek + 1),
             })
           : null;
@@ -197,34 +204,6 @@ export async function buildBriefLeagues(args: {
       } catch (err) {
         console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
-      let character: LeagueCharacter | null = null;
-      if (args.withCharacter) {
-        try {
-          const kind = base.kind;
-          const championHistory =
-            kind === "dynasty" || kind === "keeper"
-              ? await readChampionHistory({ leagueId: lg.league_id, userOwnerId: su.user_id }).catch((err) => {
-                  console.error(`[${args.logTag}:champion-history]`, lg.league_id, err instanceof Error ? err.message : err);
-                  return null;
-                })
-              : null;
-          character = buildLeagueCharacter({
-            kind,
-            snap: ctx.snapshot,
-            ranked: ctx.ranked,
-            valuesById: ctx.pricedPool.playerValuesById,
-            nameOf: (id) => {
-              const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; position?: string } | undefined;
-              if (!p) return null;
-              return { name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "), position: p.position ?? null };
-            },
-            verdict: res.ok ? res.verdict : null,
-            championHistory,
-          });
-        } catch (err) {
-          console.error(`[${args.logTag}:character]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
-        }
-      }
       // Fantasy playoffs: when the week ahead is a bracket week, say where this
       // team stands in the bracket (and how its last playoff game went) in
       // place of the season odds (#238; design-qa PR #241).
@@ -248,12 +227,88 @@ export async function buildBriefLeagues(args: {
           note = line;
         }
       }
+      let character: LeagueCharacter | null = null;
+      let plan: PlanRead | null = null;
+      const planKind = base.kind === "dynasty" || base.kind === "keeper";
+      // Dynasty and keeper teams always get a plan (the brief's "Your dynasty plans"); /home also wants the character.
+      if (args.withCharacter || planKind) {
+        try {
+          const kind = base.kind;
+          const championHistory = planKind
+            ? await readChampionHistory({ leagueId: lg.league_id, userOwnerId: su.user_id }).catch((err) => {
+                console.error(`[${args.logTag}:champion-history]`, lg.league_id, err instanceof Error ? err.message : err);
+                return null;
+              })
+            : null;
+          const mineRoster = ctx.snapshot.rosters.find((r) => r.is_me);
+          const valueOf = (id: string) => ctx.pricedPool.playerValuesById[id];
+          const valueRank = mineRoster ? rosterValueRank({ snap: ctx.snapshot, rosterId: mineRoster.roster_id, valueOf }) : null;
+          const posture =
+            planKind && mineRoster
+              ? classifyRosterPosture({ snap: ctx.snapshot, myRosterId: mineRoster.roster_id, myCurrentValueRank: valueRank, totalTeams: ctx.snapshot.total_teams, championHistory, season: postureSeason({ verdict: res.ok ? res.verdict : null, teams: ctx.snapshot.total_teams, bracket: playoff?.status ?? null }) })
+              : null;
+          character = buildLeagueCharacter({
+            kind,
+            snap: ctx.snapshot,
+            ranked: ctx.ranked,
+            valuesById: ctx.pricedPool.playerValuesById,
+            nameOf: (id) => {
+              const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; position?: string } | undefined;
+              if (!p) return null;
+              return { name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "), position: p.position ?? null };
+            },
+            verdict: res.ok ? res.verdict : null,
+            championHistory,
+            bracket: playoff?.status ?? null,
+            posture,
+          });
+          if (posture) {
+            plan = buildPlanRead({
+              snap: ctx.snapshot,
+              posture,
+              valueRank,
+              championHistory,
+              matchupsAhead: matchupsByWeek[resultsWeek + 1] ?? null,
+              playerOf: (id) => {
+                const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; position?: string; age?: number } | undefined;
+                if (!p) return null;
+                const position = playerPosition(p as Parameters<typeof playerPosition>[0]);
+                return { name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "), position, age: typeof p.age === "number" ? p.age : null };
+              },
+              valueOf,
+              rooms: character ? { strongest: character.strongest, weakest: character.weakest } : null,
+              odds: res.ok ? { me: res.verdict.odds, league: res.verdict.league_odds } : null,
+            });
+          }
+        } catch (err) {
+          console.error(`[${args.logTag}:character]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        }
+      }
+      let builds: TeamBuild[] = [];
+      try {
+        builds = classifyLeagueBuilds({
+          snap: ctx.snapshot,
+          valueOf: (id) => ctx.pricedPool.playerValuesById[id],
+          playerOf: (id) => {
+            const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; age?: number } | undefined;
+            if (!p) return null;
+            return { name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "), position: playerPosition(p as Parameters<typeof playerPosition>[0]), age: typeof p.age === "number" ? p.age : null };
+          },
+        });
+      } catch (err) {
+        console.error(`[${args.logTag}:builds]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
+      const protectedIds = new Set(plan && isBuildPlan(plan.category) ? plan.keep.map((p) => p.id).filter((id): id is string => !!id) : []);
+      const week = await weekFor(protectedIds);
       leagues.push({
         ...base,
         verdict: res.ok ? res.verdict : null,
         week,
         note,
-        character,
+        character: args.withCharacter ? character : null,
+        plan,
+        builds,
+        playoffRules: planKind ? ((t) => ({ playoffWeekStart, playoffTeams, playoffRoundType: typeof t === "number" ? t : 0 }))((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type) : null,
         playoff,
         lookBack,
         waivers,

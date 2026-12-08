@@ -7,7 +7,8 @@
  * Run: npm run test:league-character
  */
 import { titleRace, attachFirstMove, characterChip, characterLine, characterSentence, rivalLine, teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
-import { rosterValueRank } from "../src/lib/strategy/posture/detect";
+import { classifyRosterPosture, rosterValueRank } from "../src/lib/strategy/posture/detect";
+import { postureSeason } from "../src/lib/strategy/posture/season";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
 
 let passed = 0;
@@ -25,7 +26,7 @@ const dyn: LeagueCharacter = {
   rival: { manager: "Willfredson", wins: 9, losses: 2, ties: 0, title_pct: 0.35 },
 };
 console.log("\n1. Character line");
-check("dynasty: posture chip", characterChip(dyn) === "Rebuilder");
+check("dynasty: posture chip", characterChip(dyn) === "Patient build");
 check("dynasty: posture headline then the fact sentence", characterLine(dyn) === "Title window opens 2028. QB is the strongest room at 5th of 12, thin at RB (10th of 12): a 7-4 playoff team, 2 games back of Willfredson.", characterLine(dyn) ?? "");
 const red: LeagueCharacter = { ...dyn, kind: "redraft", posture: null, me: { ...dyn.me!, playoff_pct: 0.9 } };
 check("redraft: no war year, facts only", characterLine(red) === "QB is the strongest room at 5th of 12, thin at RB (10th of 12): a 7-4 playoff team, 2 games back of Willfredson." && !characterLine(red)!.includes("War year"), characterLine(red) ?? "");
@@ -65,11 +66,11 @@ check("top roster is 1", rosterValueRank({ snap, rosterId: 2, valueOf: (id) => v
 check("unknown roster is null", rosterValueRank({ snap, rosterId: 9, valueOf: (id) => v[id] }) === null);
 
 const tile = teamTile("12m", "12 Man", dyn)!;
-check("tile: posture chip, year headline, then facts", tile.chip === "Rebuilder" && tile.note!.startsWith("Title window opens 2028. QB is the strongest room"), tile.note ?? "");
+check("tile: posture chip, year headline, then facts", tile.chip === "Patient build" && tile.note!.startsWith("Title window opens 2028. QB is the strongest room"), tile.note ?? "");
 check("tile: games back from records", tile.rival?.gamesBack === 2 && tile.rival?.favorite === false && tile.rival?.myRecord === "7-4");
 check("tile: rooms carried as rank meters", tile.best?.rank === 5 && tile.thinnest?.rank === 10);
 const bal = teamTile("b", "B", { ...dyn, posture: { category: "balanced", headline: "5th of 12 in roster value, 6th in future picks: mid-pack now and later." } })!;
-check("tile: balanced drops the filler headline", bal.chip === "Balanced" && !bal.note!.includes("mid-pack now and later") && bal.note!.startsWith("QB is the strongest room"), bal.note ?? "");
+check("tile: balanced drops the filler headline", bal.chip === "Middle" && !bal.note!.includes("mid-pack now and later") && bal.note!.startsWith("QB is the strongest room"), bal.note ?? "");
 check("tile: redraft chip is the league kind", teamTile("r", "R", red)!.chip === "Redraft");
 
 console.log("\n5. Title race ties (welcome4, 2026-11-29: \"you lead 15% to 15%\", \"the 6-5 title favorite\" at 15%)");
@@ -111,6 +112,48 @@ for (const [a, b, pa, pb] of [[0.152, 0.148, 0.99, 0.99], [0.11, 0.09, 0.6, 0.6]
   check("every team sentence carries a label at any odds", unlabeled === 0, `${unlabeled} unlabeled, e.g. ${sample}`);
 }
 check("777 case reads as a tie", characterSentence({ ...red, strongest: { position: "QB", rank: 1, total: 12 }, weakest: { position: "WR", rank: 9, total: 12 }, me: { wins: 6, losses: 5, ties: 0, title_pct: 0.152, playoff_pct: 0.99 }, rival: { manager: "Shhhh777", wins: 7, losses: 4, ties: 0, title_pct: 0.148 } }) === "Best QB room in the league, thin at WR (9th of 12): a 6-5 title threat, 1 game back of Shhhh777, level at 15% each to win it all.");
+
+console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-04: a 9-3 title favorite wore \"Tank\")");
+{
+  // 12 teams; roster 1 (me) traded its 2027 and 2028 firsts and seconds to roster 2,
+  // so it sits in the bottom third on future picks; value rank 11 of 12.
+  const traded = ["2027", "2028"].flatMap((season) => [1, 2].map((round) => ({ season, round, original_owner: 1, current_owner: 2 })));
+  const s12 = {
+    season: "2026", format: "1qb", total_teams: 12,
+    rosters: Array.from({ length: 12 }, (_, i) => ({ roster_id: i + 1, player_ids: [], is_me: i === 0 })),
+    draft: { rounds: 4, traded_picks: traded },
+  } as unknown as LeagueSnapshot;
+  const base = { snap: s12, myRosterId: 1, myCurrentValueRank: 11, totalTeams: 12 };
+  const noSeason = classifyRosterPosture(base);
+  check("without season odds: bottom on both axes reads tank", noSeason.category === "tank", noSeason.category);
+  const contending = classifyRosterPosture({ ...base, season: { title_pct: 0.3, teams: 12 } });
+  check("title favorite (30% of 12): never tank, reads win-now", contending.category === "win_now", contending.category);
+  check("win-now headline carries the facts, no 'no window'", !/no window/.test(contending.headline) && /title push/.test(contending.headline), contending.headline);
+  check("signal names the season odds against the fair share", contending.signals.some((x) => x.includes("30% to win the league") && x.includes("8%")), contending.signals.join(" | "));
+  const longShot = classifyRosterPosture({ ...base, season: { title_pct: 0.02, teams: 12 } });
+  check("long shot keeps the multi-year read", longShot.category === "tank", longShot.category);
+  // Fantasy playoffs: the simulator declines mid-bracket, so the bracket is the fact (design-qa on #412).
+  for (const kind of ["alive", "bye", "champion"] as const) {
+    const p = classifyRosterPosture({ ...base, season: { bracket: kind } });
+    check(`playoffs, ${kind} in the bracket: never tank`, p.category === "win_now", p.category);
+    check(`playoffs, ${kind}: the signal names the bracket`, p.signals.some((x) => /bracket|bye|champion/.test(x)), p.signals.join(" | "));
+  }
+  for (const kind of ["eliminated", "consolation"] as const) {
+    const p = classifyRosterPosture({ ...base, season: { bracket: kind } });
+    check(`playoffs, ${kind}: keeps the multi-year read`, p.category === "tank", p.category);
+  }
+  // A balanced roster in the title race: "balance both lenses" would tell a title favorite to hedge.
+  const mid = classifyRosterPosture({ snap: { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot, myRosterId: 1, myCurrentValueRank: 5, totalTeams: 12, season: { title_pct: 0.25, teams: 12 } });
+  check("balanced + contending: labeled for this season", mid.category === "win_now" || mid.category === "contender", mid.category);
+  check("balanced + contending: no 'neither a contender' line", !mid.signals.some((x) => /neither a contender/.test(x)), `${mid.category}: ${mid.signals.join(" | ")}`);
+  // design-qa #412 follow-up: no "but" when both ranks are weak.
+  check("win-now headline: no 'but' when both ranks are weak", !/in roster value but/.test(mid.headline) || mid.category !== "win_now", mid.headline);
+  const weak = classifyRosterPosture({ snap: { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot, myRosterId: 1, myCurrentValueRank: 9, totalTeams: 12, season: { title_pct: 0.3, teams: 12 } });
+  check("season-driven win-now on weak ranks reads without 'but'", !/ but /.test(weak.headline), weak.headline);
+  // postureSeason: the odds when the verdict loaded, else the bracket, else nothing.
+  check("postureSeason: bracket used when no verdict", JSON.stringify(postureSeason({ verdict: null, teams: 12, bracket: { kind: "alive", round: 1, opponentRosterId: 2, final: false } })) === JSON.stringify({ bracket: "alive" }));
+  check("postureSeason: unknown bracket gives nothing", postureSeason({ verdict: null, teams: 12, bracket: { kind: "unknown", round: 1, opponentRosterId: null, final: false } }) === null);
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

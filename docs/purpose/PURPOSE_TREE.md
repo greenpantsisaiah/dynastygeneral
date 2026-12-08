@@ -28,7 +28,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: One call computed once is the only way email, /home, the league page and Coach can agree.
 
-**Owner.** engineer (engine lane). Open PRs touching this pillar: at most 2.
+**Owner.** engineer (engine lane). Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -51,18 +51,22 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `decision-engine`: Lineup and waiver calls are most of the weekly moves a manager can act on.
 
-**Owner.** engineer (engine lane). Open PRs touching this pillar: at most 2.
+**Owner.** engineer (engine lane). Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
 - Email and Coach name different drops for the same add.
 - Picks up a player with no role (ranked by dynasty value, not production).
 - Tells a manager to swap in an auto-sub league.
+- Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).
+- A "Fix lineup" button lands on more advice and more buttons instead of the change to make (Isaiah, 2026-12-05, Finders Keepers).
 
 **Journeys.**
 
 - `waiver-same-drop` (not checked): 12 Man.: both TEs are out. The email names an add and a drop; Isaiah asks Coach who to drop. Passes when: Coach names the same add and drop as the email, in every turn. Gap: No test compares Coach's drop to the email's. PR #319 (one drop rule) is blocked.
 - `lineup-who-is-playing` (checked in CI, `evals/game-day.test.ts`): Game-day email for a manager with a Questionable starter and a hot backup. Passes when: The call reads the matchup and recent points, never names a player with zero recent snaps.
+- `lineup-page-stays-in-app` (checked in CI, `evals/lineup-landing-in-app.test.ts`): Isaiah taps "Check 12 Man." on /home, reads the lineup call, and wants more. Passes when: The lineup page's main button opens our 12 Man. league page as him, Coach opens on that lineup, and Sleeper is only a secondary link that names no league, at 390px and desktop. Gap: The browser journey (scripts/journeys/run.cjs, lineup-page-stays-in-app) checks 390px and desktop nightly on production (preview runs are skipped until the Vercel bypass secret is set); the eval checks the rendered page on the real-league snapshot. Neither proves a Sleeper deep link opens the right league on iOS or Android, which is why Sleeper stays secondary.
+- `fix-lands-on-fix` (checked in CI, `evals/lineup-landing-in-app.test.ts`): Isaiah taps "Fix Finders Keepers lineup" in the Game Day email (start Kyle Monangai for Jadarian Price) and expects the next screen to be where he makes the change. Passes when: The lineup page lists the change as a step, checks the league name above the button, and its first and only filled button is Make the change in Sleeper; the long call paragraph and a second primary button are gone; our breakdown and Coach are secondary links. Pages with nothing to change keep our league page as the main button. At 390px and desktop. Gap: The browser journey (scripts/journeys/run.cjs, fix-lands-on-fix) runs on live data, so it checks the fix layout only in weeks Finders Keepers has a change; the eval pins Isaiah's Monangai-for-Price case on the real-league snapshot every run.
 
 **Code.** `src/lib/email/trade-desk/waivers.ts`, `src/lib/email/trade-desk/waiver-pool.ts`, `src/lib/email/game-day/lineup.ts`, `src/lib/sleeper/auto-sub.ts`, `src/app/lineup/**`, `src/components/lineup/**`
 
@@ -72,7 +76,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `decision-engine`: Trades are the decisions managers most want help with and least trust themselves on.
 
-**Owner.** trade-advisor. Open PRs touching this pillar: at most 2.
+**Owner.** trade-advisor. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -92,7 +96,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `decision-engine`: Contend or sell sets the direction for every trade and waiver call.
 
-**Owner.** stats-steward. Open PRs touching this pillar: at most 2.
+**Owner.** stats-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -111,7 +115,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: The brief is the weekly habit and the main growth lever; it renders the engine's calls, it does not make its own.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -132,7 +136,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: Lineup moves are time-boxed; this is the one reminder that lands in the window.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **Journeys.**
 
@@ -146,7 +150,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `weekly-brief`: A brief that does not arrive serves nobody.
 
-**Owner.** engineer (on call). Open PRs touching this pillar: at most 2.
+**Owner.** engineer (on call). Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -160,7 +164,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - `delivery-zero-taps` (partly checked, `evals/send-claim.test.ts`): Tuesday 7 AM CT arrives with no action from Isaiah. Passes when: Every eligible person gets exactly one brief, and a ledger records each send. Gap: Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).
 - `delivery-feedback-loop` (not checked): A reader's brief bounces, another clicks a trade item, a third replies with a complaint. Passes when: Each bounce, click and reply is recorded against that reader and that week's send, and shows on /admin/email. Gap: No bounce, click or reply tracking exists today; replies land in the shared inbox only.
 
-**Code.** `src/lib/email/send-*.ts`, `src/lib/email/sender.ts`, `src/lib/email/holds.ts`, `src/lib/email/lint-policy.ts`, `src/lib/email/unsubscribe.ts`, `src/lib/email/brief-schedule.ts`, `src/lib/email/mailing-address.ts`, `src/lib/email/feedback-notify.ts`, `src/lib/email/aar-notify.ts`, `src/app/api/cron/aar-notifications/**`, `src/app/api/email/**`, `src/app/admin/email/**`, `scripts/ops/email-dry-run.mjs`, `.github/workflows/email-dry-run.yml`
+**Code.** `src/lib/email/send-*.ts`, `src/lib/email/sender.ts`, `src/lib/email/recipient.ts`, `src/lib/email/holds.ts`, `src/lib/email/lint-policy.ts`, `src/lib/email/unsubscribe.ts`, `src/lib/email/brief-schedule.ts`, `src/lib/email/mailing-address.ts`, `src/lib/email/feedback-notify.ts`, `src/lib/email/aar-notify.ts`, `src/app/api/cron/aar-notifications/**`, `src/app/api/email/**`, `src/app/admin/email/**`, `scripts/ops/email-dry-run.mjs`, `.github/workflows/email-dry-run.yml`
 
 ## /home (`home`)
 
@@ -168,7 +172,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: Multi-league managers are the target customer; this is their front door.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -188,7 +192,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: This is where a manager checks the why behind a call before acting on it.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -198,7 +202,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 **Journeys.**
 
 - `league-page-first-move` (partly checked, `scripts/journeys/run.cjs`): A league-mate taps a league link from the email on a phone, signed out. Passes when: No sideways scroll, no error text, the lead decision is not covered by floating pills, and it names a move or a hold. Gap: Runs nightly on production and on every PR preview once the Vercel bypass secret is set. Issue #298 (a league page leading with 'Nothing to trade this week.' while /home names a move) is fixed by the shared week build (week-decisions.ts), so the journey now fails on it outright.
-- `league-page-same-call` (partly checked, `evals/league-page-parity.test.ts`): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Offline on the real-league snapshot: every league's page moves match /home's and lead before the call. The signed-in browser journey against a deployed build is still to come.
+- `league-page-same-call` (partly checked, `evals/league-page-parity.test.ts`): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Offline on the real-league snapshot (evals/league-page-parity.test.ts): every league's page moves match /home's and lead before the call (#395). Signed-in browser journey `league-page-matches-home` in scripts/journeys/run.cjs checks the same against production nightly; previews run signed out.
 
 **Code.** `src/app/leagues/**`, `src/components/league/**`
 
@@ -208,7 +212,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `win-the-decision`: Debate builds the trust that makes a manager act on the call.
 
-**Owner.** coach-quality. Open PRs touching this pillar: at most 2.
+**Owner.** coach-quality. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **How it fails users.**
 
@@ -219,8 +223,9 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Journeys.**
 
-- `coach-mobile-ask` (not checked): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: No browser test of the chat UI at any width. The mobile input bug was found by Isaiah.
+- `coach-mobile-ask` (partly checked, `scripts/journeys/run.cjs`): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: Signed-in journey `coach-knows-home-move` types and sends at 390px nightly on production (box visible, uncovered, 16px+, typing lands, answer within 30 s). The on-screen keyboard is not simulated.
 - `coach-matches-engine` (partly checked, `evals/coach-league-identity.test.ts`): Isaiah asks Coach 'who should I drop for the TE add?' in 12 Man. Passes when: Coach's answer names the engine's add and drop, and a post-answer check flags any contradiction. Gap: Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.
+- `coach-knows-home-move` (partly checked, `scripts/journeys/run.cjs`): On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged. Passes when: Coach names the same start and sit /home shows, and never says lineup data is not in its context. Gap: Fixed by #392 (Dec 4: Coach opens with LeQuint Allen Jr. over Tank Bigsby). Runs nightly on production only; previews run signed out.
 
 **Code.** `src/app/api/coach/**`, `src/lib/coach/**`, `src/components/league/coach-chat.tsx`, `src/components/league/ask-coach-button.tsx`
 
@@ -230,7 +235,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `grow`: Every ad, creator link and search lands here first.
 
-**Owner.** marketing-lead. Open PRs touching this pillar: at most 2.
+**Owner.** marketing-lead. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **Journeys.**
 
@@ -244,11 +249,12 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `grow`: The first read is when a visitor decides whether this is worth coming back to.
 
-**Owner.** marketing-lead. Open PRs touching this pillar: at most 2.
+**Owner.** marketing-lead. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **Journeys.**
 
 - `signup-first-read` (partly checked, `evals/welcome-brief.test.ts`): A new manager enters a Sleeper username on a phone. Passes when: They see their own teams characterized with real facts, and get a welcome email naming a first move or none. Gap: The welcome email is tested; the signup-to-first-screen path is not walked in a browser.
+- `owner-daily-stats` (partly checked, `evals/daily-funnel.test.ts`): Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type. Passes when: Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted. Gap: Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.
 
 **Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`
 
@@ -258,10 +264,11 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Serves** `earn`: This is the revenue.
 
-**Owner.** product-steward. Open PRs touching this pillar: at most 2.
+**Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
 **Journeys.**
 
 - `billing-cap-then-pay` (not checked): A free user hits the daily Coach cap and buys a Day Pass. Passes when: The cap message names the price, checkout completes in Stripe test mode, and the cap lifts immediately. Gap: Billing is off until the 2027 rookie draft; nothing tests the path.
+- `founder-pro-one-price` (partly checked, `evals/founder-pro-price.test.ts`): A user deciding on Founder Pro sees one price everywhere and is charged exactly that. Passes when: /pricing, /account and checkout read $10 a month / $90 a year from one module; checkout refuses a Stripe price that charges anything else, a closed offer, and a 101st seat. Gap: Checked in code and on the price guard; not yet walked through Stripe test-mode checkout in a browser.
 
 **Code.** `src/lib/billing/**`, `src/lib/stripe/**`, `src/lib/consumption/**`, `src/app/api/checkout/**`, `src/app/api/stripe/**`, `src/app/api/billing-portal/**`, `src/components/billing/**`

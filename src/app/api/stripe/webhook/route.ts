@@ -20,6 +20,7 @@ import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe/client";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { grantDayPass } from "@/lib/consumption/track";
+import { founderProPriceCheck } from "@/lib/billing/founder-pro-stripe";
 
 export const runtime = "nodejs";
 // Stripe webhooks need raw body for signature verification.
@@ -187,13 +188,23 @@ const PRO_STATUSES = new Set(["trialing", "active"]);
 
 // Known price IDs. Reject anything else so a compromised Stripe key
 // can't insert rogue prices into our billing records.
-function knownPriceId(id: string | null): string | null {
-  if (!id) return null;
+// Founder Pro prices are also known by lookup key (checkout resolves or
+// creates them by key, src/lib/billing/founder-pro-stripe.ts).
+// A price under a Founder Pro key must also charge the decided amount, the
+// same check checkout runs (founderProPriceCheck), or it is refused.
+function knownPriceId(price: Stripe.Price | null | undefined): string | null {
+  if (!price?.id) return null;
+  const founder = founderProPriceCheck(price);
+  if (founder?.ok) return price.id;
+  if (founder && !founder.ok) {
+    console.error("[stripe-webhook:price-mismatch]", price.id, founder.reason);
+    return null;
+  }
   const known = new Set([
     process.env.STRIPE_PRICE_ID_PRO_MONTHLY,
     process.env.STRIPE_PRICE_ID_PRO_ANNUAL,
   ]);
-  return known.has(id) ? id : null;
+  return known.has(price.id) ? price.id : null;
 }
 
 async function upsertSubscription(
@@ -205,7 +216,7 @@ async function upsertSubscription(
   // The first item is the plan we're tracking. We only sell one item per
   // subscription in v1 so this is unambiguous.
   const item = subscription.items.data[0];
-  const priceId = knownPriceId(item?.price.id ?? null);
+  const priceId = knownPriceId(item?.price);
 
   // The Stripe types are loose on these; cast through unknown.
   const sub = subscription as unknown as {
