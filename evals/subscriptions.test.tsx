@@ -109,7 +109,7 @@ async function main() {
   check("the welcome (one-time) has no toggle", !html.includes("Welcome email"));
   check("each toggle posts its list and the flipped value", html.includes('name="list" value="game_day"') && /value="game_day"\/><input type="hidden" name="on" value="1"/.test(html));
   check("a failed read says so, never shows every list on", renderToStaticMarkup(<EmailLists prefs={null} action={async () => {}} />).includes("did not load"));
-  check("no em dashes in the panel", !html.includes("—"));
+  check("no em dashes in the panel", !html.includes("\u2014"));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
