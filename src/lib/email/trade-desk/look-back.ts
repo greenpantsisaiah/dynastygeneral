@@ -38,7 +38,7 @@ const SLOT_ELIGIBLE: Record<string, string[]> = {
   DB: ["DB", "CB", "S"],
   IDP_FLEX: ["DL", "DE", "DT", "LB", "DB", "CB", "S"],
 };
-const NON_LINEUP = new Set(["BN", "IR", "TAXI"]);
+export const NON_LINEUP = new Set(["BN", "IR", "TAXI"]);
 
 export interface LineupSwap {
   /** The bench player the best lineup started. */
@@ -81,7 +81,7 @@ export interface LineupLookBack {
 
 type Row = SleeperMatchup & { players_points?: Record<string, number> | null };
 
-function eligibleFor(p: SleeperPlayer | undefined): string[] {
+export function eligibleFor(p: SleeperPlayer | undefined): string[] {
   if (!p) return [];
   const raw = [...(p.fantasy_positions ?? []), p.position ?? ""].map((x) => String(x).toUpperCase()).filter(Boolean);
   return [...new Set(raw.map((x) => (x === "DST" ? "DEF" : x)))];
