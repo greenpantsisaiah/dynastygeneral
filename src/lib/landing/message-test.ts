@@ -82,31 +82,77 @@ export type ArmReadout = {
   submits: number;
 };
 
+/**
+ * Chance odds for naming a lead: a lead is named only when a gap at least
+ * this large between the best and worst arm would happen by chance less
+ * than 1 time in 10 if the messages worked the same (one-sided Fisher
+ * exact test). 2 starts against 0 on 60 visits each comes out near 1 in 4,
+ * so it is "no read yet", not a winner (design-qa block on PR #559).
+ */
+export const MESSAGE_TEST_MAX_CHANCE = 0.1;
+
 const rate = (a: ArmReadout) => (a.visits > 0 ? a.form_starts / a.visits : 0);
 const pctText = (a: ArmReadout) => `${Math.round(rate(a) * 1000) / 10}%`;
+const countText = (a: ArmReadout) => `${a.label} ${a.form_starts} of ${a.visits} visits (${pctText(a)})`;
+
+function logFact(n: number): number {
+  let s = 0;
+  for (let i = 2; i <= n; i++) s += Math.log(i);
+  return s;
+}
+const logChoose = (n: number, k: number) => logFact(n) - logFact(k) - logFact(n - k);
 
 /**
- * The test's verdict against the plan's lines, in one sentence. Pure.
- * Pass: every arm has MESSAGE_TEST_MIN_VISITS and the best start rate is at
- * least MESSAGE_TEST_PASS_RATIO times the worst. Fail: every arm within
- * MESSAGE_TEST_FLAT_POINTS points. Otherwise no clear winner yet.
+ * One-sided Fisher exact test: the chance that the first arm gets at least
+ * `a` of the combined starts if both arms convert at the same rate. Pure.
+ */
+export function chanceOfGap(a: number, n1: number, c: number, n2: number): number {
+  const k = a + c;
+  const total = n1 + n2;
+  if (k === 0) return 1;
+  const denom = logChoose(total, k);
+  let p = 0;
+  for (let x = a; x <= Math.min(k, n1); x++) {
+    if (k - x > n2) continue;
+    p += Math.exp(logChoose(n1, x) + logChoose(n2, k - x) - denom);
+  }
+  return Math.min(1, p);
+}
+
+/** "about 1 in 4" from a probability. */
+function oneIn(p: number): string {
+  if (p <= 0.01) return "under 1 in 100";
+  return `about 1 in ${Math.max(1, Math.round(1 / p))}`;
+}
+
+/**
+ * The test's verdict in one or two sentences, with the counts behind it. Pure.
+ * - Too early: any arm under MESSAGE_TEST_MIN_VISITS visits.
+ * - Lead: the best arm starts the form at MESSAGE_TEST_PASS_RATIO times the
+ *   worst or more AND that gap would be chance less than
+ *   MESSAGE_TEST_MAX_CHANCE of the time. Still a lead, not proof.
+ * - Flat: all arms within MESSAGE_TEST_FLAT_POINTS points.
+ * - Otherwise no read yet, with the counts and how likely chance is.
  */
 export function messageTestVerdict(arms: ArmReadout[]): string {
-  if (arms.length < MESSAGE_ARM_IDS.length) return "Not running yet: no visits on at least one arm.";
+  if (arms.length < MESSAGE_ARM_IDS.length) return "No read yet: no visits on at least one arm.";
   const thinnest = Math.min(...arms.map((a) => a.visits));
   if (thinnest < MESSAGE_TEST_MIN_VISITS) {
-    return `Too early: the thinnest arm has ${thinnest} of ${MESSAGE_TEST_MIN_VISITS} visits.`;
+    return `No read yet: the thinnest arm has ${thinnest} of ${MESSAGE_TEST_MIN_VISITS} visits.`;
   }
   const sorted = [...arms].sort((a, b) => rate(b) - rate(a));
   const best = sorted[0];
   const worst = sorted[sorted.length - 1];
-  if (best.form_starts > 0 && rate(best) >= MESSAGE_TEST_PASS_RATIO * rate(worst)) {
-    return `Pass: ${best.label} starts the form at ${pctText(best)}, at least ${MESSAGE_TEST_PASS_RATIO}x ${worst.label} at ${pctText(worst)}.`;
-  }
+  const counts = `${countText(best)} vs ${countText(worst)}`;
   if ((rate(best) - rate(worst)) * 100 <= MESSAGE_TEST_FLAT_POINTS) {
-    return `Fail: all three arms start the form within ${MESSAGE_TEST_FLAT_POINTS} points (${pctText(worst)} to ${pctText(best)}), so the message is not the lever.`;
+    return `Flat: all three arms start the form within ${MESSAGE_TEST_FLAT_POINTS} points (${counts}), so the message is not the lever.`;
   }
-  return `No clear winner: ${best.label} leads at ${pctText(best)}, ${worst.label} trails at ${pctText(worst)}, short of ${MESSAGE_TEST_PASS_RATIO}x.`;
+  const chance = chanceOfGap(best.form_starts, best.visits, worst.form_starts, worst.visits);
+  const big = rate(best) >= MESSAGE_TEST_PASS_RATIO * rate(worst);
+  if (big && chance < MESSAGE_TEST_MAX_CHANCE) {
+    return `Lead: ${counts}. A gap this size would be chance ${oneIn(chance)} times. A lead to carry into bet 2, not proof.`;
+  }
+  return `No read yet: ${counts}. A gap this size would be chance ${oneIn(chance)} times, too often to call.`;
 }
 
 /** Form-start rate as printed in the report. */

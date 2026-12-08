@@ -191,7 +191,7 @@ const steps = buildDailyFunnel({
 const s4 = steps.days.find((d) => d.day === "2026-12-04")!;
 check("#461 day counts submits and results", s4.form_starts === 3 && s4.submits === 2 && s4.results?.ok === 1 && s4.results?.bad_username === 1, s4);
 const mdSteps = renderDailyMarkdown(steps);
-check("#461 visits line prints steps", mdSteps.includes("3 started the form, 2 submitted; results: ok 1, bad username 1"), mdSteps);
+check("#461 visits line prints steps", mdSteps.includes("3 started the form, 2 tapped sign up; results: ok 1, bad username 1"), mdSteps);
 const lt = steps.campaigns?.find((c) => c.campaign === "launch-test-1");
 check("#461 per-campaign tally", lt?.visits === 3 && lt.form_starts === 3 && lt.submits === 2 && lt.results.bad_username === 1, steps.campaigns);
 check("#461 untagged visits grouped", steps.campaigns?.some((c) => c.campaign === "no campaign tag" && c.visits === 1) === true);
@@ -232,7 +232,7 @@ check("message test: arm tag read case-insensitively", b?.visits === 61 && b.for
 check("message test: other campaigns never count", armF.message_test?.reduce((n, r) => n + r.visits, 0) === 183, armF.message_test);
 const armMd = renderDailyMarkdown(armF);
 check("message test: section printed with start rates", armMd.includes("**Homepage message test, since") && armMd.includes("| A, fear of loss | 60 | 6 | 10% | 2 |"), armMd);
-check("message test: verdict printed (A 10% vs C 3.2%, a pass)", /Pass: A, fear of loss starts the form at 10%/.test(armMd), armMd);
+check("message test: 6 vs 2 starts is no read yet, with counts", armMd.includes("No read yet: A, fear of loss 6 of 60 visits (10%) vs C, next season 2 of 62 visits (3.2%)") && !/Lead:|Pass:/.test(armMd), armMd);
 check("message test: no section with no test traffic", !renderDailyMarkdown(f).includes("Homepage message test"));
 
 if (failed) {

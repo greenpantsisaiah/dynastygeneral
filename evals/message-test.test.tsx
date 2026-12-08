@@ -11,7 +11,8 @@
  *   3. The form sits right under the message (button above a 390px fold,
  *      issue #487), and the default visitor keeps the default hero.
  *   4. Only the test campaign plus a known arm picks an arm.
- *   5. The verdict uses the plan's pass and fail lines.
+ *   5. The verdict names a lead only when the counts support it (2 starts
+ *      vs 0 is "no read yet", design-qa on PR #559) and always prints them.
  * Run: npm run test:message-test
  */
 import { readFileSync } from "node:fs";
@@ -24,6 +25,7 @@ import {
   MESSAGE_TEST_BUTTON,
   messageArmFor,
   messageTestVerdict,
+  chanceOfGap,
   type ArmReadout,
 } from "../src/lib/landing/message-test";
 
@@ -91,14 +93,22 @@ const page = readFileSync("src/app/page.tsx", "utf8");
 check("page gates on the flag and the canonical arm picker", /flagOn\("ad_message_test"/.test(page) && /messageArmFor\(/.test(page) && /arm=\{arm\}/.test(page));
 check("flag control is off", FLAGS.ad_message_test.variants[0] === "off");
 
-console.log("\n5. Verdict uses the plan's lines");
+console.log("\n5. Verdict never names a winner the counts can't support");
 const r = (id: ArmReadout["id"], visits: number, form_starts: number): ArmReadout => ({ id, label: MESSAGE_ARMS[id].label, visits, form_starts, submits: 0 });
-check("too early under 60 visits", messageTestVerdict([r("arm-a", 80, 8), r("arm-b", 59, 1), r("arm-c", 70, 2)]).startsWith("Too early: the thinnest arm has 59 of 60"));
-check("pass at 2x", messageTestVerdict([r("arm-a", 60, 8), r("arm-b", 60, 4), r("arm-c", 60, 5)]).startsWith("Pass: A, fear of loss"));
-check("pass when the worst arm has 0 starts", messageTestVerdict([r("arm-a", 60, 0), r("arm-b", 60, 2), r("arm-c", 60, 1)]).startsWith("Pass: B, where you stand"));
-check("fail when within 3 points", messageTestVerdict([r("arm-a", 100, 7), r("arm-b", 100, 5), r("arm-c", 100, 8)]).startsWith("Fail:"));
-check("no clear winner in between", messageTestVerdict([r("arm-a", 100, 12), r("arm-b", 100, 7), r("arm-c", 100, 8)]).startsWith("No clear winner"));
-check("all zero starts is a fail, not a pass", messageTestVerdict([r("arm-a", 60, 0), r("arm-b", 60, 0), r("arm-c", 60, 0)]).startsWith("Fail:"));
+const v = (arms: ArmReadout[]) => messageTestVerdict(arms);
+check("no read under 60 visits", v([r("arm-a", 80, 8), r("arm-b", 59, 1), r("arm-c", 70, 2)]).startsWith("No read yet: the thinnest arm has 59 of 60"));
+// design-qa case on PR #559: 2 starts against 0 is about 1 in 4 by chance.
+const twoVsZero = v([r("arm-a", 60, 2), r("arm-b", 60, 1), r("arm-c", 60, 0)]);
+check("2 starts vs 0 is no read, not a winner", twoVsZero.startsWith("No read yet:") && !/Lead|Pass/.test(twoVsZero), twoVsZero);
+check("2 vs 0 prints the counts and the chance", twoVsZero.includes("A, fear of loss 2 of 60 visits (3.3%) vs C, next season 0 of 60 visits (0%)") && twoVsZero.includes("about 1 in 4"), twoVsZero);
+check("chanceOfGap(2,60,0,60) is about 0.25", Math.abs(chanceOfGap(2, 60, 0, 60) - 0.248) < 0.01);
+const strong = v([r("arm-a", 60, 10), r("arm-b", 60, 5), r("arm-c", 60, 3)]);
+check("10 of 60 vs 3 of 60 is a lead, with counts", strong.startsWith("Lead: A, fear of loss 10 of 60 visits") && strong.includes("not proof"), strong);
+const twoXButThin = v([r("arm-a", 60, 6), r("arm-b", 60, 4), r("arm-c", 60, 3)]);
+check("2x on 6 vs 3 starts is still no read", twoXButThin.startsWith("No read yet:"), twoXButThin);
+check("flat when all within 3 points", v([r("arm-a", 100, 7), r("arm-b", 100, 5), r("arm-c", 100, 8)]).startsWith("Flat:"));
+check("all zero starts is flat, never a lead", v([r("arm-a", 60, 0), r("arm-b", 60, 0), r("arm-c", 60, 0)]).startsWith("Flat:"));
+check("every verdict prints counts once read", [strong, twoXButThin, twoVsZero].every((t) => / of \d+ visits/.test(t)));
 
 console.log(`\nmessage-test: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -14,7 +14,7 @@
 
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import { isContending } from "@/lib/strategy/verdict/title-race";
-import { formatOdds, formatShare } from "@/lib/strategy/verdict/format-odds";
+import { formatOdds, formatShare, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { TITLE_RACE_BRACKET, type PostureSeason } from "@/lib/strategy/posture/season";
 import {
   computeOwnedFuturePicks,
@@ -119,11 +119,30 @@ export function axesRead(valueRank: number | null, futureRank: number | null, n:
 export function headlineFor(
   category: PostureCategory,
   window: ContenderWindow,
-  facts: { valueRank: number | null; futureRank: number | null; totalTeams: number; firstRounders: number; lastTitle: string | null; throughSeason?: string | null },
+  facts: {
+    valueRank: number | null;
+    futureRank: number | null;
+    totalTeams: number;
+    firstRounders: number;
+    lastTitle: string | null;
+    throughSeason?: string | null;
+    /**
+     * In-season, the team is out of the race (printed playoff odds under 2%,
+     * or out of the title bracket). "Now" is this season's results, not the
+     * roster value rank (#258: a 0-12 team read "mid-pack now").
+     */
+    outOfRace?: "playoff" | "title" | null;
+  },
 ): string {
   const { valueRank: v, futureRank: f, totalTeams: n, firstRounders: r1, lastTitle } = facts;
   const value = v != null ? `${ordinal(v)} of ${n} in roster value` : `roster value unranked in a ${n}-team league`;
   const future = f != null ? `${ordinal(f)} in future picks` : "future picks unranked";
+  // The build plans (rebuilder, teardown, tank) already read as next season's
+  // plans; the others claim something about now, which the results overrule.
+  if (facts.outOfRace && (category === "contender" || category === "win_now" || category === "balanced")) {
+    const later = rankBand(f, n);
+    return `${value}, ${future}: out of the ${facts.outOfRace} race now${later === "unranked" ? "" : `, ${later} in picks`}.`;
+  }
   const firsts = `${r1} future first${r1 === 1 ? "" : "s"}${facts.throughSeason ? ` through ${facts.throughSeason}` : ""}`;
   const year = window.peak_year;
   switch (category) {
@@ -284,6 +303,22 @@ export function classifyRosterPosture(args: {
     signals.push(seasonLine);
   }
 
+  // The other direction (#258): a team out of the race this season (printed
+  // playoff odds under 2%, or out of the title bracket) is never read as
+  // mid-pack or better NOW. The category stays the multi-year read (the
+  // plan's definition is ranks), but the headline and the signal say the
+  // season is decided.
+  const outOfRace: "playoff" | "title" | null = !season || contendingNow
+    ? null
+    : "title_pct" in season
+      ? season.playoff_pct != null && printedPct(season.playoff_pct) < 0.02 ? "playoff" : null
+      : season.bracket === "eliminated" || season.bracket === "consolation" ? "title" : null;
+  if (outOfRace && season && "title_pct" in season) {
+    signals.push(`This season is decided: ${formatOdds(season.playoff_pct ?? 0)} to make the playoffs. The roster value read is for next season.`);
+  } else if (outOfRace) {
+    signals.push("This season is decided: out of the title bracket. The roster value read is for next season.");
+  }
+
   // Contender window. Use the forecast peak_year when available; for
   // teardown/rebuilder default to currentYear + 2 (the typical rookie
   // pick maturation window).
@@ -332,6 +367,7 @@ export function classifyRosterPosture(args: {
       firstRounders: futureCapital.total_first_rounders,
       lastTitle: championHistory?.seasons.find((s) => s.was_me)?.season ?? null,
       throughSeason: Object.keys(futureCapital.by_season).sort().at(-1) ?? null,
+      outOfRace,
     }),
   };
 }

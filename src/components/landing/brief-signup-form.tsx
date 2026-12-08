@@ -170,6 +170,10 @@ export function BriefSignupForm({
       noValidate
       onSubmit={onSubmit}
       onFocus={onFormStart}
+      onInput={() => {
+        // The field message names what to fix; once they start fixing it, clear it.
+        if (state.kind === "error") setState({ kind: "idle" });
+      }}
       className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
       <label className="block">
         <span className="sr-only">Sleeper username</span>
@@ -192,9 +196,13 @@ export function BriefSignupForm({
           autoComplete="email"
           inputMode="email"
           placeholder="Your email"
+          aria-describedby="email-use"
           className={inputCls}
         />
       </label>
+      <p id="email-use" className="mt-1.5 text-xs text-muted-2">
+        For your {GAME_DAY_WEEKDAY} lineup email and Tuesday brief.
+      </p>
       <button
         type="submit"
         disabled={submitting}

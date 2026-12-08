@@ -40,7 +40,8 @@ export function Hero({
             {/* EXP-M1 (flag landing_hero_short_sub): one line at phone width. */}
             {shortPhoneSub ? (
               <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">
-                Type your Sleeper username to see yours.
+                Advice on picks, trades and lineups for every Sleeper
+                league you&apos;re in. Type your username to see yours.
               </p>
             ) : null}
             <p
