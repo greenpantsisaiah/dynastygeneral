@@ -9,8 +9,9 @@
  *   4. for a non-trivial change, links a design note under docs/design/
  *      (`Design note: docs/design/<file>.md`) that exists in the PR, or says
  *      `Design note: not needed (<reason>)` for a small change.
- * Also warns (fails when GITHUB_TOKEN can list PRs) when a touched pillar
- * already has more open PRs than WIP_LIMIT_PER_PILLAR.
+ * Also prints an overlap note (never a failure; the WIP limit was removed
+ * 2026-12-07) when a touched pillar already has WIP_LIMIT_PER_PILLAR or more
+ * other open PRs.
  *
  * Runs in CI (.github/workflows/ci.yml) on pull_request events. Locally:
  *   npx tsx scripts/purpose/check-pr.ts --body-file body.md --base origin/main
@@ -69,12 +70,13 @@ function lineValue(body: string, key: string): string | null {
 }
 
 /**
- * Work that never waits on the WIP limit (Isaiah, 2026-12-06: "I keep getting
+ * Optional context lines for the reviewer (Isaiah, 2026-12-06: "I keep getting
  * confused by magic words I need to say to get the thing we like to be what
  * users receive"). A PR body line `Kind: fix` (a bug or correctness fix, per
  * his standing autonomy rule) or `Kind: approved <where he approved it>` (it
- * implements something he already approved) turns a WIP-limit failure into a
- * note. The reviewer checks the claim against the diff like any other line;
+ * implements something he already approved) is echoed beside the overlap
+ * note. Since 2026-12-07 nothing waits on a WIP limit, so these lines are
+ * never required. The reviewer checks the claim against the diff like any other line;
  * a false Kind line is a block. Nothing here routes to Isaiah.
  */
 export function wipExemption(body: string): string | null {
@@ -219,8 +221,9 @@ async function main() {
     for (const p of result.touched) {
       const others = open.get(p.id) ?? [];
       if (others.length >= WIP_LIMIT_PER_PILLAR) {
-        (override ? result.notes : result.errors).push(
-          `WIP limit: ${p.id} already has ${others.length} open PRs (${others.map((n) => `#${n}`).join(", ")}). Finish or close one first, mark this PR draft, or (for a bug fix or something Isaiah already approved) add "Kind: fix" or "Kind: approved <where>"; any other overload needs "WIP override: <reason>". The reviewer decides; none of these go to Isaiah.${override ? ` Override: ${override}` : ""}`,
+        // A note, never an error: the WIP limit was removed 2026-12-07.
+        result.notes.push(
+          `Overlap note: ${p.id} already has ${others.length} other open PRs (${others.map((n) => `#${n}`).join(", ")}). Not a block; the reviewer checks they do not collide.${override ? ` Context: ${override}` : ""}`,
         );
       }
     }
