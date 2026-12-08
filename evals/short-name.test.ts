@@ -23,7 +23,9 @@
 import { readFileSync } from "node:fs";
 import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { bareSurname, shortNamer, surnameKey } from "../src/lib/players/short-name";
+import { bareSurname, INITIAL_GAP, shortNamer, surnameKey } from "../src/lib/players/short-name";
+/** Test literals read "L. Allen Jr."; the namer joins the initial with a no-break space. */
+const ini = (s: string) => s.replace(/^([A-Z])\. /, `$1.${INITIAL_GAP}`);
 
 let passed = 0;
 let failed = 0;
@@ -53,7 +55,7 @@ function bareShared(text: string, shared: Map<string, string[]>): string[] {
     let t = text;
     for (const f of [...fulls].sort((a, b) => b.length - a.length)) t = t.split(f).join(" ");
     // "L. Allen Jr." names one player when no other shares the initial.
-    for (const f of fulls) if (fulls.filter((g) => g.charAt(0) === f.charAt(0)).length === 1) t = t.split(`${f.charAt(0)}. ${bareSurname(f)}`).join(" ").split(`${f.charAt(0)}. ${last}`).join(" ");
+    for (const f of fulls) if (fulls.filter((g) => g.charAt(0) === f.charAt(0)).length === 1) t = t.split(`${f.charAt(0)}.${INITIAL_GAP}${bareSurname(f)}`).join(" ").split(`${f.charAt(0)}.${INITIAL_GAP}${last}`).join(" ");
     if (new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t)) hits.push(last);
   }
   return hits;
@@ -65,11 +67,12 @@ async function main() {
   check("a shared surname keeps the full name", nm("Javonte Williams") === "Javonte Williams" && nm("Jameson Williams") === "Jameson Williams");
   check("a unique surname shortens, suffix kept", nm("Brian Thomas Jr.") === "Thomas Jr.");
   check("a one-word name stays", nm("Bills") === "Bills");
-  check("a name outside the scope that shares a rostered surname is never bare", nm("Mike Williams") === "M. Williams" && nm("Jalen Williams") === "Jalen Williams");
+  check("a name outside the scope that shares a rostered surname is never bare", nm("Mike Williams") === ini("M. Williams") && nm("Jalen Williams") === "Jalen Williams");
   check("suffix off drops it", shortNamer(["Kenneth Walker III"], { suffix: false })("Kenneth Walker III") === "Walker");
-  check("a suffix does not hide a shared surname; the initial tells them apart", shortNamer(["Marvin Harrison Jr.", "Ronnie Harrison"])("Marvin Harrison Jr.") === "M. Harrison Jr.");
+  check("a suffix does not hide a shared surname; the initial tells them apart", shortNamer(["Marvin Harrison Jr.", "Ronnie Harrison"])("Marvin Harrison Jr.") === ini("M. Harrison Jr."));
   check("a shared surname with a shared initial keeps the full name", shortNamer(["LeQuint Allen Jr.", "Josh Allen", "Logan Allen"])("LeQuint Allen Jr.") === "LeQuint Allen Jr.");
-  check("Dynasty Disasters: LeQuint Allen Jr. beside Josh Allen is L. Allen Jr.", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.") === "L. Allen Jr.");
+  check("Dynasty Disasters: LeQuint Allen Jr. beside Josh Allen is L. Allen Jr.", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.") === ini("L. Allen Jr."));
+  check("the initial never wraps apart from the surname (no-break space)", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.").includes(`L.${INITIAL_GAP}Allen`));
 
   const base = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
   const ns = base.nfl_state as { season: string; week: number };

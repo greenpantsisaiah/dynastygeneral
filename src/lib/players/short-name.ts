@@ -12,6 +12,9 @@
  * shortening (use shortNamer)" in evals/anti-patterns.test.ts.
  */
 
+/** No-break space after an initial, so "L." never ends a line apart from "Allen Jr." on a phone. */
+export const INITIAL_GAP = "\u00a0";
+
 const SUFFIX = /^(Jr\.?|Sr\.?|II|III|IV|V)$/i;
 
 /** The comparison key: last word that is not a suffix, lowercased ("Kenneth Walker III" -> "walker"). */
@@ -59,6 +62,6 @@ export function shortNamer(scope: Iterable<string | null | undefined>, opts: { s
     // (Javonte and Jameson Williams are both "J.").
     const initial = (n: string) => n.charAt(0).toUpperCase();
     const bare = bareSurname(t, opts);
-    return bare !== t && /[A-Za-z]/.test(t.charAt(0)) && others.every((n) => initial(n) !== initial(t)) ? `${initial(t)}. ${bare}` : t;
+    return bare !== t && /[A-Za-z]/.test(t.charAt(0)) && others.every((n) => initial(n) !== initial(t)) ? `${initial(t)}.${INITIAL_GAP}${bare}` : t;
   };
 }
