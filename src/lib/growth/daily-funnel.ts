@@ -28,7 +28,7 @@ import {
   type FunnelEventRow,
   type FunnelUser,
 } from "./weekly-funnel";
-import { FUNNEL_OUTCOMES, tallyFunnel, type FunnelOutcome, type FunnelTally } from "./funnel";
+import { FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
 
 const DAY_MS = 86_400_000;
 /** A Resend row belongs to the notifications row for the same person sent within this window. */
@@ -108,6 +108,8 @@ export type DayStats = {
   submits: number | null;
   /** /api/brief-signup results by outcome; null when not collecting. */
   results: Record<FunnelOutcome, number> | null;
+  /** Real accounts out of real submits (#535); null when not collecting. */
+  form_accounts: SubmitToAccount | null;
   signups: number;
   signups_with_sleeper: number;
   checkouts_started: number | null;
@@ -219,6 +221,9 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       form_starts: tally ? tally.form_starts : null,
       submits: tally ? tally.submits : null,
       results: tally ? tally.results : null,
+      form_accounts: tally
+        ? submitToAccount({ submits: tally.submits, users: input.users, inWindow: (ms) => inWin(ms, w), isInternal: (e) => isInternalAccount(e, input.excluded) })
+        : null,
       signups: created.length,
       signups_with_sleeper: created.filter((u) => u.has_sleeper).length,
       checkouts_started: checkouts ? checkouts.filter((c) => inWin(c.created_ms, w)).length : null,
@@ -367,19 +372,27 @@ export function resultsLine(results: Record<FunnelOutcome, number>): string {
 }
 
 /** The form steps summed over several days; null fields stay null. */
-function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | "results"> {
+function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | "results" | "form_accounts"> {
   const results = Object.fromEntries(FUNNEL_OUTCOMES.map((o) => [o, 0])) as Record<FunnelOutcome, number>;
   let any = false;
   for (const d of days) if (d.results) { any = true; for (const o of FUNNEL_OUTCOMES) results[o] += d.results[o]; }
-  return { form_starts: sum(days, (d) => d.form_starts), submits: sum(days, (d) => d.submits), results: any ? results : null };
+  const fa = days.every((d) => d.form_accounts)
+    ? days.reduce((t, d) => ({ accounts: t.accounts + d.form_accounts!.accounts, submits: t.submits + d.form_accounts!.submits, internal_excluded: t.internal_excluded + d.form_accounts!.internal_excluded }), { accounts: 0, submits: 0, internal_excluded: 0 })
+    : null;
+  return { form_starts: sum(days, (d) => d.form_starts), submits: sum(days, (d) => d.submits), results: any ? results : null, form_accounts: fa };
 }
 
 /** "3 started the form, 2 submitted; results: ok 1, bad username 1" (issue #461). */
-export function formSteps(d: Pick<DayStats, "form_starts" | "submits" | "results">): string {
+export function formSteps(d: Pick<DayStats, "form_starts" | "submits" | "results"> & { form_accounts?: SubmitToAccount | null }): string {
   if (d.form_starts == null) return "form not collecting";
   const submitted = d.submits == null ? "" : `, ${d.submits} submitted`;
   const results = d.results ? `; results: ${resultsLine(d.results)}` : "";
-  return `${d.form_starts} started the form${submitted}${results}`;
+  // The rate is real accounts over real submits (#535); raw results above still include team and test signups.
+  const fa = d.form_accounts;
+  const rate = fa && fa.submits > 0
+    ? `; submit to account ${pct(fa.accounts, fa.submits)} (${fa.accounts} real of ${fa.submits}${fa.internal_excluded ? `, ${fa.internal_excluded} team or test signups excluded` : ""})`
+    : "";
+  return `${d.form_starts} started the form${submitted}${results}${rate}`;
 }
 function sum(days: DayStats[], f: (d: DayStats) => number | null): number | null {
   let s = 0;
