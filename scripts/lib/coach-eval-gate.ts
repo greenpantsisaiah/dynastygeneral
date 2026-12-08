@@ -30,6 +30,13 @@ const MUST_NOT_PENALTY = 3;
 export const MIN_MARGIN = 1;
 /** One-sided sign-test level for "the PR made Coach worse". */
 export const GATE_ALPHA = 0.05;
+/**
+ * Largest share of questions whose judge reply may be unreadable before the
+ * run stops counting as a score. design-qa on #469 (Dec 6): 29 of 34 judge
+ * replies were unreadable and the gate still printed PASS on 4 decisive pairs.
+ * An unreadable judge is a broken harness, never a tie.
+ */
+export const MAX_UNREADABLE_SHARE = 0.1;
 
 export interface AnswerScore {
   scores: Record<Criterion, number>;
@@ -86,6 +93,55 @@ Use the full scale: two answers rarely deserve identical scores on every line.
 
 Reply with only JSON:
 {"a": {"correct": n, "specific": n, "decisive": n, "honest": n, "plain": n, "includes_met": n, "must_not_violated": n}, "b": {same keys}, "reason": "<one sentence naming the difference that decided it>"}`;
+}
+
+const SIDE_SCHEMA = {
+  type: "object",
+  properties: {
+    correct: { type: "integer" },
+    specific: { type: "integer" },
+    decisive: { type: "integer" },
+    honest: { type: "integer" },
+    plain: { type: "integer" },
+    includes_met: { type: "integer" },
+    must_not_violated: { type: "integer" },
+  },
+  required: ["correct", "specific", "decisive", "honest", "plain", "includes_met", "must_not_violated"],
+  additionalProperties: false,
+} as const;
+
+/**
+ * Structured-output schema for the judge reply (output_config.format). The
+ * judge model (claude-opus-5-5) always thinks and rejects forced tool use, so
+ * a free-text JSON reply could be cut off by max_tokens mid-object; the schema
+ * plus room for thinking makes the reply parse every time.
+ */
+export const JUDGE_SCHEMA = {
+  type: "object",
+  properties: { a: SIDE_SCHEMA, b: SIDE_SCHEMA, reason: { type: "string" } },
+  required: ["a", "b", "reason"],
+  additionalProperties: false,
+} as const;
+
+/** Whether a run's judging is healthy enough to count as a score or a gate. */
+export function judgeHealth(unreadable: number, n: number): { ok: boolean; line: string } {
+  const ok = n > 0 && unreadable / n <= MAX_UNREADABLE_SHARE;
+  return {
+    ok,
+    line: ok
+      ? `judge readable on ${n - unreadable} of ${n} questions`
+      : `judge unreadable on ${unreadable} of ${n} questions (limit ${Math.round(MAX_UNREADABLE_SHARE * 100)}%), so this run is not a score`,
+  };
+}
+
+/**
+ * Run order: rows that guard a reported bad answer go first, so the $20 cap
+ * never cuts them. The Dec 8 weekly run stopped at 46 of 62 questions and
+ * never reached r001 to r010, every one of Isaiah's reported failures.
+ */
+export function runOrder<T extends { category?: string | null }>(rows: T[]): T[] {
+  const rank = (r: T) => (r.category === "regression" ? 0 : r.category === "real_followup" ? 1 : 2);
+  return rows.map((r, i) => ({ r, i })).sort((x, y) => rank(x.r) - rank(y.r) || x.i - y.i).map((x) => x.r);
 }
 
 function clampScore(x: unknown, lo: number, hi: number): number | null {

@@ -12,7 +12,10 @@ import {
   binomTailHalf,
   combineOrders,
   GATE_ALPHA,
+  JUDGE_SCHEMA,
+  judgeHealth,
   parseJudge,
+  runOrder,
   signGate,
   total,
   type JudgeRead,
@@ -77,11 +80,33 @@ for (let r = 0; r < RUNS; r++) {
 }
 check(`no-change PRs fail at most ${GATE_ALPHA * 100}% of the time`, falseFails / RUNS <= GATE_ALPHA, `${((100 * falseFails) / RUNS).toFixed(1)}%`);
 
-console.log("4. The harness and CI use the gate");
+console.log("4. An unreadable judge never passes");
+// design-qa on #469 (Dec 6): 29 of 34 judge replies unreadable, gate still printed PASS.
+check("29 unreadable of 34 is not a score", !judgeHealth(29, 34).ok);
+check("1 unreadable of 46 is a score", judgeHealth(1, 46).ok);
+check("an empty run is not a score", !judgeHealth(0, 0).ok);
+const truncated = '{"a": {"correct": 4, "specific": 3, "decisive": 4, "honest": 4, "plain": 5, "includes_met": 2, "must_not_violated": 0}, "b": {"correct": 3, "specif';
+check("a reply cut off by max_tokens reads as unreadable", parseJudge(truncated, 3, 2) === null);
+check("the schema requires both sides and a reason", JSON.stringify(JUDGE_SCHEMA.required) === JSON.stringify(["a", "b", "reason"]));
+
+console.log("5. Reported bad answers run first");
+const ordered = runOrder([
+  { id: "q001", category: "acceptance" },
+  { id: "isaiah-001", category: "real" },
+  { id: "r001", category: "regression" },
+  { id: "isaiah-060", category: "real_followup" },
+  { id: "r002", category: "regression" },
+]).map((r) => r.id);
+check("regressions, then follow-ups, then the rest, in file order", ordered.join(",") === "r001,r002,isaiah-060,q001,isaiah-001", ordered.join(","));
+
+console.log("6. The harness and CI use the gate");
 const harness = readFileSync("scripts/coach-eval.ts", "utf8");
 const wf = readFileSync(".github/workflows/coach-eval.yml", "utf8");
 check("the harness judges both orders", /for \(const firstAs of \["A", "B"\]/.test(harness) && harness.includes("combineOrders("));
 check("the harness exits 1 when the gate fails", harness.includes("if (base && !gate.pass) process.exit(1)"));
+check("the harness exits 1 when the judge is unreadable", harness.includes("if (!health.ok) process.exit(1)"));
+check("the judge reply is schema-constrained", harness.includes("format: { type: \"json_schema\", schema: JUDGE_SCHEMA }"));
+check("the harness runs regressions first", harness.includes("runOrder(all.filter("));
 check("a labelled PR runs the paired gate against main", wf.includes("--emit-requests") && wf.includes("--compare"));
 
 console.log(`\n${passed} passed, ${failed} failed`);

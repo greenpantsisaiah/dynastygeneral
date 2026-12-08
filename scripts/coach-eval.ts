@@ -53,7 +53,7 @@ import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { loadRealLeagueSnapshot, type RealLeagueEntry, type RealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
-import { combineOrders, judgePrompt, parseJudge, signGate, total, type JudgeRead } from "./lib/coach-eval-gate";
+import { combineOrders, JUDGE_SCHEMA, judgeHealth, judgePrompt, parseJudge, runOrder, signGate, total, type JudgeRead } from "./lib/coach-eval-gate";
 
 const ROOT = join(__dirname, "..");
 const DIR = join(ROOT, "docs/team/coach-quality");
@@ -66,7 +66,8 @@ const COACH_TEMPERATURE = 0.5;
 const WEB_SEARCH = { type: "web_search_20250305" as const, name: "web_search" as const, max_uses: 3 };
 /** A different model from the two answers, so the judge is not grading itself. */
 const JUDGE_MODEL = "claude-opus-5-5";
-const JUDGE_MAX_TOKENS = 600;
+/** Room for the judge's (always-on) thinking plus the JSON reply; 600 cut replies off mid-object (#469 design-qa). */
+const JUDGE_MAX_TOKENS = 4000;
 /** Assumed cost of the first question, before any has been measured. */
 const FIRST_QUESTION_USD = 0.6;
 
@@ -215,7 +216,7 @@ async function main() {
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l));
   const leagues = new Map(snap.leagues.map((l) => [l.league.league_id, l]));
-  const runnable = all.filter((r) => r.league_fixture.startsWith(SNAPSHOT_PREFIX) && (!ids || ids.includes(r.id)));
+  const runnable = runOrder(all.filter((r) => r.league_fixture.startsWith(SNAPSHOT_PREFIX) && (!ids || ids.includes(r.id))));
   const skipped = all.length - runnable.length;
   const promptHash = createHash("sha256").update(`${SYSTEM_PROMPT}${COACH_CONTRACT}`).digest("hex").slice(0, 12);
   const base: EmittedRequests | null = comparePath ? JSON.parse(readFileSync(comparePath, "utf8")) : null;
@@ -362,6 +363,7 @@ async function main() {
       const jm = await client.messages.create({
         model: JUDGE_MODEL,
         max_tokens: JUDGE_MAX_TOKENS,
+        output_config: { effort: "low", format: { type: "json_schema", schema: JUDGE_SCHEMA } },
         // No temperature: the judge model rejects it (400, Dec 4). Both orders cancel position bias.
         messages: [
           {
@@ -380,6 +382,7 @@ async function main() {
       });
       cost += price(JUDGE_MODEL, jm);
       const raw = textOf(jm);
+      if (jm.stop_reason !== "end_turn") console.warn(`  ${row.id}: judge stop_reason ${jm.stop_reason} (${jm.usage.output_tokens} output tokens)`);
       judge.push({ first_as: firstAs, raw, read: parseJudge(raw, (row.must_include ?? []).length, (row.must_not ?? []).length) });
     }
     const combined = combineOrders(judge[0].read, judge[1].read);
@@ -450,6 +453,7 @@ async function main() {
     return g.length ? g.reduce((a, b) => a + b, 0) / g.length : 0;
   })();
   const unreadable = results.filter((r) => r.judge.some((j) => !j.read)).length;
+  const health = judgeHealth(unreadable, n);
   const sideA = base ? "the PR's Coach" : "Coach";
   const sideB = base ? "main's Coach" : "the plain chatbot";
   const scoreRow = `| ${date} | ${n} | ${wins} | ${losses} | ${ties} | ${pct(rate)} (${pct(lo)} to ${pct(hi)}) | ${COACH_MODEL}, judge ${JUDGE_MODEL} both orders + rubric, layout ${layout} | ${promptHash} | $${spent.toFixed(2)} |`;
@@ -461,7 +465,8 @@ async function main() {
   const note = [
     `# Coach quality run, ${date} (${base ? `gate: PR ${promptHash} vs main ${base.prompt_hash}` : "weekly: Coach vs a plain chatbot"})`,
     "",
-    ...(base ? [`GATE: ${gate.line}`, ""] : []),
+    ...(base ? [`GATE: ${health.ok ? gate.line : `FAIL: ${health.line}`}`, ""] : []),
+    ...(!base && !health.ok ? [`NOT A SCORE: ${health.line}.`, ""] : []),
     `${sideA} won ${wins}, ${sideB} won ${losses}, ties ${ties}, n ${n}. Win rate ${pct(rate)} with ties as half (95% interval ${pct(lo)} to ${pct(hi)}). Mean rubric gap ${meanGap >= 0 ? "+" : ""}${meanGap.toFixed(2)} points.`,
     `Each question judged twice with the order swapped; a side wins only when both orders favor it. ${unreadable} questions had an unreadable judge reply (scored a tie).`,
     `Snapshot ${snap.captured_at.slice(0, 10)}; ${skipped} rows skipped (synthetic or filtered)${base ? `; ${unchanged} unchanged vs main (not scored)` : ""}. Cost $${spent.toFixed(2)} of the $${maxUsd} cap.`,
@@ -481,10 +486,10 @@ async function main() {
       return `- ${r.id}: ${r.verdict === "first" ? sideA : sideB} won. "${r.reason}"${t} Question: ${r.question}`;
     }),
     "",
-    ...(base ? [] : ["## Score row", scoreRow]),
+    ...(base || !health.ok ? [] : ["## Score row", scoreRow]),
   ].join("\n");
   writeFileSync(join(DIR, "runs", `${stem}.md`), `${note}\n`);
-  if (flag("write") && !base) {
+  if (flag("write") && !base && health.ok) {
     // Insert under the table header (the file has prose after the table).
     const scores = readFileSync(join(DIR, "scores.md"), "utf8").split("\n");
     const sep = scores.findIndex((l) => /^\|---/.test(l));
@@ -494,6 +499,7 @@ async function main() {
     writeFileSync(join(DIR, "scores.md"), scores.join("\n"));
   }
   console.log(`\n${note}`);
+  if (!health.ok) process.exit(1);
   if (base && !gate.pass) process.exit(1);
 }
 
