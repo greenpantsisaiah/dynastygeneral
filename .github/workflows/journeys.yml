@@ -29,7 +29,7 @@ on:
         description: "Sleeper username for the league pages (default izzydabomb)"
         required: false
       leagues:
-        description: "Comma-separated league ids (default: the real-league fixture's two)"
+        description: "Comma-separated league ids (default: the fixture's two for izzydabomb, else the username's first two leagues)"
         required: false
       shots_dir:
         description: "If set, commit screenshots to docs/team/screens/<shots_dir>/ on this branch (cloud sessions cannot download artifacts)"
@@ -96,7 +96,8 @@ jobs:
         env:
           BASE_URL: ${{ steps.site.outputs.base }}
           JOURNEY_USERNAME: ${{ inputs.username || 'izzydabomb' }}
-          JOURNEY_LEAGUES: ${{ inputs.leagues || '1360709342365519872,1392780792911888384' }}
+          # Empty: the journey picks the username's own leagues (incident #433).
+          JOURNEY_LEAGUES: ${{ inputs.leagues }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           # Signed-in journeys (launch gate): production only, where the
           # HEALTH_TOKEN the site checks is set. Previews run signed out.
