@@ -195,9 +195,9 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of weekGuard((weekRows ?? []).map((r) => ({ user_id: r.user_id as string, kind: r.kind as string })), weekPrefix, "broadcast").sentUsers) doneThisWeek.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
+  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, compacted: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per recipient, no email addresses. */
-  const auditRows: Array<{ user: string; status: "would_send" | "would_send_flagged" | "held" | "already_sent" | "deferred"; block: string[]; warn: string[]; repaired: string[]; leagues: number }> = [];
+  const auditRows: Array<{ user: string; status: "would_send" | "would_send_flagged" | "held" | "already_sent" | "deferred"; block: string[]; warn: string[]; repaired: string[]; compacted: string[]; leagues: number }> = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
 
@@ -227,7 +227,7 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (Date.now() - started > TIME_BUDGET_MS) {
       result.deferred++;
-      if (audit) auditRows.push({ user: auditUser, status: "deferred", block: [], warn: [], repaired: [], leagues: 0 });
+      if (audit) auditRows.push({ user: auditUser, status: "deferred", block: [], warn: [], repaired: [], compacted: [], leagues: 0 });
       return;
     }
     const unsub = unsubscribeUrl(appUrl, userId, "weekly_brief");
@@ -301,6 +301,7 @@ async function handleCron(request: Request): Promise<Response> {
         block: verdict.block,
         warn: verdict.warn,
         repaired: brief.repaired,
+        compacted: brief.compacted,
         leagues: leagues.length,
       });
       if (verdict.block.length) {
@@ -308,11 +309,17 @@ async function handleCron(request: Request): Promise<Response> {
         for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
       } else if (verdict.warn.length) result.lint_warned++;
       if (brief.repaired.length) result.lint_repaired++;
+      if (brief.compacted.length) result.compacted++;
       return;
     }
     if (brief.repaired.length) {
       result.lint_repaired++;
       console.error("[email:lint-repaired]", "weekly-brief", userId, JSON.stringify(brief.repaired));
+    }
+    // A size step is the fallback working, not a fault: info, no incident.
+    if (brief.compacted.length) {
+      result.compacted++;
+      console.info("[email:compacted]", "weekly-brief", userId, JSON.stringify(brief.compacted));
     }
     if (!preview && verdict.block.length > 0) {
       result.lint_blocked++;

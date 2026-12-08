@@ -10,8 +10,8 @@
  */
 
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
-import { deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
-import { lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
+import { COMPACT_PLAN_ROWS, deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
+import { MAX_HTML_BYTES, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
@@ -47,6 +47,11 @@ export interface ComposedBrief {
   lint: string[];
   /** Repeated sentences cut from their later spot before the lint ran again. */
   repaired: string[];
+  /**
+   * Size steps taken so the email fits under MAX_HTML_BYTES (the plans
+   * section shortened). Not a content fault: logged without opening an incident.
+   */
+  compacted: string[];
   /** The shared decision items and digest the email was written from (/home reads the same). */
   items: DecisionItem[];
   digest: DecisionDigest;
@@ -97,6 +102,17 @@ export function composeWeeklyBrief(args: {
   const subject = deskSubject(model);
   let html = renderDeskHtml(r);
   let text = renderDeskText(r);
+  // Size fallback: Gmail clips past ~102 KB, so the lint holds an email over
+  // MAX_HTML_BYTES. Before that hold, shorten the plans section (one line per
+  // plan, then the first few plus a link) so a reader with many leagues still
+  // gets the brief (2026-12-08: a 24-league reader rendered 132 KB).
+  const compacted: string[] = [];
+  for (const level of [1, 2] as const) {
+    if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES || !model.plans) break;
+    html = renderDeskHtml({ ...r, compact: level });
+    text = renderDeskText({ ...r, compact: level });
+    compacted.push(level === 1 ? "each plan printed as one line" : `the first ${COMPACT_PLAN_ROWS} plans printed as one line, the rest named with a link`);
+  }
   const { items, digest } = buildDecisionItems({ model, season });
   const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
     model,
@@ -134,14 +150,14 @@ export function composeWeeklyBrief(args: {
     html = html.replace(/<body([^>]*)>/, `<body$1><div style="background-color:#FFF4D6;color:#7A4B00;font:600 13px/1.5 sans-serif;padding:12px 16px;">${esc(staleNote)}</div>`);
     text = `${staleNote}\n\n${text}`;
   }
-  if (args.preview && lint.length > 0) {
+  if (args.preview && (lint.length > 0 || compacted.length > 0)) {
     const { block, warn } = classifyLint(lint);
-    const lines = [...block.map((l) => `Holds this email: ${l}`), ...warn.map((l) => `Sends anyway, flagged: ${l}`), ...repaired.map((l) => `Removed a repeat: ${l}`)];
+    const lines = [...block.map((l) => `Holds this email: ${l}`), ...warn.map((l) => `Sends anyway, flagged: ${l}`), ...repaired.map((l) => `Removed a repeat: ${l}`), ...compacted.map((l) => `Shortened to fit: ${l}`)];
     const banner = `<div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content check found:<br>${lines.map(esc).join("<br>")}</div>`;
     html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
     text = `PREVIEW ONLY. The content check found:\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
   }
-  return { subject, html, text, lint, repaired, items, digest, claims: model.claims ?? [] };
+  return { subject, html, text, lint, repaired, compacted, items, digest, claims: model.claims ?? [] };
 }
 
 /**
