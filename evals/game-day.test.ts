@@ -28,7 +28,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { buildSimInputFromSleeper } from "../src/lib/strategy/verdict/from-sleeper";
-import { openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
+import { ifOutRows, movesSummary, openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
 import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
 import { buildIcs } from "../src/lib/email/game-day/ics";
 import type { WaiverClaim } from "../src/lib/email/trade-desk/waivers";
@@ -947,6 +947,24 @@ console.log("send guard");
         check(`OR10: auto-sub ${c.league}, if ${c.starter} is ruled out says auto-subs are on (HTML and text)`, ea.html.includes(`start ${c.replacement} (auto-subs are on`) && ea.text.includes(`start ${c.replacement} (auto-subs are on`), ea.text.split("\n").find((x) => x.includes(c.starter)));
       }
       check("OR10: the auto-sub note passes the send lint", ea.lint.length === 0, ea.lint.join(" | "));
+    }
+    // #495 (AI3): the Lineups line counts the inactives table's rows, never a literal "1 check".
+    {
+      const rows13 = ifOutRows(pendingChecks(p13));
+      const line = em.text.split("\n").find((x) => x.startsWith("1. LINEUPS:")) ?? "";
+      const n = Number((line.match(/(\d+) checks?\b/) ?? [])[1] ?? 0);
+      check("#495: Lineups line check count equals the inactives table rows (real snapshot)", n === rows13.length, `${line} | rows ${rows13.length}`);
+      // Two game-time calls in different leagues and players (the Dec 7 Judkins / Golden render): the line says 2.
+      const gtLeagues = all13.filter((l) => pendingChecks({ leagues: [l] }).length > 0);
+      const gt = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && !f.earlyCall && f.starter && f.inactives).map((f) => ({ l, f })));
+      if (gt.length) {
+        const a = gt[0];
+        const twin = { ...a.f, starter: { ...a.f.starter!, name: `${a.f.starter!.name} Twin`, id: `${a.f.starter!.id}-twin` } };
+        const two = { week: 13, leagues: [{ ...a.l, fixes: [a.f, twin] }], skipped: [] };
+        const s2 = movesSummary({ panel: two, lineupHref: () => "" });
+        check("#495: two inactives rows print '2 checks, first at ...'", ifOutRows(s2.checks).length === 2 && s2.lineupSummary.includes(`2 checks, first at ${s2.checks[0].by}`), s2.lineupSummary);
+      }
+      check("#495: the real snapshot has at least one game-time call", gtLeagues.length > 0);
     }
     const noFitAuto = pendingChecks(p13).filter((c) => !c.replacement && all13.find((l) => l.leagueName === c.league)?.autoSub);
     for (const c of noFitAuto) check(`OR10: a no-fit pickup in ${c.league} never claims an auto-sub`, !new RegExp(`${c.starter}[^\n]*auto-subs are on`).test(em.text));
