@@ -91,8 +91,9 @@ export default function PrivacyPage() {
                   season, built from your Sleeper leagues. We store which
                   email went out for which league, when, whether it failed,
                   and which emails you turned off. Every email carries an
-                  unsubscribe link that needs no login; it stops that email,
-                  and the page it opens also offers to stop every email. You
+                  unsubscribe link that needs no login; it stops that email
+                  (the welcome email&apos;s link stops all of them), and the
+                  page it opens also offers to stop every email. You
                   can turn each email on or off on your Account page.
                   Sign-in links are not marketing and always arrive.
                 </li>

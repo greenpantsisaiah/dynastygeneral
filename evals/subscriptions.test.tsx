@@ -130,6 +130,12 @@ async function main() {
   check("a failed read says so, never shows every list on", renderToStaticMarkup(<EmailLists prefs={null} action={async () => {}} />).includes("did not load"));
   check("no em dashes in the panel", !html.includes("\u2014"));
 
+  console.log("\nPrivacy text");
+  const privacy = readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
+  const welcomeStopsAll = s.LISTS.find((l) => l.id === "welcome")?.linkStops === "all";
+  check("privacy says a link stops that email", privacy.includes("it stops that email"));
+  check("privacy names the welcome link exception while the registry has it", !welcomeStopsAll || privacy.includes("the welcome email&apos;s link stops all of them"));
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }
