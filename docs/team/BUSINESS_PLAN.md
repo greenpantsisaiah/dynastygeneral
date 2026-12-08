@@ -1,6 +1,6 @@
 # Business plan to the 2027 rookie draft
 
-Status: **DRAFT for Isaiah to edit**, written 2026-11-30 by the chief of staff's thread. Every target below is a starting guess with its math shown. Isaiah changes any number by editing this file or replying on the PR; the first Monday brief after his edit marks the plan LOCKED. Until then seats work to these numbers and say they are draft.
+Status: **DRAFT for Isaiah to edit**, written 2026-11-30 by the chief of staff's thread. "Now" column refreshed 2026-12-07 from the weekly funnel issue #503 and the daily report #452. Founder Pro checkout opened 2026-12-06 ($10 a month, $90 a year, 100 seats), four months ahead of the April row below, so the paid rows now have real data before their targets start. Every target below is a starting guess with its math shown. Isaiah changes any number by editing this file or replying on the PR; the first Monday brief after his edit marks the plan LOCKED. Until then seats work to these numbers and say they are draft.
 
 Every seat reads this file at the start of every run (`docs/team/OPERATING_LOOP.md`). It is the answer to "what are we trying to do, and is it working."
 
@@ -43,21 +43,21 @@ Read: **at $15 without caching the business cannot break even at any realistic s
 
 Definitions are fixed so the funnel feed (thread "Track the growth funnel weekly") computes one answer. Test and team accounts are excluded from every count.
 
-| Stage | Metric | Now (Nov 30) | Dec 31 | Feb 28 | Apr 30 | May 31 |
+| Stage | Metric | Now (week of Nov 30, from #503 and #452) | Dec 31 | Feb 28 | Apr 30 | May 31 |
 |---|---|---|---|---|---|---|
-| 1. Visits | Unique visitors to dynastygeneral.app per week | unmeasured | 250 | 300 | 1,200 | 2,500 |
-| 2. Signups | New accounts with a Sleeper username, per week | unmeasured (about 13 accounts total on Nov 26) | 25 | 25 | 120 | 250 |
-| 2. Signups | Accounts, cumulative | about 13 | 120 | 300 | 700 | 1,500 |
-| 2. Signups | Visit to signup rate | unmeasured | 10% | 8% | 10% | 10% |
-| 3. Usage | Activation: new accounts that open a team read (/home or a league page) within 7 days | unmeasured | 60% | 65% | 70% | 70% |
-| 3. Usage | Weekly active accounts (one or more sessions in the week) | unmeasured | 50 | 60 | 250 | 500 |
-| 3. Usage | Week-2 return: share of a week's new accounts active again 8 to 14 days later | unmeasured | 40% | 40% | 45% | 50% |
-| 4. Email | Weekly brief open rate | unmeasured | 50% | 45% | 50% | 50% |
-| 4. Email | Weekly brief click rate (any link to the app) | unmeasured | 15% | 12% | 15% | 15% |
+| 1. Visits | Unique visitors to dynastygeneral.app per week | 371 | 250 | 300 | 1,200 | 2,500 |
+| 2. Signups | New accounts with a Sleeper username, per week | 1 | 25 | 25 | 120 | 250 |
+| 2. Signups | Accounts, cumulative | 14 | 120 | 300 | 700 | 1,500 |
+| 2. Signups | Visit to signup rate | 0.3% (1 of 371) | 10% | 8% | 10% | 10% |
+| 3. Usage | Activation: new accounts that open a team read (/home or a league page) within 7 days | unmeasured (PR #493 open) | 60% | 65% | 70% | 70% |
+| 3. Usage | Weekly active accounts (one or more sessions in the week) | 1 (tracking from Dec 6) | 50 | 60 | 250 | 500 |
+| 3. Usage | Week-2 return: share of a week's new accounts active again 8 to 14 days later | 0 of 1 (n too small) | 40% | 40% | 45% | 50% |
+| 4. Email | Weekly brief open rate | unmeasured (Resend tracking waits on a DNS record) | 50% | 45% | 50% | 50% |
+| 4. Email | Weekly brief click rate (any link to the app) | unmeasured (same DNS record) | 15% | 12% | 15% | 15% |
 | 4. Email | Weeks with a brief sent to every account | weekly in season | 4 of 4 | 4 of 4 (offseason brief) | 4 of 4 | 4 of 4 |
-| 5. Paid | Day Passes sold in the month | 0 (billing off) | 0 | 0 | 50 | 150 |
-| 5. Paid | Pro subscribers (founder and full price) | 0 | 0 | 0 | 15 | 30 |
-| 5. Paid | Gross revenue in the month | $0 | $0 | $0 | $500 | $1,200 |
+| 5. Paid | Day Passes sold in the month | 0 (Day Pass not on sale) | 0 | 0 | 50 | 150 |
+| 5. Paid | Pro subscribers (founder and full price) | 2 paying per the daily report; 0 paid, 3 trialing per the weekly report (sources disagree) | 0 | 0 | 15 | 30 |
+| 5. Paid | Gross revenue in the month | $28 a month run rate per the daily report | $0 | $0 | $500 | $1,200 |
 | 5. Paid | Pro as a share of weekly active accounts | none | none | none | 6% | 6% |
 | Money | All-in spend in the month | see `ledger/spend.md` | at or under $500 | at or under $500 | at or under $500 | at or under $1,000 if conversion is showing |
 
