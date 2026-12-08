@@ -344,6 +344,7 @@ export const PILLARS: Pillar[] = [
       "src/lib/email/send-*.ts",
       "src/lib/email/sender.ts",
       "src/lib/email/recipient.ts",
+      "src/lib/email/audience*.ts",
       "src/lib/email/holds.ts",
       "src/lib/email/lint-policy.ts",
       "src/lib/email/unsubscribe.ts",
@@ -360,6 +361,8 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Sends nobody (all-or-nothing lint).",
       "Sends twice (dedupe keyed on template version).",
+      "A test account's email looks like a customer's, so the owner cannot tell a test from a real send (2026-12-08).",
+      "Two accounts that are one person (same inbox, same Sleeper user) each get a copy.",
       "Needs Isaiah to act to go out.",
       "Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.",
     ],
@@ -371,6 +374,13 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/send-claim.test.ts",
         gap: "Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).",
+      },
+      {
+        id: "delivery-test-vs-real",
+        story: "Tuesday 7 AM CT: Isaiah's inbox holds his own brief plus the team test accounts' briefs.",
+        passes_when: "Every test account email starts [Test] and carries a banner naming the account; a test account on a customer's Sleeper user, or a second account on the same inbox and Sleeper user, gets no copy.",
+        status: "live",
+        test: "evals/email-audience.test.ts",
       },
       {
         id: "delivery-feedback-loop",

@@ -25,6 +25,8 @@
 
 import { withCronIncidents } from "@/lib/ops/incidents";
 import { isDeliverableAddress } from "@/lib/email/recipient";
+import { markForAudience } from "@/lib/email/audience";
+import { loadAudiencePlan } from "@/lib/email/audience-load";
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
@@ -176,7 +178,16 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of week.sentUsers) done.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
+  // Test accounts are marked and duplicates skipped (audience.ts, 2026-12-08).
+  let audience: Awaited<ReturnType<typeof loadAudiencePlan>>;
+  try {
+    audience = await loadAudiencePlan(admin, (profiles ?? []).map((p) => ({ id: p.id as string, sleeper_username: (p.sleeper_username as string | null) ?? null })));
+  } catch (err) {
+    console.error("[cron:game-day:audience]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
+  }
+
+  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, duplicate: 0, test_accounts: 0, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
   const now = new Date();
@@ -195,13 +206,7 @@ async function handleCron(request: Request): Promise<Response> {
       result.deferred++;
       return;
     }
-    let email: string | null = null;
-    try {
-      const { data } = await admin.auth.admin.getUserById(userId);
-      email = data?.user?.email?.toLowerCase() ?? null;
-    } catch (err) {
-      console.error("[cron:game-day:auth]", userId, err instanceof Error ? err.message : err);
-    }
+    const email = audience.emails.get(userId) ?? null;
     if (!email) {
       result.skipped++;
       return;
@@ -212,6 +217,11 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (preview && !preview.has(email)) {
       result.not_admin++;
+      return;
+    }
+    const plan = audience.plan.get(userId);
+    if (plan?.duplicateOf && !preview && !notice) {
+      result.duplicate++;
       return;
     }
     const unsub = unsubscribeUrl(appUrl, userId, WEEKLY_BRIEF_LIST);
@@ -284,13 +294,15 @@ async function handleCron(request: Request): Promise<Response> {
     const body = hold
       ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Injuries and lineups refresh when it sends." })
       : { html: out.html, text: out.text };
+    const marked = markForAudience({ subject: out.subject, ...body }, { audience: plan?.audience ?? "customer", email, sleeperUsername: username });
+    if (plan?.audience === "test") result.test_accounts++;
     const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from: gameDayFrom(),
       to: email,
       replyTo,
-      subject: preview ? `[Preview] ${out.subject}` : out.subject,
-      html: body.html,
-      text: body.text,
+      subject: preview ? `[Preview] ${marked.subject}` : marked.subject,
+      html: marked.html,
+      text: marked.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     }));
     await admin.from("notifications").upsert(
