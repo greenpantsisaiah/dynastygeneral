@@ -80,6 +80,10 @@ check("recipients: MONEY_ALERT_TO wins", moneyAlertRecipients({ MONEY_ALERT_TO: 
 check("recipients: first admin email next", moneyAlertRecipients({ ADMIN_EMAILS: "c@x.com,d@x.com" } as unknown as NodeJS.ProcessEnv).join() === "c@x.com");
 check("recipients: never empty", moneyAlertRecipients({} as unknown as NodeJS.ProcessEnv).length === 1);
 
+const t = renderMoneyAlert(checkout!, { email: "minhaj@x.com", sleeper: null, account_since: null, feedback: { count: 0, latest: null }, team: true }, "https://x");
+check("a team purchase still alerts, labeled as a test", t.subject.startsWith("Team test: New paying customer") && /not count it as a customer/.test(t.text), t);
+check("a customer purchase is not labeled team", !r.subject.startsWith("Team test"), r.subject);
+
 const route = readFileSync("src/app/api/stripe/webhook/route.ts", "utf8");
 check("the Stripe webhook sends the money alert", /moneyEventFrom\(/.test(route) && /await sendMoneyAlert\(/.test(route), null);
 

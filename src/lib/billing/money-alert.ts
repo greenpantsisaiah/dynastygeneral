@@ -35,6 +35,8 @@ export type MoneyContext = {
   sleeper: string | null;
   account_since: string | null;
   feedback: { count: number; latest: string | null };
+  /** A team or test account (Isaiah, Minhaj, agents): alerted, labeled, not counted. */
+  team?: boolean;
 };
 
 type StripeishEvent = {
@@ -123,9 +125,10 @@ const HEAD: Record<MoneyKind, string> = {
 /** Subject and body. Voice A, no em dashes, leads with the change. */
 export function renderMoneyAlert(ev: MoneyEvent, ctx: MoneyContext, appUrl: string): { subject: string; text: string } {
   const who = ctx.email ?? ev.email ?? "unknown email";
-  const subject = `${HEAD[ev.kind]}: ${who}, ${planText(ev)}`;
+  const subject = `${ctx.team ? "Team test: " : ""}${HEAD[ev.kind]}: ${who}, ${planText(ev)}`;
   const lines = [
     `${HEAD[ev.kind]}.`,
+    ctx.team ? "This is a team or test account, so the reports do not count it as a customer." : null,
     "",
     `Who: ${who}${ctx.sleeper ? ` (Sleeper ${ctx.sleeper})` : ""}`,
     `Plan: ${planText(ev)}`,

@@ -30,6 +30,8 @@ const DAY_MS = 86_400_000;
  */
 const AGENT_TAG = /^(dg|dgtest|dg-?test|test|qa|reviewer|agent|e2e)([-_.]|\d|$)/;
 const TEST_DOMAINS = ["example.com", "example.org", "example.net", "resend.dev", "test", "invalid", "localhost"];
+/** The studio's own domain: every account on it is the team (Isaiah, Minhaj). */
+const TEAM_DOMAINS = ["greenpantsstudio.com"];
 
 export function isInternalAccount(email: string | null | undefined, extra: ReadonlySet<string> = new Set()): boolean {
   if (!email) return true; // no email = not a reachable customer (anonymous / broken row)
@@ -45,7 +47,18 @@ export function isInternalAccount(email: string | null | undefined, extra: Reado
     if (AGENT_TAG.test(local.slice(plus + 1))) return true;
   }
   if (/^dg-?(reviewer|test|agent)/.test(local)) return true;
-  return TEST_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
+  return [...TEST_DOMAINS, ...TEAM_DOMAINS].some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
+/**
+ * Env exclusions plus every account marked team in Supabase
+ * (`app_metadata.dg_team`, set by migration 0021 for Minhaj's test purchases).
+ * The one exclusion set every report and /admin/growth use.
+ */
+export function excludedEmails(env: Record<string, string | undefined>, users: ReadonlyArray<Pick<FunnelUser, "email" | "team">>): Set<string> {
+  const out = excludedEmailsFromEnv(env);
+  for (const u of users) if (u.team && u.email) out.add(u.email.trim().toLowerCase());
+  return out;
 }
 
 /** ADMIN_EMAILS + FUNNEL_EXCLUDE_EMAILS, lowercased. */
@@ -116,6 +129,8 @@ export type FunnelUser = {
   created_at: string;
   signup_source?: string | null;
   has_sleeper?: boolean;
+  /** Marked as a team or test account (`app_metadata.dg_team`). */
+  team?: boolean;
 };
 
 export type FunnelEventRow = {

@@ -10,6 +10,7 @@
  * missing DNS record named, Resend's timestamp format, and no PII in the
  * report.
  */
+import { excludedEmails } from "../src/lib/growth/weekly-funnel";
 import { buildDailyFunnel, dayStartMs, dayWindows, parseResendTime, renderDailyMarkdown, type DailyFunnelInput } from "../src/lib/growth/daily-funnel";
 import { summarizeFunnel } from "../src/lib/growth/funnel";
 import { sendingDomain, trackingStatusOf } from "../src/lib/growth/resend-tracking";
@@ -134,6 +135,14 @@ check(
 );
 check("paying line carries the total and the month", /\*\*Paying customers:\*\* 2 paying, \$17\.50 a month\./.test(payMd), payMd);
 check("report points at the names page", payMd.includes("dynastygeneral.app/admin/growth, Paying customers"), payMd);
+
+// --- team accounts (app_metadata.dg_team, Minhaj's test purchases 2026-12-08) leave every count
+const teamEx = excludedEmails({}, [{ email: "Fan@gmail.com", team: true }, { email: "fan3@gmail.com", team: false }]);
+check("excludedEmails adds team accounts, lowercased", teamEx.has("fan@gmail.com") && !teamEx.has("fan3@gmail.com"), [...teamEx]);
+const teamF = buildDailyFunnel({ ...base, excluded: teamEx });
+check("a team purchase is not a paying customer", teamF.totals.paying === 1 && teamF.totals.monthly_revenue_cents === 750, teamF.totals);
+check("team purchase becomes a note", teamF.notes.some((n) => n.startsWith("2 paying Stripe subscriptions are on team or test accounts")), teamF.notes);
+check("studio domain is team", buildDailyFunnel({ ...base, users: [...base.users, { id: "m1", email: "m@greenpantsstudio.com", created_at: base.users[0].created_at }] }).totals.accounts === buildDailyFunnel(base).totals.accounts);
 
 // --- paying changes on the last full day: new, ended, set to cancel, failed payment
 const lastDay = f.days.filter((d) => !d.partial).at(-1)!.day;

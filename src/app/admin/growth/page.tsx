@@ -4,7 +4,7 @@ import { Ticker } from "@/components/ui/ticker";
 import { getAdminUser } from "@/lib/auth/admin";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { loadStripePaid } from "@/lib/growth/funnel-load";
-import { excludedEmailsFromEnv, isInternalAccount } from "@/lib/growth/weekly-funnel";
+import { excludedEmails, isInternalAccount } from "@/lib/growth/weekly-funnel";
 import {
   FUNNEL_OUTCOMES,
   isMissingTableError,
@@ -60,6 +60,7 @@ export default async function GrowthAdminPage() {
   const accounts: AccountSource[] = [];
   // Every account's email, for naming who is behind each paying subscription.
   const accountByEmail = new Map<string, { created_at: string; sleeper: string | null }>();
+  const teamUsers: Array<{ email: string | null; team: boolean }> = [];
   let accountsError: string | null = null;
   try {
     for (let page = 1; page <= MAX_USER_PAGES; page++) {
@@ -77,6 +78,7 @@ export default async function GrowthAdminPage() {
           signup_source?: string;
           signup_utm?: { utm_source?: string; referrer_host?: string };
         };
+        if ((user.app_metadata as { dg_team?: boolean } | undefined)?.dg_team === true) teamUsers.push({ email: user.email ?? null, team: true });
         if (user.email) accountByEmail.set(user.email.trim().toLowerCase(), { created_at: user.created_at, sleeper: meta.sleeper_username ?? null });
         if (meta.signup_source !== "landing_brief") continue;
         if (user.created_at < since) continue;
@@ -98,7 +100,7 @@ export default async function GrowthAdminPage() {
 
   // Paying customers (live Stripe subscriptions), named, admins only.
   const PAYING = new Set(["active", "trialing", "past_due"]);
-  const excluded = excludedEmailsFromEnv(process.env);
+  const excluded = excludedEmails(process.env, teamUsers);
   const stripeRows = await loadStripePaid();
   const paying = (stripeRows ?? [])
     .filter((p) => PAYING.has(p.status))

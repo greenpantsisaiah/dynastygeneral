@@ -18,7 +18,7 @@ import { readActiveDays } from "@/lib/growth/activity";
 import {
   buildWeeklyFunnel,
   centralDay,
-  excludedEmailsFromEnv,
+  excludedEmails,
   renderFunnelMarkdown,
   weekWindows,
 } from "@/lib/growth/weekly-funnel";
@@ -62,7 +62,7 @@ export async function GET(req: Request) {
     const funnel = buildWeeklyFunnel({
       nowMs,
       weeks,
-      excluded: excludedEmailsFromEnv(process.env),
+      excluded: excludedEmails(process.env, users ?? []),
       users,
       events,
       coach: coach ?? [],

@@ -22,6 +22,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { grantDayPass } from "@/lib/consumption/track";
 import { founderProPriceCheck } from "@/lib/billing/founder-pro-stripe";
 import { moneyEventFrom, sendMoneyAlert, type MoneyContext, type MoneyEvent } from "@/lib/billing/money-alert";
+import { excludedEmailsFromEnv, isInternalAccount } from "@/lib/growth/weekly-funnel";
 
 export const runtime = "nodejs";
 // Stripe webhooks need raw body for signature verification.
@@ -157,6 +158,7 @@ async function moneyContext(ev: MoneyEvent): Promise<MoneyContext> {
       ctx.email = ctx.email ?? u.email ?? null;
       ctx.account_since = u.created_at ?? null;
       ctx.sleeper = ((u.user_metadata ?? {}) as { sleeper_username?: string }).sleeper_username ?? null;
+      ctx.team = ((u.app_metadata ?? {}) as { dg_team?: boolean }).dg_team === true;
     }
     const fb = await admin
       .from("feedback")
@@ -167,6 +169,8 @@ async function moneyContext(ev: MoneyEvent): Promise<MoneyContext> {
     const latest = (fb.data?.[0] as { message?: string } | undefined)?.message ?? null;
     ctx.feedback = { count: fb.count ?? 0, latest: latest ? latest.slice(0, 300) : null };
   }
+  // Team and test accounts still alert, labeled, so a test purchase is never mistaken for a customer.
+  ctx.team = ctx.team === true || (ctx.email != null && isInternalAccount(ctx.email, excludedEmailsFromEnv(process.env)));
   return ctx;
 }
 

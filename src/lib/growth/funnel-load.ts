@@ -45,7 +45,8 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
     if (error) throw new Error(error.message);
     for (const u of data.users) {
       const meta = (u.user_metadata ?? {}) as { signup_source?: string };
-      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null });
+      const team = (u.app_metadata as { dg_team?: boolean } | undefined)?.dg_team === true;
+      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null, team });
     }
     if (data.users.length < PAGE) break;
   }
