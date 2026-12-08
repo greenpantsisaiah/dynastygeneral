@@ -71,6 +71,11 @@ export interface Pillar {
   failure_modes?: string[];
 }
 
+/**
+ * Open PRs per pillar at which the purpose check prints an overlap note for
+ * the reviewer. A note only, never a failure: the WIP limit was removed
+ * 2026-12-07 (Isaiah: "I need it to move fast").
+ */
 export const WIP_LIMIT_PER_PILLAR = 2;
 
 export const PILLARS: Pillar[] = [

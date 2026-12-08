@@ -22,8 +22,37 @@ const BASE = (process.env.BASE_URL || "https://www.dynastygeneral.app").replace(
 const BYPASS = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
 const OUT = process.env.JOURNEYS_OUT || "journeys-out";
 // Real leagues from evals/fixtures/real-leagues/izzydabomb.json.
-const USER = process.env.JOURNEY_USERNAME || "izzydabomb";
-const LEAGUES = (process.env.JOURNEY_LEAGUES || "1360709342365519872,1392780792911888384").split(",");
+const FIXTURE_USER = "izzydabomb";
+const FIXTURE_LEAGUES = ["1360709342365519872", "1392780792911888384"];
+const USER = process.env.JOURNEY_USERNAME || FIXTURE_USER;
+// Filled by resolveLeagues() before any journey runs.
+let LEAGUES = [];
+
+/**
+ * The league ids the league-page journeys open, always leagues USER is in.
+ * JOURNEY_LEAGUES wins when set. Otherwise the fixture's two for the fixture
+ * user, or USER's first two leagues this season from Sleeper. Incident #433
+ * (2026-12-05): a run dispatched as ladovina11 kept izzydabomb's default
+ * leagues, opened 12 Man. (a league ladovina11 is not in) and filed a
+ * production incident for a journey that could never pass.
+ */
+async function resolveLeagues() {
+  const explicit = (process.env.JOURNEY_LEAGUES || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (explicit.length) return explicit;
+  if (USER.toLowerCase() === FIXTURE_USER) return FIXTURE_LEAGUES;
+  const get = async (u) => {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`${u} returned ${r.status}`);
+    return r.json();
+  };
+  const user = await get(`https://api.sleeper.app/v1/user/${encodeURIComponent(USER)}`);
+  if (!user || !user.user_id) throw new Error(`Sleeper has no user named ${USER}`);
+  const state = await get("https://api.sleeper.app/v1/state/nfl");
+  const leagues = await get(`https://api.sleeper.app/v1/user/${user.user_id}/leagues/nfl/${state.league_season || state.season}`);
+  const ids = (leagues || []).map((l) => l.league_id).slice(0, 2);
+  if (!ids.length) throw new Error(`${USER} has no Sleeper leagues this season`);
+  return ids;
+}
 
 const WIDTHS = [
   { name: "phone", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
@@ -239,7 +268,7 @@ async function lineupPageJourney(page, width, id, nameRe) {
   const body = await page.locator("main").innerText();
   for (const l of links.filter((l) => /sleeper\.(com|app)/.test(l.href))) {
     if (l.action !== "sleeper") problems.push(`a Sleeper link is not the marked one: "${l.text}"`);
-    if (nameRe.test(l.text) || /^open .* in sleeper/i.test(l.text)) problems.push(`Sleeper link promises a league: "${l.text}"`);
+    if ((nameRe && nameRe.test(l.text)) || /^open .* in sleeper/i.test(l.text)) problems.push(`Sleeper link promises a league: "${l.text}"`);
   }
   const promise = body.match(/open [^.\n]{0,40} in Sleeper/i);
   if (promise) problems.push(`copy promises to open a league in Sleeper: "${promise[0]}"`);
@@ -289,7 +318,7 @@ async function lineupPageJourney(page, width, id, nameRe) {
     if (still) problems.push(`after tapping the main action: ${still}`);
     const err = await noErrorBoundary(page);
     if (err) problems.push(`after tapping the main action: ${err}`);
-    if (!nameRe.test(await page.locator("main, body").first().innerText())) problems.push(`league page after the tap does not name ${nameRe.source}`);
+    if (nameRe && !nameRe.test(await page.locator("main, body").first().innerText())) problems.push(`league page after the tap does not name ${nameRe.source}`);
   }
   return problems;
 }
@@ -404,8 +433,20 @@ const JOURNEYS = [
           const p = await check(page);
           if (p) problems.push(`${id}: ${p}`);
         }
+        // The journey is about a manager's own league. A name that is not in
+        // the league is a journey setup error, said plainly, not a 30s crash.
+        if (await page.getByText(new RegExp(`no team for ${USER}`, "i")).count()) {
+          problems.push(`${id}: ${USER} has no team in this league, so the journey cannot check it (set the leagues input to ${USER}'s leagues)`);
+          continue;
+        }
         // The lead decision card opens with "WEEK N · YOUR SEASON"; its headline is the next element.
         const label = page.getByText(/week \d+ \u00b7 your season/i).first();
+        // A missing lead card is a failure at every width. Before 2026-12-05
+        // the desktop run read an empty headline and passed.
+        if (!(await label.count())) {
+          problems.push(`${id}: no "Week N · Your season" lead card on the page`);
+          continue;
+        }
         const lead = label.locator("xpath=following-sibling::*[1]");
         // Actionable intelligence AI1: the lead says a move, or a hold with
         // what would change it. "Nothing to trade" alone is neither.
@@ -433,8 +474,9 @@ const JOURNEYS = [
     pillar: "lineup-waivers",
     story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more (2026-12-04).",
     async run(page, width) {
-      const id = process.env.JOURNEY_LINEUP_LEAGUE || "1360709342365519872"; // 12 Man.
-      return lineupPageJourney(page, width, id, /12 Man/);
+      // 12 Man. for the fixture user; another user's first league otherwise.
+      const id = process.env.JOURNEY_LINEUP_LEAGUE || LEAGUES[0];
+      return lineupPageJourney(page, width, id, id === FIXTURE_LEAGUES[0] ? /12 Man/ : null);
     },
   },
   {
@@ -442,8 +484,10 @@ const JOURNEYS = [
     pillar: "lineup-waivers",
     story: "Isaiah taps \"Fix Finders Keepers lineup\" in the Game Day email and expects to land where he makes the change (2026-12-05).",
     async run(page, width) {
-      const id = process.env.JOURNEY_FIX_LEAGUE || "1344495382889000960"; // Finders Keepers
-      return lineupPageJourney(page, width, id, /Finders Keepers/);
+      // Finders Keepers for the fixture user; another user's second league otherwise.
+      const fixture = USER.toLowerCase() === FIXTURE_USER;
+      const id = process.env.JOURNEY_FIX_LEAGUE || (fixture ? "1344495382889000960" : LEAGUES[1] || LEAGUES[0]);
+      return lineupPageJourney(page, width, id, id === "1344495382889000960" ? /Finders Keepers/ : null);
     },
   },
   {
@@ -471,6 +515,8 @@ const JOURNEYS = [
 
 (async () => {
   mkdirSync(OUT, { recursive: true });
+  LEAGUES = await resolveLeagues();
+  console.log(`[journeys] ${USER} on leagues ${LEAGUES.join(", ")}`);
   const browser = await chromium.launch();
   const report = [];
   let failed = 0;

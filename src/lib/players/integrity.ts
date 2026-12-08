@@ -73,6 +73,14 @@ export function runEngineIntegrityChecks(args: {
   decision: Decision | null;
   rosterPositionsRaw: string[];
   playersFetchedAt: number | null;
+  /**
+   * Who is viewing. A viewer with no Sleeper identity, or one who is not a
+   * member of this league, has no roster to find: that is a missing
+   * identity (the page shows "No team for X"), not a data fault, so
+   * roster_not_found drops to a warning and opens no incident. Omitted:
+   * treated as a member (the strict, pre-2026-12-05 behavior).
+   */
+  viewer?: ViewerIdentity;
 }): IntegrityReport {
   const issues: IntegrityIssue[] = [];
 
@@ -167,13 +175,44 @@ function runDraftedPresenceCheck(args: {
   return issues;
 }
 
+/** The page's viewer: their Sleeper user id and whether they are in the league. */
+export interface ViewerIdentity {
+  sleeperUserId: string | null;
+  isLeagueMember: boolean;
+}
+
+/**
+ * True when the viewer should own a roster here: a known Sleeper user who
+ * is in the league's member list. Only then is "no roster matched" a fault.
+ */
+export function viewerExpectsRoster(viewer: ViewerIdentity | undefined): boolean {
+  if (!viewer) return true;
+  return !!viewer.sleeperUserId && viewer.isLeagueMember;
+}
+
 // 3. Roster identification. find(r => r.is_me) must return non-null
-// or the entire user-roster pipeline is poisoned.
+// or the entire user-roster pipeline is poisoned. Severe only when the
+// viewer is a league member (co-owner mapping, stale id): a signed-out
+// visitor or a name that is not in the league is a warning (incident
+// #432, 2026-12-05: a journey run as ladovina11 on 12 Man.).
 function runRosterIdentificationCheck(args: {
   snap: LeagueSnapshot;
+  viewer?: ViewerIdentity;
 }): IntegrityIssue[] {
   const me = args.snap.rosters.find((r) => r.is_me);
   if (me) return [];
+  if (!viewerExpectsRoster(args.viewer)) {
+    return [
+      {
+        kind: "roster_not_found",
+        severity: "warning",
+        headline: "No roster for this viewer in this league",
+        detail:
+          "The viewer has no Sleeper identity on this request, or is not a member of this league, so there is no roster to match. The page shows league-wide reads and a prompt to sign in or check the name.",
+        evidence: `Total rosters: ${args.snap.rosters.length}; viewer ${args.viewer?.sleeperUserId ?? "unknown"}, league member: ${args.viewer?.isLeagueMember ? "yes" : "no"}`,
+      },
+    ];
+  }
   return [
     {
       kind: "roster_not_found",
