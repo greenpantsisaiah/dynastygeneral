@@ -1,13 +1,18 @@
 /**
  * Homepage message test (bet 1, plan approved by Isaiah 2026-12-08).
  *
- * Three arms, one per feeling, each reached only from its own ad URL:
+ * Arms A to C, one per feeling, each reached only from its own ad URL:
  *   /?utm_source=meta&utm_medium=paid&utm_campaign=msg-test-1&utm_content=arm-a
- * Only the headline and the line under it change. The form, the button, the
- * sample teams and the rest of the page are identical, so a difference in
- * form starts reads as a difference in the message.
+ * On A to C only the headline and the line under it change. The form, the
+ * button, the sample teams and the rest of the page are identical, so a
+ * difference in form starts reads as a difference in the message.
  *
- * Every line here is a row in docs/team/claims-register.md (C-040 arm A, C-041 arm B, C-042 arm C);
+ * Arm D (Isaiah's own bet, 2026-12-09) is a whole page, not two lines: the
+ * founder's story and the four questions he built the product to answer,
+ * each shown with the real product surface (components/landing/founder-story.tsx).
+ * It keeps the same form and button, and is read in the same report table.
+ *
+ * Every line here is a row in docs/team/claims-register.md (C-040 arm A, C-041 arm B, C-042 arm C, C-043 arm D);
  * evals/message-test.test.tsx fails when a line and its row disagree.
  * Client-safe: no server imports.
  */
@@ -15,7 +20,7 @@
 /** utm_campaign that carries the test. Each ad sets utm_content to its arm id. */
 export const MESSAGE_TEST_CAMPAIGN = "msg-test-1";
 
-export const MESSAGE_ARM_IDS = ["arm-a", "arm-b", "arm-c"] as const;
+export const MESSAGE_ARM_IDS = ["arm-a", "arm-b", "arm-c", "arm-d"] as const;
 export type MessageArmId = (typeof MESSAGE_ARM_IDS)[number];
 
 export type MessageArm = {
@@ -26,11 +31,14 @@ export type MessageArm = {
   feeling: string;
   headline: string;
   subhead: string;
+  /** "hero": only the hero's two lines change. "founder": the founder-story page (arm D). */
+  kind: "hero" | "founder";
 };
 
 export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
   "arm-a": {
     id: "arm-a",
+    kind: "hero",
     label: "A, fear of loss",
     feeling: "Fear of losing a must-win week to one wrong start (teams still alive in week 14 and the playoffs).",
     headline: "Don't let one lineup call end your season.",
@@ -38,6 +46,7 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
   },
   "arm-b": {
     id: "arm-b",
+    kind: "hero",
     label: "B, where you stand",
     feeling: "Clarity and pride: knowing your leagues better than your league-mates do (everyone).",
     headline: "See where every one of your teams really stands.",
@@ -45,12 +54,24 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
   },
   "arm-c": {
     id: "arm-c",
+    kind: "hero",
     label: "C, next season",
     feeling: "Hope after a lost season: the itch to plan next year (dynasty teams already out).",
     headline: "Out of the playoffs? Your next season starts now.",
     subhead: "See what kind of team you built in every dynasty league, and the plan for each one.",
   },
+  "arm-d": {
+    id: "arm-d",
+    kind: "founder",
+    label: "D, founder story",
+    feeling: "Trust: a real dynasty player built this to answer his own questions, and it is not a weekend project (Isaiah's bet).",
+    headline: "I wanted an analyst for my fantasy teams. So I built one.",
+    subhead: "Type your Sleeper username and see where each of your teams really stands, and what to do this week.",
+  },
 };
+
+/** The hero-only arms (A to C): the ones whose pages must match outside the two lines. */
+export const HERO_ARM_IDS = MESSAGE_ARM_IDS.filter((id) => MESSAGE_ARMS[id].kind === "hero");
 
 /** The same button on every arm, so only the message differs. */
 export const MESSAGE_TEST_BUTTON = "Show my teams";
@@ -127,15 +148,27 @@ function oneIn(p: number): string {
 
 /**
  * The test's verdict in one or two sentences, with the counts behind it. Pure.
- * - Too early: any arm under MESSAGE_TEST_MIN_VISITS visits.
+ * - Arms with no visits sit out and are named ("Not running yet").
+ * - Too early: fewer than two arms running, or any running arm under
+ *   MESSAGE_TEST_MIN_VISITS visits.
  * - Lead: the best arm starts the form at MESSAGE_TEST_PASS_RATIO times the
  *   worst or more AND that gap would be chance less than
  *   MESSAGE_TEST_MAX_CHANCE of the time. Still a lead, not proof.
  * - Flat: all arms within MESSAGE_TEST_FLAT_POINTS points.
  * - Otherwise no read yet, with the counts and how likely chance is.
  */
-export function messageTestVerdict(arms: ArmReadout[]): string {
-  if (arms.length < MESSAGE_ARM_IDS.length) return "No read yet: no visits on at least one arm.";
+export function messageTestVerdict(all: ArmReadout[]): string {
+  // An arm with no visits has no ad pointing at it yet (arm D started a day
+  // after A to C). It sits out of the read and is named, so the arms that
+  // are running still get a verdict.
+  const arms = all.filter((a) => a.visits > 0);
+  const idle = MESSAGE_ARM_IDS.filter((id) => !arms.some((a) => a.id === id)).map((id) => MESSAGE_ARMS[id].label);
+  const note = idle.length > 0 ? ` Not running yet: ${idle.join(", ")}.` : "";
+  return verdictFor(arms) + note;
+}
+
+function verdictFor(arms: ArmReadout[]): string {
+  if (arms.length < 2) return "No read yet: fewer than two arms have visits.";
   const thinnest = Math.min(...arms.map((a) => a.visits));
   if (thinnest < MESSAGE_TEST_MIN_VISITS) {
     return `No read yet: the thinnest arm has ${thinnest} of ${MESSAGE_TEST_MIN_VISITS} visits.`;
@@ -145,7 +178,7 @@ export function messageTestVerdict(arms: ArmReadout[]): string {
   const worst = sorted[sorted.length - 1];
   const counts = `${countText(best)} vs ${countText(worst)}`;
   if ((rate(best) - rate(worst)) * 100 <= MESSAGE_TEST_FLAT_POINTS) {
-    return `Flat: all three arms start the form within ${MESSAGE_TEST_FLAT_POINTS} points (${counts}), so the message is not the lever.`;
+    return `Flat: all arms start the form within ${MESSAGE_TEST_FLAT_POINTS} points (${counts}), so the message is not the lever.`;
   }
   const chance = chanceOfGap(best.form_starts, best.visits, worst.form_starts, worst.visits);
   const big = rate(best) >= MESSAGE_TEST_PASS_RATIO * rate(worst);

@@ -233,6 +233,7 @@ check("message test: other campaigns never count", armF.message_test?.reduce((n,
 const armMd = renderDailyMarkdown(armF);
 check("message test: section printed with start rates", armMd.includes("**Homepage message test, since") && armMd.includes("| A, fear of loss | 60 | 6 | 10% | 2 |"), armMd);
 check("message test: 6 vs 2 starts is no read yet, with counts", armMd.includes("No read yet: A, fear of loss 6 of 60 visits (10%) vs C, next season 2 of 62 visits (3.2%)") && !/Lead:|Pass:/.test(armMd), armMd);
+check("message test: an arm with no ad yet is named, not blocking the read", armMd.includes("Not running yet: D, founder story."), armMd);
 check("message test: no section with no test traffic", !renderDailyMarkdown(f).includes("Homepage message test"));
 
 if (failed) {

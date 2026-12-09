@@ -551,13 +551,14 @@ const JOURNEYS = [
   {
     id: "ad-arm-lands",
     pillar: "marketing-site",
-    story: "A manager taps one of the three homepage message-test ads (bet 1) and lands on that arm with the signup button in view.",
+    story: "A manager taps one of the homepage message-test ads (bet 1, arms A to D) and lands on that arm with the signup button in view; arm D is the founder-story page.",
     async run(page) {
       // Headlines: src/lib/landing/message-test.ts (MESSAGE_ARMS).
       const ARMS = {
         "arm-a": "Don't let one lineup call end your season.",
         "arm-b": "See where every one of your teams really stands.",
         "arm-c": "Out of the playoffs? Your next season starts now.",
+        "arm-d": "I wanted an analyst for my fantasy teams. So I built one.",
       };
       const problems = [];
       for (const [arm, headline] of Object.entries(ARMS)) {
@@ -572,6 +573,13 @@ const JOURNEYS = [
         const box = await button.boundingBox().catch(() => null);
         const vh = page.viewportSize().height;
         if (!box || box.y + box.height > vh) problems.push(`${arm}: signup button bottom at ${Math.round((box?.y ?? 0) + (box?.height ?? 0))}px, below the ${vh}px screen`);
+        if (arm === "arm-d") {
+          // The four questions each show their visual, and the plan card image loads.
+          const shown = await page.locator("[data-question]").count();
+          if (shown !== 4) problems.push(`arm-d: ${shown} of 4 questions render`);
+          const imgOk = await page.locator('[data-question="plan"] img').evaluate((el) => el.complete && el.naturalWidth > 0).catch(() => false);
+          if (!imgOk) problems.push("arm-d: the plan card image did not load");
+        }
       }
       return problems;
     },

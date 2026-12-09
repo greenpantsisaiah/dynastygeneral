@@ -1,0 +1,85 @@
+/**
+ * Founder-story page copy: homepage message test arm D (Isaiah's bet,
+ * 2026-12-09). Isaiah's four reasons for building Dynasty General, each
+ * written as the question he kept asking, then what the product does about
+ * it today. A copy council argued each line against what ships
+ * (docs/design/2026-12-09-founder-story-page.md); lines the product does not
+ * deliver yet (research back to the 1960s, scenario vignettes, choosing
+ * your own risk level) were cut, not softened into a promise.
+ *
+ * Every public sentence here is a row in docs/team/claims-register.md
+ * (C-043 to C-049); evals/founder-story.test.tsx fails when a line and its
+ * row disagree. Client-safe: no server imports.
+ */
+
+import { PLAN_ORDER, planName } from "@/lib/strategy/posture/plan";
+
+/** "Contender, Win-now push, Middle, Patient build, Teardown or Tank": read from the canonical. */
+export const PLAN_LIST = (() => {
+  const names = PLAN_ORDER.map(planName);
+  return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+})();
+
+export const FOUNDER_KICKER = "Why I built Dynasty General";
+
+/** C-044. Isaiah's background and leagues, in his voice. Facts confirmed by Isaiah before merge. */
+export const FOUNDER_STORY = [
+  "I'm Isaiah. I've founded and built products before, and I worked as a strategic intelligence analyst: the job was telling the person making the call what's really going on and what their options are.",
+  "I play in 8 Sleeper leagues, and no app I tried could tell me what my teams actually were. So I built the analyst I wanted.",
+];
+
+export type FounderQuestion = {
+  id: "plan" | "research" | "trades" | "rooting";
+  /** The question as Isaiah asked it. */
+  question: string;
+  /** What the product does about it today (register row in `claim`). */
+  answer: string;
+  claim: string;
+};
+
+export const FOUNDER_QUESTIONS: FounderQuestion[] = [
+  {
+    id: "plan",
+    question: "Am I contending, rebuilding, or stuck in the middle?",
+    answer: `Every dynasty team gets a plan: ${PLAN_LIST}, read from where you rank in roster value and in future picks. It tells you how far you are from the next plan, what to hold or sell, and when your trade window opens again.`,
+    claim: "C-045",
+  },
+  {
+    id: "research",
+    question: "Do running backs really fall off at 28, or is that just something people say?",
+    answer:
+      "The aging curves come from published research, not hot takes. Running backs lose about a quarter of their fantasy points from age 28 to 29 (Northwestern Sports Analytics Group, 2020), while receivers hold until about 30. Keep-or-sell calls price that drop in.",
+    claim: "C-046",
+  },
+  {
+    id: "trades",
+    question: "Who in my league actually needs what I'm selling?",
+    answer:
+      "When your league's trade window is open, the Tuesday email names the trade worth trying: the player, the manager to ask (one who is short at that position), and what to ask for from their bench or picks.",
+    claim: "C-047",
+  },
+  {
+    id: "rooting",
+    question: "Who am I rooting for this weekend?",
+    answer:
+      "Before the games: your chance to win each matchup, your playoff chance with a win and with a loss, revenge games, and who to root for and against across all your leagues. And your dynasty plan names the teams to root against when you own their 1st.",
+    claim: "C-048",
+  },
+];
+
+/** Under the plan card image (C-045 evidence: the real card, names swapped). */
+export const PLAN_CARD_CAPTION = "A real dynasty team's plan card. League and manager names changed.";
+
+/** Under the age chart: the curve is the engine's own (ageRetention), cited. */
+export const AGE_CHART_CAPTION = "Share of peak production the engine expects, by age. Running back drop from 28 to 29 matches Northwestern Sports Analytics Group (2020).";
+
+export const TRUST_HEADLINE = "Built like a product, not a weekend project.";
+
+/** C-049. Each line is checked by evals/founder-story.test.tsx. */
+export const TRUST_LINES = [
+  "Playoff and title odds come from 5,000 simulated seasons of your league.",
+  "Over 100 automated test suites run before any change ships, and dozens of them run on real league data.",
+  "Every signal we add gets tested against the trade market. None has beaten it yet, so the market still carries most of the weight in a player's value.",
+];
+
+export const FOUNDER_FINAL = "See your teams the way an analyst would.";
