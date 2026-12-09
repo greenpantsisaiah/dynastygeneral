@@ -1,0 +1,101 @@
+/**
+ * Title odds inside the fantasy playoffs (title_odds@v3, issue #324): the
+ * ONE loader every surface reads from playoff_week_start on. Before this the
+ * season simulator stopped at the regular season and every surface went
+ * dark on title odds in exactly the weeks the remaining teams care most.
+ *
+ * It reuses the season simulator's inputs (fetchSeasonMatchups,
+ * loadSimPlayers, buildSimInputFromSleeper: the same team means, sd and
+ * known absences the v2 odds read) and walks Sleeper's posted winners
+ * bracket with simulateBracket. A failed bracket read, or a bracket that
+ * names rosters the league does not have, logs [playoff-sim] (opens an
+ * incident) and returns ok: false; it never guesses.
+ */
+
+import { getMatchups, getWinnersBracket } from "@/lib/sleeper/client";
+import type { SleeperBracketEntry, SleeperLeague, SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
+import { buildSimInputFromSleeper } from "./from-sleeper";
+import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "./load";
+import { bracketSeeds, simulateBracket, type BracketSimResult } from "./bracket-sim";
+
+export const PLAYOFF_ODDS_TYPE = "title_odds@v3";
+
+export interface PlayoffOddsRoster {
+  roster_id: number;
+  players?: string[] | null;
+  settings?: { wins?: number; losses?: number; ties?: number; fpts?: number; fpts_decimal?: number } | null;
+}
+
+export type PlayoffOdds =
+  | (Extract<BracketSimResult, { ok: true }> & {
+      prediction_type: typeof PLAYOFF_ODDS_TYPE;
+      /** The NFL week the odds start from (the first unplayed week). */
+      week: number;
+    })
+  | { ok: false; reason: string };
+
+export async function loadPlayoffOdds(args: {
+  league: SleeperLeague;
+  rosters: PlayoffOddsRoster[];
+  /** First week without final scores (lastCompletedWeek + 1). */
+  firstUnplayedWeek: number;
+  /** Roster whose next title-path game to report (BracketGame). */
+  track?: number;
+  /** Pre-fetched inputs; fetched here when absent. */
+  matchupsByWeek?: Record<number, SleeperMatchup[]>;
+  playersMap?: Map<string, SleeperPlayer>;
+  winners?: SleeperBracketEntry[];
+  sims?: number;
+}): Promise<PlayoffOdds> {
+  const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(args.league);
+  if (args.firstUnplayedWeek < playoffWeekStart) return { ok: false, reason: "the fantasy playoffs have not started" };
+  const settings = (args.league.settings ?? {}) as Record<string, unknown>;
+  const roundType = Number(settings.playoff_round_type ?? 0);
+
+  let winners = args.winners;
+  if (!winners) {
+    try {
+      winners = await getWinnersBracket(args.league.league_id);
+    } catch (err) {
+      console.error("[playoff-sim]", args.league.league_id, "winners bracket read failed", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      return { ok: false, reason: "the playoff bracket could not be read from Sleeper" };
+    }
+  }
+
+  // This week's rows carry today's rosters (the known-absence read); the
+  // simulator itself reads regular-season weeks only.
+  const matchupsByWeek = { ...(args.matchupsByWeek ?? (await fetchSeasonMatchups(args.league))) };
+  if (!matchupsByWeek[args.firstUnplayedWeek]) {
+    matchupsByWeek[args.firstUnplayedWeek] = await getMatchups(args.league.league_id, args.firstUnplayedWeek).catch(() => []);
+  }
+  const playersMap =
+    args.playersMap ??
+    (await loadSimPlayers({ rosterPlayerIds: args.rosters.flatMap((r) => r.players ?? []), matchupsByWeek }));
+  const season = buildSimInputFromSleeper({
+    rosterIds: args.rosters.map((r) => r.roster_id),
+    matchupsByWeek,
+    firstUnplayedWeek: args.firstUnplayedWeek,
+    playoffWeekStart,
+    playoffTeams,
+    medianGame,
+    players: playersMap,
+  });
+
+  const res = simulateBracket(
+    {
+      season,
+      winners,
+      firstUnplayedWeek: args.firstUnplayedWeek,
+      playoffWeekStart,
+      roundType,
+      seeds: bracketSeeds(args.rosters),
+    },
+    { sims: args.sims, track: args.track },
+  );
+  if (!res.ok) {
+    // An unposted bracket is a normal state early in week 1; a malformed one is a fault.
+    if (!/not posted/.test(res.reason)) console.error("[playoff-sim]", args.league.league_id, res.reason);
+    return res;
+  }
+  return { ...res, prediction_type: PLAYOFF_ODDS_TYPE, week: args.firstUnplayedWeek };
+}
