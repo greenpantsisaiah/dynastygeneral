@@ -20,6 +20,7 @@
     "check:purpose": "tsx --tsconfig tsconfig.json scripts/purpose/check-pr.ts",
     "journeys": "node scripts/journeys/run.cjs",
     "test:coach-prompt": "tsx --tsconfig tsconfig.json evals/coach-prompt.test.ts",
+    "test:coach-eval-gate": "tsx --tsconfig tsconfig.json evals/coach-eval-gate.test.ts",
     "coach:eval": "tsx --tsconfig tsconfig.json scripts/coach-eval.ts",
     "test:owner-rules": "tsx --tsconfig tsconfig.json evals/owner-rules.test.ts",
     "test:signup-source": "tsx --tsconfig tsconfig.json evals/signup-source.test.ts",

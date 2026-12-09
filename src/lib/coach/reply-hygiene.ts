@@ -13,6 +13,7 @@
 
 /** Plain words for the fields Coach is most tempted to cite. */
 import { BANNED_PHRASES } from "@/lib/voice/tagline-rules";
+import { VARIANT_LABELS } from "@/lib/players/projections";
 
 /**
  * Banned voice phrases (BANNED_PHRASES, OR20 and the voice rule) found in a
@@ -42,6 +43,21 @@ const PLAIN: Record<string, string> = {
   contend_or_sell: "the contend-or-sell read",
   snap_share: "snap share",
   player_values_present: "player values",
+  // The pool, the draft log and ADP sources (coach-eval hard fails
+  // 2026-12-04 / 12-06: q015 adp_variant, isaiah-017 top_available,
+  // isaiah-050 player_id).
+  top_available: "the players still available",
+  picks_made: "the draft log",
+  player_id: "player",
+  adp_variant: "ADP source",
+  adp_source: "ADP source",
+  adp_alternatives: "the other ADP sources",
+  board_candidates: "the board's options",
+  player_values: "player values",
+  pick_values: "pick values",
+  ...Object.fromEntries(
+    Object.entries(VARIANT_LABELS).map(([key, label]) => [key, `${label} ADP`]),
+  ),
 };
 
 /** Every object key in a context payload (recursive). */

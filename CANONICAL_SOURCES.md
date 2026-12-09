@@ -667,7 +667,8 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 - **Canonical**: `scrubFieldNames(reply, keys)` + `contextKeys(payload)` in `src/lib/coach/reply-hygiene.ts`, run on every Coach reply; leaks log `[coach:field-leak]` (opens an incident). Prompt rule "Write for a phone" in the Coach route.
 - **Anti-pattern**: a reply that cites a context key (`taxi_advisable`) instead of plain words.
-- **Bug class avoided**: 2026-12-03 Isaiah, Europa: "it's almost incomprehensible". Locked by `evals/drop-call.test.ts`.
+- **ADP sources in words**: Coach reads each player's ADP source as plain words (`adp_source`, from `adpSourceLabel(variant)` in `src/lib/players/projections.ts`, "Dynasty SF ADP"), never the Sleeper key, and the shared prompt names no key to cite. The scrub's plain-word map covers the pool, draft log and ADP keys too.
+- **Bug class avoided**: 2026-12-03 Isaiah, Europa: "it's almost incomprehensible". 2026-12-04 and 12-06 coach-eval hard fails: q015 printed `adp_variant`, isaiah-017 `top_available`, isaiah-050 `player_id`. Locked by `evals/drop-call.test.ts` and `evals/coach-prompt.test.ts` (1c, real-league snapshot).
 
 ### Trade window and season clock for Coach (league_state)
 

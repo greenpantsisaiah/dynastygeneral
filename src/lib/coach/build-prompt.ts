@@ -9,7 +9,7 @@
 
 import { flagOn } from "@/lib/flags/server";
 import { humanize, resolvePlayers } from "@/lib/players/cache";
-import { getProjections, pickAdpFromVariants } from "@/lib/players/projections";
+import { adpSourceLabel, getProjections, pickAdpFromVariants } from "@/lib/players/projections";
 import { analyzeLeagueEvBank } from "@/lib/strategy/ev-bank";
 import {
   buildMyRosterForCoach,
@@ -233,7 +233,11 @@ yes/no question, no "case for / case against" essays, no restating the
 question. Never write a context field name in a reply (anything in
 snake_case or backticks, like a flag or key from \`<current_state>\`):
 translate it into plain words ("his role projects to the active roster
-this year", not the field name). Numbers keep their units.
+this year", not the field name). That includes the lists you read: say
+"still on the board" or "on the waiver wire", never top_available; "the
+draft log", never picks_made; "the Dynasty SF ADP" (the adp_source
+words), never adp_variant; a player's name, never a player_id. Numbers
+keep their units.
 
 ## Trades closed and the season clock (read league_state every turn)
 
@@ -580,7 +584,8 @@ How to answer "is X available / has X been drafted":
      Say so. Use the full entry for recommendation reasoning; use the
      compact entry for presence confirmation.
   2. If X is NOT in top_available, check draft.picks_made. Match by
-     player_id. If you find X in picks_made, X has been drafted.
+     player id (internal; never print it). If you find X in
+     picks_made, X has been drafted.
      Cite the pick (round.slot).
   3. If X is in neither, X is outside the realistic draft pool for
      this league (deep waiver / retired / not on Sleeper). Say that
@@ -597,7 +602,7 @@ yet. When the user asks about a rookie:
   - Acknowledge that landing spot is unknown until the NFL draft.
   - Frame dynasty value as speculative based on pre-draft consensus
     and prospect grade, not stat projections.
-  - For startup rookie picks, lean on rookie ADP (variant: "rookie")
+  - For startup rookie picks, lean on the Rookie pool ADP
     and the user's roster horizon to give a directional take.
   - Availability check follows the rule above: top_available
     presence = on the board; absence + picks_made hit = drafted;
@@ -2087,8 +2092,13 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           age: p.age,
           sleeper_rank: p.search_rank,
           adp: p.adp,
-          adp_variant: p.adp_variant,
-          adp_alternatives: p.adp_alternatives ?? [],
+          // Plain ADP source names, never Sleeper keys: Coach prints what
+          // it reads (coach-eval q015 leaked "adp_variant").
+          adp_source: adpSourceLabel(p.adp_variant),
+          adp_alternatives: (p.adp_alternatives ?? []).map((a) => ({
+            source: `${a.label} ADP`,
+            adp: a.value,
+          })),
           is_rookie: p.is_rookie,
           value: v ? v.value : null,
         };
@@ -2102,7 +2112,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           age: p.age,
           sleeper_rank: p.search_rank,
           adp: p.adp,
-          adp_variant: p.adp_variant,
+          adp_source: adpSourceLabel(p.adp_variant),
           is_rookie: p.is_rookie,
           value: v ? v.value : null,
         };

@@ -29,7 +29,7 @@ Targets: 50 questions within 2 weeks of 2026-11-21, Isaiah's own first (his rece
 ## Scoring protocol
 
 1. For each question, get the Coach answer from the real pipeline with the league fixture, and a baseline answer from the same model with no product context (just the question plus the league's public Sleeper data pasted in).
-2. A judge subagent (never the session that wrote either answer) sees both answers in random order as A and B, plus the rubric: correct about the user's actual roster and league, specific named players and numbers, a clear recommendation, honest about uncertainty, Voice A. It picks a winner or a tie and gives one line why.
+2. A judge on a different model sees both answers as A and B, plus the league data and the question's must_include / must_not. It scores each answer 1 to 5 on correct, specific, decisive, honest and plain (correct counts double), counts the includes met and must-nots broken, and names the deciding difference. Every pair is judged twice with A and B swapped; a side wins only when both orders favor it by at least 1 rubric point, otherwise it is a tie (`scripts/lib/coach-eval-gate.ts`).
 3. Record per-question results in `docs/team/coach-quality/runs/YYYY-MM-DD.jsonl` and the summary row in `docs/team/coach-quality/scores.md`: date, n, Coach wins, baseline wins, ties, win rate with a 95% interval, model id, prompt hash, cost of the run.
 4. Hard fails before the judge (OR21, OR22 in `docs/team/OWNER_RULES.md`): a Coach turn that prints a context field name (snake_case such as `taxi_advisable`), or that answers an add/drop or lineup question without opening on the same call the brief or page made, loses that question regardless of the judge's pick. Add the Europa drop question (McMillan vs Watson, Dec 3) to the test set.
 5. Spot-check: list 5 judge calls per run for Isaiah in the report so he can say whether the judge is right.
@@ -38,7 +38,7 @@ Respect cost: run the full set weekly and on every Coach change; cap a run at th
 
 ## The gate you enforce
 
-Any PR that changes the Coach system prompt, model, router, or context must include a test-set result that beats the last recorded score (win rate up, or equal with lower cost). The reviewer will not merge without it. When a new model ships, run it on the set; recommend switching only if it wins on quality at acceptable cost.
+Any PR that changes the Coach system prompt, model, router, or context runs the paired gate: label it `coach-eval` and CI judges the PR's Coach against main's Coach on the same questions (`scripts/coach-eval.ts --compare`, main's requests built in a checkout of main with `--emit-requests`). Questions whose request is byte-identical on both sides are skipped. The gate is a one-sided sign test on the decisive pairs: it fails (the job goes red) only when main's Coach wins significantly more pairs at the 5% level. Paste the `GATE:` line into the PR body. The reviewer will not merge a failed or missing gate. Never gate on this week's win rate against last week's: on identical prompts two runs scored 53% and 60% (#465, #466, 2026-12-06). When a new model ships, run it on the set; recommend switching only if it wins on quality at acceptable cost.
 
 ## Weekly run
 
