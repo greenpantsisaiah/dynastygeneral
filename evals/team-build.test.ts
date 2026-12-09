@@ -200,7 +200,6 @@ async function main() {
   check("the /home map has id builds (the email's link target)", html.includes('id="builds"'));
   check("the /home map draws every roster", (html.match(/<circle /g) ?? []).length === 2 * rostersInSnapshot, String((html.match(/<circle /g) ?? []).length));
   check("the /home map labels each of the reader's teams", homeLeagues.every((l) => html.includes(`>${l.leagueName.replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu, "").trim().slice(0, 13)}`)));
-  check("the /home map steps the floating pills aside", /id="builds" data-floating-avoid=""/.test(html));
   const homeSrc = fs0.readFileSync("src/app/home/page.tsx", "utf8");
   check("a signed-out tap on the emailed map gets the map view, not the login wall (before the redirect)", homeSrc.indexOf("item === BUILDS_ITEM") > 0 && homeSrc.indexOf("item === BUILDS_ITEM") < homeSrc.indexOf("redirect(loginHref)") && /readMapQuery\(mapD/.test(homeSrc));
   const feedSrc = fs0.readFileSync("src/components/home/decision-feed.tsx", "utf8");

@@ -173,6 +173,53 @@ async function uncovered(page, locator, label) {
   return hit ? `${label} is covered by a floating element ("${hit}")` : null;
 }
 
+/**
+ * Nothing fixed in the viewport sits on page text at rest (issue #260: the
+ * What's new and Feedback pills covered the first decision on phones in
+ * four council runs). Every visible element with position: fixed (not the
+ * top bar, not an overlay the user opened) is measured against every text
+ * box in the first screen; any intersection fails. Class guard: a new
+ * floater on any page fails here, not in a council run.
+ */
+async function nothingFloatsOverContent(page) {
+  const hits = await page.evaluate(() => {
+    const vis = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+    const floaters = [];
+    for (const el of document.querySelectorAll("body *")) {
+      const cs = getComputedStyle(el);
+      if (cs.position !== "fixed" || cs.visibility === "hidden" || cs.display === "none") continue;
+      if (el.closest("header") || el.getAttribute("role") === "dialog" || el.closest("[role=dialog]")) continue;
+      const r = el.getBoundingClientRect();
+      if (vis(r)) floaters.push({ el, r });
+    }
+    const out = [];
+    if (!floaters.length) return out;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      if (!n.textContent.trim()) continue;
+      const host = n.parentElement;
+      if (!host || host.closest("header")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const tr of range.getClientRects()) {
+        if (!vis(tr)) continue;
+        for (const f of floaters) {
+          if (f.el.contains(host)) continue;
+          const x = Math.min(tr.right, f.r.right) - Math.max(tr.left, f.r.left);
+          const y = Math.min(tr.bottom, f.r.bottom) - Math.max(tr.top, f.r.top);
+          if (x > 1 && y > 1) {
+            out.push(`"${(f.el.innerText || f.el.tagName).trim().slice(0, 24)}" covers "${n.textContent.trim().slice(0, 40)}"`);
+            if (out.length >= 3) return out;
+          }
+        }
+      }
+    }
+    return out;
+  });
+  return hits.length ? `a floating element covers page text: ${hits.join("; ")}` : null;
+}
+
 // Signed-in journeys (launch gate, 2026-12-04). With HEALTH_TOKEN set, the
 // runner signs in as the fixed test account through /api/ops/journey-signin
 // (src/lib/auth/journey-signin.ts) and walks /home, every league page and
@@ -260,7 +307,7 @@ function namesIn(move) {
 async function lineupPageJourney(page, width, id, nameRe) {
   const problems = [];
   await open(page, `/lineup/${id}?u=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
-  for (const check of [noHorizontalScroll, noErrorBoundary]) {
+  for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
     const p = await check(page);
     if (p) problems.push(`${width}: ${p}`);
   }
@@ -335,11 +382,16 @@ const JOURNEYS = [
       await signIn(page);
       const secs = (Date.now() - t0) / 1000;
       if (secs > 20) problems.push(`sign-in to a loaded /home took ${secs.toFixed(1)} s`);
-      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+      for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
         const p = await check(page);
         if (p) problems.push(p);
       }
       if ((await homeTileCount(page)) === 0) problems.push("/home shows no league tiles");
+      // /account is the other signed-in page the pills sat on (#260).
+      await open(page, "/account", { waitUntil: "networkidle", timeout: 60_000 });
+      const acct = await nothingFloatsOverContent(page);
+      if (acct) problems.push(`/account: ${acct}`);
+      await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
       return problems;
     },
   },
@@ -466,7 +518,7 @@ const JOURNEYS = [
       const problems = [];
       for (const id of LEAGUES) {
         await open(page, `/leagues/${id}?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
-        for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
           const p = await check(page);
           if (p) problems.push(`${id}: ${p}`);
         }
@@ -534,10 +586,15 @@ const JOURNEYS = [
     async run(page) {
       const problems = [];
       await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
-      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+      for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
         const p = await check(page);
         if (p) problems.push(p);
       }
+      // /pricing is where the paid funnel lands; the pills sat on it (#260).
+      await open(page, "/pricing", { waitUntil: "networkidle", timeout: 60_000 });
+      const pricing = await nothingFloatsOverContent(page);
+      if (pricing) problems.push(`/pricing: ${pricing}`);
+      await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
       const input = page.locator("input:not([type=hidden]), textarea").first();
       if ((await input.count()) === 0) problems.push("no signup field on the homepage");
       else {

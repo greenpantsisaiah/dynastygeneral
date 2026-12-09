@@ -79,12 +79,13 @@ export function UserMenu({ name, email, avatarUrl, tier }: Props) {
         <span className="hidden max-w-[120px] truncate sm:inline">
           {name ?? email?.split("@")[0] ?? "Account"}
         </span>
+        {/* Phone: the plan pill moves into the menu ("Free plan" / "Pro plan") so the bar fits What's new and Feedback at 390px (#260). */}
         {tier === "pro" ? (
-          <span className="rounded-full bg-success/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-success">
+          <span className="hidden rounded-full bg-success/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-success sm:inline">
             Pro
           </span>
         ) : (
-          <span className="rounded-full bg-muted/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
+          <span className="hidden rounded-full bg-muted/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted sm:inline">
             Free
           </span>
         )}
