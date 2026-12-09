@@ -91,6 +91,7 @@
     "test:seller-line-offers": "tsx --tsconfig tsconfig.json evals/seller-line-offers.test.ts && tsx --tsconfig tsconfig.json evals/seller-line-offers.test.ts --week13",
     "test:game-day": "tsx --tsconfig tsconfig.json evals/game-day.test.ts",
     "test:game-day-early-calls": "tsx --tsconfig tsconfig.json evals/game-day-early-calls.test.ts",
+    "test:short-name": "tsx --tsconfig tsconfig.json evals/short-name.test.ts",
     "test:send-now-result": "tsx --tsconfig tsconfig.json evals/send-now-result.test.ts",
     "test:actionable-intelligence": "tsx --tsconfig tsconfig.json evals/actionable-intelligence.test.ts",
     "test:real-league-snapshot": "tsx --tsconfig tsconfig.json evals/real-league-snapshot.test.ts",

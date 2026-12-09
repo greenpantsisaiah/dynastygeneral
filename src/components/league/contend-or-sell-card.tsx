@@ -9,6 +9,7 @@
  */
 
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
+import { shortNamer } from "@/lib/players/short-name";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { STANCE_SCORE, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { keepOrSellView, type KeepOrSellView } from "@/lib/decisions/keep-or-sell-view";
@@ -162,7 +163,7 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
           </ul>
           {worthListing.length === v.candidates.length && v.candidates.length > 1 && (
           <p className="mt-2 text-xs text-muted-2">
-            Selling {v.candidates.map((c) => c.player.name.split(" ").slice(-1)[0]).join(" and ")} together: chance to win the league {fmtPct(v.odds.title_pct)} to {fmtPct(v.package.title_pct_if_sold)},
+            Selling {((nm) => v.candidates.map((c) => nm(c.player.name)).join(" and "))(shortNamer(v.candidates.map((c) => c.player.name), { suffix: false }))} together: chance to win the league {fmtPct(v.odds.title_pct)} to {fmtPct(v.package.title_pct_if_sold)},
             about {valuePts(v.package.value_kept_by_selling)} kept. Contender premium is unknown and priced
             at 0, so ask for market value, not more.
           </p>
