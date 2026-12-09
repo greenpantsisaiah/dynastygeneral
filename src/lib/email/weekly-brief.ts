@@ -10,8 +10,8 @@
  */
 
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
-import { COMPACT_PLAN_ROWS, deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
-import { MAX_HTML_BYTES, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
+import { COMPACT_STEPS, deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
+import { MAX_HTML_BYTES, leagueFacts, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
@@ -22,7 +22,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * button) for that send went to the admin list and nobody held it
  * (src/lib/email/holds.ts), so a new template always reaches Isaiah first.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-05.desk-builds";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-08.desk-lookback-grading";
 
 export type { BriefTier, DeskLeague };
 
@@ -103,17 +103,23 @@ export function composeWeeklyBrief(args: {
   let html = renderDeskHtml(r);
   let text = renderDeskText(r);
   // Size fallback: Gmail clips past ~102 KB, so the lint holds an email over
-  // MAX_HTML_BYTES. Before that hold, shorten the plans section (one line per
-  // plan, then the first few plus a link) so a reader with many leagues still
-  // gets the brief (2026-12-08: a 24-league reader rendered 132 KB).
+  // MAX_HTML_BYTES. Before that hold, shorten step by step (COMPACT_STEPS:
+  // the plans section, then quiet week rows, then the map payload) so a
+  // reader with many leagues still gets the brief (2026-12-08: a 24-league
+  // reader rendered 132 KB, then 98 KB with only the plans shortened, #529).
+  // An email under the limit renders exactly as before.
   const compacted: string[] = [];
-  for (const level of [1, 2] as const) {
-    if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES || !model.plans) break;
-    html = renderDeskHtml({ ...r, compact: level });
-    text = renderDeskText({ ...r, compact: level });
-    compacted.push(level === 1 ? "each plan printed as one line" : `the first ${COMPACT_PLAN_ROWS} plans printed as one line, the rest named with a link`);
+  for (const step of COMPACT_STEPS) {
+    if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES) break;
+    if (step.level <= 2 && !model.plans) continue;
+    if (step.level >= 4 && !model.builds) continue;
+    html = renderDeskHtml({ ...r, compact: step.level });
+    text = renderDeskText({ ...r, compact: step.level });
+    compacted.push(step.reason);
   }
   const { items, digest } = buildDecisionItems({ model, season });
+  // Which leagues print each sentence: a fact true in two leagues is kept in both (2026-12-08, #539 to #543).
+  const facts = leagueFacts(model, items.filter((i) => i.delivery.emailed), userSuppliedNames(model));
   const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
     model,
     html,
@@ -123,6 +129,7 @@ export function composeWeeklyBrief(args: {
     expectedLeagueIds: args.expectedLeagueIds ?? args.leagues.map((l) => l.leagueId),
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
+    facts,
   })];
   let lint = runLint();
   // A sentence that renders twice is cut from its later spot, then the lint
@@ -131,7 +138,7 @@ export function composeWeeklyBrief(args: {
   // The hidden inbox preheader repeats the subject on purpose and comes
   // first in the HTML, so it never counts: cutting the "later" copy there
   // would empty the visible hero instead (reviewer, PR #345).
-  const dups = repeatedSentences(visibleText(withoutHiddenPreheader(html)));
+  const dups = repeatedSentences(visibleText(withoutHiddenPreheader(html)), facts);
   if (dups.length) {
     const fixed = dropRepeatedSentences(html, text, dups);
     if (fixed.removed.length) {

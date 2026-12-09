@@ -59,11 +59,13 @@ When Isaiah gives feedback in chat, it is never one fixer's job. The coordinator
 
 ## The activity log
 
-One issue per week labelled `activity-log`, titled `Team activity, week of <Monday date>`. Every scheduled run, including runs that found nothing to do, adds exactly one comment:
+One issue per week labelled `activity-log`, titled `Team activity, week of <Monday date>`. Every scheduled run that did work adds exactly one comment. A run that found nothing new since its last comment adds none (`docs/team/SCHEDULE.md`, "Every run starts from what changed"); the next run then looks back from the last real comment.
 
 ```
 <seat> <YYYY-MM-DD HH:MM CT>: <what it did in one line>. Links: <PRs/issues>. Next: <one line or "none">.
 ```
+
+The comment names the "since" the run used and the change it acted on, for example `QA 2026-12-08 09:47 CT: since 07:47, #530 got 2 commits and the brief sends in 21h; rescored #530 (pass), pre-send brief check on 9 rosters (pass)...`.
 
 If the current week's issue does not exist yet, the first run of the week creates it. The chief of staff reads this issue (not a pile of reports) to write the Monday brief, and the evaluator grades from the artifacts it links.
 

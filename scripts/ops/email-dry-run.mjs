@@ -17,7 +17,11 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const env = process.env;
-const EMAIL_LOG_TITLE = "Email practice runs (weekly brief)";
+// EMAIL=game-day renders the game-day email instead (2026-12-07: check a
+// held manager is back in the Saturday set without asking Isaiah to send).
+const EMAIL = env.EMAIL === "game-day" ? "game-day" : "weekly-brief";
+const EMAIL_NAME = EMAIL === "game-day" ? "game-day email" : "weekly brief";
+const EMAIL_LOG_TITLE = `Email practice runs (${EMAIL_NAME})`;
 const DRY = env.DRY_RUN === "1";
 const TOKEN = (env.HEALTH_TOKEN || "").trim();
 
@@ -43,17 +47,27 @@ const LABEL = {
   held: "HELD",
   already_sent: "already sent this week",
   deferred: "not reached in time",
+  opted_out: "opted out",
+  flag_off: "email flag off",
+  no_email: "no email address",
+  undeliverable: "address undeliverable",
+  no_unsubscribe_link: "no unsubscribe link",
+  no_read: "league read failed",
+  nothing_to_set: "nothing to set this week",
 };
 
 export function report(body) {
   const rows = body.audit ?? [];
   const count = (s) => rows.filter((r) => r.status === s).length;
   const held = rows.filter((r) => r.status === "held");
-  const head = `**${count("would_send") + count("would_send_flagged")} of ${rows.length} would send** (${count("would_send_flagged")} with a flagged line), **${held.length} held**, ${count("already_sent")} already sent, ${count("deferred")} not reached in time. Template ${body.template ?? "?"}, ${body.week ?? ""}.`;
+  const other = Object.keys(LABEL)
+    .filter((s) => !["would_send", "would_send_flagged", "held", "already_sent", "deferred"].includes(s) && count(s) > 0)
+    .map((s) => `${count(s)} ${LABEL[s]}`);
+  const head = `**${count("would_send") + count("would_send_flagged")} of ${rows.length} would send** (${count("would_send_flagged")} with a flagged line), **${held.length} held**, ${count("already_sent")} already sent, ${count("deferred")} not reached in time${other.length ? `, ${other.join(", ")}` : ""}. Template ${body.template ?? "?"}, ${body.week ?? ""}.`;
   const esc = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
   const table = rows.length
     ? ["| Person | Result | Leagues | Why held | Flagged lines | Repeats cut | Shortened to fit |", "| --- | --- | --- | --- | --- | --- | --- |",
-       ...rows.map((r) => `| ${esc(r.user)} | ${LABEL[r.status] ?? r.status} | ${r.leagues} | ${esc(r.block.join("; "))} | ${esc(r.warn.join("; "))} | ${r.repaired.length} | ${esc((r.compacted ?? []).join("; "))} |`)].join("\n")
+       ...rows.map((r) => `| ${esc(r.user)} | ${LABEL[r.status] ?? r.status} | ${r.leagues ?? ""} | ${esc((r.block ?? []).join("; "))} | ${esc((r.warn ?? []).join("; "))} | ${(r.repaired ?? []).length} | ${esc((r.compacted ?? []).join("; "))} |`)].join("\n")
     : "_No recipients rendered._";
   return { head, table, held };
 }
@@ -64,7 +78,7 @@ async function main() {
     process.exit(1);
   }
   const origin = await canonicalOrigin((env.PROD_URL || "https://www.dynastygeneral.app").replace(/\/$/, ""));
-  const res = await fetch(`${origin}/api/ops/email-dry-run?email=weekly-brief`, { headers: { authorization: `Bearer ${TOKEN}` }, signal: AbortSignal.timeout(320_000) });
+  const res = await fetch(`${origin}/api/ops/email-dry-run?email=${EMAIL}`, { headers: { authorization: `Bearer ${TOKEN}` }, signal: AbortSignal.timeout(320_000) });
   const body = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}, unreadable body` }));
   const when = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
   let text;
@@ -84,11 +98,11 @@ async function main() {
   const found = JSON.parse(gh(["api", `repos/${repo}/issues?state=open&per_page=100`, "--jq", `[.[] | select(.title == "${EMAIL_LOG_TITLE}") | .number]`]) || "[]");
   let num = found[0];
   if (!num) {
-    num = JSON.parse(gh(["api", `repos/${repo}/issues`, "-f", `title=${EMAIL_LOG_TITLE}`, "-f", "body=Every email practice run (scripts/ops/email-dry-run.mjs) comments here. It renders each person's brief and never sends."])).number;
+    num = JSON.parse(gh(["api", `repos/${repo}/issues`, "-f", `title=${EMAIL_LOG_TITLE}`, "-f", `body=Every ${EMAIL_NAME} practice run (scripts/ops/email-dry-run.mjs) comments here. It renders each person's email and never sends.`])).number;
   }
   gh(["api", `repos/${repo}/issues/${num}/comments`, "-F", "body=@-"], text);
   if (held.length) {
-    const title = `Email practice run: ${held.length} weekly brief${held.length === 1 ? "" : "s"} would be held`;
+    const title = `Email practice run: ${held.length} ${EMAIL_NAME}${held.length === 1 ? "" : "s"} would be held`;
     const why = [...new Set(held.flatMap((h) => h.block))].map((b) => `- ${b}`).join("\n");
     gh(["api", `repos/${repo}/issues`, "-f", `title=${title}`, "-f", "labels[]=incident", "-F", "body=@-"],
       `The practice run found emails that would be held. Fix before the send.\n\n${why}\n\nFull table: #${num}`);

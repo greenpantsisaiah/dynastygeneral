@@ -71,6 +71,7 @@ import {
 import { enrichArchetypeWithTargets } from "@/lib/strategy/player-suggestions/play-targets";
 import { ContenderOutlookCard } from "@/components/league/contender-outlook-card";
 import { ContendOrSellCard } from "@/components/league/contend-or-sell-card";
+import { keepOrSellView } from "@/lib/decisions/keep-or-sell-view";
 import { SeasonStrip } from "@/components/league/season-strip";
 import { SeasonStandings, type SeasonStandingsRow } from "@/components/league/season-standings";
 import { loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
@@ -2283,6 +2284,11 @@ async function LeagueHub({
     planLeague && planRead
       ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null })
       : null;
+  // The keep-or-sell card reads the same call the plan card's sale test reads,
+  // so the two cards never disagree on hold or sell (issue #564).
+  const keepOrSell = contendOrSell
+    ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null })
+    : null;
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = (() => {
     const others = (weekInputs?.leagues ?? []).filter((l) => l.leagueId !== leagueId && l.plan && l.plan.category !== "balanced");
@@ -2856,7 +2862,7 @@ async function LeagueHub({
 
               {inSeasonLayout && contendOrSell && showContendOrSellCard && (
                 <div className="mt-6">
-                  <ContendOrSellCard verdict={contendOrSell} />
+                  <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                 </div>
               )}
 
@@ -3305,7 +3311,7 @@ async function LeagueHub({
                       />
                     )}
                     {contendOrSell && showContendOrSellCard && !inSeasonLayout && (
-                      <ContendOrSellCard verdict={contendOrSell} />
+                      <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                     )}
                     {/* A 5-year contender forecast is dynasty and keeper
                         framing; redraft and best ball rosters reset. */}

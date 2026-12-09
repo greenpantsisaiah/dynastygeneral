@@ -345,6 +345,7 @@ export const PILLARS: Pillar[] = [
       "src/lib/email/sender.ts",
       "src/lib/email/recipient.ts",
       "src/lib/email/holds.ts",
+      "src/lib/email/held-ledger.ts",
       "src/lib/email/lint-policy.ts",
       "src/lib/email/unsubscribe.ts",
       "src/lib/email/subscriptions.ts",
@@ -534,8 +535,16 @@ export const PILLARS: Pillar[] = [
       "src/lib/growth/**",
       "src/lib/email/welcome-*.ts",
       "src/app/api/cron/welcome-notice/**",
+      "src/proxy.ts",
     ],
     journeys: [
+      {
+        id: "signed-in-skips-homepage",
+        story: "Isaiah, signed in, types dynastygeneral.app and expects his own teams, not the signup page.",
+        passes_when: "At 390px and 1280px a signed-in visit to / lands on /home with its utm tags, shows no signup copy, /pricing's See your teams opens /home, and signed-out visitors (ads, the homepage message test) still get the homepage.",
+        status: "live",
+        test: "scripts/journeys/run.cjs",
+      },
       {
         id: "signup-first-read",
         story: "A new manager enters a Sleeper username on a phone.",

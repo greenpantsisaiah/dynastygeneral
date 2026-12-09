@@ -192,6 +192,27 @@ Standard: the charter's stop rules; LTV above CAC.
 | 1 | Agreement with Isaiah's monthly blind grades | Metric | 8 of 10 or higher per seat | T1 |
 | 2 | Scores with quoted evidence | Metric | 100% | T1 |
 
+## Owner trust evals (pass or fail, from the frustration codebook)
+
+Built 2026-12-08 from `docs/team/FRUSTRATION_CODEBOOK.md` (74 coded frustrations, Nov 21 to Dec 8). Each eval is pass or fail per week for the seat named. A fail on E1 to E6 is a failing week for that seat whatever its other scores, like U0 and U1, and the Monday brief says so by name. The evaluator scores them from artifacts: the project chat, thread messages to Isaiah, PR and issue timestamps, Stripe events and the daily report.
+
+| # | Eval | Codes | Seat | Pass when | Fail example |
+|---|---|---|---|---|---|
+| E1 | People and money same day (OR23) | A1, K4 | Customer and revenue desk; coordinator + chief of staff | Every paying change and new real signup this week reached Isaiah the same day, first line, by name; every unknown account got a yes/no ask that day | Dec 5 to 8: "Paying now: 2" sat in report bodies 3 days and was filed as a data bug |
+| E2 | Asks are yes/no with clicks (OR24) | K1, K2 | Coordinator + chief of staff | 100% of owner asks open with one yes/no question, give exact clicks, and use no team words | Dec 7: click-tracking ask buried in prose; Dec 6: "freeze" |
+| E3 | No repeat or avoidable asks (OR25) | A3 | Coordinator + chief of staff; the seat that raised the ask | 0 asks for something memory or a platform job already had; 0 asks later traced to a non-owner cause | Nov 26 mailing address asked a third time; HEALTH_TOKEN re-set twice for a redirect bug |
+| E4 | Ready means walked (OR26) | A4 | The seat that said "ready" | Every "ready" this week listed the journeys walked with phone and desktop screenshots, and Isaiah found no blocker within 48 hours | Dec 3: ads called ready from the homepage alone |
+| E5 | Approved work ships (OR27) | A5 | Coordinator + chief of staff; product lead | Every PR or issue Isaiah approved or asked for merged within 2 days, or he got a one-line owner and date | PR #267 (funnel) asked Nov 30, carried by #451 Dec 6 |
+| E6 | No repeated class | all | Every seat | No severity-2 or 3 incident this week in a code that already has an eval, rule or check | A1 four times (Nov 28, Nov 30, Dec 7, Dec 8) |
+| E7 | Facts true at send | R1, R6 | Engineers; stats steward; design QA | 0 wrong football facts or surface disagreements reached Isaiah or a user | Dec 7 brief: Sanders Out, Cousins 10.2, bye-week swap |
+| E8 | Every link lands | R2 | Engineers; design QA | Every CTA in every send and on /home clicked through in CI to the promised place | Dec 4: "Open 12 Men in Sleeper" opened another league |
+| E9 | Matches the approved design | R4 | Design QA | Side-by-side per section with the approved mockup on every user-facing PR | Dec 5 root-for section drift ("so rookie") |
+| E10 | Every item carries a move (OR1) | P1 | Product lead; design QA | Every section in a send ends in a move or an explicit "no change, here is why" | Dec 5: game day 90% "don't change anything" |
+| E11 | Gates protect users or they go | P3 | Coordinator + chief of staff; reviewer | Every schedule, cap, freeze or deferral in force names the user harm it prevents | Dec 7: freezes on a product with no revenue |
+| E12 | Class fix, not symptom | P4 | Product lead; engineers | Every fix PR names the class and lists the other surfaces checked (escape review filled) | Nov 27: "ok I'll solve banners" |
+
+Weekly in the Monday brief: the four category counts (anticipation, point of the product, rookie errors, clarity) against last week, and the list of evals failed by seat.
+
 ## Chief of staff
 
 Standard: executive brief practice: lead with decisions.
@@ -204,3 +225,6 @@ Standard: executive brief practice: lead with decisions.
 | 4 | Did the brief surface what Isaiah later wished he had known | Judged | 1+ | T2 |
 | 5 | Gap review committed every Monday, each finding with owner, due date, plan number at stake and an issue | Metric | 100% | B |
 | 6 | Gap-review findings closed or on track by their due date | Metric | 80% or higher | B |
+| 7 | Owner trust evals E1, E2, E3 and E5 pass | Pass or fail | Pass | B, OR23 to OR27 |
+| 8 | Brief opens with people and money (paying count and names, change this week, new real signups) before decisions | Pass or fail | Pass | OR23 |
+| 9 | Codebook category counts reported with last week's and falling | Metric | Falling | T2 |

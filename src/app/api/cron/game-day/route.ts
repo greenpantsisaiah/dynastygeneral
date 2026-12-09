@@ -32,7 +32,8 @@ import { briefOwnerName } from "@/lib/email/build-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { gameDayFrom } from "@/lib/email/sender";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
-import { claimSend } from "@/lib/email/send-claim";
+import { claimSend, recordHeld } from "@/lib/email/send-claim";
+import { loadHeldWithoutSend } from "@/lib/email/held-ledger";
 import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
@@ -44,7 +45,7 @@ import { flagOn } from "@/lib/flags/server";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { nothingToSet } from "@/lib/email/game-day/lineup";
 import { saveEmailedTrades } from "@/lib/decisions/emailed";
-import { gameDayRows } from "@/lib/decisions/emailed-calls";
+import { gameDayRows, splitGameLines } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { loadGameDayDecisions } from "@/lib/email/game-day/moves";
 
@@ -54,6 +55,27 @@ export const maxDuration = 300;
 
 /** Stop starting new users after this many ms; the catch-up run continues. */
 const TIME_BUDGET_MS = 240_000;
+
+/** Practice-run verdict per person (scripts/ops/email-dry-run.mjs prints these). */
+export type GameDayAuditStatus =
+  | "would_send"
+  | "would_send_flagged"
+  | "held"
+  | "already_sent"
+  | "opted_out"
+  | "deferred"
+  | "flag_off"
+  | "no_email"
+  | "undeliverable"
+  | "no_unsubscribe_link"
+  | "no_read"
+  | "nothing_to_set";
+export interface GameDayAuditRow {
+  user: string;
+  status: GameDayAuditStatus;
+  block: string[];
+  warn: string[];
+}
 /** Emails built and sent at once (Sleeper-bound; stays under Resend's 2 req/s). */
 const SEND_CONCURRENCY = 3;
 
@@ -65,6 +87,11 @@ async function handleCron(request: Request): Promise<Response> {
   const started = Date.now();
   const url = new URL(request.url);
   const dry = url.searchParams.get("dry") === "1";
+  // Practice run (/api/ops/email-dry-run?email=game-day): with dry, render
+  // every recipient as a broadcast would, whatever the Hold or preview
+  // state, and return one row per person (why they would or would not get
+  // it). Never sends, never writes.
+  const audit = dry && url.searchParams.get("audit") === "1";
   const force = url.searchParams.get("force") === "1";
   const cronSecret = process.env.CRON_SECRET;
   if (isProd() && !cronSecret) {
@@ -113,16 +140,16 @@ async function handleCron(request: Request): Promise<Response> {
     now: new Date(),
   });
   console.log("[cron:game-day:guard]", JSON.stringify({ ...guard, template: GAME_DAY_TEMPLATE_VERSION, slot: slot.slot }));
-  if (guard.mode === "held") {
+  if (guard.mode === "held" && !audit) {
     console.info("[email:held]", "game-day", slot.version, slot.slot);
     return NextResponse.json({ ok: true, mode: "held", template: GAME_DAY_TEMPLATE_VERSION, slot: slot.slot });
   }
   // A scheduled run that cannot broadcast is an incident: users get nothing this week.
   if (guard.mode === "preview" && requestedMode !== "preview" && !dry) console.error("[email:preview-only]", "game-day", guard.reason);
-  if (guard.mode === "refuse") {
+  if (guard.mode === "refuse" && !audit) {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
-  const preview = guard.mode === "preview" ? new Set(guard.to) : null;
+  const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
 
   const nfl = await getNflState();
@@ -157,8 +184,8 @@ async function handleCron(request: Request): Promise<Response> {
   // any template version, is skipped; everyone else (deferred, failed, new)
   // still gets theirs. No owner preview once the week has broadcast.
   // A manual ?mode=preview&force=1 still previews.
+  const weekPrefix = `game_day_${nfl.season}_w${nfl.week}_`;
   if (!forceResend && !notice && ids.length) {
-    const weekPrefix = `game_day_${nfl.season}_w${nfl.week}_`;
     const { data: weekRows, error: weekErr } = await admin
       .from("notifications")
       .select("user_id, kind")
@@ -170,7 +197,7 @@ async function handleCron(request: Request): Promise<Response> {
       return NextResponse.json({ ok: false, error: "week_check_failed" }, { status: 500 });
     }
     const week = weekGuard((weekRows ?? []).map((r) => ({ user_id: r.user_id as string, kind: r.kind as string })), weekPrefix, sendMode);
-    if (week.stop) {
+    if (week.stop && !audit) {
       console.log("[cron:game-day:skip] week already broadcast; no owner preview", weekPrefix);
       return NextResponse.json({ ok: true, note: "already_broadcast_this_week", week: nfl.week, template: GAME_DAY_TEMPLATE_VERSION });
     }
@@ -178,22 +205,30 @@ async function handleCron(request: Request): Promise<Response> {
   }
 
   const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
+  /** Practice run only: one row per person, Sleeper username, no email addresses. */
+  const auditRows: GameDayAuditRow[] = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
   const now = new Date();
 
   const handleProfile = async (profile: NonNullable<typeof profiles>[number]): Promise<void> => {
     const userId = profile.id as string;
+    const note = (status: GameDayAuditStatus, block: string[] = [], warn: string[] = []) => {
+      if (audit) auditRows.push({ user: (profile.sleeper_username as string | null) ?? `account ${userId.slice(0, 8)}`, status, block, warn });
+    };
     if (!preview && !flagOn("weekly_brief_email", userId)) {
       result.flag_off++;
+      note("flag_off");
       return;
     }
     if (optedOut.has(userId) || done.has(userId)) {
       result.skipped++;
+      note(optedOut.has(userId) ? "opted_out" : "already_sent");
       return;
     }
     if (Date.now() - started > TIME_BUDGET_MS) {
       result.deferred++;
+      note("deferred");
       return;
     }
     let email: string | null = null;
@@ -205,10 +240,12 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (!email) {
       result.skipped++;
+      note("no_email");
       return;
     }
     if (!isDeliverableAddress(email)) {
       result.undeliverable++;
+      note("undeliverable");
       return;
     }
     if (preview && !preview.has(email)) {
@@ -218,6 +255,7 @@ async function handleCron(request: Request): Promise<Response> {
     const unsub = unsubscribeUrl(appUrl, userId, "game_day");
     if (!unsub) {
       result.skipped++;
+      note("no_unsubscribe_link");
       return;
     }
     const username = profile.sleeper_username as string;
@@ -225,6 +263,7 @@ async function handleCron(request: Request): Promise<Response> {
     if ("error" in res) {
       result.no_read++;
       console.warn("[cron:game-day:read]", userId, res.error);
+      note("no_read");
       return;
     }
     // Every league on a bye, out of the playoffs, or best ball: nothing to
@@ -232,6 +271,7 @@ async function handleCron(request: Request): Promise<Response> {
     // incident for every eliminated manager each playoff Sunday; design-qa PR #241).
     if (nothingToSet(res.panel)) {
       result.nothing_to_set++;
+      note("nothing_to_set");
       return;
     }
     result.eligible++;
@@ -254,15 +294,20 @@ async function handleCron(request: Request): Promise<Response> {
     // and open an incident (lint-policy.ts, 2026-12-02 audit).
     const verdict = classifyLint(out.lint);
     if (!preview && verdict.block.length) {
-      console.error("[cron:game-day:lint]", userId, JSON.stringify(verdict.block));
       result.lint_blocked++;
       for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
+      note("held", verdict.block, verdict.warn);
+      if (audit) return;
+      console.error("[cron:game-day:lint]", userId, JSON.stringify(verdict.block));
+      // The ledger keeps the hold, so this person never goes missing (held-ledger.ts).
+      if (!dry) await recordHeld(admin, userId, sendKind, verdict.block);
       return;
     }
     if (!preview && verdict.warn.length) {
       result.lint_warned++;
-      console.error("[email:lint-warn]", "game-day", userId, JSON.stringify(verdict.warn));
-    }
+      note("would_send_flagged", [], verdict.warn);
+      if (!audit) console.error("[email:lint-warn]", "game-day", userId, JSON.stringify(verdict.warn));
+    } else note("would_send");
     if (dry || !resend) return;
     // Claim the recipient first, so an overlapping run (a second Send now,
     // or Send now during the scheduled cron) cannot email them twice.
@@ -311,8 +356,11 @@ async function handleCron(request: Request): Promise<Response> {
       { onConflict: "user_id,league_id,kind" },
     );
     // The calls this email made, saved for the look-back. Best-effort; never fails the send.
+    // The game lines are also the logged predictions for matchup_win_odds@v1 (#536): a failed save opens its own incident.
     if (!sendErr) {
-      await saveEmailedTrades(admin, gameDayRows({ userId, panel: res.panel, season: nfl.season, templateVersion: GAME_DAY_TEMPLATE_VERSION, sendMode, sentAt: now }));
+      const { lines, calls } = splitGameLines(gameDayRows({ userId, panel: res.panel, season: nfl.season, templateVersion: GAME_DAY_TEMPLATE_VERSION, sendMode, sentAt: now }));
+      await saveEmailedTrades(admin, calls);
+      await saveEmailedTrades(admin, lines, "[predictions:game-line]");
     }
     if (sendErr) {
       result.failed++;
@@ -331,8 +379,17 @@ async function handleCron(request: Request): Promise<Response> {
     }
   };
   await Promise.all(Array.from({ length: SEND_CONCURRENCY }, worker));
-  console.log("[cron:game-day:result]", JSON.stringify({ ...result, profiles: (profiles ?? []).length }));
-  return NextResponse.json(result);
+  // Everyone held this week whose email still has not gone out (this run or an earlier one).
+  let heldWithoutSend: Array<{ user: string; reasons: string[] }> | null = null;
+  if (!dry && !preview && !notice) {
+    try {
+      heldWithoutSend = (await loadHeldWithoutSend(admin, weekPrefix)).map((h) => ({ user: h.username ?? `account ${h.user_id.slice(0, 8)}`, reasons: h.reasons }));
+    } catch (err) {
+      console.error("[cron:game-day:held-ledger]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
+  console.log("[cron:game-day:result]", JSON.stringify({ ...result, profiles: (profiles ?? []).length, held_without_send: heldWithoutSend?.length ?? null }));
+  return NextResponse.json({ ...result, held_without_send: heldWithoutSend, ...(audit ? { audit: auditRows } : {}) });
 }
 
 // A throw or 5xx records a cron incident; a clean run stamps the heartbeat
