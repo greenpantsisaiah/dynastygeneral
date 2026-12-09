@@ -28,7 +28,19 @@ async function main() {
   ];
   const bad = findInjuredStarterClaims("Keep Stroud. Maye is your starter, so Stroud is a luxury.", roster);
   check("flags 'Maye is your starter' while Maye is Out", bad.length === 1 && bad[0].name === "Drake Maye", JSON.stringify(bad));
-  check("the correction names the status", injuredStarterCorrection(bad).includes("Drake Maye is Out in Sleeper"));
+  check("the correction names the status", injuredStarterCorrection(bad).includes("Drake Maye is Out, so he does not play this week"));
+  for (const line of [
+    "Maye is your starter, so the return here is thin.",
+    "Keep Maye as your QB1 and counter for more in return.",
+    "Maye starts for you, so sell Stroud out of your lineup.",
+    "Maye is your starter, and you can deal Stroud later.",
+  ]) {
+    const hit = findInjuredStarterClaims(line, roster);
+    check(`flags a trade line with everyday words: "${line}"`, hit.length === 1 && hit[0].name === "Drake Maye");
+  }
+  check("passes 'Maye (Out) is your starter once he is back'", findInjuredStarterClaims("Maye (Out) is your starter once he is back.", roster).length === 0);
+  check("passes 'Maye was ruled out, so Stroud starts'", findInjuredStarterClaims("Maye was ruled out, so Stroud starts.", roster).length === 0);
+  check("passes 'Maye is your starter when he returns'", findInjuredStarterClaims("Maye is your starter when he returns.", roster).length === 0);
   check("passes 'Maye is Out this week'", findInjuredStarterClaims("Maye is Out this week, so Stroud is your starter.", roster).length === 0);
   check("passes a dynasty value line that says the status", findInjuredStarterClaims("Drake Maye is a starter for 2027 once he is back from injury.", roster).length === 0);
   check("passes a negated claim", findInjuredStarterClaims("Maye is not a starter for you this week.", roster).length === 0);

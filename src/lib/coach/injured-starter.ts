@@ -56,9 +56,32 @@ export function isUnavailable(status: string | null | undefined): status is stri
 // A sentence that treats the player as a piece who plays this week.
 const STARTER_RE =
   /\b(starters?|starting|starts?|start him|plug(?:s|ged)? (?:him )?in|usable|playable|in (?:your|their|his) lineup|every week|this week'?s? (?:QB|RB|WR|TE)|(?:QB|RB|WR|TE)[123]\b|weekly (?:QB|RB|WR|TE|starter)|locked[- ]in (?:QB|RB|WR|TE|starter))\b/i;
-// A sentence that already says why he does not play now.
-const STATUS_ACK_RE =
-  /\b(out|IR|injur(?:ed|y|ies)|hurt|reserve|PUP|suspend(?:ed|ion)|inactive|not active|when (?:he'?s |he is )?healthy|once (?:he'?s |he is )?(?:back|healthy)|returns?|return(?:ing)?|later|next (?:season|year)|offseason|202[7-9]|can'?t play|cannot play|won'?t play|not (?:playing|a starter|usable))\b/i;
+// A sentence that already says why he does not play now. The words are tied
+// to the player's status, never bare: "out" and "return" are everyday trade
+// words ("the return here is thin", "sell Stroud out of your lineup"), and a
+// sentence-wide match silenced the check in the exact trade answers #563 is
+// about (design-qa on #574).
+const STATUS_ACK_RE = new RegExp(
+  [
+    // out as a status
+    String.raw`\b(?:is|'s|are|was|been|ruled|sits?|sitting|listed|stays?|remains?)\s+out\b`,
+    String.raw`\bout\s+(?:this|for|with|until|through|indefinitely|again)\b`,
+    String.raw`\(\s*out\s*\)`,
+    // his return
+    String.raw`\b(?:when|once|until|after|before)\s+(?:he\s+)?(?:returns?|is back|'s back|gets back|comes back)\b`,
+    String.raw`\bhis return\b`,
+    String.raw`\breturn(?:s|ing)? from\b`,
+    String.raw`\bonce (?:he'?s |he is )?(?:back|healthy)\b`,
+    String.raw`\bwhen (?:he'?s |he is )?healthy\b`,
+    // status words with no trade meaning
+    String.raw`\b(?:IR|PUP|injur(?:ed|y|ies)|hurt|reserve|suspend(?:ed|ion)|inactive|not active)\b`,
+    String.raw`\b(?:can'?t|cannot|won'?t) play\b`,
+    String.raw`\bnot (?:playing|a starter|usable)\b`,
+    // the horizon is later than this week
+    String.raw`\b(?:next (?:season|year)|offseason|202[7-9])\b`,
+  ].join("|"),
+  "i",
+);
 // Negated starter claims ("not a starter", "no longer starts") read as honest.
 const NEGATED_RE = /\b(not|no longer|isn'?t|aren'?t|never|can'?t|cannot|won'?t)\b[^.\n]{0,25}\b(starter|start|starting|usable|playable)/i;
 
@@ -95,7 +118,7 @@ export function findInjuredStarterClaims(reply: string, players: StatusedPlayer[
     out.push({
       name: p.name,
       status,
-      detail: `${p.name} is ${statusWords(status)} in Sleeper, so he does not play this week; any value above is for when he returns.`,
+      detail: `${p.name} is ${statusWords(status)}, so he does not play this week; any value above is for when he returns.`,
     });
   }
   return out;
