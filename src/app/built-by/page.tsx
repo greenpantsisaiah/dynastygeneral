@@ -74,18 +74,19 @@ export default function BuiltByPage() {
               </p>
               <p>
                 Dynasty managers also have thirty seconds and ten other
-                decisions to make today. The Decision card is built to
-                that brief.
+                decisions to make today. Every call Dynasty General makes
+                is built to that brief.
               </p>
             </Section>
 
             <Section title="What we won't do">
               <p>
                 We won't ship a recommendation we can't defend with
-                evidence. Every constant in the engine (pick decay
-                rates, age curves, archetype thresholds) is audited
-                against published research and KTC market pricing. When
-                the product is wrong, we say so. When the data isn't
+                evidence. The age curves cite published research, and
+                every new signal is tested against the trade market
+                before it counts. None has beaten the market yet, so the
+                market still carries most of the weight in a player's
+                value. When the product is wrong, we say so. When the data isn't
                 there to make a call, we say that too.
               </p>
               <p>
@@ -102,8 +103,8 @@ export default function BuiltByPage() {
             <Section title="What's on the workbench">
               <p>
                 The Soundboard. Today the engine has one preset: the
-                sharp dynasty intelligence analyst the founder spent
-                two decades being. We're refactoring the buried
+                sharp dynasty intelligence analyst the founder used to
+                be. We're refactoring the buried
                 weights (gamble vs analyst, age preference, tier-cliff
                 sensitivity, trade aggression) into named dials you
                 can hold yourself. Run a more aggressive gambler. A
@@ -114,11 +115,10 @@ export default function BuiltByPage() {
                 recommendation.
               </p>
               <p>
-                Trade-impact simulator. If you trade these three R1s
-                for Bijan, here's what your 2028 contender outlook
-                looks like. Class-strength overlays. The engine knows
-                the 2027 rookie class is bid up; soon it will know
-                which positions in that class.
+                Trade-impact simulator. If you trade three 1sts for
+                Bijan, here's what your contender outlook looks like two
+                seasons out. Class-strength overlays: which positions in
+                next year's rookie class are deep and which are thin.
               </p>
               <p>
                 And a long list of things we will not ship until they
@@ -134,8 +134,8 @@ export default function BuiltByPage() {
               See the engine on your league
             </h2>
             <p className="mt-3 text-muted">
-              Sleeper today, MyFantasyLeague next. Connect your Sleeper account
-              to see it on real leagues. Free tier covers one league.
+              Sleeper leagues today. Connect your Sleeper account to see it
+              on your real leagues. Free to use on every league you're in.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center">
               <Link

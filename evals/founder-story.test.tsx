@@ -117,5 +117,13 @@ const finalCta = html.slice(html.lastIndexOf(FOUNDER_FINAL));
 check("closing button: same label, lands on the form", finalCta.includes('href="#start"') && text(finalCta).includes(MESSAGE_TEST_BUTTON) && html.includes('id="start"'));
 check("no real league or manager name from the snapshot in the copy", !/izzydabomb|Europa|Final Countdown|Mud Crabs|12 Man\.|Dynasty Disasters|Finders Keepers/.test(t));
 
+// /built-by tells the same founder story; it must not promise what this page dropped (2026-12-09).
+const builtBy = readFileSync("src/app/built-by/page.tsx", "utf8");
+check("/built-by: no free-tier league cap (nothing is gated)", !/Free tier covers/i.test(builtBy));
+check("/built-by: no 'every constant audited' claim", !/Every constant/i.test(builtBy));
+check("/built-by: no beats-the-market or unconfirmed tenure claim", !/beats? the market|two decades/i.test(builtBy));
+check("/built-by: no literal year in copy", !/\b20[2-3][0-9]\b/.test(builtBy));
+check("/built-by: no unbuilt platform promised", !/MyFantasyLeague next/i.test(builtBy));
+
 console.log(`\nfounder-story: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
