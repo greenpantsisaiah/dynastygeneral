@@ -12,6 +12,7 @@
 
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { formatShare } from "@/lib/strategy/verdict/format-odds";
 
 const ordinal = (n: number) => {
   const s = ["th", "st", "nd", "rd"];
@@ -63,7 +64,7 @@ export function SeasonStrip({ week, standing, totalTeams, verdict, call }: Seaso
     cells.push({
       label: "Win the league",
       value: fmtPct(odds.title_pct),
-      note: verdict ? `fair share is ${Math.round(verdict.league.fair_title_share * 100)}%` : undefined,
+      note: verdict ? `an average team has ${formatShare(verdict.league.fair_title_share)}` : undefined,
     });
   }
   if (tradeLine) cells.push({ label: "Trades", value: tw?.open ? "Open" : "Closed", note: tradeLine });
