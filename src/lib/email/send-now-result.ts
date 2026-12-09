@@ -16,6 +16,12 @@ export interface SendRunCounts {
   lint_blocked?: number;
   lint_warned?: number;
   lint_reasons?: Record<string, number>;
+  /**
+   * Everyone the content check held this week whose email has still not
+   * gone out, from the send ledger (held-ledger.ts), this run or earlier.
+   * null: the ledger could not be read. Absent: an older cron result.
+   */
+  held_without_send?: Array<{ user: string; reasons: string[] }> | null;
 }
 
 export interface SendNowResultView {
@@ -45,8 +51,11 @@ export function sendNowResultView(r: SendRunCounts): SendNowResultView {
   const owed = failed + held + later;
   const total = sent + owed;
 
+  const stillHeldCount = r.held_without_send?.length ?? 0;
   const title =
-    total === 0
+    owed === 0 && stillHeldCount > 0
+      ? `Sent to ${sent}, ${stillHeldCount} held this week`
+      : total === 0
       ? skipped > 0
         ? "Nothing new to send"
         : "Nobody to send to"
@@ -61,6 +70,12 @@ export function sendNowResultView(r: SendRunCounts): SendNowResultView {
   if (later > 0) lines.push(`${people(later)}: the send ran out of time before reaching them. Tap the button below to send to them.`);
   if (held > 0) lines.push(`${people(held)}: held by the content check, so nothing wrong went out. The team has an alert; once it is fixed, Send now again reaches just ${held === 1 ? "that person" : "them"}.`);
   if (total > 0 && skipped > 0) lines.push(`${people(skipped)} already had it or opted out, so they were skipped.`);
+  const stillHeld = r.held_without_send;
+  if (stillHeld === null) lines.push("The list of people held this week could not be read. The daily stats count them tomorrow morning.");
+  else if (stillHeld && stillHeld.length > 0) {
+    const names = stillHeld.map((h) => (h.reasons[0] ? `${h.user} (${h.reasons[0]})` : h.user)).join("; ");
+    lines.push(`Held this week and still without it: ${names}. Nobody is dropped: once the check is fixed, Send now reaches ${stillHeld.length === 1 ? "this person" : "them"}.`);
+  }
   if (n(r.lint_warned) > 0) lines.push(`${people(n(r.lint_warned))} got it with a line the team will reword next week.`);
 
   const details = Object.entries(r.lint_reasons ?? {})
@@ -68,10 +83,11 @@ export function sendNowResultView(r: SendRunCounts): SendNowResultView {
     .slice(0, 8)
     .map(([reason, count]) => ({ reason, count }));
   const retryable = failed + later;
+  const missing = owed > 0 || (stillHeld?.length ?? 0) > 0;
   return {
     title,
-    tone: owed === 0 ? "done" : "partial",
-    status: owed === 0 ? "Done" : sent === 0 ? "Not sent yet" : `Sent, ${owed} still to go`,
+    tone: missing ? "partial" : "done",
+    status: owed === 0 ? (missing ? `Done, ${stillHeld!.length} held this week` : "Done") : sent === 0 ? "Not sent yet" : `Sent, ${owed} still to go`,
     lines,
     details,
     retry: retryable > 0 ? `Send to the ${retryable === 1 ? "1 person" : `${retryable} people`} it missed` : null,

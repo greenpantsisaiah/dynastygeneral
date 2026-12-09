@@ -124,6 +124,8 @@ interface CronResult {
   /** Each content-check failure and how many briefs it blocked. */
   lint_reasons?: Record<string, number>;
   flag_off?: number;
+  /** Held this week and still not sent, from the ledger (held-ledger.ts). */
+  held_without_send?: Array<{ user: string; reasons: string[] }> | null;
 }
 
 export async function POST(request: Request): Promise<Response> {

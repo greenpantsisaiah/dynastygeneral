@@ -13,7 +13,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/brief-data-integrity.test.ts
  */
 import { readFileSync } from "node:fs";
-import { waiverClaims, type WaiverPlayerFact } from "../src/lib/email/trade-desk/waivers";
+import { minClaimGain, waiverClaims, type ClaimHold, type WaiverPlayerFact } from "../src/lib/email/trade-desk/waivers";
 import { previewWeekNote } from "../src/lib/email/weekly-brief";
 import { playerPosition } from "../src/lib/strategy/archetypes/schema";
 import { isRosterOwnedBy } from "../src/lib/sleeper/roster-identity";
@@ -72,6 +72,71 @@ for (const L of fx.leagues) {
     check("12 Man.: with Penix Out the QB claim names Sanders as on taxi", !!qb && qb.reason.includes("Shedeur Sanders (on taxi)"), qb?.reason ?? "no QB claim");
     check("12 Man.: Sanders is the real taxi id", taxi.includes(SANDERS));
   }
+}
+
+console.log("an upgrade claim clears the minimum gain over its drop (#321, waivers.ts)");
+{
+  // 12 Man. from the real snapshot. Bench players are worth 10; the best free
+  // agent is worth 11 (a 1-point gain) or 16 (a 6-point gain). Every position
+  // reads thin, so each one is an upgrade that costs a drop.
+  const L = fx.leagues.find((x) => x.league.name.startsWith("12 Man"))!;
+  const me = L.rosters.find((r) => isRosterOwnedBy(r, fx.user.user_id))!;
+  const rostered = new Set(L.rosters.flatMap((r) => r.players ?? []));
+  const fact = (id: string): WaiverPlayerFact | undefined => {
+    const p = fx.players[id];
+    if (!p) return undefined;
+    return { id, name: p.full_name ?? id, position: playerPosition(p), team: p.team ?? null, injury: p.injury_status ?? null, status: p.status ?? null, depthOrder: p.depth_chart_order ?? null, yearsExp: p.years_exp ?? null, age: p.age ?? null };
+  };
+  const available = Object.keys(fx.players)
+    .filter((id) => !rostered.has(id))
+    .map(fact)
+    .filter((f): f is WaiverPlayerFact => !!f && !!f.team && !f.injury && f.status === "Active" && ["QB", "RB", "WR", "TE"].includes(f.position ?? ""))
+    .slice(0, 200);
+  const runWith = (benchValue: number, addValue: number) => {
+    const holds: ClaimHold[] = [];
+    const claims = waiverClaims({
+      leagueId: L.league.league_id, leagueName: L.league.name, settings: { waiver_type: 2 },
+      myPlayerIds: me.players ?? [], reserveIds: me.reserve ?? [], taxiIds: me.taxi ?? [],
+      starterReqs: { QB: 1, RB: 2, WR: 2, TE: 1 }, startable: { QB: 0, RB: 0, WR: 0, TE: 0 },
+      available, facts: fact, valueOf: (id) => (rostered.has(id) ? benchValue : addValue), rosterSpots: null,
+      onHold: (h) => holds.push(h),
+    });
+    return { claims, holds };
+  };
+  const run = (addValue: number, over: { rosterSpots?: number | null; starterReqs?: Record<string, number> } = {}) => {
+    const holds: ClaimHold[] = [];
+    const claims = waiverClaims({
+      leagueId: L.league.league_id, leagueName: L.league.name, settings: { waiver_type: 2 },
+      myPlayerIds: me.players ?? [], reserveIds: me.reserve ?? [], taxiIds: me.taxi ?? [],
+      starterReqs: over.starterReqs ?? { QB: 1, RB: 2, WR: 2, TE: 1 }, startable: { QB: 0, RB: 0, WR: 0, TE: 0 },
+      available, facts: fact, valueOf: (id) => (rostered.has(id) ? 10 : addValue), rosterSpots: over.rosterSpots ?? null,
+      onHold: (h) => holds.push(h),
+    });
+    return { claims, holds };
+  };
+  const close = run(11);
+  check("a 1-point upgrade over the drop makes no claim", close.claims.length === 0, close.claims.map((c) => `${c.add.name} gain ${c.gain}`).join("; "));
+  const line = close.holds[0]?.line ?? "";
+  console.log("    line: " + line);
+  check("the league still says what was checked, with both numbers and the floor", close.holds.length === 1 && close.holds[0].kind === "checked" && /\(\w+, 11 value points\) is only 1 value point better than .+ \(10\)\. A claim needs 2\.$/.test(line), line);
+  check("the hold line stays inside the OR7 budget (30 words)", line.split(/\s+/).length <= 30, `${line.split(/\s+/).length} words`);
+  // design-qa on #502: fractional values printed "by 2 value points, under the 2
+  // value points". The printed gain is the difference of the printed values and
+  // the printed floor is the floor the rule acts on, so they can never tie.
+  for (const [bench, add] of [[12.6, 14.6], [20, 23], [9.6, 11.4]] as const) {
+    const r = runWith(bench, add);
+    const l = r.holds[0]?.line ?? "";
+    const m = /\(\w+, (\d+) value points\) is only (\d+) value points? better than .+ \((\d+)\)\. A claim needs (\d+)\./.exec(l);
+    const ok = !!m && r.claims.length === 0 && Number(m[1]) - Number(m[3]) === Number(m[2]) && Number(m[2]) < Number(m[4]);
+    check(`bench ${bench} / add ${add}: printed gain = printed add - printed drop, and under the printed floor`, ok, l);
+  }
+  const clear = run(16);
+  check("a 6-point upgrade still claims", clear.claims.length === 1 && clear.claims[0].gain >= minClaimGain(16), clear.claims.map((c) => `${c.add.name} gain ${c.gain}`).join("; "));
+  const open = run(11, { rosterSpots: 99 });
+  check("an open roster spot claims at any gain (nothing is cut)", open.claims.length === 1 && open.claims[0].drop === null);
+  const empty = run(11, { starterReqs: { QB: 1, RB: 2, WR: 2, TE: 9 } });
+  check("an empty starting slot claims at any gain (OR13)", empty.claims.some((c) => c.reasonKind === "empty_slot"));
+  check("floor: 2 value points, or 15% of the add's value rounded up when larger", minClaimGain(5) === 2 && minClaimGain(40) === 6 && minClaimGain(14.6) === 3 && minClaimGain(23) === 4);
 }
 
 console.log("a preview built before the week is final says so (weekly-brief.ts)");

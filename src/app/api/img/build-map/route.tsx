@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { readMapQuery, type MapPayload } from "@/lib/strategy/build/map-image";
+import { readMapQueryWhy, type MapPayload } from "@/lib/strategy/build/map-image";
 import { IMAGE_MAP, imageMapLayout, leaderLine, mapBandLines } from "@/lib/strategy/build/geometry";
 
 /**
@@ -28,11 +28,13 @@ const RULE = "#D6D3CC";
 export async function GET(req: Request) {
   const url = new URL(req.url);
   // The hourly incident watch draws a fixed sample (no user data) to prove the renderer and its fonts still work.
-  const p = url.searchParams.get("probe") === "1" ? PROBE_PAYLOAD : readMapQuery(url.searchParams.get("d"), url.searchParams.get("s"));
-  if (!p) {
-    console.error("[build-map:img]", "bad or unsigned payload", url.searchParams.get("d")?.length ?? 0);
+  const read = url.searchParams.get("probe") === "1" ? { payload: PROBE_PAYLOAD } : readMapQueryWhy(url.searchParams.get("d"), url.searchParams.get("s"));
+  if (!("payload" in read)) {
+    // The reason is part of the message, so each cause opens its own incident (#533 logged only the length).
+    console.error("[build-map:img]", `refused map payload: ${read.reason}`, `d ${url.searchParams.get("d")?.length ?? 0} chars, s ${url.searchParams.get("s")?.length ?? 0} chars`);
     return new Response("Bad map", { status: 400 });
   }
+  const p = read.payload;
   try {
     const lines = mapBandLines();
     const { at, mine, spots } = imageMapLayout(p.m);

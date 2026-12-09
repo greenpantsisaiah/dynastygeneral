@@ -41,7 +41,7 @@ Targets come from `docs/team/BUSINESS_PLAN.md` ("Targets by checkpoint"), the on
 | Stage | Owner | Metric the seat reports | Target (provisional) |
 |---|---|---|---|
 | 1 Visits | marketing lead (with growth-paid for paid channels) | unique visits; visit to form-start rate | 250 visits/week; visit to signup 10% |
-| 2 Signups | marketing lead (with growth-partnerships for creator and community channels) | real signups; submit to account rate | 25 real signups/week (with Sleeper); 80% of submits become accounts |
+| 2 Signups | marketing lead (with growth-partnerships for creator and community channels) | real signups; submit to account rate (real form accounts over real submits, `submitToAccount`) | 25 real signups/week (with Sleeper); 80% of submits become accounts |
 | 3 Usage | product steward | weekly active share of accounts; week-2 return | 50 weekly active accounts; 40% week-2 return; 60% activation in 7 days |
 | 4 Email | marketing lead (lifecycle email) | open rate and click rate on sends to real accounts; failed sends | 50% brief opens, 0 failed sends |
 | 5 Paid | product steward (Free vs Pro map) | paying + trialing; billing status | 0 by design until launch; plan targets from April (Day Passes, Pro subscribers, revenue) |
