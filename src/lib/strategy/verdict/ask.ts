@@ -146,6 +146,10 @@ export function buildAskLadder(args: {
  * offerablePieces filters by it for the buy side.
  */
 export const FAIR_BAND = 0.15;
+/** The value gap inside which two pieces read "about even" (FAIR_BAND of the larger side's value). Waiver claims use it as part of their minimum gain. */
+export function evenGap(value: number): number {
+  return value * FAIR_BAND;
+}
 
 /** Sleeper statuses that keep a player off the field now (no redraft value). */
 export const UNAVAILABLE_STATUSES = new Set(["Out", "IR", "PUP", "Suspended", "COV", "NA"]);

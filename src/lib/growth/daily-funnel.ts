@@ -17,6 +17,7 @@
  * Pure: the ops endpoint loads rows, this module counts and renders.
  * Contract: docs/team/FUNNEL.md "Daily stats".
  */
+import { heldWithoutSend } from "@/lib/email/held-ledger";
 import {
   centralDay,
   emailKindOf,
@@ -28,7 +29,7 @@ import {
   type FunnelEventRow,
   type FunnelUser,
 } from "./weekly-funnel";
-import { FUNNEL_OUTCOMES, tallyFunnel, type FunnelOutcome, type FunnelTally } from "./funnel";
+import { FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
 import {
   MESSAGE_ARMS,
   MESSAGE_ARM_IDS,
@@ -116,6 +117,8 @@ export type DayStats = {
   submits: number | null;
   /** /api/brief-signup results by outcome; null when not collecting. */
   results: Record<FunnelOutcome, number> | null;
+  /** Real accounts out of real submits (#535); null when not collecting. */
+  form_accounts: SubmitToAccount | null;
   signups: number;
   signups_with_sleeper: number;
   checkouts_started: number | null;
@@ -141,6 +144,12 @@ export type CampaignFunnel = FunnelTally & { campaign: string };
 
 export type DailyFunnel = {
   generated_at: string;
+  /**
+   * People the content check held whose email for that week never went out,
+   * per email, over the report's window (held-ledger.ts heldWithoutSend).
+   * Real accounts only; each entry is one person and one week.
+   */
+  held_without_send: Record<EmailType, number>;
   timezone: string;
   days: DayStats[];
   /** Per utm_campaign over the whole span, most visits first; null when not collecting. */
@@ -229,6 +238,9 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       form_starts: tally ? tally.form_starts : null,
       submits: tally ? tally.submits : null,
       results: tally ? tally.results : null,
+      form_accounts: tally
+        ? submitToAccount({ submits: tally.submits, users: input.users, inWindow: (ms) => inWin(ms, w), isInternal: (e) => isInternalAccount(e, input.excluded) })
+        : null,
       signups: created.length,
       signups_with_sleeper: created.filter((u) => u.has_sleeper).length,
       checkouts_started: checkouts ? checkouts.filter((c) => inWin(c.created_ms, w)).length : null,
@@ -362,8 +374,12 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   }
   if (!input.offerOpen) notes.push("Founder Pro checkout is closed (flag off), so no conversions are possible.");
 
+  const heldRows = heldWithoutSend(input.sends.filter((s) => realIds.has(s.user_id)));
+  const held_without_send = Object.fromEntries(EMAIL_TYPES.map((t) => [t, heldRows.filter((h) => h.email === t).length])) as Record<EmailType, number>;
+
   return {
     generated_at: new Date(input.nowMs).toISOString(),
+    held_without_send,
     timezone: FUNNEL_TZ,
     days,
     campaigns,
@@ -395,11 +411,14 @@ export function resultsLine(results: Record<FunnelOutcome, number>): string {
 }
 
 /** The form steps summed over several days; null fields stay null. */
-function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | "results"> {
+function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | "results" | "form_accounts"> {
   const results = Object.fromEntries(FUNNEL_OUTCOMES.map((o) => [o, 0])) as Record<FunnelOutcome, number>;
   let any = false;
   for (const d of days) if (d.results) { any = true; for (const o of FUNNEL_OUTCOMES) results[o] += d.results[o]; }
-  return { form_starts: sum(days, (d) => d.form_starts), submits: sum(days, (d) => d.submits), results: any ? results : null };
+  const fa = days.every((d) => d.form_accounts)
+    ? days.reduce((t, d) => ({ accounts: t.accounts + d.form_accounts!.accounts, submits: t.submits + d.form_accounts!.submits, internal_excluded: t.internal_excluded + d.form_accounts!.internal_excluded }), { accounts: 0, submits: 0, internal_excluded: 0 })
+    : null;
+  return { form_starts: sum(days, (d) => d.form_starts), submits: sum(days, (d) => d.submits), results: any ? results : null, form_accounts: fa };
 }
 
 /**
@@ -407,11 +426,16 @@ function sumSteps(days: DayStats[]): Pick<DayStats, "form_starts" | "submits" | 
  * (issues #461, #487). A tap counts even when a field check stopped it, so
  * taps minus results = taps the form stopped before the server.
  */
-export function formSteps(d: Pick<DayStats, "form_starts" | "submits" | "results">): string {
+export function formSteps(d: Pick<DayStats, "form_starts" | "submits" | "results"> & { form_accounts?: SubmitToAccount | null }): string {
   if (d.form_starts == null) return "form not collecting";
   const submitted = d.submits == null ? "" : `, ${d.submits} tapped sign up`;
   const results = d.results ? `; results: ${resultsLine(d.results)}` : "";
-  return `${d.form_starts} started the form${submitted}${results}`;
+  // The rate is real accounts over real submits (#535); raw results above still include team and test signups.
+  const fa = d.form_accounts;
+  const rate = fa && fa.submits > 0
+    ? `; submit to account ${pct(fa.accounts, fa.submits)} (${fa.accounts} real of ${fa.submits}${fa.internal_excluded ? `, ${fa.internal_excluded} team or test signups excluded` : ""})`
+    : "";
+  return `${d.form_starts} started the form${submitted}${results}${rate}`;
 }
 function sum(days: DayStats[], f: (d: DayStats) => number | null): number | null {
   let s = 0;
@@ -469,6 +493,10 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   );
   if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
   else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
+  const heldTotal = EMAIL_TYPES.reduce((a, t) => a + (f.held_without_send?.[t] ?? 0), 0);
+  L.push(
+    `- **Held, still not sent:** ${heldTotal === 0 ? "nobody" : EMAIL_TYPES.filter((t) => f.held_without_send[t] > 0).map((t) => `${f.held_without_send[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}${heldTotal ? ". Names and reasons are in the email practice run and on the next Send now result; Send now reaches them once the check is fixed" : ""}.`,
+  );
   L.push(`- **Emails sent:** ${sentOf(y)} (${EMAIL_TYPES.map((t) => `${y.sent[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}).`);
   if (f.campaigns && f.campaigns.some((c) => c.visits || c.form_starts || c.submits)) {
     L.push("");

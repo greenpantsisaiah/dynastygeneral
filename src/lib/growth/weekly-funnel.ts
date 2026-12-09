@@ -15,6 +15,8 @@
  * day the Monday brief runs). Contract: docs/team/FUNNEL.md.
  */
 
+import { FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type SubmitToAccount } from "./funnel";
+
 export const FUNNEL_TZ = "America/Chicago";
 const DAY_MS = 86_400_000;
 
@@ -171,9 +173,12 @@ export type WeekFunnel = {
     unique_visits: number;
     form_starts: number;
     submits: number;
+    /** Raw `ok` results; includes team and test signups (funnel rows carry no email). */
     signup_ok: number;
     signup_existing: number;
     signup_failed: number;
+    /** Real accounts out of real submits (#535); the rate every report prints. */
+    submit_to_account: SubmitToAccount;
   };
   signups: {
     new_accounts: number;
@@ -259,28 +264,21 @@ export function buildWeeklyFunnel(input: WeeklyFunnelInput): WeeklyFunnel {
     // 1. Visits
     let visits: WeekFunnel["visits"] = null;
     if (input.events) {
-      const seen = { landing_view: new Set<string>(), signup_form_start: new Set<string>(), signup_submit: new Set<string>() };
-      let anon = 0;
-      let ok = 0;
-      let existing = 0;
-      let failed = 0;
-      for (const e of input.events) {
-        if (!inWindow(e.created_at, w)) continue;
-        if (e.event === "signup_result") {
-          if (e.outcome === "ok") ok++;
-          else if (e.outcome === "existing") existing++;
-          else if (e.outcome && FAILED_OUTCOMES.has(e.outcome)) failed++;
-          continue;
-        }
-        seen[e.event].add(e.visit_id ?? `anon-${anon++}`);
-      }
+      // One step count for every report (tallyFunnel, #461); accounts from real users only (#535).
+      const t = tallyFunnel(input.events.filter((e) => inWindow(e.created_at, w)));
       visits = {
-        unique_visits: seen.landing_view.size,
-        form_starts: seen.signup_form_start.size,
-        submits: seen.signup_submit.size,
-        signup_ok: ok,
-        signup_existing: existing,
-        signup_failed: failed,
+        unique_visits: t.visits,
+        form_starts: t.form_starts,
+        submits: t.submits,
+        signup_ok: t.results.ok,
+        signup_existing: t.results.existing,
+        signup_failed: FUNNEL_OUTCOMES.filter((o) => FAILED_OUTCOMES.has(o)).reduce((n, o) => n + t.results[o], 0),
+        submit_to_account: submitToAccount({
+          submits: t.submits,
+          users: input.users,
+          inWindow: (ms) => ms >= w.start && ms < w.end,
+          isInternal: (e) => isInternalAccount(e, input.excluded),
+        }),
       };
     }
 
@@ -421,7 +419,7 @@ export function renderFunnelMarkdown(f: WeeklyFunnel): string {
   lines.push("### Where people drop (this week)");
   if (v) {
     lines.push(
-      `Visit to form start ${pct(v.form_starts, v.unique_visits)}, form start to submit ${pct(v.submits, v.form_starts)}, submit to account ${pct(v.signup_ok, v.submits)}, account to active next week: ${cur.usage.week2_return ? pct(cur.usage.week2_return.returned, cur.usage.week2_return.cohort) + " (last week's cohort)" : "not tracked yet"}.`,
+      `Visit to form start ${pct(v.form_starts, v.unique_visits)}, form start to submit ${pct(v.submits, v.form_starts)}, submit to account ${pct(v.submit_to_account.accounts, v.submit_to_account.submits)} (${v.submit_to_account.accounts} real accounts from ${v.submit_to_account.submits} submits${v.submit_to_account.internal_excluded ? `; ${v.submit_to_account.internal_excluded} team or test signups excluded` : ""}), account to active next week: ${cur.usage.week2_return ? pct(cur.usage.week2_return.returned, cur.usage.week2_return.cohort) + " (last week's cohort)" : "not tracked yet"}.`,
     );
   } else {
     lines.push("Top of funnel is dark until migration 0020 is applied; drop-off starts at signup.");
