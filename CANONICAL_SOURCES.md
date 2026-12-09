@@ -663,6 +663,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
 - **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts`.
 
+### Coach injured-player check (no Out / IR player called a starter)
+
+- **Canonical**: `findInjuredStarterClaims(reply, players)`, `injuredStarterCorrection(issues)`, `isUnavailable(status)` in `src/lib/coach/injured-starter.ts`; the unavailable set is `UNAVAILABLE_STATUSES` (`strategy/verdict/ask.ts`), the trade desk's.
+- **Returns**: one issue per unavailable player a reply calls a starter or usable piece this week without saying his status; the route logs `[coach:injured-starter]` (opens an incident) and appends the correction.
+- **Inputs**: `CoachPrompt.statusedPlayers`: `me.players[]` and every `opponents[i].roster[]` entry, each with `injury_status` from the same Sleeper read (`resolvePlayers`) the lineup call uses. Prompt rule "Injured players in trades" names the field; lint-mirrored in `REQUIRED_IN_COACH`.
+- **Anti-pattern**: an opponent roster entry shipped to Coach without `injury_status`, or a second "can he play" status set.
+- **Bug class avoided**: issue #563 (coach-quality r003, Dynasty Disasters): a trade answer called Drake Maye a usable starter while Sleeper listed him Out. Locked by `evals/coach-injured-starter.test.ts` (real-league snapshot).
+
 ### Coach reply hygiene (no field names on a phone)
 
 - **Canonical**: `scrubFieldNames(reply, keys)` + `contextKeys(payload)` in `src/lib/coach/reply-hygiene.ts`, run on every Coach reply; leaks log `[coach:field-leak]` (opens an incident). Prompt rule "Write for a phone" in the Coach route.
