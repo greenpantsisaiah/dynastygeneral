@@ -13,6 +13,9 @@
  * app, not for the commit log.
  */
 
+import { FOUNDER_PRO } from "@/lib/billing/founder-pro";
+import { PLAN_NAME } from "@/lib/strategy/posture/plan";
+
 export interface ReleaseChange {
   /** Short mono uppercase label, e.g. "THE COMPANION". */
   tag: string;
@@ -32,6 +35,30 @@ export interface Release {
 
 /** Newest first. */
 export const RELEASES: Release[] = [
+  {
+    version: "2026-12-08",
+    title: "Your plan, how your teams are built, and Founder Pro",
+    summary:
+      "The Tuesday brief now names each team's plan and maps how every roster in your leagues is built. The game-day email moved to Saturday, and Founder Pro is open.",
+    changes: [
+      {
+        tag: "YOUR PLAN",
+        text: `Each team gets one of six plans (${Object.values(PLAN_NAME).join(", ")}) from where its roster value and its future picks rank in its own league and its odds this season. It is in the Tuesday brief and on the league page.`,
+      },
+      {
+        tag: "TEAM BUILDS",
+        text: "A map puts every roster in your leagues on two axes: how old its core is and how much of its value sits in its top 3 players. It is in the Tuesday brief and on /home.",
+      },
+      {
+        tag: "GAME DAY",
+        text: "The game-day email now arrives Saturday morning instead of Sunday, so lineup fixes land while you are setting lineups.",
+      },
+      {
+        tag: "FOUNDER PRO",
+        text: `Free to use. Founder Pro is $${FOUNDER_PRO.monthlyUsd} a month or $${FOUNDER_PRO.annualUsd} a year for the first ${FOUNDER_PRO.seats} accounts, and nothing you use free today moves behind it.`,
+      },
+    ],
+  },
   {
     version: "2026-11-29",
     title: "A Sunday game-day email for your leagues",
