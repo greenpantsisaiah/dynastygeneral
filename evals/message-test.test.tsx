@@ -48,7 +48,7 @@ const row = (id: string) => {
   const cells = (register.split("\n").find((l) => l.split("|")[1]?.trim() === id) ?? "").split("|").map((c) => c.trim());
   return { text: cells[2] ?? "", status: cells[cells.length - 2] ?? "" };
 };
-const ROW: Record<string, string> = { "arm-a": "C-040", "arm-b": "C-041", "arm-c": "C-042", "arm-d": "C-043" };
+const ROW: Record<string, string> = { "arm-a": "C-040", "arm-b": "C-041", "arm-c": "C-042", "arm-d": "C-050" };
 for (const id of MESSAGE_ARM_IDS) {
   const arm = MESSAGE_ARMS[id];
   const r = row(ROW[id]);

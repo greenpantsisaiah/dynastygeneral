@@ -12,7 +12,7 @@
  * each shown with the real product surface (components/landing/founder-story.tsx).
  * It keeps the same form and button, and is read in the same report table.
  *
- * Every line here is a row in docs/team/claims-register.md (C-040 arm A, C-041 arm B, C-042 arm C, C-043 arm D);
+ * Every line here is a row in docs/team/claims-register.md (C-040 arm A, C-041 arm B, C-042 arm C, C-050 arm D);
  * evals/message-test.test.tsx fails when a line and its row disagree.
  * Client-safe: no server imports.
  */

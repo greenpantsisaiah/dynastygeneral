@@ -8,7 +8,7 @@
  * your own risk level) were cut, not softened into a promise.
  *
  * Every public sentence here is a row in docs/team/claims-register.md
- * (C-043 to C-049); evals/founder-story.test.tsx fails when a line and its
+ * (C-050 to C-056); evals/founder-story.test.tsx fails when a line and its
  * row disagree. Client-safe: no server imports.
  */
 
@@ -22,7 +22,7 @@ export const PLAN_LIST = (() => {
 
 export const FOUNDER_KICKER = "Why I built Dynasty General";
 
-/** C-044. Isaiah's background and leagues, in his voice. Facts confirmed by Isaiah before merge. */
+/** C-051. Isaiah's background and leagues, in his voice. Facts confirmed by Isaiah before merge. */
 export const FOUNDER_STORY = [
   "I'm Isaiah. I've founded and built products before, and I worked as a strategic intelligence analyst: the job was telling the person making the call what's really going on and what their options are.",
   "I play in 8 Sleeper leagues, and no app I tried could tell me what my teams actually were. So I built the analyst I wanted.",
@@ -42,32 +42,32 @@ export const FOUNDER_QUESTIONS: FounderQuestion[] = [
     id: "plan",
     question: "Am I contending, rebuilding, or stuck in the middle?",
     answer: `Every dynasty team gets a plan: ${PLAN_LIST}, read from where you rank in roster value and in future picks. It tells you how far you are from the next plan, what to hold or sell, and when your trade window opens again.`,
-    claim: "C-045",
+    claim: "C-052",
   },
   {
     id: "research",
     question: "Do running backs really fall off at 28, or is that just something people say?",
     answer:
       "The aging curves come from published research, not hot takes. Running backs lose about a quarter of their fantasy points from age 28 to 29 (Northwestern Sports Analytics Group, 2020), while receivers hold until about 30. Keep-or-sell calls price that drop in.",
-    claim: "C-046",
+    claim: "C-053",
   },
   {
     id: "trades",
     question: "Who in my league actually needs what I'm selling?",
     answer:
       "When your league's trade window is open, the Tuesday email names the trade worth trying: the player, the manager to ask (one who is short at that position), and what to ask for from their bench or picks.",
-    claim: "C-047",
+    claim: "C-054",
   },
   {
     id: "rooting",
     question: "Who am I rooting for this weekend?",
     answer:
       "Before the games: your chance to win each matchup, your playoff chance with a win and with a loss, revenge games, and who to root for and against across all your leagues. And your dynasty plan names the teams to root against when you own their 1st.",
-    claim: "C-048",
+    claim: "C-055",
   },
 ];
 
-/** Under the plan card image (C-045 evidence: the real card, names swapped). */
+/** Under the plan card image (C-052 evidence: the real card, names swapped). */
 export const PLAN_CARD_CAPTION = "A real dynasty team's plan card. League and manager names changed.";
 
 /** Under the age chart: the curve is the engine's own (ageRetention), cited. */
@@ -75,7 +75,7 @@ export const AGE_CHART_CAPTION = "Share of peak production the engine expects, b
 
 export const TRUST_HEADLINE = "Built like a product, not a weekend project.";
 
-/** C-049. Each line is checked by evals/founder-story.test.tsx. */
+/** C-056. Each line is checked by evals/founder-story.test.tsx. */
 export const TRUST_LINES = [
   "Playoff and title odds come from 5,000 simulated seasons of your league.",
   "Over 100 automated test suites run before any change ships, and dozens of them run on real league data.",

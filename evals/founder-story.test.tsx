@@ -1,8 +1,8 @@
 /**
  * Founder-story page, homepage message test arm D (Isaiah's bet, 2026-12-09).
  * Fails CI when the page says something the product does not do:
- *   1. Every public line is its claims-register row word for word (C-043 to
- *      C-049), approved or awaiting the claims steward.
+ *   1. Every public line is its claims-register row word for word (C-050 to
+ *      C-056), approved or awaiting the claims steward.
  *   2. The lines the copy council cut stay cut: no research "back to the
  *      1960s", no scenario vignettes, no accuracy or beats-the-market claim,
  *      no "not vibe coded" defensiveness.
@@ -56,10 +56,10 @@ const row = (id: string) => {
 };
 const arm = MESSAGE_ARMS["arm-d"];
 const lines: Array<[string, string]> = [
-  ["C-043", `${arm.headline} ${arm.subhead}`],
-  ["C-044", FOUNDER_STORY.join(" ")],
+  ["C-050", `${arm.headline} ${arm.subhead}`],
+  ["C-051", FOUNDER_STORY.join(" ")],
   ...FOUNDER_QUESTIONS.map((q) => [q.claim, q.answer] as [string, string]),
-  ["C-049", TRUST_LINES.join(" ")],
+  ["C-056", TRUST_LINES.join(" ")],
 ];
 for (const [id, t] of lines) {
   const r = row(id);
