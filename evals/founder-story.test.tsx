@@ -26,6 +26,7 @@ import {
   FOUNDER_QUESTIONS,
   FOUNDER_STORY,
   PLAN_CARD_CAPTION,
+  PLAN_CARD_NAMES,
   PLAN_LIST,
   TRUST_HEADLINE,
   TRUST_LINES,
@@ -116,6 +117,18 @@ check("plan card says names changed", t.includes(PLAN_CARD_CAPTION) && /names ch
 const finalCta = html.slice(html.lastIndexOf(FOUNDER_FINAL));
 check("closing button: same label, lands on the form", finalCta.includes('href="#start"') && text(finalCta).includes(MESSAGE_TEST_BUTTON) && html.includes('id="start"'));
 check("no real league or manager name from the snapshot in the copy", !/izzydabomb|Europa|Final Countdown|Mud Crabs|12 Man\.|Dynasty Disasters|Finders Keepers/.test(t));
+
+// One made-up league per sample (QA on #575): the plan card image's names
+// appear in no other sample the page renders, so no league reads as two teams.
+{
+  const sampleSrc = ["sample-game-day.tsx", "sample-trade-card.tsx", "sample-teams.tsx"].map((f) => readFileSync(`src/components/landing/${f}`, "utf8")).join("\n");
+  const others = sampleSrc + "\n" + html.replace(/alt="[^"]*"/g, "");
+  for (const n of [PLAN_CARD_NAMES.league, ...PLAN_CARD_NAMES.teams, ...PLAN_CARD_NAMES.players]) {
+    check(`plan card name "${n}" is used by no other sample`, !others.includes(n));
+  }
+  const script = readFileSync("scripts/render-founder-story-shots.tsx", "utf8");
+  check("plan card render script takes its names from PLAN_CARD_NAMES", /PLAN_CARD_NAMES\.league/.test(script) && /PLAN_CARD_NAMES\.teams/.test(script) && !/"Couch GMs/.test(script));
+}
 
 // /built-by tells the same founder story; it must not promise what this page dropped (2026-12-09).
 const builtBy = readFileSync("src/app/built-by/page.tsx", "utf8");

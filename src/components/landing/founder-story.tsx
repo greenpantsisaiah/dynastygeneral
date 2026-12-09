@@ -118,9 +118,9 @@ function visualFor(id: FounderQuestion["id"]) {
       <figure className="mx-auto max-w-[420px]">
         <Image
           src="/landing/founder/plan-card.png"
-          alt="A Tank plan card: 8th of 10 in roster value and 9th in picks, hold until trades reopen, then sell three veterans for picks; the team's next 1st projects 1.02."
+          alt="A Patient build plan card: 9th of 12 in roster value and 3rd in future picks, 6 future 1sts, hold until trades reopen, and root against the team whose 1st it holds."
           width={792}
-          height={1592}
+          height={1494}
           className="h-auto w-full rounded-xl"
         />
         <figcaption className="mt-2 text-xs text-muted-2">{PLAN_CARD_CAPTION}</figcaption>

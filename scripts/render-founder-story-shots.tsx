@@ -18,12 +18,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
+import { PLAN_CARD_NAMES } from "../src/lib/landing/founder-story";
 
-const FAKE_TEAMS = [
-  "Taco Tuesday", "Dad Bod Squad", "Gridiron Gurus", "Couch GMs", "Fourth and Long", "Waiver Hawks",
-  "Bench Mob", "Sunday Scaries", "Pick Six Club", "Red Zone Regulars", "Hail Mary Heroes", "Flex Appeal",
-  "Two Point Try", "Punt Return Crew", "Sleeper Cell", "Mile High Club",
-];
+const FAKE_TEAMS: readonly string[] = PLAN_CARD_NAMES.teams;
 
 async function main() {
   const [username, outDir = "render-out"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -61,7 +58,7 @@ async function main() {
     let i = 0;
     for (const n of names) {
       if (!out.includes(n)) continue;
-      const fake = n === leaguePick || leagues.some((l) => l.leagueName === n) ? "Couch GMs Dynasty" : FAKE_TEAMS[i++ % FAKE_TEAMS.length];
+      const fake = n === leaguePick || leagues.some((l) => l.leagueName === n) ? PLAN_CARD_NAMES.league : FAKE_TEAMS[i++ % FAKE_TEAMS.length];
       out = out.split(n).join(fake);
     }
     return out;

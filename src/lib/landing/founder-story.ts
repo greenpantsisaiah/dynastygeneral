@@ -68,6 +68,21 @@ export const FOUNDER_QUESTIONS: FounderQuestion[] = [
 ];
 
 /** Under the plan card image (C-052 evidence: the real card, names swapped). */
+/**
+ * Made-up names printed inside the plan card image (rendered by
+ * scripts/render-founder-story-shots.tsx from the real 12 Man. roster).
+ * None of them may appear in another sample on the page: one made-up league
+ * per sample, so a reader never sees one league as two different teams
+ * (QA on #575: "Couch GMs Dynasty" was a 4-8 tank in Q1 and an 8-4 favorite
+ * in Q4). Players named in the card are listed so the eval can check they
+ * are not in another sample either.
+ */
+export const PLAN_CARD_NAMES = {
+  league: "Hall Pass Dynasty",
+  teams: ["Fourth and Long", "Waiver Hawks", "Bench Mob", "Sunday Scaries", "Pick Six Club", "Red Zone Regulars", "Hail Mary Heroes", "Flex Appeal", "Two Point Try", "Punt Return Crew", "Sleeper Cell", "Mile High Club"],
+  players: ["Jayden Daniels", "George Pickens", "Carnell Tate"],
+} as const;
+
 export const PLAN_CARD_CAPTION = "A real dynasty team's plan card. League and manager names changed.";
 
 /** Under the age chart: the curve is the engine's own (ageRetention), cited. */
