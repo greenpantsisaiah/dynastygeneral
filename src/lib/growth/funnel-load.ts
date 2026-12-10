@@ -46,7 +46,8 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
     if (error) throw new Error(error.message);
     for (const u of data.users) {
       const meta = (u.user_metadata ?? {}) as { signup_source?: string };
-      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null });
+      const team = (u.app_metadata as { dg_team?: boolean } | undefined)?.dg_team === true;
+      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null, team });
     }
     if (data.users.length < PAGE) break;
   }
@@ -135,6 +136,8 @@ export async function loadStripePaid(): Promise<PaidRow[] | null> {
         interval: price?.recurring?.interval === "year" ? "year" : price?.recurring?.interval === "month" ? "month" : null,
         amount_cents: price?.unit_amount ?? null,
         email,
+        ended_ms: s.ended_at ? s.ended_at * 1000 : s.canceled_at && s.status === "canceled" ? s.canceled_at * 1000 : null,
+        cancel_at_period_end: s.cancel_at_period_end === true,
       });
       if (rows.length >= 5000) break;
     }

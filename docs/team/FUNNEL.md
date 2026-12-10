@@ -99,3 +99,7 @@ What a new manager goes through, what we measure at each step, and where people 
 | Pay | Pro trial and subscription | `subscriptions` | Billing off until the 2027 rookie-draft launch |
 
 The first two weeks of numbers fill in the rates between steps; the report's "Where people drop" line computes them each week. The biggest leak becomes the product steward's and marketing lead's first item in the next brief.
+
+## Money alerts (2026-12-08)
+
+Every paying change emails the owner the moment Stripe reports it: a new paid plan, a Day Pass, a plan set to cancel, a cancel taken back, a failed payment, a plan that ended. Source: the Stripe webhook (`src/app/api/stripe/webhook/route.ts`) through `src/lib/billing/money-alert.ts`. Recipients: `MONEY_ALERT_TO`, else `FEEDBACK_NOTIFY_TO`, else the first `ADMIN_EMAILS` entry. The daily report opens with paying customers (total, monthly revenue, yesterday's changes, one line each); names and emails stay on /admin/growth and in the alert email.
