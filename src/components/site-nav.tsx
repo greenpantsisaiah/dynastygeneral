@@ -33,7 +33,9 @@ export async function SiteNav() {
               into the account menu; nothing is removed. */}
           {user ? (
             <>
-              <Link href="/home" className="text-muted transition hover:text-foreground">
+              {/* Phone width: the logo already opens /home, and "Home" beside
+                  the small wordmark read as part of the logo (design-qa on #579). */}
+              <Link href="/home" className="hidden text-muted transition hover:text-foreground sm:inline">
                 Home
               </Link>
               {/* Phone width: My leagues lives in the account menu so the

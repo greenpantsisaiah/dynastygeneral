@@ -283,6 +283,26 @@ async function homeTileCount(page) {
   return page.locator("a[href*='/leagues/']").count();
 }
 
+/** Top of the first /home team tile, in px from the viewport top (null when none). */
+async function firstTileTop(page) {
+  return page.evaluate(() => {
+    const a = [...document.querySelectorAll("a[href*='/leagues/']")].find((el) => !el.closest("header"));
+    return a ? Math.round(a.getBoundingClientRect().top) : null;
+  });
+}
+
+/** The first /home team tile starts below the top bar, never under it (#260). */
+async function firstTileUnderBar(page) {
+  const r = await page.evaluate(() => {
+    const header = document.querySelector("header");
+    const a = [...document.querySelectorAll("a[href*='/leagues/']")].find((el) => !el.closest("header"));
+    if (!header || !a) return null;
+    return { bar: Math.round(header.getBoundingClientRect().bottom), tile: Math.round(a.getBoundingClientRect().top) };
+  });
+  if (!r) return null;
+  return r.tile < r.bar - 1 ? `the first team tile (${r.tile}px) starts under the top bar (${r.bar}px)` : null;
+}
+
 /** Player-like names in a move line ("Start LeQuint Allen over Tank Bigsby"). */
 function namesIn(move) {
   const stop = /^(Start|Sit|Add|Drop|Claim|Offer|Bench|Swap|Trade|Set|Check|Fix|Talk|First|By|PM|AM|CT|Sun|Sat|Mon|Tue|Wed|Thu|Fri)$/;
@@ -376,7 +396,7 @@ const JOURNEYS = [
     pillar: "home",
     signedIn: true,
     story: "A new user signs in from the email link and lands on /home.",
-    async run(page) {
+    async run(page, width) {
       const problems = [];
       const t0 = Date.now();
       await signIn(page);
@@ -392,6 +412,23 @@ const JOURNEYS = [
       const acct = await nothingFloatsOverContent(page);
       if (acct) problems.push(`/account: ${acct}`);
       await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
+      // The first team tile sits directly under the top bar on the first
+      // screen, nothing over it (#260, design-qa on #579).
+      const fold = await firstTileUnderBar(page);
+      if (fold) problems.push(fold);
+      // What's new opens over /home and Close puts the page back as it was.
+      const whatsNew = page.locator("[data-header-extra=whats-new]");
+      if (await whatsNew.count()) {
+        const before = await firstTileTop(page);
+        await whatsNew.first().click();
+        const note = page.getByRole("dialog", { name: "What's new" });
+        if (!(await note.isVisible().catch(() => false))) problems.push("What's new did not open on /home");
+        await page.screenshot({ path: join(OUT, `signed-in-home-whatsnew-${width}.png`) }).catch(() => {});
+        await note.getByRole("button", { name: "Close" }).click().catch(() => {});
+        if (await note.isVisible().catch(() => false)) problems.push("What's new Close left the note open on /home");
+        const after = await firstTileTop(page);
+        if (before != null && after != null && Math.abs(after - before) > 1) problems.push(`What's new moved the first team tile (${before}px to ${after}px)`);
+      }
       return problems;
     },
   },
