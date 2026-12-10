@@ -418,6 +418,9 @@ const METHOD = (m: TradeDeskModel) =>
       ? `Chances come from ${fmtInt(m.sims)} simulated seasons of each league from this season's scores, rounded to 5 points. They are model estimates with no graded track record yet.`
       : "",
     m.leagues.some((l) => l.playoff) ? "Playoff games and results come from each league's Sleeper bracket and scores." : "",
+    m.leagues.some((l) => playoffOddsText(l) != null)
+      ? "Playoff chances simulate the rest of each Sleeper bracket from this season's scores, rounded to 5 points; model estimates with no graded track record yet."
+      : "",
   ].filter(Boolean).join(" ");
 
 export function deskSubject(m: TradeDeskModel): string {
@@ -483,8 +486,17 @@ function playoffRowLine(l: DeskLeague): string {
   const st = l.playoff!.status;
   if (st.kind === "unknown") return "Bracket not posted yet.";
   if (st.kind === "eliminated" && l.playoff!.result) return "Nothing to set until next season.";
-  return l.playoff!.line;
+  const odds = playoffOddsText(l);
+  return odds ? `${l.playoff!.line} ${odds}` : l.playoff!.line;
 }
+/** "60% to win this game, 25% to win the title." for a team still in the title race (title_odds@v3, #324). */
+export function playoffOddsText(l: DeskLeague): string | null {
+  const o = l.playoff?.odds;
+  if (!o || !o.alive || !inTitleRace(l)) return null;
+  const title = `${fmtPct(o.title_pct)} to win the title`;
+  return o.game_win_pct != null ? `${fmtPct(o.game_win_pct)} to win this game, ${title}.` : `${cap1(title)}.`;
+}
+const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** The result outcome without a next-game clause the Week-ahead column already states. */
 function outcomeText(l: DeskLeague): string {
   const r = l.playoff?.result;

@@ -12,6 +12,7 @@ import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
@@ -245,7 +246,20 @@ export async function buildBriefLeagues(args: {
           const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
           const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
           const line = playoffStatusLine(st, opp?.owner_name ?? null);
-          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null };
+          // Title odds from the live bracket (title_odds@v3, #324): the same
+          // loader every surface reads in the playoffs. A declined sim keeps
+          // the bracket line alone; it never prints a guessed number.
+          const po = await loadPlayoffOdds({
+            league: lg,
+            rosters,
+            firstUnplayedWeek: resultsWeek + 1,
+            track: me.roster_id,
+            matchupsByWeek,
+            playersMap: players,
+            winners,
+          });
+          const odds = teamPlayoffOdds(po, { rosterId: me.roster_id, aheadWeek: resultsWeek + 1 });
+          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null, odds };
           note = line;
         }
       }

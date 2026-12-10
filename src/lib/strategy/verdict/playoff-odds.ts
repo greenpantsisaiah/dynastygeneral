@@ -99,3 +99,25 @@ export async function loadPlayoffOdds(args: {
   }
   return { ...res, prediction_type: PLAYOFF_ODDS_TYPE, week: args.firstUnplayedWeek };
 }
+
+/**
+ * One team's read off the bracket sim, as the surfaces print it: its chance
+ * to win the title, whether it is still alive, and its chance to win the
+ * title-path game it plays in `aheadWeek` (null on a bye or when its next
+ * game is a later week). Null when the sim declined or the roster is not in
+ * the league's result.
+ */
+export function teamPlayoffOdds(
+  po: PlayoffOdds,
+  args: { rosterId: number; aheadWeek: number },
+): { title_pct: number; alive: boolean; game_win_pct: number | null } | null {
+  if (!po.ok) return null;
+  const o = po.odds[args.rosterId];
+  if (!o) return null;
+  const g = po.game;
+  return {
+    title_pct: o.title_pct,
+    alive: o.alive,
+    game_win_pct: o.alive && g && g.roster_id === args.rosterId && g.week === args.aheadWeek && g.opponent_id != null ? g.win_pct : null,
+  };
+}
