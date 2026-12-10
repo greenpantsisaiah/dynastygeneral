@@ -18,6 +18,7 @@
  */
 
 import { readAutoSubPolicy } from "@/lib/sleeper/auto-sub";
+import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 import { playerPosition, type Position } from "@/lib/strategy/archetypes/schema";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { simulateSeason } from "@/lib/strategy/verdict/season-sim";
@@ -650,7 +651,13 @@ export function buildLeagueLineup(args: {
   const inPlayoffs = args.week >= args.playoffWeekStart;
   if (inPlayoffs) {
     const k = args.playoff?.kind;
-    if (k === "eliminated") return { skip: "out of the playoffs; nothing to set until next season", settled: true };
+    if (k === "eliminated") {
+      // Out of the bracket: no lineup, but dynasty and keeper teams have next season's sells,
+      // which the brief names with the date trades reopen (eliminatedRead, #265).
+      const type = (settings as { type?: unknown }).type;
+      const carries = type === 1 || type === 2;
+      return { skip: carries ? `out of the playoffs; the offseason read is in the brief on ${nextBriefDayLabel(args.now)}` : "out of the playoffs; the season is over", settled: true };
+    }
     if (k === "champion") return { skip: "season won", settled: true };
     if (k === "bye") {
       const nx = args.playoff?.next;

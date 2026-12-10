@@ -636,6 +636,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
 
+### Eliminated-team read (out of the fantasy playoffs)
+
+- **Canonical**: `eliminatedRead(args)`, `eliminatedFacts(args)` and `offseasonDrops(args)` in `src/lib/email/trade-desk/eliminated.ts`; the model adds the reopen date in `withReopenDate` (`trade-desk/model.ts`, through `tradeReopens`).
+- **Returns**: `{ lead, hold, line }`. Dynasty and keeper: "Next season starts now: shop <up to 2 veterans with the largest offseason drop> <when>", when = before the deadline while trades are open, else when trades reopen after the league's last game with the date; no veteran over the trade card's bar (`MIN_CARD_VALUE_KEPT`) reads "hold the core and check again <when>". Redraft and best ball: "Season over at <record>: ... no move left in this league."
+- **Inputs**: the snapshot's `is_me` roster, the scoring value seam, Sleeper player facts (`playerPosition`), `tradeWindow` for the week ahead.
+- **Consumers**: the brief's week table and text twin (`DeskPlayoff.line` / `eliminated.hold`), /home (the model's league note), and the Game Day / lineup-page skip reason (`buildLeagueLineup`, which points dynasty and keeper teams to the brief by `nextBriefDayLabel`). `playoffStatusLine` says only "Out of the playoffs." for this state.
+- **Anti-pattern**: "nothing to set until next season" (or any no-move line) for an eliminated dynasty or keeper team; a second decay ranking for offseason sells.
+- **Bug class avoided**: issue #265 (2026-11-30 gap review): every eliminated team, most accounts by Jan 4, read "nothing to set until next season" right when dynasty selling season starts. Locked by `evals/scenario-matrix.test.ts` (`playoffs_all_out`, real-league snapshot).
+
 ### Keep-or-sell card under a hold (league page)
 
 - **Canonical**: `keepOrSellView({ verdict, call, seasonStartDate })` in `src/lib/decisions/keep-or-sell-view.ts`, rendered by `ContendOrSellCard` (`components/league/contend-or-sell-card.tsx`, prop `view`).

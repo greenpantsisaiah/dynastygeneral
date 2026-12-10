@@ -482,7 +482,8 @@ function pendingLine(m: TradeDeskModel): string | null {
 function playoffRowLine(l: DeskLeague): string {
   const st = l.playoff!.status;
   if (st.kind === "unknown") return "Bracket not posted yet.";
-  if (st.kind === "eliminated" && l.playoff!.result) return "Nothing to set until next season.";
+  // The result already says "out of the playoffs": the row carries the next-season read (#265).
+  if (st.kind === "eliminated" && l.playoff!.result) return l.playoff!.eliminated?.hold ?? l.playoff!.line;
   return l.playoff!.line;
 }
 /** The result outcome without a next-game clause the Week-ahead column already states. */
@@ -1109,8 +1110,7 @@ function weekText(m: TradeDeskModel, appUrl: string, fold = false): string[] {
     if (l.playoff) {
       const pres = playoffResultText(l) ?? (w?.result ? res : null);
       // "L ..., out of the playoffs" already says it; the status line would repeat it.
-      const said = l.playoff.status.kind === "eliminated" && !!l.playoff.result;
-      out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${pres ? `${pres}.` : ""}${said ? "" : `${pres ? " " : ""}${playoffRowLine(l)}`}`);
+      out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${pres ? `${pres}. ` : ""}${playoffRowLine(l)}`);
       continue;
     }
     out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${res}, ${po}${recs ? `, ${plural(recs, "trade")} worth trying` : ""}${!w && l.note ? `. ${l.note}` : ""}`);
