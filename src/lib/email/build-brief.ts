@@ -259,7 +259,7 @@ export async function buildBriefLeagues(args: {
             });
             const read = eliminatedRead({ ...facts, kind: base.kind, reopenLabel: null });
             line = read.line;
-            eliminated = { ...facts, hold: read.hold };
+            eliminated = { ...facts, hold: read.hold, when: read.when };
           }
           playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null, eliminated };
           note = line;

@@ -92,7 +92,7 @@ export interface DeskPlayoff {
    * (eliminated.ts). `hold` is the read without its "Out of the playoffs."
    * lead, for rows whose result already says so.
    */
-  eliminated?: { drops: OffseasonDrop[]; tradesOpen: boolean; deadlineWeek: number | null; record: string | null; hold: string } | null;
+  eliminated?: { drops: OffseasonDrop[]; tradesOpen: boolean; deadlineWeek: number | null; record: string | null; hold: string; when?: string | null } | null;
 }
 
 export const MAX_CARDS = 3;
@@ -318,7 +318,7 @@ function withReopenDate(l: DeskLeague, seasonStartDate: string | null | undefine
   return {
     ...l,
     note: l.note === l.playoff.line ? read.line : l.note,
-    playoff: { ...l.playoff, line: read.line, eliminated: { ...e, hold: read.hold } },
+    playoff: { ...l.playoff, line: read.line, eliminated: { ...e, hold: read.hold, when: read.when } },
   };
 }
 

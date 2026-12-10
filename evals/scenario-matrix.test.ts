@@ -192,7 +192,7 @@ async function main() {
   const { agreeLine, buildLineupDesk, fitsHeadline, headlineMove, lineupVerdict, panelHeadline, pendingChecks } = await import("../src/lib/email/game-day/panel");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
   const { nothingToSet } = await import("../src/lib/email/game-day/lineup");
-  const { hasGameDayRead } = await import("../src/lib/email/trade-desk/render");
+  const { hasGameDayRead, heroSub } = await import("../src/lib/email/trade-desk/render");
   const { leagueIdOfLineupHref, lineupPagePath } = await import("../src/lib/email/game-day/links");
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
@@ -855,13 +855,23 @@ async function main() {
             check(`${sc.name}: eliminated ${l.leagueName} never reads "nothing to set"`, !/nothing to set/i.test(`${line} ${l.note ?? ""}`), line);
             if (l.kind === "dynasty" || l.kind === "keeper") {
               const e = l.playoff.eliminated;
-              check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) says when trades reopen`, !!e && (e.tradesOpen || /after the league's last game, about [A-Z][a-z]{2} [A-Z][a-z]{2} \d+/.test(line)), line);
+              check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) says when trades reopen`, !!e && (e.tradesOpen || /when trades reopen \(about [A-Z][a-z]{2} [A-Z][a-z]{2} \d+\)/.test(line)), line);
+              // A value loss carries its base (design-qa on #586): "about 4 of his 30 value points".
+              if (e?.drops.length) check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) gives each loss its base`, (line.match(/\d+ of (his |[^ ]+(?: [^ ]+)?'s )\d+/g) ?? []).length === e.drops.length && /value points\./.test(line), line);
+              check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) says the reopen date once`, (line.match(/when trades reopen/g) ?? []).length <= 1 && !/after the league's last game, about/.test(line), line);
               check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) names its sells or says why it holds`, /shop .+ (when|before|while)|hold the core/.test(line), line);
               for (const d of e?.drops ?? []) check(`${sc.name}: ${l.leagueName} sell ${d.name} is on the user's roster`, (l.myPlayerIds ?? []).includes(d.id), d.name);
             } else {
               check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) is season over, no move`, /Season over.*no move left/.test(line) && !/\bsell\b/i.test(line), line);
             }
             check(`${sc.name}: eliminated ${l.leagueName} brief row has no em dash`, !line.includes("\u2014"));
+          }
+          // Every team out (#265, design-qa on #586): the hero subline leads with the first offseason move when one exists.
+          if (model.leagues.every((l) => !l.playoff || l.playoff.status.kind === "eliminated")) {
+            const drops = model.leagues.flatMap((l) => l.playoff?.eliminated?.drops ?? []);
+            const top = [...drops].sort((a, b) => b.lost - a.lost)[0];
+            const head = heroSub(model);
+            check(`${sc.name}: all-out hero names the first offseason move`, top ? head.startsWith(`First offseason move: shop ${top.name} in `) : !/First offseason move/.test(head), head);
           }
           // Each sentence once: the pending-bracket line and placement wording never repeat.
           const pendingHits = brief.text.split("Sleeper has not posted").length - 1;

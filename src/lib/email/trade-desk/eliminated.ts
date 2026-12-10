@@ -20,6 +20,7 @@ import { MIN_CARD_VALUE_KEPT, type LeagueKind } from "./model";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import { shortNamer } from "@/lib/players/short-name";
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 
 /** How many veterans the read names. */
@@ -30,6 +31,8 @@ export interface OffseasonDrop {
   name: string;
   position: string | null;
   age: number | null;
+  /** His value today, in value points (0 to 100 scale), the base `lost` is read against. */
+  value: number;
   /** Value points (0 to 100 scale) the age curve expects gone by August. */
   lost: number;
 }
@@ -51,7 +54,7 @@ export function offseasonDrops(args: {
     const d = offseasonValueDecay({ value, position: p.position, age: p.age, years });
     // The trade card's bar (read at call time: model.ts imports this file).
     if (Math.round(d.value_lost) < MIN_CARD_VALUE_KEPT) continue;
-    out.push({ id, name: p.name, position: p.position, age: p.age, lost: d.value_lost });
+    out.push({ id, name: p.name, position: p.position, age: p.age, value, lost: d.value_lost });
   }
   return out.sort((a, b) => b.lost - a.lost).slice(0, MAX_OFFSEASON_SELLS);
 }
@@ -62,9 +65,34 @@ export interface EliminatedRead {
   /** The move or hold, with when. */
   hold: string;
   line: string;
+  /** When to make the move ("when trades reopen (about Mon Jan 4)"); null where there is no move. */
+  when: string | null;
 }
 
 const who = (d: OffseasonDrop) => `${d.name}${d.position || d.age != null ? ` (${[d.position, d.age != null ? Math.floor(d.age) : null].filter((x) => x != null).join(", ")})` : ""}`;
+
+/**
+ * The loss with its base, so a reader can tell if it is big (design-qa on #586):
+ * "about 4 of his 30 value points". No percent: the brief keeps "%" for
+ * simulated chances. Two players name each by surname (shortNamer).
+ */
+export function dropLine(d: OffseasonDrop[]): string {
+  const pts = (x: OffseasonDrop) => Math.round(x.lost);
+  const base = (x: OffseasonDrop) => Math.round(x.value);
+  if (d.length === 1) return `By August the age curve takes about ${pts(d[0])} of his ${base(d[0])} value points.`;
+  const short = shortNamer(d.map((x) => x.name));
+  const parts = d.map((x, i) => `${pts(x)} of ${short(x.name)}'s ${base(x)}${i === d.length - 1 ? " value points" : ""}`);
+  return `By August the age curve takes about ${parts.join(" and ")}.`;
+}
+
+/** The first move across eliminated teams, for the brief hero: the largest drop, with its league and when. */
+export function firstOffseasonMove(rows: { leagueName: string; drops: OffseasonDrop[]; when: string | null }[]): string | null {
+  const best = rows
+    .flatMap((r) => r.drops.map((d) => ({ r, d })))
+    .sort((a, b) => b.d.lost - a.d.lost)[0];
+  if (!best) return null;
+  return `First offseason move: shop ${best.d.name} in ${best.r.leagueName.trim()}${best.r.when ? ` ${best.r.when}` : ""}.`;
+}
 
 export function eliminatedRead(args: {
   kind: LeagueKind;
@@ -79,27 +107,29 @@ export function eliminatedRead(args: {
 }): EliminatedRead {
   const lead = "Out of the playoffs.";
   let hold: string;
+  let when: string | null = null;
   if (args.kind === "best_ball") {
     hold = `Season over${args.record ? ` at ${args.record}` : ""}: best ball has no trades or lineups, so there is no move left in this league.`;
   } else if (args.kind !== "dynasty" && args.kind !== "keeper") {
     hold = `Season over${args.record ? ` at ${args.record}` : ""}: rosters reset next year, so there is no move left in this league.`;
   } else {
-    const when = args.tradesOpen
+    // The date once, short: "when trades reopen Mon Jan 4" (design-qa on #586: the long clause in every row cost the table its scan).
+    when = args.tradesOpen
       ? args.deadlineWeek != null
         ? `before the week ${args.deadlineWeek} trade deadline`
         : "while trades are open"
-      : `when trades reopen after the league's last game${args.reopenLabel ? `, about ${args.reopenLabel}` : ""}`;
+      : args.reopenLabel
+        ? `when trades reopen (about ${args.reopenLabel})`
+        : "when trades reopen after the league's last game";
     const d = args.drops;
     if (d.length === 0) {
-      hold = `Next season starts now. No veteran here loses ${MIN_CARD_VALUE_KEPT} value points by August, so hold the core and check again ${when}.`;
+      hold = `Next season starts now. No veteran here is set to lose ${MIN_CARD_VALUE_KEPT} or more value points (of 100) by August, so hold the core and check again ${when}.`;
     } else {
-      const names = d.map(who).join(" and ");
-      const pts = d.map((x) => Math.round(x.lost)).join(" and ");
       // "Shop", not "sell": no buyer or price is named until trades reopen and the trade desk can price one.
-      hold = `Next season starts now: shop ${names} ${when}. The age curve takes about ${pts} value points off ${d.length === 1 ? "him" : "them"} by August.`;
+      hold = `Next season starts now: shop ${d.map(who).join(" and ")} ${when}. ${dropLine(d)}`;
     }
   }
-  return { lead, hold, line: `${lead} ${hold}` };
+  return { lead, hold, line: `${lead} ${hold}`, when };
 }
 
 /** Name, position and age from a Sleeper player record (two-way players through playerPosition). */
