@@ -107,6 +107,15 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [100],
   },
+  ad_message_test: {
+    description:
+      "Homepage message test (bet 1, approved by Isaiah 2026-12-08). 'on' lets a visit from one of the test's ads (utm_campaign=msg-test-1, utm_content=arm-a, arm-b, arm-c or arm-d) see that arm: A, B and C swap the headline and subhead (src/lib/landing/message-test.ts) with the form right under them; D is the founder story page (src/lib/landing/founder-story.ts, added 2026-12-09). Visits without that tag always get the default hero. Read per arm in the daily growth report. Kill switch: FLAG_OVERRIDES=ad_message_test=off.",
+    owner: "marketing lead",
+    created: "2026-12-08",
+    expires: "2027-01-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   // example_experiment: {
   //   description: "Lead the first-run Team Card with the verdict line.",
   //   owner: "product steward",

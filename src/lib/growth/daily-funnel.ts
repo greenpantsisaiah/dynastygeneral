@@ -30,6 +30,14 @@ import {
   type FunnelUser,
 } from "./weekly-funnel";
 import { FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
+import {
+  MESSAGE_ARMS,
+  MESSAGE_ARM_IDS,
+  MESSAGE_TEST_CAMPAIGN,
+  armRateText,
+  messageTestVerdict,
+  type ArmReadout,
+} from "../landing/message-test";
 import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, dollarsOf, PAYING_STATUSES, TRIAL_STATUSES, type PaidRow, type PaidSummary } from "./paid";
 
 const DAY_MS = 86_400_000;
@@ -141,6 +149,8 @@ export type DailyFunnel = {
   days: DayStats[];
   /** Per utm_campaign over the whole span, most visits first; null when not collecting. */
   campaigns: CampaignFunnel[] | null;
+  /** Homepage message test (bet 1): one row per arm with any traffic, null when not collecting. */
+  message_test: ArmReadout[] | null;
   email: EmailEngagement[];
   /** `paying` / `monthly_revenue_cents` exclude free trials; `paid` is the full canonical summary (null = Stripe unreadable). */
   totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null; paid: PaidSummary | null };
@@ -316,6 +326,23 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       .sort((a, b) => b.visits - a.visits || a.campaign.localeCompare(b.campaign));
   }
 
+  // Homepage message test (bet 1): the same step count, split by arm.
+  let message_test: ArmReadout[] | null = null;
+  if (input.events) {
+    message_test = [];
+    for (const id of MESSAGE_ARM_IDS) {
+      const evs = input.events.filter(
+        (e) =>
+          inWin(Date.parse(e.created_at), span) &&
+          e.utm_campaign === MESSAGE_TEST_CAMPAIGN &&
+          (e.utm_content ?? "").toLowerCase() === id,
+      );
+      if (evs.length === 0) continue;
+      const t = tallyFunnel(evs);
+      message_test.push({ id, label: MESSAGE_ARMS[id].label, visits: t.visits, form_starts: t.form_starts, submits: t.submits });
+    }
+  }
+
   const notes: string[] = [];
   if (!input.events) notes.push("Visits are not collecting (funnel_events table missing).");
   if (!input.activeUsersByDay) notes.push("Active accounts are not tracked yet (activity sets unavailable).");
@@ -362,6 +389,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     timezone: FUNNEL_TZ,
     days,
     campaigns,
+    message_test,
     email,
     totals: {
       accounts: real.length,
@@ -498,6 +526,18 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
       L.push(`| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`);
     }
+  }
+  if (f.message_test && f.message_test.length > 0) {
+    L.push("");
+    L.push(`**Homepage message test, since ${dayName(f.days[0].day)}**`);
+    L.push("");
+    L.push("| Arm | Visits | Started form | Start rate | Submitted |");
+    L.push("|---|---|---|---|---|");
+    for (const a of f.message_test) {
+      L.push(`| ${a.label} | ${a.visits} | ${a.form_starts} | ${armRateText(a)} | ${a.submits} |`);
+    }
+    L.push("");
+    L.push(messageTestVerdict(f.message_test));
   }
   L.push("");
   L.push("**Email performance, last 7 days**");
