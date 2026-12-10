@@ -11,6 +11,7 @@ import { placementName } from "@/lib/sleeper/playoff-status";
 import { shortNamer } from "@/lib/players/short-name";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
+import { formatShare } from "@/lib/strategy/verdict/format-odds";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -178,7 +179,7 @@ export function sellEffect(c: TradeCard): { big: string; sub: string; tone: stri
   return { big: "&lt;1 pt", sub: `barely moves it; ${keptLine}`, tone: C.ink };
 }
 /** Replaces "fair share is 8%" (council: jargon). */
-export const avgTeamLine = (v: TradeCard["verdict"]) => `an average team has ${Math.round(v.league.fair_title_share * 100)}%`;
+export const avgTeamLine = (v: TradeCard["verdict"]) => `an average team has ${formatShare(v.league.fair_title_share)}`;
 type RungLike = { name: string; position: string; plus?: { name: string; position: string } };
 /**
  * "Jaylen Wright (RB)". A future pick is "their 2027 2nd" right after the
