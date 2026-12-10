@@ -10,7 +10,7 @@ Set 2026-11-30 by Isaiah: "the team should be counting users, because these are 
 | 2 | Signups | Real accounts created per week (homepage and other), and how many carry a Sleeper username | Supabase auth users + `profiles` |
 | 3 | Usage | Weekly active accounts (any signed-in page load or Coach question), share of all accounts, week-2 return, signed-out preview visitors, Coach questions | Upstash daily sets `active:u:<day>` / `active:p:<day>` (`src/lib/growth/activity.ts`) + `chat_history` |
 | 4 | Email activity | Tuesday briefs, game-day and welcome emails sent to real accounts, failures, open rate, click rate | `notifications` (send log) + Resend email events |
-| 5 | Paid | Paying and trialing Pro accounts, new paid this week | Stripe subscriptions + Checkout sessions (daily report); `subscriptions` for the weekly paying count. Founder Pro checkout is live since 2026-12-05 |
+| 5 | Paid | Paying Pro accounts, free trials counted apart, Pro starts this week | Stripe subscriptions + Checkout sessions, counted for BOTH reports by `src/lib/growth/paid.ts` (#505). Founder Pro checkout is live since 2026-12-05 |
 
 Weeks run Monday 00:00 to Sunday 23:59 America/Chicago.
 
@@ -29,7 +29,7 @@ Code: `src/lib/growth/weekly-funnel.ts` (pure counting + the report), `src/app/a
 Isaiah asked (2026-12-05) for daily stats: new signups, conversions, visits, and email opens and clicks per email type.
 
 - `GET /api/ops/funnel/daily?days=8&format=md` (Bearer `HEALTH_TOKEN`): yesterday (Central) against the day before, a 7-day trend, and email performance per type over the last 7 days. Counted by `buildDailyFunnel` in `src/lib/growth/daily-funnel.ts` with the same `isInternalAccount` filter as the weekly count.
-- **Paid** is read from Stripe (subscriptions created per day, monthly vs yearly, checkouts opened). Never from `subscriptions.created_at`: a free row is inserted at signup, so that column is the signup time, not the purchase time.
+- **Paid** is read from Stripe (subscriptions created per day, monthly vs yearly, checkouts opened). Never from `subscriptions.created_at`: a free row is inserted at signup, so that column is the signup time, not the purchase time. Paying means Stripe status `active` or `past_due`. A subscription in the 14-day free trial (`trialing`) is never paying and adds nothing to monthly revenue; both reports print it on its own ("2 on a free trial, $17.50 a month more if they convert"). The daily and weekly reports read the same rows through the same functions (`customerPaidRows`, `summarizePaid`, `paidStarts`, `payingNowLine`), locked by `evals/funnel-paid.test.ts`. Before #505 the daily report counted trials as paying ("Paying now: 2, $28 a month") while the weekly report read the `subscriptions` table ("Paid: 0, 3 trialing").
 - **Email opens and clicks per type**: Resend's email list carries no kind, so each Resend email is matched to the `notifications` row written for the same recipient within 10 minutes. Opens and clicks print "not tracked" (never 0%) until the Resend tracking subdomain is verified; the report names the DNS record still missing.
 - **Tracking is kept on by the platform**: `POST /api/ops/email-tracking` switches Resend open and click tracking on for the sending domain (idempotent) and re-checks the tracking CNAME. The `Funnel daily` workflow calls it before every report, so tracking stays on without anyone opening a dashboard. Opens and clicks print "not tracked" until the tracking CNAME Resend names is added in Cloudflare and verifies. The privacy page discloses the tracking under "When you get our emails". Any change to this call ships after a send day, not during one.
 - **Schedule**: the `Funnel daily` workflow runs at 5:45 AM CT and comments on the pinned issue "Growth stats (daily)" (label `funnel-daily`); the project's 7 AM CT task relays the latest comment to Isaiah. It also runs once on merge when the daily pipeline changes.
@@ -41,7 +41,7 @@ Targets come from `docs/team/BUSINESS_PLAN.md` ("Targets by checkpoint"), the on
 | Stage | Owner | Metric the seat reports | Target (provisional) |
 |---|---|---|---|
 | 1 Visits | marketing lead (with growth-paid for paid channels) | unique visits; visit to form-start rate | 250 visits/week; visit to signup 10% |
-| 2 Signups | marketing lead (with growth-partnerships for creator and community channels) | real signups; submit to account rate | 25 real signups/week (with Sleeper); 80% of submits become accounts |
+| 2 Signups | marketing lead (with growth-partnerships for creator and community channels) | real signups; submit to account rate (real form accounts over real submits, `submitToAccount`) | 25 real signups/week (with Sleeper); 80% of submits become accounts |
 | 3 Usage | product steward | weekly active share of accounts; week-2 return | 50 weekly active accounts; 40% week-2 return; 60% activation in 7 days |
 | 4 Email | marketing lead (lifecycle email) | open rate and click rate on sends to real accounts; failed sends | 50% brief opens, 0 failed sends |
 | 5 Paid | product steward (Free vs Pro map) | paying + trialing; billing status | 0 by design until launch; plan targets from April (Day Passes, Pro subscribers, revenue) |

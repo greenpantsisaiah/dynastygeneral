@@ -192,6 +192,22 @@ const holdDiff = bootCI(hold.map((p) => brier(p.ch[best.key], p.o) - brier(p.p_m
 console.log("\n== 1b. Challengers (Brier; lower is better). Train weeks 4-8 n=" + train.length + ", holdout weeks 9+ n=" + hold.length + " ==");
 console.log(JSON.stringify({ production_S3: { train: +mb(train, (p) => p.p_model).toFixed(4), holdout: +mb(hold, (p) => p.p_model).toFixed(4) }, coin: 0.25, table, picked_on_train: best.key, holdout_diff_vs_production_90ci: holdDiff.map((x) => +x.toFixed(4)) }, null, 1));
 
+// 1c. Per-week Brier (is one week carrying the season number?) and a
+// temperature challenger: p' = 0.5 + k (p - 0.5), k picked on weeks 4-8,
+// reported on weeks 9+. k < 1 means the production model is overconfident.
+const weeks = [...new Set(preds.map((p) => p.week))].sort((a, b) => a - b);
+const perWeek = weeks.map((w) => {
+  const set = preds.filter((p) => p.week === w);
+  return { week: w, n: set.length, brier: +mb(set, (p) => p.p_model).toFixed(4) };
+});
+const temper = (p: number, k: number) => 0.5 + k * (p - 0.5);
+const ks = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+const kTable = ks.map((k) => ({ k, train: +mb(train, (p) => temper(p.p_model, k)).toFixed(4), holdout: +mb(hold, (p) => temper(p.p_model, k)).toFixed(4) }));
+const kBest = [...kTable].sort((x, y) => x.train - y.train)[0].k;
+const kDiff = bootCI(hold.map((p) => brier(temper(p.p_model, kBest), p.o) - brier(p.p_model, p.o)));
+console.log("\n== 1c. Per-week Brier and temperature challenger ==");
+console.log(JSON.stringify({ per_week: perWeek, temperature: kTable, picked_on_train: kBest, holdout_diff_vs_production_90ci: kDiff.map((x) => +x.toFixed(4)) }, null, 1));
+
 // ---------- 2 and 3. Players-map sensitivity + paper ledger ----------
 console.log("\n== 2. Players-map sensitivity (as of snapshot) ==");
 const ledger: string[] = [

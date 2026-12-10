@@ -8,8 +8,9 @@
 import { getAdminClient } from "@/lib/supabase/admin";
 import { isMissingTableError } from "@/lib/growth/funnel";
 import { getStripe } from "@/lib/stripe/client";
-import type { CheckoutRow, PaidRow, ResendRow } from "./daily-funnel";
-import type { CoachMessage, EmailSendRow, FunnelEventRow, FunnelUser, SubscriptionRow } from "./weekly-funnel";
+import type { CheckoutRow, ResendRow } from "./daily-funnel";
+import type { PaidRow } from "./paid";
+import type { CoachMessage, EmailSendRow, FunnelEventRow, FunnelUser } from "./weekly-funnel";
 
 const PAGE = 1000;
 const MAX_ROWS = 100_000;
@@ -77,10 +78,6 @@ export function loadSends(admin: Admin, since: string) {
   );
 }
 
-export function loadSubscriptions(admin: Admin) {
-  return fetchAll<SubscriptionRow>((a, b) => admin.from("subscriptions").select("user_id, tier, status, created_at").range(a, b));
-}
-
 /** Resend's email list back to `sinceMs` (last_event = delivered / opened / clicked / bounced). */
 export async function loadResendEmails(sinceMs: number): Promise<ResendRow[] | null> {
   const key = process.env.RESEND_API_KEY;
@@ -122,7 +119,7 @@ export async function loadResendEmails(sinceMs: number): Promise<ResendRow[] | n
   return out;
 }
 
-/** Stripe subscriptions created since `sinceMs`, plus every live one (for "paying now"). */
+/** Every Stripe subscription, reduced: the one paid source both funnel reports count through `paid.ts`. */
 export async function loadStripePaid(): Promise<PaidRow[] | null> {
   if (!process.env.STRIPE_SECRET_KEY) return null;
   try {

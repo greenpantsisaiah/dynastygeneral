@@ -13,6 +13,7 @@ import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { ctWhen } from "@/lib/email/game-day/lineup";
 import { actionVerb, lineupMoves, rowLine } from "@/lib/email/game-day/panel";
+import { bareSurname } from "@/lib/players/short-name";
 
 export interface CoachLineupCall {
   week: number;
@@ -128,7 +129,7 @@ const STARTING_RE = /\b(is starting|he'?s starting|is (?:already )?(?:in|locked 
 export function findLineupContradictions(reply: string, call: CoachLineupCall | null): Array<{ name: string; detail: string }> {
   if (!call) return [];
   const starters = new Set(call.starters.map((s) => s.name).filter((n): n is string => !!n));
-  const surname = (n: string) => n.replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/i, "").split(/\s+/).pop() ?? n;
+  const surname = (n: string) => bareSurname(n, { suffix: false });
   const out: Array<{ name: string; detail: string }> = [];
   const sentences = reply.split(/(?<=[.!?])\s+|\n+/);
   for (const b of call.bench) {

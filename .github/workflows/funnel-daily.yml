@@ -3,22 +3,21 @@ name: Funnel daily
 # Every morning at 5:45 AM Central (11:45 UTC; 10:45 UTC would be 5:45 CDT
 # after 2027-03-14): read Resend open/click tracking status, read production's daily growth stats, and comment them on the
 # "Growth stats (daily)" issue (label `funnel-daily`). The project's
-# 7 AM CT task relays the latest comment to Isaiah. Also runs once when
-# this pipeline changes on main, so a change shows its first report the
-# same day. Contract: docs/team/FUNNEL.md "Daily stats".
+# 7 AM CT task relays the latest comment to Isaiah. It runs once a day
+# (plus manual dispatch): re-posting on every code merge put 13 copies on
+# the issue in 3 days (Isaiah, 2026-12-08: one report, one time). Contract: docs/team/FUNNEL.md "Daily stats".
 #
 # Needs (repo settings): secret HEALTH_TOKEN (same as incident-watch).
+
+#
+# GitHub delays and drops scheduled runs here (#505), so a catch-up cron
+# runs before the 7 AM CT relay; ONCE_PER_PERIOD keeps it from posting
+# the same day twice.
 
 on:
   schedule:
     - cron: "45 11 * * *"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/funnel-daily.yml"
-      - "src/lib/growth/daily-funnel.ts"
-      - "src/app/api/ops/funnel/daily/route.ts"
-      - "scripts/ops/funnel-report.mjs"
+    - cron: "22 12 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -51,6 +50,7 @@ jobs:
           HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          ONCE_PER_PERIOD: ${{ github.event_name == 'schedule' && '1' || '0' }}
           WAIT_FOR_DEPLOY_TRIES: ${{ github.event_name == 'push' && '24' || '2' }}
           # On a merge, wait until production serves this commit (old builds answer the route too).
           EXPECT_SHA: ${{ github.event_name == 'push' && github.sha || '' }}

@@ -141,7 +141,7 @@ const teamEx = excludedEmails({}, [{ email: "Fan@gmail.com", team: true }, { ema
 check("excludedEmails adds team accounts, lowercased", teamEx.has("fan@gmail.com") && !teamEx.has("fan3@gmail.com"), [...teamEx]);
 const teamF = buildDailyFunnel({ ...base, excluded: teamEx });
 check("a team purchase is not a paying customer", teamF.totals.paying === 1 && teamF.totals.monthly_revenue_cents === 750, teamF.totals);
-check("team purchase becomes a note", teamF.notes.some((n) => n.startsWith("2 paying Stripe subscriptions are on team or test accounts")), teamF.notes);
+check("team purchase becomes a note", teamF.notes.some((n) => n.startsWith("2 paying or trialing Stripe subscriptions are on team or test accounts")), teamF.notes);
 check("studio domain is team", buildDailyFunnel({ ...base, users: [...base.users, { id: "m1", email: "m@greenpantsstudio.com", created_at: base.users[0].created_at }] }).totals.accounts === buildDailyFunnel(base).totals.accounts);
 
 // --- paying changes on the last full day: new, ended, set to cancel, failed payment
@@ -171,7 +171,7 @@ check("brief: 2 sent, 1 opened, 1 clicked", brief.sent === 2 && brief.tracked ==
 check("game day: opened attributed by time match", gd.tracked === 1 && gd.opened === 1 && gd.clicked === 0, gd);
 check("welcome: unmatched later email (sign-in link) not counted", wel.tracked === 1 && wel.opened === 1 && wel.clicked === 0, wel);
 check("real accounts total", f.totals.accounts === 4);
-check("team paying sub is a note, not a count", f.notes.some((n) => n.startsWith("1 paying Stripe subscription is on team or test accounts")), f.notes);
+check("team paying sub is a note, not a count", f.notes.some((n) => n.startsWith("1 paying or trialing Stripe subscription is on team or test accounts")), f.notes);
 
 // --- paying subs that belong to no account (old tests, other mode) are not customers
 const stray = buildDailyFunnel({
@@ -183,7 +183,7 @@ const stray = buildDailyFunnel({
   ],
 });
 check("unmatched Stripe subs not counted as paying", stray.totals.paying === 2 && stray.totals.monthly_revenue_cents === 1750, stray.totals);
-check("unmatched Stripe subs named in a note", stray.notes.some((n) => n.startsWith("2 paying Stripe subscriptions have an email that matches no account")), stray.notes);
+check("unmatched Stripe subs named in a note", stray.notes.some((n) => n.startsWith("2 paying or trialing Stripe subscriptions have an email that matches no account")), stray.notes);
 check("team send yesterday named in a note", f.notes.some((n) => n === "1 email to team or test accounts yesterday, not counted."), f.notes);
 check("brief label keeps its capital", renderDailyMarkdown(f).includes("Tuesday brief"));
 
@@ -197,7 +197,7 @@ check("no Stripe -> paid null + note", noStripe.days.every((d) => d.paid_new == 
 // --- markdown
 const md = renderDailyMarkdown(f);
 check("leads with yesterday", md.startsWith("**Daily growth stats, Fri Dec 4**"), md.slice(0, 60));
-check("names signups, conversions, visits, email", ["Signups:", "Conversions:", "Visits:", "Email performance"].every((s) => md.includes(s)));
+check("names signups, Pro starts, visits, email", ["Signups:", "Pro starts:", "Visits:", "Email performance"].every((s) => md.includes(s)));
 check("brief open rate printed", md.includes("| Tuesday brief | 2 | 1 (50%) | 1 (50%) |"), md);
 check("today so far row", md.includes("Sat Dec 5 (so far)"));
 check("no email address or id in report", !/@/.test(md) && !md.includes("u1"));
@@ -227,7 +227,7 @@ const steps = buildDailyFunnel({
 const s4 = steps.days.find((d) => d.day === "2026-12-04")!;
 check("#461 day counts submits and results", s4.form_starts === 3 && s4.submits === 2 && s4.results?.ok === 1 && s4.results?.bad_username === 1, s4);
 const mdSteps = renderDailyMarkdown(steps);
-check("#461 visits line prints steps", mdSteps.includes("3 started the form, 2 submitted; results: ok 1, bad username 1"), mdSteps);
+check("#461 visits line prints steps", mdSteps.includes("3 started the form, 2 tapped sign up; results: ok 1, bad username 1"), mdSteps);
 const lt = steps.campaigns?.find((c) => c.campaign === "launch-test-1");
 check("#461 per-campaign tally", lt?.visits === 3 && lt.form_starts === 3 && lt.submits === 2 && lt.results.bad_username === 1, steps.campaigns);
 check("#461 untagged visits grouped", steps.campaigns?.some((c) => c.campaign === "no campaign tag" && c.visits === 1) === true);
