@@ -107,7 +107,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - `odds-one-number` (partly checked, `evals/surface-parity.test.ts`): Isaiah sees 12 Man. title odds on the card, in the analyst lines, on /home and in the email. Passes when: All four print the same percent. Gap: Analyst lines are not compared (issue #255).
 
-**Code.** `src/lib/strategy/verdict/season-sim.ts`, `src/lib/strategy/verdict/from-sleeper.ts`, `src/lib/strategy/verdict/title-race.ts`, `src/lib/strategy/verdict/compose.ts`, `src/lib/strategy/verdict/load.ts`
+**Code.** `src/lib/strategy/verdict/season-sim.ts`, `src/lib/strategy/verdict/from-sleeper.ts`, `src/lib/strategy/verdict/title-race.ts`, `src/lib/strategy/verdict/compose.ts`, `src/lib/strategy/verdict/load.ts`, `src/lib/strategy/verdict/bracket-sim.ts`, `src/lib/strategy/verdict/playoff-odds.ts`
 
 ## Weekly brief email (`weekly-brief`)
 

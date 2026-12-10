@@ -165,6 +165,30 @@ export const PREDICTION_TYPES: PredictionType[] = [
     notes: "Model change from v1: before simulating, each starter Sleeper lists as Out, IR, PUP or suspended comes off his roster's weekly mean for the weeks he will miss (computeKnownAbsences in src/lib/strategy/verdict/from-sleeper.ts: start share x (started ppg minus the next healthy non-starter at his position)). Absence lengths are NFL rule floors (IR/PUP 4 games minus games already missed, Out and suspended 1) until a measured table ships as v3. Same metric, baseline and bars as v1, re-registered 2026-11-29 before any row was scored. Rare-event outcome (1 per league per season): expect wide intervals; do not surface as a headline number before provisional.",
   },
   {
+    id: "title_odds@v3",
+    title: "P(title) in the bracket: probability a team wins its league championship, simulated from Sleeper's live playoff bracket",
+    theory:
+      "Once the fantasy playoffs start, the title is decided by a known bracket, not by standings. Simulating the remaining bracket matches (with byes, decided games and reseeding) from the same shrunk weekly means and pooled variance as v2 should be sharper and better calibrated than a season simulation that guesses the bracket.",
+    sources: ["Brier 1950", "DRatings, Log Loss vs. Brier Score"],
+    metric: "Probability in [0, 1] that the team wins the winners-bracket final, from simulateBracket over Sleeper's winners_bracket.",
+    resolution_rule:
+      "Resolves the day after the league's championship week. Outcome 1 for the champion roster, else 0.",
+    baseline:
+      "Uniform over teams still alive in the winners bracket: 1 / alive teams for each, 0 otherwise.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 resolved team-weeks from at least 20 leagues, log loss lower than baseline with the paired bootstrap 90% CI of the difference excluding zero.",
+      validated:
+        "Over at least 600 resolved team-weeks across two seasons, log-loss skill vs baseline >= 0.03 with 95% CI excluding zero, and the summed predicted titles per league within 0.01 of 1.0 on every logged snapshot.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-12-09",
+    status_evidence: "",
+    notes: "In-bracket only: from playoff_week_start until the final, loadPlayoffOdds (src/lib/strategy/verdict/playoff-odds.ts). title_odds@v2 still owns the regular season. Same weekly model and known-absence correction as v2; the change is the bracket (byes, decided matches, reseeding by standings for leagues with playoff_seed_type 1, placement games off the title path). Issue #324. Rare-event outcome: expect wide intervals.",
+  },
+  {
     id: "title_odds_delta@v1",
     title: "Delta title odds: change in P(title) a proposed move (trade, add, lineup) causes",
     theory:

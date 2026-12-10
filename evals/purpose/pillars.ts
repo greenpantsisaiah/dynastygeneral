@@ -259,6 +259,8 @@ export const PILLARS: Pillar[] = [
       "src/lib/strategy/verdict/title-race.ts",
       "src/lib/strategy/verdict/compose.ts",
       "src/lib/strategy/verdict/load.ts",
+      "src/lib/strategy/verdict/bracket-sim.ts",
+      "src/lib/strategy/verdict/playoff-odds.ts",
     ],
     failure_modes: [
       "Card, analyst line, /home and email print different odds (issue #255).",
