@@ -146,6 +146,7 @@
     "test:team-build": "tsx --tsconfig tsconfig.json evals/team-build.test.ts",
     "test:weekly-funnel": "tsx --tsconfig tsconfig.json evals/weekly-funnel.test.ts",
     "test:daily-funnel": "tsx --tsconfig tsconfig.json evals/daily-funnel.test.ts",
+    "test:money-alert": "tsx --tsconfig tsconfig.json evals/money-alert.test.ts",
     "test:funnel-paid": "tsx --tsconfig tsconfig.json evals/funnel-paid.test.ts",
     "test:dynasty-plans": "tsx --tsconfig tsconfig.json evals/dynasty-plans.test.ts"
   },
