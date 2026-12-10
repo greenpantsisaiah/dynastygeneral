@@ -71,7 +71,7 @@ check("plan list is the canonical plan names", PLAN_LIST === `${PLAN_ORDER.map(p
 
 console.log("\n2. Cut lines stay cut, voice rules hold");
 const all = [arm.headline, arm.subhead, ...FOUNDER_STORY, ...FOUNDER_QUESTIONS.flatMap((q) => [q.question, q.answer]), ...TRUST_LINES, TRUST_HEADLINE, FOUNDER_FINAL, PLAN_CARD_CAPTION, AGE_CHART_CAPTION].join(" \n ");
-check("no em dash", !all.includes("—"));
+check("no em dash", !all.includes("\u2014"));
 check("no exclamation point", !all.includes("!"));
 for (const [name, re] of [
   ["research back to the 1960s (not delivered)", /19[0-6]0s|decades of data|since 19\d\d/i],
@@ -136,6 +136,7 @@ check("/built-by: no free-tier league cap (nothing is gated)", !/Free tier cover
 check("/built-by: no 'every constant audited' claim", !/Every constant/i.test(builtBy));
 check("/built-by: no beats-the-market or unconfirmed tenure claim", !/beats? the market|two decades/i.test(builtBy));
 check("/built-by: no literal year in copy", !/\b20[2-3][0-9]\b/.test(builtBy));
+check("/built-by: founder title matches C-051 (strategic intelligence analyst)", builtBy.includes("strategic intelligence analyst") && !/(former|dynasty) intelligence analyst/.test(builtBy));
 check("/built-by: no unbuilt platform promised", !/MyFantasyLeague next/i.test(builtBy));
 
 console.log(`\nfounder-story: ${passed} passed, ${failed} failed`);

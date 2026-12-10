@@ -54,7 +54,7 @@ for (const id of MESSAGE_ARM_IDS) {
   const r = row(ROW[id]);
   check(`${id} matches ${ROW[id]}`, r.text === `${arm.headline} ${arm.subhead}`, `${r.text} | ${arm.headline} ${arm.subhead}`);
   check(`${ROW[id]} approved or awaiting the steward`, /^(approved|draft)/.test(r.status), r.status);
-  check(`${id} no em dash`, !`${arm.headline}${arm.subhead}`.includes("—"));
+  check(`${id} no em dash`, !`${arm.headline}${arm.subhead}`.includes("\u2014"));
   check(`${id} no exclamation point`, !`${arm.headline}${arm.subhead}`.includes("!"));
 }
 check("every arm has its own headline", new Set(MESSAGE_ARM_IDS.map((id) => MESSAGE_ARMS[id].headline)).size === MESSAGE_ARM_IDS.length);

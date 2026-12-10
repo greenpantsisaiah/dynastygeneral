@@ -48,21 +48,21 @@ export const FOUNDER_QUESTIONS: FounderQuestion[] = [
     id: "research",
     question: "Do running backs really fall off at 28, or is that just something people say?",
     answer:
-      "The aging curves come from published research, not hot takes. Running backs lose about a quarter of their fantasy points from age 28 to 29 (Northwestern Sports Analytics Group, 2020), while receivers hold until about 30. Keep-or-sell calls price that drop in.",
+      "The aging curves are checked against published research, not hot takes. Running backs lose about a quarter of their fantasy points per game from age 28 to 29 (Northwestern Sports Analytics Group, 2020), while receivers hold until about 30. Keep-or-sell calls price that drop in.",
     claim: "C-053",
   },
   {
     id: "trades",
     question: "Who in my league actually needs what I'm selling?",
     answer:
-      "When your league's trade window is open, the Tuesday email names the trade worth trying: the player, the manager to ask (one who is short at that position), and what to ask for from their bench or picks.",
+      "When your league's trade window is open and a sale clears the bar, the Tuesday email names it: the player, the manager to ask (one who is short at that position), and what to ask for from their bench or picks.",
     claim: "C-054",
   },
   {
     id: "rooting",
     question: "Who am I rooting for this weekend?",
     answer:
-      "Before the games: your chance to win each matchup, your playoff chance with a win and with a loss, revenge games, and who to root for and against across all your leagues. And your dynasty plan names the teams to root against when you own their 1st.",
+      "Before the games: what each game means for your playoff hopes, revenge games, and who to root for and against across all your leagues. And your dynasty plan names the teams to root against when you own their 1st.",
     claim: "C-055",
   },
 ];
