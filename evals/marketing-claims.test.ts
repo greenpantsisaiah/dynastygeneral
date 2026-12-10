@@ -74,6 +74,8 @@ const RETIRED: Array<[RegExp, string]> = [
   [/most likely to deal/i, "R-007"],
   [/your sellers this week/i, "R-008"],
   [/odds with ranges/i, "R-009"],
+  [/MyFantasyLeague (next|support)/i, "R-013: MFL adapter is a stub, no date behind it (#379)"],
+  [/Decision Quadrant|Live Strategy Board/i, "R-013: retired surfaces (#379)"],
 ];
 const ENTRIES = ["src/app/page.tsx", "src/app/pricing/page.tsx", "src/app/how-it-works/page.tsx"];
 
