@@ -77,8 +77,9 @@ const STATUS_ACK_RE = new RegExp(
     String.raw`\b(?:IR|PUP|injur(?:ed|y|ies)|hurt|reserve|suspend(?:ed|ion)|inactive|not active)\b`,
     String.raw`\b(?:can'?t|cannot|won'?t) play\b`,
     String.raw`\bnot (?:playing|a starter|usable)\b`,
-    // the horizon is later than this week
-    String.raw`\b(?:next (?:season|year)|offseason|202[7-9])\b`,
+    // the horizon is later than this week. No bare year: "their 2027 1st"
+    // is a trade ask, not a horizon (design-qa round 2 on #574).
+    String.raw`\b(?:next (?:season|year)|offseason|for 202[7-9])\b`,
   ].join("|"),
   "i",
 );
@@ -87,10 +88,25 @@ const NEGATED_RE = /\b(not|no longer|isn'?t|aren'?t|never|can'?t|cannot|won'?t)\
 
 const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Clause breaks inside a sentence. The check reads the clause that names the
+// player, so a status word or a pick year about someone else in the same
+// sentence ("Maye starts for you, and Stroud is hurt") cannot silence it.
+const CLAUSE_SPLIT_RE = /\s*[;,:]\s*|\s+(?:and|but|while|whereas|so)\s+/i;
+
+function nameRegex(p: StatusedPlayer, surnameCount: Map<string, number>): RegExp {
+  const last = bareSurname(p.name, { suffix: false });
+  const names = [reEsc(p.name)];
+  if (last && last !== p.name && (surnameCount.get(last) ?? 0) === 1) names.push(reEsc(last));
+  return new RegExp(`\\b(${names.join("|")})\\b`);
+}
+
 /**
- * Post-model check. A sentence that names an unavailable player (full name,
- * or a surname no other rostered player shares) as a starter or a usable
- * piece, without saying his status, is an issue. One issue per player.
+ * Post-model check. A clause that names an unavailable player (full name, or
+ * a surname no other rostered player shares) as a starter or a usable piece,
+ * without saying his status, is an issue. The player's clause runs on through
+ * the clauses after it until one names another rostered player, so "Maye is
+ * your starter, but he is out this week" still reads as honest. One issue per
+ * player.
  */
 export function findInjuredStarterClaims(reply: string, players: StatusedPlayer[]): InjuredStarterIssue[] {
   const hurt = players.filter((p) => isUnavailable(p.injury_status));
@@ -100,18 +116,28 @@ export function findInjuredStarterClaims(reply: string, players: StatusedPlayer[
     const s = bareSurname(p.name, { suffix: false });
     surnameCount.set(s, (surnameCount.get(s) ?? 0) + 1);
   }
-  const sentences = reply.split(/(?<=[.!?])\s+|\n+/);
+  const nameRes = new Map(players.map((p) => [p.name, nameRegex(p, surnameCount)] as const));
+  const sentences = reply.split(/(?<=[.!?])\s+|\n+/).map((t) => t.split(CLAUSE_SPLIT_RE).filter(Boolean));
   const out: InjuredStarterIssue[] = [];
   const seen = new Set<string>();
   for (const p of hurt) {
     if (seen.has(p.name)) continue;
-    const last = bareSurname(p.name, { suffix: false });
-    const names = [reEsc(p.name)];
-    if (last && last !== p.name && (surnameCount.get(last) ?? 0) === 1) names.push(reEsc(last));
-    const nameRe = new RegExp(`\\b(${names.join("|")})\\b`);
-    const flagged = sentences.some(
-      (t) => nameRe.test(t) && STARTER_RE.test(t) && !STATUS_ACK_RE.test(t) && !NEGATED_RE.test(t),
-    );
+    const nameRe = nameRes.get(p.name) as RegExp;
+    const others = players.filter((o) => o.name !== p.name).map((o) => nameRes.get(o.name) as RegExp);
+    let flagged = false;
+    for (const clauses of sentences) {
+      for (let i = 0; i < clauses.length && !flagged; i++) {
+        if (!nameRe.test(clauses[i])) continue;
+        const group = [clauses[i]];
+        for (let j = i + 1; j < clauses.length; j++) {
+          if (nameRe.test(clauses[j]) || others.some((re) => re.test(clauses[j]))) break;
+          group.push(clauses[j]);
+        }
+        const text = group.join(", ");
+        if (STARTER_RE.test(text) && !STATUS_ACK_RE.test(text) && !NEGATED_RE.test(text)) flagged = true;
+      }
+      if (flagged) break;
+    }
     if (!flagged) continue;
     seen.add(p.name);
     const status = p.injury_status as string;

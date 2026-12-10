@@ -34,6 +34,11 @@ async function main() {
     "Keep Maye as your QB1 and counter for more in return.",
     "Maye starts for you, so sell Stroud out of your lineup.",
     "Maye is your starter, and you can deal Stroud later.",
+    // design-qa round 2 on #574: a pick year or another player's status in the
+    // same sentence must not silence the check on Maye's own clause.
+    "Keep Maye as your QB1 and ask for their 2027 1st.",
+    "Maye is your starter; offer Stroud for their 2027 2nd.",
+    "Maye starts for you, and Stroud is hurt.",
   ]) {
     const hit = findInjuredStarterClaims(line, roster);
     check(`flags a trade line with everyday words: "${line}"`, hit.length === 1 && hit[0].name === "Drake Maye");
@@ -43,6 +48,8 @@ async function main() {
   check("passes 'Maye is your starter when he returns'", findInjuredStarterClaims("Maye is your starter when he returns.", roster).length === 0);
   check("passes 'Maye is Out this week'", findInjuredStarterClaims("Maye is Out this week, so Stroud is your starter.", roster).length === 0);
   check("passes a dynasty value line that says the status", findInjuredStarterClaims("Drake Maye is a starter for 2027 once he is back from injury.", roster).length === 0);
+  check("passes a status said in a later clause about him", findInjuredStarterClaims("Maye is your starter, but he is out this week.", roster).length === 0);
+  check("passes a dynasty value line with the year as his horizon", findInjuredStarterClaims("Maye is a starter for 2027, so hold him.", roster).length === 0);
   check("passes a negated claim", findInjuredStarterClaims("Maye is not a starter for you this week.", roster).length === 0);
   check("Questionable is not unavailable", findInjuredStarterClaims("Judkins starts at RB.", roster).length === 0);
   check("a surname two players share never matches alone", findInjuredStarterClaims("Williams is your starter.", [
