@@ -17,6 +17,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
 import { checkBudget, recordSpend } from "@/lib/budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
+import { findInjuredStarterClaims, injuredStarterCorrection } from "@/lib/coach/injured-starter";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
 import { capHitCopy } from "@/lib/consumption/window-copy";
@@ -307,6 +308,15 @@ export async function POST(
       JSON.stringify({ leagueId, reason: leagueState.trade_window.open ? null : leagueState.trade_window.reason }),
     );
   }
+  // Post-model injury check (#563): a reply that calls an Out / IR player a
+  // starter or usable piece this week gets a correction and opens an incident.
+  const injuredStarters = findInjuredStarterClaims(rawText, built.statusedPlayers);
+  if (injuredStarters.length > 0) {
+    console.error(
+      "[coach:injured-starter]",
+      JSON.stringify({ leagueId, players: injuredStarters.map((i) => `${i.name} (${i.status})`) }),
+    );
+  }
   // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
   const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
   if (scrubbed.leaked.length > 0) {
@@ -320,7 +330,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is
