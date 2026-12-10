@@ -2,13 +2,25 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
+import { SampleTeams } from "@/components/landing/sample-teams";
+import { SampleTradeCard } from "@/components/landing/sample-trade-card";
+import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { priceLine } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { HOW_IT_WORKS_INTRO, HOW_IT_WORKS_STEPS, type HowStep } from "@/lib/landing/how-it-works";
+import { PLAN_CARD_CAPTION } from "@/lib/landing/founder-story";
 
+/**
+ * /how-it-works, rewritten 2026-12-10 (issue #379, marketing lead Thursday
+ * run). The old page described the May product (Decision Quadrant, Live
+ * Strategy Board, "MyFantasyLeague next", "RB cliff at 27"). Every sentence
+ * of copy now comes from an approved claims-register row
+ * (src/lib/landing/how-it-works.ts, checked by evals/how-it-works.test.tsx),
+ * and every visual is the same real component the homepage renders.
+ */
 export const metadata = {
   title: "How It Works",
-  description:
-    "How Dynasty General reads your Sleeper league, ranks strategy paths, and produces one decision per pick. Walkthrough of the snapshot, windows, Decision card, Contender Outlook, and the coach.",
+  description: HOW_IT_WORKS_INTRO,
   alternates: { canonical: "/how-it-works" },
 };
 
@@ -18,177 +30,35 @@ export default function HowItWorksPage() {
       <SiteNav />
       <main className="flex-1 bg-background">
         <section className="border-b border-border-soft">
-          <div className="mx-auto max-w-5xl px-6 pt-16 pb-12 sm:pt-24 sm:pb-16">
-            <Ticker label="How it works · the engine, end to end" />
-            <h1 className="mt-6 max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
-              One engine. One decision per pick. Five years of trajectory.
+          <div className="mx-auto max-w-5xl px-6 pt-10 pb-10 sm:pt-20 sm:pb-14">
+            <Ticker label="How it works · what you get" />
+            <h1 className="mt-6 max-w-3xl text-3xl font-semibold tracking-tight text-foreground sm:text-5xl">
+              What you get from one Sleeper username.
             </h1>
-            <p className="mt-6 max-w-3xl text-lg leading-relaxed text-muted">
-              The product reads your league once per session and turns the raw
-              state into one synthesized take. No multi-tab dashboard. No
-              tab-flipping. Sleeper today, MyFantasyLeague next; the engine
-              under the hood is the same. The screenshots below are the live
-              app on real dynasty leagues.
-            </p>
+            <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted sm:text-lg">{HOW_IT_WORKS_INTRO}</p>
+            <Link
+              href="/#start"
+              className="mt-6 inline-flex h-11 items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110"
+            >
+              See your teams
+            </Link>
           </div>
         </section>
 
-        <section className="border-b border-border-soft">
-          <div className="mx-auto max-w-5xl px-6 py-16 space-y-20">
-            <Step
-              n={1}
-              title="The Snapshot"
-              kicker="What we read from your fantasy host"
-              imageSrc="/marketing/league-hub.png"
-              imageAlt="League hub showing Do or Dynasty league with snapshot, windows, and contender outlook"
-            >
-              <p>
-                Each session pulls your league directly from the host's API:
-                rosters, draft state, traded picks, opponent owners, league
-                format (1QB / superflex / TE-premium), and your full pick
-                schedule. Sleeper is live today; MyFantasyLeague support is
-                shipping next via the same engine. Rosters and traded picks
-                are re-read from Sleeper on every visit.
-              </p>
-              <p>
-                Mid-draft, picks live on the host's draft endpoint, NOT on the
-                roster object. We merge them so your team appears with what
-                you've actually drafted, not what you started the day with.
-              </p>
-            </Step>
-
-            <Step
-              n={2}
-              title="Windows + Contender Outlook"
-              kicker="Direction this year, trajectory five years out"
-              reverse
-            >
-              <p>
-                Two windows are computed: CAN-WIN-NOW and FUTURE-EARNED-VALUE,
-                both 0-100, read from the players you actually roster. Nothing
-                to declare up front: your picks reveal the plan, and the engine
-                shows which way each next pick moves it.
-              </p>
-              <p>
-                Below it, the killer dynasty insight: the Contender Outlook.
-                Your roster aged forward year by year using position-specific
-                age curves (RB cliff at 27, WR through 30, TE through 33, QB
-                into late 30s), with future picks materialized as expected-
-                value rookies in the year they'll land. Each year banded as
-                Rebuild / Bubble / Contender. The TAKE names your contender
-                window. The PROTECT bullets name the picks that fund it.
-              </p>
-            </Step>
-
-            <Step
-              n={3}
-              title="The Decision Card"
-              kicker="One synthesized take per pick, with PLAYS FROM HERE"
-            >
-              <p>
-                When the draft is live, the engine produces ONE Decision
-                card. PLAYS FROM HERE shows move-level options at this exact
-                moment with window deltas, payoff odds, and what to watch
-                for. Below it, the Live Strategy Board: every dynasty
-                archetype scored against your roster shape, with your
-                drift toward each path updating pick-by-pick.
-              </p>
-              <p>
-                We explicitly killed the "show every signal as its own panel"
-                pattern. Multi-panel sprawl was the thing we were replacing,
-                not extending.
-              </p>
-            </Step>
-
-            <Step
-              n={4}
-              title="The Decision Quadrant"
-              kicker="Top candidates by win-now × confidence"
-              imageSrc="/marketing/decision-quadrant.png"
-              imageAlt="Decision Quadrant with ranked candidates by win-now horizon and confidence"
-              reverse
-            >
-              <p>
-                For each pick, the top 12+ candidates plotted on a 2D map:
-                horizon (win-now vs future) on one axis, confidence on the
-                other. Top-left = take if you're chasing this year. Top-right
-                = take if you're building. Bottom = lower confidence, real
-                risk.
-              </p>
-              <p>
-                Each candidate carries the reasoning inline: "Best available
-                RB," "Horizon anchor: youngest reasonable available," "Real
-                risk." The MY LEAN tag points at the engine's primary call.
-                You can disagree; the quadrant shows you exactly what you're
-                trading off.
-              </p>
-            </Step>
-
-            <Step
-              n={5}
-              title="Opponent Characterizations"
-              kicker="The League Spectrum"
-              imageSrc="/marketing/opponent-spectrum.png"
-              imageAlt="League Spectrum showing all 12 teams plotted by strategy lean and expected value"
-            >
-              <p>
-                Every team in your league plotted on Strategy × Value. Punted
-                rebuilders bottom-left. Stockpiled-future leaning teams
-                middle-left. Win-now contenders top-right. Dot size = our
-                confidence in the read. You see at a glance which managers
-                are buyers, which are sellers, and where you sit relative to
-                the room.
-              </p>
-              <p>
-                Click a team to see what they actually IS right now (not what
-                they think they are), with named trade angles based on the
-                gap between their build and yours.
-              </p>
-            </Step>
-
-            <Step
-              n={6}
-              title="The Coach + Defensibility"
-              kicker="Conversational, with full context, audited assumptions"
-            >
-              <p>
-                Every chat turn includes a fresh context block (your roster,
-                the system_decision the card just produced, the window
-                frame, your pick schedule). The coach IS the system. No
-                "the system recommended X but I think Y" splits.
-              </p>
-              <p>
-                The coach can also reach the open web (KTC, recent injury
-                news, named-pro commentary) when the question genuinely
-                requires fresh context. Every embedded constant in the
-                product (pick decay rates, age curves, archetype thresholds,
-                rookie hit rates) is audited against published research and
-                KTC market pricing by a four-voice review (statistician,
-                dynasty pro, NFL coaching staff, sharp gambler) before it
-                ships. We tell you when we're guessing, when we're anchored,
-                and when the model can't see something the question
-                depends on.
-              </p>
-            </Step>
-          </div>
-        </section>
+        {HOW_IT_WORKS_STEPS.map((s, i) => (
+          <Step key={s.id} step={s} n={i + 1} />
+        ))}
 
         <section className="border-b border-border-soft bg-surface/30">
-          <div className="mx-auto max-w-4xl px-6 py-16 text-center">
-            <h2 className="text-3xl font-semibold text-foreground">
-              See it on your league
-            </h2>
-            <p className="mt-3 text-muted">
-              Connect your Sleeper account today (MyFantasyLeague support
-              ships next). We pull your leagues and show you the
-              engine's read on each one. {priceLine(founderProOpen())}
-            </p>
+          <div className="mx-auto max-w-4xl px-6 py-14 text-center">
+            <h2 className="text-2xl font-semibold text-foreground sm:text-3xl">See it on your league</h2>
+            <p className="mt-3 text-muted">{priceLine(founderProOpen())}</p>
             <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
               <Link
-                href="/connect"
+                href="/#start"
                 className="inline-flex h-11 items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110"
               >
-                Try with your Sleeper account
+                See your teams
               </Link>
               <Link
                 href="/built-by"
@@ -204,54 +74,53 @@ export default function HowItWorksPage() {
   );
 }
 
-function Step({
-  n,
-  kicker,
-  title,
-  children,
-  imageSrc,
-  imageAlt,
-  reverse,
-}: {
-  n: number;
-  kicker: string;
-  title: string;
-  children: React.ReactNode;
-  imageSrc?: string;
-  imageAlt?: string;
-  reverse?: boolean;
-}) {
+function Step({ step, n }: { step: HowStep; n: number }) {
+  const visual = visualFor(step.id);
   return (
-    <div
-      className={`grid gap-8 lg:grid-cols-2 lg:items-start ${
-        reverse ? "lg:[&>*:first-child]:order-2" : ""
-      }`}
-    >
-      <div className="lg:max-w-xl">
-        <div className="font-mono text-xs uppercase tracking-[0.18em] text-accent">
-          Step {n}
+    <section className="border-b border-border-soft" data-step={step.id}>
+      <div
+        className={`mx-auto grid max-w-6xl items-start gap-8 px-6 py-12 grid-cols-[minmax(0,1fr)] ${
+          visual ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12" : ""
+        }`}
+      >
+        <div className="lg:pt-2 max-w-xl">
+          <div className="font-mono text-xs uppercase tracking-[0.18em] text-accent">Step {n}</div>
+          <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">{step.kicker}</div>
+          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{step.title}</h2>
+          <div className="mt-4 space-y-3 text-sm leading-relaxed text-muted sm:text-base">
+            {step.lines.map((l) => (
+              <p key={l.claim}>{l.text}</p>
+            ))}
+          </div>
+          {step.id === "numbers" && (
+            <Link href="/methodology" className="mt-4 inline-block text-sm text-accent hover:brightness-110">
+              Methodology →
+            </Link>
+          )}
         </div>
-        <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-          {kicker}
-        </div>
-        <h2 className="mt-3 text-2xl font-semibold text-foreground sm:text-3xl">
-          {title}
-        </h2>
-        <div className="mt-4 space-y-3 text-sm leading-relaxed text-muted sm:text-base">
-          {children}
-        </div>
+        {visual && <div className="min-w-0">{visual}</div>}
       </div>
-      {imageSrc && imageAlt && (
-        <div className="overflow-hidden rounded-lg border border-border-soft bg-surface/30">
-          <Image
-            src={imageSrc}
-            alt={imageAlt}
-            width={1200}
-            height={900}
-            className="w-full"
-          />
-        </div>
-      )}
-    </div>
+    </section>
   );
+}
+
+function visualFor(id: HowStep["id"]) {
+  if (id === "teams") return <SampleTeams />;
+  if (id === "plan") {
+    return (
+      <figure className="mx-auto max-w-[420px]">
+        <Image
+          src="/landing/founder/plan-card.png"
+          alt="A Patient build plan card: 9th of 12 in roster value and 3rd in future picks, 6 future 1sts, hold until trades reopen, and root against the team whose 1st it holds."
+          width={792}
+          height={1494}
+          className="h-auto w-full rounded-xl"
+        />
+        <figcaption className="mt-2 text-xs text-muted-2">{PLAN_CARD_CAPTION}</figcaption>
+      </figure>
+    );
+  }
+  if (id === "tuesday") return <SampleTradeCard />;
+  if (id === "gameday") return <SampleGameDay />;
+  return null;
 }
