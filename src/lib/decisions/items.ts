@@ -21,7 +21,7 @@ import type { AskLadder } from "@/lib/strategy/verdict/ask";
 import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { decisionItemId, tradeItemId } from "./ids";
 
-import type { Stance, VoiceName } from "@/lib/strategy/verdict/voices";
+import { holdDissentLine, type Stance, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { MIN_CARD_VALUE_KEPT, STANCE_LABEL, hasNamedAsk, isShortAt, playoffDelta, sellLeaningCount, type DeskLeague, type TradeCard, type TradeDeskModel } from "@/lib/email/trade-desk/model";
 import { fmtPct, fmtScore, playoffRange as rangeOf, RANGE_LABEL } from "@/lib/email/trade-desk/league-week";
 import {
@@ -326,6 +326,21 @@ function tradeItem(c: TradeCard, i: number, m: TradeDeskModel, season: string): 
   };
 }
 
+/** The chip a hold league call carries (issue #226). */
+export const HOLD_LABEL = "Hold";
+
+/**
+ * A voice under a hold: a sell lean is a dissent, never an order. "Sell now"
+ * under a "no sale is worth chasing" headline reads as act and do not act
+ * at once (ACTIONABLE_INTELLIGENCE AI2); the item's reason carries what
+ * would flip it. Keep-side voices are unchanged.
+ */
+export function holdVoice<V extends { stance: Stance; stance_label: string; line: string }>(v: V): V {
+  if (v.stance === "sell") return { ...v, stance_label: "Would sell", line: holdDissentLine(v) };
+  if (v.stance === "lean_sell") return { ...v, stance_label: "Leans sell", line: holdDissentLine(v) };
+  return v;
+}
+
 function weekRow(l: DeskLeague, m: TradeDeskModel, season: string): WeekRowItem {
   const w = l.week;
   const r = w?.result;
@@ -420,18 +435,39 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
   if (sellSide) {
     const c = v.candidates.find((x) => sellLeaningCount(x.panel) >= 2) ?? v.candidates[0];
     title = "The analysts lean sell, but no sale is worth chasing yet.";
-    // Mirrors cardFor's gates in order, so the reason names the gate that failed.
+    // Mirrors cardFor's gates in order, so the reason names the gate that
+    // failed, and the hold names what would flip it to a move (issue #226,
+    // AI hold contract: verdict, why, watch).
     const n = c ? sellLeaningCount(c.panel) : 0;
     const passed = m.tradeByPassed?.[l.leagueId];
+    let flip: string;
     if (passed) {
-      title = "The analysts lean sell, but this week's trade window has closed.";
-      reason = `The safe trade-by time, ${passed}, has passed, so this week's trade is off. The next brief reprices it.`;
-    } else if (!c) reason = "No player on the roster has a buyer worth pricing.";
-    else if (n < 2) reason = `${n === 0 ? "None" : "Only one"} of the three analysts would sell ${c.player.name} on his own.`;
-    else if (c.buyers.filter(isShortAt).length === 0) reason = `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
-    else if (!c.buyers.some((b) => isShortAt(b) && hasNamedAsk(b))) reason = `No team short at ${c.player.position} has a fair return for ${c.player.name} on the engine's trade values, players or picks, so there is nothing concrete to ask for.`;
-    else if (Math.round(c.decay.value_now) < 1) reason = `${c.player.name} is worth under 1 value point on the engine's 0 to 100 scale, too little to trade.`;
-    else reason = `Selling ${c.player.name} now avoids under ${MIN_CARD_VALUE_KEPT} value points of offseason drop, too little to force a deal.`;
+      // The league's deadline may still be ahead (the Trades tile says Open),
+      // so this names the brief's own trade-by time, never "the window has
+      // closed" (issue #226 item 5).
+      title = "The analysts lean sell, but this week's safe trade-by time has passed.";
+      reason = `The safe trade-by time, ${passed}, has passed, so this week's trade is off.`;
+      flip = "The next brief reprices it while the league's trade deadline is still ahead.";
+    } else if (!c) {
+      reason = "No player on the roster has a buyer worth pricing.";
+      flip = "It becomes a move when a team runs short at a position you can sell into.";
+    } else if (n < 2) {
+      reason = `${n === 0 ? "None" : "Only one"} of the three analysts would sell ${c.player.name} on his own.`;
+      flip = `It becomes a move when two of the three would sell ${c.player.name}.`;
+    } else if (c.buyers.filter(isShortAt).length === 0) {
+      reason = `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
+      flip = `It becomes a move when a team runs short at ${c.player.position}, after an injury or a trade.`;
+    } else if (!c.buyers.some((b) => isShortAt(b) && hasNamedAsk(b))) {
+      reason = `No team short at ${c.player.position} has a fair return for ${c.player.name} on the engine's trade values, players or picks, so there is nothing concrete to ask for.`;
+      flip = `It becomes a move when a team short at ${c.player.position} has a fair return for him.`;
+    } else if (Math.round(c.decay.value_now) < 1) {
+      reason = `${c.player.name} is worth under 1 value point on the engine's 0 to 100 scale, too little to trade.`;
+      flip = `It becomes a move if his value climbs to 1 point or more.`;
+    } else {
+      reason = `Selling ${c.player.name} this week avoids under ${MIN_CARD_VALUE_KEPT} value points of offseason drop, too little to force a deal.`;
+      flip = `It becomes a move when selling him saves ${MIN_CARD_VALUE_KEPT} or more value points.`;
+    }
+    reason = `${reason} ${flip}`;
   } else if (head === "split") {
     title = "The analysts split, so hold your roster.";
     reason = "No move gets two of the three analysts behind it.";
@@ -448,9 +484,14 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
     priority: (sellSide ? 300 : head === "split" ? 250 : 200) + Math.round(playoffs * 10),
     title,
     stance: head,
-    stance_label: STANCE_LABEL[head],
+    // A league call is never a move (a sale that clears every gate is a trade
+    // card), so a sell-side call carries the verdict it lands on: Hold, with
+    // the analysts' lean as the dissent (issue #226 item 6).
+    stance_label: sellSide ? HOLD_LABEL : STANCE_LABEL[head],
     reason,
-    voices,
+    // Every league call is a hold (a move is a trade card), so a sell-side
+    // voice in a split or keep call dissents the same way.
+    voices: voices.map(holdVoice),
   };
 }
 

@@ -98,6 +98,7 @@ export function PlanCardView({
       )}
       <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
         <b>{card.move.kind === "move" ? "Move." : "Hold."}</b> {card.move.text.replace(/^(Hold|Move): /, "").replace(/^./, (c) => c.toUpperCase())}
+        {card.pickSlots && <> {card.pickSlots}</>}
         {card.rootLine && <> {card.rootLine}</>}
       </div>
       <div className="mt-3 flex flex-wrap items-start gap-2">
