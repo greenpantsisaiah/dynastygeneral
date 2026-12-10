@@ -521,6 +521,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Bug class avoided**: 2026-12-06 Isaiah, 12 Man.: Barkley stayed benched while Sleeper projected him 10.8 to Josh Cameron's 8.4 and Malachi Fields's 7.9 at FLEX. Cameron (1 game for this roster) and Fields (0) were never compared at all, because the rate needs 3 games. Locked by `evals/game-day.test.ts` ("projection blend", real-league snapshot).
 - **Early game-time calls**: `earlyCallFor(starter, fallback)` and `PLAY_RATE` in the same file. When the only bench fit kicks off before a questionable starter's inactives, the call is made now on one measure (`expectedPts ?? ppg.shrunk` for both, the measure `bestFor` ranks on), with the starter's number times his chance to play (Questionable 0.707, Doubtful 0.069: Footballguys injury index, 2017 to 2024, 2,000+ cases). Start the fallback when his number is higher; otherwise it is an early hold (`isEarlyHold`), printed by `earlyReason` (one sentence, at most 30 words): with projections, the numbers compared, labeled "expected" ("Price 6.8 points expected counting a 7 in 10 chance he plays, Bryant 8.5 points expected, Monangai 8.4 next best"); rate only, the approved "Monangai averages 14.2 points a game; Price averages 8.6" plus the clock, only when the raw averages make the call alone. "Averages" is only ever a raw average, and a runner-up within `SWAP_GAP_PTS` is named (`earlyCall.runnerUp`). Holds use `earlyHoldLine` (email) and `earlyHoldShort` (/home row). Never an if-out check: that news comes after the fallback has locked. Bug class: design-qa round 2 on #468, Finders Keepers printed "keep Jadarian Price in unless he is out" against Kyle Monangai's 1:00 PM label while Pat Bryant kicked off first, with the fallback ranked on projection and the decision on season rate. Locked by `evals/game-day-early-calls.test.ts` (real-league snapshot).
 
+### Short player names (surname only when it is unique on the roster)
+
+- **Canonical**: `shortNamer(scope, { suffix? })`, `bareSurname(full, { suffix? })` and `surnameKey(full)` in `src/lib/players/short-name.ts`; the lineup copy reads it through `namerFor(l)` in `src/lib/email/game-day/panel.ts`, scoped to `LeagueLineup.rosterNames` (starters, bench, IR, taxi).
+- **Returns**: a namer that prints the surname ("Mason", "Thomas Jr.") only when no other name in scope shares it, else the full name ("Javonte Williams").
+- **Consumers**: every lineup line (`rowLine` for /home, the league page and Coach `lineup_call.verdict`; `collectMoves` short forms and reasons; `panelHeadline`; `gameDaySubject`; `earlyReason`; `swapWhy`; `roleHoldLine`), the brief's look-back pair and trade card (`trade-desk/render.ts`), the contend-or-sell package line, and the Coach name matchers (`lineup-call.ts`, `league-identity.ts`, through `bareSurname`).
+- **Anti-pattern**: `name.split(" ").slice(1)`, `.slice(-1)` or `.pop()` to shorten a player name. Lint "no inline surname shortening (use shortNamer)" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: issue #530 (2026-12-08). The Final Countdown row read "start Mason for Williams ... If Williams is ruled out ... start Kincaid" with Javonte and Jameson Williams both starting. Locked by `evals/short-name.test.ts` (real-league snapshot, MacCheese13's roster and every izzydabomb league).
+
 ### Signup source attribution (which channel sent a signup)
 
 - **Canonical**: `parseSignupSource(input)` and `signupSourceFromLanding({ search, referrer, ownHost })` in `src/lib/growth/signup-source.ts`
@@ -532,10 +540,10 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 ### Signup funnel events (visits to accounts, per channel)
 
-- **Canonical**: `src/lib/growth/funnel.ts` (`outcomeForBranch`, `buildFunnelRow`, `parseClientFunnelEvent`, `recordFunnelEvent`, `summarizeFunnel`, and THE step count `tallyFunnel`, which both `summarizeFunnel` and the daily report's form steps and per-campaign table count through, issue #461), table `funnel_events` (migration 0020), client beacon `POST /api/funnel`, server `signup_result` written inside `/api/brief-signup`, read at `/admin/growth`.
+- **Canonical**: `src/lib/growth/funnel.ts` (`outcomeForBranch`, `buildFunnelRow`, `parseClientFunnelEvent`, `recordFunnelEvent`, `summarizeFunnel`, THE step count `tallyFunnel`, which `summarizeFunnel`, the weekly report and the daily report's form steps and per-campaign table all count through, issue #461, and THE submit-to-account rate `submitToAccount`: real `landing_brief` accounts over submits minus the team's own form signups, because a funnel row carries no email, issue #535), table `funnel_events` (migration 0020), client beacon `POST /api/funnel`, server `signup_result` written inside `/api/brief-signup`, read at `/admin/growth`.
 - **Returns**: per UTC day and channel (utm_source, else referrer_host, else direct): distinct visits, form starts, submits, results by outcome (ok / existing / bad_username / invalid / rate_limited / sleeper_down / server_error), and accounts (auth users with `signup_source: landing_brief`, grouped by `signup_utm`).
 - **Rule**: writes are fire-and-forget and never throw; a failed insert is logged (message + stack) and dropped, so measurement can never fail a signup. Source fields reuse `signup-source.ts`. No email, IP or Sleeper username is stored; service role only (RLS on, no policies).
-- **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, or storing PII on a funnel row.
+- **Anti-pattern**: counting signups from GTM only, a second outcome mapping inside a route, storing PII on a funnel row, or a submit-to-account rate built from raw `ok` results (they include journey tests and reviewer logins: 7 ok vs 1 real account, week of 2026-11-30).
 - **Bug class avoided**: 2026-11-29 nobody on the team could read GTM/GA, so channel conversion was unmeasurable before any ad spend (issue #231). Locked by `evals/funnel.test.ts`.
 
 ### Deliverable recipient (can this address get mail)
@@ -568,6 +576,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: every team number about users (the Monday brief, seat reports, growth claims) comes from this one count, with test, agent and team accounts excluded by `isInternalAccount`.
 - **Anti-pattern**: a seat counting users by hand from auth, a second test-account filter, or a report that pastes emails.
 - **Bug class avoided**: 2026-11-30 nobody on the team could answer "how many new users this week". Locked by `evals/weekly-funnel.test.ts`.
+
+### Paid count (paying vs free trial, both growth reports)
+
+- **Canonical**: `customerPaidRows`, `summarizePaid`, `paidStarts`, `payingNowLine` in `src/lib/growth/paid.ts`; rows from `loadStripePaid` (`funnel-load.ts`).
+- **Returns**: per real account, paying (`active`, `past_due`), trialing (`trialing`), monthly revenue from paying only, would-be trial revenue apart, Pro starts in a window, and the one "Now:" sentence.
+- **Consumers**: the daily report (`daily-funnel.ts`) and the weekly funnel stage 5 (`weekly-funnel.ts`, `/api/ops/funnel`).
+- **Anti-pattern**: counting a free trial as paying, reading paid from the `subscriptions` table, or a second status set in a report.
+- **Bug class avoided**: #505 (2026-12-07). Daily said "Paying now: 2, $28 a month"; weekly said "Paid: 0, 3 trialing", for the same accounts. Locked by `evals/funnel-paid.test.ts`.
 
 ### Daily growth stats (Isaiah's morning report)
 
@@ -628,6 +644,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
 
+### Keep-or-sell card under a hold (league page)
+
+- **Canonical**: `keepOrSellView({ verdict, call, seasonStartDate })` in `src/lib/decisions/keep-or-sell-view.ts`, rendered by `ContendOrSellCard` (`components/league/contend-or-sell-card.tsx`, prop `view`).
+- **Returns**: `{ held, label, voices, condition, axis }`. The verdict's lean prints as a move only when the week's call is a sell trade card, the same test the plan card's `planSale` uses. Otherwise the card is a hold: the league call's chip ("Hold"), its voices (sell leans as dissents through `holdVoice`), what would flip it, and the trade clock from `tradeBy` (the plan card's clock).
+- **Anti-pattern**: a card that prints `v.panel.headline` or the raw voice stances beside a plan card that holds.
+- **Bug class avoided**: issue #564 (2026-12-08, Dynasty Disasters): "Lean sell ... cash the chips" over "Hold. No sale clears the bar." Locked by `evals/league-page-parity.test.ts` (real-league snapshot).
+
 ### /home move count (the headline when lineups lead)
 
 - **Canonical**: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`
@@ -675,7 +698,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Canonical**: `waiverClaims(args)` and `topClaims(all)` in `src/lib/email/trade-desk/waivers.ts` (with `waiverRuns`, `isOut`, `MAX_EMAIL_CLAIMS`, `MAX_EMPTY_SLOT_CLAIMS`, `CLOSE_DROP`)
 - **Returns**: `WaiverClaim[]` per league: the add, the drop (or none when a roster spot is open), why that player is the drop and a close second, the plain-fact reason, `reasonKind` (`empty_slot` / `starter_out` / `thin`), the value gain and the league's waiver timing. `topClaims` picks the email set: every empty starting slot (up to `MAX_EMPTY_SLOT_CLAIMS`), then the best upgrades up to `MAX_EMAIL_CLAIMS`.
 - **Inputs**: the user's rostered, reserve and taxi ids, realistic starter needs (`effectiveStarterReqs`), canonical startable depth (`startable_counts`), the unrostered pool best first, a facts lookup, the scoring value seam and `rosterSpots`. Pure; `email/build-brief.ts` passes everything in.
-- **Rule**: a claim fires only from facts the engine has (an empty slot, a hurt top starter, or startable depth below need). An empty starting slot always gets a claim (owner rule OR13). The add is on an NFL team, healthy and Active. No FAAB amount or points projection until bids are graded.
+- **Rule**: a claim fires only from facts the engine has (an empty slot, a hurt top starter, or startable depth below need). An empty starting slot always gets a claim (owner rule OR13). An upgrade that costs a bench player fires only when its value gain over the drop is at least `minClaimGain(addValue)` = max(`CLOSE_DROP`, `evenGap(addValue)`, which is `FAIR_BAND` of the add value in ask.ts): the same two "these are even" rules the drop call and the trade desk use, not a new number (FIXME until stats-steward measures value noise). Below it the league gets one checked line naming the add, the bench player and both numbers (#321). The add is on an NFL team, healthy and Active. No FAAB amount or points projection until bids are graded.
 - **Anti-pattern**: a second pickup / waiver recommender for the brief or /home. `src/lib/decisions/pickups.ts` in PR #308 (also "desk19") is that duplicate: fold it onto `waiverClaims` rather than merging a parallel one.
 - **Bug class avoided**: 2026-12-01 Isaiah, 12 Man.: both TEs Out and the brief named no pickup; two pickup engines would let the email and /home disagree on the add and the drop. Locked by `evals/look-back.test.ts`.
 

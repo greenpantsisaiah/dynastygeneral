@@ -9,16 +9,11 @@
  */
 
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
+import { shortNamer } from "@/lib/players/short-name";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
-import { STANCE_SCORE, type Stance, type VoiceName } from "@/lib/strategy/verdict/voices";
-
-const STANCE_LABEL: Record<Stance, string> = {
-  sell: "Sell",
-  lean_sell: "Lean sell",
-  split: "Split",
-  lean_push: "Lean keep",
-  push: "Keep going",
-};
+import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { STANCE_SCORE, type VoiceName } from "@/lib/strategy/verdict/voices";
+import { keepOrSellView, type KeepOrSellView } from "@/lib/decisions/keep-or-sell-view";
 
 const VOICE: Record<VoiceName, { label: string; dot: string; text: string }> = {
   // One cast everywhere (2026-11-26): the three analysts keep the same
@@ -30,7 +25,12 @@ const VOICE: Record<VoiceName, { label: string; dot: string; text: string }> = {
 };
 
 const MIN_VALUE_SAVED = 2;
-const pct = (p: number) => `${Math.round(p * 100)}%`;
+/**
+ * An average team's chance to win the league (1 in N), printed beside the
+ * title chance it is the yardstick for, never beside the playoff chance
+ * (issue #362: "Playoffs 50% · fair share 8%" read as 6 times a fair share).
+ */
+const avgTeam = (v: ContendOrSellVerdict) => `an average team has ${formatShare(v.league.fair_title_share)}`;
 const pp = (d: number) => `${Math.abs(d * 100).toFixed(1)} pts`;
 const valuePts = (n: number) => `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`;
 const ordinal = (n: number) => {
@@ -39,8 +39,15 @@ const ordinal = (n: number) => {
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 };
 
-export function ContendOrSellCard({ verdict }: { verdict: ContendOrSellVerdict }) {
+/**
+ * `view` is the week's one call read onto this card (`keepOrSellView`, issue
+ * #564): unless this week's call is a sell trade card, the card is a hold,
+ * the same test the plan card below it uses, so the page never prints
+ * "Lean sell" over "Hold. No sale clears the bar".
+ */
+export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOrSellVerdict; view?: KeepOrSellView }) {
   const v = verdict;
+  const view = given ?? keepOrSellView({ verdict: v, call: null });
   // Trades closed (best ball, past the deadline): show the odds and why
   // there is no move, never sell advice the user cannot act on.
   if (!v.trade_window.open) {
@@ -50,16 +57,14 @@ export function ContendOrSellCard({ verdict }: { verdict: ContendOrSellVerdict }
           Where you stand · hypothesis, not yet scored
         </p>
         <h3 className="mt-1 text-lg font-semibold">
-          Win the league {fmtPct(v.odds.title_pct)}, {ordinal(v.league.rank_by_title_odds)}-best chance of {v.league.teams}
+          Win the league {fmtPct(v.odds.title_pct)}, {ordinal(v.league.rank_by_title_odds)}-best chance of {v.league.teams} ({avgTeam(v)})
         </h3>
-        <p className="text-sm text-muted">
-          Playoffs {fmtPct(v.odds.playoff_pct)} · fair share {pct(v.league.fair_title_share)}.
-        </p>
+        <p className="text-sm text-muted">Playoffs {fmtPct(v.odds.playoff_pct)}.</p>
         <p className="mt-2 text-sm text-muted">{v.trade_window.label}</p>
       </section>
     );
   }
-  const headline = STANCE_LABEL[v.panel.headline];
+  const headline = view.label;
   // A sell candidate earns a line only if selling changes something: at
   // least 2 value points saved by August, half a point a week, or a
   // visible move in the chance to win the league. Bench filler that
@@ -79,23 +84,24 @@ export function ContendOrSellCard({ verdict }: { verdict: ContendOrSellVerdict }
             Keep going or sell · hypothesis, not yet scored
           </p>
           <h3 className="mt-1 text-lg font-semibold">
-            {headline}: win the league {fmtPct(v.odds.title_pct)}, {ordinal(v.league.rank_by_title_odds)}-best chance of {v.league.teams}
+            {headline}: win the league {fmtPct(v.odds.title_pct)}, {ordinal(v.league.rank_by_title_odds)}-best chance of {v.league.teams} ({avgTeam(v)})
           </h3>
           <p className="text-sm text-muted">
-            Playoffs {fmtPct(v.odds.playoff_pct)} · fair share {pct(v.league.fair_title_share)} · {consensus}.
+            Playoffs {fmtPct(v.odds.playoff_pct)} · {consensus}.
           </p>
+          {view.condition && <p className="mt-1 text-sm text-foreground">{view.condition}</p>}
         </div>
       </div>
 
       {/* Scale: -2 sell to +2 push, one dot per voice. */}
       <div className="mt-4">
         <div className="relative h-2 rounded-full bg-surface-2">
-          {v.panel.voices.map((vr, i) => {
+          {view.voices.map((vr, i) => {
             const left = ((STANCE_SCORE[vr.stance] + 2) / 4) * 100;
             return (
               <span
                 key={vr.voice}
-                title={`${VOICE[vr.voice].label}: ${STANCE_LABEL[vr.stance]}`}
+                title={`${VOICE[vr.voice].label}: ${vr.stance_label}`}
                 className={`absolute top-1/2 h-3 w-3 rounded-full border border-surface ${VOICE[vr.voice].dot}`}
                 style={{ left: `${left}%`, transform: `translate(-50%, ${-50 + (i - 1) * 40}%)` }}
               />
@@ -103,16 +109,16 @@ export function ContendOrSellCard({ verdict }: { verdict: ContendOrSellVerdict }
           })}
         </div>
         <div className="mt-1 flex justify-between text-[11px] text-muted-2">
-          <span>Sell to contenders</span>
-          <span>Keep going for the title</span>
+          <span>{view.axis[0]}</span>
+          <span>{view.axis[1]}</span>
         </div>
       </div>
 
       <ul className="mt-3 space-y-1.5 text-sm">
-        {v.panel.voices.map((vr) => (
+        {view.voices.map((vr) => (
           <li key={vr.voice}>
             <span className={`font-semibold ${VOICE[vr.voice].text}`}>
-              {VOICE[vr.voice].label} · {STANCE_LABEL[vr.stance]}.
+              {VOICE[vr.voice].label} · {vr.stance_label}.
             </span>{" "}
             <span className="text-muted">{vr.line}</span>
           </li>
@@ -161,7 +167,7 @@ export function ContendOrSellCard({ verdict }: { verdict: ContendOrSellVerdict }
           </ul>
           {worthListing.length === v.candidates.length && v.candidates.length > 1 && (
           <p className="mt-2 text-xs text-muted-2">
-            Selling {v.candidates.map((c) => c.player.name.split(" ").slice(-1)[0]).join(" and ")} together: chance to win the league {fmtPct(v.odds.title_pct)} to {fmtPct(v.package.title_pct_if_sold)},
+            Selling {((nm) => v.candidates.map((c) => nm(c.player.name)).join(" and "))(shortNamer(v.candidates.map((c) => c.player.name), { suffix: false }))} together: chance to win the league {fmtPct(v.odds.title_pct)} to {fmtPct(v.package.title_pct_if_sold)},
             about {valuePts(v.package.value_kept_by_selling)} kept. Contender premium is unknown and priced
             at 0, so ask for market value, not more.
           </p>

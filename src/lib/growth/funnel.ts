@@ -256,6 +256,42 @@ export function tallyFunnel(
   return t;
 }
 
+/** Real accounts out of real submits (issue #535). */
+export type SubmitToAccount = {
+  /** Real (non-team, non-test) accounts created from the homepage form in the window. */
+  accounts: number;
+  /** Submits with the team's own form signups taken out; never below `accounts`. */
+  submits: number;
+  /** Team, agent and test accounts created from the form in the window (counts only). */
+  internal_excluded: number;
+};
+
+/**
+ * THE submit-to-account count for every report (issue #535). Funnel rows
+ * carry no email, so an `ok` result from a journey test or a reviewer login
+ * cannot be told from a customer's. The account list can: the numerator is
+ * real accounts with `signup_source: landing_brief` created in the window,
+ * and each internal form account takes its one submit out of the
+ * denominator. An internal submit that ended without an account (an
+ * "existing" retry) still counts as a submit; the rate can read low, never high.
+ * Pure.
+ */
+export function submitToAccount(args: {
+  submits: number;
+  users: Array<{ email: string | null; created_at: string; signup_source?: string | null }>;
+  inWindow: (createdMs: number) => boolean;
+  isInternal: (email: string | null) => boolean;
+}): SubmitToAccount {
+  let accounts = 0;
+  let internal = 0;
+  for (const u of args.users) {
+    if (u.signup_source !== "landing_brief" || !args.inWindow(Date.parse(u.created_at))) continue;
+    if (args.isInternal(u.email)) internal++;
+    else accounts++;
+  }
+  return { accounts, submits: Math.max(accounts, args.submits - internal), internal_excluded: internal };
+}
+
 /**
  * Per day and channel: unique visits (distinct visit ids; rows without an
  * id count each), form starts, submits, results by outcome, and accounts.

@@ -302,6 +302,21 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "archetypes", "schema.ts"),
     ],
   },
+  // A player's short name (the surname on a second mention or a tight line)
+  // goes through shortNamer (players/short-name.ts), which keeps the full
+  // name when another player on the roster shares the surname. Issue #530:
+  // The Final Countdown's lineup row read "start Mason for Williams ... If
+  // Williams is ruled out" with two different Williamses on the roster.
+  {
+    name: "no inline surname shortening (use shortNamer)",
+    why: "Shortening a player name to a surname must go through shortNamer / bareSurname (players/short-name.ts), so two rostered players with one surname keep their full names. Per CANONICAL_SOURCES.md.",
+    pattern: /\.split\((?:" "|\/\\s\+\/)\)\s*\.(?:slice\((?:1|-1)\)|pop\(\))/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "players", "short-name.ts"),
+    ],
+  },
   // Snap share (and the rest of the opportunity read: aDOT, drop rate,
   // RZ role) must come from buildOpportunityProfile (season-stats.ts),
   // the canonical opportunity read. Dividing player snaps by team snaps

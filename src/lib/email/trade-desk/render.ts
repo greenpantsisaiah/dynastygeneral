@@ -8,8 +8,10 @@
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import { placementName } from "@/lib/sleeper/playoff-status";
+import { shortNamer } from "@/lib/players/short-name";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
+import { formatShare } from "@/lib/strategy/verdict/format-odds";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -107,7 +109,10 @@ export function ordinal(n: number): string {
 export const KIND_LABEL: Record<LeagueKind, string> = { dynasty: "Dynasty", keeper: "Keeper", redraft: "Redraft", best_ball: "Best ball" };
 const RANGE_TONE: Record<PlayoffRange, Tone> = { favorite: "green", in_the_hunt: "green", bubble: "amber", long_shot: "red", no_chance: "grey" };
 const ROLE_TONE: Record<ShiftRole, string> = { seller: C.green, buyer: C.blue, rival: C.amber };
-const lastName = (n: string) => n.split(" ").slice(1).join(" ") || n;
+/** A trade card's short name for its player: the surname unless another of the user's sell candidates shares it (#530). */
+const cardName = (c: TradeCard) => shortNamer([c.lead.player.name, ...c.verdict.candidates.map((x) => x.player.name)])(c.lead.player.name);
+/** The look-back's pair (#530): surnames unless the started and benched player share one. */
+const pairNamer = (s: LineupSwap) => shortNamer([s.sat.name, s.started?.name]);
 
 // ---------- kit ----------
 const kicker = (t: string, color = C.mute) =>
@@ -162,7 +167,7 @@ export function cardTitle(c: TradeCard): string {
   return `Offer ${c.lead.player.name} to ${c.buyer.label}, who ${buyerReason(c.buyer, c.lead.player.position)}.`;
 }
 export function sellingLabel(c: TradeCard): string {
-  return `If you sell ${lastName(c.lead.player.name)}`;
+  return `If you sell ${cardName(c)}`;
 }
 /** The titled move only: this player's odds change and decay (desk1 review). */
 export function sellEffect(c: TradeCard): { big: string; sub: string; tone: string } {
@@ -174,7 +179,7 @@ export function sellEffect(c: TradeCard): { big: string; sub: string; tone: stri
   return { big: "&lt;1 pt", sub: `barely moves it; ${keptLine}`, tone: C.ink };
 }
 /** Replaces "fair share is 8%" (council: jargon). */
-export const avgTeamLine = (v: TradeCard["verdict"]) => `an average team has ${Math.round(v.league.fair_title_share * 100)}%`;
+export const avgTeamLine = (v: TradeCard["verdict"]) => `an average team has ${formatShare(v.league.fair_title_share)}`;
 type RungLike = { name: string; position: string; plus?: { name: string; position: string } };
 /**
  * "Jaylen Wright (RB)". A future pick is "their 2027 2nd" right after the
@@ -231,7 +236,7 @@ export function verdictLine(c: TradeCard): string {
   const ask = askLine(c);
   if (ask) return `${head} ${ask}`;
   const drop = d.value_now > 0 ? Math.round((d.value_lost / d.value_now) * 100) : 0;
-  const last = lastName(c.lead.player.name);
+  const last = cardName(c);
   return [
     head,
     `Nothing on ${c.buyer.label}'s bench is a fair return for ${last} by the engine's trade values, so ask for their draft picks.`,
@@ -240,7 +245,7 @@ export function verdictLine(c: TradeCard): string {
 }
 export function fallbackLine(c: TradeCard): string {
   const pos = c.lead.player.position;
-  const last = lastName(c.lead.player.name);
+  const last = cardName(c);
   const keeper = c.panel.voices.find((v) => v.stance === "push" || v.stance === "lean_push");
   const keepNote = keeper ? ` The ${VOICE_NAME[keeper.voice]} would keep ${last} anyway.` : "";
   if (c.fallbackBuyers.length > 0) {
@@ -759,6 +764,7 @@ export function swapLine(s: LineupSwap): string {
 }
 /** "Barkley avg 9.0, Hill 3.8: not visible", the pre-kickoff read on the swap. */
 export function swapAvgLine(s: LineupSwap): string | null {
+  const lastName = pairNamer(s);
   if (s.started && s.startedTag) {
     const tag = `${lastName(s.started.name)} is listed ${s.startedTag} and scored 0: check tags before kickoff`;
     return s.satAvg != null && s.startedAvg != null ? `${lastName(s.started.name)} avg ${s.startedAvg.toFixed(1)}, ${lastName(s.sat.name)} ${s.satAvg.toFixed(1)}, but ${tag}` : tag;
@@ -790,6 +796,7 @@ export function lookBackAction(m: TradeDeskModel): { lead: string; rest: string 
   const arguable = rows.flatMap((r) => r.lb.swaps.filter((s) => s.visible && s.started).slice(0, 1).map((s) => ({ r, s })));
   if (arguable.length === 0) return { lead: "No lineup habit to change.", rest: "None of the big misses was visible before kickoff: each bench player had averaged less than the starter he sat behind." };
   const { r, s } = arguable[0];
+  const lastName = pairNamer(s);
   // A named move with units, not a generic rule (design-qa #317: "start the bench player" on 12.5 vs 9.9 with no units).
   return {
     lead: `Recheck ${lastName(s.sat.name)} vs ${lastName(s.started!.name)} before Sunday.`,
