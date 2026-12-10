@@ -99,12 +99,69 @@ async function main() {
     console.error = quiet;
     restore();
   }
+  await wholeEmail();
   check("covered real leagues", leagues >= 6, String(leagues));
   check("covered alive teams with a game", games >= 8, String(games));
   check("covered teams off the title path", outs >= 4, String(outs));
   console.log(`playoff brief odds: ${leagues} leagues, ${racers} teams in the race, ${games} with a game, ${outs} off the path`);
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
+}
+
+/**
+ * The whole email in a playoff week (design-qa on #584). Frame: the committed
+ * snapshot with Tuesday Dec 1 as the send clock (weeks 1-12 final) and every
+ * league's playoffs starting week 13, except 12 Man., kept in its regular
+ * season. So one email prints regular-season chances AND bracket chances:
+ *   - the method footer states the rounding and the "no graded track record"
+ *     caveat once, not twice;
+ *   - a one-league email never reads "in all 1 league".
+ */
+async function wholeEmail() {
+  const base = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const frame = (keep: (name: string) => boolean, regular: (name: string) => boolean) => {
+    const s = JSON.parse(JSON.stringify(base)) as typeof base;
+    s.captured_at = "2026-12-01T14:00:00.000Z";
+    s.leagues = s.leagues.filter((e) => keep(String((e.league as SleeperLeague).name)));
+    for (const e of s.leagues) {
+      const lg = e.league as SleeperLeague;
+      (lg.settings as Record<string, unknown>).playoff_week_start = regular(String(lg.name)) ? 15 : 13;
+    }
+    return s;
+  };
+  const render = async (s: typeof base) => {
+    const restore = installSnapshotFetch(s);
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
+      const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
+      const ns = s.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
+      const now = new Date(s.captured_at);
+      const { leagues, resultsWeek } = await buildBriefLeagues({ username: s.user.username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "eval", now, lastCalls: [] });
+      return composeWeeklyBrief({
+        ownerName: briefOwnerName(s.user.display_name, s.user.username), sleeperUsername: s.user.username, tier: "pro", leagues, resultsWeek,
+        nflWeek: ns.week, seasonStartDate: ns.season_start_date, season: ns.season, appUrl: "https://dynastygeneral.app",
+        unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?preview=1", mailingAddress: "1 Sample Street", sendDate: now, preview: true,
+      });
+    } finally {
+      console.error = quiet;
+      restore();
+    }
+  };
+  const count = (t: string, needle: string) => t.split(needle).length - 1;
+
+  const mixed = await render(frame(() => true, (n) => n.startsWith("12 Man")));
+  check("mixed week: a bracket chance prints", /to win the title\./.test(mixed.text));
+  check("mixed week: the rounding is stated once", count(mixed.text, "rounded to 5 points") === 1, String(count(mixed.text, "rounded to 5 points")));
+  check("mixed week: the track-record caveat is stated once", count(mixed.text, "no graded track record") === 1, String(count(mixed.text, "no graded track record")));
+  check("mixed week: the footer names both sources", /simulated seasons/.test(mixed.text) && /Sleeper bracket the same way/.test(mixed.text));
+  check("mixed week: lint clean", mixed.lint.length === 0, mixed.lint.join(" | "));
+
+  const one = await render(frame((n) => n.startsWith("The Final"), () => false));
+  check("one league: never 'in all 1'", !/in all 1 /.test(one.text), one.text.split("\n").find((l) => /in all 1 /.test(l)));
+  check("one league: reads 'in your league'", /Title still in reach in your league\./.test(one.text), one.text.split("\n").slice(6, 10).join(" / "));
+  check("one league: the caveat is stated once", count(one.text, "no graded track record") === 1);
 }
 
 main().catch((err) => {

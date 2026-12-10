@@ -279,10 +279,10 @@ export function heroHeadline(m: TradeDeskModel): string {
       const race = ps.filter(inTitleRace).length;
       const pending = ps.filter((l) => kindOf(l) === "unknown").length;
       const n = m.leagues.length;
-      if (race) return race === n ? `Title still in reach in all ${plural(n, "league")}.` : `Title still in reach in ${race} of your ${plural(n, "league")}.`;
-      if (pending) return pending === n ? `Playoff brackets not posted yet in all ${plural(n, "league")}.` : `Playoff brackets not posted yet in ${pending} of your ${plural(n, "league")}.`;
+      if (race) return race === n ? `Title still in reach ${inAll(n, "league")}.` : `Title still in reach in ${race} of your ${plural(n, "league")}.`;
+      if (pending) return pending === n ? `Playoff brackets not posted yet ${inAll(n, "league")}.` : `Playoff brackets not posted yet in ${pending} of your ${plural(n, "league")}.`;
       const cons = ps.filter((l) => kindOf(l) === "consolation").length;
-      return cons ? `No title on the line: ${plural(cons, consolationNoun(m))} in Week ${m.aheadWeek}.` : `Your title runs are over in all ${plural(ps.length, "playoff league")}.`;
+      return cons ? `No title on the line: ${plural(cons, consolationNoun(m))} in Week ${m.aheadWeek}.` : `Your title runs are over ${inAll(ps.length, "playoff league")}.`;
     }
     const cl = (m.claims ?? []).length;
     // Name the move, as the subject does (design-qa #317).
@@ -328,7 +328,7 @@ export function heroSub(m: TradeDeskModel): string {
   if (po.length) {
     const games = m.leagues.filter(hasGameDayRead).length;
     const sunday = games ? `${GAME_DAY_WEEKDAY}'s game-day email sets the lineups.` : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this ${GAME_DAY_WEEKDAY}.`;
-    parts.push(`Week ${m.aheadWeek} is a playoff week in ${po.length === n ? `all ${plural(n, "league")}` : `${po.length} of your ${plural(n, "league")}`}.${po.some((l) => kindOf(l) === "alive" || kindOf(l) === "consolation") ? " The table shows each bracket game." : ""} ${sunday}`);
+    parts.push(`Week ${m.aheadWeek} is a playoff week ${po.length === n ? inAll(n, "league") : `in ${po.length} of your ${plural(n, "league")}`}.${po.some((l) => kindOf(l) === "alive" || kindOf(l) === "consolation") ? " The table shows each bracket game." : ""} ${sunday}`);
   }
   if (closed > 0) parts.push(closed === n ? `${n === 1 ? "Your 1 league is" : `All ${n} leagues are`} past the trade deadline or best ball.` : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
   if (read > 0) parts.push(read === n ? `In all ${plural(n, "league")} the analysts see no sale worth trying.` : `In the ${read === 1 ? "1 league" : `${read} leagues`} with a read, the analysts see no sale worth trying.`);
@@ -412,16 +412,28 @@ export function founderAsk(m: TradeDeskModel): string {
     ? "Will you make this trade? Reply now with yes, no, or what is stopping you."
     : "Will you make any of these trades? Reply now with yes, no, or what is stopping you.";
 }
-const METHOD = (m: TradeDeskModel) =>
-  [
-    m.leagues.some(showsOdds) || m.cards.length
-      ? `Chances come from ${fmtInt(m.sims)} simulated seasons of each league from this season's scores, rounded to 5 points. They are model estimates with no graded track record yet.`
-      : "",
+/**
+ * One method sentence for every printed chance. A playoff week can print both
+ * regular-season chances (a league still in its regular season, or a trade
+ * card) and bracket chances, so they share one caveat (design-qa on #584).
+ */
+const METHOD = (m: TradeDeskModel) => {
+  const season = m.leagues.some(showsOdds) || m.cards.length > 0;
+  const bracket = m.leagues.some((l) => playoffOddsText(l) != null);
+  const caveat = "They are model estimates with no graded track record yet.";
+  const chances =
+    season && bracket
+      ? `Chances come from ${fmtInt(m.sims)} simulated seasons of each league from this season's scores, and playoff chances from simulating the rest of each Sleeper bracket the same way; all are rounded to 5 points. ${caveat}`
+      : season
+        ? `Chances come from ${fmtInt(m.sims)} simulated seasons of each league from this season's scores, rounded to 5 points. ${caveat}`
+        : bracket
+          ? `Playoff chances simulate the rest of each Sleeper bracket from this season's scores, rounded to 5 points. ${caveat}`
+          : "";
+  return [
+    chances,
     m.leagues.some((l) => l.playoff) ? "Playoff games and results come from each league's Sleeper bracket and scores." : "",
-    m.leagues.some((l) => playoffOddsText(l) != null)
-      ? "Playoff chances simulate the rest of each Sleeper bracket from this season's scores, rounded to 5 points; model estimates with no graded track record yet."
-      : "",
   ].filter(Boolean).join(" ");
+};
 
 export function deskSubject(m: TradeDeskModel): string {
   const c = m.cards[0];
@@ -496,6 +508,8 @@ export function playoffOddsText(l: DeskLeague): string | null {
   const title = `${fmtPct(o.title_pct)} to win the title`;
   return o.game_win_pct != null ? `${fmtPct(o.game_win_pct)} to win this game, ${title}.` : `${cap1(title)}.`;
 }
+/** "in all 3 leagues", or "in your league" for one ("in all 1 league" read as a bug). */
+const inAll = (n: number, noun: string) => (n === 1 ? `in your ${noun}` : `in all ${plural(n, noun)}`);
 const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** The result outcome without a next-game clause the Week-ahead column already states. */
 function outcomeText(l: DeskLeague): string {
