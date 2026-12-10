@@ -25,6 +25,9 @@ import {
 import { SampleGameDay } from "../src/components/landing/sample-game-day";
 import { sellLeaningCount } from "../src/lib/email/trade-desk/model";
 import { convene } from "../src/lib/strategy/verdict/voices";
+import { SAMPLE_BUILD_LEAGUES } from "../src/components/landing/sample-builds";
+import { SAMPLE_CHARACTERS } from "../src/components/landing/sample-teams";
+import { BUILD_POSITIONS } from "../src/lib/strategy/build/bands";
 
 let passed = 0;
 let failed = 0;
@@ -88,6 +91,30 @@ check("verdict head counts the panel", trade.includes(`${sellLeaningCount(panel)
 
 console.log("\n3. Game-day sample game line comes from stakesLine");
 check("game line on the 5-point grid", /\b65% to win\. Playoffs 90% now: 95% with a win, 80% with a loss\./.test(game), game.slice(0, 400));
+
+console.log("\n4. Builds sample agrees with the hero tiles and the classifier's room rule");
+for (const l of SAMPLE_BUILD_LEAGUES) {
+  const me = l.builds.find((b) => b.isMe);
+  check(`${l.leagueName}: one team of mine`, l.builds.filter((b) => b.isMe).length === 1);
+  if (!me) continue;
+  const tile = SAMPLE_CHARACTERS.find((c) => c.name === l.leagueName);
+  check(`${l.leagueName}: a hero tile with the same name`, !!tile);
+  const n = l.builds.length;
+  for (const pos of BUILD_POSITIONS) {
+    const r = me.rooms[pos];
+    check(`${l.leagueName} ${pos}: room of = league size`, r.of === n, `${r.of} vs ${n}`);
+    // classify.ts: elite needs top 3, strong is top third, light needs bottom 3.
+    const ok = r.level === "elite" ? r.rank <= 3 : r.level === "strong" ? r.rank <= Math.ceil(n / 3) : r.level === "light" ? r.rank > n - 3 : r.rank > Math.ceil(n / 3);
+    check(`${l.leagueName} ${pos}: ${r.level} at rank ${r.rank} is reachable`, ok);
+  }
+  if (tile) {
+    const strong = tile.c.strongest!;
+    const weak = tile.c.weakest!;
+    check(`${l.leagueName}: strongest tile group ${strong.position} is a top room`, ["elite", "strong"].includes(me.rooms[strong.position as "QB"].level));
+    check(`${l.leagueName}: weakest tile group ${weak.position} is light`, me.rooms[weak.position as "QB"].level === "light");
+  }
+  check(`${l.leagueName}: lead room is elite`, me.lead === null || me.rooms[me.lead].level === "elite");
+}
 
 console.log(`\nmarketing-samples: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
