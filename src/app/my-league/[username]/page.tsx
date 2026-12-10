@@ -18,16 +18,15 @@ import { notFound } from "next/navigation";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { BuildMap } from "@/components/home/build-map";
-import { BriefSignupForm } from "@/components/landing/brief-signup-form";
+import { ScoutEmailAsk } from "@/components/scout/scout-email-ask";
 import { RoomGrid, TeamScoutCard, tradeNote } from "@/components/scout/league-scout-view";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { getNflState } from "@/lib/sleeper";
 import { loadLeagueScout, type LeagueScoutResult } from "@/lib/scout/league-scout";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
-import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { SCOUT_EMAIL_BUTTON, SCOUT_EMAIL_HEADING, SCOUT_PATH, scoutEmailAsk } from "@/lib/landing/league-scout-copy";
+import { SCOUT_PATH } from "@/lib/landing/league-scout-copy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -171,11 +170,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
           </div>
         </>
       )}
-      <section className="mt-2 rounded-xl border border-accent/40 bg-accent/5 p-4 sm:p-5">
-        <h2 className="text-lg font-semibold text-foreground">{SCOUT_EMAIL_HEADING}</h2>
-        <p className="mt-1 text-sm text-muted">{scoutEmailAsk(GAME_DAY_WEEKDAY)}</p>
-        <BriefSignupForm priceTag={priceShort(founderProOpen())} submitLabel={SCOUT_EMAIL_BUTTON} knownUsername={cleaned} />
-      </section>
+      <ScoutEmailAsk username={cleaned} priceTag={priceShort(founderProOpen())} />
     </Shell>
   );
 }

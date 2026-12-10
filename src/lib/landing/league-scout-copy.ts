@@ -3,7 +3,8 @@
  * team" ad (Isaiah 2026-12-10) and the username-first flow of issue #591.
  *
  * Each public line is a row in docs/team/claims-register.md: C-057 the
- * landing headline + subhead, C-058 the email ask under the scouted league.
+ * landing headline + subhead, C-058 the email ask under the scouted league (heading, ask, perk titles;
+ * the perk lines quote C-011 and C-055).
  * evals/league-scout.test.tsx fails when a line and its row disagree.
  * Client-safe.
  */
@@ -14,10 +15,22 @@ export const SCOUT_SUBHEAD =
 /** The button goes to the scouted league, so it says so (CTA promise rule). */
 export const SCOUT_BUTTON = "Scout my league";
 
-export const SCOUT_EMAIL_HEADING = "Want all your leagues?";
+export const SCOUT_EMAIL_HEADING = "Free with your email: every league, every week.";
 /** `weekday` is GAME_DAY_WEEKDAY (brief-schedule.ts), the day the lineup email goes out. */
 export function scoutEmailAsk(weekday: string): string {
-  return `Add your email to open every league you're in, no password. Your lineup email comes ${weekday}, and the brief comes Tuesday during the season.`;
+  return `Add your email and every league you're in opens, no password. During the season you also get two emails: the brief on Tuesday and the game-day email on ${weekday}.`;
+}
+/**
+ * What the two emails bring, each shown with its sample (Isaiah 2026-12-10:
+ * show what they get for the email, not only the other leagues). The lines
+ * are approved rows quoted verbatim: C-011 (Tuesday week table) and the
+ * first sentence of C-055 (game day); the titles are C-058.
+ */
+export function scoutEmailPerks(weekday: string): { when: string; title: string; line: string }[] {
+  return [
+    { when: "Tuesday", title: "What happened to each team", line: "Last week's result and your playoff chance in each league, with the change since last Tuesday." },
+    { when: weekday, title: "Who to root for and against", line: "Before the games: what each game means for your playoff hopes, revenge games, and who to root for and against across all your leagues." },
+  ];
 }
 /** The signup lands on the /home preview of every league, so the button names that. */
 export const SCOUT_EMAIL_BUTTON = "Open all my leagues";

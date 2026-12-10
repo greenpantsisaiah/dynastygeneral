@@ -90,7 +90,7 @@ async function main() {
     const meT = teams.find((t) => t.isMe);
     check(`${s.leagueName}: every roster, yours first`, teams.length === s.totalTeams && teams[0].isMe, `${teams.length}/${s.totalTeams}`);
     // One source: the scout's builds are the brief's builds.
-    const sameBuilds = !!b && b.builds.length === s.builds.length && b.builds.every((x) => s.builds.find((y) => y.rosterId === x.rosterId)?.nameLine === x.nameLine);
+    const sameBuilds = !!b && (b.builds ?? []).length === s.builds.length && (b.builds ?? []).every((x) => s.builds.find((y) => y.rosterId === x.rosterId)?.nameLine === x.nameLine);
     check(`${s.leagueName}: builds match the brief`, sameBuilds);
     if (b?.plan && meT) check(`${s.leagueName}: your plan matches the brief (${b.plan.category})`, meT.plan === b.plan.category, String(meT.plan));
     const planKind = s.kind === "dynasty" || s.kind === "keeper";
@@ -130,10 +130,38 @@ async function main() {
   const row = (id: string) => reg.split("\n").find((l) => l.startsWith(`| ${id} |`)) ?? "";
   check("C-057 is the landing headline and subhead", row("C-057").includes(`${copy.SCOUT_HEADLINE} ${copy.SCOUT_SUBHEAD}`));
   check("C-058 is the email ask", row("C-058").includes(copy.SCOUT_EMAIL_HEADING) && row("C-058").includes(copy.scoutEmailAsk("{GAME_DAY_WEEKDAY}")));
+  {
+    // Isaiah 2026-12-10: the email ask shows what the email brings, each with its sample.
+    const perks = copy.scoutEmailPerks("{GAME_DAY_WEEKDAY}");
+    check("C-058 names both perk titles", perks.every((p) => row("C-058").includes(`${p.when}: ${p.title}`)));
+    check("the Tuesday perk quotes C-011", row("C-011").includes(perks[0].line));
+    check("the game-day perk quotes C-055", row("C-055").includes(perks[1].line));
+    const { SampleWeekResults, SAMPLE_WEEK_ROWS } = await import("../src/components/landing/sample-week-results");
+    const { playoffDelta } = await import("../src/lib/email/trade-desk/model");
+    const { formatOdds } = await import("../src/lib/strategy/verdict/format-odds");
+    const sample = renderToStaticMarkup(<SampleWeekResults />).replace(/<[^>]+>/g, " ");
+    check("week sample prints each league's odds the way the email does", SAMPLE_WEEK_ROWS.every((r) => sample.includes(formatOdds(r.now))));
+    check("week sample prints each change the way the email does", SAMPLE_WEEK_ROWS.every((r) => {
+      const d = playoffDelta({ playoff_now: r.now, playoff_before: r.before } as never) ?? 0;
+      return d === 0 || sample.includes(`${d > 0 ? "+" : "\u2212"}${Math.abs(d)}`);
+    }));
+    check("week sample has no week number or year", !/\bWeek \d|\b20[2-3]\d\b/.test(sample));
+    check("week sample uses the game-day sample's made-up leagues", SAMPLE_WEEK_ROWS.every((r) => readFileSync("src/components/landing/sample-game-day.tsx", "utf8").includes(`"${r.league}"`)));
+    {
+      const { PLAN_CARD_NAMES } = await import("../src/lib/landing/founder-story");
+      const gd = readFileSync("src/components/landing/sample-game-day.tsx", "utf8");
+      check("week sample's opponents appear in no other sample", SAMPLE_WEEK_ROWS.every((r) => !gd.includes(r.oppName) && !(PLAN_CARD_NAMES.teams as readonly string[]).includes(r.oppName)));
+    }
+    check("no em dashes in the week sample", !sample.includes("\u2014"));
+  }
   const page = readFileSync("src/app/my-league/[username]/page.tsx", "utf8");
   check("the result page is rate limited", page.includes('checkRateLimit("league-scout"'));
-  check("the email form there asks only for the email", page.includes("knownUsername={cleaned}"));
+  check("the email form there asks only for the email", page.includes("<ScoutEmailAsk username={cleaned}") && readFileSync("src/components/scout/scout-email-ask.tsx", "utf8").includes("knownUsername={username}"));
   check("the result page keeps the ad's utm tags on its links", page.includes("keepUtm(sp"));
+  {
+    const ask = readFileSync("src/components/scout/scout-email-ask.tsx", "utf8");
+    check("the email ask shows both samples before the form", page.includes("<ScoutEmailAsk") && ask.includes("<SampleWeekResults />") && ask.includes("<SampleGameDay />") && ask.indexOf("<SampleGameDay />") < ask.indexOf("<BriefSignupForm"));
+  }
   check("the landing button names where it lands", copy.SCOUT_BUTTON === "Scout my league" && readFileSync("src/components/scout/scout-username-form.tsx", "utf8").includes("/my-league/"));
 
   console.log(`\n${passed} passed, ${failed} failed`);

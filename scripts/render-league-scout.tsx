@@ -2,7 +2,7 @@
  * Renders the league scout result (/my-league/{username}) offline from the
  * committed real-league snapshot, with the same loader and components the
  * page uses (loadLeagueScout, BuildMap, RoomGrid, TeamScoutCard,
- * BriefSignupForm). Cloud sessions cannot reach Sleeper, so this is how the
+ * ScoutEmailAsk). Cloud sessions cannot reach Sleeper, so this is how the
  * PR screenshots are made on real league data (docs/team/QUALITY_BAR.md).
  *
  * Usage: npx tsx scripts/render-league-scout.tsx <username> <outFile> --css=path --html-class="..." [--league=name-prefix] [--base=http://localhost:3100/]
@@ -29,11 +29,9 @@ async function main() {
   const { loadLeagueScout } = await import("../src/lib/scout/league-scout");
   const { RoomGrid, TeamScoutCard, tradeNote } = await import("../src/components/scout/league-scout-view");
   const { BuildMap } = await import("../src/components/home/build-map");
-  const { BriefSignupForm } = await import("../src/components/landing/brief-signup-form");
+  const { ScoutEmailAsk } = await import("../src/components/scout/scout-email-ask");
   const { Ticker } = await import("../src/components/ui/ticker");
   const { BUILD_DOTS } = await import("../src/lib/strategy/build/geometry");
-  const copy = await import("../src/lib/landing/league-scout-copy");
-  const { GAME_DAY_WEEKDAY } = await import("../src/lib/email/brief-schedule");
   const { priceShort } = await import("../src/lib/landing/pricing-includes");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   const args = { username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, seasonStartDate: ns.season_start_date ?? null, now: new Date(snap.captured_at) };
@@ -81,11 +79,7 @@ async function main() {
             <TeamScoutCard key={t.rosterId} t={t} totalTeams={s.totalTeams} />
           ))}
         </div>
-        <section className="mt-2 rounded-xl border border-accent/40 bg-accent/5 p-4 sm:p-5">
-          <h2 className="text-lg font-semibold text-foreground">{copy.SCOUT_EMAIL_HEADING}</h2>
-          <p className="mt-1 text-sm text-muted">{copy.scoutEmailAsk(GAME_DAY_WEEKDAY)}</p>
-          <BriefSignupForm priceTag={priceShort(true)} submitLabel={copy.SCOUT_EMAIL_BUTTON} knownUsername={username} />
-        </section>
+        <ScoutEmailAsk username={username} priceTag={priceShort(true)} />
       </div>
     </main>,
   );
