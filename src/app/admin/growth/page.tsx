@@ -4,7 +4,7 @@ import { Ticker } from "@/components/ui/ticker";
 import { getAdminUser } from "@/lib/auth/admin";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { loadStripePaid } from "@/lib/growth/funnel-load";
-import { excludedEmailsFromEnv, isInternalAccount } from "@/lib/growth/weekly-funnel";
+import { excludedEmails, isInternalAccount } from "@/lib/growth/weekly-funnel";
 import {
   FUNNEL_OUTCOMES,
   isMissingTableError,
@@ -59,7 +59,8 @@ export default async function GrowthAdminPage() {
   const tableMissing = isMissingTableError(error);
   const accounts: AccountSource[] = [];
   // Every account's email, for naming who is behind each paying subscription.
-  const accountByEmail = new Map<string, { created_at: string; sleeper: string | null }>();
+  const accountByEmail = new Map<string, { id: string; created_at: string; sleeper: string | null; team: boolean }>();
+  const teamUsers: Array<{ email: string | null; team: boolean }> = [];
   let accountsError: string | null = null;
   try {
     for (let page = 1; page <= MAX_USER_PAGES; page++) {
@@ -77,7 +78,9 @@ export default async function GrowthAdminPage() {
           signup_source?: string;
           signup_utm?: { utm_source?: string; referrer_host?: string };
         };
-        if (user.email) accountByEmail.set(user.email.trim().toLowerCase(), { created_at: user.created_at, sleeper: meta.sleeper_username ?? null });
+        const team = (user.app_metadata as { dg_team?: boolean } | undefined)?.dg_team === true;
+        if (team) teamUsers.push({ email: user.email ?? null, team: true });
+        if (user.email) accountByEmail.set(user.email.trim().toLowerCase(), { id: user.id, created_at: user.created_at, sleeper: meta.sleeper_username ?? null, team });
         if (meta.signup_source !== "landing_brief") continue;
         if (user.created_at < since) continue;
         accounts.push({
@@ -98,7 +101,7 @@ export default async function GrowthAdminPage() {
 
   // Paying customers (live Stripe subscriptions), named, admins only.
   const PAYING = new Set(["active", "trialing", "past_due"]);
-  const excluded = excludedEmailsFromEnv(process.env);
+  const excluded = excludedEmails(process.env, teamUsers);
   const stripeRows = await loadStripePaid();
   const paying = (stripeRows ?? [])
     .filter((p) => PAYING.has(p.status))
@@ -114,6 +117,8 @@ export default async function GrowthAdminPage() {
         plan: p.amount_cents == null ? "unknown price" : `$${(p.amount_cents / 100).toFixed(p.amount_cents % 100 ? 2 : 0)} a ${p.interval ?? "period"}`,
         status: p.status,
         counted: !!acct && !isInternalAccount(email, excluded),
+        userId: acct?.id ?? null,
+        marked: acct?.team === true,
       };
     });
 
@@ -152,6 +157,7 @@ export default async function GrowthAdminPage() {
                     <th className="py-2 pr-4">Account since</th>
                     <th className="py-2 pr-4">Status</th>
                     <th className="py-2 pr-4">In the daily count</th>
+                    <th className="py-2 pr-4">Team account</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -164,6 +170,19 @@ export default async function GrowthAdminPage() {
                       <td className="py-2 pr-4">{p.accountSince ?? "no account"}</td>
                       <td className="py-2 pr-4">{p.status.replace("_", " ")}</td>
                       <td className="py-2 pr-4">{p.counted ? "yes" : "no (team, test or no account)"}</td>
+                      <td className="py-2 pr-4">
+                        {p.userId ? (
+                          <form action={setTeamAccountAction}>
+                            <input type="hidden" name="user_id" value={p.userId} />
+                            <input type="hidden" name="team" value={p.marked ? "0" : "1"} />
+                            <button type="submit" className="underline text-foreground">
+                              {p.marked ? "Undo team" : "Mark as team"}
+                            </button>
+                          </form>
+                        ) : (
+                          "no account"
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -234,4 +253,30 @@ export default async function GrowthAdminPage() {
       </main>
     </>
   );
+}
+
+/**
+ * Mark one account as team or test (app_metadata.dg_team), so every report
+ * and this page stop counting it as a customer. Admin only; names one account
+ * at a time (Isaiah 2026-12-08: Minhaj's test purchases).
+ */
+async function setTeamAccountAction(form: FormData) {
+  "use server";
+  const me = await getAdminUser();
+  if (!me) redirect("/login?next=/admin/growth");
+  const userId = String(form.get("user_id") ?? "");
+  const team = form.get("team") === "1";
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return;
+  const supabase = getAdminClient();
+  const { data, error: getErr } = await supabase.auth.admin.getUserById(userId);
+  if (getErr || !data.user) {
+    console.error("[admin:growth:team]", getErr?.message ?? "no user", userId);
+    return;
+  }
+  const { error } = await supabase.auth.admin.updateUserById(userId, {
+    app_metadata: { ...(data.user.app_metadata ?? {}), dg_team: team },
+  });
+  if (!error) console.info(`[admin:growth:team] ${team ? "marked" : "unmarked"} by admin`);
+  else console.error("[admin:growth:team]", error.message, userId);
+  redirect("/admin/growth");
 }

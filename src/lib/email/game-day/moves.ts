@@ -192,9 +192,11 @@ export function movesSummary(a: MovesArgs) {
   const states = a.tradeStates ?? [];
   const closed = states.filter((s) => !s.open);
   const open = states.filter((s) => s.open);
-  const firstCheck = checks[0]?.by;
+  // The check count is the inactives table's rows (one per starter and deadline), never a literal (#495, AI3).
+  const checkCount = ifOutRows(checks).length;
+  const checkPart = checkCount === 1 ? `1 check at ${checks[0].by}` : checkCount > 1 ? `${plural(checkCount, "check")}, first at ${checks[0].by}` : "";
   const lineupSummary = moves.length || checks.length
-    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checks.length ? `1 check at ${firstCheck}` : ""].filter(Boolean).join(", ")
+    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checkPart].filter(Boolean).join(", ")
     : "every lineup is set";
   const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
   const offers = trades.length ? `${plural(trades.length, "offer")} worth sending` : "nothing worth sending";

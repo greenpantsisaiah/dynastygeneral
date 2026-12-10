@@ -521,6 +521,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Bug class avoided**: 2026-12-06 Isaiah, 12 Man.: Barkley stayed benched while Sleeper projected him 10.8 to Josh Cameron's 8.4 and Malachi Fields's 7.9 at FLEX. Cameron (1 game for this roster) and Fields (0) were never compared at all, because the rate needs 3 games. Locked by `evals/game-day.test.ts` ("projection blend", real-league snapshot).
 - **Early game-time calls**: `earlyCallFor(starter, fallback)` and `PLAY_RATE` in the same file. When the only bench fit kicks off before a questionable starter's inactives, the call is made now on one measure (`expectedPts ?? ppg.shrunk` for both, the measure `bestFor` ranks on), with the starter's number times his chance to play (Questionable 0.707, Doubtful 0.069: Footballguys injury index, 2017 to 2024, 2,000+ cases). Start the fallback when his number is higher; otherwise it is an early hold (`isEarlyHold`), printed by `earlyReason` (one sentence, at most 30 words): with projections, the numbers compared, labeled "expected" ("Price 6.8 points expected counting a 7 in 10 chance he plays, Bryant 8.5 points expected, Monangai 8.4 next best"); rate only, the approved "Monangai averages 14.2 points a game; Price averages 8.6" plus the clock, only when the raw averages make the call alone. "Averages" is only ever a raw average, and a runner-up within `SWAP_GAP_PTS` is named (`earlyCall.runnerUp`). Holds use `earlyHoldLine` (email) and `earlyHoldShort` (/home row). Never an if-out check: that news comes after the fallback has locked. Bug class: design-qa round 2 on #468, Finders Keepers printed "keep Jadarian Price in unless he is out" against Kyle Monangai's 1:00 PM label while Pat Bryant kicked off first, with the fallback ranked on projection and the decision on season rate. Locked by `evals/game-day-early-calls.test.ts` (real-league snapshot).
 
+### Short player names (surname only when it is unique on the roster)
+
+- **Canonical**: `shortNamer(scope, { suffix? })`, `bareSurname(full, { suffix? })` and `surnameKey(full)` in `src/lib/players/short-name.ts`; the lineup copy reads it through `namerFor(l)` in `src/lib/email/game-day/panel.ts`, scoped to `LeagueLineup.rosterNames` (starters, bench, IR, taxi).
+- **Returns**: a namer that prints the surname ("Mason", "Thomas Jr.") only when no other name in scope shares it, else the full name ("Javonte Williams").
+- **Consumers**: every lineup line (`rowLine` for /home, the league page and Coach `lineup_call.verdict`; `collectMoves` short forms and reasons; `panelHeadline`; `gameDaySubject`; `earlyReason`; `swapWhy`; `roleHoldLine`), the brief's look-back pair and trade card (`trade-desk/render.ts`), the contend-or-sell package line, and the Coach name matchers (`lineup-call.ts`, `league-identity.ts`, through `bareSurname`).
+- **Anti-pattern**: `name.split(" ").slice(1)`, `.slice(-1)` or `.pop()` to shorten a player name. Lint "no inline surname shortening (use shortNamer)" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: issue #530 (2026-12-08). The Final Countdown row read "start Mason for Williams ... If Williams is ruled out ... start Kincaid" with Javonte and Jameson Williams both starting. Locked by `evals/short-name.test.ts` (real-league snapshot, MacCheese13's roster and every izzydabomb league).
+
 ### Signup source attribution (which channel sent a signup)
 
 - **Canonical**: `parseSignupSource(input)` and `signupSourceFromLanding({ search, referrer, ownHost })` in `src/lib/growth/signup-source.ts`
@@ -560,6 +568,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: every team number about users (the Monday brief, seat reports, growth claims) comes from this one count, with test, agent and team accounts excluded by `isInternalAccount`.
 - **Anti-pattern**: a seat counting users by hand from auth, a second test-account filter, or a report that pastes emails.
 - **Bug class avoided**: 2026-11-30 nobody on the team could answer "how many new users this week". Locked by `evals/weekly-funnel.test.ts`.
+
+### Paid count (paying vs free trial, both growth reports)
+
+- **Canonical**: `customerPaidRows`, `summarizePaid`, `paidStarts`, `payingNowLine` in `src/lib/growth/paid.ts`; rows from `loadStripePaid` (`funnel-load.ts`).
+- **Returns**: per real account, paying (`active`, `past_due`), trialing (`trialing`), monthly revenue from paying only, would-be trial revenue apart, Pro starts in a window, and the one "Now:" sentence.
+- **Consumers**: the daily report (`daily-funnel.ts`) and the weekly funnel stage 5 (`weekly-funnel.ts`, `/api/ops/funnel`).
+- **Anti-pattern**: counting a free trial as paying, reading paid from the `subscriptions` table, or a second status set in a report.
+- **Bug class avoided**: #505 (2026-12-07). Daily said "Paying now: 2, $28 a month"; weekly said "Paid: 0, 3 trialing", for the same accounts. Locked by `evals/funnel-paid.test.ts`.
 
 ### Daily growth stats (Isaiah's morning report)
 
@@ -619,6 +635,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: `/home` (`app/home/page.tsx`) and the league page (`app/leagues/[leagueId]/page.tsx`).
 - **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
+
+### Keep-or-sell card under a hold (league page)
+
+- **Canonical**: `keepOrSellView({ verdict, call, seasonStartDate })` in `src/lib/decisions/keep-or-sell-view.ts`, rendered by `ContendOrSellCard` (`components/league/contend-or-sell-card.tsx`, prop `view`).
+- **Returns**: `{ held, label, voices, condition, axis }`. The verdict's lean prints as a move only when the week's call is a sell trade card, the same test the plan card's `planSale` uses. Otherwise the card is a hold: the league call's chip ("Hold"), its voices (sell leans as dissents through `holdVoice`), what would flip it, and the trade clock from `tradeBy` (the plan card's clock).
+- **Anti-pattern**: a card that prints `v.panel.headline` or the raw voice stances beside a plan card that holds.
+- **Bug class avoided**: issue #564 (2026-12-08, Dynasty Disasters): "Lean sell ... cash the chips" over "Hold. No sale clears the bar." Locked by `evals/league-page-parity.test.ts` (real-league snapshot).
 
 ### /home move count (the headline when lineups lead)
 

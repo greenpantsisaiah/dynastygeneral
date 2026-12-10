@@ -26,7 +26,7 @@ import {
   logFunnelErr,
 } from "@/lib/growth/funnel-load";
 import { readResendTracking } from "@/lib/growth/resend-tracking";
-import { excludedEmailsFromEnv } from "@/lib/growth/weekly-funnel";
+import { excludedEmails } from "@/lib/growth/weekly-funnel";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -62,7 +62,7 @@ export async function GET(req: Request) {
     const funnel = buildDailyFunnel({
       nowMs,
       days,
-      excluded: excludedEmailsFromEnv(process.env),
+      excluded: excludedEmails(process.env, users ?? []),
       users,
       events,
       coach: coach ?? [],

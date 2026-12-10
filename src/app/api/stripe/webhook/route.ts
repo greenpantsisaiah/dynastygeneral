@@ -21,6 +21,8 @@ import { getStripe } from "@/lib/stripe/client";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { grantDayPass } from "@/lib/consumption/track";
 import { founderProPriceCheck } from "@/lib/billing/founder-pro-stripe";
+import { moneyEventFrom, sendMoneyAlert, type MoneyContext, type MoneyEvent } from "@/lib/billing/money-alert";
+import { excludedEmailsFromEnv, isInternalAccount } from "@/lib/growth/weekly-funnel";
 
 export const runtime = "nodejs";
 // Stripe webhooks need raw body for signature verification.
@@ -113,7 +115,63 @@ export async function POST(req: Request) {
     );
   }
 
+  // Money alert (Isaiah 2026-12-08): every new paid plan, cancel and failed
+  // payment reaches him the same day. Runs once per event (the dedup above)
+  // and never fails the webhook.
+  const money = moneyEventFrom(event as unknown as Parameters<typeof moneyEventFrom>[0]);
+  if (money) {
+    try {
+      await sendMoneyAlert(money, await moneyContext(money), appUrl());
+    } catch (err) {
+      console.error("[stripe:money-alert]", money.kind, err);
+    }
+  }
+
   return NextResponse.json({ received: true });
+}
+
+function appUrl(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL ?? "https://dynastygeneral.app").replace(/\/$/, "");
+}
+
+/** Who the money event is about: email, Sleeper name, account age, in-app feedback. */
+async function moneyContext(ev: MoneyEvent): Promise<MoneyContext> {
+  const ctx: MoneyContext = { email: ev.email, sleeper: null, account_since: null, feedback: { count: 0, latest: null } };
+  const admin = getAdminClient();
+  let userId = ev.user_id;
+  if (!userId && ev.customer_id) {
+    const { data } = await admin.from("subscriptions").select("user_id").eq("stripe_customer_id", ev.customer_id).maybeSingle();
+    userId = (data as { user_id?: string } | null)?.user_id ?? null;
+  }
+  if (!ctx.email && ev.customer_id) {
+    try {
+      const c = await getStripe().customers.retrieve(ev.customer_id);
+      if (!("deleted" in c && c.deleted)) ctx.email = (c as { email?: string | null }).email ?? null;
+    } catch (err) {
+      console.error("[stripe:money-alert:customer]", err);
+    }
+  }
+  if (userId) {
+    const { data } = await admin.auth.admin.getUserById(userId);
+    const u = data?.user;
+    if (u) {
+      ctx.email = ctx.email ?? u.email ?? null;
+      ctx.account_since = u.created_at ?? null;
+      ctx.sleeper = ((u.user_metadata ?? {}) as { sleeper_username?: string }).sleeper_username ?? null;
+      ctx.team = ((u.app_metadata ?? {}) as { dg_team?: boolean }).dg_team === true;
+    }
+    const fb = await admin
+      .from("feedback")
+      .select("message, created_at", { count: "exact" })
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const latest = (fb.data?.[0] as { message?: string } | undefined)?.message ?? null;
+    ctx.feedback = { count: fb.count ?? 0, latest: latest ? latest.slice(0, 300) : null };
+  }
+  // Team and test accounts still alert, labeled, so a test purchase is never mistaken for a customer.
+  ctx.team = ctx.team === true || (ctx.email != null && isInternalAccount(ctx.email, excludedEmailsFromEnv(process.env)));
+  return ctx;
 }
 
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
