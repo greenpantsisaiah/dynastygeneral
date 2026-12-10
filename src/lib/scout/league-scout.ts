@@ -1,0 +1,273 @@
+/**
+ * The league scout (/my-league, the "Scout every team" ad's landing; Isaiah
+ * 2026-12-10). A Sleeper username in, one league out: every team's build,
+ * plan and odds, and how to beat each opponent. No account, no email.
+ *
+ * No new math. One request runs the same canonicals the brief and /home run,
+ * once, for one league:
+ *   - buildLeagueContext (snapshot + priced pool, the value seam)
+ *   - classifyLeagueBuilds (the builds map, room chips)
+ *   - loadContendOrSellVerdict (5,000-season sim; every team's odds in one run)
+ *   - classifyRosterPosture per roster, with that roster's season standing
+ *     (odds in the regular season, the bracket in the playoffs) so a team in
+ *     the title race never reads Tank (posture/season.ts)
+ *   - tradeWindow / tradeReopens (no trade advice reads as "do it now" after
+ *     the deadline)
+ *   - scoutAngles (angles.ts) over the two builds and the plan
+ * Failures log with a [league-scout] tag (an incident opens) and degrade to
+ * the parts that loaded.
+ */
+
+import {
+  getLeagueUsers,
+  getLeaguesForUser,
+  getLosersBracket,
+  getRosters,
+  getUserByUsername,
+  getWinnersBracket,
+  type SleeperLeague,
+} from "@/lib/sleeper";
+import { resolveDraftState } from "@/lib/sleeper/draft-state";
+import { playoffStatus, type PlayoffStatus } from "@/lib/sleeper/playoff-status";
+import { buildLeagueContext } from "@/lib/engine/league-context";
+import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
+import { tradeReopens, tradeWindow } from "@/lib/strategy/verdict/trade-window";
+import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
+import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
+import { postureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
+import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
+import type { ChampionHistory, PostureCategory } from "@/lib/strategy/posture/types";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import { managerLabel } from "@/lib/coach/league-identity";
+import { scoutAngles, type ScoutAngle } from "./angles";
+
+export type ScoutLeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
+
+export function scoutLeagueKind(lg: SleeperLeague): ScoutLeagueKind {
+  const s = (lg.settings ?? {}) as Record<string, unknown>;
+  if (s.best_ball === 1) return "best_ball";
+  return s.type === 2 ? "dynasty" : s.type === 1 ? "keeper" : "redraft";
+}
+
+export interface ScoutLeagueOption {
+  leagueId: string;
+  name: string;
+  kind: ScoutLeagueKind;
+  teams: number;
+}
+
+export interface ScoutTeam {
+  rosterId: number;
+  label: string;
+  isMe: boolean;
+  /** 1 = most total roster value in the league (rosterValueRank). */
+  valueRank: number | null;
+  plan: PostureCategory | null;
+  /** The sim's odds when the regular season is live; null otherwise. */
+  titlePct: number | null;
+  playoffPct: number | null;
+  build: TeamBuild | null;
+  angles: ScoutAngle[];
+}
+
+export interface LeagueScout {
+  leagueId: string;
+  leagueName: string;
+  kind: ScoutLeagueKind;
+  totalTeams: number;
+  /** Trades: open now, closed until a date, or never (best ball). */
+  trade: { open: true } | { open: false; reason: "best_ball" | "deadline_passed"; reopens: string | null };
+  /** Me first, then opponents by roster value (strongest first). */
+  teams: ScoutTeam[];
+  builds: TeamBuild[];
+}
+
+export type LeagueScoutResult =
+  | { ok: false; reason: "no_user" | "no_leagues" }
+  | { ok: true; username: string; leagues: ScoutLeagueOption[]; picked: string; scout: LeagueScout | null };
+
+/** The league shown first: a dynasty or keeper league (plans exist there), then the biggest. */
+export function defaultScoutLeague(options: ScoutLeagueOption[]): ScoutLeagueOption | null {
+  const rank = (k: ScoutLeagueKind) => (k === "dynasty" ? 0 : k === "keeper" ? 1 : k === "redraft" ? 2 : 3);
+  return [...options].sort((a, b) => rank(a.kind) - rank(b.kind) || b.teams - a.teams)[0] ?? null;
+}
+
+/** One roster's view of the shared champion chain (readChampionHistory reads it for one owner). */
+function historyFor(h: ChampionHistory | null, ownerId: string | null): ChampionHistory | null {
+  if (!h || !ownerId) return null;
+  const seasons = h.seasons.map((s) => ({ ...s, was_me: s.champion_owner_id === ownerId }));
+  return { seasons, last_championship_season: seasons.find((s) => s.was_me)?.season ?? null };
+}
+
+export async function loadLeagueScout(args: {
+  username: string;
+  leagueId?: string | null;
+  season: string;
+  nflWeek: number | null;
+  seasonType: string | null;
+  seasonStartDate: string | null;
+  now?: Date;
+}): Promise<LeagueScoutResult> {
+  const su = await getUserByUsername(args.username);
+  if (!su) return { ok: false, reason: "no_user" };
+  const all = await getLeaguesForUser(su.user_id, args.season);
+  if (!all.length) return { ok: false, reason: "no_leagues" };
+  const leagues: ScoutLeagueOption[] = all.map((lg) => ({
+    leagueId: lg.league_id,
+    name: lg.name.trim(),
+    kind: scoutLeagueKind(lg),
+    teams: lg.total_rosters ?? 0,
+  }));
+  const picked = leagues.find((l) => l.leagueId === args.leagueId) ?? defaultScoutLeague(leagues)!;
+  const lg = all.find((l) => l.league_id === picked.leagueId)!;
+  let scout: LeagueScout | null = null;
+  try {
+    scout = await scoutOneLeague({ ...args, lg, userId: su.user_id, kind: picked.kind });
+  } catch (err) {
+    console.error("[league-scout]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+  }
+  return { ok: true, username: su.username ?? su.display_name ?? args.username, leagues, picked: picked.leagueId, scout };
+}
+
+async function scoutOneLeague(args: {
+  lg: SleeperLeague;
+  userId: string;
+  kind: ScoutLeagueKind;
+  nflWeek: number | null;
+  seasonType: string | null;
+  seasonStartDate: string | null;
+  now?: Date;
+}): Promise<LeagueScout> {
+  const { lg, kind } = args;
+  const [rosters, users, draftState, matchupsByWeek] = await Promise.all([
+    getRosters(lg.league_id),
+    getLeagueUsers(lg.league_id),
+    resolveDraftState(lg.league_id, args.userId),
+    fetchSeasonMatchups(lg),
+  ]);
+  const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: args.userId });
+  const snap = ctx.snapshot;
+  const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
+  const totalTeams = snap.total_teams;
+  const players = await loadSimPlayers({ rosterPlayerIds: snap.rosters.flatMap((r) => r.player_ids), matchupsByWeek });
+
+  // Builds (the map and the room chips).
+  let builds: TeamBuild[] = [];
+  try {
+    builds = classifyLeagueBuilds({
+      snap,
+      valueOf,
+      playerOf: (id) => {
+        const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; age?: number } | undefined;
+        if (!p) return null;
+        return {
+          name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "),
+          position: playerPosition(p as Parameters<typeof playerPosition>[0]),
+          age: typeof p.age === "number" ? p.age : null,
+        };
+      },
+    });
+  } catch (err) {
+    console.error("[league-scout:builds]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+  }
+
+  // Odds: one sim run covers every team (the verdict's league_odds).
+  let leagueOdds: Record<number, { title_pct: number; playoff_pct: number }> | null = null;
+  try {
+    const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek ?? 0, matchupsByWeek, now: args.now });
+    const res = await loadContendOrSellVerdict({
+      league: lg,
+      snapshot: snap,
+      nflWeek: args.nflWeek,
+      seasonType: args.seasonType,
+      playerValuesById: ctx.pricedPool.playerValuesById,
+      playersMap: players,
+      matchupsByWeek,
+      resultsWeek,
+    });
+    if (res.ok) leagueOdds = res.verdict.league_odds;
+  } catch (err) {
+    console.error("[league-scout:odds]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+  }
+
+  // Fantasy playoffs: the bracket is the season fact (the sim declines mid-bracket).
+  const { playoffWeekStart, playoffTeams } = playoffSettings(lg);
+  const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
+  let bracketOf: ((rosterId: number) => PlayoffStatus) | null = null;
+  if (!leagueOdds && args.seasonType === "regular" && args.nflWeek != null && args.nflWeek >= playoffWeekStart) {
+    try {
+      const [winners, losers] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]);
+      bracketOf = (rosterId) => playoffStatus({ week: args.nflWeek!, playoffWeekStart, roundType, rosterId, winners, losers });
+    } catch (err) {
+      console.error("[league-scout:bracket]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
+
+  // Plans: dynasty and keeper only (the plan reads future picks).
+  const planKind = kind === "dynasty" || kind === "keeper";
+  const champions = planKind
+    ? await readChampionHistory({ leagueId: lg.league_id, userOwnerId: args.userId }).catch((err) => {
+        console.error("[league-scout:champion-history]", lg.league_id, err instanceof Error ? err.message : err);
+        return null;
+      })
+    : null;
+
+  const rules = buildFormatRulesFromSnapshot(snap);
+  const win = tradeWindow(rules, args.nflWeek);
+  const trade: LeagueScout["trade"] = win.open
+    ? { open: true }
+    : {
+        open: false,
+        reason: win.reason,
+        reopens:
+          win.reason === "deadline_passed" && planKind
+            ? tradeReopens({ playoffWeekStart, playoffTeams, playoffRoundType: roundType, seasonStartDate: args.seasonStartDate })?.label ?? null
+            : null,
+      };
+  // A closed redraft window does not reopen for these rosters; best ball never trades.
+  const tradesPossible = win.open || (win.reason === "deadline_passed" && planKind);
+
+  const buildOf = new Map(builds.map((b) => [b.rosterId, b]));
+  const meRoster = snap.rosters.find((r) => r.is_me) ?? null;
+  const myBuild = meRoster ? buildOf.get(meRoster.roster_id) ?? null : null;
+  const teams: ScoutTeam[] = snap.rosters.map((r) => {
+    const valueRank = rosterValueRank({ snap, rosterId: r.roster_id, valueOf });
+    const odds = leagueOdds?.[r.roster_id] ?? null;
+    let plan: PostureCategory | null = null;
+    if (planKind) {
+      try {
+        const season: PostureSeason | null = odds
+          ? { title_pct: odds.title_pct, teams: totalTeams, playoff_pct: odds.playoff_pct }
+          : bracketOf
+            ? postureSeason({ verdict: null, teams: totalTeams, bracket: bracketOf(r.roster_id) })
+            : null;
+        plan = classifyRosterPosture({
+          snap,
+          myRosterId: r.roster_id,
+          myCurrentValueRank: valueRank,
+          totalTeams,
+          championHistory: historyFor(champions, r.owner_id ?? null),
+          season,
+        }).category;
+      } catch (err) {
+        console.error("[league-scout:plan]", lg.league_id, r.roster_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
+    }
+    const build = buildOf.get(r.roster_id) ?? null;
+    return {
+      rosterId: r.roster_id,
+      label: managerLabel(r),
+      isMe: !!r.is_me,
+      valueRank,
+      plan,
+      titlePct: odds?.title_pct ?? null,
+      playoffPct: odds?.playoff_pct ?? null,
+      build,
+      angles: r.is_me ? [] : scoutAngles({ me: myBuild, them: build, plan, totalTeams, tradesPossible }),
+    };
+  });
+  teams.sort((a, b) => Number(b.isMe) - Number(a.isMe) || (a.valueRank ?? 99) - (b.valueRank ?? 99));
+  return { leagueId: lg.league_id, leagueName: lg.name.trim(), kind, totalTeams, trade, teams, builds };
+}

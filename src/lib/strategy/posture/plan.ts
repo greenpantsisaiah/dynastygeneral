@@ -67,6 +67,22 @@ const PLAN_LINEUP_NOTE: Record<PostureCategory, string> = {
   tank: "Tank does not mean losing on purpose. Keep playing your best lineup every week.",
 };
 
+/**
+ * How to deal with a team on this plan, said to the manager on the other side
+ * of the trade (the league scout's "how to beat them", /my-league). Follows
+ * from PLAN_JOB: a team that spends picks will pay picks; a team that sells
+ * for picks has veterans for sale. One line per plan so every surface that
+ * scouts an opponent reads the same words.
+ */
+const PLAN_COUNTERPARTY: Record<PostureCategory, string> = {
+  contender: "They want points now but keep their picks. Offer a starter who scores now; expect players back, not picks.",
+  win_now: "They spend picks on the last pieces. A veteran starter of yours can fetch one of their picks.",
+  balanced: "No direction yet. Whichever way they lean first decides whether they buy or sell.",
+  rebuilder: "They grow into a window. Their veterans are the ones to ask for; pay in young players or picks.",
+  teardown: "They sell for picks. Their veterans are for sale.",
+  tank: "They collect picks and young players. Their veterans are for sale; pay in picks.",
+};
+
 export function planName(category: PostureCategory): string {
   return PLAN_NAME[category];
 }
@@ -76,6 +92,9 @@ export function planDefinition(category: PostureCategory): string {
 /** "Tank means bottom third in both roster value and future picks." */
 export function planMeans(category: PostureCategory): string {
   return `${planName(category)} means ${planDefinition(category)}.`;
+}
+export function planCounterparty(category: PostureCategory): string {
+  return PLAN_COUNTERPARTY[category];
 }
 export function planJob(category: PostureCategory): string {
   return PLAN_JOB[category];
