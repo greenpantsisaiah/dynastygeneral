@@ -13,6 +13,12 @@ import {
   type FunnelEvent,
   type FunnelOutcome,
 } from "@/lib/growth/funnel";
+import {
+  summarizeProductEvents,
+  type CohortAccount,
+  type ProductEventRead,
+} from "@/lib/growth/product-events";
+import { CohortTable } from "@/components/admin/cohort-table";
 
 /**
  * Signup funnel by day and channel (issue #231). Visits, form starts,
@@ -31,6 +37,8 @@ const WINDOW_DAYS = 30;
 const MAX_EVENTS = 50_000;
 const USER_PAGE = 1000;
 const MAX_USER_PAGES = 20;
+/** Signup cohorts shown for activation and week-2 return (#365). */
+const COHORT_DAYS = 56;
 
 type EventRow = {
   created_at: string;
@@ -58,6 +66,9 @@ export default async function GrowthAdminPage() {
   // Migration 0020 not applied yet: show a plain note, log nothing.
   const tableMissing = isMissingTableError(error);
   const accounts: AccountSource[] = [];
+  const cohortSince = new Date(Date.now() - COHORT_DAYS * 86_400_000).toISOString();
+  const cohortAccounts: CohortAccount[] = [];
+  const cohortCandidates: Array<{ email: string | null; account: CohortAccount }> = [];
   // Every account's email, for naming who is behind each paying subscription.
   const accountByEmail = new Map<string, { id: string; created_at: string; sleeper: string | null; team: boolean }>();
   const teamUsers: Array<{ email: string | null; team: boolean }> = [];
@@ -81,6 +92,17 @@ export default async function GrowthAdminPage() {
         const team = (user.app_metadata as { dg_team?: boolean } | undefined)?.dg_team === true;
         if (team) teamUsers.push({ email: user.email ?? null, team: true });
         if (user.email) accountByEmail.set(user.email.trim().toLowerCase(), { id: user.id, created_at: user.created_at, sleeper: meta.sleeper_username ?? null, team });
+        if (user.created_at >= cohortSince) {
+          cohortCandidates.push({
+            email: user.email ?? null,
+            account: {
+              id: user.id,
+              created_at: user.created_at,
+              utm_source: meta.signup_utm?.utm_source ?? null,
+              referrer_host: meta.signup_utm?.referrer_host ?? null,
+            },
+          });
+        }
         if (meta.signup_source !== "landing_brief") continue;
         if (user.created_at < since) continue;
         accounts.push({
@@ -102,6 +124,11 @@ export default async function GrowthAdminPage() {
   // Paying customers (live Stripe subscriptions), named, admins only.
   const PAYING = new Set(["active", "trialing", "past_due"]);
   const excluded = excludedEmails(process.env, teamUsers);
+  // Team-marked accounts (dg_team) leave the cohort too, so the excluded set
+  // is built after the user loop and the cohort is filtered here.
+  for (const c of cohortCandidates) {
+    if (!isInternalAccount(c.email, excluded)) cohortAccounts.push(c.account);
+  }
   const stripeRows = await loadStripePaid();
   const paying = (stripeRows ?? [])
     .filter((p) => PAYING.has(p.status))
@@ -123,6 +150,16 @@ export default async function GrowthAdminPage() {
     });
 
   const rows = summarizeFunnel((data ?? []) as EventRow[], accounts);
+
+  const { data: pe, error: peError } = await supabase
+    .from("product_events")
+    .select("created_at, user_id, event, source")
+    .gte("created_at", cohortSince)
+    .order("created_at", { ascending: false })
+    .limit(MAX_EVENTS);
+  const peMissing = isMissingTableError(peError);
+  if (peError && !peMissing) console.error("[admin:growth:product-events]", peError.message);
+  const cohorts = summarizeProductEvents((pe ?? []) as ProductEventRead[], cohortAccounts, Date.now());
 
   return (
     <>
@@ -249,6 +286,27 @@ export default async function GrowthAdminPage() {
               </table>
             </div>
           )}
+          <h2 className="mt-12 text-xl font-semibold tracking-tight text-foreground">
+            Activation and week-2 return.
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Accounts created in the last {COHORT_DAYS} days, team and test accounts left out, grouped by the Central week they
+            signed up. Activated: opened /home or a league page within 24 hours of signup. Week 2: came back on days 8 to 14.
+            Brief link: opened a brief or welcome email link. A week marked open is under 14 days old, so its week-2 count can
+            still grow.
+          </p>
+          {peMissing && (
+            <div className="mt-4 rounded-md border border-border-soft bg-surface px-4 py-3 text-xs text-muted">
+              Usage tracking is not collecting yet: migration 0022 (product_events) has not been applied to this database.
+            </div>
+          )}
+          {peError && !peMissing && (
+            <pre className="mt-4 rounded-md border border-danger/40 bg-danger/5 px-4 py-3 text-xs text-danger">
+              product_events failed to load: {peError.message}
+            </pre>
+          )}
+          <CohortTable title="By signup week" rows={cohorts.weeks} showSource={false} />
+          <CohortTable title="By signup week and source" rows={cohorts.bySource} showSource />
         </section>
       </main>
     </>

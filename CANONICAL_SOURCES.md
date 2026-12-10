@@ -561,6 +561,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Use**: any copy that says when the next brief reprices something (the /home closed-trade note).
 - **Anti-pattern**: hardcoding "Tuesday" or a date in copy. `evals/decision-home.test.tsx` fails if `BRIEF_CRON` drifts from the `vercel.json` cron.
 
+### Product usage events (activation and week-2 return)
+
+- **Canonical**: `recordPageView(args)` / `recordProductEvents(rows)` / `buildProductEventRow(args)` (write) and `summarizeProductEvents(events, accounts, nowMs)` (read) in `src/lib/growth/product-events.ts`; table `product_events` (migration 0022); flag `product_events`.
+- **Returns**: per signup week (Central Monday) and per signup source (`channelOf`): accounts, activated (a home or league view within `ACTIVATION_HOURS` of signup), opened a brief or welcome link, week-2 returned (any event on days `WEEK2_FROM_DAY` to `WEEK2_TO_DAY`), Coach users. Shown on `/admin/growth`; printed by `scripts/report-product-events.ts`.
+- **Rule**: signed-in events only, written server-side (`home_view` on /home, `league_view` on the league page, `coach_turn` after a Coach reply, `email_open_click` when the landing URL carries `src=email_brief|email_game_day|email_welcome`; the Game Day lineup page and the Coach page write only the click through `recordEmailClick`). Every email link into our pages gets its `src` from ONE pass over the finished body, `tagEmailLinks(body, appUrl, source, { html })` in `src/lib/email/link-source.ts` (skips `/api/` links and other sites), called by the brief, Game Day and welcome composers; `untaggedAppLinks` is the test check. Anti-pattern: a `src=` hand-added in one link builder. Writes never throw and never block a render or a reply; failures log `[product-events]`; a missing table is silent. No email, IP, Sleeper username or chat text on a row. Kept `PRODUCT_EVENTS_RETENTION_DAYS` (400), purged by the daily growth report, which also logs `[product-events:silent]` when the activity sets saw signed-in accounts but no rows were written.
+- **Anti-pattern**: a second usage counter per surface, a client beacon for a signed-in view the server already knows, or counting activation from `chat_history` or the activity sets directly.
+- **Bug class avoided**: decision #101 (2026-12-03). `funnel_events` stops at `signup_result`, so nobody could tell whether a paid-test signup ever opened /home or came back in week 2. Locked by `evals/product-events.test.ts`.
+
 ### Weekly growth funnel (visits, signups, usage, email, paid)
 
 - **Canonical**: `buildWeeklyFunnel(input)` + `renderFunnelMarkdown(f)` + `isInternalAccount(email, excluded)` in `src/lib/growth/weekly-funnel.ts`; rows loaded by `GET /api/ops/funnel` (Bearer `HEALTH_TOKEN`); weekly active sets written by `recordActiveUser` / `recordActivePreview` in `src/lib/growth/activity.ts`. Contract and seat ownership: `docs/team/FUNNEL.md`.

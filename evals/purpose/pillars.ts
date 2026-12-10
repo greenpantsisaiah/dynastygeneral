@@ -540,6 +540,7 @@ export const PILLARS: Pillar[] = [
       "src/app/api/funnel/**",
       "src/lib/auth/**",
       "src/lib/growth/**",
+      "src/lib/email/link-source.ts",
       "src/lib/email/welcome-*.ts",
       "src/app/api/cron/welcome-notice/**",
       "src/proxy.ts",
