@@ -23,6 +23,7 @@ import { grantDayPass } from "@/lib/consumption/track";
 import { upsertSubscription } from "@/lib/billing/subscription-sync";
 import { moneyEventFrom, sendMoneyAlert, type MoneyContext, type MoneyEvent } from "@/lib/billing/money-alert";
 import { excludedEmailsFromEnv, isInternalAccount } from "@/lib/growth/weekly-funnel";
+import { siteOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 // Stripe webhooks need raw body for signature verification.
@@ -137,7 +138,7 @@ export async function POST(req: Request) {
 }
 
 function appUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL ?? "https://dynastygeneral.app").replace(/\/$/, "");
+  return siteOrigin();
 }
 
 /** Who the money event is about: email, Sleeper name, account age, in-app feedback. */

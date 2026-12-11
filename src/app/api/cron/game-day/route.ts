@@ -47,6 +47,7 @@ import { saveEmailedTrades } from "@/lib/decisions/emailed";
 import { gameDayRows, splitGameLines } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { loadGameDayDecisions } from "@/lib/email/game-day/moves";
+import { siteOrigin } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -149,7 +150,7 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
   const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const appUrl = siteOrigin();
 
   const nfl = await getNflState();
   if (!nfl || nfl.season_type !== "regular" || !nfl.week) {

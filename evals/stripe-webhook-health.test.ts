@@ -88,6 +88,10 @@ const route = readFileSync("src/app/api/stripe/webhook/route.ts", "utf8");
 check("a failed handler releases its dedup row before the 500", /delete\(\)\.eq\("event_id", event\.id\)/.test(route));
 check("the route writes subscriptions through the shared sync", route.includes('from "@/lib/billing/subscription-sync"') && !/function upsertSubscription/.test(route));
 
+const sync = readFileSync("src/lib/billing/subscription-sync.ts", "utf8");
+check("subscription upsert conflicts on user_id (prod's unique key), not the primary key", /onConflict:\s*"user_id"/.test(sync));
+check("a failed upsert throws instead of returning OK to Stripe", /if \(error\) throw/.test(sync));
+
 console.log("No redirect or gate in front of inbound webhooks");
 const matchers = ([] as string[]).concat(proxyConfig.matcher as string | string[]);
 check("homepage proxy runs on '/' only, never /api", matchers.every((m) => m === "/"), matchers.join(","));

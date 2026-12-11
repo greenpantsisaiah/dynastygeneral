@@ -19,6 +19,7 @@
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { advertisedUrls, redirectFault } from "./redirect-check.mjs";
 
 const env = process.env;
 // The apex domain 307-redirects to www. fetch drops the Authorization header
@@ -317,6 +318,37 @@ async function main() {
     } catch (err) {
       console.log(`stripe prices unreachable: ${err?.message ?? err}`);
     }
+  }
+
+  // Configured URLs never redirect (scripts/ops/redirect-check.mjs, rules in
+  // src/lib/site-url.ts): every URL the homepage, robots.txt and sitemap
+  // advertise must answer without a 3xx. Catches an apex URL creeping back
+  // through code or a Vercel env value (Isaiah, 2026-12-11: fix the www vs
+  // non-www class).
+  try {
+    const [html, robots, sitemap] = await Promise.all(
+      ["/", "/robots.txt", "/sitemap.xml"].map((p) => fetchT(`${PROD_URL}${p}`).then((r) => (r.ok ? r.text() : "")).catch(() => "")),
+    );
+    const urls = advertisedUrls({ html, robots, sitemap }).slice(0, 60);
+    const faults = [];
+    for (const u of urls) {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 15_000);
+        const r = await fetch(u, { method: "GET", redirect: "manual", signal: ctrl.signal }).finally(() => clearTimeout(t));
+        const f = redirectFault(u, r.status, r.headers.get("location"));
+        if (f) faults.push(f);
+      } catch (err) {
+        console.log(`redirect check: ${u} unreachable: ${err?.message ?? err}`);
+      }
+    }
+    console.log(`redirect check: ${urls.length} advertised URL(s), ${faults.length} redirect(s)`);
+    if (faults.length) {
+      const now = Date.now();
+      incidents.push({ fingerprint: fnv1a("site-url|redirects"), source: "probe", key: "/", message: `Advertised URLs redirect (they should name https://www.dynastygeneral.app, see src/lib/site-url.ts): ${faults.slice(0, 8).join("; ")}${faults.length > 8 ? `; and ${faults.length - 8} more` : ""}. Check NEXT_PUBLIC_APP_URL / NEXT_PUBLIC_SITE_URL and any literal URL in code.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+    }
+  } catch (err) {
+    console.log(`redirect check failed: ${err?.message ?? err}`);
   }
 
   // Stripe webhook delivery (src/lib/stripe/webhook-health.ts): POST points

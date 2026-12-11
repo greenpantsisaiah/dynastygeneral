@@ -75,6 +75,11 @@ export async function upsertSubscription(
     trial_end: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null,
     current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
     cancel_at_period_end: sub.cancel_at_period_end,
-  });
+  }, { onConflict: "user_id" });
+  // onConflict must name user_id. Production's subscriptions table has its own
+  // primary key with user_id as a separate unique key, so the default upsert
+  // conflicted on the primary key and the insert hit
+  // "subscriptions_user_id_key": every update to an existing row failed, and
+  // until 2026-12-11 the error was ignored (found by the reconcile job).
   if (error) throw new Error(`subscriptions upsert failed: ${error.message}`);
 }
