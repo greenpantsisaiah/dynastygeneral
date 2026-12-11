@@ -13,6 +13,7 @@ import {
   buildFunnelRow,
   outcomeForBranch,
   parseClientFunnelEvent,
+  isAutomatedVisit,
   isMissingTableError,
   recordFunnelEvent,
   summarizeFunnel,
@@ -68,6 +69,31 @@ async function main() {
   );
   const good = parseClientFunnelEvent({ event: "signup_submit", visit_id: "abcdef1234567890" });
   check("valid visit id kept", good?.visit_id === "abcdef1234567890");
+  console.log("\n── automation is never a visit (2026-12-11) ──");
+  const phone =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/470.0.0.0]";
+  check("a person on the Facebook app is a visit", parseClientFunnelEvent({ event: "landing_view", visit_id: "abcdef1234567890" }, phone) !== null);
+  check("navigator.webdriver beacon is dropped", parseClientFunnelEvent({ event: "landing_view", automated: true }, phone) === null);
+  check("automated:false keeps the event", parseClientFunnelEvent({ event: "signup_form_start", automated: false }, phone) !== null);
+  check("a truthy non-boolean is not trusted as a flag", !isAutomatedVisit({ automated: "yes", userAgent: phone }));
+  for (const ua of [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "meta-externalagent/1.1",
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+  ]) {
+    check(`dropped: ${ua.slice(0, 40)}`, parseClientFunnelEvent({ event: "landing_view" }, ua) === null);
+  }
+  check("no user agent at all is still counted", parseClientFunnelEvent({ event: "landing_view" }, null) !== null);
+  check(
+    "the homepage beacon sends the webdriver flag",
+    /automated:\s*navigator\.webdriver === true/.test(readFileSync("src/components/landing/brief-signup-form.tsx", "utf8")),
+  );
+  check(
+    "the route passes the user agent",
+    /parseClientFunnelEvent\(json, req\.headers\.get\("user-agent"\)\)/.test(readFileSync("src/app/api/funnel/route.ts", "utf8")),
+  );
+
   check(
     "row carries no email, ip, or username field",
     Object.keys(buildFunnelRow({ event: "landing_view" })).every(

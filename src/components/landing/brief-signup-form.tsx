@@ -39,6 +39,9 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
       body: JSON.stringify({
         event,
         visit_id: visitId(),
+        // Playwright, Puppeteer and Selenium set this; the server drops the
+        // event so test runs never count as visits (2026-12-11).
+        automated: navigator.webdriver === true,
         source: signupSourceFromLanding({
           search: window.location.search,
           referrer: document.referrer,

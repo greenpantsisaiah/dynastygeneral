@@ -514,7 +514,7 @@ export const PILLARS: Pillar[] = [
         passes_when: "At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "The browser journey checks layout and that the signup field is within two screens at 390px and 1280px; it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
+        gap: "The browser journey checks layout, that the signup field is within two screens at 390px and 1280px, and that the page sends landing_view and, on a tap of the field, signup_form_start (answered in the browser, never stored); it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
       },
       {
         id: "ad-arm-lands",
@@ -522,7 +522,7 @@ export const PILLARS: Pillar[] = [
         passes_when: "At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "The browser journey checks the headline, the button position and scroll; the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
+        gap: "The browser journey checks the headline, the button position, scroll, and that each arm sends landing_view and signup_form_start (answered in the browser, never stored, so journeys are never counted as visits); the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
       },
     ],
   },
