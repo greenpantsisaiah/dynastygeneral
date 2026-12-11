@@ -69,6 +69,22 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new build / archetype / "team identity" string computed in a surface, per-league thirds, or an image route that fetches Sleeper or draws unsigned input.
 - **Bug class avoided**: 2026-12-05 builds research found about 61 build strings from 8 labelers and none that placed a team against its league. Locked by `evals/team-build.test.ts` (real-league snapshot).
 
+### Site origin (www, never the apex)
+
+- **Canonical**: `SITE_ORIGIN`, `siteOrigin()`, `siteUrl(path)` and `normalizeOrigin(raw)` in `src/lib/site-url.ts`.
+- **Returns**: `https://www.dynastygeneral.app`, the origin Vercel serves (the apex 307s to it). A `NEXT_PUBLIC_APP_URL` / `NEXT_PUBLIC_SITE_URL` value naming the apex or http is normalized to www; previews and localhost pass through.
+- **Consumers**: metadata base, sitemap, robots, JSON-LD, email links (brief, Game Day, welcome, AAR, sign-in link, feedback, money alert), share URLs, checkout and billing-portal return URLs, the Stripe webhook check.
+- **Monitor**: the hourly incident watch opens an incident when any URL the homepage, robots or sitemap advertises answers 3xx (`scripts/ops/redirect-check.mjs`).
+- **Anti-pattern**: a literal `https://dynastygeneral.app` or a raw `process.env.NEXT_PUBLIC_APP_URL ?? ...` fallback. `evals/site-url.test.ts` fails on either.
+- **Bug class avoided**: issue 169 (HEALTH_TOKEN dropped across the apex redirect), the Dec 8 to 11 Stripe webhook failures, and on Dec 11 a live canonical tag, sitemap and every email link pointing at a redirecting URL.
+
+### Stripe webhook delivery (inbound webhooks never redirect)
+
+- **Canonical**: `canonicalWebhookUrl`, `endpointIssues`, `judgeProbe`, `undelivered`, `unsyncedSubscriptions` in `src/lib/stripe/webhook-health.ts`; the one subscription write path `upsertSubscription` in `src/lib/billing/subscription-sync.ts` (webhook and reconcile both); the check and repair `/api/ops/stripe-webhook` (HEALTH_TOKEN; GET reports, POST repairs), called hourly by the incident watch.
+- **Rule**: an inbound webhook URL is the final origin (`https://www.dynastygeneral.app`), never a URL that redirects or sits behind auth or deployment protection. The watch points a drifted Stripe endpoint back at www, resends undelivered events (the webhook dedups by event id and sends the money alert), writes any paid subscription the webhook missed, and opens an incident if still unhealthy. A failed webhook handler releases its dedup row so Stripe's retry runs again.
+- **Anti-pattern**: a webhook endpoint on the apex host, a proxy matcher or redirect over `/api`, a second subscription writer, or a dedup that turns a retry of a failed event into a 200.
+- **Bug class avoided**: 2026-12-11 Stripe email: endpoint "Dynasty Copilot Production" on the apex failed 11 times since Dec 8 (307 to www, which Stripe does not follow); Stripe was the only detector. Same root as issue 169 (#291). Locked by `evals/stripe-webhook-health.test.ts`.
+
 ### Production incident log
 
 - **Canonical**: `recordIncident` / `recordIncidentSoon` / `withCronIncidents` in `src/lib/ops/incidents.ts`; read by `/api/ops/incidents` and the hourly incident watch. Contract: `docs/team/INCIDENTS.md`.
@@ -765,6 +781,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: the Coach route (`api/coach/[leagueId]/route.ts`, which keeps auth, caps, the model call and post-model checks) and the Coach eval harness (`scripts/coach-eval.ts`, CI `coach-eval.yml`).
 - **Anti-pattern**: building Coach context or prompt text inside the route, or a harness that re-creates the prompt. The scored prompt must be the shipped prompt. `evals/coach-prompt.test.ts` checks the route calls the builder, builds no payload of its own, and that the harness uses the route's model, sampling and tools.
 - **Bug class avoided**: 2026-12-01 Coach could not be scored: the route built the prompt inline, so nothing outside an HTTP request could produce it (PR #89 closed stale), and every Coach PR merged without a score.
+
+### Client fetch errors (no raw "Failed to fetch" on a screen)
+
+- **Canonical**: `friendlyFetchError(err, { action, retry })`, `isNetworkError(err)`, `isTimeoutError(err)` in `src/lib/http/fetch-error.ts`; Coach's time budget `coachModelTimeoutMs(elapsedMs)` and `COACH_CLIENT_TIMEOUT_MS` in `src/lib/coach/time-budget.ts`.
+- **Returns**: the sentence a person sees when a request gets no answer ("The connection dropped before Coach's answer came back. Your question is still in the box; tap Send again."). A server's own reason passes through unchanged.
+- **Rule**: every client component that calls `fetch()` and shows the error routes it through `friendlyFetchError`. Coach's model call gets only the time left in its 60 s function after the context build, with no retries, so a slow turn returns a clean reply instead of being killed; a turn over 40 s logs `[coach:slow]`. After a dropped connection Coach looks for a reply the server already saved (`/api/coach/[leagueId]/history`, every signed-in user, newest messages) before showing the error.
+- **Anti-pattern**: `err instanceof Error ? err.message : ...` on a screen after a fetch; a fixed model timeout or SDK retries inside a time-limited function; a history read gated on a tier the write is not.
+- **Bug class avoided**: 2026-12-11 Isaiah, Dynasty Disasters: a red "Failed to fetch" and no reply under a Stroud trade question. Locked by `evals/fetch-error.test.ts` and the browser journey `coach-connection-drops` (390px and desktop).
 
 ## Adding a new entry
 
