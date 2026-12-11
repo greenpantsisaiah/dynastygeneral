@@ -497,10 +497,26 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Inputs**: league format. Ownership comes from `computeOwnedFuturePicks` (traded_picks aware).
 - **Scoring alignment**: players are priced through the `VALUE_MODE` blend, picks have no rubric, so `alignPicksToScoring` (value-mode.ts) shifts each pick by the median scoring-minus-market of players with a market value within 15% of it. In market mode the shift is 0. Without it a pick would read slightly rich next to a player of equal market value in the "about even" band.
 - **Emailed trades**: the weekly brief saves each emailed trade item (`emailedTradeRows` / `saveEmailedTrades`, table `emailed_decision_items`, migration 0019); `/home` and the league page show it as emailed until its trade-by time (`loadEmailedTrades` + `overlayEmailedTrades` in `src/lib/decisions/emailed.ts`). Anti-pattern: re-deriving an emailed trade live in the app before its deadline.
-- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?").
+- **Scored price (THE one every surface reads)**: `scoredFuturePickValues(args)` in `src/lib/players/value-mode.ts` = `resolveFuturePickValues` + `alignPicksToScoring`; `futurePickPriceList(values, season)` turns it into the LLM list ("2028 1st", "2027 1st (late)"). LLM pricing blocks build picks through `buildPickPricing` (`engine/llm-contract.ts`): `future_pick_values` always (none in redraft), startup-slot `pick_values` only while the current draft is pre_draft / drafting / paused.
+- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?"); the pasted-offer check (`engine/offer-pricing.ts`); Coach and the decision endpoints (`pricing.future_pick_values`).
+- **Bug class avoided (2026-12-10)**: Coach had no future-pick prices, so it priced Sweat91's 2028 1st at "~60" and a 2027 2nd at "~48" from a hand table in the system prompt (R1=100, R2=60, year decay) plus the startup curve, while this canonical said 22 and 16; its "fair" Woody Marks offer overpaid by about a third. Locked by `evals/coach-trade-pricing.test.ts` (real-league snapshot), which also fails if a surface calls `resolveFuturePickValues(` directly.
 - **Distinct (NOT this canonical)**: `startupPickValue` (startup draft slots) and `valueForFuturePick` (the scout's 180-point roster-strength scale). Neither composes with player values in a trade ask.
 - **Anti-pattern**: pricing a future pick for a trade ask from the scout scale or a hand-written round table.
 - **Bug class avoided**: a trade card that names a buyer but no return, or tells the user to "ask for their draft picks" with no pick named.
+
+### League standings (record and place)
+
+- **Canonical**: `sortedStandings(rosters)`, `calcStanding(rosters, rosterId)`, `recordLabel`, `standingLabel` in `src/lib/strategy/standings.ts` (wins, ties, points for: Sleeper's order).
+- **Consumers**: the league page strip and standings table; Coach `me.record` / `me.standing` and every `opponents[i].record` / `standing` / `in_playoff_spot`.
+- **Anti-pattern**: a surface sorting rosters by wins inline, or an LLM context that carries the user's record but not the other teams'.
+- **Bug class avoided**: 2026-12-10, Coach called Sweat91 (10-2, 1st) "0-13", the user's own record. Locked by `evals/coach-trade-pricing.test.ts`.
+
+### Role opening (a teammate's injury opens the job)
+
+- **Canonical**: `roleOpenings({ players, pool })` in `src/lib/players/role-opening.ts`: a player whose NFL depth chart has every player ahead of him at his position in `UNAVAILABLE_STATUSES`.
+- **Consumers**: Coach `me.players[].role_opening` and `opponents[i].roster[].role_opening`.
+- **Anti-pattern**: reading a player's role from last season's snap share alone while Sleeper already lists the starter ahead of him on IR.
+- **Bug class avoided**: 2026-12-10, David Montgomery went on season-ending IR and Coach pitched Woody Marks off 2025 usage without naming the opening. Locked by `evals/coach-trade-pricing.test.ts`.
 
 ### Trade offer construction (what to ask, what to give)
 

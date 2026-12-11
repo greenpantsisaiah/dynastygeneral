@@ -7,8 +7,10 @@
  * Moved verbatim from src/app/api/coach/[leagueId]/route.ts (2026-12-04).
  */
 
+import { recordLabel, sortedStandings, standingLabel } from "@/lib/strategy/standings";
 import { flagOn } from "@/lib/flags/server";
-import { humanize, resolvePlayers } from "@/lib/players/cache";
+import { __dumpAllPlayers, humanize, resolvePlayers } from "@/lib/players/cache";
+import { roleOpenings } from "@/lib/players/role-opening";
 import { getProjections, pickAdpFromVariants } from "@/lib/players/projections";
 import { analyzeLeagueEvBank } from "@/lib/strategy/ev-bank";
 import {
@@ -633,6 +635,22 @@ shows him unrostered in this league as of this read; do not guess an
 owner. When identifying an opponent in a reply, use "Team (handle)" on
 first mention, e.g. "Mud Crabs (KnewJack)".
 
+## Records, standings and role changes come from the context.
+
+\`me.record\` / \`me.standing\` and every \`opponents[i].record\` /
+\`opponents[i].standing\` / \`in_playoff_spot\` are this league's live
+standings. Cite those for any team's record or place; never infer a
+record from a manager's trade habits, and never move one team's record
+onto another. A seller's motive follows from his standing: a team in a
+playoff spot selling a future 1st is buying for this title run.
+
+A player entry with \`role_opening\` has a starter ahead of him on his
+NFL team's depth chart who is out (IR, Out, PUP, suspended). That is a
+real, current role change: name it when the player is in a trade or
+lineup answer, and say who it helps (a contender needs this-season
+points; a rebuild mostly does not). It is not in the market value yet
+if the news is fresh, so say that the value may lag the news.
+
 ## Opponent rosters are KNOWN. Name specific players.
 
 Every entry in \`<current_state>.opponents[]\` carries a \`roster\`
@@ -694,8 +712,12 @@ For "should I trade up" / "should I move up to take X":
 
 For "X put pick A.B on the block, should I bid":
   1. State whether the pick is worth pursuing for the user's window.
-  2. Look up the pick value in \`pricing.pick_values\` if it's a
-     future pick, else estimate from KTC startup curve.
+  2. Price a future rookie pick ("2028 1st") from
+     \`pricing.future_pick_values\` only (a current-draft slot from
+     \`pricing.pick_values\`). Not listed means unpriced: say so, never
+     estimate, never add your own year discount. Read the seller's
+     standing in \`opponents[i].standing\`: a first-place team's next
+     1st projects late.
   3. Construct an offer using assets the user can spare (their
      surplus positions + future picks they don't need). Show the
      math.
@@ -728,7 +750,8 @@ Pick currency includes:
     swaps for trade-ups / trade-downs).
   - Future-round picks the user holds (next year's rookie draft
     capital).
-  - Traded-in picks from other rosters in pricing.pick_values.
+  - Traded-in picks from other rosters (current draft in
+    pricing.pick_values, future years in pricing.future_pick_values).
 
 If the user holds 5 of next year's R1 + R2 picks, propose pick
 packages BEFORE trading a current player. Founder report
@@ -1121,6 +1144,17 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   const identities = managerIdentities(snapshot.rosters);
   const identityByRoster = new Map(identities.map((i) => [i.roster_id, i]));
   const opponents = buildOpponentReadout(snapshot);
+  const standingRows = sortedStandings(rosters);
+  const playoffTeams = Number((league.settings as Record<string, unknown> | null)?.playoff_teams) || null;
+  const standingFields = (rosterId: number) => {
+    const i = standingRows.findIndex((x) => x.roster_id === rosterId);
+    if (i < 0) return { record: null, standing: null, in_playoff_spot: null };
+    return {
+      record: recordLabel(standingRows[i]),
+      standing: standingLabel(i + 1, standingRows.length),
+      in_playoff_spot: playoffTeams ? i + 1 <= playoffTeams : null,
+    };
+  };
 
   // Counterparty-stated-plans: persistent notes the user logs about
   // opponents (stated plans, trade intent, trigger conditions, psych
@@ -1446,7 +1480,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   }
   // The shaped, ready-to-ship `me.players` payload. Populated below
   // once formatRules + playerValueMap are available.
-  let myPlayersResolved: CoachMyRosterPlayer[] = [];
+  let myPlayersResolved: Array<CoachMyRosterPlayer & { role_opening?: string }> = [];
 
   // Per-opponent named rosters. Without this, Coach can read
   // "Saquonatraitor has 8 WRs and 2 TEs" but not WHICH WRs and TEs,
@@ -1646,6 +1680,23 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     });
   }
 
+  // Role openings (players/role-opening.ts): a rostered player whose NFL
+  // depth chart has everyone ahead of him out. Read from the same Sleeper
+  // players cache as injury_status, so news reaches Coach the hour Sleeper
+  // tags it, before the trade market reprices the player.
+  const roleOpeningById = new Map<string, string>();
+  try {
+    const rostered = await resolvePlayers(snapshot.rosters.flatMap((r) => r.player_ids));
+    for (const [id, o] of roleOpenings({ players: rostered.values(), pool: await __dumpAllPlayers() })) {
+      roleOpeningById.set(id, o.line);
+    }
+  } catch (err) {
+    console.error("[coach:role-openings]", err);
+  }
+  myPlayersResolved = myPlayersResolved.map((p) =>
+    roleOpeningById.has(p.player_id) ? { ...p, role_opening: roleOpeningById.get(p.player_id) } : p,
+  );
+
   // Roster room + lineup-safe drop candidates: the SAME canonical the
   // weekly brief's "Worth claiming" card reads (roster-room.ts), on the
   // same scoring values (pricedPool.playerValuesById). Without it Coach
@@ -1816,7 +1867,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           // position_counts + format guessing.
           starter_demand_remaining: starterDemandRemaining,
           avg_age: me.avg_age,
-          record: `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ""}`,
+          ...standingFields(me.roster_id),
           // Named roster with KTC-equivalent values where available.
           // Use this list (not position_counts) to VERIFY any claim
           // about WHO is on the roster, AND use `value` to bound any
@@ -2036,6 +2087,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
             team: p.team,
             age: p.age,
             injury_status: p.injury_status,
+            ...(roleOpeningById.has(p.player_id) ? { role_opening: roleOpeningById.get(p.player_id) } : {}),
             value: v ? v.value : null,
             position_rank: v ? v.position_rank : null,
             overall_rank: v ? v.overall_rank : null,
@@ -2055,6 +2107,10 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         manager: identityByRoster.get(r.roster_id)?.manager ?? null,
         also_known_as: identityByRoster.get(r.roster_id)?.labels ?? [],
         roster_id: r.roster_id,
+        // Record and place from the one standings sort (strategy/standings).
+        // Cite these, never a guess: 2026-12-10 Coach called a 10-2
+        // first-place seller "0-13" (the user's own record).
+        ...standingFields(r.roster_id),
         picks: picksCount,
         position_counts: r.position_counts ?? null,
         patterns: (t?.observations ?? []).map((o) => o.pattern_name),

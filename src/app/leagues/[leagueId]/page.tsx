@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { calcStanding, sortedStandings } from "@/lib/strategy/standings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -3691,52 +3692,6 @@ function UsernamePrompt({
       </button>
     </form>
   );
-}
-
-type StandingRow = {
-  roster_id: number;
-  wins: number;
-  losses: number;
-  ties: number;
-  fpts: number;
-};
-
-/** Sleeper's own record and points for, sorted the way Sleeper ranks a
- * league (wins, then ties, then points for). One sort for the strip's
- * place and the standings table. */
-function sortedStandings(
-  rosters: Array<{
-    roster_id: number;
-    settings?: Record<string, unknown> | null;
-  }>,
-): StandingRow[] {
-  const scored = rosters.map((r) => {
-    const s = (r.settings ?? {}) as Record<string, unknown>;
-    const wins = num(s.wins);
-    const losses = num(s.losses);
-    const ties = num(s.ties);
-    const fpts = num(s.fpts) + num(s.fpts_decimal) / 100;
-    return { roster_id: r.roster_id, wins, losses, ties, fpts };
-  });
-  scored.sort(
-    (a, b) =>
-      b.wins - a.wins || b.ties - a.ties || b.fpts - a.fpts || a.losses - b.losses,
-  );
-  return scored;
-}
-
-function calcStanding(
-  rosters: Array<{
-    roster_id: number;
-    settings?: Record<string, unknown> | null;
-  }>,
-  myRosterId: number,
-) {
-  const scored = sortedStandings(rosters);
-  const rank = scored.findIndex((x) => x.roster_id === myRosterId) + 1;
-  const me = scored.find((x) => x.roster_id === myRosterId);
-  if (!me || rank === 0) return null;
-  return { rank, wins: me.wins, losses: me.losses, ties: me.ties };
 }
 
 function num(v: unknown): number {
