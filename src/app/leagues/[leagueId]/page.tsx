@@ -257,6 +257,7 @@ import {
 import type { ActivePathCommitment } from "@/lib/strategy/path-commitment/types";
 import { SamePathThreatsCard } from "@/components/league/same-path-threats";
 import { buildPathCompetition } from "@/lib/strategy/same-path-threats/build";
+import { recordPageView, signInHref } from "@/lib/growth/product-events";
 import type { PathCompetition } from "@/lib/strategy/same-path-threats/build";
 import type {
   RankedArchetype,
@@ -269,6 +270,7 @@ type PageProps = {
     username?: string;
     season?: string;
     diagnose?: string;
+    src?: string;
   }>;
 };
 
@@ -314,6 +316,7 @@ async function LeagueHub({
     username = "",
     season: seasonParam,
     diagnose: diagnoseParam,
+    src,
   } = await searchParams;
   const diagnose = diagnoseParam === "1";
   const issues: DiagnosticIssue[] | null = diagnose ? [] : null;
@@ -342,6 +345,8 @@ async function LeagueHub({
   // Hoisted so downstream blocks (e.g., opponent-notes pull) can reuse
   // the resolved auth user without re-fetching the session.
   const authUser = await getOptionalUser().catch(() => null);
+  // Activation and week-2 return (#365): fire-and-forget, never throws.
+  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
   try {
     if (authUser) {
       const supabase = await createClient();
@@ -2610,7 +2615,7 @@ async function LeagueHub({
               </p>
               {!authUser && (
                 <Link
-                  href={`/login?next=${encodeURIComponent(`/leagues/${leagueId}`)}`}
+                  href={signInHref(`/leagues/${leagueId}`, src)}
                   className="mt-3 inline-flex min-h-10 items-center rounded-md border border-border-strong px-4 text-sm font-semibold text-foreground hover:border-accent"
                 >
                   Sign in
@@ -3588,7 +3593,7 @@ async function LeagueHub({
                     </div>
                     <div className="flex flex-wrap gap-3">
                       <Link
-                        href={`/login?next=/leagues/${leagueId}${cleanedUsername ? `?username=${encodeURIComponent(cleanedUsername)}` : ""}`}
+                        href={signInHref(`/leagues/${leagueId}${cleanedUsername ? `?username=${encodeURIComponent(cleanedUsername)}` : ""}`, src)}
                         className="rounded-md bg-accent px-4 py-2 font-mono text-xs uppercase tracking-[0.14em] text-black transition hover:brightness-110"
                       >
                         Sign in →

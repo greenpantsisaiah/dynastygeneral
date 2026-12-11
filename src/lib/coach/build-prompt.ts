@@ -28,6 +28,7 @@ import {
   wontScoreLine,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import type { StatusedPlayer } from "./injured-starter";
 import {
   buildLeagueState,
   seasonClockGuard,
@@ -169,6 +170,14 @@ and \`cannot_play\`, and a starter tagged Out or IR (or with
 \`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. Every \`me.players\` entry carries
 \`injury_status\` (Out, IR, Doubtful, Questionable, or null): never list a
 player who is Out or on IR as a starter or as starter quality this week.
+Injured players in trades: every \`opponents[i].roster[]\` entry carries
+\`injury_status\` too, from the same Sleeper read. A player tagged Out, IR,
+PUP, Suspended or NA (either side of a trade) is never "a starter", "usable"
+or "plug him in" this week. A dynasty answer may still value him for when he
+returns: say his status in the same sentence ("Maye is Out this week; his
+value is for 2027"). In a trade question, either use the status as leverage
+(the other side is selling a player who cannot help them now) or hold with
+that as the reason.
 Call a player a starter ONLY when he is in \`starters\`. A name in
 \`bench\` is on the bench: say so first, in those words, even when the
 user calls him "playing today". When the user asks whether to start a bench
@@ -1074,6 +1083,8 @@ export type CoachPrompt =
       lineupCall: import("./lineup-call").CoachLineupCall | null;
       /** True when this league has a lineup this week but the read failed or ran long (no call, no skip reason). */
       lineupUnread: boolean;
+      /** Every rostered player Coach can price, with Sleeper's tag, for the post-model injured-starter check (#563). */
+      statusedPlayers: StatusedPlayer[];
     };
 
 export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachPrompt> {
@@ -1462,6 +1473,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     pos: string | null;
     team: string | null;
     age: number | null;
+    /** Sleeper's tag (Out, IR, PUP, Questionable...), the same blob the lineup call reads (#563). */
+    injury_status: string | null;
   };
   const opponentRostersByRosterId = new Map<number, OpponentRosterPlayer[]>();
   if (opponentRosterIds.size > 0) {
@@ -1480,6 +1493,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
             pos: h.position,
             team: h.team,
             age: h.age,
+            injury_status:
+              typeof p.injury_status === "string" && p.injury_status ? p.injury_status : null,
           });
         }
         opponentRostersByRosterId.set(r.roster_id, list);
@@ -2020,6 +2035,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
             pos: p.pos,
             team: p.team,
             age: p.age,
+            injury_status: p.injury_status,
             value: v ? v.value : null,
             position_rank: v ? v.position_rank : null,
             overall_rank: v ? v.overall_rank : null,
@@ -2330,6 +2346,12 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     nextPickLabel: pickApproach?.my_pick_label ?? null,
     standingCallName: decision?.recommendation.name ?? null,
     lineupCall: coachLineup.call,
+    statusedPlayers: [
+      ...myPlayersResolved.map((p) => ({ name: p.name, injury_status: p.injury_status })),
+      ...[...opponentRostersByRosterId.values()].flatMap((list) =>
+        list.map((p) => ({ name: p.name, injury_status: p.injury_status })),
+      ),
+    ],
     lineupUnread: !!me && !coachLineup.call && !coachLineup.skipped && leagueState.season_type === "regular",
   };
 }

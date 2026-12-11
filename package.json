@@ -27,6 +27,7 @@
     "test:signup-form": "tsx --tsconfig tsconfig.json evals/signup-form.test.ts",
     "test:signup-event": "tsx --tsconfig tsconfig.json evals/signup-event.test.ts",
     "test:funnel": "tsx --tsconfig tsconfig.json evals/funnel.test.ts",
+    "test:product-events": "tsx --tsconfig tsconfig.json evals/product-events.test.ts",
     "test:founder-pro-price": "tsx --tsconfig tsconfig.json evals/founder-pro-price.test.ts",
     "test:privacy-tables": "tsx --tsconfig tsconfig.json evals/privacy-tables.test.ts",
     "test:email-recipient": "tsx --tsconfig tsconfig.json evals/email-recipient.test.ts",

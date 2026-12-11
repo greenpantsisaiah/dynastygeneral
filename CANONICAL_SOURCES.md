@@ -468,9 +468,17 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Inputs**: this season's scored weeks and remaining schedule from Sleeper matchups (`getMatchups`), `playoff_week_start`, `playoff_teams`. Optional `meanShift` for a what-if move; baseline and move runs share a seed (common random numbers) so the delta is not simulation noise.
 - **Known absences**: `buildSimInputFromSleeper({ ..., players })` runs `computeKnownAbsences` (`verdict/from-sleeper.ts`): a starter Sleeper lists as Out / IR / PUP / suspended today comes off his roster's mean for the weeks he will miss (`SimInput.weeklyShift`, provenance in `SimInput.absences`). Loss per week = his start share x (started ppg minus the next healthy non-starter at his position, else league bench level). Absence lengths are rule floors (`KNOWN_ABSENCE_WEEKS`: IR/PUP 4 games minus games already missed, Out/suspended 1) pending a measured table. Every caller passes the players map; omitting it is the 2026-11-29 bug (injured starters kept full credit). Locked by `evals/known-absences.test.ts`.
 - **Players map (one per league)**: `loadSimPlayers({ rosterPlayerIds, matchupsByWeek })` in `src/lib/strategy/verdict/load.ts` over `simPlayerIds` in `from-sleeper.ts`: every rostered player plus every player in the season's matchup rows (players cut or traded since included), resolved once. The verdict loader, the weekly brief / /home league week (`build-brief.ts`) and Game Day (`email/game-day/load.ts`) all pass this map, so they print the same playoff and title odds. A matchup player missing from the map logs `[sim:players-missing]` (opens an incident). Anti-pattern: resolving `rosters.flatMap(r => r.player_ids)` alone for a sim call; the league bench level reads every bench week, so a roster-only map moved 777. from 90% to 95% and split 12 Man. 45% (Game Day) vs 50% (/home) (#297, #299). Locked by `evals/sim-players.test.ts` and the odds checks in `evals/surface-parity.test.ts`.
-- **Prediction types**: `playoff_odds@v2`, `title_odds@v2`, `title_odds_delta@v2` (v1 retired 2026-11-29 when the known-absence correction landed) in `src/lib/predictions/registry.ts`. Every number it produces is a registered hypothesis until the ledger moves it.
+- **Prediction types**: `playoff_odds@v2`, `title_odds@v2`, `title_odds_delta@v2` (in the bracket, `title_odds@v3`; see "Playoff title odds (live bracket)") (v1 retired 2026-11-29 when the known-absence correction landed) in `src/lib/predictions/registry.ts`. Every number it produces is a registered hypothesis until the ledger moves it.
 - **Anti-pattern**: estimating "you are a contender" from standings, record, or roster age in a surface; a second Monte Carlo; or a hardcoded odds band in copy. Read the simulator.
 - **Bug class avoided**: the mid-season keep-going-or-sell decision answered by vibes or by the draft-time win-now score, which never saw a single game result.
+
+### Playoff title odds (live bracket)
+
+- **Canonical**: `simulateBracket(input, opts)` and `bracketSeeds(rosters)` in `src/lib/strategy/verdict/bracket-sim.ts`; the title path is `titlePathMatches(winners)` in `src/lib/sleeper/playoff-status.ts`; one loader `loadPlayoffOdds(args)` in `src/lib/strategy/verdict/playoff-odds.ts`.
+- **Returns**: per bracket roster `{ title_pct, alive, weekly_mean }`, the current round, and (with `track`) this week's game for one roster: opponent (null while a reseed has not happened), week, win chance, final flag. `{ ok: false, reason }` before the playoffs, on an unposted bracket (quiet), or on a bracket the engine cannot read (logs `[playoff-sim]`).
+- **Rule**: from `playoff_week_start` until the final, title odds come from Sleeper's `winners_bracket` (byes, decided games, `from` links, a two-week final). Leagues with `playoff_seed_type` 1 reseed: Sleeper leaves the round-2 slot open with no link, and the sim gives the best remaining seed the worst (seeds by `bracketSeeds`, wins then points). Placement games (p 3, 5, 7) and loser-fed games are off the title path; `playoffStatus` reads them as consolation. Same weekly model as the season simulator (`scoreModel`, known absences). Prediction type `title_odds@v3`; `title_odds@v2` still owns the regular season.
+- **Anti-pattern**: running `simulateSeason` after the playoffs start, guessing the bracket from standings, or reading a game as "win and you advance" from its round alone.
+- **Bug class avoided**: issue #324. The contend-or-sell loader stands down at `playoff_week_start`, so every surface lost title odds the week they matter most; 777.'s consolation games read as alive. Locked by `evals/playoff-odds.test.ts` (real-league snapshot, all 8 leagues, The Final Countdown reseed).
 
 ### Printed odds (one rounding rule for every simulated chance)
 
@@ -568,6 +576,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Returns**: the next Tuesday 13:00 UTC send, and its Central-time label ("Tue Dec 1").
 - **Use**: any copy that says when the next brief reprices something (the /home closed-trade note).
 - **Anti-pattern**: hardcoding "Tuesday" or a date in copy. `evals/decision-home.test.tsx` fails if `BRIEF_CRON` drifts from the `vercel.json` cron.
+
+### Product usage events (activation and week-2 return)
+
+- **Canonical**: `recordPageView(args)` / `recordProductEvents(rows)` / `buildProductEventRow(args)` (write) and `summarizeProductEvents(events, accounts, nowMs)` (read) in `src/lib/growth/product-events.ts`; table `product_events` (migration 0022); flag `product_events`.
+- **Returns**: per signup week (Central Monday) and per signup source (`channelOf`): accounts, activated (a home or league view within `ACTIVATION_HOURS` of signup), opened a brief or welcome link, week-2 returned (any event on days `WEEK2_FROM_DAY` to `WEEK2_TO_DAY`), Coach users. Shown on `/admin/growth`; printed by `scripts/report-product-events.ts`.
+- **Rule**: signed-in events only, written server-side (`home_view` on /home, `league_view` on the league page, `coach_turn` after a Coach reply, `email_open_click` when the landing URL carries `src=email_brief|email_game_day|email_welcome`; the Game Day lineup page and the Coach page write only the click through `recordEmailClick`). Every email link into our pages gets its `src` from ONE pass over the finished body, `tagEmailLinks(body, appUrl, source, { html })` in `src/lib/email/link-source.ts` (skips `/api/` links and other sites), called by the brief, Game Day and welcome composers; `untaggedAppLinks` is the test check. Anti-pattern: a `src=` hand-added in one link builder. Writes never throw and never block a render or a reply; failures log `[product-events]`; a missing table is silent. No email, IP, Sleeper username or chat text on a row. Kept `PRODUCT_EVENTS_RETENTION_DAYS` (400), purged by the daily growth report, which also logs `[product-events:silent]` when the activity sets saw signed-in accounts but no rows were written.
+- **Anti-pattern**: a second usage counter per surface, a client beacon for a signed-in view the server already knows, or counting activation from `chat_history` or the activity sets directly.
+- **Bug class avoided**: decision #101 (2026-12-03). `funnel_events` stops at `signup_result`, so nobody could tell whether a paid-test signup ever opened /home or came back in week 2. Locked by `evals/product-events.test.ts`.
 
 ### Weekly growth funnel (visits, signups, usage, email, paid)
 
@@ -678,6 +694,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`) and the brief's claim card (`WaiverClaim.dropVoices`, printed by `claimDrop`). The card's Coach link pre-fills the brief's exact call (`claimAsk`).
 - **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
 - **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts`.
+
+### Coach injured-player check (no Out / IR player called a starter)
+
+- **Canonical**: `findInjuredStarterClaims(reply, players)`, `injuredStarterCorrection(issues)`, `isUnavailable(status)` in `src/lib/coach/injured-starter.ts`; the unavailable set is `UNAVAILABLE_STATUSES` (`strategy/verdict/ask.ts`), the trade desk's.
+- **Returns**: one issue per unavailable player a reply calls a starter or usable piece this week without saying his status; the route logs `[coach:injured-starter]` (opens an incident) and appends the correction.
+- **Inputs**: `CoachPrompt.statusedPlayers`: `me.players[]` and every `opponents[i].roster[]` entry, each with `injury_status` from the same Sleeper read (`resolvePlayers`) the lineup call uses. Prompt rule "Injured players in trades" names the field; lint-mirrored in `REQUIRED_IN_COACH`.
+- **Anti-pattern**: an opponent roster entry shipped to Coach without `injury_status`, or a second "can he play" status set.
+- **Bug class avoided**: issue #563 (coach-quality r003, Dynasty Disasters): a trade answer called Drake Maye a usable starter while Sleeper listed him Out. Locked by `evals/coach-injured-starter.test.ts` (real-league snapshot).
 
 ### Coach reply hygiene (no field names on a phone)
 

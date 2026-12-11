@@ -47,6 +47,15 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [100],
   },
+  product_events: {
+    description:
+      "Measurement only (issue #365, decision #101): writes product_events rows for signed-in home_view, league_view, coach_turn and email_open_click, read on /admin/growth as activation and week-2 return. No user-visible change. Kill switch: FLAG_OVERRIDES=product_events=off.",
+    owner: "product-steward",
+    created: "2026-12-07",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   contend_or_sell_verdict: {
     description:
       "Coach mirror of the contend-or-sell verdict (prompt section + context field). Dark until a Coach test-set run clears it. The hub card moved to contend_or_sell_card.",

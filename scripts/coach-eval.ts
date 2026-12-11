@@ -166,6 +166,7 @@ async function main() {
   const { contextKeys, scrubFieldNames } = await import("../src/lib/coach/reply-hygiene");
   const { findOwnershipContradictions } = await import("../src/lib/coach/league-identity");
   const { replyRecommendsClosedTrade, tradeClosedCorrection } = await import("../src/lib/coach/trade-closed");
+  const { findInjuredStarterClaims, injuredStarterCorrection } = await import("../src/lib/coach/injured-starter");
   const { costUsd } = await import("../src/lib/budget");
 
   const all: Row[] = readFileSync(join(DIR, "test-set.jsonl"), "utf8")
@@ -256,7 +257,8 @@ async function main() {
     const scrubbed = scrubFieldNames(raw, contextKeys(prompt.contextPayload));
     const ownership = findOwnershipContradictions(raw, prompt.identities, prompt.rosteredPlayers);
     const closed = replyRecommendsClosedTrade(raw, prompt.leagueState);
-    const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}`;
+    const injured = findInjuredStarterClaims(raw, prompt.statusedPlayers);
+    const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}${injuredStarterCorrection(injured)}`;
 
     // Baseline: same model, no product context, the league's public data pasted in.
     const league = publicLeagueText(snap, entry);

@@ -102,7 +102,7 @@ export function BuildMap({
   const labels = homeLabelLayout(mine.map((d) => ({ x: d.x, y: d.y, name: myLabel ?? d.l.leagueName })));
 
   return (
-    <section id="builds" data-floating-avoid="" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-soft bg-surface p-5">
+    <section id="builds" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-soft bg-surface p-5">
       <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">{heading}</h2>
       <p className="text-sm text-muted">
         {intro ?? <>Each dot is a roster in your leagues. Left is younger, higher means more value in the top 3 players. Tap {othersTappable ? "a dot" : "one of your teams"}.</>}

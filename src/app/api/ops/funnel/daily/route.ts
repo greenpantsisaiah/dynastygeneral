@@ -27,6 +27,9 @@ import {
 } from "@/lib/growth/funnel-load";
 import { readResendTracking } from "@/lib/growth/resend-tracking";
 import { excludedEmails } from "@/lib/growth/weekly-funnel";
+import { isMissingTableError } from "@/lib/growth/funnel";
+import { flagOn } from "@/lib/flags/server";
+import { productEventsSilent, purgeProductEvents } from "@/lib/growth/product-events";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -74,6 +77,28 @@ export async function GET(req: Request) {
       checkouts,
       offerOpen: founderProOpen(),
     });
+    // #365 detection: signed-in accounts loaded pages in the last day (the
+    // activity sets saw them) but product_events wrote nothing, so tracking
+    // is silently broken. Opens an incident. Then the 400-day retention
+    // purge the privacy page names.
+    try {
+      // Yesterday and today, Central: the same span on both sides.
+      const lastTwoWins = windows.slice(-2);
+      const dayAgo = new Date(lastTwoWins[0].start).toISOString();
+      const lastTwo = lastTwoWins.map((w) => w.label);
+      const activeLastDay = new Set(lastTwo.flatMap((d) => activeU?.get(d) ?? [])).size;
+      const { count, error: peErr } = await admin
+        .from("product_events")
+        .select("id", { count: "exact", head: true })
+        .gte("created_at", dayAgo);
+      const eventsLastDay = peErr ? (isMissingTableError(peErr) ? null : (logFunnelErr("[product-events:count]", peErr), null)) : count ?? 0;
+      if (flagOn("product_events", "ops") && productEventsSilent({ eventsLastDay, activeLastDay })) {
+        console.error("[product-events:silent]", `${activeLastDay} signed-in accounts active, 0 product_events rows since yesterday`);
+      }
+      await purgeProductEvents(admin as never, nowMs);
+    } catch (err) {
+      logFunnelErr("[product-events:check]", err);
+    }
     if (url.searchParams.get("format") === "md") {
       return new Response(renderDailyMarkdown(funnel), {
         // x-deploy-sha lets the report job wait for the build of the commit it ran for.

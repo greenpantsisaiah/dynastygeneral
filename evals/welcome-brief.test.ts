@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRealLeagueSnapshot, listRealLeagueSnapshots } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { untaggedAppLinks } from "../src/lib/email/link-source";
 
 let passed = 0;
 let failed = 0;
@@ -131,6 +132,7 @@ async function main() {
       });
       if ("error" in b) { check(`${username}: builds`, false, b.error); continue; }
       check(`${username}: lint clean`, b.lint.length === 0, b.lint.join(" | "));
+      check(`${username}: every app link carries src=email_welcome (#365)`, untaggedAppLinks(b.html, "https://dynastygeneral.app").length === 0 && untaggedAppLinks(b.text, "https://dynastygeneral.app").length === 0 && b.html.includes("src=email_welcome"), untaggedAppLinks(b.html, "https://dynastygeneral.app").slice(0, 3).join(" "));
       check(`${username}: characterizes every league with a read`, b.tiles.length >= Math.min(snap.leagues.length - 1, 1) && b.tiles.length > 0, `${b.tiles.length} tiles`);
       check(`${username}: shows at most ${WELCOME_TEAMS_SHOWN} rows, names the rest`, b.tiles.slice(WELCOME_TEAMS_SHOWN).every((t) => b.text.includes(t.leagueName)));
       check(`${username}: a first call links to its /home item`, !!b.firstCall && b.html.includes(encodeURIComponent(b.firstCall.id).replace(/'/g, "&#39;")));
