@@ -102,6 +102,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - Card, analyst line, /home and email print different odds (issue #255).
 - Injured starters keep full credit.
+- A rank word ("2nd best", "not yet the favorite") ranks raw odds while the line prints a tie (issue #531): rank on printed odds, ties shared (titleStanding).
 
 **Journeys.**
 

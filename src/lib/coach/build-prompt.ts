@@ -116,7 +116,10 @@ export const CONTEND_OR_SELL_PROMPT = `
 
 \`<current_state>.contend_or_sell\` is the contend-or-sell verdict the
 board renders: simulated \`title_pct\` and \`playoff_pct\`,
-\`rank_by_title_odds\` of \`teams\`, the sell candidates (value lost by
+\`rank_by_title_odds\` of \`teams\` (ranked on the printed odds;
+when \`tied_by_title_odds\` is above 0 that many other teams print the
+same odds, so say "tied for" that place, never "2nd best" beside an
+equal number), the sell candidates (value lost by
 August per the age curve, weekly points lost, \`title_delta\` if sold,
 ranked \`buyers\` with reasons), and three \`voices\` (the Moneyballer,
 the Gambler, the Strategist; call them by these names) with a \`headline\` and \`consensus\` flag. When the
@@ -2254,6 +2257,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
               title_pct: contendOrSell.odds.title_pct,
               playoff_pct: contendOrSell.odds.playoff_pct,
               rank_by_title_odds: contendOrSell.league.rank_by_title_odds,
+              tied_by_title_odds: contendOrSell.league.tied_by_title_odds,
               teams: contendOrSell.league.teams,
               fair_title_share: contendOrSell.league.fair_title_share,
               horizon: contendOrSell.horizon,
