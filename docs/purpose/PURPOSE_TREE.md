@@ -199,11 +199,13 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - Raw engine terms on the default view.
 - Says 'nothing to trade' with no move while /home has one.
+- A dynasty-only read (a rookie's dynasty trade value, future capital, a multi-year plan) on a redraft or best ball page.
 
 **Journeys.**
 
 - `league-page-first-move` (partly checked, `scripts/journeys/run.cjs`): A league-mate taps a league link from the email on a phone, signed out. Passes when: No sideways scroll, no error text, the lead decision is not covered by floating pills, and it names a move or a hold. Gap: Runs nightly on production and on every PR preview once the Vercel bypass secret is set. Issue #298 (a league page leading with 'Nothing to trade this week.' while /home names a move) is fixed by the shared week build (week-decisions.ts), so the journey now fails on it outright.
 - `league-page-same-call` (partly checked, `evals/league-page-parity.test.ts`): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Offline on the real-league snapshot (evals/league-page-parity.test.ts): every league's page moves match /home's and lead before the call (#395). Signed-in browser journey `league-page-matches-home` in scripts/journeys/run.cjs checks the same against production nightly; previews run signed out.
+- `league-page-format-respected` (checked in CI, `evals/rookie-value-format.test.tsx`): A redraft or best ball manager opens their league page and reads a rookie's card. Passes when: No dynasty trade value prints there; dynasty and keeper rookies keep the block (#596).
 
 **Code.** `src/app/leagues/**`, `src/components/league/**`
 

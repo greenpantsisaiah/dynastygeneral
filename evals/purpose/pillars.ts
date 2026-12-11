@@ -420,6 +420,7 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Raw engine terms on the default view.",
       "Says 'nothing to trade' with no move while /home has one.",
+      "A dynasty-only read (a rookie's dynasty trade value, future capital, a multi-year plan) on a redraft or best ball page.",
     ],
     journeys: [
       {
@@ -437,6 +438,13 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/league-page-parity.test.ts",
         gap: "Offline on the real-league snapshot (evals/league-page-parity.test.ts): every league's page moves match /home's and lead before the call (#395). Signed-in browser journey `league-page-matches-home` in scripts/journeys/run.cjs checks the same against production nightly; previews run signed out.",
+      },
+      {
+        id: "league-page-format-respected",
+        story: "A redraft or best ball manager opens their league page and reads a rookie's card.",
+        passes_when: "No dynasty trade value prints there; dynasty and keeper rookies keep the block (#596).",
+        status: "live",
+        test: "evals/rookie-value-format.test.tsx",
       },
     ],
   },
