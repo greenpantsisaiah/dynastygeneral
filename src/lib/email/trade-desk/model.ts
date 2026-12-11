@@ -31,6 +31,7 @@ import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
 import { buildPlansSection, type PlansSection } from "./plans";
 import { buildBuildsSection, type BuildsSection } from "./builds";
+import type { TradeWindow } from "@/lib/strategy/verdict/trade-window";
 
 export type LeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 export type BriefTier = "free" | "pro";
@@ -67,6 +68,13 @@ export interface DeskLeague {
   builds?: TeamBuild[];
   /** The league's playoff calendar, for the date a closed trade window reopens (tradeReopens). */
   playoffRules?: { playoffWeekStart: number; playoffTeams: number; playoffRoundType: number } | null;
+  /**
+   * Whether trades are open this week, from the canonical `tradeWindow` over the league's own
+   * format rules. Set whether or not a verdict loaded, so the plan card never loses the trade
+   * window when the contend-or-sell verdict stands down in the fantasy playoffs (#587).
+   * Null only when the league's rules did not load.
+   */
+  tradeWindow?: TradeWindow | null;
 }
 
 export interface DeskLookBack {

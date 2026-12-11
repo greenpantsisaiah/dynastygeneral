@@ -32,8 +32,15 @@ export interface PlanClock {
    * number prints), so the plan prints none either.
    */
   inBracket?: boolean;
-  /** No contend-or-sell read this week (the league failed to load a verdict): the move says so. */
+  /** The league's trade rules did not load this week, so whether trades are open is unknown: the move says so. */
   noRead?: boolean;
+  /**
+   * No contend-or-sell verdict this week (it stands down in the fantasy playoffs, or declined), so no
+   * sale was priced. With trades open the hold says so instead of claiming no sale clears the bar.
+   */
+  noSaleRead?: boolean;
+  /** Playoff weeks: this team is out of the title race (eliminated or in a consolation game), so its picks are the stake. */
+  outOfRace?: boolean;
   /** The league's playoff chance now (0..1), null when the simulator declined. */
   playoffPct: number | null;
   /** A trade this week's card or call names: a sale the user can make now. */
@@ -172,7 +179,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   const sellTail = p.sell.length && category !== "rebuilder" && build ? ` Then sell ${list(p.sell.map(person))} for picks.` : "";
   const lg = clock.leagueName ? `in ${clock.leagueName.trim()}, ` : "";
   if (clock.noRead) {
-    move = { kind: "hold", text: `Hold: ${lg}no trade read this week.` };
+    move = { kind: "hold", text: `Hold: ${lg}Sleeper settings did not load this week, so trades could not be checked.` };
   } else if (clock.sale && !clock.tradesClosed) {
     move = { kind: "move", text: `Move: sell ${clock.sale.player} to ${clock.sale.buyer}. The offer is in this week's moves.` };
   } else if (clock.tradesClosed) {
@@ -183,9 +190,13 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     const lever = !build ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
     // Trades closed: the picks are the plan's stake until they reopen, so name where they land (#258 AC 3).
     // A contender's own late 1st is not the story; a build, a team out of the race, or a team holding another team's 1st is.
-    const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02);
+    const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02) || !!clock.outOfRace;
     pickSlots = picksMatter ? pickSlotsLine(p, clock.leagueName) : null;
     move = { kind: "hold", text: `Hold: ${closed}${reopen}.${lever}${sellTail}` };
+  } else if (clock.noSaleRead) {
+    // Trades open but nothing was priced (a league with no deadline, in the playoffs): never "no sale clears the bar".
+    const why = clock.inBracket ? ", because sale reads pause during the fantasy playoffs" : "";
+    move = { kind: "hold", text: `Hold: ${lg}trades are open, but no sale was priced this week${why}. The next check is ${clock.nextBrief ? `the brief on ${clock.nextBrief.label}` : "the next brief"}.` };
   } else if (clock.tradeBy && clock.nextBrief && Date.parse(clock.tradeBy.iso) < Date.parse(clock.nextBrief.iso)) {
     // Trades lock before the next brief, so that brief is no check at all (design-qa #438: Dynasty Disasters closes Thu Dec 10, the next brief is Tue Dec 15).
     move = { kind: "hold", text: `Hold: ${lg}no sale clears the bar, and trades close ${clock.tradeBy.label}, before the next brief, so this is the season's last trade check.` };
