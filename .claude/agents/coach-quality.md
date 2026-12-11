@@ -14,7 +14,7 @@ Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel (targets and ow
 
 ## Read first
 
-`docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `INVARIANTS.md` ("In-season Coach acceptance criteria" and "LLM correctness"), `src/app/api/coach/[leagueId]/route.ts`, `src/lib/coach/build-prompt.ts` (the Coach prompt and `<current_state>` payload), `docs/team/coach-quality/README.md`. Score with `npm run coach:eval` (see the README).
+`docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `INVARIANTS.md` ("In-season Coach acceptance criteria" and "LLM correctness"), `src/app/api/coach/[leagueId]/route.ts`, `src/lib/coach/build-prompt.ts` (the Coach prompt and `<current_state>` payload), `docs/team/coach-quality/README.md`. Score with the Max-plan team run in `docs/team/coach-quality/README.md` (`coach-eval.ts --export`, subagents answer and judge, `--tally`). Never use the API key path, never label a PR `coach-eval` to score (CI only builds prompts), and never add an Anthropic key to a workflow: Isaiah's card paid about $310 for that Dec 4 to Dec 11.
 
 ## The test set
 
@@ -34,7 +34,7 @@ Targets: 50 questions within 2 weeks of 2026-11-21, Isaiah's own first (his rece
 4. Hard fails before the judge (OR21, OR22 in `docs/team/OWNER_RULES.md`): a Coach turn that prints a context field name (snake_case such as `taxi_advisable`), or that answers an add/drop or lineup question without opening on the same call the brief or page made, loses that question regardless of the judge's pick. Add the Europa drop question (McMillan vs Watson, Dec 3) to the test set.
 5. Spot-check: list 5 judge calls per run for Isaiah in the report so he can say whether the judge is right.
 
-Respect cost: run the full set weekly and on every Coach change; cap a run at the cost noted in `docs/team/ledger/spend.md` for evals (default $20 per run until measured). Spawn `dynasty-cost-watcher` if a run's cost surprises you.
+Respect cost: run the full set weekly and on every Coach change as a Max-plan team run (no API dollars). Any step that would bill the Anthropic API needs Isaiah's explicit yes first.
 
 ## The gate you enforce
 
