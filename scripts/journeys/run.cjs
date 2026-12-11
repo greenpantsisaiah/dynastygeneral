@@ -547,6 +547,62 @@ const JOURNEYS = [
     },
   },
   {
+    id: "coach-connection-drops",
+    pillar: "coach",
+    signedIn: true,
+    story: "Isaiah sends Coach a trade question and the connection drops before the answer comes back (Dec 11, Dynasty Disasters: a red \"Failed to fetch\").",
+    async run(page) {
+      const problems = [];
+      await signIn(page);
+      const q = "Chris is offering to buy Stroud to protect the 1st he owns. What should I ask for?";
+      const saved = "Ask for Loveland plus his 2027 2nd. He is paying for the 1st, not for Stroud.";
+      // Two cases, no model call: (1) nothing reached the server; (2) the
+      // server finished and saved the reply, but the browser never got it.
+      for (const savedOnServer of [false, true]) {
+        let posted = false;
+        await page.route(/\/api\/coach\/\d+(\?|$)/, async (route) => {
+          if (route.request().method() !== "POST") return route.continue();
+          posted = true;
+          await route.abort("connectionreset");
+        });
+        await page.route(/\/api\/coach\/\d+\/history/, async (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          const now = Date.now();
+          const messages = posted && savedOnServer
+            ? [{ role: "user", content: q, ts: now - 1000 }, { role: "assistant", content: saved, ts: now - 1000 }]
+            : [];
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages }) });
+        });
+        await open(page, `/leagues/${LEAGUES[0]}/coach?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
+        await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/coach/i.test(k)) localStorage.removeItem(k); });
+        await page.reload({ waitUntil: "networkidle", timeout: 90_000 });
+        const box = page.locator("textarea").first();
+        await box.waitFor({ state: "visible", timeout: 60_000 });
+        await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 90_000 });
+        await box.fill(q);
+        await page.getByRole("button", { name: /^send$/i }).first().click();
+        await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 30_000 })
+          .catch(() => problems.push("Coach stayed busy after the connection dropped"));
+        const body = await page.locator("body").innerText();
+        const label = savedOnServer ? "reply saved on the server" : "nothing saved";
+        if (/failed to fetch|load failed|networkerror/i.test(body)) problems.push(`${label}: the page shows the browser's raw error`);
+        if (savedOnServer) {
+          if (!body.includes(saved)) problems.push(`${label}: the saved reply was not recovered`);
+        } else {
+          if (!/connection dropped/i.test(body)) problems.push(`${label}: no plain sentence saying the connection dropped`);
+          if ((await box.inputValue()) !== q) problems.push(`${label}: the question is not back in the box`);
+          const err = page.getByText(/connection dropped/i).first();
+          if (await err.count()) {
+            const cover = await uncovered(page, err, "Coach error");
+            if (cover) problems.push(cover);
+          }
+        }
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+      }
+      return problems;
+    },
+  },
+  {
     id: "league-page-first-move",
     pillar: "league-page",
     knownOpen: [],

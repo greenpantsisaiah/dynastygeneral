@@ -21,6 +21,7 @@ import {
   TradeScreenshotImport,
   type ScreenshotTrade,
 } from "@/components/league/trade-screenshot-import";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 type ApiResponse =
   | {
@@ -158,9 +159,7 @@ export function TradeForm({
       setResult({
         ok: false,
         error:
-          err instanceof Error
-            ? err.message
-            : "Engine didn't respond. Retry in a moment.",
+          friendlyFetchError(err, { action: "the engine's answer", retry: "retry in a moment." }),
       });
     } finally {
       setLoading(false);

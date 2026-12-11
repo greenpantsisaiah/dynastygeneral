@@ -478,6 +478,14 @@ export const PILLARS: Pillar[] = [
         gap: "Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.",
       },
       {
+        id: "coach-connection-drops",
+        story: "Isaiah sends Coach a trade question and the connection drops before the answer comes back (Dec 11, Dynasty Disasters: a red \"Failed to fetch\" and no reply).",
+        passes_when: "At 390px and desktop the page never shows the browser's raw error. If the server saved the reply, it appears; otherwise a plain sentence says the connection dropped and the question is back in the box.",
+        status: "partial",
+        test: "scripts/journeys/run.cjs",
+        gap: "The journey simulates the dropped connection in the browser (no model call); evals/fetch-error.test.ts locks the server time budget and every client fetch error. Why a given connection dropped is not visible without Vercel logs; slow turns now log [coach:slow].",
+      },
+      {
         id: "coach-knows-home-move",
         story: "On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged.",
         passes_when: "Coach names the same start and sit /home shows, and never says lineup data is not in its context.",
