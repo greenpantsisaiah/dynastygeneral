@@ -19,6 +19,7 @@ import { checkBudget, recordSpend } from "@/lib/budget";
 import { coachModelTimeoutMs, COACH_SLOW_TURN_MS } from "@/lib/coach/time-budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { findInjuredStarterClaims, injuredStarterCorrection } from "@/lib/coach/injured-starter";
+import { findOwnPickAsks, ownPickAskCorrection } from "@/lib/players/pick-stakes";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
 import { capHitCopy } from "@/lib/consumption/window-copy";
@@ -335,6 +336,22 @@ export async function POST(
       JSON.stringify({ leagueId, players: injuredStarters.map((i) => `${i.name} (${i.status})`) }),
     );
   }
+  // Post-model own-pick check (pick-stakes.ts): a reply that tells the user
+  // to ask for their own pick back from the manager who holds it (and gains
+  // when the user loses) gets a correction and opens an incident.
+  const ownPickAsks = findOwnPickAsks(rawText, built.pickStakes);
+  if (ownPickAsks.length > 0) {
+    console.error("[coach:own-pick-ask]", JSON.stringify({ leagueId, picks: ownPickAsks.map((p) => p.pick) }));
+  }
+  const holderOf = (pick: { season: string; round: number }) => {
+    for (const st of built.pickStakes.values()) {
+      if (st.picks.some((p) => p.season === pick.season && p.round === pick.round)) {
+        const id = identities.find((i) => i.roster_id === st.holder_roster_id);
+        return id?.display ?? "The manager who holds it";
+      }
+    }
+    return "The manager who holds it";
+  };
   // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
   const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
   if (scrubbed.leaked.length > 0) {
@@ -348,7 +365,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}${ownPickAskCorrection(ownPickAsks, holderOf)}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is
