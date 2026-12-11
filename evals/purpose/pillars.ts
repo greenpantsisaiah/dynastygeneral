@@ -265,6 +265,7 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Card, analyst line, /home and email print different odds (issue #255).",
       "Injured starters keep full credit.",
+      "A rank word (\"2nd best\", \"not yet the favorite\") ranks raw odds while the line prints a tie (issue #531): rank on printed odds, ties shared (titleStanding).",
     ],
     journeys: [
       {
@@ -516,6 +517,14 @@ export const PILLARS: Pillar[] = [
         test: "scripts/journeys/run.cjs",
         gap: "The browser journey checks layout and that the signup field is within two screens at 390px and 1280px; it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
       },
+      {
+        id: "ad-arm-lands",
+        story: "A manager taps one of the three homepage message-test ads on a phone (bet 1, 2026-12-08).",
+        passes_when: "At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm.",
+        status: "partial",
+        test: "scripts/journeys/run.cjs",
+        gap: "The browser journey checks the headline, the button position and scroll; the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
+      },
     ],
   },
   {
@@ -534,6 +543,7 @@ export const PILLARS: Pillar[] = [
       "src/app/api/funnel/**",
       "src/lib/auth/**",
       "src/lib/growth/**",
+      "src/lib/email/link-source.ts",
       "src/lib/email/welcome-*.ts",
       "src/app/api/cron/welcome-notice/**",
       "src/proxy.ts",

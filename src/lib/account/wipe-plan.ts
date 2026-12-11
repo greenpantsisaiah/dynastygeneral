@@ -44,4 +44,5 @@ export const WIPE_KEEP = [
   "path_chronicle",
   "waitlist",
   "funnel_events",
+  "product_events", // usage counts (#365): app logs, not something the user set; purged after 400 days
 ] as const;

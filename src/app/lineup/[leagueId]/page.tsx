@@ -16,6 +16,9 @@ import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { buildLineupLanding } from "@/lib/email/game-day/landing";
 import { LineupLandingView } from "@/components/lineup/lineup-landing";
+import { getOptionalUser } from "@/lib/auth/session";
+import { flagOn } from "@/lib/flags/server";
+import { recordEmailClick } from "@/lib/growth/product-events";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +27,17 @@ export const metadata: Metadata = { title: "Your lineup", robots: { index: false
 const USERNAME = /^[A-Za-z0-9_.-]{1,40}$/;
 const LEAGUE_ID = /^\d{5,25}$/;
 
-export default async function LineupPage({ params, searchParams }: { params: Promise<{ leagueId: string }>; searchParams: Promise<{ u?: string }> }) {
+export default async function LineupPage({ params, searchParams }: { params: Promise<{ leagueId: string }>; searchParams: Promise<{ u?: string; src?: string }> }) {
   const { leagueId } = await params;
-  const { u } = await searchParams;
+  const { u, src } = await searchParams;
   const username = (u ?? "").trim().replace(/^@/, "");
   if (!LEAGUE_ID.test(leagueId)) return <Shell><p className="mx-auto max-w-xl px-4 py-8 text-sm text-muted">No league at that link.</p></Shell>;
+  // Game Day lineup buttons land here (#365): count the email click for a
+  // signed-in reader. Fire-and-forget; a session read failure never blocks the page.
+  if (src) {
+    const viewer = await getOptionalUser().catch(() => null);
+    if (viewer) recordEmailClick({ userId: viewer.id, leagueId, src, enabled: flagOn("product_events", viewer.id) });
+  }
   const rate = await checkRateLimit("lineup-page", clientIpFromHeaders(await headers()));
   if (!rate.allowed) {
     return <Shell><p className="mx-auto max-w-xl px-4 py-8 text-sm text-muted">Too many lineup pages opened from this connection. Try again in {Math.ceil(rate.reset_ms / 1000)} seconds.</p></Shell>;

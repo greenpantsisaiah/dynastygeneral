@@ -161,7 +161,7 @@ async function main() {
   const chips = [...sec.matchAll(/padding:2px 8px;border-radius:10px;background-color:#6D28D9;[^>]*>([^<]+)</g)].map((m) => m[1].replace(/&middot;/g, "·").replace(/&#39;/g, "'"));
   check("every plan chip in the brief starts with a planName", chips.length >= 4 && chips.every((c) => Object.values(PLAN_NAME).some((n) => c.startsWith(n))), chips.join(" | "));
   check("the brief maps one-season leagues out", /one-season leagues, so there is no plan to track/.test(brief.text));
-  check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb#plan`)));
+  check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb&amp;src=email_brief#plan`)));
   check("every map and card cell with a background carries bgcolor", (sec.match(/<td[^>]*background-color/g) ?? []).every((t) => /bgcolor=/.test(t)) || !(sec.match(/<td[^>]*background-color/g) ?? []).length);
   check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-10.desk-playoff-odds");
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));
@@ -222,6 +222,26 @@ async function main() {
   // The "ahead" verdict reads the raw chance: 49% is not ahead even though it prints as 50%.
   const near = buildPlanCard({ ...dd.plan!, leaks: [] }, { tradesClosed: true, deadlineWeek: 12, reopenLabel: null, playoffWeekStart: 15, playoffPct: 0.49, sale: null });
   check("a build at a raw 49% playoff chance is not ahead of plan", near.verdict?.kind !== "ahead", near.verdict?.label);
+
+  // #531: rank words follow the printed odds. The Final Countdown on the committed snapshot.
+  const { titleStanding } = await import("../src/lib/strategy/verdict/title-race");
+  const fcl = byName("The Final Countdown")!;
+  const fv = fcl.verdict;
+  check("The Final Countdown: plan card and keep-or-sell verdict rank the title odds the same way", !!fcl.plan?.title && !!fv && fcl.plan.title.rank === fv.league.rank_by_title_odds && fcl.plan.title.tied === fv.league.tied_by_title_odds, JSON.stringify({ plan: fcl.plan?.title, v: fv?.league }));
+  if (fcl.plan?.title?.rival && fv) {
+    // Replay the reported week: this team and the best other team both print 30% (MacCheese13's page, Dec 8).
+    const rivalId = Object.values(fv.league_odds).filter((o) => o.roster_id !== fv.roster_id).sort((a, b) => b.title_pct - a.title_pct)[0].roster_id;
+    const tiedOdds = Object.values(fv.league_odds).map((o) => (o.roster_id === fv.roster_id ? 0.3049 : o.roster_id === rivalId ? 0.2961 : Math.min(o.title_pct, 0.2)));
+    const meTie = 0.2961;
+    const st = titleStanding(meTie, tiedOdds.filter((_, i) => Object.values(fv.league_odds)[i].roster_id !== fv.roster_id));
+    check("a printed 30% tie at the top ranks both teams 1st", st.rank === 1 && st.tied === 1, JSON.stringify(st));
+    const tie = buildPlanCard({ ...fcl.plan, title: { pct: meTie, ...st, rival: { manager: fcl.plan.title.rival.manager, pct: 0.3049 } } }, { tradesClosed: true, deadlineWeek: 12, reopenLabel: null, playoffWeekStart: 15, playoffPct: 0.9, sale: null });
+    check("the tied plan card never says 2nd best or not yet the favorite", !/2nd best|not yet the favorite/.test(tie.verdictLine ?? "") && /tied for the best title chance: 30%, level with /.test(tie.verdictLine ?? ""), tie.verdictLine ?? "");
+    const { titleRankWords, titleRankOf } = await import("../src/lib/strategy/verdict/title-race");
+    check("the keep-or-sell line and the trade card stat say the same tie", titleRankWords(st) === "tied for the best chance" && titleRankOf(st, fv.league.teams) === `tied 1st of ${fv.league.teams}`);
+    const trail = buildPlanCard({ ...fcl.plan, title: { pct: 0.2, ...titleStanding(0.2, [0.3049, 0.2]), rival: { manager: fcl.plan.title.rival.manager, pct: 0.3049 } } }, { tradesClosed: true, deadlineWeek: 12, reopenLabel: null, playoffWeekStart: 15, playoffPct: 0.9, sale: null });
+    check("a team level with the 2nd-best odds reads tied for 2nd", /not yet the favorite: 20% for the title, tied for 2nd best/.test(trail.verdictLine ?? ""), trail.verdictLine ?? "");
+  }
 
   check("the card shows no confidence percent", !/confidence|%/.test(html.replace(/width:[\d.]+%|left:[\d.]+%/g, "")));
   // The posture banner prints plan names, never the raw labels, and no confidence percent.

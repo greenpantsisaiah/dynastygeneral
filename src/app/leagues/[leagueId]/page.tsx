@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { calcStanding, sortedStandings } from "@/lib/strategy/standings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -257,6 +258,7 @@ import {
 import type { ActivePathCommitment } from "@/lib/strategy/path-commitment/types";
 import { SamePathThreatsCard } from "@/components/league/same-path-threats";
 import { buildPathCompetition } from "@/lib/strategy/same-path-threats/build";
+import { recordPageView, signInHref } from "@/lib/growth/product-events";
 import type { PathCompetition } from "@/lib/strategy/same-path-threats/build";
 import type {
   RankedArchetype,
@@ -269,6 +271,7 @@ type PageProps = {
     username?: string;
     season?: string;
     diagnose?: string;
+    src?: string;
   }>;
 };
 
@@ -314,6 +317,7 @@ async function LeagueHub({
     username = "",
     season: seasonParam,
     diagnose: diagnoseParam,
+    src,
   } = await searchParams;
   const diagnose = diagnoseParam === "1";
   const issues: DiagnosticIssue[] | null = diagnose ? [] : null;
@@ -342,6 +346,8 @@ async function LeagueHub({
   // Hoisted so downstream blocks (e.g., opponent-notes pull) can reuse
   // the resolved auth user without re-fetching the session.
   const authUser = await getOptionalUser().catch(() => null);
+  // Activation and week-2 return (#365): fire-and-forget, never throws.
+  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
   try {
     if (authUser) {
       const supabase = await createClient();
@@ -2610,7 +2616,7 @@ async function LeagueHub({
               </p>
               {!authUser && (
                 <Link
-                  href={`/login?next=${encodeURIComponent(`/leagues/${leagueId}`)}`}
+                  href={signInHref(`/leagues/${leagueId}`, src)}
                   className="mt-3 inline-flex min-h-10 items-center rounded-md border border-border-strong px-4 text-sm font-semibold text-foreground hover:border-accent"
                 >
                   Sign in
@@ -3588,7 +3594,7 @@ async function LeagueHub({
                     </div>
                     <div className="flex flex-wrap gap-3">
                       <Link
-                        href={`/login?next=/leagues/${leagueId}${cleanedUsername ? `?username=${encodeURIComponent(cleanedUsername)}` : ""}`}
+                        href={signInHref(`/leagues/${leagueId}${cleanedUsername ? `?username=${encodeURIComponent(cleanedUsername)}` : ""}`, src)}
                         className="rounded-md bg-accent px-4 py-2 font-mono text-xs uppercase tracking-[0.14em] text-black transition hover:brightness-110"
                       >
                         Sign in →
@@ -3686,52 +3692,6 @@ function UsernamePrompt({
       </button>
     </form>
   );
-}
-
-type StandingRow = {
-  roster_id: number;
-  wins: number;
-  losses: number;
-  ties: number;
-  fpts: number;
-};
-
-/** Sleeper's own record and points for, sorted the way Sleeper ranks a
- * league (wins, then ties, then points for). One sort for the strip's
- * place and the standings table. */
-function sortedStandings(
-  rosters: Array<{
-    roster_id: number;
-    settings?: Record<string, unknown> | null;
-  }>,
-): StandingRow[] {
-  const scored = rosters.map((r) => {
-    const s = (r.settings ?? {}) as Record<string, unknown>;
-    const wins = num(s.wins);
-    const losses = num(s.losses);
-    const ties = num(s.ties);
-    const fpts = num(s.fpts) + num(s.fpts_decimal) / 100;
-    return { roster_id: r.roster_id, wins, losses, ties, fpts };
-  });
-  scored.sort(
-    (a, b) =>
-      b.wins - a.wins || b.ties - a.ties || b.fpts - a.fpts || a.losses - b.losses,
-  );
-  return scored;
-}
-
-function calcStanding(
-  rosters: Array<{
-    roster_id: number;
-    settings?: Record<string, unknown> | null;
-  }>,
-  myRosterId: number,
-) {
-  const scored = sortedStandings(rosters);
-  const rank = scored.findIndex((x) => x.roster_id === myRosterId) + 1;
-  const me = scored.find((x) => x.roster_id === myRosterId);
-  if (!me || rank === 0) return null;
-  return { rank, wins: me.wins, losses: me.losses, ties: me.ties };
 }
 
 function num(v: unknown): number {

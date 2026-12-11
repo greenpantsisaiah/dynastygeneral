@@ -246,6 +246,32 @@ const parity = summarizeFunnel(
 check("#461 admin table and report agree", parity.visits === lt?.visits && parity.form_starts === lt.form_starts && parity.submits === lt.submits && parity.results.ok === lt.results.ok, parity);
 check("#461 no-events day reads not collecting", buildDailyFunnel({ ...base, events: null }).days[0].submits === null);
 
+// --- bet 1: homepage message test, one row per arm in the report
+const armEv = (event: "landing_view" | "signup_form_start" | "signup_submit", visit_id: string, arm: string, campaign = "msg-test-1") =>
+  ({ created_at: D("2026-12-04", "18:00"), event, outcome: null, visit_id, utm_campaign: campaign, utm_content: arm });
+const armEvents = [
+  ...Array.from({ length: 60 }, (_, i) => armEv("landing_view", `va${i}`, "arm-a")),
+  ...Array.from({ length: 6 }, (_, i) => armEv("signup_form_start", `va${i}`, "arm-a")),
+  ...Array.from({ length: 2 }, (_, i) => armEv("signup_submit", `va${i}`, "arm-a")),
+  ...Array.from({ length: 61 }, (_, i) => armEv("landing_view", `vb${i}`, "ARM-B")),
+  ...Array.from({ length: 3 }, (_, i) => armEv("signup_form_start", `vb${i}`, "arm-b")),
+  ...Array.from({ length: 62 }, (_, i) => armEv("landing_view", `vc${i}`, "arm-c")),
+  ...Array.from({ length: 2 }, (_, i) => armEv("signup_form_start", `vc${i}`, "arm-c")),
+  // Same arm id under another campaign is not the test.
+  armEv("landing_view", "other1", "arm-a", "launch-test-2"),
+];
+const armF = buildDailyFunnel({ ...base, events: armEvents });
+const a = armF.message_test?.find((r) => r.id === "arm-a");
+const b = armF.message_test?.find((r) => r.id === "arm-b");
+check("message test: arm A counted per visit", a?.visits === 60 && a.form_starts === 6 && a.submits === 2, a);
+check("message test: arm tag read case-insensitively", b?.visits === 61 && b.form_starts === 3, b);
+check("message test: other campaigns never count", armF.message_test?.reduce((n, r) => n + r.visits, 0) === 183, armF.message_test);
+const armMd = renderDailyMarkdown(armF);
+check("message test: section printed with start rates", armMd.includes("**Homepage message test, since") && armMd.includes("| A, fear of loss | 60 | 6 | 10% | 2 |"), armMd);
+check("message test: 6 vs 2 starts is no read yet, with counts", armMd.includes("No read yet: A, fear of loss 6 of 60 visits (10%) vs C, next season 2 of 62 visits (3.2%)") && !/Lead:|Pass:/.test(armMd), armMd);
+check("message test: an arm with no ad yet is named, not blocking the read", armMd.includes("Not running yet: D, founder story."), armMd);
+check("message test: no section with no test traffic", !renderDailyMarkdown(f).includes("Homepage message test"));
+
 if (failed) {
   console.error(`daily-funnel: ${failed} failed`);
   process.exit(1);

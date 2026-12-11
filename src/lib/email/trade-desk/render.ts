@@ -6,6 +6,7 @@
  */
 
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
+import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import { placementName } from "@/lib/sleeper/playoff-status";
 import { shortNamer } from "@/lib/players/short-name";
@@ -561,7 +562,7 @@ function tradeCardHtml(c: TradeCard, i: number, m: TradeDeskModel, appUrl: strin
   const tile = (a: string, b: string, d: string, col = C.ink) =>
     `<td width="33%" valign="top">${kicker(a)}<div style="font:700 24px ${SERIF};color:${col};margin-top:4px;">${b}</div><div style="font:12px ${SANS};color:${C.mute};">${esc(d)}</div></td>`;
   const tiles =
-    tile("Playoffs", RANGE_LABEL[playoffRange(c.playoffPct)], `${fmtPct(c.playoffPct)} · ${ordinal(v.league.rank_by_title_odds)} of ${v.league.teams} by odds`) +
+    tile("Playoffs", RANGE_LABEL[playoffRange(c.playoffPct)], `${fmtPct(c.playoffPct)} · ${titleRankOf({ rank: v.league.rank_by_title_odds, tied: v.league.tied_by_title_odds ?? 0 }, v.league.teams)} by odds`) +
     tile("Win the league", fmtPct(v.odds.title_pct), avgTeamLine(v)) +
     tile(esc(sellingLabel(c)), eff.big, eff.sub.replace("&minus;", "-"), eff.tone);
   const voices = c.panel.voices
@@ -1173,7 +1174,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
     const eff = sellEffect(c);
     out.push(`WORTH TRYING ${i + 1} OF ${m.cards.length} · ${c.leagueName} · ${deadlineChip(c)}`);
     out.push(cardTitle(c));
-    out.push(`Playoffs: ${RANGE_LABEL[playoffRange(c.playoffPct)]} (${fmtPct(c.playoffPct)}, ${ordinal(v.league.rank_by_title_odds)} of ${v.league.teams} by odds). Win the league ${fmtPct(v.odds.title_pct)} (${avgTeamLine(v)}). ${sellingLabel(c)}: ${eff.big.replace("&minus;", "-").replace("&lt;", "<")}, ${eff.sub}.`);
+    out.push(`Playoffs: ${RANGE_LABEL[playoffRange(c.playoffPct)]} (${fmtPct(c.playoffPct)}, ${titleRankOf({ rank: v.league.rank_by_title_odds, tied: v.league.tied_by_title_odds ?? 0 }, v.league.teams)} by odds). Win the league ${fmtPct(v.odds.title_pct)} (${avgTeamLine(v)}). ${sellingLabel(c)}: ${eff.big.replace("&minus;", "-").replace("&lt;", "<")}, ${eff.sub}.`);
     for (const x of c.panel.voices) out.push(`  ${VOICE_NAME[x.voice]} · ${STANCE_LABEL[x.stance]}. ${x.line}`);
     out.push(verdictLine(c), `If it doesn't land: ${fallbackLine(c)}`);
     out.push(m.tier === "pro" ? `Open the offer to ${c.buyer.label}: ${tradeHref(a.appUrl, m, c, a.season)}` : `Pro: the ready-to-send offer and message. ${a.appUrl}/pricing`, "");

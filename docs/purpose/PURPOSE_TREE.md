@@ -102,6 +102,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - Card, analyst line, /home and email print different odds (issue #255).
 - Injured starters keep full credit.
+- A rank word ("2nd best", "not yet the favorite") ranks raw odds while the line prints a tie (issue #531): rank on printed odds, ties shared (titleStanding).
 
 **Journeys.**
 
@@ -240,6 +241,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 **Journeys.**
 
 - `site-visit-to-signup` (partly checked, `scripts/journeys/run.cjs`): A visitor from a Reddit ad on a phone reads the homepage and signs up. Passes when: At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event. Gap: The browser journey checks layout and that the signup field is within two screens at 390px and 1280px; it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).
+- `ad-arm-lands` (partly checked, `scripts/journeys/run.cjs`): A manager taps one of the three homepage message-test ads on a phone (bet 1, 2026-12-08). Passes when: At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm. Gap: The browser journey checks the headline, the button position and scroll; the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.
 
 **Code.** `src/app/page.tsx`, `src/components/landing/**`, `src/app/how-it-works/**`, `src/app/pricing/**`, `src/app/vs-fantasypros/**`, `src/app/changelog/**`, `src/lib/changelog/**`, `src/app/library/**`, `src/app/methodology/**`, `src/app/scoreboard/**`
 
@@ -257,7 +259,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - `signup-first-read` (partly checked, `evals/welcome-brief.test.ts`): A new manager enters a Sleeper username on a phone. Passes when: They see their own teams characterized with real facts, and get a welcome email naming a first move or none. Gap: The welcome email is tested; the signup-to-first-screen path is not walked in a browser.
 - `owner-daily-stats` (partly checked, `evals/daily-funnel.test.ts`): Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type. Passes when: Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted. Gap: Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.
 
-**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`, `src/proxy.ts`
+**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/link-source.ts`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`, `src/proxy.ts`
 
 ## Billing (`billing`)
 

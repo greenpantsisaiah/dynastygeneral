@@ -478,6 +478,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Canonical**: `formatOdds(p, { style? })` and `printedPct(p)` in `src/lib/strategy/verdict/format-odds.ts`; `formatShare(p)` for definitional shares.
 - **Returns**: `formatOdds` gives the printed chance: nearest 5, held inside 5..95, "under 2%" / "over 98%" at the ends (`style: "symbol"` gives "<2%" / ">98%"), and "under 5%" / "over 95%" for the 2.0 to 2.5% and 97.5 to 98% bands that would otherwise print as 5% / 95%. `printedPct` gives the same value as a 0..1 number for labels and arrows gated on what the reader sees. `formatShare` prints an average team's 1 in N or a retained-value share to the whole percent; those are definitions, not estimates.
 - **Consumers**: the brief (`fmtPct` / `printedPct` in `email/trade-desk/league-week.ts` delegate here; `playoffDelta` in `model.ts`), the three voices (`verdict/voices.ts`), game-day (`pctOf` in `email/game-day/panel.ts`, the game line and the weekend forecast in `games.ts`), and every UI that imports `fmtPct`.
+- **Rank follows the printed numbers**: `titleStanding(myPct, othersPct)` in `verdict/title-race.ts` ranks title odds on `printedPct`, ties shared; `titleRankWords` ("tied for the best chance") and `titleRankOf` ("tied 1st of 12") print it. The plan card (`plan-read.ts`), the keep-or-sell verdict (`rank_by_title_odds` + `tied_by_title_odds`), the brief trade card and Coach read it. Bug class: issue #531, The Final Countdown printed 30% beside GrogansHeroes 30% and called itself "2nd best, not yet the favorite". Locked by the rank grid in `evals/format-odds.test.ts` and the real-league replay in `evals/dynasty-plans.test.ts`.
 - **Words follow the printed numbers**: `titleVsFair(title_pct, teams)` in `verdict/voices.ts` compares the printed odds to the printed average-team share; every Gambler stance and the Strategist's "real window" key on it, so two lines that print the same numbers always get the same verdict (grid-checked in `evals/format-odds.test.ts`).
 - **Anti-pattern**: `Math.round(x.title_pct * 100)%` or any second rounding of a simulated chance, or a verdict word keyed on the raw chance while the line prints the rounded one. Lint "no inline odds percent (use formatOdds / printedPct)" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: issue #255 (2026-12-03). One card printed 777.'s league-win chance as "15%" in the headline (5-step) and "17%" in the Gambler line (1-step). The game-day forecast bar printed "52%" while the game line under it would say "50% to win". Locked by `evals/format-odds.test.ts`.
@@ -498,10 +499,26 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Inputs**: league format. Ownership comes from `computeOwnedFuturePicks` (traded_picks aware).
 - **Scoring alignment**: players are priced through the `VALUE_MODE` blend, picks have no rubric, so `alignPicksToScoring` (value-mode.ts) shifts each pick by the median scoring-minus-market of players with a market value within 15% of it. In market mode the shift is 0. Without it a pick would read slightly rich next to a player of equal market value in the "about even" band.
 - **Emailed trades**: the weekly brief saves each emailed trade item (`emailedTradeRows` / `saveEmailedTrades`, table `emailed_decision_items`, migration 0019); `/home` and the league page show it as emailed until its trade-by time (`loadEmailedTrades` + `overlayEmailedTrades` in `src/lib/decisions/emailed.ts`). Anti-pattern: re-deriving an emailed trade live in the app before its deadline.
-- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?").
+- **Scored price (THE one every surface reads)**: `scoredFuturePickValues(args)` in `src/lib/players/value-mode.ts` = `resolveFuturePickValues` + `alignPicksToScoring`; `futurePickPriceList(values, season)` turns it into the LLM list ("2028 1st", "2027 1st (late)"). LLM pricing blocks build picks through `buildPickPricing` (`engine/llm-contract.ts`): `future_pick_values` always (none in redraft), startup-slot `pick_values` only while the current draft is pre_draft / drafting / paused.
+- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?"); the pasted-offer check (`engine/offer-pricing.ts`); Coach and the decision endpoints (`pricing.future_pick_values`).
+- **Bug class avoided (2026-12-10)**: Coach had no future-pick prices, so it priced Sweat91's 2028 1st at "~60" and a 2027 2nd at "~48" from a hand table in the system prompt (R1=100, R2=60, year decay) plus the startup curve, while this canonical said 22 and 16; its "fair" Woody Marks offer overpaid by about a third. Locked by `evals/coach-trade-pricing.test.ts` (real-league snapshot), which also fails if a surface calls `resolveFuturePickValues(` directly.
 - **Distinct (NOT this canonical)**: `startupPickValue` (startup draft slots) and `valueForFuturePick` (the scout's 180-point roster-strength scale). Neither composes with player values in a trade ask.
 - **Anti-pattern**: pricing a future pick for a trade ask from the scout scale or a hand-written round table.
 - **Bug class avoided**: a trade card that names a buyer but no return, or tells the user to "ask for their draft picks" with no pick named.
+
+### League standings (record and place)
+
+- **Canonical**: `sortedStandings(rosters)`, `calcStanding(rosters, rosterId)`, `recordLabel`, `standingLabel` in `src/lib/strategy/standings.ts` (wins, ties, points for: Sleeper's order).
+- **Consumers**: the league page strip and standings table; Coach `me.record` / `me.standing` and every `opponents[i].record` / `standing` / `in_playoff_spot`.
+- **Anti-pattern**: a surface sorting rosters by wins inline, or an LLM context that carries the user's record but not the other teams'.
+- **Bug class avoided**: 2026-12-10, Coach called Sweat91 (10-2, 1st) "0-13", the user's own record. Locked by `evals/coach-trade-pricing.test.ts`.
+
+### Role opening (a teammate's injury opens the job)
+
+- **Canonical**: `roleOpenings({ players, pool })` in `src/lib/players/role-opening.ts`: a player whose NFL depth chart has every player ahead of him at his position in `UNAVAILABLE_STATUSES`.
+- **Consumers**: Coach `me.players[].role_opening` and `opponents[i].roster[].role_opening`.
+- **Anti-pattern**: reading a player's role from last season's snap share alone while Sleeper already lists the starter ahead of him on IR.
+- **Bug class avoided**: 2026-12-10, David Montgomery went on season-ending IR and Coach pitched Woody Marks off 2025 usage without naming the opening. Locked by `evals/coach-trade-pricing.test.ts`.
 
 ### Trade offer construction (what to ask, what to give)
 
@@ -569,6 +586,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Returns**: the next Tuesday 13:00 UTC send, and its Central-time label ("Tue Dec 1").
 - **Use**: any copy that says when the next brief reprices something (the /home closed-trade note).
 - **Anti-pattern**: hardcoding "Tuesday" or a date in copy. `evals/decision-home.test.tsx` fails if `BRIEF_CRON` drifts from the `vercel.json` cron.
+
+### Product usage events (activation and week-2 return)
+
+- **Canonical**: `recordPageView(args)` / `recordProductEvents(rows)` / `buildProductEventRow(args)` (write) and `summarizeProductEvents(events, accounts, nowMs)` (read) in `src/lib/growth/product-events.ts`; table `product_events` (migration 0022); flag `product_events`.
+- **Returns**: per signup week (Central Monday) and per signup source (`channelOf`): accounts, activated (a home or league view within `ACTIVATION_HOURS` of signup), opened a brief or welcome link, week-2 returned (any event on days `WEEK2_FROM_DAY` to `WEEK2_TO_DAY`), Coach users. Shown on `/admin/growth`; printed by `scripts/report-product-events.ts`.
+- **Rule**: signed-in events only, written server-side (`home_view` on /home, `league_view` on the league page, `coach_turn` after a Coach reply, `email_open_click` when the landing URL carries `src=email_brief|email_game_day|email_welcome`; the Game Day lineup page and the Coach page write only the click through `recordEmailClick`). Every email link into our pages gets its `src` from ONE pass over the finished body, `tagEmailLinks(body, appUrl, source, { html })` in `src/lib/email/link-source.ts` (skips `/api/` links and other sites), called by the brief, Game Day and welcome composers; `untaggedAppLinks` is the test check. Anti-pattern: a `src=` hand-added in one link builder. Writes never throw and never block a render or a reply; failures log `[product-events]`; a missing table is silent. No email, IP, Sleeper username or chat text on a row. Kept `PRODUCT_EVENTS_RETENTION_DAYS` (400), purged by the daily growth report, which also logs `[product-events:silent]` when the activity sets saw signed-in accounts but no rows were written.
+- **Anti-pattern**: a second usage counter per surface, a client beacon for a signed-in view the server already knows, or counting activation from `chat_history` or the activity sets directly.
+- **Bug class avoided**: decision #101 (2026-12-03). `funnel_events` stops at `signup_result`, so nobody could tell whether a paid-test signup ever opened /home or came back in week 2. Locked by `evals/product-events.test.ts`.
 
 ### Weekly growth funnel (visits, signups, usage, email, paid)
 
@@ -679,6 +704,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`) and the brief's claim card (`WaiverClaim.dropVoices`, printed by `claimDrop`). The card's Coach link pre-fills the brief's exact call (`claimAsk`).
 - **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
 - **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts`.
+
+### Coach injured-player check (no Out / IR player called a starter)
+
+- **Canonical**: `findInjuredStarterClaims(reply, players)`, `injuredStarterCorrection(issues)`, `isUnavailable(status)` in `src/lib/coach/injured-starter.ts`; the unavailable set is `UNAVAILABLE_STATUSES` (`strategy/verdict/ask.ts`), the trade desk's.
+- **Returns**: one issue per unavailable player a reply calls a starter or usable piece this week without saying his status; the route logs `[coach:injured-starter]` (opens an incident) and appends the correction.
+- **Inputs**: `CoachPrompt.statusedPlayers`: `me.players[]` and every `opponents[i].roster[]` entry, each with `injury_status` from the same Sleeper read (`resolvePlayers`) the lineup call uses. Prompt rule "Injured players in trades" names the field; lint-mirrored in `REQUIRED_IN_COACH`.
+- **Anti-pattern**: an opponent roster entry shipped to Coach without `injury_status`, or a second "can he play" status set.
+- **Bug class avoided**: issue #563 (coach-quality r003, Dynasty Disasters): a trade answer called Drake Maye a usable starter while Sleeper listed him Out. Locked by `evals/coach-injured-starter.test.ts` (real-league snapshot).
 
 ### Coach reply hygiene (no field names on a phone)
 

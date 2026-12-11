@@ -17,6 +17,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
 import { checkBudget, recordSpend } from "@/lib/budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
+import { findInjuredStarterClaims, injuredStarterCorrection } from "@/lib/coach/injured-starter";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
 import { capHitCopy } from "@/lib/consumption/window-copy";
@@ -30,6 +31,7 @@ import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
 import { findLineupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
+import { buildProductEventRow, recordProductEvents } from "@/lib/growth/product-events";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -306,6 +308,15 @@ export async function POST(
       JSON.stringify({ leagueId, reason: leagueState.trade_window.open ? null : leagueState.trade_window.reason }),
     );
   }
+  // Post-model injury check (#563): a reply that calls an Out / IR player a
+  // starter or usable piece this week gets a correction and opens an incident.
+  const injuredStarters = findInjuredStarterClaims(rawText, built.statusedPlayers);
+  if (injuredStarters.length > 0) {
+    console.error(
+      "[coach:injured-starter]",
+      JSON.stringify({ leagueId, players: injuredStarters.map((i) => `${i.name} (${i.status})`) }),
+    );
+  }
   // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
   const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
   if (scrubbed.leaked.length > 0) {
@@ -319,7 +330,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is
@@ -345,6 +356,10 @@ export async function POST(
   // analytics + post-beta enforcement work. Best-effort.
   if (gate.user.id !== "anonymous-dev") {
     await recordUse(gate.user.id, "coach", gate.user.tier);
+    // Activation and week-2 return (#365): fire-and-forget, never throws.
+    if (flagOn("product_events", gate.user.id)) {
+      void recordProductEvents([buildProductEventRow({ event: "coach_turn", userId: gate.user.id, leagueId, source: "direct" })]);
+    }
   }
 
   // Server-side chat history mirror. Pro-tier benefit: cross-device

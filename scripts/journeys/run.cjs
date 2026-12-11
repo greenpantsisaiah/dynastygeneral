@@ -173,6 +173,53 @@ async function uncovered(page, locator, label) {
   return hit ? `${label} is covered by a floating element ("${hit}")` : null;
 }
 
+/**
+ * Nothing fixed in the viewport sits on page text at rest (issue #260: the
+ * What's new and Feedback pills covered the first decision on phones in
+ * four council runs). Every visible element with position: fixed (not the
+ * top bar, not an overlay the user opened) is measured against every text
+ * box in the first screen; any intersection fails. Class guard: a new
+ * floater on any page fails here, not in a council run.
+ */
+async function nothingFloatsOverContent(page) {
+  const hits = await page.evaluate(() => {
+    const vis = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+    const floaters = [];
+    for (const el of document.querySelectorAll("body *")) {
+      const cs = getComputedStyle(el);
+      if (cs.position !== "fixed" || cs.visibility === "hidden" || cs.display === "none") continue;
+      if (el.closest("header") || el.getAttribute("role") === "dialog" || el.closest("[role=dialog]")) continue;
+      const r = el.getBoundingClientRect();
+      if (vis(r)) floaters.push({ el, r });
+    }
+    const out = [];
+    if (!floaters.length) return out;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      if (!n.textContent.trim()) continue;
+      const host = n.parentElement;
+      if (!host || host.closest("header")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const tr of range.getClientRects()) {
+        if (!vis(tr)) continue;
+        for (const f of floaters) {
+          if (f.el.contains(host)) continue;
+          const x = Math.min(tr.right, f.r.right) - Math.max(tr.left, f.r.left);
+          const y = Math.min(tr.bottom, f.r.bottom) - Math.max(tr.top, f.r.top);
+          if (x > 1 && y > 1) {
+            out.push(`"${(f.el.innerText || f.el.tagName).trim().slice(0, 24)}" covers "${n.textContent.trim().slice(0, 40)}"`);
+            if (out.length >= 3) return out;
+          }
+        }
+      }
+    }
+    return out;
+  });
+  return hits.length ? `a floating element covers page text: ${hits.join("; ")}` : null;
+}
+
 // Signed-in journeys (launch gate, 2026-12-04). With HEALTH_TOKEN set, the
 // runner signs in as the fixed test account through /api/ops/journey-signin
 // (src/lib/auth/journey-signin.ts) and walks /home, every league page and
@@ -236,6 +283,26 @@ async function homeTileCount(page) {
   return page.locator("a[href*='/leagues/']").count();
 }
 
+/** Top of the first /home team tile, in px from the viewport top (null when none). */
+async function firstTileTop(page) {
+  return page.evaluate(() => {
+    const a = [...document.querySelectorAll("a[href*='/leagues/']")].find((el) => !el.closest("header"));
+    return a ? Math.round(a.getBoundingClientRect().top) : null;
+  });
+}
+
+/** The first /home team tile starts below the top bar, never under it (#260). */
+async function firstTileUnderBar(page) {
+  const r = await page.evaluate(() => {
+    const header = document.querySelector("header");
+    const a = [...document.querySelectorAll("a[href*='/leagues/']")].find((el) => !el.closest("header"));
+    if (!header || !a) return null;
+    return { bar: Math.round(header.getBoundingClientRect().bottom), tile: Math.round(a.getBoundingClientRect().top) };
+  });
+  if (!r) return null;
+  return r.tile < r.bar - 1 ? `the first team tile (${r.tile}px) starts under the top bar (${r.bar}px)` : null;
+}
+
 /** Player-like names in a move line ("Start LeQuint Allen over Tank Bigsby"). */
 function namesIn(move) {
   const stop = /^(Start|Sit|Add|Drop|Claim|Offer|Bench|Swap|Trade|Set|Check|Fix|Talk|First|By|PM|AM|CT|Sun|Sat|Mon|Tue|Wed|Thu|Fri)$/;
@@ -260,7 +327,7 @@ function namesIn(move) {
 async function lineupPageJourney(page, width, id, nameRe) {
   const problems = [];
   await open(page, `/lineup/${id}?u=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
-  for (const check of [noHorizontalScroll, noErrorBoundary]) {
+  for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
     const p = await check(page);
     if (p) problems.push(`${width}: ${p}`);
   }
@@ -329,17 +396,39 @@ const JOURNEYS = [
     pillar: "home",
     signedIn: true,
     story: "A new user signs in from the email link and lands on /home.",
-    async run(page) {
+    async run(page, width) {
       const problems = [];
       const t0 = Date.now();
       await signIn(page);
       const secs = (Date.now() - t0) / 1000;
       if (secs > 20) problems.push(`sign-in to a loaded /home took ${secs.toFixed(1)} s`);
-      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+      for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
         const p = await check(page);
         if (p) problems.push(p);
       }
       if ((await homeTileCount(page)) === 0) problems.push("/home shows no league tiles");
+      // /account is the other signed-in page the pills sat on (#260).
+      await open(page, "/account", { waitUntil: "networkidle", timeout: 60_000 });
+      const acct = await nothingFloatsOverContent(page);
+      if (acct) problems.push(`/account: ${acct}`);
+      await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
+      // The first team tile sits directly under the top bar on the first
+      // screen, nothing over it (#260, design-qa on #579).
+      const fold = await firstTileUnderBar(page);
+      if (fold) problems.push(fold);
+      // What's new opens over /home and Close puts the page back as it was.
+      const whatsNew = page.locator("[data-header-extra=whats-new]");
+      if (await whatsNew.count()) {
+        const before = await firstTileTop(page);
+        await whatsNew.first().click();
+        const note = page.getByRole("dialog", { name: "What's new" });
+        if (!(await note.isVisible().catch(() => false))) problems.push("What's new did not open on /home");
+        await page.screenshot({ path: join(OUT, `signed-in-home-whatsnew-${width}.png`) }).catch(() => {});
+        await note.getByRole("button", { name: "Close" }).click().catch(() => {});
+        if (await note.isVisible().catch(() => false)) problems.push("What's new Close left the note open on /home");
+        const after = await firstTileTop(page);
+        if (before != null && after != null && Math.abs(after - before) > 1) problems.push(`What's new moved the first team tile (${before}px to ${after}px)`);
+      }
       return problems;
     },
   },
@@ -466,7 +555,7 @@ const JOURNEYS = [
       const problems = [];
       for (const id of LEAGUES) {
         await open(page, `/leagues/${id}?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
-        for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
           const p = await check(page);
           if (p) problems.push(`${id}: ${p}`);
         }
@@ -534,16 +623,57 @@ const JOURNEYS = [
     async run(page) {
       const problems = [];
       await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
-      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+      for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
         const p = await check(page);
         if (p) problems.push(p);
       }
+      // /pricing is where the paid funnel lands; the pills sat on it (#260).
+      await open(page, "/pricing", { waitUntil: "networkidle", timeout: 60_000 });
+      const pricing = await nothingFloatsOverContent(page);
+      if (pricing) problems.push(`/pricing: ${pricing}`);
+      await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
       const input = page.locator("input:not([type=hidden]), textarea").first();
       if ((await input.count()) === 0) problems.push("no signup field on the homepage");
       else {
         const box = await input.boundingBox();
         const vh = page.viewportSize().height;
         if (!box || box.y > vh * 2) problems.push(`signup field is ${Math.round((box?.y ?? 0) / vh)} screens down`);
+      }
+      return problems;
+    },
+  },
+  {
+    id: "ad-arm-lands",
+    pillar: "marketing-site",
+    story: "A manager taps one of the homepage message-test ads (bet 1, arms A to D) and lands on that arm with the signup button in view; arm D is the founder-story page.",
+    async run(page) {
+      // Headlines: src/lib/landing/message-test.ts (MESSAGE_ARMS).
+      const ARMS = {
+        "arm-a": "Don't let one lineup call end your season.",
+        "arm-b": "See where every one of your teams really stands.",
+        "arm-c": "Out of the playoffs? Your next season starts now.",
+        "arm-d": "I wanted an analyst for my fantasy teams. So I built one.",
+      };
+      const problems = [];
+      for (const [arm, headline] of Object.entries(ARMS)) {
+        await open(page, `/?utm_source=meta&utm_medium=paid&utm_campaign=msg-test-1&utm_content=${arm}`, { waitUntil: "networkidle", timeout: 60_000 });
+        for (const check of [noHorizontalScroll, noErrorBoundary]) {
+          const p = await check(page);
+          if (p) problems.push(`${arm}: ${p}`);
+        }
+        const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+        if (h1 !== headline) problems.push(`${arm}: headline reads "${h1}", expected "${headline}"`);
+        const button = page.locator("form button[type=submit]").first();
+        const box = await button.boundingBox().catch(() => null);
+        const vh = page.viewportSize().height;
+        if (!box || box.y + box.height > vh) problems.push(`${arm}: signup button bottom at ${Math.round((box?.y ?? 0) + (box?.height ?? 0))}px, below the ${vh}px screen`);
+        if (arm === "arm-d") {
+          // The four questions each show their visual, and the plan card image loads.
+          const shown = await page.locator("[data-question]").count();
+          if (shown !== 4) problems.push(`arm-d: ${shown} of 4 questions render`);
+          const imgOk = await page.locator('[data-question="plan"] img').evaluate((el) => el.complete && el.naturalWidth > 0).catch(() => false);
+          if (!imgOk) problems.push("arm-d: the plan card image did not load");
+        }
       }
       return problems;
     },
