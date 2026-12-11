@@ -595,6 +595,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new `emails.send(` to a user address without the check. `evals/email-recipient.test.ts` fails any file that calls `emails.send(` and is not classified as a user send (checked) or an admin send (exempt).
 - **Bug class avoided**: incident #445 (2026-12-06). An account signed up with an example.com address; Resend refused it with a validation_error, which logged as a failed game-day send and opened an incident on every broadcast.
 
+### Email list subscriptions (who gets which email)
+
+- **Canonical**: `LISTS`, `optOutKinds(list)`, `optedOutUsers(rows, list)`, `isSubscribed(kinds, list)`, `preferences(kinds)`, `sendAllowed(...)`, `setListPreference`, `recordOptOut` and `parseUnsubscribeLink` in `src/lib/email/subscriptions.ts`; links from `unsubscribeUrl(appUrl, userId, list)` in `src/lib/email/unsubscribe.ts`.
+- **Returns**: per list (`weekly_brief`, `game_day`, `welcome`; channel, legal class, default) whether a user gets it. Storage is `notifications` rows (league "*"): `optout_<list>` turns one list off; `weekly_brief_optout` (`STOP_ALL_KIND`, the pre-#371 kind) stops every marketing list, so earlier opt-outs carry over.
+- **Rule**: every sender reads its own list through this module and calls `sendAllowed` before the send (logs `[subscriptions:sent-to-opted-out]`, opens an incident). An unsubscribe link stops its own list (`v=2`); its confirm page also offers "Stop all emails"; a link sent before #371 (no `v`) stops everything, as it promised. /account toggles each list (`EmailLists`). Sign-in links never read list state. A new email or channel is a `LISTS` entry.
+- **Anti-pattern**: `OPT_OUT.kind(...)` read inline in a sender. Lint "no inline email opt-out kind" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: issue #371 (Isaiah, 2026-12-03). One opt-out row stopped both the brief and Game Day, and no email had its own control. Locked by `evals/subscriptions.test.tsx`.
+
 ### Weekly brief send time (next brief day)
 
 - **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)

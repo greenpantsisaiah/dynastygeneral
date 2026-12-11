@@ -51,6 +51,7 @@ import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
 import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
 import { briefItemRows } from "@/lib/decisions/emailed-calls";
 import { siteOrigin } from "@/lib/site-url";
@@ -102,7 +103,7 @@ async function handleCron(request: Request): Promise<Response> {
       { status: 503 },
     );
   }
-  if (!dry && !unsubscribeUrl("https://x", "preflight")) {
+  if (!dry && !unsubscribeUrl("https://x", "preflight", "weekly_brief")) {
     console.warn("[cron:weekly-brief:exit] unsubscribe_secret_unconfigured");
     return NextResponse.json({ ok: false, error: "unsubscribe_secret_unconfigured" }, { status: 503 });
   }
@@ -173,10 +174,10 @@ async function handleCron(request: Request): Promise<Response> {
       .select("user_id, kind, status, sent_at")
       .in("user_id", ids)
       .eq("league_id", OPT_OUT.league_id)
-      .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), sendKind]),
+      .in("kind", [...optOutKinds("weekly_brief"), sendKind]),
   ]);
   const tierBy = new Map((subs ?? []).map((s) => [s.user_id as string, effectiveTier(s)]));
-  const optedOut = new Set((marks ?? []).filter((m) => m.kind !== sendKind).map((m) => m.user_id as string));
+  const optedOut = optedOutUsers((marks ?? []) as Array<{ user_id: string; kind: string }>, "weekly_brief");
   const doneThisWeek = alreadySentIds((marks ?? []) as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }>, { kind: sendKind, notice, slot, force: forceResend });
   // One brief per person per week, under ANY template version (2026-12-02
   // audit): a fix merged mid-week must never re-mail someone who already
@@ -231,7 +232,7 @@ async function handleCron(request: Request): Promise<Response> {
       if (audit) auditRows.push({ user: auditUser, status: "deferred", block: [], warn: [], repaired: [], compacted: [], leagues: 0 });
       return;
     }
-    const unsub = unsubscribeUrl(appUrl, userId);
+    const unsub = unsubscribeUrl(appUrl, userId, "weekly_brief");
     if (!unsub) {
       unsubscribeUnconfigured = true;
       return;
@@ -350,6 +351,11 @@ async function handleCron(request: Request): Promise<Response> {
         result.skipped++;
         return;
       }
+    }
+    // Last check before the send: a list that is off never gets mail (issue #371).
+    if (!sendAllowed({ userId, list: "weekly_brief", optedOut })) {
+      result.skipped++;
+      return;
     }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
     const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;

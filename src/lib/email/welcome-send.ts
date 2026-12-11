@@ -34,7 +34,8 @@ import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { briefFrom } from "@/lib/email/sender";
 import { isDeliverableAddress } from "@/lib/email/recipient";
-import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { OPT_OUT, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { isSubscribed, optOutKinds } from "@/lib/email/subscriptions";
 import { flagOn } from "@/lib/flags/server";
 import { effectiveTier } from "@/lib/auth/session";
 import { siteOrigin } from "@/lib/site-url";
@@ -209,7 +210,7 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     const mailingAddress = resolveMailingAddress()?.value;
     const replyTo = process.env.EMAIL_REPLY_TO?.trim();
     const appUrl = siteOrigin();
-    const unsub = unsubscribeUrl(appUrl, userId);
+    const unsub = unsubscribeUrl(appUrl, userId, "welcome");
     if (!apiKey || !mailingAddress || !replyTo || !unsub) {
       console.error("[welcome-brief:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, unsubscribe: !unsub }));
       return "unconfigured";
@@ -239,10 +240,10 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
         .select("kind, status")
         .eq("user_id", userId)
         .eq("league_id", OPT_OUT.league_id)
-        .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), WELCOME_KIND]),
+        .in("kind", [...optOutKinds("welcome"), WELCOME_KIND]),
       admin.from("subscriptions").select("tier, status").eq("user_id", userId).maybeSingle(),
     ]);
-    if ((marks ?? []).some((m) => m.kind === OPT_OUT.kind(WEEKLY_BRIEF_LIST))) return "opted_out";
+    if (!isSubscribed((marks ?? []).map((m) => m.kind as string), "welcome")) return "opted_out";
     if ((marks ?? []).some((m) => m.kind === WELCOME_KIND && m.status === "sent")) return "already_sent";
     const username = (profile?.sleeper_username as string | null) ?? null;
     const { data: authUser } = await admin.auth.admin.getUserById(userId);
@@ -346,7 +347,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
     const { data } = await admin.auth.admin.getUserById(userId);
     const email = data?.user?.email?.toLowerCase();
     if (!email || !list.has(email)) continue;
-    const unsub = unsubscribeUrl(appUrl, userId);
+    const unsub = unsubscribeUrl(appUrl, userId, "welcome");
     const hold = holdUrl(appUrl, userId, WELCOME_SEND_SLOT);
     if (!unsub || !hold) continue;
     const brief = await buildWelcomeBrief({

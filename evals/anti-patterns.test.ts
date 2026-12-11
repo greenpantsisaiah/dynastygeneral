@@ -271,6 +271,19 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "verdict", "format-odds.ts"),
     ],
   },
+  // Email list state reads through @/lib/email/subscriptions (issue #371):
+  // a sender that builds an opt-out kind inline checks the wrong list.
+  {
+    name: "no inline email opt-out kind (use @/lib/email/subscriptions)",
+    why: "Every sender checks its own list through optOutKinds / optedOutUsers / isSubscribed in src/lib/email/subscriptions.ts. An inline OPT_OUT.kind(...) read is a second opt-out scheme that skips per-list and stop-everything rows. Per CANONICAL_SOURCES.md \"Email list subscriptions\".",
+    pattern: /OPT_OUT\.kind\(/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "email", "unsubscribe.ts"),
+      join(SRC, "lib", "email", "subscriptions.ts"),
+    ],
+  },
   // Plan names print through planName (strategy/posture/plan.ts): the six
   // postures have ONE vocabulary (Isaiah, 2026-12-05). A literal "Patient
   // build" or "Win-now push" in another file is a copy of it that drifts.

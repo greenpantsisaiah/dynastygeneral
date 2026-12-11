@@ -3,6 +3,8 @@ import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { PrivacyPanel } from "@/components/account/privacy-panel";
+import { EmailLists } from "@/components/account/email-lists";
+import { isListId, preferences, readOptOutKinds, setListPreference, type ListId } from "@/lib/email/subscriptions";
 import { UsageDetail } from "@/components/billing/usage-meter";
 import { getOptionalUser, type AuthUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -29,7 +31,7 @@ export const metadata = {
 
 export const dynamic = "force-dynamic";
 
-type SearchParams = Promise<{ checkout?: string; upgraded?: string; plan?: string }>;
+type SearchParams = Promise<{ checkout?: string; upgraded?: string; plan?: string; emails?: string }>;
 
 export default async function AccountPage({
   searchParams,
@@ -52,6 +54,7 @@ export default async function AccountPage({
   }
 
   const isPro = user.tier === "pro";
+  const emailPrefs = await loadEmailPrefs(user.id);
   const beta = isBetaOpenMode();
   // Checkout buttons show only while Founder Pro is on sale, so /account,
   // /pricing and /api/checkout flip together (one flag, one unit).
@@ -195,6 +198,8 @@ export default async function AccountPage({
                 </Link>
               </div>
             </div>
+
+            <EmailLists prefs={emailPrefs} action={setEmailListAction} status={params.emails} />
 
             <ConnectedPlatforms />
 
@@ -398,6 +403,31 @@ async function syncFromStripe(user: AuthUser): Promise<AuthUser | null> {
     console.error("[account:syncFromStripe]", err);
     return null;
   }
+}
+
+/** Per-list email state (issue #371); null when the read fails, so the panel says so. */
+async function loadEmailPrefs(userId: string): Promise<Record<ListId, boolean> | null> {
+  try {
+    return preferences(await readOptOutKinds(getAdminClient(), userId));
+  } catch (err) {
+    console.error("[account:email-lists]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return null;
+  }
+}
+
+async function setEmailListAction(form: FormData) {
+  "use server";
+  const user = await getOptionalUser();
+  if (!user) redirect("/login?next=/account");
+  const list = String(form.get("list") ?? "");
+  if (!isListId(list)) redirect("/account#emails");
+  try {
+    await setListPreference(getAdminClient(), user.id, list, form.get("on") === "1");
+  } catch (err) {
+    console.error("[account:email-lists:set]", list, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    redirect("/account?emails=failed#emails");
+  }
+  redirect("/account?emails=saved#emails");
 }
 
 async function signOutAction() {
