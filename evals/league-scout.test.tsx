@@ -22,7 +22,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { askThem, scoutAngles, theyNeed } from "../src/lib/scout/angles";
+import { askThem, scoutAngles, theyNeed, type ScoutPiece, type ScoutRoster } from "../src/lib/scout/angles";
 import type { TeamBuild } from "../src/lib/strategy/build/bands";
 
 let passed = 0;
@@ -46,10 +46,21 @@ async function main() {
   check("they need your strongest match for their thinnest room", theyNeed(me, them) === "RB", String(theyNeed(me, them)));
   check("ask them for the room you most need that they can spare", askThem(me, them) === "WR");
   check("no angle without a room gap", theyNeed(me, me) === null && askThem(me, me) === null);
-  const lines = scoutAngles({ me: me as TeamBuild, them: them as TeamBuild, plan: "rebuilder", totalTeams: 12, tradesPossible: true });
+  const piece = (name: string, pos: "QB" | "RB" | "WR" | "TE", value: number, extra: Partial<ScoutPiece> = {}): ScoutPiece => ({ name, pos, age: 25, value, pastPeak: false, available: true, ...extra });
+  const roster = (rooms: Partial<Record<"QB" | "RB" | "WR" | "TE", ScoutPiece[]>>): ScoutRoster => ({
+    rooms: { QB: [], RB: [], WR: [], TE: [], ...rooms },
+    starters: { QB: 1, RB: 2, WR: 3, TE: 1 },
+  });
+  const mine = roster({ RB: [piece("Ace Back", "RB", 90), piece("Two Back", "RB", 70), piece("Hurt Back", "RB", 60, { available: false }), piece("Spare Back", "RB", 40)], TE: [piece("Top End", "TE", 80), piece("Spare End", "TE", 30)] });
+  const theirs = roster({ WR: [piece("W1", "WR", 90), piece("W2", "WR", 80), piece("W3", "WR", 70), piece("Spare Wide", "WR", 50)], QB: [piece("Old Arm", "QB", 60, { age: 36, pastPeak: true })], TE: [piece("Old End", "TE", 20, { age: 33, pastPeak: true })] });
+  const lines = scoutAngles({ me: me as TeamBuild, them: them as TeamBuild, plan: "rebuilder", totalTeams: 12, tradesPossible: true, myRoster: mine, theirRoster: theirs });
   check("three lines: they need, ask them, plan", lines.map((l) => l.kind).join(",") === "they_need,ask_them,plan", lines.map((l) => l.kind).join(","));
-  check("the they-need line names both ranks", lines[0].text === "Light at RB (12th of 12). Your RB room is 2nd: they need what you have.", lines[0].text);
-  check("the plan line prints the plan name, never an id", lines[2].text.startsWith("Patient build. ") && !lines[2].text.includes("rebuilder"), lines[2].text);
+  check("they-need names your first healthy spare past the starters", lines[0].text === "Light at RB (12th of 12). Yours is 2nd: offer Spare Back, your RB4.", lines[0].text);
+  check("ask-them names their spare", lines[1].text === "Elite at WR (1st of 12). Yours is 11th: ask for Spare Wide, their WR4.", lines[1].text);
+  check("a seller's plan line names their most valuable veteran", lines[2].text === "Patient build, so their veterans are for sale. Ask about Old Arm (QB, 36), their most valuable player past his peak years.", lines[2].text);
+  const buyer = scoutAngles({ me: me as TeamBuild, them: them as TeamBuild, plan: "win_now", totalTeams: 12, tradesPossible: true, myRoster: mine, theirRoster: theirs });
+  check("a buyer's plan line shops your spare in their thinnest other room", buyer[2]?.text === "Win-now push, so they pay for help now. Their TE room is 10th of 12: shop Spare End, your TE2, for a pick.", buyer[2]?.text);
+  check("Middle gets no sentence (OR20: no status recital)", scoutAngles({ me: me as TeamBuild, them: them as TeamBuild, plan: "balanced", totalTeams: 12, tradesPossible: true, myRoster: mine, theirRoster: theirs }).every((l) => l.kind !== "plan"));
   check("no trades possible (best ball), no angles", scoutAngles({ me: me as TeamBuild, them: them as TeamBuild, plan: "tank", totalTeams: 12, tradesPossible: false }).length === 0);
 
   console.log("2. The real-league snapshot (izzydabomb)");
@@ -62,7 +73,7 @@ async function main() {
   console.log = () => {};
   const { loadLeagueScout } = await import("../src/lib/scout/league-scout");
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
-  const { RoomGrid, TeamScoutCard, tradeNote } = await import("../src/components/scout/league-scout-view");
+  const { RoomGrid, ScoutOpponents, TeamScoutCard, tradeNote } = await import("../src/components/scout/league-scout-view");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   const now = new Date(snap.captured_at);
   const base = { username: "izzydabomb", season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, seasonStartDate: ns.season_start_date ?? null, now };
@@ -110,6 +121,13 @@ async function main() {
       }
     }
     check(`${s.leagueName}: every angle has its fact`, grounded);
+    // design-qa on #592: no sentence repeats across cards, and every plan line names a player.
+    const texts = teams.flatMap((t) => t.angles.map((a) => a.text));
+    check(`${s.leagueName}: no angle sentence appears on two cards`, new Set(texts).size === texts.length, texts.filter((x, i) => texts.indexOf(x) !== i).join(" | "));
+    check(`${s.leagueName}: every plan line names a player`, teams.every((t) => t.angles.filter((a) => a.kind === "plan").every((a) => !!a.player && a.text.includes(a.player))));
+    check(`${s.leagueName}: no "No direction yet" line`, !texts.some((x) => /No direction yet/.test(x)));
+    const roomAngles = teams.some((t) => t.angles.some((a) => a.kind !== "plan"));
+    check(`${s.leagueName}: the best-angles line leads when room angles exist`, !roomAngles || (s.best.length > 0 && s.best.length <= 3));
     if (s.trade.open === false && s.trade.reason === "best_ball") check(`${s.leagueName}: best ball prints no trade angles`, teams.every((t) => t.angles.length === 0));
     if (s.trade.open === false && s.trade.reason === "deadline_passed" && planKind) check(`${s.leagueName}: a closed dynasty window says when it reopens`, !!s.trade.reopens && (tradeNote(s.trade) ?? "").includes(s.trade.reopens));
   }
@@ -118,10 +136,11 @@ async function main() {
 
   console.log("3. The rendered page parts");
   const html = scouts
-    .map((s) => renderToStaticMarkup(<div><RoomGrid scout={s} />{s.teams.map((t) => <TeamScoutCard key={t.rosterId} t={t} totalTeams={s.totalTeams} />)}</div>))
+    .map((s) => renderToStaticMarkup(<div><RoomGrid scout={s} />{s.teams.filter((t) => t.isMe).map((t) => <TeamScoutCard key={t.rosterId} t={t} totalTeams={s.totalTeams} />)}<ScoutOpponents scout={s} /></div>))
     .join("");
   check("no engine ids on the page", !/\b(rebuilder|win_now|they_need|ask_them|best_ball|title_pct)\b/.test(html.replace(/id="[^"]*"/g, "")));
-  check("no em dashes", !html.includes("—"));
+  check("no em dashes", !html.includes("\u2014"));
+  check("closed windows label the odds as this season's", scouts.filter((x) => x.trade.open === false && x.teams.some((t) => t.titlePct != null)).every((x) => html.includes("this season")));
   check("every card links from the grid", scouts.every((s) => s.teams.filter((t) => t.build).every((t) => html.includes(`href="#team-${t.rosterId}"`))));
 
   console.log("4. Copy and wiring");

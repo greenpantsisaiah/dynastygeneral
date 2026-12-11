@@ -19,14 +19,14 @@ import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { BuildMap } from "@/components/home/build-map";
 import { ScoutEmailAsk } from "@/components/scout/scout-email-ask";
-import { RoomGrid, TeamScoutCard, tradeNote } from "@/components/scout/league-scout-view";
+import { RoomGrid, ScoutOpponents, ScoutProblem, TeamScoutCard } from "@/components/scout/league-scout-view";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { getNflState } from "@/lib/sleeper";
 import { loadLeagueScout, type LeagueScoutResult } from "@/lib/scout/league-scout";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { SCOUT_PATH } from "@/lib/landing/league-scout-copy";
+import { SCOUT_PATH, scoutProblemText } from "@/lib/landing/league-scout-copy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -69,10 +69,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 function Problem({ text, back }: { text: string; back: string }) {
   return (
     <Shell>
-      <p className="text-base text-foreground">{text}</p>
-      <Link href={back} className="text-sm font-semibold text-accent">
-        Try another username &rarr;
-      </Link>
+      <ScoutProblem text={text} back={back} />
     </Shell>
   );
 }
@@ -93,7 +90,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
   const nfl = await getNflState().catch(() => null);
   if (!nfl) {
     console.error("[league-scout:nfl-state]", "Sleeper /state/nfl did not load");
-    return <Problem back={back} text="Sleeper did not answer. Try again in a minute." />;
+    return <Problem back={back} text={scoutProblemText("sleeper_down", cleaned)} />;
   }
   let res: LeagueScoutResult;
   try {
@@ -107,22 +104,20 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
     });
   } catch (err) {
     console.error("[league-scout:load]", cleaned, err instanceof Error ? `${err.message}\n${err.stack}` : err);
-    return <Problem back={back} text="Sleeper did not answer. Try again in a minute." />;
+    return <Problem back={back} text={scoutProblemText("sleeper_down", cleaned)} />;
   }
   if (!res.ok) {
     return (
       <Problem
         back={back}
-        text={res.reason === "no_user" ? `No Sleeper account matches "${cleaned}". Check the spelling.` : `"${cleaned}" has no Sleeper football leagues this season.`}
+        text={scoutProblemText(res.reason === "no_user" ? "no_user" : "no_leagues", cleaned)}
       />
     );
   }
 
   const scout = res.scout;
   const picked = res.leagues.find((l) => l.leagueId === res.picked)!;
-  const note = scout ? tradeNote(scout.trade) : null;
   const me = scout?.teams.find((t) => t.isMe) ?? null;
-  const opponents = scout?.teams.filter((t) => !t.isMe) ?? [];
 
   return (
     <Shell>
@@ -148,7 +143,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
           <p className="text-sm text-muted">
             Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
           </p>
-          {me && <TeamScoutCard t={me} totalTeams={scout.totalTeams} />}
+          {me && <TeamScoutCard t={me} totalTeams={scout.totalTeams} thisSeason={scout.trade.open === false} />}
           <div className="grid items-start gap-4 lg:grid-cols-2">
           {scout.builds.some((b) => b.isMe) && (
             <BuildMap
@@ -161,13 +156,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
           )}
           <RoomGrid scout={scout} />
           </div>
-          <h2 className="mt-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Every opponent</h2>
-          {note && <p className="text-sm text-muted">{note}</p>}
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            {opponents.map((t) => (
-              <TeamScoutCard key={t.rosterId} t={t} totalTeams={scout.totalTeams} />
-            ))}
-          </div>
+          <ScoutOpponents scout={scout} />
         </>
       )}
       <ScoutEmailAsk username={cleaned} priceTag={priceShort(founderProOpen())} />

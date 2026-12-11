@@ -37,3 +37,10 @@ export const SCOUT_EMAIL_BUTTON = "Open all my leagues";
 
 /** The ad landing path (the ad URL carries utm tags; the form forwards them). */
 export const SCOUT_PATH = "/my-league";
+
+/** What the result page says when a username does not scout (the problem view). */
+export function scoutProblemText(reason: "no_user" | "no_leagues" | "sleeper_down", username: string): string {
+  if (reason === "no_user") return `No Sleeper account matches "${username}". Check the spelling.`;
+  if (reason === "no_leagues") return `"${username}" has no Sleeper football leagues this season.`;
+  return "Sleeper did not answer. Try again in a minute.";
+}

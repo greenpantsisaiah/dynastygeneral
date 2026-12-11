@@ -27,7 +27,7 @@ async function main() {
   console.warn = () => {};
   console.error = () => {};
   const { loadLeagueScout } = await import("../src/lib/scout/league-scout");
-  const { RoomGrid, TeamScoutCard, tradeNote } = await import("../src/components/scout/league-scout-view");
+  const { RoomGrid, ScoutOpponents, TeamScoutCard } = await import("../src/components/scout/league-scout-view");
   const { BuildMap } = await import("../src/components/home/build-map");
   const { ScoutEmailAsk } = await import("../src/components/scout/scout-email-ask");
   const { Ticker } = await import("../src/components/ui/ticker");
@@ -35,6 +35,23 @@ async function main() {
   const { priceShort } = await import("../src/lib/landing/pricing-includes");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   const args = { username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, seasonStartDate: ns.season_start_date ?? null, now: new Date(snap.captured_at) };
+  const wrap = (inner: React.ReactNode) =>
+    `<!doctype html><html class="${htmlClass}"><head>${base ? `<base href="${base}">` : ""}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground">${renderToStaticMarkup(
+      <main className="flex-1 bg-grid"><div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 pt-6 pb-16 sm:px-6 sm:pt-12">{inner}</div></main>,
+    )}</body></html>`;
+  // --problem=<username>: the view a username that does not scout gets, through the real loader.
+  const problemUser = arg("problem");
+  if (problemUser) {
+    const { ScoutProblem } = await import("../src/components/scout/league-scout-view");
+    const { scoutProblemText } = await import("../src/lib/landing/league-scout-copy");
+    const r = await loadLeagueScout({ ...args, username: problemUser }).catch(() => null);
+    console.warn = quiet.warn;
+    console.error = quiet.error;
+    const text = scoutProblemText(r == null ? "sleeper_down" : r.ok ? (() => { throw new Error(`${problemUser} scouts fine`); })() : r.reason, problemUser);
+    writeFileSync(outFile, wrap(<ScoutProblem text={text} back="/my-league" />));
+    console.log(`problem view: ${text}`);
+    return;
+  }
   const first = await loadLeagueScout(args);
   if (!first.ok) throw new Error(first.reason);
   const pickId = leaguePick ? first.leagues.find((l) => l.name.startsWith(leaguePick))?.leagueId : first.picked;
@@ -45,7 +62,6 @@ async function main() {
   const s = res.scout;
   const me = s.teams.find((t) => t.isMe)!;
   const picked = res.leagues.find((l) => l.leagueId === res.picked)!;
-  const note = tradeNote(s.trade);
   const body = renderToStaticMarkup(
     <main className="flex-1 bg-grid">
       <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 pt-6 pb-16 sm:px-6 sm:pt-12">
@@ -61,7 +77,7 @@ async function main() {
         <p className="text-sm text-muted">
           Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
         </p>
-        <TeamScoutCard t={me} totalTeams={s.totalTeams} />
+        <TeamScoutCard t={me} totalTeams={s.totalTeams} thisSeason={s.trade.open === false} />
         <div className="grid items-start gap-4 lg:grid-cols-2">
         <BuildMap
           teamAnchors
@@ -72,13 +88,7 @@ async function main() {
         />
         <RoomGrid scout={s} />
         </div>
-        <h2 className="mt-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Every opponent</h2>
-        {note && <p className="text-sm text-muted">{note}</p>}
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          {s.teams.filter((t) => !t.isMe).map((t) => (
-            <TeamScoutCard key={t.rosterId} t={t} totalTeams={s.totalTeams} />
-          ))}
-        </div>
+        <ScoutOpponents scout={s} />
         <ScoutEmailAsk username={username} priceTag={priceShort(true)} />
       </div>
     </main>,

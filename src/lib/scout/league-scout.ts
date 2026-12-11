@@ -41,7 +41,11 @@ import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import type { ChampionHistory, PostureCategory } from "@/lib/strategy/posture/types";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import { managerLabel } from "@/lib/coach/league-identity";
-import { scoutAngles, type ScoutAngle } from "./angles";
+import { bestAngles, scoutAngles, type ScoutAngle, type ScoutRoster } from "./angles";
+import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
+import { peakPosition } from "@/lib/players/age-curve";
+import { BUILD_POSITIONS, type BuildPos } from "@/lib/strategy/build/bands";
 
 export type ScoutLeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 
@@ -82,6 +86,8 @@ export interface LeagueScout {
   /** Me first, then opponents by roster value (strongest first). */
   teams: ScoutTeam[];
   builds: TeamBuild[];
+  /** The widest room gaps in the league, one per opponent, for the line above the cards (bestAngles). */
+  best: Array<{ rosterId: number; text: string }>;
 }
 
 export type LeagueScoutResult =
@@ -230,8 +236,32 @@ async function scoutOneLeague(args: {
   const tradesPossible = win.open || (win.reason === "deadline_passed" && planKind);
 
   const buildOf = new Map(builds.map((b) => [b.rosterId, b]));
+  // Named pieces per roster (the angle lines name a player, never a room alone when one fits).
+  const reqs = getHardStarterReqs(snap);
+  const rosterOf = (playerIds: string[]): ScoutRoster => {
+    const rooms = Object.fromEntries(BUILD_POSITIONS.map((p) => [p, [] as ScoutRoster["rooms"][BuildPos]])) as ScoutRoster["rooms"];
+    for (const id of playerIds) {
+      const raw = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; age?: number; injury_status?: string | null } | undefined;
+      const v = valueOf(id);
+      if (!raw || typeof v !== "number" || v <= 0) continue;
+      const pos = playerPosition(raw as Parameters<typeof playerPosition>[0]);
+      if (!pos || !(BUILD_POSITIONS as readonly string[]).includes(pos)) continue;
+      const age = typeof raw.age === "number" ? raw.age : null;
+      rooms[pos as BuildPos].push({
+        name: raw.full_name ?? [raw.first_name, raw.last_name].filter(Boolean).join(" "),
+        pos: pos as BuildPos,
+        age,
+        value: v,
+        pastPeak: peakPosition(pos, age) === "past",
+        available: !raw.injury_status || !UNAVAILABLE_STATUSES.has(raw.injury_status),
+      });
+    }
+    for (const p of BUILD_POSITIONS) rooms[p].sort((a, b) => b.value - a.value);
+    return { rooms, starters: Object.fromEntries(BUILD_POSITIONS.map((p) => [p, reqs[p] ?? 1])) as ScoutRoster["starters"] };
+  };
   const meRoster = snap.rosters.find((r) => r.is_me) ?? null;
   const myBuild = meRoster ? buildOf.get(meRoster.roster_id) ?? null : null;
+  const myRoster = meRoster ? rosterOf(meRoster.player_ids) : null;
   const teams: ScoutTeam[] = snap.rosters.map((r) => {
     const valueRank = rosterValueRank({ snap, rosterId: r.roster_id, valueOf });
     const odds = leagueOdds?.[r.roster_id] ?? null;
@@ -265,9 +295,10 @@ async function scoutOneLeague(args: {
       titlePct: odds?.title_pct ?? null,
       playoffPct: odds?.playoff_pct ?? null,
       build,
-      angles: r.is_me ? [] : scoutAngles({ me: myBuild, them: build, plan, totalTeams, tradesPossible }),
+      angles: r.is_me ? [] : scoutAngles({ me: myBuild, them: build, plan, totalTeams, tradesPossible, myRoster, theirRoster: rosterOf(r.player_ids) }),
     };
   });
   teams.sort((a, b) => Number(b.isMe) - Number(a.isMe) || (a.valueRank ?? 99) - (b.valueRank ?? 99));
-  return { leagueId: lg.league_id, leagueName: lg.name.trim(), kind, totalTeams, trade, teams, builds };
+  const best = bestAngles(teams.filter((t) => !t.isMe), myBuild);
+  return { leagueId: lg.league_id, leagueName: lg.name.trim(), kind, totalTeams, trade, teams, builds, best };
 }
