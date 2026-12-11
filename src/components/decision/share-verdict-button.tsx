@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { track } from "@/lib/analytics";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 type ShareMode = "incoming" | "outbound";
 
@@ -79,7 +80,7 @@ export function ShareVerdictButton(props: Props) {
       setState({
         kind: "error",
         message:
-          err instanceof Error ? err.message : "Couldn't create share link.",
+          friendlyFetchError(err, { action: "the share link", retry: "try again." }),
       });
     }
   }

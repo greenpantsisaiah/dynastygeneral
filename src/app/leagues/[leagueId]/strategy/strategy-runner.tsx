@@ -9,6 +9,7 @@ import {
   readPaywallReason,
   type PaywallReason,
 } from "@/components/billing/paywall-modal";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 type ApiResponse =
   | {
@@ -64,9 +65,7 @@ export function StrategyRunner({
       setResult({
         ok: false,
         error:
-          err instanceof Error
-            ? err.message
-            : "Engine didn't respond. Retry in a moment.",
+          friendlyFetchError(err, { action: "the engine's answer", retry: "retry in a moment." }),
       });
     } finally {
       setLoading(false);
