@@ -18,8 +18,10 @@
  * - Pure functions here; the route does the Stripe and Supabase IO.
  */
 
+import { SITE_ORIGIN } from "@/lib/site-url";
+
 export const WEBHOOK_PATH = "/api/stripe/webhook";
-export const CANONICAL_ORIGIN = "https://www.dynastygeneral.app";
+export const CANONICAL_ORIGIN = SITE_ORIGIN;
 /** Hosts that serve this app; an endpoint on one of them is ours. */
 export const APP_HOSTS = new Set(["dynastygeneral.app", "www.dynastygeneral.app"]);
 /** An event younger than this may still be on its first try. */

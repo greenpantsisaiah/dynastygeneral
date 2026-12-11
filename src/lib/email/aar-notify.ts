@@ -49,7 +49,7 @@ export type AarNotifyArgs = {
   ownerName: string;
   leagueName: string;
   leagueId: string;
-  appUrl: string; // base URL, e.g. https://dynastygeneral.app
+  appUrl: string; // base URL, siteOrigin() (https://www.dynastygeneral.app)
 };
 
 export async function sendAarReadyEmail(

@@ -17,8 +17,8 @@ async function main() {
   const snap = loadRealLeagueSnapshot(username, { allowStale: true });
   installSnapshotFetch(snap);
   const b = await buildWelcomeBrief({
-    username, displayName: snap.user.display_name, tier: "free", appUrl: "https://dynastygeneral.app",
-    unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?u=x", mailingAddress: "1 Sample Street, Chicago, IL",
+    username, displayName: snap.user.display_name, tier: "free", appUrl: "https://www.dynastygeneral.app",
+    unsubscribeUrl: "https://www.dynastygeneral.app/api/email/unsubscribe?u=x", mailingAddress: "1 Sample Street, Chicago, IL",
     logTag: "render", now: new Date(snap.captured_at),
   });
   if ("error" in b) throw new Error(b.error);
