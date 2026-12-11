@@ -310,6 +310,7 @@ async function main() {
     const hardFail = scrubbed.leaked.length ? `OR21: printed field name(s) ${scrubbed.leaked.join(", ")}` : null;
     if (hardFail) verdict = "baseline";
     spent += cost;
+    spendSoFar = spent;
     results.push({
       id: row.id,
       category: row.category ?? null,
@@ -381,6 +382,14 @@ async function main() {
   }
   console.log(`\n${note}`);
 }
+
+/**
+ * Dollars spent by this run so far, printed as one machine-readable line on
+ * every exit (cap reached, finished, or crashed). The monthly budget check
+ * (scripts/coach-eval-budget.ts) reads it back from earlier runs' logs.
+ */
+let spendSoFar = 0;
+process.on("exit", () => console.log(`COACH_EVAL_SPEND_USD=${spendSoFar.toFixed(2)}`));
 
 main().catch((err) => {
   console.error("[coach-eval]", err?.message, err?.stack);
