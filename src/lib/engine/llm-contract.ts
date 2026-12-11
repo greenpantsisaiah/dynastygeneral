@@ -24,7 +24,12 @@ import {
   SUPERFLEX_PICK_MULTIPLIER,
   startupPickValue,
 } from "@/lib/players/future-picks";
-import { scoringValueByIds } from "@/lib/players/value-mode";
+import {
+  futurePickPriceList,
+  scoredFuturePickValues,
+  scoringValueByIds,
+  type FuturePickPrice,
+} from "@/lib/players/value-mode";
 
 /**
  * Operational rules the LLM consults before making any
@@ -125,12 +130,25 @@ export type TradePricing = {
     string,
     { value: number; overall_rank: number | null; position_rank: number | null }
   >;
+  /**
+   * The CURRENT draft's slots (1.01, 2.05...) on the startup scale. Only
+   * while that draft is ahead or live (pre_draft / drafting / paused);
+   * empty once it is complete, because a startup slot is not a future
+   * rookie pick (2026-12-10: Coach priced a 2028 1st off this list).
+   */
   pick_values: Array<{
     pick_label: string;
     pick_no: number;
     round: number;
     ktc_value: number;
   }>;
+  /**
+   * Future rookie picks ("2028 1st", "2027 1st (late)") on the SAME scale
+   * as player_values, from `scoredFuturePickValues` (the price the sell
+   * cards and the pasted-offer check use). Already priced for the year
+   * out: never apply a year discount on top. A pick not listed is unpriced.
+   */
+  future_pick_values: FuturePickPrice[];
   /** Multiplier applied to pick values for SF leagues (rookie QB premium). */
   sf_pick_multiplier: number;
 };
@@ -422,23 +440,75 @@ export async function buildTradePricing(args: {
     };
   }
 
-  const pricedSchedule = picksToPrice.map((p) => ({
-    pick_label: p.pick_label,
-    pick_no: p.pick_no,
-    round: p.round,
-    ktc_value: Math.round(startupPickValue(p.pick_no) * sfMult),
-  }));
+  const picks = await buildPickPricing({
+    draftStatus: snap.draft.status,
+    season: snap.season,
+    leagueType: snap.league_type,
+    isSuperflex: isSF,
+    isPpr: snap.scoring.includes("PPR"),
+    isHalfPpr: snap.scoring.includes("half-PPR"),
+    scoredById: Object.fromEntries(Object.entries(player_values).map(([id, v]) => [id, v.value])),
+    picksToPrice,
+  });
 
   return {
-    scale_note:
-      "KTC-anchored startup-pick value scale 2026-04-22, 0-100 (format-multiplied for SF). Player values from FantasyCalc 2026-04-24, normalized to same 0-100 scale so picks and players compose arithmetically.",
+    scale_note: PRICING_SCALE_NOTE,
     fairness_band_pct: 15,
     player_values_present: playerValueMap.size > 0,
     player_value_count: playerValueMap.size,
     player_values,
-    pick_values: pricedSchedule,
+    pick_values: picks.pick_values,
+    future_pick_values: picks.future_pick_values,
     sf_pick_multiplier: sfMult,
   };
+}
+
+export const PRICING_SCALE_NOTE =
+  "One 0-100 scale. player_values: FantasyCalc through the scoring seam. future_pick_values: future rookie picks on that same scale, already priced for how far out they are (no extra year discount). pick_values: current-draft slots only, present only while that draft is ahead or live. Sides compose by plain addition.";
+
+/**
+ * The pick half of every LLM pricing block (Coach and the decision
+ * endpoints). Two kinds of pick, never mixed:
+ * - `pick_values`: the CURRENT draft's slots on the startup scale, only
+ *   while that draft is ahead or live (pre_draft / drafting / paused).
+ * - `future_pick_values`: future rookie picks from `scoredFuturePickValues`
+ *   on the player scale (none in redraft).
+ * Bug class avoided: 2026-12-10, Coach priced a 2028 1st off the startup
+ * curve plus a hand year discount (60 vs the market's 22).
+ */
+export async function buildPickPricing(args: {
+  draftStatus: string | null | undefined;
+  season: string;
+  leagueType: string | null | undefined;
+  isSuperflex: boolean;
+  isPpr: boolean;
+  isHalfPpr: boolean;
+  scoredById: Record<string, number>;
+  picksToPrice: Array<{ pick_label: string; pick_no: number; round: number }>;
+}): Promise<Pick<TradePricing, "pick_values" | "future_pick_values">> {
+  const sfMult = args.isSuperflex ? SUPERFLEX_PICK_MULTIPLIER : 1.0;
+  const draftOpen = ["pre_draft", "drafting", "paused"].includes(args.draftStatus ?? "");
+  const pick_values = draftOpen
+    ? args.picksToPrice.map((p) => ({
+        pick_label: p.pick_label,
+        pick_no: p.pick_no,
+        round: p.round,
+        ktc_value: Math.round(startupPickValue(p.pick_no) * sfMult),
+      }))
+    : [];
+  const future_pick_values =
+    args.leagueType === "redraft"
+      ? []
+      : futurePickPriceList(
+          await scoredFuturePickValues({
+            isSuperflex: args.isSuperflex,
+            isPpr: args.isPpr,
+            isHalfPpr: args.isHalfPpr,
+            scoredById: args.scoredById,
+          }),
+          args.season,
+        );
+  return { pick_values, future_pick_values };
 }
 
 /**

@@ -20,6 +20,7 @@ import { parseEmailList } from "@/lib/email/send-guard";
 import { briefFrom } from "@/lib/email/sender";
 import { WELCOME_BRIEF_TEMPLATE_VERSION } from "@/lib/email/welcome-brief";
 import { buildWelcomeBrief } from "@/lib/email/welcome-send";
+import { siteOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export async function GET(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "pass ?username=<sleeper name>" }, { status: 400 });
   }
   const format = url.searchParams.get("format") ?? "html";
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const appUrl = siteOrigin();
   const address = resolveMailingAddress();
   const brief = await buildWelcomeBrief({
     username,

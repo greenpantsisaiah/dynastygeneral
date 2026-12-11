@@ -44,7 +44,9 @@ async function main() {
   const { ContendOrSellCard } = await import("../src/components/league/contend-or-sell-card");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const React = await import("react");
+  const { formatShare } = await import("../src/lib/strategy/verdict/format-odds");
   let holdPairs = 0;
+  let fairShareChecks = 0;
 
   let leaguesChecked = 0;
   let movesSeen = 0;
@@ -135,6 +137,22 @@ async function main() {
               ? { player: verdict.candidates[0].player.name, buyer: weekCall.manager }
               : null;
           const plan = deskLeague?.plan ? planCardFor(deskLeague, deskLeague.plan, nfl.season_start_date ?? null, planSale, false, { now }) : null;
+          // Issue #362: an average team's 1-in-N share is the yardstick for the
+          // title chance, so it prints beside "win the league", never on the
+          // playoff line ("Playoffs 50% · fair share 8%" read as 6x a fair share).
+          // Both card variants: trades open, and trades closed (best ball, past the deadline).
+          const closedHtml = renderToStaticMarkup(
+            React.createElement(ContendOrSellCard, { verdict: { ...verdict, trade_window: { ...verdict.trade_window, open: false } }, view }),
+          );
+          for (const [variant, h] of [["open", html], ["closed", closedHtml]] as const) {
+            const lines = (h.match(/<(h3|p)[^>]*>[\s\S]*?<\/\1>/g) ?? []).map((l) => l.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " "));
+            const share = `an average team has ${formatShare(verdict.league.fair_title_share)}`;
+            const playoffLine = lines.find((l) => /Playoffs/.test(l)) ?? "";
+            const titleLine = lines.find((l) => /win the league/i.test(l)) ?? "";
+            fairShareChecks++;
+            check(`${name}: ${variant} card never pairs a share with the playoff chance (#362)`, !/fair share|average team/i.test(playoffLine), playoffLine);
+            check(`${name}: ${variant} card prints the average-team share beside the title chance (#362)`, titleLine.includes(share), titleLine);
+          }
           const sellsAsMove = /(^|\s)(Lean sell|Sell)\s*:|· (Sell|Lean sell)\.|Sell to contenders/.test(text);
           if (plan) {
             check(
@@ -169,6 +187,12 @@ async function main() {
     }
   }
   check(`checked at least one league`, leaguesChecked > 0);
+  check(`the fixture renders at least one keep-or-sell card for the fair-share pairing (#362)`, fairShareChecks > 0, `${fairShareChecks}`);
+  // #362 AC 2: every share in a component prints through formatShare, never an inline round.
+  for (const f of ["contend-or-sell-card.tsx", "season-strip.tsx"]) {
+    const src = readFileSync(join(__dirname, "..", "src", "components", "league", f), "utf8");
+    check(`${f}: fair share prints through formatShare (#362)`, !/fair_title_share \* 100/.test(src) && !/fair share \{/.test(src));
+  }
   check(`at least one held keep-or-sell card with trades open (the fixture exercises #564)`, holdPairs > 0, `${holdPairs}`);
   check(`at least one league has a move this week (the fixture exercises the lead rule)`, movesSeen > 0, `${movesSeen}`);
 

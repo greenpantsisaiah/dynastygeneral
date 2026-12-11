@@ -1,13 +1,13 @@
 /**
  * Loads the prices for one pasted offer: players from the decision
  * context's trade-pricing values (the value seam), future rookie picks from
- * `resolveFuturePickValues` aligned with `alignPicksToScoring`, the same
+ * `scoredFuturePickValues` (the one future-pick price), the same
  * pick prices the sell cards' asks use (`attachAskLadders`). Redraft
  * leagues have no picks to price.
  */
 import { resolvePlayers } from "@/lib/players/cache";
-import { futurePickKey, resolveFuturePickValues } from "@/lib/players/values";
-import { alignPicksToScoring } from "@/lib/players/value-mode";
+import { futurePickKey } from "@/lib/players/values";
+import { scoredFuturePickValues } from "@/lib/players/value-mode";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import type { DecisionContext } from "./context";
 import { normalizeName, priceOffer, type OfferValues, type PlayerRef } from "./offer-values";
@@ -32,14 +32,14 @@ export async function loadOfferValues(
   if (ctx.league.format_type !== "redraft") {
     const hl = ctx.league.scoring_highlights;
     const isHalfPpr = hl.some((s) => /half.?PPR/i.test(s));
-    const market = await resolveFuturePickValues({
+    const scoredById: Record<string, number> = {};
+    for (const [id, v] of Object.entries(values)) scoredById[id] = v.value;
+    pickValues = await scoredFuturePickValues({
       isSuperflex: ctx.league.is_superflex,
       isPpr: hl.some((s) => /\bPPR\b/i.test(s)) && !isHalfPpr,
       isHalfPpr,
+      scoredById,
     });
-    const scoredById: Record<string, number> = {};
-    for (const [id, v] of Object.entries(values)) scoredById[id] = v.value;
-    pickValues = alignPicksToScoring({ ...market, scoredById });
   }
 
   return priceOffer({

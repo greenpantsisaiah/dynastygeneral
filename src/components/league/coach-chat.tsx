@@ -32,6 +32,8 @@ import {
 } from "@/components/billing/paywall-modal";
 import { UsageChip } from "@/components/billing/usage-meter";
 import { track } from "@/lib/analytics";
+import { friendlyFetchError, isNetworkError, isTimeoutError } from "@/lib/http/fetch-error";
+import { COACH_CLIENT_TIMEOUT_MS } from "@/lib/coach/time-budget";
 import { getActivePlayCommitments } from "@/lib/plays-storage";
 
 type Role = "user" | "assistant";
@@ -364,6 +366,11 @@ export function CoachChat({
       setDraft("");
       setPendingBeat(null);
       setPending(true);
+      const sentAt = Date.now();
+      // Give up when the server can no longer be working on it (its 60 s
+      // limit plus network), with a sentence that says so, never a spinner.
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), COACH_CLIENT_TIMEOUT_MS);
       try {
         const url = new URL(
           `/api/coach/${leagueId}`,
@@ -372,6 +379,7 @@ export function CoachChat({
         url.searchParams.set("username", username);
         const res = await fetch(url.toString(), {
           method: "POST",
+          signal: controller.signal,
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             history: updated.slice(0, -1).map((m) => ({
@@ -439,11 +447,32 @@ export function CoachChat({
           turn_count: final.filter((m) => m.role === "user").length,
         });
       } catch (err) {
-        // Network / unexpected error path. Idempotent if already
-        // restored above. The user's question text is their WORK.
+        // The connection dropped or timed out with no response. The server
+        // may still have finished and saved the reply (2026-12-11, "Failed to
+        // fetch" on a trade question): look for it before calling it a miss.
+        if (isNetworkError(err) || isTimeoutError(err)) {
+          const recovered = await recoverReply(leagueId, message, sentAt);
+          if (recovered) {
+            const final = [
+              ...updated,
+              { role: "assistant" as const, content: recovered, ts: Date.now() },
+            ].slice(-MAX_HISTORY);
+            writeHistory(leagueId, final);
+            setDraft("");
+            return;
+          }
+          writeHistory(leagueId, history);
+        }
+        // The user's question text is their WORK: it goes back in the box.
         restoreDraft();
-        setError(err instanceof Error ? err.message : String(err));
+        setError(
+          friendlyFetchError(err, {
+            action: "Coach's answer",
+            retry: "your question is still in the box; tap Send again.",
+          }),
+        );
       } finally {
+        window.clearTimeout(timer);
         setPending(false);
       }
     },
@@ -686,9 +715,6 @@ export function CoachChat({
 
       {/* Input form. Sticky at bottom of panel; below content on page. */}
       <form
-        // Phones: the floating What's new / Feedback pills step aside
-        // while this input is in their band (floating-pills.ts).
-        data-floating-avoid=""
         className={
           isPanel
             ? "border-t border-border-soft px-3 py-3"
@@ -843,4 +869,35 @@ function CopyButton({ text }: { text: string }) {
       {copied ? "Copied" : "Copy"}
     </button>
   );
+}
+
+/**
+ * A reply the server saved for this question after the browser lost the
+ * connection. Coach writes every signed-in turn to chat_history; the history
+ * route returns it. Matches the newest question with this exact text, sent
+ * no earlier than a few minutes before this send (server and device clocks
+ * differ), followed by an assistant reply.
+ */
+async function recoverReply(
+  leagueId: string,
+  message: string,
+  sentAt: number,
+): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/coach/${leagueId}/history`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const { messages } = (await res.json()) as {
+      messages: Array<{ role: string; content: string; ts: number }>;
+    };
+    for (let i = messages.length - 2; i >= 0; i--) {
+      const q = messages[i];
+      const a = messages[i + 1];
+      if (q.role !== "user" || q.content.trim() !== message) continue;
+      if (q.ts < sentAt - 5 * 60_000) return null;
+      return a?.role === "assistant" && a.content.trim() ? a.content : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }

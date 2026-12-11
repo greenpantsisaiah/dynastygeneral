@@ -54,6 +54,7 @@ import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscr
 import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
 import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
 import { briefItemRows } from "@/lib/decisions/emailed-calls";
+import { siteOrigin } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -143,7 +144,7 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
   const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const appUrl = siteOrigin();
   const from = briefFrom();
 
   const nfl = await getNflState();

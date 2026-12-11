@@ -38,6 +38,7 @@ import { OPT_OUT, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { isSubscribed, optOutKinds } from "@/lib/email/subscriptions";
 import { flagOn } from "@/lib/flags/server";
 import { effectiveTier } from "@/lib/auth/session";
+import { siteOrigin } from "@/lib/site-url";
 
 /** notifications.kind for a sent welcome (one per account, ever). */
 export const WELCOME_KIND = "welcome_brief";
@@ -208,7 +209,7 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     const apiKey = process.env.RESEND_API_KEY;
     const mailingAddress = resolveMailingAddress()?.value;
     const replyTo = process.env.EMAIL_REPLY_TO?.trim();
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+    const appUrl = siteOrigin();
     const unsub = unsubscribeUrl(appUrl, userId, "welcome");
     if (!apiKey || !mailingAddress || !replyTo || !unsub) {
       console.error("[welcome-brief:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, unsubscribe: !unsub }));
@@ -324,7 +325,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
   const apiKey = process.env.RESEND_API_KEY;
   const mailingAddress = resolveMailingAddress()?.value;
   const replyTo = process.env.EMAIL_REPLY_TO?.trim();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const appUrl = siteOrigin();
   const list = new Set(parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(replyTo));
   if (!apiKey || !mailingAddress || !replyTo || list.size === 0) {
     console.error("[welcome-notice:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, preview_list: list.size === 0 }));

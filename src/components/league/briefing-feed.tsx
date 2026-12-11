@@ -36,6 +36,7 @@ import {
   type PaywallReason,
 } from "@/components/billing/paywall-modal";
 import { track } from "@/lib/analytics";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 // Stable empty references for SSR snapshots. useSyncExternalStore
 // requires server snapshots to return the SAME reference each call.
@@ -206,7 +207,7 @@ export function BriefingFeed({
       appendBriefings(leagueId, data.briefings);
       track({ event: "briefing_generated", league_id: leagueId });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(friendlyFetchError(err, { action: "the briefing", retry: "try again." }));
     } finally {
       setRunning(false);
     }

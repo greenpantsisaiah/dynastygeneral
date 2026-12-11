@@ -9,9 +9,18 @@ name: Funnel weekly
 # Needs (repo settings): secret HEALTH_TOKEN (the same one incident-watch
 # uses). Optional variable PROD_URL.
 
+#
+# GitHub delays and drops scheduled runs here (Dec 7 2026 the Monday run
+# never fired, #505), so Monday's run has two Tuesday catch-ups, off the
+# top of the hour (GitHub's busiest minute). Scheduled runs set
+# ONCE_PER_PERIOD, so a catch-up posts only when the week's comment is
+# missing.
+
 on:
   schedule:
-    - cron: "0 21 * * 1"
+    - cron: "13 21 * * 1"
+    - cron: "23 2 * * 2"
+    - cron: "37 13 * * 2"
   workflow_dispatch:
     inputs:
       weeks:
@@ -47,3 +56,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WEEKS: ${{ inputs.weeks || '6' }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          ONCE_PER_PERIOD: ${{ github.event_name == 'schedule' && '1' || '0' }}

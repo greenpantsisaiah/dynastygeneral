@@ -32,6 +32,7 @@ console.log("\n── contend-or-sell terms are registered ──");
 for (const id of [
   "playoff_odds@v2",
   "title_odds@v2",
+  "title_odds@v3",
   "title_odds_delta@v2",
   "value_decay@v1",
   "contender_premium@v1",

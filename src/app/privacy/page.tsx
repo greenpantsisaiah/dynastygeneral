@@ -80,6 +80,17 @@ export default function PrivacyPage() {
                   sign in later with Google on the same address or with a
                   one-time sign-in link we email you.
                 </li>
+                <li>
+                  Which parts of the app you use while signed in: when you
+                  open your home page or a league page, ask Coach a
+                  question, or arrive from one of our emails, we store the
+                  event, the time, your account id, the league id and which
+                  email the link came from. Not your chat text, email
+                  address, IP address or Sleeper username. We use it only
+                  to count how many new accounts find a first useful read
+                  and come back a week later. These usage records are
+                  kept for 400 days, then deleted.
+                </li>
               </ul>
               <p className="mt-4">
                 <strong>When you get our emails:</strong>
@@ -210,9 +221,10 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   Your email address is used for the weekly brief, sign-in
-                  links, and account notices. Unsubscribing stops the
-                  weekly brief and the game-day email; sign-in links still
-                  arrive when you ask for one.
+                  links, and account notices. Each email's unsubscribe link
+                  stops that email, and the page it opens also offers to
+                  stop every email; sign-in links still arrive when you ask
+                  for one.
                 </li>
                 <li>
                   The calls our emails and the app made, and how they

@@ -725,6 +725,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "this week's lineup call is the same game-day read /home's lineup card and the Game Day email print (launch gate 2026-12-04)",
     },
     {
+      field: "injury_status",
+      derivedFrom: "findInjuredStarterClaims(",
+      note: "every priceable player carries Sleeper's tag, and the post-model check reads the same statused list (#563: Maye called a usable starter while Out)",
+    },
+    {
       field: "league_state",
       derivedFrom: "tradeWindow(",
       note: "trades-closed state comes from the tradeWindow canonical on every turn, not only inside the flagged contend_or_sell verdict",
