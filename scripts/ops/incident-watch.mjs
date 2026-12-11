@@ -319,6 +319,41 @@ async function main() {
     }
   }
 
+  // Stripe webhook delivery (src/lib/stripe/webhook-health.ts): POST points
+  // our endpoint at the www URL if it drifted (the apex 307 redirect Stripe
+  // will not follow, 2026-12-11), resends undelivered events, and writes any
+  // paid subscription the webhook missed. Still unhealthy after the repair is
+  // an incident, so the team hears before Stripe emails Isaiah.
+  if (HEALTH_TOKEN) {
+    try {
+      const res = await fetchT(`${PROD_URL}/api/ops/stripe-webhook?t=${Date.now()}`, { method: "POST", headers: { authorization: `Bearer ${HEALTH_TOKEN}` } }, 60_000);
+      const body = await res.json().catch(() => null);
+      const now = Date.now();
+      if (!body || !body.ok) {
+        console.log(`stripe webhook: /api/ops/stripe-webhook returned ${res.status} ${body?.error ?? ""}`);
+        if (res.status !== 404) incidents.push({ fingerprint: fnv1a("stripe-webhook|check-failed"), source: "billing", key: "/api/stripe/webhook", message: `The Stripe webhook check could not run (${res.status} ${body?.error ?? ""}). Payments may not be reaching the app.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+      } else {
+        for (const e of body.endpoints ?? []) console.log(`stripe webhook ${e.id}: ${e.url} (${e.status})`);
+        for (const r of body.repaired ?? []) console.log(`stripe webhook repaired: ${r}`);
+        for (const f of body.fulfilled ?? []) console.log(`stripe subscription fulfilled: ${f}`);
+        if ((body.resent ?? []).length) console.log(`stripe events resent: ${body.resent.length}`);
+        if (!body.healthy) {
+          const parts = [
+            ...(body.issues ?? []).map((i) => `endpoint ${i.id} ${i.url}: ${i.detail}`),
+            ...(body.probes ?? []).filter((p) => !p.ok).map((p) => `probe ${p.url}: ${p.status} ${p.detail}`),
+            ...((body.undelivered_events ?? []).length ? [`${body.undelivered_events.length} event(s) Stripe could not deliver in the last 24 hours`] : []),
+            ...((body.unsynced_subscriptions ?? []).length ? [`${body.unsynced_subscriptions.length} paid subscription(s) not Pro in the app`] : []),
+            ...(body.errors ?? []),
+            ...(!(body.endpoints ?? []).some((e) => e.url === body.canonical && e.status === "enabled") ? [`no enabled Stripe endpoint at ${body.canonical}`] : []),
+          ];
+          incidents.push({ fingerprint: fnv1a("stripe-webhook|unhealthy"), source: "billing", key: "/api/stripe/webhook", message: `Stripe webhooks are not reaching the app after the automatic repair: ${parts.join("; ")}. Paid users may not get Pro and money alerts may not send. See /api/ops/stripe-webhook.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+        }
+      }
+    } catch (err) {
+      console.log(`stripe webhook unreachable: ${err?.message ?? err}`);
+    }
+  }
+
   if (log.failed) {
     const now = Date.now();
     incidents.push({ fingerprint: fnv1a("watch|incident-log"), source: "probe", key: "/api/ops/incidents", message: log.note, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });

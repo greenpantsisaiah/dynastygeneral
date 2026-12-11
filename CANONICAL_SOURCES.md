@@ -69,6 +69,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new build / archetype / "team identity" string computed in a surface, per-league thirds, or an image route that fetches Sleeper or draws unsigned input.
 - **Bug class avoided**: 2026-12-05 builds research found about 61 build strings from 8 labelers and none that placed a team against its league. Locked by `evals/team-build.test.ts` (real-league snapshot).
 
+### Stripe webhook delivery (inbound webhooks never redirect)
+
+- **Canonical**: `canonicalWebhookUrl`, `endpointIssues`, `judgeProbe`, `undelivered`, `unsyncedSubscriptions` in `src/lib/stripe/webhook-health.ts`; the one subscription write path `upsertSubscription` in `src/lib/billing/subscription-sync.ts` (webhook and reconcile both); the check and repair `/api/ops/stripe-webhook` (HEALTH_TOKEN; GET reports, POST repairs), called hourly by the incident watch.
+- **Rule**: an inbound webhook URL is the final origin (`https://www.dynastygeneral.app`), never a URL that redirects or sits behind auth or deployment protection. The watch points a drifted Stripe endpoint back at www, resends undelivered events (the webhook dedups by event id and sends the money alert), writes any paid subscription the webhook missed, and opens an incident if still unhealthy. A failed webhook handler releases its dedup row so Stripe's retry runs again.
+- **Anti-pattern**: a webhook endpoint on the apex host, a proxy matcher or redirect over `/api`, a second subscription writer, or a dedup that turns a retry of a failed event into a 200.
+- **Bug class avoided**: 2026-12-11 Stripe email: endpoint "Dynasty Copilot Production" on the apex failed 11 times since Dec 8 (307 to www, which Stripe does not follow); Stripe was the only detector. Same root as issue 169 (#291). Locked by `evals/stripe-webhook-health.test.ts`.
+
 ### Production incident log
 
 - **Canonical**: `recordIncident` / `recordIncidentSoon` / `withCronIncidents` in `src/lib/ops/incidents.ts`; read by `/api/ops/incidents` and the hourly incident watch. Contract: `docs/team/INCIDENTS.md`.

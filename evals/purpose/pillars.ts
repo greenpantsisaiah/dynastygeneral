@@ -606,6 +606,14 @@ export const PILLARS: Pillar[] = [
         test: "evals/founder-pro-price.test.ts",
         gap: "Checked in code and on the price guard; not yet walked through Stripe test-mode checkout in a browser.",
       },
+      {
+        id: "stripe-webhook-delivers",
+        story: "A user pays for Founder Pro and the app makes them Pro and tells Isaiah the same day, even if Stripe's webhook failed.",
+        passes_when: "Our Stripe endpoint is the www URL with no redirect or auth gate in front of it; the hourly watch repairs a drifted endpoint, resends undelivered events, writes any paid subscription the webhook missed, and opens an incident if it is still unhealthy.",
+        status: "partial",
+        test: "evals/stripe-webhook-health.test.ts",
+        gap: "Rules and repair checked in code; the live state is read by the hourly incident watch, not by a browser journey.",
+      },
     ],
   },
 ];
