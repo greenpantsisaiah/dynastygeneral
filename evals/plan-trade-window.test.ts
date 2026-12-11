@@ -76,8 +76,11 @@ async function main() {
     const tw = l.tradeWindow;
     const name = l.leagueName.trim();
     check(`${name}: trades read closed in week ${playoffWeek}`, !!tw && !tw.open, JSON.stringify(tw));
-    check(`${name}: the hold names the deadline week and the reopen date`, card.move.kind === "hold" && /trades closed after week \d+/.test(card.move.text) && /reopen after the league's last game, about \w{3} \w{3} \d+/.test(card.move.text), card.move.text);
+    check(`${name}: the hold names the deadline week and the reopen date`, card.move.kind === "hold" && /trades closed after week \d+/.test(card.move.text) && /reopen about \w{3} \w{3} \d+/.test(card.move.text), card.move.text);
     check(`${name}: never "no trade read"`, !/no trade read/i.test(card.move.text), card.move.text);
+    if (l.playoff?.status.kind === "eliminated" || l.playoff?.status.kind === "consolation") {
+      check(`${name}: out of the title race, so no "lineup is the lever" line`, !/lever is the lineup/.test(card.move.text), card.move.text);
+    }
     if (l.plan && ["rebuilder", "teardown", "tank"].includes(l.plan.category) && l.plan.nextFirsts.length) {
       check(`${name}: a build's hold names where its 1sts land`, !!card.pickSlots, card.move.text);
     }

@@ -185,9 +185,11 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   } else if (clock.tradesClosed) {
     const closed = clock.deadlineWeek != null ? `${lg}trades closed after week ${clock.deadlineWeek}` : `${lg}trades are closed`;
     // One sentence, so a second league past the same deadline never repeats this one word for word.
-    // Sleeper does not document the reopen moment, so the date is "about" (tradeReopens).
-    const reopen = clock.reopenLabel ? ` and reopen after ${clock.leagueName ? "the" : "your"} league's last game, about ${clock.reopenLabel}` : "";
-    const lever = !build ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
+    // Sleeper does not document the reopen moment (after the league's last game), so the date is "about" (tradeReopens).
+    // OR7: deadline week and reopen date, no restated reason (design-qa #598).
+    const reopen = clock.reopenLabel ? ` and reopen about ${clock.reopenLabel}` : "";
+    // A team out of the title race has no lineup lever left this season; its picks are the stake (pick-slot line below).
+    const lever = !build && !clock.outOfRace ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
     // Trades closed: the picks are the plan's stake until they reopen, so name where they land (#258 AC 3).
     // A contender's own late 1st is not the story; a build, a team out of the race, or a team holding another team's 1st is.
     const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02) || !!clock.outOfRace;
