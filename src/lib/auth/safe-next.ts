@@ -1,7 +1,7 @@
 /**
  * Same-origin guard for `next` redirect params used in the auth flow.
  * Prevents open-redirect phishing where an attacker shares
- * `https://dynastygeneral.app/login?next=https://evil.example` and the user
+ * `https://www.dynastygeneral.app/login?next=https://evil.example` and the user
  * lands on evil.example after sign-in.
  *
  * Rule: `next` must be ONE path that starts with a single "/". After decoding

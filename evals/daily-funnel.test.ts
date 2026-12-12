@@ -10,6 +10,7 @@
  * missing DNS record named, Resend's timestamp format, and no PII in the
  * report.
  */
+import { excludedEmails } from "../src/lib/growth/weekly-funnel";
 import { buildDailyFunnel, dayStartMs, dayWindows, parseResendTime, renderDailyMarkdown, type DailyFunnelInput } from "../src/lib/growth/daily-funnel";
 import { summarizeFunnel } from "../src/lib/growth/funnel";
 import { sendingDomain, trackingStatusOf } from "../src/lib/growth/resend-tracking";
@@ -125,7 +126,42 @@ check(
     !JSON.stringify(f.paying_detail).includes("@"),
   f.paying_detail,
 );
-check("report names plan and start, never an email", /Who is paying: \$10 a month since Fri Dec 4/.test(renderDailyMarkdown(f)) && !/fan@gmail/.test(renderDailyMarkdown(f)), null);
+const payMd = renderDailyMarkdown(f);
+check("report names plan and start, never an email", /\$10 a month, paying since Fri Dec 4/.test(payMd) && !/fan@gmail/.test(payMd), payMd);
+check(
+  "paying customers lead the report, above signups (Isaiah 2026-12-08)",
+  payMd.indexOf("**Paying customers:**") > 0 && payMd.indexOf("**Paying customers:**") < payMd.indexOf("**Signups:**"),
+  payMd,
+);
+check("paying line carries the total and the month", /\*\*Paying customers:\*\* 2 paying, \$17\.50 a month\./.test(payMd), payMd);
+check("report points at the names page", payMd.includes("dynastygeneral.app/admin/growth, Paying customers"), payMd);
+
+// --- team accounts (app_metadata.dg_team, Minhaj's test purchases 2026-12-08) leave every count
+const teamEx = excludedEmails({}, [{ email: "Fan@gmail.com", team: true }, { email: "fan3@gmail.com", team: false }]);
+check("excludedEmails adds team accounts, lowercased", teamEx.has("fan@gmail.com") && !teamEx.has("fan3@gmail.com"), [...teamEx]);
+const teamF = buildDailyFunnel({ ...base, excluded: teamEx });
+check("a team purchase is not a paying customer", teamF.totals.paying === 1 && teamF.totals.monthly_revenue_cents === 750, teamF.totals);
+check("team purchase becomes a note", teamF.notes.some((n) => n.startsWith("2 paying or trialing Stripe subscriptions are on team or test accounts")), teamF.notes);
+check("studio domain is team", buildDailyFunnel({ ...base, users: [...base.users, { id: "m1", email: "m@greenpantsstudio.com", created_at: base.users[0].created_at }] }).totals.accounts === buildDailyFunnel(base).totals.accounts);
+
+// --- paying changes on the last full day: new, ended, set to cancel, failed payment
+const lastDay = f.days.filter((d) => !d.partial).at(-1)!.day;
+const ch = buildDailyFunnel({
+  ...base,
+  paid: [
+    { created_ms: Date.parse(D(lastDay, "10:00")), status: "active", interval: "month", amount_cents: 1000, email: "fan@gmail.com" },
+    { created_ms: Date.parse(D("2026-11-20", "10:00")), status: "active", interval: "month", amount_cents: 1400, email: "fan3@gmail.com", cancel_at_period_end: true },
+    { created_ms: Date.parse(D("2026-11-20", "11:00")), status: "canceled", interval: "month", amount_cents: 1400, email: "fan2@gmail.com", ended_ms: Date.parse(D(lastDay, "12:00")) },
+  ],
+});
+check(
+  "paying changes: 1 new, 1 cancelled, 1 set to cancel",
+  ch.paying_changes?.day === lastDay && ch.paying_changes.started === 1 && ch.paying_changes.ended === 1 && ch.paying_changes.ending === 1 && ch.paying_changes.past_due === 0,
+  ch.paying_changes,
+);
+const chMd = renderDailyMarkdown(ch);
+check("report states the day's changes", /1 new, 1 cancelled; 1 set to cancel at the period end\./.test(chMd), chMd);
+check("a sub set to cancel is marked", /\$14 a month, paying since [^\n]*, set to cancel\./.test(chMd), chMd);
 check("active excludes team account", dec4.active === 1);
 check("welcome sent excludes team + preview", dec4.sent.welcome === 1 && dec4.sent.weekly_brief === 0, dec4.sent);
 const brief = f.email.find((e) => e.type === "weekly_brief")!;
@@ -135,7 +171,7 @@ check("brief: 2 sent, 1 opened, 1 clicked", brief.sent === 2 && brief.tracked ==
 check("game day: opened attributed by time match", gd.tracked === 1 && gd.opened === 1 && gd.clicked === 0, gd);
 check("welcome: unmatched later email (sign-in link) not counted", wel.tracked === 1 && wel.opened === 1 && wel.clicked === 0, wel);
 check("real accounts total", f.totals.accounts === 4);
-check("team paying sub is a note, not a count", f.notes.some((n) => n.startsWith("1 paying Stripe subscription is on team or test accounts")), f.notes);
+check("team paying sub is a note, not a count", f.notes.some((n) => n.startsWith("1 paying or trialing Stripe subscription is on team or test accounts")), f.notes);
 
 // --- paying subs that belong to no account (old tests, other mode) are not customers
 const stray = buildDailyFunnel({
@@ -147,7 +183,7 @@ const stray = buildDailyFunnel({
   ],
 });
 check("unmatched Stripe subs not counted as paying", stray.totals.paying === 2 && stray.totals.monthly_revenue_cents === 1750, stray.totals);
-check("unmatched Stripe subs named in a note", stray.notes.some((n) => n.startsWith("2 paying Stripe subscriptions have an email that matches no account")), stray.notes);
+check("unmatched Stripe subs named in a note", stray.notes.some((n) => n.startsWith("2 paying or trialing Stripe subscriptions have an email that matches no account")), stray.notes);
 check("team send yesterday named in a note", f.notes.some((n) => n === "1 email to team or test accounts yesterday, not counted."), f.notes);
 check("brief label keeps its capital", renderDailyMarkdown(f).includes("Tuesday brief"));
 
@@ -161,7 +197,7 @@ check("no Stripe -> paid null + note", noStripe.days.every((d) => d.paid_new == 
 // --- markdown
 const md = renderDailyMarkdown(f);
 check("leads with yesterday", md.startsWith("**Daily growth stats, Fri Dec 4**"), md.slice(0, 60));
-check("names signups, conversions, visits, email", ["Signups:", "Conversions:", "Visits:", "Email performance"].every((s) => md.includes(s)));
+check("names signups, Pro starts, visits, email", ["Signups:", "Pro starts:", "Visits:", "Email performance"].every((s) => md.includes(s)));
 check("brief open rate printed", md.includes("| Tuesday brief | 2 | 1 (50%) | 1 (50%) |"), md);
 check("today so far row", md.includes("Sat Dec 5 (so far)"));
 check("no email address or id in report", !/@/.test(md) && !md.includes("u1"));
@@ -209,6 +245,38 @@ const parity = summarizeFunnel(
 )[0];
 check("#461 admin table and report agree", parity.visits === lt?.visits && parity.form_starts === lt.form_starts && parity.submits === lt.submits && parity.results.ok === lt.results.ok, parity);
 check("#461 no-events day reads not collecting", buildDailyFunnel({ ...base, events: null }).days[0].submits === null);
+
+// --- bet 1: homepage message test, one row per arm in the report
+const armEv = (event: "landing_view" | "signup_form_start" | "signup_submit", visit_id: string, arm: string, campaign = "msg-test-1") =>
+  ({ created_at: D("2026-12-04", "18:00"), event, outcome: null, visit_id, utm_campaign: campaign, utm_content: arm });
+const armEvents = [
+  ...Array.from({ length: 60 }, (_, i) => armEv("landing_view", `va${i}`, "arm-a")),
+  ...Array.from({ length: 6 }, (_, i) => armEv("signup_form_start", `va${i}`, "arm-a")),
+  ...Array.from({ length: 2 }, (_, i) => armEv("signup_submit", `va${i}`, "arm-a")),
+  ...Array.from({ length: 61 }, (_, i) => armEv("landing_view", `vb${i}`, "ARM-B")),
+  ...Array.from({ length: 3 }, (_, i) => armEv("signup_form_start", `vb${i}`, "arm-b")),
+  ...Array.from({ length: 62 }, (_, i) => armEv("landing_view", `vc${i}`, "arm-c")),
+  ...Array.from({ length: 2 }, (_, i) => armEv("signup_form_start", `vc${i}`, "arm-c")),
+  // Same arm id under another campaign is not the test.
+  armEv("landing_view", "other1", "arm-a", "launch-test-2"),
+];
+const armF = buildDailyFunnel({ ...base, events: armEvents, messageTestSinceMs: 0 });
+const a = armF.message_test?.find((r) => r.id === "arm-a");
+const b = armF.message_test?.find((r) => r.id === "arm-b");
+check("message test: arm A counted per visit", a?.visits === 60 && a.form_starts === 6 && a.submits === 2, a);
+check("message test: arm tag read case-insensitively", b?.visits === 61 && b.form_starts === 3, b);
+check("message test: other campaigns never count", armF.message_test?.reduce((n, r) => n + r.visits, 0) === 183, armF.message_test);
+const armMd = renderDailyMarkdown(armF);
+check("message test: section printed with start rates", armMd.includes("**Homepage message test, since") && armMd.includes("| A, fear of loss | 60 | 6 | 10% | 2 |"), armMd);
+check("message test: 6 vs 2 starts is no read yet, with counts", armMd.includes("No read yet: A, fear of loss 6 of 60 visits (10%) vs C, next season 2 of 62 visits (3.2%)") && !/Lead:|Pass:/.test(armMd), armMd);
+check("message test: an arm with no ad yet is named, not blocking the read", armMd.includes("Not running yet: D, founder story."), armMd);
+check("message test: no section with no test traffic", !renderDailyMarkdown(f).includes("Homepage message test"));
+// 2026-12-11: before the clean-data cutoff the arm rows include the team's own
+// journey runs (arm D had 55 visits on 0 Meta deliveries). They never count.
+const cutF = buildDailyFunnel({ ...base, events: armEvents, messageTestSinceMs: Date.parse(D("2026-12-04", "19:00")) });
+check("message test: visits before the clean-data cutoff never count", (cutF.message_test ?? []).length === 0, cutF.message_test);
+check("message test: report names the day the arms count from", renderDailyMarkdown(buildDailyFunnel({ ...base, events: [...armEvents, { ...armEv("landing_view", "late1", "arm-a"), created_at: D("2026-12-04", "20:00") }], messageTestSinceMs: Date.parse(D("2026-12-04", "19:00")) })).includes("**Homepage message test, since Fri Dec 4**"));
+check("message test: default cutoff is the clean-data time", buildDailyFunnel({ ...base, events: armEvents }).message_test?.length === 0);
 
 if (failed) {
   console.error(`daily-funnel: ${failed} failed`);

@@ -22,7 +22,13 @@
  *
  * Registered in CANONICAL_SOURCES.md under "Priced decision pool".
  */
-import { resolvePlayerValues, type PlayerValue } from "@/lib/players/values";
+import {
+  futurePickKey,
+  resolveFuturePickValues,
+  resolvePlayerValues,
+  type PickTier,
+  type PlayerValue,
+} from "@/lib/players/values";
 import { resolveEnrichedPlayers } from "@/lib/players/enriched-player";
 import {
   evaluateForPlayer,
@@ -186,4 +192,74 @@ export function alignPicksToScoring(args: {
     out.set(key, Math.max(0, m + median));
   }
   return out;
+}
+
+/**
+ * THE price of a future rookie pick on the scoring scale players are priced
+ * on: FantasyCalc's pick market (`resolveFuturePickValues`) aligned with
+ * `alignPicksToScoring`. Keyed by `futurePickKey`. Every surface that puts a
+ * number on a future pick reads this: the sell cards' asks
+ * (`verdict/load.ts`), the pasted-offer check (`engine/offer-pricing.ts`),
+ * and the LLM pricing block Coach and the decision endpoints read
+ * (`engine/llm-contract.ts`). Empty when FantasyCalc is unreachable; callers
+ * then name the pick as unpriced, never estimate it.
+ *
+ * Bug class avoided: 2026-12-10 Isaiah, Dynasty Disasters. Coach had no
+ * future-pick prices, so it priced a 2028 1st at "~100, year-discounted to
+ * ~60" and a 2027 2nd at "~48" from a hardcoded R1=100 / R2=60 table in
+ * the system prompt, while this canonical priced them at 22 and 16. Its
+ * "fair" offer overpaid by about a third.
+ */
+export async function scoredFuturePickValues(args: {
+  isSuperflex: boolean;
+  isPpr: boolean;
+  isHalfPpr: boolean;
+  scoredById: Record<string, number>;
+}): Promise<Map<string, number>> {
+  const market = await resolveFuturePickValues({
+    isSuperflex: args.isSuperflex,
+    isPpr: args.isPpr,
+    isHalfPpr: args.isHalfPpr,
+  });
+  return alignPicksToScoring({ ...market, scoredById: args.scoredById });
+}
+
+export interface FuturePickPrice {
+  /** "2028 1st", or "2027 1st (late)" when the market prices the slot band. */
+  pick: string;
+  season: string;
+  round: number;
+  tier: PickTier | null;
+  value: number;
+}
+
+const ORDINAL: Record<number, string> = { 1: "1st", 2: "2nd", 3: "3rd" };
+
+/**
+ * The future-pick price list an LLM reads: every priced pick in a season
+ * after `currentSeason`, rounds 1..`maxRound`, sorted by season, round,
+ * then early / mid / late / slot unknown. Pure.
+ */
+export function futurePickPriceList(
+  values: Map<string, number>,
+  currentSeason: string,
+  maxRound = 4,
+): FuturePickPrice[] {
+  const order: Record<string, number> = { early: 0, mid: 1, late: 2, none: 3 };
+  const out: FuturePickPrice[] = [];
+  for (const [key, value] of values) {
+    const [season, r, t] = key.split(":");
+    const round = Number(r);
+    if (!(Number(season) > Number(currentSeason)) || !(round >= 1 && round <= maxRound)) continue;
+    if (key !== futurePickKey(season, round, (t as PickTier) || undefined)) continue;
+    const tier = (t as PickTier) || null;
+    const name = `${season} ${ORDINAL[round] ?? `${round}th`}`;
+    out.push({ pick: tier ? `${name} (${tier})` : name, season, round, tier, value: Math.round(value * 10) / 10 });
+  }
+  return out.sort(
+    (a, b) =>
+      Number(a.season) - Number(b.season) ||
+      a.round - b.round ||
+      order[a.tier ?? "none"] - order[b.tier ?? "none"],
+  );
 }

@@ -16,6 +16,7 @@ import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
 import { buildLineupLanding, sleeperLabelFor, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
+import { untaggedAppLinks } from "../src/lib/email/link-source";
 import { checkDesignContract } from "./design-contracts/check";
 import { GAME_DAY_OPTION_A } from "./design-contracts/game-day-option-a";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
@@ -28,7 +29,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { buildSimInputFromSleeper } from "../src/lib/strategy/verdict/from-sleeper";
-import { openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
+import { ifOutRows, movesSummary, openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
 import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
 import { buildIcs } from "../src/lib/email/game-day/ics";
 import type { WaiverClaim } from "../src/lib/email/trade-desk/waivers";
@@ -555,7 +556,7 @@ console.log("owner rules");
   // Owner feedback 2026-11-29 (lineup links): every lineup button lands on the league it names, never a raw Sleeper link.
   check("OR7: compose lint passes the lineup-link check", !em.lint.some((l) => /lineup button|names .* but opens/.test(l)), em.lint.join(" | "));
   const hrefs = [...em.html.matchAll(/href="([^"]+)"[^>]*>(?:Fix|Check|Open)[^<]*/g)].map((m) => m[1].replace(/&amp;/g, "&"));
-  check("OR7: every lineup button opens /lineup/{that league}?u={user}", hrefs.length > 0 && hrefs.every((h) => h === "https://dynastygeneral.app/lineup/L1?u=izzy"), hrefs.join(" "));
+  check("OR7: every lineup button opens /lineup/{that league}?u={user}&src=email_game_day (#365)", hrefs.length > 0 && hrefs.every((h) => h === "https://dynastygeneral.app/lineup/L1?u=izzy&src=email_game_day"), hrefs.join(" "));
   check("OR7: no sleeper.com link anywhere in the email", !/sleeper\.(com|app)/.test(em.html) && !/sleeper\.(com|app)/.test(em.text));
   const L2 = [{ leagueId: "111", leagueName: "12 Man." }, { leagueId: "222", leagueName: "Europa" }];
   check("OR7: lint catches a button that names one league and opens another", lintLineupLinks(`<a href="https://d.app/lineup/222?u=x">Fix 12 Man. &rarr;</a>`, L2).some((l) => /names 12 Man\. but opens league 222/.test(l)));
@@ -848,6 +849,8 @@ console.log("send guard");
     const p13 = { week: 13, leagues: all13, skipped: [] };
     const s13checks = pendingChecks(p13).length;
     const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
+    // #365: every link into our pages carries src=email_game_day, so the landing page can count the click.
+    check("real leagues: every app link in the html and text carries src=email_game_day (#365)", untaggedAppLinks(em.html, "https://dynastygeneral.app").length === 0 && untaggedAppLinks(em.text, "https://dynastygeneral.app").length === 0 && em.html.includes("src=email_game_day"), [...untaggedAppLinks(em.html, "https://dynastygeneral.app"), ...untaggedAppLinks(em.text, "https://dynastygeneral.app")].slice(0, 3).join(" "));
     // Isaiah 2026-12-05: the shipped email kept the old root-for list though he approved option A.
     // The contract is read from the mockup, must pass on the mockup itself, then on the real email.
     {
@@ -947,6 +950,24 @@ console.log("send guard");
         check(`OR10: auto-sub ${c.league}, if ${c.starter} is ruled out says auto-subs are on (HTML and text)`, ea.html.includes(`start ${c.replacement} (auto-subs are on`) && ea.text.includes(`start ${c.replacement} (auto-subs are on`), ea.text.split("\n").find((x) => x.includes(c.starter)));
       }
       check("OR10: the auto-sub note passes the send lint", ea.lint.length === 0, ea.lint.join(" | "));
+    }
+    // #495 (AI3): the Lineups line counts the inactives table's rows, never a literal "1 check".
+    {
+      const rows13 = ifOutRows(pendingChecks(p13));
+      const line = em.text.split("\n").find((x) => x.startsWith("1. LINEUPS:")) ?? "";
+      const n = Number((line.match(/(\d+) checks?\b/) ?? [])[1] ?? 0);
+      check("#495: Lineups line check count equals the inactives table rows (real snapshot)", n === rows13.length, `${line} | rows ${rows13.length}`);
+      // Two game-time calls in different leagues and players (the Dec 7 Judkins / Golden render): the line says 2.
+      const gtLeagues = all13.filter((l) => pendingChecks({ leagues: [l] }).length > 0);
+      const gt = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && !f.earlyCall && f.starter && f.inactives).map((f) => ({ l, f })));
+      if (gt.length) {
+        const a = gt[0];
+        const twin = { ...a.f, starter: { ...a.f.starter!, name: `${a.f.starter!.name} Twin`, id: `${a.f.starter!.id}-twin` } };
+        const two = { week: 13, leagues: [{ ...a.l, fixes: [a.f, twin] }], skipped: [] };
+        const s2 = movesSummary({ panel: two, lineupHref: () => "" });
+        check("#495: two inactives rows print '2 checks, first at ...'", ifOutRows(s2.checks).length === 2 && s2.lineupSummary.includes(`2 checks, first at ${s2.checks[0].by}`), s2.lineupSummary);
+      }
+      check("#495: the real snapshot has at least one game-time call", gtLeagues.length > 0);
     }
     const noFitAuto = pendingChecks(p13).filter((c) => !c.replacement && all13.find((l) => l.leagueName === c.league)?.autoSub);
     for (const c of noFitAuto) check(`OR10: a no-fit pickup in ${c.league} never claims an auto-sub`, !new RegExp(`${c.starter}[^\n]*auto-subs are on`).test(em.text));

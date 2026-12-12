@@ -43,7 +43,7 @@ export const RELEASES: Release[] = [
     changes: [
       {
         tag: "YOUR PLAN",
-        text: `Each team gets one of six plans (${Object.values(PLAN_NAME).join(", ")}) from where its roster value and its future picks rank in its own league and its odds this season. It is in the Tuesday brief and on the league page.`,
+        text: `Each dynasty and keeper team gets one of six plans (${Object.values(PLAN_NAME).join(", ")}) from where its roster value and its future picks rank in its own league and its odds this season. It is in the Tuesday brief and on the league page.`,
       },
       {
         tag: "TEAM BUILDS",

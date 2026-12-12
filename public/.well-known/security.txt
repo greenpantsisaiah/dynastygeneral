@@ -4,4 +4,4 @@
 Contact: mailto:isaiah@nextupleader.com
 Expires: 2027-05-23T00:00:00.000Z
 Preferred-Languages: en
-Canonical: https://dynastygeneral.app/.well-known/security.txt
+Canonical: https://www.dynastygeneral.app/.well-known/security.txt

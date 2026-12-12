@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { FeedbackWidget } from "@/components/feedback/feedback-widget";
-import { WhatsNewRibbon } from "@/components/whats-new-ribbon";
 import { CookieBanner } from "@/components/cookie-banner";
 import { SignupTracker } from "@/components/signup-tracker";
 import { Footer } from "@/components/landing/footer";
 import { getOptionalUser } from "@/lib/auth/session";
 import { GoogleTagManager } from "@next/third-parties/google";
+import { siteOrigin } from "@/lib/site-url";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -26,9 +25,7 @@ export const metadata: Metadata = {
   },
   description:
     "Decision engine for serious dynasty fantasy football managers on Sleeper. Pick recommendations with named-player reasoning, trade evaluation against KTC market values, and live strategy coaching.",
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app",
-  ),
+  metadataBase: new URL(siteOrigin()),
   icons: {
     icon: [
       { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
@@ -62,11 +59,11 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Best-effort attribution. If the user is signed in, we surface their
-  // email in the feedback widget so they don't have to retype it AND so
-  // they see "we know it's you" before submitting (consent transparency
-  // per the security-audit MEDIUM finding from 2026-04-23).
-  const user = await getOptionalUser();
+  // Reads the session on every page, which also counts the signed-in
+  // user as active this week (recordActiveUser in session.ts). The
+  // Feedback control that once read the email here now lives in SiteNav,
+  // which passes it through (#260).
+  await getOptionalUser();
   // Env-gated cookie banner. Off by default; flip
   // NEXT_PUBLIC_COOKIE_BANNER_ENABLED to "true" in Vercel when EU
   // traffic appears. Build-time replaced; safe to leave the import.
@@ -77,12 +74,10 @@ export default async function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      {/* pb-16: room for the fixed bottom row (What's new + Feedback pills) so they never cover the last content, on phone and desktop. */}
-      <body className="min-h-full flex flex-col pb-16">
+      {/* What's new and Feedback live in the top bar (SiteNav), never floating over the page (#260). */}
+      <body className="min-h-full flex flex-col">
         {children}
         <Footer />
-        <WhatsNewRibbon />
-        <FeedbackWidget signedInEmail={user?.email ?? null} />
         {cookieBannerOn && <CookieBanner />}
         <SignupTracker />
       </body>

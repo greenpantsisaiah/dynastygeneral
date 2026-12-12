@@ -11,6 +11,7 @@ import { getOptionalUser } from "@/lib/auth/session";
 import { getStripe } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
 import { ensurePortalCancellation } from "@/lib/billing/founder-pro-stripe";
+import { normalizeOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 
@@ -34,8 +35,8 @@ export async function POST(req: Request) {
     );
   }
 
-  const origin =
-    process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
+  const envOrigin = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL;
+  const origin = envOrigin ? normalizeOrigin(envOrigin) : new URL(req.url).origin;
   const stripe = getStripe();
   // The portal must offer cancellation (the renewal terms on /account say so).
   let configuration: string | undefined;

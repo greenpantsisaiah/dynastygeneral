@@ -69,6 +69,30 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new build / archetype / "team identity" string computed in a surface, per-league thirds, or an image route that fetches Sleeper or draws unsigned input.
 - **Bug class avoided**: 2026-12-05 builds research found about 61 build strings from 8 labelers and none that placed a team against its league. Locked by `evals/team-build.test.ts` (real-league snapshot).
 
+### League scout (every team in one league, and how to beat each)
+
+- **Canonical**: `loadLeagueScout(args)` in `src/lib/scout/league-scout.ts`; the angle rules `scoutAngles` / `theyNeed` / `askThem` / `sparePiece` / `sellerVeteran` / `bestAngles` in `src/lib/scout/angles.ts`.
+- **Returns**: one league for a Sleeper username: every roster's build (`classifyLeagueBuilds`), plan (`classifyRosterPosture` per roster, with its season standing from one sim run or the bracket), title and playoff odds (`loadContendOrSellVerdict` league_odds), roster value rank (`rosterValueRank`), trade window (`tradeWindow` / `tradeReopens`), and per opponent up to three angles, each naming a player when one fits: they need (their room Light, yours Strong or Elite: offer your first healthy spare past the starters), ask them (the reverse: ask for theirs), and the plan (a seller's most valuable player past his peak years via `peakPosition`; for a buyer, your spare in their thinnest other room; Middle gets no sentence). `best` holds the widest room gaps, one per opponent, for the line above the cards.
+- **Consumers**: `/my-league/[username]` (the "Scout every team" ad landing, username first, issue #591). Renders through `RoomGrid` / `TeamScoutCard` / `ScoutOpponents` (`components/scout/league-scout-view.tsx`) and the /home `BuildMap`.
+- **Anti-pattern**: a surface that characterizes opponents or writes "how to beat them" copy from anything but these facts, prints trade moves as "now" after the deadline, or prints one plan sentence under every team on that plan (design-qa on #592, AI1).
+- **Bug class avoided**: 2026-12-10, the scout ad promised "my league, scouted" and landed on a page that asked for an email before showing anything (ad visitors started the form at 0.8% vs 1.9%). Locked by `evals/league-scout.test.tsx` (real-league snapshot: builds and your plan match the brief, every angle has its fact, no title-race team reads as a sell-off, no angle sentence repeats across cards, every plan line names a player).
+
+### Site origin (www, never the apex)
+
+- **Canonical**: `SITE_ORIGIN`, `siteOrigin()`, `siteUrl(path)` and `normalizeOrigin(raw)` in `src/lib/site-url.ts`.
+- **Returns**: `https://www.dynastygeneral.app`, the origin Vercel serves (the apex 307s to it). A `NEXT_PUBLIC_APP_URL` / `NEXT_PUBLIC_SITE_URL` value naming the apex or http is normalized to www; previews and localhost pass through.
+- **Consumers**: metadata base, sitemap, robots, JSON-LD, email links (brief, Game Day, welcome, AAR, sign-in link, feedback, money alert), share URLs, checkout and billing-portal return URLs, the Stripe webhook check.
+- **Monitor**: the hourly incident watch opens an incident when any URL the homepage, robots or sitemap advertises answers 3xx (`scripts/ops/redirect-check.mjs`).
+- **Anti-pattern**: a literal `https://dynastygeneral.app` or a raw `process.env.NEXT_PUBLIC_APP_URL ?? ...` fallback. `evals/site-url.test.ts` fails on either.
+- **Bug class avoided**: issue 169 (HEALTH_TOKEN dropped across the apex redirect), the Dec 8 to 11 Stripe webhook failures, and on Dec 11 a live canonical tag, sitemap and every email link pointing at a redirecting URL.
+
+### Stripe webhook delivery (inbound webhooks never redirect)
+
+- **Canonical**: `canonicalWebhookUrl`, `endpointIssues`, `judgeProbe`, `undelivered`, `unsyncedSubscriptions` in `src/lib/stripe/webhook-health.ts`; the one subscription write path `upsertSubscription` in `src/lib/billing/subscription-sync.ts` (webhook and reconcile both); the check and repair `/api/ops/stripe-webhook` (HEALTH_TOKEN; GET reports, POST repairs), called hourly by the incident watch.
+- **Rule**: an inbound webhook URL is the final origin (`https://www.dynastygeneral.app`), never a URL that redirects or sits behind auth or deployment protection. The watch points a drifted Stripe endpoint back at www, resends undelivered events (the webhook dedups by event id and sends the money alert), writes any paid subscription the webhook missed, and opens an incident if still unhealthy. A failed webhook handler releases its dedup row so Stripe's retry runs again.
+- **Anti-pattern**: a webhook endpoint on the apex host, a proxy matcher or redirect over `/api`, a second subscription writer, or a dedup that turns a retry of a failed event into a 200.
+- **Bug class avoided**: 2026-12-11 Stripe email: endpoint "Dynasty Copilot Production" on the apex failed 11 times since Dec 8 (307 to www, which Stripe does not follow); Stripe was the only detector. Same root as issue 169 (#291). Locked by `evals/stripe-webhook-health.test.ts`.
+
 ### Production incident log
 
 - **Canonical**: `recordIncident` / `recordIncidentSoon` / `withCronIncidents` in `src/lib/ops/incidents.ts`; read by `/api/ops/incidents` and the hourly incident watch. Contract: `docs/team/INCIDENTS.md`.
@@ -460,15 +484,24 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Inputs**: this season's scored weeks and remaining schedule from Sleeper matchups (`getMatchups`), `playoff_week_start`, `playoff_teams`. Optional `meanShift` for a what-if move; baseline and move runs share a seed (common random numbers) so the delta is not simulation noise.
 - **Known absences**: `buildSimInputFromSleeper({ ..., players })` runs `computeKnownAbsences` (`verdict/from-sleeper.ts`): a starter Sleeper lists as Out / IR / PUP / suspended today comes off his roster's mean for the weeks he will miss (`SimInput.weeklyShift`, provenance in `SimInput.absences`). Loss per week = his start share x (started ppg minus the next healthy non-starter at his position, else league bench level). Absence lengths are rule floors (`KNOWN_ABSENCE_WEEKS`: IR/PUP 4 games minus games already missed, Out/suspended 1) pending a measured table. Every caller passes the players map; omitting it is the 2026-11-29 bug (injured starters kept full credit). Locked by `evals/known-absences.test.ts`.
 - **Players map (one per league)**: `loadSimPlayers({ rosterPlayerIds, matchupsByWeek })` in `src/lib/strategy/verdict/load.ts` over `simPlayerIds` in `from-sleeper.ts`: every rostered player plus every player in the season's matchup rows (players cut or traded since included), resolved once. The verdict loader, the weekly brief / /home league week (`build-brief.ts`) and Game Day (`email/game-day/load.ts`) all pass this map, so they print the same playoff and title odds. A matchup player missing from the map logs `[sim:players-missing]` (opens an incident). Anti-pattern: resolving `rosters.flatMap(r => r.player_ids)` alone for a sim call; the league bench level reads every bench week, so a roster-only map moved 777. from 90% to 95% and split 12 Man. 45% (Game Day) vs 50% (/home) (#297, #299). Locked by `evals/sim-players.test.ts` and the odds checks in `evals/surface-parity.test.ts`.
-- **Prediction types**: `playoff_odds@v2`, `title_odds@v2`, `title_odds_delta@v2` (v1 retired 2026-11-29 when the known-absence correction landed) in `src/lib/predictions/registry.ts`. Every number it produces is a registered hypothesis until the ledger moves it.
+- **Prediction types**: `playoff_odds@v2`, `title_odds@v2`, `title_odds_delta@v2` (in the bracket, `title_odds@v3`; see "Playoff title odds (live bracket)") (v1 retired 2026-11-29 when the known-absence correction landed) in `src/lib/predictions/registry.ts`. Every number it produces is a registered hypothesis until the ledger moves it.
 - **Anti-pattern**: estimating "you are a contender" from standings, record, or roster age in a surface; a second Monte Carlo; or a hardcoded odds band in copy. Read the simulator.
 - **Bug class avoided**: the mid-season keep-going-or-sell decision answered by vibes or by the draft-time win-now score, which never saw a single game result.
+
+### Playoff title odds (live bracket)
+
+- **Canonical**: `simulateBracket(input, opts)` and `bracketSeeds(rosters)` in `src/lib/strategy/verdict/bracket-sim.ts`; the title path is `titlePathMatches(winners)` in `src/lib/sleeper/playoff-status.ts`; one loader `loadPlayoffOdds(args)` in `src/lib/strategy/verdict/playoff-odds.ts`.
+- **Returns**: per bracket roster `{ title_pct, alive, weekly_mean }`, the current round, and (with `track`) this week's game for one roster: opponent (null while a reseed has not happened), week, win chance, final flag. `{ ok: false, reason }` before the playoffs, on an unposted bracket (quiet), or on a bracket the engine cannot read (logs `[playoff-sim]`).
+- **Rule**: from `playoff_week_start` until the final, title odds come from Sleeper's `winners_bracket` (byes, decided games, `from` links, a two-week final). Leagues with `playoff_seed_type` 1 reseed: Sleeper leaves the round-2 slot open with no link, and the sim gives the best remaining seed the worst (seeds by `bracketSeeds`, wins then points). Placement games (p 3, 5, 7) and loser-fed games are off the title path; `playoffStatus` reads them as consolation. Same weekly model as the season simulator (`scoreModel`, known absences). Prediction type `title_odds@v3`; `title_odds@v2` still owns the regular season.
+- **Anti-pattern**: running `simulateSeason` after the playoffs start, guessing the bracket from standings, or reading a game as "win and you advance" from its round alone.
+- **Bug class avoided**: issue #324. The contend-or-sell loader stands down at `playoff_week_start`, so every surface lost title odds the week they matter most; 777.'s consolation games read as alive. Locked by `evals/playoff-odds.test.ts` (real-league snapshot, all 8 leagues, The Final Countdown reseed).
 
 ### Printed odds (one rounding rule for every simulated chance)
 
 - **Canonical**: `formatOdds(p, { style? })` and `printedPct(p)` in `src/lib/strategy/verdict/format-odds.ts`; `formatShare(p)` for definitional shares.
 - **Returns**: `formatOdds` gives the printed chance: nearest 5, held inside 5..95, "under 2%" / "over 98%" at the ends (`style: "symbol"` gives "<2%" / ">98%"), and "under 5%" / "over 95%" for the 2.0 to 2.5% and 97.5 to 98% bands that would otherwise print as 5% / 95%. `printedPct` gives the same value as a 0..1 number for labels and arrows gated on what the reader sees. `formatShare` prints an average team's 1 in N or a retained-value share to the whole percent; those are definitions, not estimates.
 - **Consumers**: the brief (`fmtPct` / `printedPct` in `email/trade-desk/league-week.ts` delegate here; `playoffDelta` in `model.ts`), the three voices (`verdict/voices.ts`), game-day (`pctOf` in `email/game-day/panel.ts`, the game line and the weekend forecast in `games.ts`), and every UI that imports `fmtPct`.
+- **Rank follows the printed numbers**: `titleStanding(myPct, othersPct)` in `verdict/title-race.ts` ranks title odds on `printedPct`, ties shared; `titleRankWords` ("tied for the best chance") and `titleRankOf` ("tied 1st of 12") print it. The plan card (`plan-read.ts`), the keep-or-sell verdict (`rank_by_title_odds` + `tied_by_title_odds`), the brief trade card and Coach read it. Bug class: issue #531, The Final Countdown printed 30% beside GrogansHeroes 30% and called itself "2nd best, not yet the favorite". Locked by the rank grid in `evals/format-odds.test.ts` and the real-league replay in `evals/dynasty-plans.test.ts`.
 - **Words follow the printed numbers**: `titleVsFair(title_pct, teams)` in `verdict/voices.ts` compares the printed odds to the printed average-team share; every Gambler stance and the Strategist's "real window" key on it, so two lines that print the same numbers always get the same verdict (grid-checked in `evals/format-odds.test.ts`).
 - **Anti-pattern**: `Math.round(x.title_pct * 100)%` or any second rounding of a simulated chance, or a verdict word keyed on the raw chance while the line prints the rounded one. Lint "no inline odds percent (use formatOdds / printedPct)" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: issue #255 (2026-12-03). One card printed 777.'s league-win chance as "15%" in the headline (5-step) and "17%" in the Gambler line (1-step). The game-day forecast bar printed "52%" while the game line under it would say "50% to win". Locked by `evals/format-odds.test.ts`.
@@ -489,10 +522,26 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Inputs**: league format. Ownership comes from `computeOwnedFuturePicks` (traded_picks aware).
 - **Scoring alignment**: players are priced through the `VALUE_MODE` blend, picks have no rubric, so `alignPicksToScoring` (value-mode.ts) shifts each pick by the median scoring-minus-market of players with a market value within 15% of it. In market mode the shift is 0. Without it a pick would read slightly rich next to a player of equal market value in the "about even" band.
 - **Emailed trades**: the weekly brief saves each emailed trade item (`emailedTradeRows` / `saveEmailedTrades`, table `emailed_decision_items`, migration 0019); `/home` and the league page show it as emailed until its trade-by time (`loadEmailedTrades` + `overlayEmailedTrades` in `src/lib/decisions/emailed.ts`). Anti-pattern: re-deriving an emailed trade live in the app before its deadline.
-- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?").
+- **Scored price (THE one every surface reads)**: `scoredFuturePickValues(args)` in `src/lib/players/value-mode.ts` = `resolveFuturePickValues` + `alignPicksToScoring`; `futurePickPriceList(values, season)` turns it into the LLM list ("2028 1st", "2027 1st (late)"). LLM pricing blocks build picks through `buildPickPricing` (`engine/llm-contract.ts`): `future_pick_values` always (none in redraft), startup-slot `pick_values` only while the current draft is pre_draft / drafting / paused.
+- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?"); the pasted-offer check (`engine/offer-pricing.ts`); Coach and the decision endpoints (`pricing.future_pick_values`).
+- **Bug class avoided (2026-12-10)**: Coach had no future-pick prices, so it priced Sweat91's 2028 1st at "~60" and a 2027 2nd at "~48" from a hand table in the system prompt (R1=100, R2=60, year decay) plus the startup curve, while this canonical said 22 and 16; its "fair" Woody Marks offer overpaid by about a third. Locked by `evals/coach-trade-pricing.test.ts` (real-league snapshot), which also fails if a surface calls `resolveFuturePickValues(` directly.
 - **Distinct (NOT this canonical)**: `startupPickValue` (startup draft slots) and `valueForFuturePick` (the scout's 180-point roster-strength scale). Neither composes with player values in a trade ask.
 - **Anti-pattern**: pricing a future pick for a trade ask from the scout scale or a hand-written round table.
 - **Bug class avoided**: a trade card that names a buyer but no return, or tells the user to "ask for their draft picks" with no pick named.
+
+### League standings (record and place)
+
+- **Canonical**: `sortedStandings(rosters)`, `calcStanding(rosters, rosterId)`, `recordLabel`, `standingLabel` in `src/lib/strategy/standings.ts` (wins, ties, points for: Sleeper's order).
+- **Consumers**: the league page strip and standings table; Coach `me.record` / `me.standing` and every `opponents[i].record` / `standing` / `in_playoff_spot`.
+- **Anti-pattern**: a surface sorting rosters by wins inline, or an LLM context that carries the user's record but not the other teams'.
+- **Bug class avoided**: 2026-12-10, Coach called Sweat91 (10-2, 1st) "0-13", the user's own record. Locked by `evals/coach-trade-pricing.test.ts`.
+
+### Role opening (a teammate's injury opens the job)
+
+- **Canonical**: `roleOpenings({ players, pool })` in `src/lib/players/role-opening.ts`: a player whose NFL depth chart has every player ahead of him at his position in `UNAVAILABLE_STATUSES`.
+- **Consumers**: Coach `me.players[].role_opening` and `opponents[i].roster[].role_opening`.
+- **Anti-pattern**: reading a player's role from last season's snap share alone while Sleeper already lists the starter ahead of him on IR.
+- **Bug class avoided**: 2026-12-10, David Montgomery went on season-ending IR and Coach pitched Woody Marks off 2025 usage without naming the opening. Locked by `evals/coach-trade-pricing.test.ts`.
 
 ### Trade offer construction (what to ask, what to give)
 
@@ -520,6 +569,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a start/sit, "would start over", or hole-fill ranking on season rate alone when this week's projection is known; a second calibration.
 - **Bug class avoided**: 2026-12-06 Isaiah, 12 Man.: Barkley stayed benched while Sleeper projected him 10.8 to Josh Cameron's 8.4 and Malachi Fields's 7.9 at FLEX. Cameron (1 game for this roster) and Fields (0) were never compared at all, because the rate needs 3 games. Locked by `evals/game-day.test.ts` ("projection blend", real-league snapshot).
 - **Early game-time calls**: `earlyCallFor(starter, fallback)` and `PLAY_RATE` in the same file. When the only bench fit kicks off before a questionable starter's inactives, the call is made now on one measure (`expectedPts ?? ppg.shrunk` for both, the measure `bestFor` ranks on), with the starter's number times his chance to play (Questionable 0.707, Doubtful 0.069: Footballguys injury index, 2017 to 2024, 2,000+ cases). Start the fallback when his number is higher; otherwise it is an early hold (`isEarlyHold`), printed by `earlyReason` (one sentence, at most 30 words): with projections, the numbers compared, labeled "expected" ("Price 6.8 points expected counting a 7 in 10 chance he plays, Bryant 8.5 points expected, Monangai 8.4 next best"); rate only, the approved "Monangai averages 14.2 points a game; Price averages 8.6" plus the clock, only when the raw averages make the call alone. "Averages" is only ever a raw average, and a runner-up within `SWAP_GAP_PTS` is named (`earlyCall.runnerUp`). Holds use `earlyHoldLine` (email) and `earlyHoldShort` (/home row). Never an if-out check: that news comes after the fallback has locked. Bug class: design-qa round 2 on #468, Finders Keepers printed "keep Jadarian Price in unless he is out" against Kyle Monangai's 1:00 PM label while Pat Bryant kicked off first, with the fallback ranked on projection and the decision on season rate. Locked by `evals/game-day-early-calls.test.ts` (real-league snapshot).
+
+### Short player names (surname only when it is unique on the roster)
+
+- **Canonical**: `shortNamer(scope, { suffix? })`, `bareSurname(full, { suffix? })` and `surnameKey(full)` in `src/lib/players/short-name.ts`; the lineup copy reads it through `namerFor(l)` in `src/lib/email/game-day/panel.ts`, scoped to `LeagueLineup.rosterNames` (starters, bench, IR, taxi).
+- **Returns**: a namer that prints the surname ("Mason", "Thomas Jr.") only when no other name in scope shares it, else the full name ("Javonte Williams").
+- **Consumers**: every lineup line (`rowLine` for /home, the league page and Coach `lineup_call.verdict`; `collectMoves` short forms and reasons; `panelHeadline`; `gameDaySubject`; `earlyReason`; `swapWhy`; `roleHoldLine`), the brief's look-back pair and trade card (`trade-desk/render.ts`), the contend-or-sell package line, and the Coach name matchers (`lineup-call.ts`, `league-identity.ts`, through `bareSurname`).
+- **Anti-pattern**: `name.split(" ").slice(1)`, `.slice(-1)` or `.pop()` to shorten a player name. Lint "no inline surname shortening (use shortNamer)" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: issue #530 (2026-12-08). The Final Countdown row read "start Mason for Williams ... If Williams is ruled out ... start Kincaid" with Javonte and Jameson Williams both starting. Locked by `evals/short-name.test.ts` (real-league snapshot, MacCheese13's roster and every izzydabomb league).
 
 ### Signup source attribution (which channel sent a signup)
 
@@ -553,6 +610,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Use**: any copy that says when the next brief reprices something (the /home closed-trade note).
 - **Anti-pattern**: hardcoding "Tuesday" or a date in copy. `evals/decision-home.test.tsx` fails if `BRIEF_CRON` drifts from the `vercel.json` cron.
 
+### Product usage events (activation and week-2 return)
+
+- **Canonical**: `recordPageView(args)` / `recordProductEvents(rows)` / `buildProductEventRow(args)` (write) and `summarizeProductEvents(events, accounts, nowMs)` (read) in `src/lib/growth/product-events.ts`; table `product_events` (migration 0022); flag `product_events`.
+- **Returns**: per signup week (Central Monday) and per signup source (`channelOf`): accounts, activated (a home or league view within `ACTIVATION_HOURS` of signup), opened a brief or welcome link, week-2 returned (any event on days `WEEK2_FROM_DAY` to `WEEK2_TO_DAY`), Coach users. Shown on `/admin/growth`; printed by `scripts/report-product-events.ts`.
+- **Rule**: signed-in events only, written server-side (`home_view` on /home, `league_view` on the league page, `coach_turn` after a Coach reply, `email_open_click` when the landing URL carries `src=email_brief|email_game_day|email_welcome`; the Game Day lineup page and the Coach page write only the click through `recordEmailClick`). Every email link into our pages gets its `src` from ONE pass over the finished body, `tagEmailLinks(body, appUrl, source, { html })` in `src/lib/email/link-source.ts` (skips `/api/` links and other sites), called by the brief, Game Day and welcome composers; `untaggedAppLinks` is the test check. Anti-pattern: a `src=` hand-added in one link builder. Writes never throw and never block a render or a reply; failures log `[product-events]`; a missing table is silent. No email, IP, Sleeper username or chat text on a row. Kept `PRODUCT_EVENTS_RETENTION_DAYS` (400), purged by the daily growth report, which also logs `[product-events:silent]` when the activity sets saw signed-in accounts but no rows were written.
+- **Anti-pattern**: a second usage counter per surface, a client beacon for a signed-in view the server already knows, or counting activation from `chat_history` or the activity sets directly.
+- **Bug class avoided**: decision #101 (2026-12-03). `funnel_events` stops at `signup_result`, so nobody could tell whether a paid-test signup ever opened /home or came back in week 2. Locked by `evals/product-events.test.ts`.
+
 ### Weekly growth funnel (visits, signups, usage, email, paid)
 
 - **Canonical**: `buildWeeklyFunnel(input)` + `renderFunnelMarkdown(f)` + `isInternalAccount(email, excluded)` in `src/lib/growth/weekly-funnel.ts`; rows loaded by `GET /api/ops/funnel` (Bearer `HEALTH_TOKEN`); weekly active sets written by `recordActiveUser` / `recordActivePreview` in `src/lib/growth/activity.ts`. Contract and seat ownership: `docs/team/FUNNEL.md`.
@@ -560,6 +625,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: every team number about users (the Monday brief, seat reports, growth claims) comes from this one count, with test, agent and team accounts excluded by `isInternalAccount`.
 - **Anti-pattern**: a seat counting users by hand from auth, a second test-account filter, or a report that pastes emails.
 - **Bug class avoided**: 2026-11-30 nobody on the team could answer "how many new users this week". Locked by `evals/weekly-funnel.test.ts`.
+
+### Paid count (paying vs free trial, both growth reports)
+
+- **Canonical**: `customerPaidRows`, `summarizePaid`, `paidStarts`, `payingNowLine` in `src/lib/growth/paid.ts`; rows from `loadStripePaid` (`funnel-load.ts`).
+- **Returns**: per real account, paying (`active`, `past_due`), trialing (`trialing`), monthly revenue from paying only, would-be trial revenue apart, Pro starts in a window, and the one "Now:" sentence.
+- **Consumers**: the daily report (`daily-funnel.ts`) and the weekly funnel stage 5 (`weekly-funnel.ts`, `/api/ops/funnel`).
+- **Anti-pattern**: counting a free trial as paying, reading paid from the `subscriptions` table, or a second status set in a report.
+- **Bug class avoided**: #505 (2026-12-07). Daily said "Paying now: 2, $28 a month"; weekly said "Paid: 0, 3 trialing", for the same accounts. Locked by `evals/funnel-paid.test.ts`.
 
 ### Daily growth stats (Isaiah's morning report)
 
@@ -620,6 +693,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
 
+### Keep-or-sell card under a hold (league page)
+
+- **Canonical**: `keepOrSellView({ verdict, call, seasonStartDate })` in `src/lib/decisions/keep-or-sell-view.ts`, rendered by `ContendOrSellCard` (`components/league/contend-or-sell-card.tsx`, prop `view`).
+- **Returns**: `{ held, label, voices, condition, axis }`. The verdict's lean prints as a move only when the week's call is a sell trade card, the same test the plan card's `planSale` uses. Otherwise the card is a hold: the league call's chip ("Hold"), its voices (sell leans as dissents through `holdVoice`), what would flip it, and the trade clock from `tradeBy` (the plan card's clock).
+- **Anti-pattern**: a card that prints `v.panel.headline` or the raw voice stances beside a plan card that holds.
+- **Bug class avoided**: issue #564 (2026-12-08, Dynasty Disasters): "Lean sell ... cash the chips" over "Hold. No sale clears the bar." Locked by `evals/league-page-parity.test.ts` (real-league snapshot).
+
 ### /home move count (the headline when lineups lead)
 
 - **Canonical**: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`
@@ -647,6 +727,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`) and the brief's claim card (`WaiverClaim.dropVoices`, printed by `claimDrop`). The card's Coach link pre-fills the brief's exact call (`claimAsk`).
 - **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
 - **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts`.
+
+### Coach injured-player check (no Out / IR player called a starter)
+
+- **Canonical**: `findInjuredStarterClaims(reply, players)`, `injuredStarterCorrection(issues)`, `isUnavailable(status)` in `src/lib/coach/injured-starter.ts`; the unavailable set is `UNAVAILABLE_STATUSES` (`strategy/verdict/ask.ts`), the trade desk's.
+- **Returns**: one issue per unavailable player a reply calls a starter or usable piece this week without saying his status; the route logs `[coach:injured-starter]` (opens an incident) and appends the correction.
+- **Inputs**: `CoachPrompt.statusedPlayers`: `me.players[]` and every `opponents[i].roster[]` entry, each with `injury_status` from the same Sleeper read (`resolvePlayers`) the lineup call uses. Prompt rule "Injured players in trades" names the field; lint-mirrored in `REQUIRED_IN_COACH`.
+- **Anti-pattern**: an opponent roster entry shipped to Coach without `injury_status`, or a second "can he play" status set.
+- **Bug class avoided**: issue #563 (coach-quality r003, Dynasty Disasters): a trade answer called Drake Maye a usable starter while Sleeper listed him Out. Locked by `evals/coach-injured-starter.test.ts` (real-league snapshot).
 
 ### Coach reply hygiene (no field names on a phone)
 
@@ -701,6 +789,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: the Coach route (`api/coach/[leagueId]/route.ts`, which keeps auth, caps, the model call and post-model checks) and the Coach eval harness (`scripts/coach-eval.ts`, CI `coach-eval.yml`).
 - **Anti-pattern**: building Coach context or prompt text inside the route, or a harness that re-creates the prompt. The scored prompt must be the shipped prompt. `evals/coach-prompt.test.ts` checks the route calls the builder, builds no payload of its own, and that the harness uses the route's model, sampling and tools.
 - **Bug class avoided**: 2026-12-01 Coach could not be scored: the route built the prompt inline, so nothing outside an HTTP request could produce it (PR #89 closed stale), and every Coach PR merged without a score.
+
+### Client fetch errors (no raw "Failed to fetch" on a screen)
+
+- **Canonical**: `friendlyFetchError(err, { action, retry })`, `isNetworkError(err)`, `isTimeoutError(err)` in `src/lib/http/fetch-error.ts`; Coach's time budget `coachModelTimeoutMs(elapsedMs)` and `COACH_CLIENT_TIMEOUT_MS` in `src/lib/coach/time-budget.ts`.
+- **Returns**: the sentence a person sees when a request gets no answer ("The connection dropped before Coach's answer came back. Your question is still in the box; tap Send again."). A server's own reason passes through unchanged.
+- **Rule**: every client component that calls `fetch()` and shows the error routes it through `friendlyFetchError`. Coach's model call gets only the time left in its 60 s function after the context build, with no retries, so a slow turn returns a clean reply instead of being killed; a turn over 40 s logs `[coach:slow]`. After a dropped connection Coach looks for a reply the server already saved (`/api/coach/[leagueId]/history`, every signed-in user, newest messages) before showing the error.
+- **Anti-pattern**: `err instanceof Error ? err.message : ...` on a screen after a fetch; a fixed model timeout or SDK retries inside a time-limited function; a history read gated on a tier the write is not.
+- **Bug class avoided**: 2026-12-11 Isaiah, Dynasty Disasters: a red "Failed to fetch" and no reply under a Stroud trade question. Locked by `evals/fetch-error.test.ts` and the browser journey `coach-connection-drops` (390px and desktop).
 
 ## Adding a new entry
 

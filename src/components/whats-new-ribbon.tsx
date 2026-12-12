@@ -1,9 +1,14 @@
 "use client";
 
 /**
- * "What's new" ribbon. Slim, dismissible, fixed near the bottom-left
- * corner of the viewport. Surfaces the LATEST release so testers
- * notice shipped changes without a manual changelog email.
+ * "What's new" chip. Slim and dismissible, in the top bar (SiteNav, via
+ * HeaderExtras). Surfaces the LATEST release so testers notice shipped
+ * changes without a manual changelog email. Tapped, the release note
+ * opens under the bar.
+ *
+ * It used to float at the bottom-left of the viewport and sat on the
+ * first decision on phones (issue #260). In the bar it is in flow and
+ * never covers content.
  *
  * Source of truth is `src/lib/changelog/releases.ts`. The ribbon
  * renders LATEST_RELEASE; the full flowing history lives at
@@ -15,9 +20,9 @@
  */
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useFloatingPillsHidden } from "@/components/floating-pills";
 import { LATEST_RELEASE } from "@/lib/changelog/releases";
 
 const LATEST_VERSION = LATEST_RELEASE.version;
@@ -33,9 +38,6 @@ export function WhatsNewRibbon() {
   // Hidden where a fixed overlay would cover a signup or sign-in form.
   const path = usePathname();
   const onHome = path === "/" || path === "/login" || path.startsWith("/lineup/");
-  // Phones: step aside while typing or while the Coach input sits under
-  // the pill row (floating-pills.ts). An expanded note stays put.
-  const pillsHidden = useFloatingPillsHidden();
 
   useEffect(() => {
     try {
@@ -55,44 +57,23 @@ export function WhatsNewRibbon() {
     setVisible(false);
   }
 
-  if (!visible || onHome || (pillsHidden && !expanded)) return null;
+  if (!visible || onHome) return null;
 
-  return (
+  const note = (
     <div
-      // Collapsed (phone AND desktop): a small pill on the bottom row,
-      // mirroring the Feedback pill (h-10, bottom-4 right-4), so neither
-      // pill masks a tile header or rival row (design-qa #227, Isaiah
-      // 2026-11-29). The body reserves the row (layout.tsx pb-16) so the
-      // last content always clears both pills. Expanded, it opens as a
-      // card above the row: full width on phone, 26rem on desktop.
-      className={`pointer-events-none fixed z-30 flex ${
-        expanded ? "inset-x-0 bottom-16 justify-center px-4 sm:inset-x-auto sm:left-4 sm:px-0" : "bottom-4 left-4"
-      }`}
-      role="status"
+      // Opened by a tap: the note drops under the top bar (header is
+      // py-4 + h-9, about 4.25rem), full width on phone, 26rem at the
+      // right edge on desktop. Portaled to <body> because the bar's
+      // backdrop blur would trap a fixed child inside the bar.
+      className="fixed inset-x-4 top-[4.5rem] z-50 flex justify-center sm:inset-x-auto sm:right-6"
+      role="dialog"
       aria-label="What's new"
     >
-      <div
-        className={`pointer-events-auto border border-accent/50 bg-surface/95 shadow-lg backdrop-blur transition-all ${
-          expanded ? "w-full max-w-md rounded-lg p-4 sm:w-[26rem]" : "flex h-10 items-center rounded-full px-3"
-        }`}
-      >
-        <div className="flex w-full items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setExpanded((s) => !s)}
-            className="flex flex-1 items-center gap-2 text-left"
-            aria-expanded={expanded}
-          >
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />
-            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
-              <span className="sm:hidden">New</span>
-              <span className="hidden sm:inline">What's new</span>
-              {expanded && <span className="hidden sm:inline"> · {LATEST_VERSION}</span>}
-            </span>
-            <span className="font-mono text-[10px] text-muted-2">
-              {expanded ? "▼" : "▶"} {CHANGES.length}
-            </span>
-          </button>
+      <div className="w-full max-w-md rounded-lg border border-accent/50 bg-surface/95 p-4 shadow-lg backdrop-blur sm:w-[26rem]">
+        <div className="flex items-center justify-between gap-3">
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
+            What's new · {LATEST_VERSION}
+          </span>
           <button
             type="button"
             onClick={dismiss}
@@ -100,37 +81,57 @@ export function WhatsNewRibbon() {
             title="Dismiss until the next release"
             aria-label="Dismiss what's new"
           >
-            {expanded && <span className="hidden sm:inline">Got it </span>}✕
+            Got it ✕
           </button>
         </div>
-        {expanded && (
-          <>
-            <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-              {LATEST_RELEASE.title}
-            </div>
-            <ul className="mt-3 space-y-2.5 border-t border-border-soft pt-3">
-              {CHANGES.map((c) => (
-                <li
-                  key={c.tag}
-                  className="flex items-start gap-2 text-xs leading-snug"
-                >
-                  <span className="mt-0.5 inline-flex shrink-0 items-center rounded-sm border border-accent/40 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-accent">
-                    {c.tag}
-                  </span>
-                  <span className="text-foreground">{c.text}</span>
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/changelog"
-              onClick={dismiss}
-              className="mt-3 inline-block font-mono text-[10px] uppercase tracking-[0.14em] text-accent transition hover:underline"
-            >
-              See all releases →
-            </Link>
-          </>
-        )}
+        <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
+          {LATEST_RELEASE.title}
+        </div>
+        <ul className="mt-3 space-y-2.5 border-t border-border-soft pt-3">
+          {CHANGES.map((c) => (
+            <li key={c.tag} className="flex items-start gap-2 text-xs leading-snug">
+              <span className="mt-0.5 inline-flex shrink-0 items-center rounded-sm border border-accent/40 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-accent">
+                {c.tag}
+              </span>
+              <span className="text-foreground">{c.text}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 flex items-center justify-between">
+          <Link
+            href="/changelog"
+            onClick={dismiss}
+            className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent transition hover:underline"
+          >
+            See all releases →
+          </Link>
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 transition hover:text-foreground"
+          >
+            Close
+          </button>
+        </div>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setExpanded((s) => !s)}
+        data-header-extra="whats-new"
+        className="inline-flex h-9 items-center gap-1 rounded-md border border-accent/50 px-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-accent transition hover:bg-accent/10 sm:gap-1.5 sm:px-3 sm:text-[10px] sm:tracking-[0.14em]"
+        aria-expanded={expanded}
+        aria-label={`What's new: ${CHANGES.length} changes`}
+      >
+        <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />
+        <span className="sm:hidden">New</span>
+        <span className="hidden sm:inline">What's new</span>
+      </button>
+      {expanded && typeof document !== "undefined" && createPortal(note, document.body)}
+    </>
   );
 }

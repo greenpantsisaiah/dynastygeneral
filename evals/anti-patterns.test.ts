@@ -302,6 +302,21 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "archetypes", "schema.ts"),
     ],
   },
+  // A player's short name (the surname on a second mention or a tight line)
+  // goes through shortNamer (players/short-name.ts), which keeps the full
+  // name when another player on the roster shares the surname. Issue #530:
+  // The Final Countdown's lineup row read "start Mason for Williams ... If
+  // Williams is ruled out" with two different Williamses on the roster.
+  {
+    name: "no inline surname shortening (use shortNamer)",
+    why: "Shortening a player name to a surname must go through shortNamer / bareSurname (players/short-name.ts), so two rostered players with one surname keep their full names. Per CANONICAL_SOURCES.md.",
+    pattern: /\.split\((?:" "|\/\\s\+\/)\)\s*\.(?:slice\((?:1|-1)\)|pop\(\))/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "players", "short-name.ts"),
+    ],
+  },
   // Snap share (and the rest of the opportunity read: aDOT, drop rate,
   // RZ role) must come from buildOpportunityProfile (season-stats.ts),
   // the canonical opportunity read. Dividing player snaps by team snaps
@@ -695,6 +710,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       field: "lineup_call",
       derivedFrom: "loadCoachLineupCall(",
       note: "this week's lineup call is the same game-day read /home's lineup card and the Game Day email print (launch gate 2026-12-04)",
+    },
+    {
+      field: "injury_status",
+      derivedFrom: "findInjuredStarterClaims(",
+      note: "every priceable player carries Sleeper's tag, and the post-model check reads the same statused list (#563: Maye called a usable starter while Out)",
     },
     {
       field: "league_state",

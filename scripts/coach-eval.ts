@@ -1,6 +1,14 @@
 /**
  * Coach test-set scorer: Coach vs a plain chatbot, judged blind.
  *
+ * Normal path (no API cost, 2026-12-11): a Claude Code team run on Isaiah's
+ * Max plan.
+ *   npx tsx --tsconfig tsconfig.json scripts/coach-eval.ts --export requests.jsonl [--ids ...] [--limit N]
+ *   (the team run answers and judges each request with subagents)
+ *   npx tsx --tsconfig tsconfig.json scripts/coach-eval.ts --tally answers.jsonl --write
+ * The API path below bills the Anthropic API and is for a person running it
+ * deliberately with their own key; no CI job holds a key.
+ *
  *   npx tsx --tsconfig tsconfig.json scripts/coach-eval.ts [--dry-run] [--max-usd 20]
  *     [--ids r010,isaiah-017] [--limit N] [--layout legacy|cached] [--write]
  *
@@ -146,8 +154,33 @@ function textOf(msg: Anthropic.Message): string {
     .trim();
 }
 
+/** One judged question from a Max-plan team run (see docs/team/coach-quality/README.md). */
+interface TallyAnswer {
+  id: string;
+  coach: string;
+  baseline: string;
+  /** The judge's pick in the A/B order the export gave (`coach_as`). */
+  winner: "A" | "B" | "tie";
+  reason?: string;
+}
+
 async function main() {
-  const dryRun = flag("dry-run") || !process.env.ANTHROPIC_API_KEY;
+  // Max-plan mode (2026-12-11): CI no longer holds an API key. --export writes
+  // every Coach request for a Claude Code team run to answer and judge;
+  // --tally scores the judged answers with the same checks and score table.
+  const exportPath = arg("export");
+  const tallyPath = arg("tally");
+  const answers = tallyPath
+    ? new Map(
+        readFileSync(tallyPath, "utf8")
+          .split("\n")
+          .filter((l) => l.trim())
+          .map((l) => JSON.parse(l) as TallyAnswer)
+          .map((a) => [a.id, a] as const),
+      )
+    : null;
+  const exported: unknown[] = [];
+  const dryRun = flag("dry-run") || !process.env.ANTHROPIC_API_KEY || !!exportPath || !!answers;
   const maxUsd = Number(arg("max-usd") ?? 20);
   const limit = arg("limit") ? Number(arg("limit")) : Infinity;
   const ids = arg("ids")?.split(",").filter(Boolean) ?? null;
@@ -166,6 +199,7 @@ async function main() {
   const { contextKeys, scrubFieldNames } = await import("../src/lib/coach/reply-hygiene");
   const { findOwnershipContradictions } = await import("../src/lib/coach/league-identity");
   const { replyRecommendsClosedTrade, tradeClosedCorrection } = await import("../src/lib/coach/trade-closed");
+  const { findInjuredStarterClaims, injuredStarterCorrection } = await import("../src/lib/coach/injured-starter");
   const { costUsd } = await import("../src/lib/budget");
 
   const all: Row[] = readFileSync(join(DIR, "test-set.jsonl"), "utf8")
@@ -173,7 +207,9 @@ async function main() {
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l));
   const leagues = new Map(snap.leagues.map((l) => [l.league.league_id, l]));
-  const runnable = all.filter((r) => r.league_fixture.startsWith(SNAPSHOT_PREFIX) && (!ids || ids.includes(r.id)));
+  const runnable = all.filter(
+    (r) => r.league_fixture.startsWith(SNAPSHOT_PREFIX) && (!ids || ids.includes(r.id)) && (!answers || answers.has(r.id)),
+  );
   const skipped = all.length - runnable.length;
   const promptHash = createHash("sha256").update(`${SYSTEM_PROMPT}${COACH_CONTRACT}`).digest("hex").slice(0, 12);
   console.log(
@@ -207,6 +243,63 @@ async function main() {
     }).finally(() => Object.assign(console, quiet));
     if (!prompt.ok) throw new Error(`${row.id}: Coach prompt failed (${prompt.status} ${prompt.error})`);
     built++;
+    if (exportPath || answers) {
+      const league = publicLeagueText(snap, entry);
+      const coachFirst = coachIsA(row.id);
+      if (exportPath) {
+        if (results.length + exported.length >= limit) break;
+        exported.push({
+          id: row.id,
+          category: row.category ?? null,
+          league: entry.league.name,
+          question: row.question,
+          coach_as: coachFirst ? "A" : "B",
+          coach: {
+            system: prompt.system,
+            messages: [
+              ...history,
+              { role: "user", content: `${renderCurrentState(prompt.contextPayload)}${prompt.guards}\n\n${row.question}` },
+            ],
+          },
+          baseline: {
+            messages: [
+              ...history,
+              {
+                role: "user",
+                content: `Here is my fantasy football league from Sleeper, as of ${snap.captured_at.slice(0, 10)} (NFL week ${String(snap.nfl_state.week)}):\n\n${league}\n\n${row.question}`,
+              },
+            ],
+          },
+          judge: { league_data: league, must_include: row.must_include ?? [], must_not: row.must_not ?? [] },
+        });
+        continue;
+      }
+      const a = answers!.get(row.id)!;
+      const scrubbed = scrubFieldNames(a.coach, contextKeys(prompt.contextPayload));
+      const ownership = findOwnershipContradictions(a.coach, prompt.identities, prompt.rosteredPlayers);
+      const closed = replyRecommendsClosedTrade(a.coach, prompt.leagueState);
+      const injured = findInjuredStarterClaims(a.coach, prompt.statusedPlayers);
+      const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}${injuredStarterCorrection(injured)}`;
+      let verdict: Result["verdict"] = a.winner === "tie" ? "tie" : (a.winner === "A") === coachFirst ? "coach" : "baseline";
+      const hardFail = scrubbed.leaked.length ? `OR21: printed field name(s) ${scrubbed.leaked.join(", ")}` : null;
+      if (hardFail) verdict = "baseline";
+      results.push({
+        id: row.id,
+        category: row.category ?? null,
+        league: entry.league.name,
+        question: row.question,
+        coach,
+        baseline: a.baseline,
+        coach_as: coachFirst ? "A" : "B",
+        judge_raw: null,
+        verdict,
+        reason: a.reason ?? "",
+        hard_fail: hardFail,
+        cost_usd: 0,
+      });
+      console.log(`  ${row.id}: ${verdict}${hardFail ? ` (${hardFail})` : ""}`);
+      continue;
+    }
     if (!client) continue;
 
     const avg = results.length ? spent / results.length : FIRST_QUESTION_USD;
@@ -256,7 +349,8 @@ async function main() {
     const scrubbed = scrubFieldNames(raw, contextKeys(prompt.contextPayload));
     const ownership = findOwnershipContradictions(raw, prompt.identities, prompt.rosteredPlayers);
     const closed = replyRecommendsClosedTrade(raw, prompt.leagueState);
-    const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}`;
+    const injured = findInjuredStarterClaims(raw, prompt.statusedPlayers);
+    const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}${injuredStarterCorrection(injured)}`;
 
     // Baseline: same model, no product context, the league's public data pasted in.
     const league = publicLeagueText(snap, entry);
@@ -325,7 +419,12 @@ async function main() {
     console.log(`  ${row.id}: ${verdict}${hardFail ? ` (${hardFail})` : ""}, $${cost.toFixed(2)}`);
   }
 
-  if (!client) {
+  if (exportPath) {
+    writeFileSync(exportPath, exported.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    console.log(`Exported ${exported.length} Coach requests to ${exportPath} for a Max-plan team run. No API call was made.`);
+    return;
+  }
+  if (!client && !answers) {
     console.log(
       `Built ${built} Coach prompts. Scoring skipped: ${process.env.ANTHROPIC_API_KEY ? "--dry-run" : "no ANTHROPIC_API_KEY"}.`,
     );
@@ -340,15 +439,15 @@ async function main() {
   const [lo, hi] = wilson(rate, n);
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   const date = new Date().toISOString().slice(0, 10);
-  const scoreRow = `| ${date} | ${n} | ${wins} | ${losses} | ${ties} | ${pct(rate)} (${pct(lo)} to ${pct(hi)}) | ${COACH_MODEL}, judge ${JUDGE_MODEL}, layout ${layout} | ${promptHash} | $${spent.toFixed(2)} |`;
+  const scoreRow = `| ${date} | ${n} | ${wins} | ${losses} | ${ties} | ${pct(rate)} (${pct(lo)} to ${pct(hi)}) | ${answers ? "Max-plan team run (subagent answers and judge, a proxy for the route's model)" : `${COACH_MODEL}, judge ${JUDGE_MODEL}, layout ${layout}`} | ${promptHash} | $${spent.toFixed(2)} |`;
 
   // A run that scored nothing (cap too low, every call failed) is not a score.
-  if (!dryRun && n === 0) throw new Error("no question was scored, so no score row was written");
+  if ((!dryRun || answers) && n === 0) throw new Error("no question was scored, so no score row was written");
   mkdirSync(join(DIR, "runs"), { recursive: true });
   writeFileSync(join(DIR, "runs", `${date}.jsonl`), results.map((r) => JSON.stringify(r)).join("\n") + "\n");
   const spot = results.filter((r) => r.verdict !== "tie").slice(0, 5);
   const note = [
-    `# Coach quality run, ${date} (harness)`,
+    `# Coach quality run, ${date} (${answers ? "Max-plan team run" : "harness"})`,
     "",
     `Win rate ${pct(rate)} (95% interval ${pct(lo)} to ${pct(hi)}): Coach ${wins}, plain chatbot ${losses}, ties ${ties}, n ${n}. Ties count half.`,
     `Snapshot ${snap.captured_at.slice(0, 10)}; ${skipped} rows skipped (synthetic or filtered). Cost $${spent.toFixed(2)} of the $${maxUsd} cap.`,
