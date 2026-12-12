@@ -319,6 +319,31 @@ export const PREDICTION_TYPES: PredictionType[] = [
       "Registered 2026-12-01 AFTER a walk-forward look at weeks 4 to 11 on the real-league snapshot (lab note 2026-12-01: Brier 0.243 vs coin 0.250, 90% CI of the difference [-0.020, +0.006], overconfident in the 60-70% bin). That look is why the bar includes calibration, and it does not count toward any bar: only rows logged before kickoff from week 13 on are scored. Until provisional, copy should not present the number as more than a lean.",
   },
   {
+    id: "matchup_win_odds@v2",
+    title: "P(win this playoff game): probability a team wins its next title-path game in the fantasy playoffs",
+    theory:
+      "Same weekly model as matchup_win_odds@v1 (shrunk team mean, pooled within-team spread, known absences), read off Sleeper's live winners bracket instead of the regular-season schedule. A playoff game is a head-to-head game like any other, so the shrunk mean should beat a coin flip by the same mechanism; the bracket only decides who the opponent is (byes, reseeding).",
+    sources: ["Brier 1950 (strictly proper scoring rule)", "DRatings, Log Loss vs. Brier Score"],
+    metric:
+      "Probability in [0, 1] that the roster wins its next undecided title-path bracket game, given the game is played: simulateBracket game.win_pct (src/lib/strategy/verdict/bracket-sim.ts) via loadPlayoffOdds / teamPlayoffOdds (src/lib/strategy/verdict/playoff-odds.ts). Printed only when the opponent is set (not on a bye). Placement and consolation games are not in scope.",
+    resolution_rule:
+      "Resolves the day after the round's last Monday game, once Sleeper matchup points are final. Outcome 1 if the roster advances from that bracket match, 0 if not (a two-week final resolves on its summed points, as Sleeper scores it).",
+    baseline: "Coin flip: 0.5 for every game. Secondary: the higher seed at matchup_win_odds@v1's Log5 on smoothed win% to date.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Pooled with matchup_win_odds@v1 rows from the same weekly model: over at least 400 prospectively logged games from at least 8 leagues, Brier lower than the coin flip with the paired bootstrap 90% CI of the difference excluding zero, AND favorite-side bins with n >= 50 within 8 percentage points of observed frequency; the playoff rows alone must not show Brier above the coin flip.",
+      validated:
+        "Over at least 1,500 prospectively logged games across two seasons (pooled with v1), Brier skill vs coin flip >= 0.03 with 95% CI excluding zero, and every favorite-side decile bin with n >= 50 within 5 percentage points.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-12-12",
+    status_evidence: "",
+    notes:
+      "Registered 2026-12-12 before any row is scored, at the stats steward's request on PR #584 (the weekly brief prints it as 'N% to win this game' on a bracket row). Playoff games are few per league (at most 3 per team per season), so they are pooled with v1 for the bars; a v1-only result does not move this type on its own. Until provisional, copy should not present the number as more than a lean, same as v1.",
+  },
+  {
     id: "contender_premium@v1",
     title: "Contender premium: extra value a contending team should pay for present points",
     theory:

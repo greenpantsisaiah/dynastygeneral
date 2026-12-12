@@ -12,8 +12,8 @@
  * (round 1) were next:
  *   - a team still in the title race (alive or on a bye) prints its title
  *     chance, and the printed number is the loader's number through formatOdds (the brief's symbol style, fmtPct);
- *   - a team with a game this week also prints its chance to win that game;
- *     a bye team never does;
+ *   - a team with a game this week also prints its chance to win that game
+ *     (matchup_win_odds@v2, registered); a bye team never does;
  *   - a team out of the bracket, in a consolation game, or eliminated
  *     prints no title chance.
  *
@@ -41,6 +41,16 @@ async function main() {
   const { playoffStatus, playoffStatusLine } = await import("../src/lib/sleeper/playoff-status");
   const { playoffOddsText } = await import("../src/lib/email/trade-desk/render");
   const { formatOdds } = await import("../src/lib/strategy/verdict/format-odds");
+  const { PLAYOFF_ODDS_TYPE, PLAYOFF_GAME_TYPE } = await import("../src/lib/strategy/verdict/playoff-odds");
+  const { predictionType } = await import("../src/lib/predictions/registry");
+
+  // Every number the playoff row prints has a live registered prediction type
+  // (PR #584 review: the game chance had none). Title: title_odds@v3; game: matchup_win_odds@v2.
+  for (const id of [PLAYOFF_ODDS_TYPE, PLAYOFF_GAME_TYPE]) {
+    const t = predictionType(id);
+    check(`${id} is registered and live`, !!t && t.status !== "retired", t ? t.status : "missing");
+  }
+  check("the game chance is scoped to the bracket sim", /simulateBracket/.test(predictionType(PLAYOFF_GAME_TYPE)?.metric ?? ""));
 
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
   const players = new Map(Object.entries(snap.players as Record<string, SleeperPlayer>));

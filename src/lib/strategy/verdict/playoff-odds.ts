@@ -19,6 +19,8 @@ import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "./load";
 import { bracketSeeds, simulateBracket, type BracketSimResult } from "./bracket-sim";
 
 export const PLAYOFF_ODDS_TYPE = "title_odds@v3";
+/** The registered type for the next title-path game chance (`game_win_pct`). */
+export const PLAYOFF_GAME_TYPE = "matchup_win_odds@v2";
 
 export interface PlayoffOddsRoster {
   roster_id: number;
