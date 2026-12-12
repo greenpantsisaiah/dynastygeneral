@@ -11,14 +11,14 @@
 
 export const SCOUT_HEADLINE = "Your league, scouted.";
 export const SCOUT_SUBHEAD =
-  "Type your Sleeper username and see how every team in your league is built: each room's rank, each dynasty team's plan, and where each opponent is thin where you are strong.";
+  "Type your Sleeper username and see how every team in your league is built: each room's rank, each dynasty team's plan, and which opponents are thin where you are strong.";
 /** The button goes to the scouted league, so it says so (CTA promise rule). */
 export const SCOUT_BUTTON = "Scout my league";
 
 export const SCOUT_EMAIL_HEADING = "Free with your email: every league, every week.";
 /** `weekday` is GAME_DAY_WEEKDAY (brief-schedule.ts), the day the lineup email goes out. */
 export function scoutEmailAsk(weekday: string): string {
-  return `Add your email and every league you're in opens, no password. During the season you also get two emails: the brief on Tuesday and the game-day email on ${weekday}.`;
+  return `Add your email and every league you're in opens. During the season you also get two emails: the brief on Tuesday and the game-day email on ${weekday}.`;
 }
 /**
  * What the two emails bring, each shown with its sample (Isaiah 2026-12-10:
@@ -28,7 +28,7 @@ export function scoutEmailAsk(weekday: string): string {
  */
 export function scoutEmailPerks(weekday: string): { when: string; title: string; line: string }[] {
   return [
-    { when: "Tuesday", title: "What happened to each team", line: "Last week's result and your playoff chance in each league, with the change since last Tuesday." },
+    { when: "Tuesday", title: "What happened to each of your teams", line: "Last week's result and your playoff chance in each league, with the change since last Tuesday." },
     { when: weekday, title: "Who to root for and against", line: "Before the games: what each game means for your playoff hopes, revenge games, and who to root for and against across all your leagues." },
   ];
 }
