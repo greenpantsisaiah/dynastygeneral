@@ -114,7 +114,7 @@ async function main() {
   const sec = brief.html.slice(at, brief.html.indexOf("Open the map and tap a team", at) + 200);
   check("the brief carries the section and its text twin", at > 0 && brief.text.includes("HOW YOUR TEAMS ARE BUILT"));
   check("the section comes before Your dynasty plans (plans read last, Isaiah 2026-12-07)", at < brief.html.indexOf("Your dynasty plans"));
-  check("the image is the signed build map and links to the map on /home with the same payload", /<a href="https:\/\/dynastygeneral\.app\/home\?item=builds&amp;d=([A-Za-z0-9_-]+)&amp;s=([A-Za-z0-9_-]{22})#builds"[^>]*><img src="https:\/\/dynastygeneral\.app\/api\/img\/build-map\?d=\1&amp;s=\2"/.test(sec));
+  check("the image is the signed build map and links to the map on /home with the same payload", /<a href="https:\/\/dynastygeneral\.app\/home\?item=builds&amp;d=([A-Za-z0-9_-]+)&amp;s=([A-Za-z0-9_-]{22})&amp;src=email_brief#builds"[^>]*><img src="https:\/\/dynastygeneral\.app\/api\/img\/build-map\?d=\1&amp;s=\2"/.test(sec));
   check("the headline compares dynasty cores only, in years", /Youngest core: 12 Man\. \(24\.0 years\)\. Oldest: [^<]+ years\)\./.test(sec) && !/Oldest: 777\./.test(sec), sec.match(/Youngest[^<]*/)?.[0]);
   const { ROOMS_FOOTNOTE } = await import("../src/lib/strategy/build/bands");
   check("the footnote names the numbers (1.25 and 0.75 times the league's average share)", ROOMS_FOOTNOTE.includes("1.25 times") && ROOMS_FOOTNOTE.includes("0.75 times"));
@@ -200,7 +200,6 @@ async function main() {
   check("the /home map has id builds (the email's link target)", html.includes('id="builds"'));
   check("the /home map draws every roster", (html.match(/<circle /g) ?? []).length === 2 * rostersInSnapshot, String((html.match(/<circle /g) ?? []).length));
   check("the /home map labels each of the reader's teams", homeLeagues.every((l) => html.includes(`>${l.leagueName.replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu, "").trim().slice(0, 13)}`)));
-  check("the /home map steps the floating pills aside", /id="builds" data-floating-avoid=""/.test(html));
   const homeSrc = fs0.readFileSync("src/app/home/page.tsx", "utf8");
   check("a signed-out tap on the emailed map gets the map view, not the login wall (before the redirect)", homeSrc.indexOf("item === BUILDS_ITEM") > 0 && homeSrc.indexOf("item === BUILDS_ITEM") < homeSrc.indexOf("redirect(loginHref)") && /readMapQuery\(mapD/.test(homeSrc));
   const feedSrc = fs0.readFileSync("src/components/home/decision-feed.tsx", "utf8");

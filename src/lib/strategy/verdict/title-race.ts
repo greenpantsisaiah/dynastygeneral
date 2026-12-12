@@ -6,6 +6,7 @@
  */
 
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { printedPct } from "@/lib/strategy/verdict/format-odds";
 
 /**
  * Who leads the title race between you and your top rival, as the reader
@@ -52,4 +53,42 @@ export function titleRivalIds(args: {
   }
   if (top) out.add(top.roster_id);
   return out;
+}
+
+/**
+ * Where a team ranks by title odds, AS PRINTED (issue #531). Rank is 1 plus
+ * the teams whose printed odds are higher; `tied` counts the other teams whose
+ * odds print the same. Two teams that both print 30% share 1st, so no line can
+ * call one of them "2nd best" or "not yet the favorite" beside two equal numbers.
+ */
+export interface TitleStanding {
+  rank: number;
+  tied: number;
+}
+export function titleStanding(myPct: number, othersPct: number[]): TitleStanding {
+  const mine = printedPct(myPct);
+  let above = 0;
+  let tied = 0;
+  for (const o of othersPct) {
+    const p = printedPct(o);
+    if (p > mine) above++;
+    else if (p === mine) tied++;
+  }
+  return { rank: 1 + above, tied };
+}
+
+const ordinal = (n: number): string => {
+  const sfx = ["th", "st", "nd", "rd"], v = n % 100;
+  return `${n}${sfx[(v - 20) % 10] || sfx[v] || sfx[0]}`;
+};
+
+/** "best chance", "tied for the best chance", "2nd-best chance", "tied for the 3rd-best chance". */
+export function titleRankWords(s: TitleStanding): string {
+  const place = s.rank === 1 ? "best" : `${ordinal(s.rank)}-best`;
+  return s.tied > 0 ? `tied for the ${place} chance` : `${place} chance`;
+}
+
+/** The short form for stat tiles: "2nd of 12", "tied 1st of 12". */
+export function titleRankOf(s: TitleStanding, teams: number): string {
+  return `${s.tied > 0 ? "tied " : ""}${ordinal(s.rank)} of ${teams}`;
 }

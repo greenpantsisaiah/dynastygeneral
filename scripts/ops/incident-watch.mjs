@@ -19,6 +19,7 @@
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { advertisedUrls, redirectFault } from "./redirect-check.mjs";
 
 const env = process.env;
 // The apex domain 307-redirects to www. fetch drops the Authorization header
@@ -316,6 +317,72 @@ async function main() {
       }
     } catch (err) {
       console.log(`stripe prices unreachable: ${err?.message ?? err}`);
+    }
+  }
+
+  // Configured URLs never redirect (scripts/ops/redirect-check.mjs, rules in
+  // src/lib/site-url.ts): every URL the homepage, robots.txt and sitemap
+  // advertise must answer without a 3xx. Catches an apex URL creeping back
+  // through code or a Vercel env value (Isaiah, 2026-12-11: fix the www vs
+  // non-www class).
+  try {
+    const [html, robots, sitemap] = await Promise.all(
+      ["/", "/robots.txt", "/sitemap.xml"].map((p) => fetchT(`${PROD_URL}${p}`).then((r) => (r.ok ? r.text() : "")).catch(() => "")),
+    );
+    const urls = advertisedUrls({ html, robots, sitemap }).slice(0, 60);
+    const faults = [];
+    for (const u of urls) {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 15_000);
+        const r = await fetch(u, { method: "GET", redirect: "manual", signal: ctrl.signal }).finally(() => clearTimeout(t));
+        const f = redirectFault(u, r.status, r.headers.get("location"));
+        if (f) faults.push(f);
+      } catch (err) {
+        console.log(`redirect check: ${u} unreachable: ${err?.message ?? err}`);
+      }
+    }
+    console.log(`redirect check: ${urls.length} advertised URL(s), ${faults.length} redirect(s)`);
+    if (faults.length) {
+      const now = Date.now();
+      incidents.push({ fingerprint: fnv1a("site-url|redirects"), source: "probe", key: "/", message: `Advertised URLs redirect (they should name https://www.dynastygeneral.app, see src/lib/site-url.ts): ${faults.slice(0, 8).join("; ")}${faults.length > 8 ? `; and ${faults.length - 8} more` : ""}. Check NEXT_PUBLIC_APP_URL / NEXT_PUBLIC_SITE_URL and any literal URL in code.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+    }
+  } catch (err) {
+    console.log(`redirect check failed: ${err?.message ?? err}`);
+  }
+
+  // Stripe webhook delivery (src/lib/stripe/webhook-health.ts): POST points
+  // our endpoint at the www URL if it drifted (the apex 307 redirect Stripe
+  // will not follow, 2026-12-11), resends undelivered events, and writes any
+  // paid subscription the webhook missed. Still unhealthy after the repair is
+  // an incident, so the team hears before Stripe emails Isaiah.
+  if (HEALTH_TOKEN) {
+    try {
+      const res = await fetchT(`${PROD_URL}/api/ops/stripe-webhook?t=${Date.now()}`, { method: "POST", headers: { authorization: `Bearer ${HEALTH_TOKEN}` } }, 60_000);
+      const body = await res.json().catch(() => null);
+      const now = Date.now();
+      if (!body || !body.ok) {
+        console.log(`stripe webhook: /api/ops/stripe-webhook returned ${res.status} ${body?.error ?? ""}`);
+        if (res.status !== 404) incidents.push({ fingerprint: fnv1a("stripe-webhook|check-failed"), source: "billing", key: "/api/stripe/webhook", message: `The Stripe webhook check could not run (${res.status} ${body?.error ?? ""}). Payments may not be reaching the app.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+      } else {
+        for (const e of body.endpoints ?? []) console.log(`stripe webhook ${e.id}: ${e.url} (${e.status})`);
+        for (const r of body.repaired ?? []) console.log(`stripe webhook repaired: ${r}`);
+        for (const f of body.fulfilled ?? []) console.log(`stripe subscription fulfilled: ${f}`);
+        if ((body.resent ?? []).length) console.log(`stripe events resent: ${body.resent.length}`);
+        if (!body.healthy) {
+          const parts = [
+            ...(body.issues ?? []).map((i) => `endpoint ${i.id} ${i.url}: ${i.detail}`),
+            ...(body.probes ?? []).filter((p) => !p.ok).map((p) => `probe ${p.url}: ${p.status} ${p.detail}`),
+            ...((body.undelivered_events ?? []).length ? [`${body.undelivered_events.length} event(s) Stripe could not deliver in the last 24 hours`] : []),
+            ...((body.unsynced_subscriptions ?? []).length ? [`${body.unsynced_subscriptions.length} paid subscription(s) not Pro in the app`] : []),
+            ...(body.errors ?? []),
+            ...(!(body.endpoints ?? []).some((e) => e.url === body.canonical && e.status === "enabled") ? [`no enabled Stripe endpoint at ${body.canonical}`] : []),
+          ];
+          incidents.push({ fingerprint: fnv1a("stripe-webhook|unhealthy"), source: "billing", key: "/api/stripe/webhook", message: `Stripe webhooks are not reaching the app after the automatic repair: ${parts.join("; ")}. Paid users may not get Pro and money alerts may not send. See /api/ops/stripe-webhook.`, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+        }
+      }
+    } catch (err) {
+      console.log(`stripe webhook unreachable: ${err?.message ?? err}`);
     }
   }
 

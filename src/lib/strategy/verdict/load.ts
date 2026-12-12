@@ -31,8 +31,8 @@ import type { BuyerInput, BuyerRead } from "./buyers";
 import { buildAskLadder, type AskRung } from "./ask";
 import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
 import type { TeamOdds } from "./season-sim";
-import { futurePickKey, resolveFuturePickValues, type PickTier } from "@/lib/players/values";
-import { alignPicksToScoring } from "@/lib/players/value-mode";
+import { futurePickKey, type PickTier } from "@/lib/players/values";
+import { scoredFuturePickValues } from "@/lib/players/value-mode";
 import { managerLabel } from "@/lib/coach/league-identity";
 
 const SKILL: Position[] = ["QB", "RB", "WR", "TE"];
@@ -234,15 +234,15 @@ async function attachAskLadders(
   // 2026-11-27: "what would I trade Warren for?"). Redraft leagues have none.
   // Priced on the same scoring scale as the players (alignPicksToScoring),
   // so "about even" means the same thing for a pick as for a player.
-  const market =
+  const pickValues =
     snapshot.league_type === "redraft"
-      ? null
-      : await resolveFuturePickValues({
+      ? new Map<string, number>()
+      : await scoredFuturePickValues({
           isSuperflex: snapshot.format === "superflex" || snapshot.format === "2qb",
           isPpr: snapshot.scoring.includes("PPR"),
           isHalfPpr: snapshot.scoring.includes("half-PPR"),
+          scoredById: values,
         });
-  const pickValues = market ? alignPicksToScoring({ ...market, scoredById: values }) : new Map<string, number>();
   const rosterIds = snapshot.rosters.map((r) => r.roster_id);
   const rounds = resolveRookieRounds(snapshot.draft.rounds);
   // The next draft's slot follows the ORIGINAL owner's finish, so a

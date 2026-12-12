@@ -22,6 +22,8 @@ export const BANNED: Array<[RegExp, string]> = [
   [/title odds/i, "the phrase \"title odds\""],
   [/\bEV\b/, "bare \"EV\""],
   [/receipts/i, "the word \"receipts\""],
+  // #587: a hold with no reason. The plan card names the trade window or why it is unknown.
+  [/no trade read/i, "a bare \"no trade read\" hold"],
   // Owner rule OR5: one definition, shared with src/lib/copy/owner-rules.ts.
   ...AMBIGUOUS_STATUS_RULES,
 ];

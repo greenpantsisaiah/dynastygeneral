@@ -102,12 +102,13 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - Card, analyst line, /home and email print different odds (issue #255).
 - Injured starters keep full credit.
+- A rank word ("2nd best", "not yet the favorite") ranks raw odds while the line prints a tie (issue #531): rank on printed odds, ties shared (titleStanding).
 
 **Journeys.**
 
 - `odds-one-number` (partly checked, `evals/surface-parity.test.ts`): Isaiah sees 12 Man. title odds on the card, in the analyst lines, on /home and in the email. Passes when: All four print the same percent. Gap: Analyst lines are not compared (issue #255).
 
-**Code.** `src/lib/strategy/verdict/season-sim.ts`, `src/lib/strategy/verdict/from-sleeper.ts`, `src/lib/strategy/verdict/title-race.ts`, `src/lib/strategy/verdict/compose.ts`, `src/lib/strategy/verdict/load.ts`
+**Code.** `src/lib/strategy/verdict/season-sim.ts`, `src/lib/strategy/verdict/from-sleeper.ts`, `src/lib/strategy/verdict/title-race.ts`, `src/lib/strategy/verdict/compose.ts`, `src/lib/strategy/verdict/load.ts`, `src/lib/strategy/verdict/bracket-sim.ts`, `src/lib/strategy/verdict/playoff-odds.ts`
 
 ## Weekly brief email (`weekly-brief`)
 
@@ -198,11 +199,13 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - Raw engine terms on the default view.
 - Says 'nothing to trade' with no move while /home has one.
+- A dynasty-only read (a rookie's dynasty trade value, future capital, a multi-year plan) on a redraft or best ball page.
 
 **Journeys.**
 
 - `league-page-first-move` (partly checked, `scripts/journeys/run.cjs`): A league-mate taps a league link from the email on a phone, signed out. Passes when: No sideways scroll, no error text, the lead decision is not covered by floating pills, and it names a move or a hold. Gap: Runs nightly on production and on every PR preview once the Vercel bypass secret is set. Issue #298 (a league page leading with 'Nothing to trade this week.' while /home names a move) is fixed by the shared week build (week-decisions.ts), so the journey now fails on it outright.
 - `league-page-same-call` (partly checked, `evals/league-page-parity.test.ts`): After the deadline, Isaiah opens a league that /home flagged for a lineup fix. Passes when: The league page leads with the same lineup fix. Gap: Offline on the real-league snapshot (evals/league-page-parity.test.ts): every league's page moves match /home's and lead before the call (#395). Signed-in browser journey `league-page-matches-home` in scripts/journeys/run.cjs checks the same against production nightly; previews run signed out.
+- `league-page-format-respected` (checked in CI, `evals/rookie-value-format.test.tsx`): A redraft or best ball manager opens their league page and reads a rookie's card. Passes when: No dynasty trade value prints there; dynasty and keeper rookies keep the block (#596).
 
 **Code.** `src/app/leagues/**`, `src/components/league/**`
 
@@ -225,6 +228,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - `coach-mobile-ask` (partly checked, `scripts/journeys/run.cjs`): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: Signed-in journey `coach-knows-home-move` types and sends at 390px nightly on production (box visible, uncovered, 16px+, typing lands, answer within 30 s). The on-screen keyboard is not simulated.
 - `coach-matches-engine` (partly checked, `evals/coach-league-identity.test.ts`): Isaiah asks Coach 'who should I drop for the TE add?' in 12 Man. Passes when: Coach's answer names the engine's add and drop, and a post-answer check flags any contradiction. Gap: Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.
+- `coach-connection-drops` (partly checked, `scripts/journeys/run.cjs`): Isaiah sends Coach a trade question and the connection drops before the answer comes back (Dec 11, Dynasty Disasters: a red "Failed to fetch" and no reply). Passes when: At 390px and desktop the page never shows the browser's raw error. If the server saved the reply, it appears; otherwise a plain sentence says the connection dropped and the question is back in the box. Gap: The journey simulates the dropped connection in the browser (no model call); evals/fetch-error.test.ts locks the server time budget and every client fetch error. Why a given connection dropped is not visible without Vercel logs; slow turns now log [coach:slow].
 - `coach-knows-home-move` (partly checked, `scripts/journeys/run.cjs`): On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged. Passes when: Coach names the same start and sit /home shows, and never says lineup data is not in its context. Gap: Fixed by #392 (Dec 4: Coach opens with LeQuint Allen Jr. over Tank Bigsby). Runs nightly on production only; previews run signed out.
 
 **Code.** `src/app/api/coach/**`, `src/lib/coach/**`, `src/components/league/coach-chat.tsx`, `src/components/league/ask-coach-button.tsx`
@@ -239,9 +243,11 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Journeys.**
 
-- `site-visit-to-signup` (partly checked, `scripts/journeys/run.cjs`): A visitor from a Reddit ad on a phone reads the homepage and signs up. Passes when: At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event. Gap: The browser journey checks layout and that the signup field is within two screens at 390px and 1280px; it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).
+- `site-visit-to-signup` (partly checked, `scripts/journeys/run.cjs`): A visitor from a Reddit ad on a phone reads the homepage and signs up. Passes when: At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event. Gap: The browser journey checks layout, that the signup field is within two screens at 390px and 1280px, and that the page sends landing_view and, on a tap of the field, signup_form_start (answered in the browser, never stored); it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).
+- `ad-arm-lands` (partly checked, `scripts/journeys/run.cjs`): A manager taps one of the three homepage message-test ads on a phone (bet 1, 2026-12-08). Passes when: At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm. Gap: The browser journey checks the headline, the button position, scroll, and that each arm sends landing_view and signup_form_start (answered in the browser, never stored, so journeys are never counted as visits); the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.
+- `scout-ad-lands` (partly checked, `evals/league-scout.test.tsx`): A manager taps the 'Scout every team' ad on a phone, types a Sleeper username, and sees every team in their league before anyone asks for an email (issue #591, 2026-12-10). Passes when: The landing asks only for a Sleeper username; the result shows every roster with yours first, the builds map, the room grid, and per opponent only angles backed by a room rank or the plan; no title-race team reads as a seller; trade moves never read as now after the deadline; the email ask comes after the read and keeps the ad's utm tags. Gap: Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; no browser journey walks /my-league at 390px on production yet.
 
-**Code.** `src/app/page.tsx`, `src/components/landing/**`, `src/app/how-it-works/**`, `src/app/pricing/**`, `src/app/vs-fantasypros/**`, `src/app/changelog/**`, `src/lib/changelog/**`, `src/app/library/**`, `src/app/methodology/**`, `src/app/scoreboard/**`
+**Code.** `src/app/page.tsx`, `src/components/landing/**`, `src/app/how-it-works/**`, `src/app/pricing/**`, `src/app/vs-fantasypros/**`, `src/app/changelog/**`, `src/lib/changelog/**`, `src/app/library/**`, `src/app/methodology/**`, `src/app/scoreboard/**`, `src/app/my-league/**`, `src/components/scout/**`, `src/lib/scout/league-scout.ts`, `src/lib/scout/angles.ts`, `src/lib/landing/league-scout-copy.ts`
 
 ## Signup and first read (`signup-onboarding`)
 
@@ -257,7 +263,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - `signup-first-read` (partly checked, `evals/welcome-brief.test.ts`): A new manager enters a Sleeper username on a phone. Passes when: They see their own teams characterized with real facts, and get a welcome email naming a first move or none. Gap: The welcome email is tested; the signup-to-first-screen path is not walked in a browser.
 - `owner-daily-stats` (partly checked, `evals/daily-funnel.test.ts`): Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type. Passes when: Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted. Gap: Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.
 
-**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`, `src/proxy.ts`
+**Code.** `src/app/connect/**`, `src/app/login/**`, `src/app/auth/**`, `src/app/api/auth/**`, `src/app/api/brief-signup/**`, `src/app/api/funnel/**`, `src/lib/auth/**`, `src/lib/growth/**`, `src/lib/email/link-source.ts`, `src/lib/email/welcome-*.ts`, `src/app/api/cron/welcome-notice/**`, `src/proxy.ts`
 
 ## Billing (`billing`)
 
@@ -271,5 +277,6 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - `billing-cap-then-pay` (not checked): A free user hits the daily Coach cap and buys a Day Pass. Passes when: The cap message names the price, checkout completes in Stripe test mode, and the cap lifts immediately. Gap: Billing is off until the 2027 rookie draft; nothing tests the path.
 - `founder-pro-one-price` (partly checked, `evals/founder-pro-price.test.ts`): A user deciding on Founder Pro sees one price everywhere and is charged exactly that. Passes when: /pricing, /account and checkout read $10 a month / $90 a year from one module; checkout refuses a Stripe price that charges anything else, a closed offer, and a 101st seat. Gap: Checked in code and on the price guard; not yet walked through Stripe test-mode checkout in a browser.
+- `stripe-webhook-delivers` (partly checked, `evals/stripe-webhook-health.test.ts`): A user pays for Founder Pro and the app makes them Pro and tells Isaiah the same day, even if Stripe's webhook failed. Passes when: Our Stripe endpoint is the www URL with no redirect or auth gate in front of it; the hourly watch repairs a drifted endpoint, resends undelivered events, writes any paid subscription the webhook missed, and opens an incident if it is still unhealthy. Gap: Rules and repair checked in code; the live state is read by the hourly incident watch, not by a browser journey.
 
 **Code.** `src/lib/billing/**`, `src/lib/stripe/**`, `src/lib/consumption/**`, `src/app/api/checkout/**`, `src/app/api/stripe/**`, `src/app/api/billing-portal/**`, `src/components/billing/**`

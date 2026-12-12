@@ -18,6 +18,7 @@ import { computeOwnedFuturePicks, ownedPicksWithOrigin, projectedDraftSlots, res
 import { managerLabel } from "@/lib/coach/league-identity";
 import { peakPosition } from "@/lib/players/age-curve";
 import { distanceToNextPlan, planDefinition, planName, type PlanDistance } from "./plan";
+import { titleStanding } from "@/lib/strategy/verdict/title-race";
 
 export interface PlanPlayer {
   /** Sleeper id, on the keep and sell lists (league shifts never offer a build's young core: design-qa #438). */
@@ -62,7 +63,8 @@ export interface PlanRead {
   strongest: { position: string; rank: number; total: number } | null;
   weakest: { position: string; rank: number; total: number } | null;
   /** Title picture, when the season simulator has run. */
-  title: { pct: number; rank: number; rival: { manager: string; pct: number } | null } | null;
+  /** Rank and ties on PRINTED odds (titleStanding, #531): two teams at a printed 30% share 1st. */
+  title: { pct: number; rank: number; tied: number; rival: { manager: string; pct: number } | null } | null;
   distance: PlanDistance;
   recentChampion: boolean;
 }
@@ -169,7 +171,7 @@ export function buildPlanRead(args: {
     const others = Object.values(args.odds.league).filter((o) => o.roster_id !== mine.roster_id);
     const best = others.sort((a, b) => b.title_pct - a.title_pct)[0];
     const rival = best ? { manager: label.get(best.roster_id) ?? `Roster ${best.roster_id}`, pct: best.title_pct } : null;
-    title = { pct: args.odds.me.title_pct, rank: 1 + others.filter((o) => o.title_pct > args.odds!.me.title_pct).length, rival };
+    title = { pct: args.odds.me.title_pct, ...titleStanding(args.odds.me.title_pct, others.map((o) => o.title_pct)), rival };
   }
 
   const ownNextFirst = seasons[0] ? { season: seasons[0], holder: leaks.find((l) => l.season === seasons[0])?.holder ?? null } : null;

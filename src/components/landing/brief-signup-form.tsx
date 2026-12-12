@@ -30,7 +30,7 @@ function visitId(): string | null {
 }
 
 /** First-party funnel beacon (issue #231). Never throws, never awaited. */
-function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
+export function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
   try {
     void fetch("/api/funnel", {
       method: "POST",
@@ -39,6 +39,9 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
       body: JSON.stringify({
         event,
         visit_id: visitId(),
+        // Playwright, Puppeteer and Selenium set this; the server drops the
+        // event so test runs never count as visits (2026-12-11).
+        automated: navigator.webdriver === true,
         source: signupSourceFromLanding({
           search: window.location.search,
           referrer: document.referrer,
@@ -59,14 +62,29 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
  * data, no session); signing in keeps it. There is no confirm click.
  */
 /** priceTag: `priceShort(founderProOpen())` from the server parent. */
-export function BriefSignupForm({ priceTag }: { priceTag: string }) {
+export function BriefSignupForm({
+  priceTag,
+  submitLabel = "Show me what I built",
+  knownUsername = null,
+}: {
+  priceTag: string;
+  /** Button text; the homepage message test uses one label on every arm. */
+  submitLabel?: string;
+  /**
+   * Username-first (the league scout, /my-league; issue #591): the visitor
+   * already gave the username and saw their league, so the form asks only
+   * for the email. The visit was counted on the landing step (same tab, same
+   * visit id), so this form never sends a second landing_view.
+   */
+  knownUsername?: string | null;
+}) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    beacon("landing_view");
-  }, []);
+    if (!knownUsername) beacon("landing_view");
+  }, [knownUsername]);
 
   function onFormStart() {
     if (started.current) return;
@@ -168,19 +186,23 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
         if (state.kind === "error") setState({ kind: "idle" });
       }}
       className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
-      <label className="block">
-        <span className="sr-only">Sleeper username</span>
-        <input
-          name="sleeper_username"
-          required
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="Your Sleeper username"
-          className={`${inputCls} border-accent/60`}
-        />
-      </label>
-      <label className="mt-3 block">
+      {knownUsername ? (
+        <input type="hidden" name="sleeper_username" value={knownUsername} />
+      ) : (
+        <label className="block">
+          <span className="sr-only">Sleeper username</span>
+          <input
+            name="sleeper_username"
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="Your Sleeper username"
+            className={`${inputCls} border-accent/60`}
+          />
+        </label>
+      )}
+      <label className={knownUsername ? "block" : "mt-3 block"}>
         <span className="sr-only">Email</span>
         <input
           name="email"
@@ -201,7 +223,7 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
         disabled={submitting}
         className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-60"
       >
-        {submitting ? "Finding your leagues…" : "Show me what I built"}
+        {submitting ? "Finding your leagues…" : submitLabel}
       </button>
       {state.kind === "error" && (
         <p role="alert" className="mt-3 text-sm text-danger">
@@ -221,11 +243,16 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
         <a href="/privacy" className="text-accent hover:underline">
           Privacy Policy
         </a>
-        . No email?{" "}
-        <Link href="/connect" className="text-accent hover:underline">
-          Look up your leagues without one
-        </Link>
         .
+        {!knownUsername && (
+          <>
+            {" "}No email?{" "}
+            <Link href="/connect" className="text-accent hover:underline">
+              Look up your leagues without one
+            </Link>
+            .
+          </>
+        )}
       </p>
     </form>
   );

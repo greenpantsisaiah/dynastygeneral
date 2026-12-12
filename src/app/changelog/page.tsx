@@ -6,6 +6,7 @@
  */
 
 import Link from "next/link";
+import { SiteNav } from "@/components/site-nav";
 import type { Metadata } from "next";
 import { getAllReleases } from "@/lib/changelog/releases";
 
@@ -18,6 +19,8 @@ export const metadata: Metadata = {
 export default function ChangelogPage() {
   const releases = getAllReleases();
   return (
+    <>
+    <SiteNav />
     <main className="mx-auto max-w-3xl px-5 py-10">
       <header className="mb-10 border-b border-border-soft pb-8">
         <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-accent">
@@ -74,5 +77,6 @@ export default function ChangelogPage() {
         </p>
       </footer>
     </main>
+    </>
   );
 }

@@ -11,6 +11,7 @@
 
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
 import { COMPACT_STEPS, deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
+import { tagEmailLinks } from "@/lib/email/link-source";
 import { MAX_HTML_BYTES, leagueFacts, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
@@ -22,7 +23,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * button) for that send went to the admin list and nobody held it
  * (src/lib/email/holds.ts), so a new template always reaches Isaiah first.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-08.desk-lookback-grading";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-08.desk-lookback-src";
 
 export type { BriefTier, DeskLeague };
 
@@ -100,8 +101,12 @@ export function composeWeeklyBrief(args: {
     season,
   };
   const subject = deskSubject(model);
-  let html = renderDeskHtml(r);
-  let text = renderDeskText(r);
+  // Every link into our pages carries src=email_brief (#365, tagEmailLinks).
+  // Tagged before the size check, so the size measured is the size sent.
+  const tagHtml = (h: string) => tagEmailLinks(h, args.appUrl, "email_brief", { html: true });
+  const tagText = (t: string) => tagEmailLinks(t, args.appUrl, "email_brief", { html: false });
+  let html = tagHtml(renderDeskHtml(r));
+  let text = tagText(renderDeskText(r));
   // Size fallback: Gmail clips past ~102 KB, so the lint holds an email over
   // MAX_HTML_BYTES. Before that hold, shorten step by step (COMPACT_STEPS:
   // the plans section, then quiet week rows, then the map payload) so a
@@ -113,8 +118,8 @@ export function composeWeeklyBrief(args: {
     if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES) break;
     if (step.level <= 2 && !model.plans) continue;
     if (step.level >= 4 && !model.builds) continue;
-    html = renderDeskHtml({ ...r, compact: step.level });
-    text = renderDeskText({ ...r, compact: step.level });
+    html = tagHtml(renderDeskHtml({ ...r, compact: step.level }));
+    text = tagText(renderDeskText({ ...r, compact: step.level }));
     compacted.push(step.reason);
   }
   const { items, digest } = buildDecisionItems({ model, season });
