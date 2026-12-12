@@ -93,6 +93,11 @@ async function main() {
   }).finally(() => Object.assign(console, quiet));
   check("Coach prompt built", built.ok);
   if (!built.ok) throw new Error("prompt failed");
+  check(
+    "an in-season trade question gets no 'pick values are unavailable' guard (future picks are priced)",
+    !/Pick values are unavailable|Trade math requires pricing/.test(built.guards),
+    built.guards.slice(0, 160),
+  );
 
   type Entry = { name: string; role_opening?: string };
   const payload = built.contextPayload as {

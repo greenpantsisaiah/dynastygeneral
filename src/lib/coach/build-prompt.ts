@@ -2299,12 +2299,16 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // GUARD line that bars the LLM from freelancing trade math. Per
   // context-doctor 2026-04-24: the "6.2 for 4.3" failure happened
   // because pricing was absent and the model fabricated numbers.
-  // Pricing is present whenever pricedSchedule has entries; the guard
-  // only fires on real-pricing-absent requests.
+  // Picks are priced when EITHER list has entries: startup slots ship
+  // only while a draft is ahead or live, future rookie picks ship all
+  // season (buildPickPricing). Reading only the startup list fired this
+  // guard on every in-season trade question after PR 594 (2026-12-11,
+  // Isaiah's Stroud question in Dynasty Disasters).
   const TRADE_QUESTION_RE =
     /\btrade|offer|swap|send him|package|target|pick.*for.*pick|player.*for.*pick|for his pick\b/i;
   const looksLikeTradeQuestion = TRADE_QUESTION_RE.test(message);
-  const hasPickPricing = pricedSchedule.length > 0;
+  const hasPickPricing =
+    pricedSchedule.length > 0 || opContext.pricing.future_pick_values.length > 0;
   const hasPlayerPricing = playerValueMap.size > 0;
   // Guard fires when EITHER pricing axis is missing for the kind of
   // trade math the user is asking about. Picks-only trades survive
