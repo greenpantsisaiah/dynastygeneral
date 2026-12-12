@@ -47,6 +47,7 @@ async function main() {
   installSnapshotFetch(snap);
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { buildLineupLanding, SLEEPER_OPEN_LABEL } = await import("../src/lib/email/game-day/landing");
+  const { collectMoves } = await import("../src/lib/email/game-day/panel");
   const { LineupLandingView } = await import("../src/components/lineup/lineup-landing");
   const ns = snap.nfl_state as { season: string; week: number };
   const leagues = (snap.leagues as Array<{ league: { league_id: string; name: string } }>).map((l) => l.league);
@@ -98,9 +99,15 @@ async function main() {
     if (lineup) {
       check(`${name}: Coach opens on this lineup`, !!coach && coach.href.startsWith(`/leagues/${lg.league_id}/coach?username=${USER}&season=${ns.season}&ask=`), coach?.href);
     }
-    if (/Finders Keepers/.test(name)) {
-      // His exact case: the email card said "Start Kyle Monangai for Jadarian Price", button "Fix Finders Keepers lineup".
-      check(`${name}: Isaiah's case lands on the Monangai-for-Price step`, v.verb === "Fix" && v.steps.some((s) => /^Start Kyle Monangai for Jadarian Price/.test(s)), v.steps.join(" | "));
+    if (v.verb === "Fix" && lineup) {
+      // His exact case (Dec 5, Finders Keepers): the email card said "Start Kyle Monangai for Jadarian Price", button
+      // "Fix Finders Keepers lineup", and the page must land on that step. As a rule over every Fix league, so a
+      // refreshed snapshot keeps it: the email's first move for this league is a step on the page it opens.
+      const firstMove = collectMoves({ ...res.panel, leagues: [lineup] })[0];
+      // Same verb and same players (an empty-slot fill is worded "your empty QB" in the email and "the empty QB slot" on the page).
+      const players = firstMove?.row.match(/[A-Z][\w.'-]+(?: [A-Z][\w.'-]+)+/g) ?? [];
+      const verb = firstMove?.row.split(" ")[0] ?? "\u0000";
+      check(`${name}: the email's first move is a step on the page the Fix button opens`, !!firstMove && players.length > 0 && v.steps.some((s) => s.startsWith(`${verb} `) && players.every((n) => s.includes(n))), `${firstMove?.row} || ${v.steps.join(" | ")}`);
     }
     check(`${name}: no link sends the main path to sleeper.com`, anchors.filter((a) => /sleeper\.(com|app)/.test(a.href)).every((a) => a.action === "sleeper"), anchors.map((a) => a.href).join(" "));
     check(`${name}: no copy promises to open a league in Sleeper`, !/open [^.]{0,40} in Sleeper/i.test(text), text.match(/open [^.]{0,40} in Sleeper/i)?.[0]);

@@ -117,11 +117,15 @@ async function main() {
     check("round-1 games feed the title through the reseed", [1, 2, 3, 4, 6].every((m) => path.has(m)), [...path].join(","));
     check("placement games stay off the title path", !path.has(5) && !path.has(7));
     const seeds = bracketSeeds(s.rosters);
-    check("standings seeds put the two bye teams on top", [10, 9].every((id) => seeds[id] <= 2), JSON.stringify(seeds));
+    // The bye teams are the ones Sleeper's bracket seats in round 2 with no round-1 game (9 and 3 on the
+    // Dec 12 snapshot, 10 and 9 on Dec 4), read from the bracket rather than pinned.
+    const byes = s.winners.filter((m) => m.r === 2 && m.p == null && m.t1 != null && m.t2 == null && !m.t1_from).map((m) => m.t1 as number);
+    const topBye = byes.sort((a, b) => seeds[a] - seeds[b])[0];
+    check("standings seeds put the two bye teams on top", byes.length === 2 && byes.every((id) => seeds[id] <= 2), `${JSON.stringify(byes)} ${JSON.stringify(seeds)}`);
     const noSeeds = simulateBracket({ season: s.season(), winners: s.winners, firstUnplayedWeek: 15, playoffWeekStart: 15 });
     check("refuses a reseeded bracket without seeds", !noSeeds.ok);
-    const res = simulateBracket({ season: s.season(), winners: s.winners, firstUnplayedWeek: 15, playoffWeekStart: 15, seeds }, { track: 10 });
-    check("top seed's bye does not walk it into the final", res.ok && res.odds[10].title_pct < 0.9);
+    const res = simulateBracket({ season: s.season(), winners: s.winners, firstUnplayedWeek: 15, playoffWeekStart: 15, seeds }, { track: topBye });
+    check("top seed's bye does not walk it into the final", res.ok && res.odds[topBye].title_pct < 0.9);
     // Seed 1 meets the worst remaining seed: never the 3 seed while a lower seed is left.
     check("tracked bye team's opponent is unknown until round 1 is played", res.ok && res.game?.opponent_id === null && res.game?.week === 16);
   }

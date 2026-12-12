@@ -27,6 +27,9 @@ concurrency:
 permissions:
   contents: read
   issues: write
+  # Snapshot refresh watch (scripts/ops/snapshot-watch.mjs): open refresh PRs and their CI.
+  pull-requests: read
+  checks: read
 
 jobs:
   watch:

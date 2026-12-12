@@ -145,7 +145,9 @@ async function main() {
   console.log = quiet.log;
 
   const byName = (n: string) => leagues.find((l) => l.leagueName.startsWith(n));
-  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Middle"]];
+  // Pinned to the committed snapshot (refreshed 2026-12-12: Finders Keepers is 3rd in roster value, so it reads
+  // Win-now push off the ranks, whatever its 3-10 record). Update on each refresh.
+  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]];
   for (const [name, plan] of want) {
     const l = byName(name);
     check(`${name} reads ${plan}`, !!l?.plan && planName(l.plan.category) === plan, l?.plan ? planName(l.plan.category) : "no plan");
@@ -193,7 +195,8 @@ async function main() {
   const ddLast = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: tue });
   if (ddTw?.open && ddTw.deadline_week === 14) {
     check("Dynasty Disasters on the Tue Dec 8 brief: trades close Thu Dec 10, so no 'next brief' check", ddLast.move.text.includes("trades close Thu Dec 10") && !/next check/.test(ddLast.move.text), ddLast.move.text);
-    const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now });
+    // Pinned to a send before Tue Dec 8, not the snapshot's capture time (which is past it from Dec 9 on).
+    const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-04T18:00:00Z") });
     check("before that, the hold names the next brief's day", /the next check is the brief on Tue Dec 8\./.test(ddEarly.move.text), ddEarly.move.text);
   } else {
     check("Dynasty Disasters' trade window is open through week 14 in the snapshot", false, JSON.stringify(ddTw));
@@ -211,7 +214,15 @@ async function main() {
     check(`${l.leagueName.trim()}: no seller line offers the young core`, offers.every((a) => keep.every((k) => !a.includes(`Offer ${k} (`))), offers.join(" | "));
   }
   // 4. The Middle row ends in a move or a hold.
-  const mids = brief.text.split("\n").filter((x) => / reads Middle: /.test(x));
+  let mids = brief.text.split("\n").filter((x) => / reads Middle: /.test(x));
+  if (!mids.length) {
+    // No league reads Middle on this snapshot: read one through the same section builder by placing
+    // Finders Keepers on Middle, so the rule is still checked on real-league facts.
+    const { buildPlansSection } = await import("../src/lib/email/trade-desk/plans");
+    const fkL = byName("Finders Keepers")!;
+    const forced = leagues.map((l) => (l === fkL ? { ...l, plan: { ...l.plan!, category: "balanced" as PostureCategory, name: planName("balanced") } } : l));
+    mids = (buildPlansSection({ leagues: forced, cards: [], seasonStartDate: ns.season_start_date, aheadWeek: ns.week, now })?.middles ?? []).map((x) => x.line);
+  }
   check("every Middle row ends in a move or a hold", mids.length > 0 && mids.every((x) => /(Hold|Move): /.test(x)), mids.join(" | "));
   // 5. No plan prints its future 1st count twice.
   for (const l of leagues.filter((x) => x.plan && x.plan.category !== "balanced")) {
@@ -276,7 +287,7 @@ async function main() {
   }
   const fk = byName("Finders Keepers")!;
   const fkCard = planCardFor(fk, fk.plan!, ns.season_start_date ?? null, null, false, { now });
-  check("Finders Keepers (2-10, trades closed): the hold names its 1st at 1.01, labelled by current standings", fkCard.pickSlots === "By current standings, your 2027 1st projects 1.01 (your own, 2-10)." && fkCard.move.kind === "hold" && fk.plan!.record.wins === 2, fkCard.pickSlots ?? "none");
+  check("Finders Keepers (3-10, trades closed): the hold names its 1st at 1.01, labelled by current standings", fkCard.pickSlots === "By current standings, your 2027 1st projects 1.01 (your own, 3-10)." && fkCard.move.kind === "hold" && fk.plan!.record.wins === 3, fkCard.pickSlots ?? "none");
   const euCard = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, true, { now });
   check("Europa (Tank, trades closed): the hold names the 1st's projected slot", /By current standings in Europa, your 2027 1st projects 1\.\d\d/.test(euCard.pickSlots ?? ""), euCard.pickSlots ?? "none");
   const tw = byName("12 Man.")!;
@@ -288,7 +299,7 @@ async function main() {
   check("Dynasty Disasters: its own 2027 1st is traded, so it is never listed as 'your own'", !byName("Dynasty Disasters")!.plan!.nextFirsts.some((x) => x.from === null) || !byName("Dynasty Disasters")!.plan!.leaks.some((x) => x.season === "2027"));
   check("the slot line is null when a team holds no next 1st", pickSlotsLine({ ...eu.plan!, nextFirsts: [] }) === null);
   const pageHtml = renderToStaticMarkup(React.createElement(PlanCardView, { card: fkCard, plan: fk.plan!, leagueId: fk.leagueId, leagueName: fk.leagueName, kind: fk.kind, dot: null, coachHref: "/c", otherPlans: null }));
-  check("the league page card prints the slot line after the hold", pageHtml.includes("By current standings, your 2027 1st projects 1.01 (your own, 2-10)."));
+  check("the league page card prints the slot line after the hold", pageHtml.includes("By current standings, your 2027 1st projects 1.01 (your own, 3-10)."));
   check("the brief prints the slot line for a closed-window build", /By current standings in (Europa|12 Man\.|Finders Keepers)/.test(brief.text));
 
   // Coach reads the same plan name.
