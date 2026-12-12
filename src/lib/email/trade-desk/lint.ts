@@ -140,6 +140,24 @@ export function withoutNames(text: string, names: string[]): string {
 }
 
 /**
+ * Names the copy rules never police: the user's own names plus our approved plan vocabulary
+ * (PLAN_NAME; a plan name ending in "push" would trip the \bpush rule). Longest first, so a name containing
+ * another is blanked whole. Every email lint (weekly brief, welcome, Game Day) reads this one list:
+ * on the Dec 12 snapshot the welcome lint flagged "Finders Keepers (Win-now push)" while the brief
+ * lint, which already exempted plan names, passed the same words.
+ */
+export function exemptNames(userNames: Array<string | null | undefined>): string[] {
+  return [...new Set([...userNames.map((n) => n?.trim()).filter((n): n is string => !!n), ...Object.values(PLAN_NAME)])].sort((a, b) => b.length - a.length);
+}
+
+/** The BANNED findings ("contains ...") in our own words: user names and plan names blanked first. */
+export function bannedCopy(texts: string[], userNames: Array<string | null | undefined>): string[] {
+  const names = exemptNames(userNames);
+  const ours = texts.map((t) => withoutNames(t, names));
+  return BANNED.filter(([re]) => ours.some((t) => re.test(t))).map(([, what]) => `contains ${what}`);
+}
+
+/**
  * Drops final-score pairs the renderers write ("W 174.3-0.0", "Lost 0.0-134.6
  * to X", "Beat X 88.2-0.0", "after a 0.0-121.4 loss", "Scored 0.0, now 14-12"), so a real 0.0 score
  * passes the lint. Only those shapes: a bare "12.0-0.0" elsewhere still blocks.
@@ -268,7 +286,7 @@ export function lintTradeDesk(args: {
   // send (scenario matrix, 2026-11-29).
   if (/\b0\.0\b/.test(withoutScorePairs(body))) f.push("\"0.0\" rendered");
   // The plan names are our own approved vocabulary (the win-now one would trip the \bpush rule), blanked like a user's names.
-  const names = [...userSuppliedNames(m), ...Object.values(PLAN_NAME)].sort((a, b) => b.length - a.length);
+  const names = exemptNames(userSuppliedNames(m));
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
   // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
@@ -288,11 +306,7 @@ export function lintTradeDesk(args: {
   const bodyKey = nameKey(body);
   for (const l of m.leagues) if (!bodyKey.includes(nameKey(l.leagueName))) f.push(`league "${l.leagueName}" missing from the body`);
 
-  const oursText = withoutNames(args.text, names);
-  const oursSubject = withoutNames(args.subject, names);
-  for (const [re, what] of BANNED) {
-    if (re.test(ours) || re.test(oursText) || re.test(oursSubject)) f.push(`contains ${what}`);
-  }
+  f.push(...bannedCopy([body, args.text, args.subject], names));
 
   if (Buffer.byteLength(args.html, "utf8") > MAX_HTML_BYTES) f.push(`HTML is ${Math.round(Buffer.byteLength(args.html, "utf8") / 1024)} KB (limit 95)`);
   if (!args.text.trim()) f.push("missing plain-text part");
@@ -317,10 +331,11 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
   const ids = items.map((i) => i.id);
   if (new Set(ids).size !== ids.length) f.push("two decision items share an id");
   const sentences: string[] = [];
+  const exempt = exemptNames(names);
   for (const item of items) {
     for (const raw of itemSentences(item)) {
-      const ours = withoutNames(raw, names);
-      for (const [re, what] of BANNED) if (re.test(ours)) f.push(`item ${item.id} contains ${what}`);
+      const ours = withoutNames(raw, exempt);
+      for (const c of bannedCopy([raw], names)) f.push(`item ${item.id} ${c}`);
       if (/\bNaN\b|undefined|\bnull\b/.test(raw)) f.push(`item ${item.id} renders NaN, undefined or null`);
       if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push(`item ${item.id} has a 0% or 100% probability`);
       // The repeat rule is for the email; app-only items (e.g. two leagues past
