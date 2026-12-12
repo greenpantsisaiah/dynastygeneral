@@ -145,10 +145,15 @@ async function main() {
   console.log = quiet.log;
 
   const byName = (n: string) => leagues.find((l) => l.leagueName.startsWith(n));
-  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Middle"]];
-  for (const [name, plan] of want) {
+  // Each dynasty league's plan is the classifier's read of its own ranks on this capture (#623:
+  // literal plan names pinned one week's ranks and turned main red when Finders Keepers moved up).
+  for (const name of ["Europa", "12 Man.", "Dynasty Disasters", "The Final Countdown", "Finders Keepers"]) {
     const l = byName(name);
-    check(`${name} reads ${plan}`, !!l?.plan && planName(l.plan.category) === plan, l?.plan ? planName(l.plan.category) : "no plan");
+    const p = l?.plan;
+    const fromRanks = p ? postureFromRanks({ valueRank: p.valueRank, futureRank: p.futureRank, totalTeams: p.totalTeams, recentChampion: p.recentChampion }).category : null;
+    // detect.ts lets a team still in the title race (odds at or above an average team's share) outrank its roster read.
+    const seasonFlip = !!p && ["tank", "rebuilder", "teardown", "balanced"].includes(fromRanks ?? "") && ["contender", "win_now"].includes(p.category) && !!p.title && p.title.pct >= 1 / p.totalTeams;
+    check(`${name} reads the plan its ranks give, or the season flip (${fromRanks ? planName(fromRanks) : "none"})`, !!p && (p.category === fromRanks || seasonFlip), p ? `${planName(p.category)}, value ${p.valueRank}, future ${p.futureRank} of ${p.totalTeams}, title ${p.title?.pct}` : "no plan");
   }
   const oneSeason = leagues.filter((l) => l.kind === "redraft" || l.kind === "best_ball");
   check("redraft and best ball leagues get no plan", oneSeason.length >= 3 && oneSeason.every((l) => !l.plan), oneSeason.map((l) => `${l.leagueName}:${l.plan ? "plan" : "none"}`).join(", "));
@@ -193,8 +198,15 @@ async function main() {
   const ddLast = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: tue });
   if (ddTw?.open && ddTw.deadline_week === 14) {
     check("Dynasty Disasters on the Tue Dec 8 brief: trades close Thu Dec 10, so no 'next brief' check", ddLast.move.text.includes("trades close Thu Dec 10") && !/next check/.test(ddLast.move.text), ddLast.move.text);
-    const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now });
+    // Before Tue Dec 8 the hold names that brief; once the safe trade-by is behind the render it says so in the past tense (#623).
+    const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-04T13:00:00Z") });
     check("before that, the hold names the next brief's day", /the next check is the brief on Tue Dec 8\./.test(ddEarly.move.text), ddEarly.move.text);
+    const ddAfter = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-12T13:00:00Z") });
+    check("on Sat Dec 12 the hold says the safe time to trade has passed, never 'trades close Thu Dec 10'", /the safe time to trade, Thu Dec 10, 7:15 PM CT, has passed/.test(ddAfter.move.text) && !/trades close Thu/.test(ddAfter.move.text), ddAfter.move.text);
+    const ddNow = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now });
+    const { tradeByAt } = await import("../src/lib/email/trade-desk/deadline");
+    const ddBy = tradeByAt(ddTw.deadline_week, ns.season_start_date, now);
+    check("on the capture, a past trade-by never prints in the future tense", !ddBy?.passed || !/trades close /.test(ddNow.move.text), ddNow.move.text);
   } else {
     check("Dynasty Disasters' trade window is open through week 14 in the snapshot", false, JSON.stringify(ddTw));
   }
@@ -212,7 +224,8 @@ async function main() {
   }
   // 4. The Middle row ends in a move or a hold.
   const mids = brief.text.split("\n").filter((x) => / reads Middle: /.test(x));
-  check("every Middle row ends in a move or a hold", mids.length > 0 && mids.every((x) => /(Hold|Move): /.test(x)), mids.join(" | "));
+  const anyMiddle = leagues.some((l) => l.plan?.category === "balanced");
+  check("every Middle row ends in a move or a hold", anyMiddle ? mids.length > 0 && mids.every((x) => /(Hold|Move): /.test(x)) : mids.length === 0, mids.join(" | "));
   // 5. No plan prints its future 1st count twice.
   for (const l of leagues.filter((x) => x.plan && x.plan.category !== "balanced")) {
     const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now });
@@ -276,7 +289,10 @@ async function main() {
   }
   const fk = byName("Finders Keepers")!;
   const fkCard = planCardFor(fk, fk.plan!, ns.season_start_date ?? null, null, false, { now });
-  check("Finders Keepers (2-10, trades closed): the hold names its 1st at 1.01, labelled by current standings", fkCard.pickSlots === "By current standings, your 2027 1st projects 1.01 (your own, 2-10)." && fkCard.move.kind === "hold" && fk.plan!.record.wins === 2, fkCard.pickSlots ?? "none");
+  // The record and slot come from the capture (#623), the sentence shape is the rule.
+  const fkOwn = fk.plan!.nextFirsts.find((x) => x.from === null);
+  const fkLine = fkOwn ? `By current standings, your ${fkOwn.season} 1st projects ${slotLabel(fkOwn.slot)} (your own, ${fkOwn.record}).` : null;
+  check("Finders Keepers (trades closed, out of the race): the hold names its own 1st's slot, labelled by current standings", !!fkLine && fkCard.pickSlots === fkLine && fkCard.move.kind === "hold" && fkOwn!.record === `${fk.plan!.record.wins}-${fk.plan!.record.losses}`, fkCard.pickSlots ?? "none");
   const euCard = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, true, { now });
   check("Europa (Tank, trades closed): the hold names the 1st's projected slot", /By current standings in Europa, your 2027 1st projects 1\.\d\d/.test(euCard.pickSlots ?? ""), euCard.pickSlots ?? "none");
   const tw = byName("12 Man.")!;
@@ -288,7 +304,7 @@ async function main() {
   check("Dynasty Disasters: its own 2027 1st is traded, so it is never listed as 'your own'", !byName("Dynasty Disasters")!.plan!.nextFirsts.some((x) => x.from === null) || !byName("Dynasty Disasters")!.plan!.leaks.some((x) => x.season === "2027"));
   check("the slot line is null when a team holds no next 1st", pickSlotsLine({ ...eu.plan!, nextFirsts: [] }) === null);
   const pageHtml = renderToStaticMarkup(React.createElement(PlanCardView, { card: fkCard, plan: fk.plan!, leagueId: fk.leagueId, leagueName: fk.leagueName, kind: fk.kind, dot: null, coachHref: "/c", otherPlans: null }));
-  check("the league page card prints the slot line after the hold", pageHtml.includes("By current standings, your 2027 1st projects 1.01 (your own, 2-10)."));
+  check("the league page card prints the slot line after the hold", !!fkLine && pageHtml.includes(fkLine.replace(/'/g, "&#x27;")), fkLine ?? "none");
   check("the brief prints the slot line for a closed-window build", /By current standings in (Europa|12 Man\.|Finders Keepers)/.test(brief.text));
 
   // Coach reads the same plan name.

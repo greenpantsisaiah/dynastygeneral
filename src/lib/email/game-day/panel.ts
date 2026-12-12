@@ -1034,8 +1034,9 @@ export function oddsLine(p: LineupPanel): string {
  */
 export function rowLine(l: LeagueLineup): string {
   // Cut in this order, and only while the row is over ROW_MAX_CHARS (a row that fits keeps every move, check and
-  // fallback, design-qa on #383 and the #319 AI7 rule): full names, surnames, counted checks, then tight moves.
-  const build = (nm: (n: string) => string, tight: boolean, countChecks: boolean): string => {
+  // fallback, design-qa on #383 and the #319 AI7 rule): full names, surnames, counted checks, then an early hold's
+  // numbers (the hold itself stays; its reason prints on the lineup page and in Game Day, #623 bye_starter).
+  const build = (nm: (n: string) => string, tight: boolean, countChecks: boolean, bareHolds = false): string => {
     const moves = lineupMoves(l, { nm, row: true, tightFa: tight });
     // Each waiting starter keeps its clock and its fallback: the same if-then the headline prints (pendingChecks).
     const all = pendingChecks({ leagues: [l] }).map((c) =>
@@ -1049,15 +1050,15 @@ export function rowLine(l: LeagueLineup): string {
     const auto = checks.length && l.autoSub && pendingChecks({ leagues: [l] }).some((c) => c.replacement) ? (tight ? " Auto-subs are on." : " Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive.") : "";
     const head = moves.length ? `Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}` : "";
     // An early hold is a decision, said once with both numbers (design-qa round 2 on #468), never an if-out check.
-    const holds = l.fixes.filter(isEarlyHold).map((f) => earlyHoldShort(f, l, nm));
+    const holds = l.fixes.filter(isEarlyHold).map((f) => (bareHolds ? `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}.` : earlyHoldShort(f, l, nm)));
     return tidy([head || (holds.length ? "No change:" : ""), ...holds, ...checks].filter(Boolean).join(" ") + auto);
   };
   if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold)) return lineupVerdict(l, true);
   const surname = namerFor(l);
-  const ladder: Array<[(n: string) => string, boolean, boolean]> = [[(n) => n, false, false], [surname, true, false], [surname, true, true]];
+  const ladder: Array<[(n: string) => string, boolean, boolean, boolean]> = [[(n) => n, false, false, false], [surname, true, false, false], [surname, true, true, false], [surname, true, true, true]];
   let last = "";
-  for (const [nm, tight, count] of ladder) {
-    last = build(nm, tight, count);
+  for (const [nm, tight, count, bare] of ladder) {
+    last = build(nm, tight, count, bare);
     if ([...last].length <= ROW_MAX_CHARS) return last;
   }
   return last;

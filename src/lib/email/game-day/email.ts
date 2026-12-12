@@ -6,7 +6,7 @@
  */
 
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
-import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
+import { bannedFindings, visibleText } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
 import { tagEmailLinks } from "@/lib/email/link-source";
 import { nothingToSet, type LineupPanel } from "./lineup";
@@ -189,7 +189,7 @@ export function lintGameDay(a: { html: string; text: string; subject: string; un
   const out: string[] = [];
   let ours = `${a.subject}\n${visibleText(a.html)}\n${a.text}`;
   for (const n of [...a.userNames].filter(Boolean).sort((x, y) => y.length - x.length)) ours = ours.split(n).join(" ");
-  for (const [re, what] of BANNED) if (re.test(ours)) out.push(`contains ${what}`);
+  out.push(...bannedFindings(ours, []));
   if (/\bundefined\b|\bnull\b|\bNaN\b/.test(ours)) out.push("a value failed to render (undefined, null or NaN)");
   if (/Roster \d+/.test(ours)) out.push("a manager shows as a roster number");
   if (!a.html.includes(esc(a.unsubscribeUrl)) || !a.text.includes(a.unsubscribeUrl)) out.push("missing unsubscribe link");

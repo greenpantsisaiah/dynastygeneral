@@ -17,7 +17,7 @@
 
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import type { Stance, VoiceName } from "@/lib/strategy/verdict/voices";
-import { tradeBy } from "@/lib/email/trade-desk/deadline";
+import { tradeByAt } from "@/lib/email/trade-desk/deadline";
 import { holdVoice, HOLD_LABEL, type LeagueCallItem, type TradeItem } from "./items";
 
 /** The card's own stance words (the scale on the page). */
@@ -56,6 +56,8 @@ export function keepOrSellView(args: {
   call: TradeItem | LeagueCallItem | null;
   /** Sleeper's season_start_date: the trade-by clock comes from the same `tradeBy` the plan card reads. */
   seasonStartDate?: string | null;
+  /** The render time, so a trade-by already behind it prints in the past tense (tradeByAt). */
+  now?: Date | null;
 }): KeepOrSellView {
   const v = args.verdict;
   const raw = v.panel.voices.map((x) => ({ voice: x.voice, stance: x.stance, stance_label: KEEP_OR_SELL_LABEL[x.stance], line: x.line }));
@@ -63,8 +65,9 @@ export function keepOrSellView(args: {
   if (call?.kind === "trade" && call.direction === "sell") {
     return { held: false, label: KEEP_OR_SELL_LABEL[v.panel.headline], voices: raw, condition: null, axis: ["Sell to contenders", "Keep going for the title"] };
   }
-  const by = v.trade_window.open ? tradeBy(v.trade_window.deadline_week, args.seasonStartDate) : null;
-  const clock = by ? `Trades close ${by.label}.` : null;
+  const by = v.trade_window.open ? tradeByAt(v.trade_window.deadline_week, args.seasonStartDate, args.now ?? null) : null;
+  // #623: past the safe time, never "Trades close Thu Dec 10" on Sat Dec 12.
+  const clock = by ? (by.passed ? `The safe time to trade, ${by.label}, has passed.` : `Trades close ${by.label}.`) : null;
   if (call?.kind === "league_call") {
     const label = call.stance_label;
     const voices = call.voices.length ? call.voices.map((x) => ({ voice: x.voice, stance: x.stance, stance_label: x.stance_label, line: x.line })) : raw.map(holdVoice);

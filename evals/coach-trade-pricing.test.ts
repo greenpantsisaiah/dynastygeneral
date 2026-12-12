@@ -76,7 +76,11 @@ async function main() {
   console.log("\n2. Isaiah's exact question on the real-league snapshot");
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
   // The snapshot (Dec 4) predates the news; Sleeper tagged Montgomery IR on Dec 9.
-  (snap.players as Record<string, { injury_status?: string | null }>)[MONTGOMERY].injury_status = "IR";
+  // Replay the Dec 9 state whatever the capture says since (#623: by the Dec 12 capture Houston
+  // already listed Marks first, so the opening had closed into a starting job).
+  const sp = snap.players as Record<string, { injury_status?: string | null; depth_chart_order?: number | null }>;
+  Object.assign(sp[MONTGOMERY], { injury_status: "IR", depth_chart_order: 1 });
+  Object.assign(sp[MARKS], { injury_status: null, depth_chart_order: 2 });
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error, log: console.log };
   console.warn = () => {};
@@ -127,10 +131,16 @@ async function main() {
   );
 
   const sweat = payload.opponents.find((o) => o.roster_id === SWEAT_ROSTER);
-  check("Sweat91's record ships (10-2 on the snapshot)", sweat?.record === "10-2", sweat?.record);
+  // Records come from the capture's own rosters (Sleeper's settings), never a pinned literal (#623).
+  type RawRoster = { roster_id: number; owner_id: string | null; settings: { wins?: number; losses?: number; ties?: number } };
+  const ddRosters = (snap.leagues as Array<{ league: { league_id: string }; rosters: RawRoster[] }>).find((x) => x.league.league_id === DYNASTY_DISASTERS)!.rosters;
+  const rec = (r: RawRoster | undefined) => (r ? `${r.settings.wins ?? 0}-${r.settings.losses ?? 0}${r.settings.ties ? `-${r.settings.ties}` : ""}` : "none");
+  const sweatRaw = ddRosters.find((r) => r.roster_id === SWEAT_ROSTER);
+  check(`Sweat91's record ships (${rec(sweatRaw)} on the capture)`, sweat?.record === rec(sweatRaw), sweat?.record);
   check("Sweat91's standing ships: 1st of 12, in a playoff spot", sweat?.standing === "1st of 12" && sweat?.in_playoff_spot === true, `${sweat?.standing} ${sweat?.in_playoff_spot}`);
   check("every opponent carries a record and standing", payload.opponents.every((o) => !!o.record && !!o.standing));
-  check("the user's own record and standing", payload.me.record === "0-12" && payload.me.standing === "12th of 12", `${payload.me.record} ${payload.me.standing}`);
+  const meRaw = ddRosters.find((r) => r.owner_id === (snap.user as { user_id: string }).user_id);
+  check("the user's own record and standing", payload.me.record === rec(meRaw) && payload.me.standing === "12th of 12", `${payload.me.record} ${payload.me.standing} vs ${rec(meRaw)}`);
   check("Woody Marks carries the Montgomery role opening", marks?.role_opening?.includes("David Montgomery (IR)") ?? false, marks?.role_opening);
 
   console.log("\n3. The rules Coach reads");

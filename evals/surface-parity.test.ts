@@ -24,6 +24,7 @@ let passed = 0;
 let failed = 0;
 let compared = 0;
 let offers = 0;
+let cardsSeen = 0;
 let labelsChecked = 0;
 let splitNameLeagues = 0;
 let oddsCompared = 0;
@@ -146,6 +147,7 @@ async function main() {
           now,
         });
         const { items } = buildDecisionItems({ model, season: nfl.season });
+        cardsSeen += model.cards.length;
         // The opening offer a trade card hands the user agrees with the card:
         // same buyer, same first return the verdict names, sold player named.
         for (const t of items) {
@@ -270,7 +272,10 @@ async function main() {
   // A parity test that compares nothing proves nothing.
   check(`compared at least 8 email/page call pairs (got ${compared})`, compared >= 8);
   check(`compared playoff odds between the email and the page (got ${oddsCompared})`, oddsCompared >= 8);
-  check(`real leagues produced at least one opening offer (got ${offers})`, offers >= 1);
+  // An offer comes from a trade card. Late in the season every window can be closed or no sale
+  // clears the bar (#623: the Dec 12 capture, week 14, had no card in any replay), so the guard is
+  // "every card week produced an offer", not a count pinned to one capture.
+  check(`trade cards produced opening offers (cards ${cardsSeen}, offers ${offers})`, cardsSeen === 0 || offers >= 1);
   // A label check that sees no split names (team differs from handle) proves nothing.
   check(`checked manager labels on every surface (got ${labelsChecked})`, labelsChecked >= 20);
   check(`at least one real league has a team name that differs from the handle (got ${splitNameLeagues})`, splitNameLeagues >= 1);

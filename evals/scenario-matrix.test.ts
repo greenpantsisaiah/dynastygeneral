@@ -579,7 +579,11 @@ async function main() {
         if (effect.returning) {
           // Emmett Johnson's 777. games (weeks 10 and 11) all came while Kenneth Walker III was out.
           const recs = panel.leagues.flatMap((l) => [...l.fixes.map((f) => f.replacement), ...l.swaps.map((x) => x.bench), ...l.matchups.map((m) => m.alt)]);
-          check(`${sc.name}: Emmett Johnson is never recommended on fill-in games once Walker is back`, !recs.some((p) => p?.name === "Emmett Johnson"), recs.filter(Boolean).map((p) => p!.name).join(", "));
+          // The capture rolls forward, so Johnson may since have earned games of his own with Walker healthy: he may be
+          // recommended only on those: Walker's return is detected and his rate excludes the fill-in games (a swap also
+          // needs 3 games of rate, checked above for every player).
+          const ej = recs.filter((p) => p?.name === "Emmett Johnson");
+          check(`${sc.name}: Emmett Johnson is never recommended on fill-in games once Walker is back`, ej.every((p) => p?.roleShift?.lead === "Kenneth Walker III" && p.ppg?.games === p.roleShift.gamesAll - p.roleShift.fillInGames), JSON.stringify(ej.map((p) => ({ games: p?.ppg?.games, shift: p?.roleShift }))));
           check(`${sc.name}: no recommended player's rate counts a returning starter's missed games`, recs.every((p) => !p?.roleShift || (p.ppg?.games ?? 0) === p.roleShift.gamesAll - p.roleShift.fillInGames));
         }
         // No status roll call on any lineup surface (OR20).
@@ -640,7 +644,9 @@ async function main() {
           // design-qa on #244: a list always names every move, and "by lock time" means lock times never go backwards.
           check(`${sc.name}: order box never points at a list it does not show`, !/in the order above/.test(box), box);
           if (/^In this order, by lock time[.;]/.test(box)) {
-            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? "Sun"] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
+            // A clock with no weekday is today's (ctWhen drops the day for the send day), not always Sunday.
+            const today = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(now);
+            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Fri: 0.5, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? today] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
             check(`${sc.name}: "by lock time" list is in lock-time order`, mins.every((x, i) => i === 0 || mins[i - 1] <= x), box);
           }
           // design-qa on #244 round 2: every league card's moves open with a verb (no "evan McPherson"), every

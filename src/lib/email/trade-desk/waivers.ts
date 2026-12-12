@@ -440,6 +440,30 @@ export const MAX_EMAIL_CLAIMS = 2;
 /** A starting slot with nobody healthy to fill it always makes the email, past the cap (Isaiah, 2026-12-01: both 12 Man. TEs Out). */
 export const MAX_EMPTY_SLOT_CLAIMS = 4;
 const RANK: Record<WaiverClaim["reasonKind"], number> = { empty_slot: 2, stash: 1, thin: 0 };
+/**
+ * A league whose only claims fell under the cross-league cap still says what was
+ * checked (OR16; #623: on the Dec 12 capture Imaginary Football and Finders
+ * Keepers each had a real claim that ranked below the top 2, and their pages
+ * said nothing about waivers). One "checked" line per such league, naming its
+ * best claim with both numbers.
+ */
+export function cappedClaimHolds(all: WaiverClaim[], kept: WaiverClaim[]): ClaimHold[] {
+  const keptLeagues = new Set(kept.map((c) => c.leagueId));
+  const best = new Map<string, WaiverClaim>();
+  for (const c of [...all].sort((a, b) => RANK[b.reasonKind] - RANK[a.reasonKind] || b.gain - a.gain)) {
+    if (!keptLeagues.has(c.leagueId) && !best.has(c.leagueId)) best.set(c.leagueId, c);
+  }
+  return [...best.values()].map((c) => ({
+    leagueId: c.leagueId,
+    leagueName: c.leagueName,
+    position: c.position,
+    add: c.add,
+    keep: c.drop ? { id: c.drop.id, name: c.drop.name } : null,
+    kind: "checked" as const,
+    line: `Smaller claim in ${c.leagueName.trim()}: ${c.add.name} (${c.position}, ${valuePts(c.add.value)})${c.drop ? ` for ${c.drop.name} (${valuePts(c.drop.value)})` : ""}. It ranked below this week's top ${MAX_EMAIL_CLAIMS} claims across your leagues.`,
+  }));
+}
+
 export function topClaims(all: WaiverClaim[]): WaiverClaim[] {
   const sorted = [...all].sort((a, b) => RANK[b.reasonKind] - RANK[a.reasonKind] || b.gain - a.gain);
   const empty = sorted.filter((c) => c.reasonKind === "empty_slot").slice(0, MAX_EMPTY_SLOT_CLAIMS);

@@ -44,7 +44,7 @@ function main() {
   for (const [file, args] of runs) {
     const label = [file, ...args].join(" ");
     console.log(`\n=== ${label}`);
-    const r = spawnSync(join("node_modules", ".bin", "tsx"), ["--tsconfig", "tsconfig.json", file, ...args], { stdio: "inherit", shell: process.platform === "win32" });
+    const r = spawnSync(join("node_modules", ".bin", "tsx"), ["--tsconfig", "tsconfig.json", file, ...args], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, DG_EVAL_RUN: "1" } });
     if (r.status !== 0) failed.push(label);
   }
   console.log(`\n${runs.length - failed.length} of ${runs.length} eval runs passed`);

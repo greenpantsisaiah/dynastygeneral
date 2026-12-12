@@ -4,7 +4,7 @@
  * Run: npm run test:real-league-snapshot
  */
 
-import { MAX_AGE_DAYS, isStale, listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { MAX_AGE_DAYS, TEST_MAX_AGE_DAYS, isStale, listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 
 let passed = 0;
 let failed = 0;
@@ -23,6 +23,8 @@ const now = Date.parse("2026-11-25T12:00:00Z");
 check("7 days old is fresh", !isStale("2026-11-18T12:00:00Z", now));
 check(`${MAX_AGE_DAYS + 1} days old is stale`, isStale("2026-11-16T12:00:00Z", now));
 check("unparseable date is stale", isStale("not a date", now));
+// #623: the suite outlasts one missed weekly refresh (capture-snapshot.yml runs every Monday), never two.
+check("test limit covers exactly one missed weekly refresh", TEST_MAX_AGE_DAYS === MAX_AGE_DAYS + 7, String(TEST_MAX_AGE_DAYS));
 
 console.log("\n── committed snapshots ──");
 const names = listRealLeagueSnapshots();

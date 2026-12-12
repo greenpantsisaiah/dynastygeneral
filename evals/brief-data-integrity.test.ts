@@ -41,7 +41,10 @@ for (const L of fx.leagues) {
   if (!me || taxi.length === 0) continue;
   const myIds = me.players ?? [];
   const rostered = new Set(fx.leagues.find((x) => x === L)!.rosters.flatMap((r) => r.players ?? []));
-  const forcedOut = new Set<string>(L.league.name.startsWith("12 Man") ? [PENIX] : []);
+  // Force the QB hole: every 12 Man. QB off taxi is Out (#623: by the Dec 12 capture Jayden Daniels
+  // and Mason Rudolph were back, so Penix alone no longer opened a hole). Penix is always among them.
+  const qbsOffTaxi = myIds.filter((id) => !taxi.includes(id) && playerPosition(fx.players[id] ?? ({} as SleeperPlayer)) === "QB");
+  const forcedOut = new Set<string>(L.league.name.startsWith("12 Man") ? [PENIX, ...qbsOffTaxi] : []);
   const fact = (id: string): WaiverPlayerFact | undefined => {
     const p = fx.players[id];
     if (!p) return undefined;
@@ -69,7 +72,7 @@ for (const L of fx.leagues) {
   }
   if (L.league.name.startsWith("12 Man")) {
     const qb = claims.find((c) => c.position === "QB");
-    check("12 Man.: with Penix Out the QB claim names Sanders as on taxi", !!qb && qb.reason.includes("Shedeur Sanders (on taxi)"), qb?.reason ?? "no QB claim");
+    check("12 Man.: with Penix and every other QB off taxi Out, the QB claim names Sanders as on taxi", !!qb && qb.reason.includes("Shedeur Sanders (on taxi)"), qb?.reason ?? "no QB claim");
     check("12 Man.: Sanders is the real taxi id", taxi.includes(SANDERS));
   }
 }

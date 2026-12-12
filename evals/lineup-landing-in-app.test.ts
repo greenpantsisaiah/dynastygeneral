@@ -26,7 +26,7 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { CASE_WEEK13, loadCaseSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { readFileSync } from "node:fs";
 import { BuildingPage, LEAGUE_BUILD_STEPS } from "../src/components/home/building-page";
@@ -43,7 +43,8 @@ const USER = "izzydabomb";
 const TWELVE_MAN = "1360709342365519872";
 
 async function main() {
-  const snap = loadRealLeagueSnapshot(USER);
+  // Isaiah's Dec 5 case (#447) is a dated replay: the frozen week-13 capture, not the rolling one (#623).
+  const snap = loadCaseSnapshot(CASE_WEEK13);
   installSnapshotFetch(snap);
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { buildLineupLanding, SLEEPER_OPEN_LABEL } = await import("../src/lib/email/game-day/landing");

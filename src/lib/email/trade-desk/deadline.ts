@@ -64,6 +64,26 @@ export function tradeBy(deadlineWeek: number | null, seasonStartDate: string | n
 }
 
 /**
+ * THE trade-by clock at a moment: `tradeBy` plus whether its safe time is
+ * already behind `now`. Every surface that prints a trade-by reads this, so a
+ * page or email rendered after the deadline week's first kickoff never says
+ * "trades close Thu Dec 10" in the future tense on Sat Dec 12 (#623: the
+ * Dynasty Disasters plan card did, while the trade cards beside it had
+ * already stood down). Sleeper's own week still reads the deadline week until
+ * it ends, so `tradeWindow` stays open; only the safe time has passed.
+ * `passed` is false when `now` is unknown.
+ */
+export function tradeByAt(
+  deadlineWeek: number | null,
+  seasonStartDate: string | null | undefined,
+  now: Date | null | undefined,
+): (TradeBy & { passed: boolean }) | null {
+  const by = tradeBy(deadlineWeek, seasonStartDate);
+  if (!by) return null;
+  return { ...by, passed: !!now && Date.parse(by.iso) <= now.getTime() };
+}
+
+/**
  * The Thursday that opens NFL week N (Sleeper's season_start_date is the
  * Wednesday before week 1). Null when the start date is missing or malformed.
  */

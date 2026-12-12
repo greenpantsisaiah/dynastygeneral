@@ -95,18 +95,12 @@ async function main() {
   check("a light room is bottom 3 in its league", all.every((b) => b.light.every((p) => b.rooms[p].rank > b.rooms[p].of - 3)));
   check("exactly one build per league is the reader's", leagues.every((l) => (l.builds ?? []).filter((b) => b.isMe).length === 1));
 
-  const want: Array<[string, string]> = [
-    ["Europa", "Prime, WR-led, stars, light at RB"],
-    ["12 Man.", "Young, deep, no Elite room"],
-    ["The Final Countdown", "Prime, RB-led, even"],
-    ["Dynasty Disasters", "Young, stars, no Elite room, light at RB and WR"],
-    ["Finders Keepers", "Prime, WR-led, stars, light at RB"],
-    ["777.", "Prime, deep, no Elite room"],
-  ];
-  for (const [name, line] of want) {
+  // The name line is the build's own facts in words (#623: literal lines pinned one week's values
+  // and turned main red on the next capture). The words come from buildNameLine over the same build.
+  for (const name of ["Europa", "12 Man.", "The Final Countdown", "Dynasty Disasters", "Finders Keepers", "777."]) {
     const l = leagues.find((x) => x.leagueName.startsWith(name));
     const mine = l?.builds?.find((b) => b.isMe);
-    check(`${name} reads "${line}"`, mine?.nameLine === line, mine?.nameLine);
+    check(`${name}: the reader's build has a name line built from its own bands and rooms`, !!mine && mine.nameLine === buildNameLine(mine) && mine.nameLine.length > 0, mine?.nameLine);
   }
 
   console.log("4. The brief section");

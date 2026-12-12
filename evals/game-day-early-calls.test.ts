@@ -14,7 +14,7 @@
  *   - the Finders call is "Start Pat Bryant over Jadarian Price", with both numbers.
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { CASE_WEEK13, caseWeeksFile, loadCaseSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -25,9 +25,10 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  // A dated replay of the Sat Dec 5 send (#623): the frozen week-13 case, not the rolling capture.
+  const snap = loadCaseSnapshot(CASE_WEEK13);
   const ns = snap.nfl_state as { season: string; week: number };
-  const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
+  const restore = installSnapshotFetch(snap, { sleeperWeeks: true, weeksFile: caseWeeksFile(CASE_WEEK13) });
   try {
     const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
     const { loadLineupPanel } = await import("../src/lib/email/game-day/load");

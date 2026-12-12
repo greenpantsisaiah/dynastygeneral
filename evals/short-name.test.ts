@@ -21,7 +21,7 @@
  *   - a unique surname still shortens (OR7: no word-count regression).
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { CASE_WEEK13, caseWeeksFile, loadCaseSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { bareSurname, INITIAL_GAP, shortNamer, surnameKey } from "../src/lib/players/short-name";
 /** Test literals read "L. Allen Jr."; the namer joins the initial with a no-break space. */
@@ -74,7 +74,8 @@ async function main() {
   check("Dynasty Disasters: LeQuint Allen Jr. beside Josh Allen is L. Allen Jr.", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.") === ini("L. Allen Jr."));
   check("the initial never wraps apart from the surname (no-break space)", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.").includes(`L.${INITIAL_GAP}Allen`));
 
-  const base = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  // The Sat Dec 5 lineups (NOW) on the frozen week-13 capture (#623), not the rolling one.
+  const base = loadCaseSnapshot(CASE_WEEK13);
   const ns = base.nfl_state as { season: string; week: number };
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const schedule = parseNflSchedule(readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8"), ns.season, ns.week);
@@ -82,7 +83,7 @@ async function main() {
   type Panel = import("../src/lib/email/game-day/lineup").LineupPanel;
   type League = import("../src/lib/email/game-day/lineup").LeagueLineup;
   const load = async (snap: RealLeagueSnapshot, username: string, onlyLeagueId?: string) => {
-    const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
+    const restore = installSnapshotFetch(snap, { sleeperWeeks: true, weeksFile: caseWeeksFile(CASE_WEEK13) });
     try {
       const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
       const res = await loadLineupPanel({ username, season: ns.season, week: ns.week, now: NOW, schedule, logTag: "short-name", onlyLeagueId });

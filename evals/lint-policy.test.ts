@@ -14,7 +14,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "../src/lib/email/lint-policy";
-import { repeatedSentences, visibleText } from "../src/lib/email/trade-desk/lint";
+import { bannedFindings, repeatedSentences, visibleText } from "../src/lib/email/trade-desk/lint";
+import { readdirSync, statSync } from "node:fs";
+import { PLAN_NAME } from "../src/lib/strategy/posture/plan";
 import { sendWithRateLimitRetry, isRateLimited, RATE_LIMIT_RETRIES } from "../src/lib/email/send-retry";
 
 let passed = 0;
@@ -142,6 +144,17 @@ async function rateLimitChecks() {
   check("both bulk crons send through the retry", /sendWithRateLimitRetry\(\(\) => resend\.emails\.send/.test(brief) && /sendWithRateLimitRetry\(\(\) => resend\.emails\.send/.test(gameDay));
 }
 
+console.log("\n── one carve-out for every email lint (#623, 2026-12-12) ──");
+{
+  // Finders Keepers turned "Win-now push" on the Dec 12 capture: the brief lint
+  // exempted plan names, the welcome and Game Day lints did not.
+  for (const name of Object.values(PLAN_NAME)) check(`plan name "${name}" is our vocabulary, not a banned word`, bannedFindings(`Your plan: ${name}.`, []).length === 0);
+  check("the push rule still fires on our own words", bannedFindings("Push for a title.", []).includes('contains the word "push"'));
+  check("a user name is blanked", bannedFindings("League: Push It", ["Push It"]).length === 0);
+  const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : /\.tsx?$/.test(f) ? [join(d, f)] : []));
+  const loops = walk(join(process.cwd(), "src")).filter((f) => !f.endsWith(join("trade-desk", "lint.ts")) && /of BANNED\)/.test(readFileSync(f, "utf8")));
+  check("no lint loops over BANNED itself (use bannedFindings)", loops.length === 0, loops.join(", "));
+}
 
 void rateLimitChecks().then(() => {
   console.log(`\n${passed} passed, ${failed} failed`);

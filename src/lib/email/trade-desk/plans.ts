@@ -13,7 +13,7 @@ import type { PlanRead } from "@/lib/strategy/posture/plan-read";
 import type { PostureCategory } from "@/lib/strategy/posture/types";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import { nextBriefDayLabel, nextBriefSend } from "@/lib/email/brief-schedule";
-import { tradeBy } from "./deadline";
+import { tradeByAt } from "./deadline";
 import type { DeskLeague, LeagueKind, TradeCard } from "./model";
 import type { WaiverClaim } from "./waivers";
 
@@ -102,10 +102,10 @@ export function planCardFor(
   const tw = l.tradeWindow ?? null;
   const rules = l.playoffRules;
   const reopen = rules ? tradeReopens({ playoffWeekStart: rules.playoffWeekStart, playoffTeams: rules.playoffTeams, playoffRoundType: rules.playoffRoundType, seasonStartDate }) : null;
-  const by = tw?.open ? tradeBy(tw.deadline_week, seasonStartDate) : null;
   const now = opts.now ?? null;
+  const by = tw?.open ? tradeByAt(tw.deadline_week, seasonStartDate, now) : null;
   return buildPlanCard(plan, {
-    tradeBy: by ? { label: by.label, iso: by.iso } : null,
+    tradeBy: by ? { label: by.label, iso: by.iso, passed: by.passed } : null,
     nextBrief: now ? { label: nextBriefDayLabel(now), iso: nextBriefSend(now).toISOString() } : null,
     claim: opts.claim ?? null,
     leagueName: named ? l.leagueName : null,
