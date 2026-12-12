@@ -15,6 +15,7 @@ import { priceLine } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { messageArmFor } from "@/lib/landing/message-test";
 import { FounderStoryPage } from "@/components/landing/founder-story";
+import { SITE_ORIGIN } from "@/lib/site-url";
 
 const DESCRIPTION =
   `What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. ${priceLine(founderProOpen())}`;
@@ -43,7 +44,7 @@ const jsonLd = {
   applicationCategory: "SportsApplication",
   operatingSystem: "Web",
   description: DESCRIPTION,
-  url: "https://dynastygeneral.app",
+  url: SITE_ORIGIN,
   offers: {
     "@type": "Offer",
     price: "0",

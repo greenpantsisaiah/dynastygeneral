@@ -41,7 +41,7 @@ async function main() {
       ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
       sleeperUsername: snap.user.username,
       tier: "pro", leagues: ls, resultsWeek, nflWeek: ns.week, seasonStartDate: ns.season_start_date, season: ns.season,
-      appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL (sample render)",
+      appUrl: "https://www.dynastygeneral.app", unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL (sample render)",
       sendDate: at, preview: true,
     });
   const brief = compose(leagues, now);

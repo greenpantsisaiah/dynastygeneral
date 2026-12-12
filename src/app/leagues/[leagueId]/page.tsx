@@ -84,7 +84,8 @@ import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, wee
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { holdAsk } from "@/lib/email/trade-desk/render";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
-import { leagueKind } from "@/lib/email/build-brief";
+import { isThisSeasonOnly, leagueKind } from "@/lib/email/build-brief";
+import { rookieValueIds } from "@/lib/players/rookie-value";
 import { TradeCard as WeekTradeCard, LeagueCallCard, ClaimCard, LineupRowCard, HoldCard } from "@/components/home/decision-feed";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { flagOn } from "@/lib/flags/server";
@@ -329,8 +330,11 @@ async function LeagueHub({
     getLeagueUsers(leagueId),
     getNflState(),
   ]);
-
   if (!league) notFound();
+  // Redraft and best ball reset after the season: a multi-year posture
+  // (rebuilder, patient build, future capital) and a dynasty trade value on a
+  // rookie (issue #596) do not apply there. Read once, passed down.
+  const thisSeasonOnly = isThisSeasonOnly(league);
 
   // Saved Sleeper identity from the signed-in user's profile. Used to
   // (1) default the hub to the user's own team when ?username= is not
@@ -1187,9 +1191,13 @@ async function LeagueHub({
       // scoring (per Stage 2b verdict). Player and team signal maps are
       // 24h cached, so this costs at most one fetch per process per day.
       const myRosterForRubric = leagueSnapshot.rosters.find((r) => r.is_me);
-      const myRookieIds = (myRosterForRubric?.player_ids ?? []).filter(
-        (id) => playersMap.get(id)?.years_exp === 0,
-      );
+      // Redraft and best ball get no ids: no "Projected dynasty value"
+      // block there (#596).
+      const myRookieIds = rookieValueIds({
+        thisSeasonOnly,
+        playerIds: myRosterForRubric?.player_ids ?? [],
+        yearsExpOf: (id) => playersMap.get(id)?.years_exp,
+      });
       if (myRookieIds.length > 0) {
         // Phase C2 (MODEL_LIVE_PLAN): the rookie-debut rubric read goes
         // through the canonical EnrichedPlayer resolver so signals +
@@ -2272,9 +2280,6 @@ async function LeagueHub({
     nflState?.season_type === "regular" || nflState?.season_type === "post";
   const inSeasonLayout =
     !draftActive && (draftState?.status === "complete" || nflInSeason);
-  // Redraft and best ball reset after the season: a multi-year posture
-  // (rebuilder, patient build, future capital) does not apply there.
-  const thisSeasonOnly = ["redraft", "best_ball"].includes(leagueKind(league));
   const seasonStripShown = inSeasonLayout && !noRosterIdentified && standing != null;
   // "Your plan": the same plan the weekly brief prints (build-brief plan +
   // plans.ts planCardFor), so the page and the email say one thing. In season,

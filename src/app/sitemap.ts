@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
+import { siteOrigin } from "@/lib/site-url";
 
-const BASE =
-  process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+const BASE = siteOrigin();
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [

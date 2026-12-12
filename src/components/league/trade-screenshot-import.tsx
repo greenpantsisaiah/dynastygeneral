@@ -29,6 +29,7 @@ import {
   type CarriedCheck,
   type LeftOutItem,
 } from "@/lib/trade/screenshot-match";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 type Choice = {
   player_id: string;
@@ -157,7 +158,7 @@ export function TradeScreenshotImport({
         }
         setRead(body);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Upload failed. Retry.");
+        setError(friendlyFetchError(err, { action: "the screenshot read", retry: "upload it again." }));
       } finally {
         setBusy(false);
       }

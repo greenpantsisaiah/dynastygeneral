@@ -34,6 +34,7 @@ import {
   MESSAGE_ARMS,
   MESSAGE_ARM_IDS,
   MESSAGE_TEST_CAMPAIGN,
+  MESSAGE_TEST_CLEAN_SINCE,
   armRateText,
   messageTestVerdict,
   type ArmReadout,
@@ -101,6 +102,8 @@ export type DailyFunnelInput = {
   paid: PaidRow[] | null;
   checkouts: CheckoutRow[] | null;
   offerOpen: boolean;
+  /** First moment the message-test arms count (default MESSAGE_TEST_CLEAN_SINCE). Tests pass 0. */
+  messageTestSinceMs?: number;
 };
 
 export type DayStats = {
@@ -151,6 +154,8 @@ export type DailyFunnel = {
   campaigns: CampaignFunnel[] | null;
   /** Homepage message test (bet 1): one row per arm with any traffic, null when not collecting. */
   message_test: ArmReadout[] | null;
+  /** Central day the arm counts start (the later of the window start and the clean-data cutoff). */
+  message_test_since: string;
   email: EmailEngagement[];
   /** `paying` / `monthly_revenue_cents` exclude free trials; `paid` is the full canonical summary (null = Stripe unreadable). */
   totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null; paid: PaidSummary | null };
@@ -328,12 +333,13 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
 
   // Homepage message test (bet 1): the same step count, split by arm.
   let message_test: ArmReadout[] | null = null;
+  const armSinceMs = Math.max(span.start, input.messageTestSinceMs ?? Date.parse(MESSAGE_TEST_CLEAN_SINCE));
   if (input.events) {
     message_test = [];
     for (const id of MESSAGE_ARM_IDS) {
       const evs = input.events.filter(
         (e) =>
-          inWin(Date.parse(e.created_at), span) &&
+          inWin(Date.parse(e.created_at), { start: armSinceMs, end: span.end }) &&
           e.utm_campaign === MESSAGE_TEST_CAMPAIGN &&
           (e.utm_content ?? "").toLowerCase() === id,
       );
@@ -390,6 +396,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     days,
     campaigns,
     message_test,
+    message_test_since: centralDay(armSinceMs),
     email,
     totals: {
       accounts: real.length,
@@ -529,7 +536,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   }
   if (f.message_test && f.message_test.length > 0) {
     L.push("");
-    L.push(`**Homepage message test, since ${dayName(f.days[0].day)}**`);
+    L.push(`**Homepage message test, since ${dayName(f.message_test_since)}**`);
     L.push("");
     L.push("| Arm | Visits | Started form | Start rate | Submitted |");
     L.push("|---|---|---|---|---|");

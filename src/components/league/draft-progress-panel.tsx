@@ -29,6 +29,7 @@ import type {
 } from "@/lib/strategy/ev-bank";
 import { EvTrajectoryChart } from "@/components/league/dashboard/ev-trajectory-chart";
 import { managerLabel } from "@/lib/coach/league-identity";
+import { SITE_ORIGIN } from "@/lib/site-url";
 
 const TIER_BANNER_BORDER: Record<ProgressTier, string> = {
   strong: "border-success/60",
@@ -346,7 +347,7 @@ function ShareEvBankButton({
     params.set("ev", ev.toFixed(1));
     if (leagueName) params.set("league", leagueName);
     if (typeof window === "undefined") {
-      return `https://dynastygeneral.app/share/ev-bank?${params.toString()}`;
+      return `${SITE_ORIGIN}/share/ev-bank?${params.toString()}`;
     }
     return `${window.location.origin}/share/ev-bank?${params.toString()}`;
   }

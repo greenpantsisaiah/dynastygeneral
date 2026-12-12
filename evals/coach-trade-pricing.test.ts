@@ -127,11 +127,14 @@ async function main() {
   );
 
   const sweat = payload.opponents.find((o) => o.roster_id === SWEAT_ROSTER);
-  check("Sweat91's record ships (10-2 on the snapshot)", sweat?.record === "10-2", sweat?.record);
+  // Records pinned to the committed snapshot (refreshed 2026-12-12). Update on each refresh.
+  check("Sweat91's record ships (11-2 on the snapshot)", sweat?.record === "11-2", sweat?.record);
   check("Sweat91's standing ships: 1st of 12, in a playoff spot", sweat?.standing === "1st of 12" && sweat?.in_playoff_spot === true, `${sweat?.standing} ${sweat?.in_playoff_spot}`);
   check("every opponent carries a record and standing", payload.opponents.every((o) => !!o.record && !!o.standing));
-  check("the user's own record and standing", payload.me.record === "0-12" && payload.me.standing === "12th of 12", `${payload.me.record} ${payload.me.standing}`);
-  check("Woody Marks carries the Montgomery role opening", marks?.role_opening?.includes("David Montgomery (IR)") ?? false, marks?.role_opening);
+  check("the user's own record and standing", payload.me.record === "0-13" && payload.me.standing === "12th of 12", `${payload.me.record} ${payload.me.standing}`);
+  // By the Dec 12 snapshot Sleeper lists Marks first on the HOU chart (Montgomery, IR, 4th): the job is his on the
+  // chart itself, so no opening ships. The opening rule is covered by section 1 above.
+  check("Woody Marks is the HOU RB1 on Sleeper's chart, so no stale role opening ships", !!marks && !marks.role_opening, marks?.role_opening);
 
   console.log("\n3. The rules Coach reads");
   check("system prompt no longer teaches a hand-made pick table", !/R1=100|year decay 1\.0/.test(built.system));

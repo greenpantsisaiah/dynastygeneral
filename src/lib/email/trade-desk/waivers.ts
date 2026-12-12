@@ -431,6 +431,16 @@ export function tooCloseLine(a: { leagueName: string; addName: string; position:
   const better = a.gain < 1 ? `is no better than ${vs}` : `is only ${valuePts(a.gain)} better than ${vs}`;
   return `No claim in ${a.leagueName.trim()}: ${a.addName} (${a.position}, ${valuePts(a.addValue)}) ${better}. A claim needs ${minClaimGain(a.addValue)}.`;
 }
+/**
+ * A claim the engine made that the brief's cross-league cap (topClaims) left out. Without this line the
+ * league's page said nothing about waivers at all (league-page parity on the Dec 12 snapshot: Imaginary
+ * Football and Finders Keepers each had a claim, neither in the top MAX_EMAIL_CLAIMS, and no checked line).
+ * It names the add, the drop and the gain, and why it is not this week's call.
+ */
+export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain">, shown: number): string {
+  const over = c.drop ? ` over ${c.drop.name} (${valuePts(c.drop.value)})` : "";
+  return `No claim in ${c.leagueName.trim()} this week: ${c.add.name} (${c.position}, ${valuePts(c.add.value)}) would gain ${valuePts(c.gain)}${over}, less than the ${shown === 1 ? "claim" : `${shown} claims`} named across your leagues.`;
+}
 const joinNames = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
 const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`);
