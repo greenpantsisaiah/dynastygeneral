@@ -265,6 +265,7 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Card, analyst line, /home and email print different odds (issue #255).",
       "Injured starters keep full credit.",
+      "A rank word (\"2nd best\", \"not yet the favorite\") ranks raw odds while the line prints a tie (issue #531): rank on printed odds, ties shared (titleStanding).",
     ],
     journeys: [
       {
@@ -419,6 +420,7 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Raw engine terms on the default view.",
       "Says 'nothing to trade' with no move while /home has one.",
+      "A dynasty-only read (a rookie's dynasty trade value, future capital, a multi-year plan) on a redraft or best ball page.",
     ],
     journeys: [
       {
@@ -436,6 +438,13 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/league-page-parity.test.ts",
         gap: "Offline on the real-league snapshot (evals/league-page-parity.test.ts): every league's page moves match /home's and lead before the call (#395). Signed-in browser journey `league-page-matches-home` in scripts/journeys/run.cjs checks the same against production nightly; previews run signed out.",
+      },
+      {
+        id: "league-page-format-respected",
+        story: "A redraft or best ball manager opens their league page and reads a rookie's card.",
+        passes_when: "No dynasty trade value prints there; dynasty and keeper rookies keep the block (#596).",
+        status: "live",
+        test: "evals/rookie-value-format.test.tsx",
       },
     ],
   },
@@ -475,6 +484,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/coach-league-identity.test.ts",
         gap: "Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.",
+      },
+      {
+        id: "coach-connection-drops",
+        story: "Isaiah sends Coach a trade question and the connection drops before the answer comes back (Dec 11, Dynasty Disasters: a red \"Failed to fetch\" and no reply).",
+        passes_when: "At 390px and desktop the page never shows the browser's raw error. If the server saved the reply, it appears; otherwise a plain sentence says the connection dropped and the question is back in the box.",
+        status: "partial",
+        test: "scripts/journeys/run.cjs",
+        gap: "The journey simulates the dropped connection in the browser (no model call); evals/fetch-error.test.ts locks the server time budget and every client fetch error. Why a given connection dropped is not visible without Vercel logs; slow turns now log [coach:slow].",
       },
       {
         id: "coach-knows-home-move",
@@ -519,7 +536,7 @@ export const PILLARS: Pillar[] = [
         passes_when: "At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "The browser journey checks layout and that the signup field is within two screens at 390px and 1280px; it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
+        gap: "The browser journey checks layout, that the signup field is within two screens at 390px and 1280px, and that the page sends landing_view and, on a tap of the field, signup_form_start (answered in the browser, never stored); it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
       },
       {
         id: "ad-arm-lands",
@@ -527,7 +544,7 @@ export const PILLARS: Pillar[] = [
         passes_when: "At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "The browser journey checks the headline, the button position and scroll; the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
+        gap: "The browser journey checks the headline, the button position, scroll, and that each arm sends landing_view and signup_form_start (answered in the browser, never stored, so journeys are never counted as visits); the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
       },
       {
         id: "scout-ad-lands",
@@ -617,6 +634,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/founder-pro-price.test.ts",
         gap: "Checked in code and on the price guard; not yet walked through Stripe test-mode checkout in a browser.",
+      },
+      {
+        id: "stripe-webhook-delivers",
+        story: "A user pays for Founder Pro and the app makes them Pro and tells Isaiah the same day, even if Stripe's webhook failed.",
+        passes_when: "Our Stripe endpoint is the www URL with no redirect or auth gate in front of it; the hourly watch repairs a drifted endpoint, resends undelivered events, writes any paid subscription the webhook missed, and opens an incident if it is still unhealthy.",
+        status: "partial",
+        test: "evals/stripe-webhook-health.test.ts",
+        gap: "Rules and repair checked in code; the live state is read by the hourly incident watch, not by a browser journey.",
       },
     ],
   },

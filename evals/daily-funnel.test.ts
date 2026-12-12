@@ -260,7 +260,7 @@ const armEvents = [
   // Same arm id under another campaign is not the test.
   armEv("landing_view", "other1", "arm-a", "launch-test-2"),
 ];
-const armF = buildDailyFunnel({ ...base, events: armEvents });
+const armF = buildDailyFunnel({ ...base, events: armEvents, messageTestSinceMs: 0 });
 const a = armF.message_test?.find((r) => r.id === "arm-a");
 const b = armF.message_test?.find((r) => r.id === "arm-b");
 check("message test: arm A counted per visit", a?.visits === 60 && a.form_starts === 6 && a.submits === 2, a);
@@ -271,6 +271,12 @@ check("message test: section printed with start rates", armMd.includes("**Homepa
 check("message test: 6 vs 2 starts is no read yet, with counts", armMd.includes("No read yet: A, fear of loss 6 of 60 visits (10%) vs C, next season 2 of 62 visits (3.2%)") && !/Lead:|Pass:/.test(armMd), armMd);
 check("message test: an arm with no ad yet is named, not blocking the read", armMd.includes("Not running yet: D, founder story."), armMd);
 check("message test: no section with no test traffic", !renderDailyMarkdown(f).includes("Homepage message test"));
+// 2026-12-11: before the clean-data cutoff the arm rows include the team's own
+// journey runs (arm D had 55 visits on 0 Meta deliveries). They never count.
+const cutF = buildDailyFunnel({ ...base, events: armEvents, messageTestSinceMs: Date.parse(D("2026-12-04", "19:00")) });
+check("message test: visits before the clean-data cutoff never count", (cutF.message_test ?? []).length === 0, cutF.message_test);
+check("message test: report names the day the arms count from", renderDailyMarkdown(buildDailyFunnel({ ...base, events: [...armEvents, { ...armEv("landing_view", "late1", "arm-a"), created_at: D("2026-12-04", "20:00") }], messageTestSinceMs: Date.parse(D("2026-12-04", "19:00")) })).includes("**Homepage message test, since Fri Dec 4**"));
+check("message test: default cutoff is the clean-data time", buildDailyFunnel({ ...base, events: armEvents }).message_test?.length === 0);
 
 if (failed) {
   console.error(`daily-funnel: ${failed} failed`);

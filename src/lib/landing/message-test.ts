@@ -76,6 +76,17 @@ export const HERO_ARM_IDS = MESSAGE_ARM_IDS.filter((id) => MESSAGE_ARMS[id].kind
 /** The same button on every arm, so only the message differs. */
 export const MESSAGE_TEST_BUTTON = "Show my teams";
 
+/**
+ * The arm read counts from here (2026-12-11 on-call). Before it, the team's
+ * own browser journeys opened all four arm URLs on every preview build and
+ * nightly, at two widths, and were stored as visits with no form start: arm
+ * D had 55 "visits" while Meta had delivered its ad 0 times, and the arms
+ * had 308 visits against Meta's 40 landing page views. Automated beacons
+ * are dropped from then on (`isAutomatedVisit` in lib/growth/funnel.ts), so
+ * only rows after this time are people. Midnight Central, Sat Dec 12.
+ */
+export const MESSAGE_TEST_CLEAN_SINCE = "2026-12-12T06:00:00.000Z";
+
 /** Visits each arm needs before the test is read (plan pass line). */
 export const MESSAGE_TEST_MIN_VISITS = 60;
 /** The best arm passes at this multiple of the worst arm's form-start rate. */

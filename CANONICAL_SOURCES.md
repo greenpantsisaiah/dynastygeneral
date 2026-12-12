@@ -77,6 +77,22 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a surface that characterizes opponents or writes "how to beat them" copy from anything but these facts, prints trade moves as "now" after the deadline, or prints one plan sentence under every team on that plan (design-qa on #592, AI1).
 - **Bug class avoided**: 2026-12-10, the scout ad promised "my league, scouted" and landed on a page that asked for an email before showing anything (ad visitors started the form at 0.8% vs 1.9%). Locked by `evals/league-scout.test.tsx` (real-league snapshot: builds and your plan match the brief, every angle has its fact, no title-race team reads as a sell-off, no angle sentence repeats across cards, every plan line names a player).
 
+### Site origin (www, never the apex)
+
+- **Canonical**: `SITE_ORIGIN`, `siteOrigin()`, `siteUrl(path)` and `normalizeOrigin(raw)` in `src/lib/site-url.ts`.
+- **Returns**: `https://www.dynastygeneral.app`, the origin Vercel serves (the apex 307s to it). A `NEXT_PUBLIC_APP_URL` / `NEXT_PUBLIC_SITE_URL` value naming the apex or http is normalized to www; previews and localhost pass through.
+- **Consumers**: metadata base, sitemap, robots, JSON-LD, email links (brief, Game Day, welcome, AAR, sign-in link, feedback, money alert), share URLs, checkout and billing-portal return URLs, the Stripe webhook check.
+- **Monitor**: the hourly incident watch opens an incident when any URL the homepage, robots or sitemap advertises answers 3xx (`scripts/ops/redirect-check.mjs`).
+- **Anti-pattern**: a literal `https://dynastygeneral.app` or a raw `process.env.NEXT_PUBLIC_APP_URL ?? ...` fallback. `evals/site-url.test.ts` fails on either.
+- **Bug class avoided**: issue 169 (HEALTH_TOKEN dropped across the apex redirect), the Dec 8 to 11 Stripe webhook failures, and on Dec 11 a live canonical tag, sitemap and every email link pointing at a redirecting URL.
+
+### Stripe webhook delivery (inbound webhooks never redirect)
+
+- **Canonical**: `canonicalWebhookUrl`, `endpointIssues`, `judgeProbe`, `undelivered`, `unsyncedSubscriptions` in `src/lib/stripe/webhook-health.ts`; the one subscription write path `upsertSubscription` in `src/lib/billing/subscription-sync.ts` (webhook and reconcile both); the check and repair `/api/ops/stripe-webhook` (HEALTH_TOKEN; GET reports, POST repairs), called hourly by the incident watch.
+- **Rule**: an inbound webhook URL is the final origin (`https://www.dynastygeneral.app`), never a URL that redirects or sits behind auth or deployment protection. The watch points a drifted Stripe endpoint back at www, resends undelivered events (the webhook dedups by event id and sends the money alert), writes any paid subscription the webhook missed, and opens an incident if still unhealthy. A failed webhook handler releases its dedup row so Stripe's retry runs again.
+- **Anti-pattern**: a webhook endpoint on the apex host, a proxy matcher or redirect over `/api`, a second subscription writer, or a dedup that turns a retry of a failed event into a 200.
+- **Bug class avoided**: 2026-12-11 Stripe email: endpoint "Dynasty Copilot Production" on the apex failed 11 times since Dec 8 (307 to www, which Stripe does not follow); Stripe was the only detector. Same root as issue 169 (#291). Locked by `evals/stripe-webhook-health.test.ts`.
+
 ### Production incident log
 
 - **Canonical**: `recordIncident` / `recordIncidentSoon` / `withCronIncidents` in `src/lib/ops/incidents.ts`; read by `/api/ops/incidents` and the hourly incident watch. Contract: `docs/team/INCIDENTS.md`.
@@ -485,6 +501,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Canonical**: `formatOdds(p, { style? })` and `printedPct(p)` in `src/lib/strategy/verdict/format-odds.ts`; `formatShare(p)` for definitional shares.
 - **Returns**: `formatOdds` gives the printed chance: nearest 5, held inside 5..95, "under 2%" / "over 98%" at the ends (`style: "symbol"` gives "<2%" / ">98%"), and "under 5%" / "over 95%" for the 2.0 to 2.5% and 97.5 to 98% bands that would otherwise print as 5% / 95%. `printedPct` gives the same value as a 0..1 number for labels and arrows gated on what the reader sees. `formatShare` prints an average team's 1 in N or a retained-value share to the whole percent; those are definitions, not estimates.
 - **Consumers**: the brief (`fmtPct` / `printedPct` in `email/trade-desk/league-week.ts` delegate here; `playoffDelta` in `model.ts`), the three voices (`verdict/voices.ts`), game-day (`pctOf` in `email/game-day/panel.ts`, the game line and the weekend forecast in `games.ts`), and every UI that imports `fmtPct`.
+- **Rank follows the printed numbers**: `titleStanding(myPct, othersPct)` in `verdict/title-race.ts` ranks title odds on `printedPct`, ties shared; `titleRankWords` ("tied for the best chance") and `titleRankOf` ("tied 1st of 12") print it. The plan card (`plan-read.ts`), the keep-or-sell verdict (`rank_by_title_odds` + `tied_by_title_odds`), the brief trade card and Coach read it. Bug class: issue #531, The Final Countdown printed 30% beside GrogansHeroes 30% and called itself "2nd best, not yet the favorite". Locked by the rank grid in `evals/format-odds.test.ts` and the real-league replay in `evals/dynasty-plans.test.ts`.
 - **Words follow the printed numbers**: `titleVsFair(title_pct, teams)` in `verdict/voices.ts` compares the printed odds to the printed average-team share; every Gambler stance and the Strategist's "real window" key on it, so two lines that print the same numbers always get the same verdict (grid-checked in `evals/format-odds.test.ts`).
 - **Anti-pattern**: `Math.round(x.title_pct * 100)%` or any second rounding of a simulated chance, or a verdict word keyed on the raw chance while the line prints the rounded one. Lint "no inline odds percent (use formatOdds / printedPct)" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: issue #255 (2026-12-03). One card printed 777.'s league-win chance as "15%" in the headline (5-step) and "17%" in the Gambler line (1-step). The game-day forecast bar printed "52%" while the game line under it would say "50% to win". Locked by `evals/format-odds.test.ts`.
@@ -505,10 +522,26 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Inputs**: league format. Ownership comes from `computeOwnedFuturePicks` (traded_picks aware).
 - **Scoring alignment**: players are priced through the `VALUE_MODE` blend, picks have no rubric, so `alignPicksToScoring` (value-mode.ts) shifts each pick by the median scoring-minus-market of players with a market value within 15% of it. In market mode the shift is 0. Without it a pick would read slightly rich next to a player of equal market value in the "about even" band.
 - **Emailed trades**: the weekly brief saves each emailed trade item (`emailedTradeRows` / `saveEmailedTrades`, table `emailed_decision_items`, migration 0019); `/home` and the league page show it as emailed until its trade-by time (`loadEmailedTrades` + `overlayEmailedTrades` in `src/lib/decisions/emailed.ts`). Anti-pattern: re-deriving an emailed trade live in the app before its deadline.
-- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?").
+- **Scored price (THE one every surface reads)**: `scoredFuturePickValues(args)` in `src/lib/players/value-mode.ts` = `resolveFuturePickValues` + `alignPicksToScoring`; `futurePickPriceList(values, season)` turns it into the LLM list ("2028 1st", "2027 1st (late)"). LLM pricing blocks build picks through `buildPickPricing` (`engine/llm-contract.ts`): `future_pick_values` always (none in redraft), startup-slot `pick_values` only while the current draft is pre_draft / drafting / paused.
+- **Consumers**: `attachAskLadders` in `strategy/verdict/load.ts`, so a sell card can ask for "their 2028 1st plus their 2028 4th" when no bench player fits (Isaiah, 2026-11-27: "what would I trade Warren for?"); the pasted-offer check (`engine/offer-pricing.ts`); Coach and the decision endpoints (`pricing.future_pick_values`).
+- **Bug class avoided (2026-12-10)**: Coach had no future-pick prices, so it priced Sweat91's 2028 1st at "~60" and a 2027 2nd at "~48" from a hand table in the system prompt (R1=100, R2=60, year decay) plus the startup curve, while this canonical said 22 and 16; its "fair" Woody Marks offer overpaid by about a third. Locked by `evals/coach-trade-pricing.test.ts` (real-league snapshot), which also fails if a surface calls `resolveFuturePickValues(` directly.
 - **Distinct (NOT this canonical)**: `startupPickValue` (startup draft slots) and `valueForFuturePick` (the scout's 180-point roster-strength scale). Neither composes with player values in a trade ask.
 - **Anti-pattern**: pricing a future pick for a trade ask from the scout scale or a hand-written round table.
 - **Bug class avoided**: a trade card that names a buyer but no return, or tells the user to "ask for their draft picks" with no pick named.
+
+### League standings (record and place)
+
+- **Canonical**: `sortedStandings(rosters)`, `calcStanding(rosters, rosterId)`, `recordLabel`, `standingLabel` in `src/lib/strategy/standings.ts` (wins, ties, points for: Sleeper's order).
+- **Consumers**: the league page strip and standings table; Coach `me.record` / `me.standing` and every `opponents[i].record` / `standing` / `in_playoff_spot`.
+- **Anti-pattern**: a surface sorting rosters by wins inline, or an LLM context that carries the user's record but not the other teams'.
+- **Bug class avoided**: 2026-12-10, Coach called Sweat91 (10-2, 1st) "0-13", the user's own record. Locked by `evals/coach-trade-pricing.test.ts`.
+
+### Role opening (a teammate's injury opens the job)
+
+- **Canonical**: `roleOpenings({ players, pool })` in `src/lib/players/role-opening.ts`: a player whose NFL depth chart has every player ahead of him at his position in `UNAVAILABLE_STATUSES`.
+- **Consumers**: Coach `me.players[].role_opening` and `opponents[i].roster[].role_opening`.
+- **Anti-pattern**: reading a player's role from last season's snap share alone while Sleeper already lists the starter ahead of him on IR.
+- **Bug class avoided**: 2026-12-10, David Montgomery went on season-ending IR and Coach pitched Woody Marks off 2025 usage without naming the opening. Locked by `evals/coach-trade-pricing.test.ts`.
 
 ### Trade offer construction (what to ask, what to give)
 
@@ -756,6 +789,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: the Coach route (`api/coach/[leagueId]/route.ts`, which keeps auth, caps, the model call and post-model checks) and the Coach eval harness (`scripts/coach-eval.ts`, CI `coach-eval.yml`).
 - **Anti-pattern**: building Coach context or prompt text inside the route, or a harness that re-creates the prompt. The scored prompt must be the shipped prompt. `evals/coach-prompt.test.ts` checks the route calls the builder, builds no payload of its own, and that the harness uses the route's model, sampling and tools.
 - **Bug class avoided**: 2026-12-01 Coach could not be scored: the route built the prompt inline, so nothing outside an HTTP request could produce it (PR #89 closed stale), and every Coach PR merged without a score.
+
+### Client fetch errors (no raw "Failed to fetch" on a screen)
+
+- **Canonical**: `friendlyFetchError(err, { action, retry })`, `isNetworkError(err)`, `isTimeoutError(err)` in `src/lib/http/fetch-error.ts`; Coach's time budget `coachModelTimeoutMs(elapsedMs)` and `COACH_CLIENT_TIMEOUT_MS` in `src/lib/coach/time-budget.ts`.
+- **Returns**: the sentence a person sees when a request gets no answer ("The connection dropped before Coach's answer came back. Your question is still in the box; tap Send again."). A server's own reason passes through unchanged.
+- **Rule**: every client component that calls `fetch()` and shows the error routes it through `friendlyFetchError`. Coach's model call gets only the time left in its 60 s function after the context build, with no retries, so a slow turn returns a clean reply instead of being killed; a turn over 40 s logs `[coach:slow]`. After a dropped connection Coach looks for a reply the server already saved (`/api/coach/[leagueId]/history`, every signed-in user, newest messages) before showing the error.
+- **Anti-pattern**: `err instanceof Error ? err.message : ...` on a screen after a fetch; a fixed model timeout or SDK retries inside a time-limited function; a history read gated on a tier the write is not.
+- **Bug class avoided**: 2026-12-11 Isaiah, Dynasty Disasters: a red "Failed to fetch" and no reply under a Stroud trade question. Locked by `evals/fetch-error.test.ts` and the browser journey `coach-connection-drops` (390px and desktop).
 
 ## Adding a new entry
 

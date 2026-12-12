@@ -6,6 +6,7 @@ import { SignupTracker } from "@/components/signup-tracker";
 import { Footer } from "@/components/landing/footer";
 import { getOptionalUser } from "@/lib/auth/session";
 import { GoogleTagManager } from "@next/third-parties/google";
+import { siteOrigin } from "@/lib/site-url";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,9 +25,7 @@ export const metadata: Metadata = {
   },
   description:
     "Decision engine for serious dynasty fantasy football managers on Sleeper. Pick recommendations with named-player reasoning, trade evaluation against KTC market values, and live strategy coaching.",
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app",
-  ),
+  metadataBase: new URL(siteOrigin()),
   icons: {
     icon: [
       { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },

@@ -116,12 +116,39 @@ export function buildFunnelRow(args: {
   };
 }
 
-/** Parse a client POST body. Null only when the event itself is unusable. */
-export function parseClientFunnelEvent(json: unknown): FunnelRow | null {
+/**
+ * User agents that are never a person: headless browsers (Playwright,
+ * Puppeteer, our own journeys, design-qa and council renders), link
+ * previewers and ad-review crawlers that run the page's script.
+ */
+const AUTOMATED_UA =
+  /HeadlessChrome|Playwright|Puppeteer|Lighthouse|Googlebot|bingbot|Applebot|Twitterbot|Slackbot|Discordbot|LinkedInBot|DuckDuckBot|YandexBot|Bytespider|AdsBot|Google-InspectionTool|facebookexternalhit|meta-externalagent|Facebot|crawler|spider|vercel-screenshot/i;
+
+/**
+ * True when a beacon came from automation, not a visitor (2026-12-11): the
+ * page says so (`automated`, from `navigator.webdriver`, which every
+ * Playwright, Puppeteer and Selenium browser sets) or the user agent is a
+ * known non-person. Our own journey runs opened the four message-test arm
+ * URLs on every preview build, so arm D showed 55 "visits" while Meta had
+ * delivered its ad 0 times, and every arm read 0 form starts. Pure.
+ */
+export function isAutomatedVisit(args: { automated?: unknown; userAgent?: string | null }): boolean {
+  if (args.automated === true) return true;
+  const ua = args.userAgent ?? "";
+  return AUTOMATED_UA.test(ua);
+}
+
+/**
+ * Parse a client POST body. Null when the event itself is unusable, or when
+ * the beacon came from automation (`isAutomatedVisit`): a test run is never
+ * a visit, a form start or a submit.
+ */
+export function parseClientFunnelEvent(json: unknown, userAgent?: string | null): FunnelRow | null {
   if (!json || typeof json !== "object" || Array.isArray(json)) return null;
   const b = json as Record<string, unknown>;
   const event = CLIENT_FUNNEL_EVENTS.find((e) => e === b.event);
   if (!event) return null;
+  if (isAutomatedVisit({ automated: b.automated, userAgent })) return null;
   return buildFunnelRow({ event, visitId: b.visit_id, source: b.source });
 }
 

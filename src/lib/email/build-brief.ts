@@ -44,6 +44,16 @@ export function leagueKind(lg: SleeperLeague): LeagueKind {
   return s.type === 2 ? "dynasty" : s.type === 1 ? "keeper" : "redraft";
 }
 
+/**
+ * True when the league resets after this season (redraft or best ball), so a
+ * multi-year read (posture, future capital, a dynasty trade value) has nothing
+ * to act on. The one format read the league page passes down (issue #596).
+ */
+export function isThisSeasonOnly(lg: SleeperLeague): boolean {
+  const k = leagueKind(lg);
+  return k === "redraft" || k === "best_ball";
+}
+
 export interface BriefBuild {
   leagues: DeskLeague[];
   /** Latest week with final scores, the same across leagues (lastCompletedWeek). */

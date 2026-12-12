@@ -35,6 +35,7 @@ import {
   sendAarReadyEmail,
   type AarNotifyArgs,
 } from "@/lib/email/aar-notify";
+import { siteOrigin } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -119,8 +120,7 @@ async function handleCron(request: Request): Promise<Response> {
     }
   }
 
-  const appUrl =
-    process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const appUrl = siteOrigin();
 
   let admin: ReturnType<typeof getAdminClient>;
   try {
