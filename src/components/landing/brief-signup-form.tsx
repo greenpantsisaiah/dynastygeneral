@@ -6,6 +6,7 @@ import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
 import { signupFieldProblem } from "@/lib/growth/signup-fields";
+import { ENGAGED_SECONDS } from "@/lib/growth/funnel-constants";
 
 type State =
   | { kind: "idle" }
@@ -30,7 +31,9 @@ function visitId(): string | null {
 }
 
 /** First-party funnel beacon (issue #231). Never throws, never awaited. */
-export function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
+export function beacon(
+  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit",
+) {
   try {
     void fetch("/api/funnel", {
       method: "POST",
@@ -52,6 +55,45 @@ export function beacon(event: "landing_view" | "signup_form_start" | "signup_sub
   } catch {
     // Measurement must never reach the page.
   }
+}
+
+/**
+ * Calls `onEngaged` once, when the visitor has had the page visible for
+ * ENGAGED_SECONDS (time in a background tab does not count) or has scrolled
+ * past the first screen. Splits a bounce from a read (2026-12-12). Returns
+ * the cleanup.
+ */
+export function watchEngagement(onEngaged: () => void): () => void {
+  let done = false;
+  let seconds = 0;
+  const fire = () => {
+    if (done) return;
+    done = true;
+    cleanup();
+  };
+  const tick = window.setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    seconds += 1;
+    if (seconds >= ENGAGED_SECONDS) {
+      fire();
+      onEngaged();
+    }
+  }, 1000);
+  const onScroll = () => {
+    if (window.scrollY > window.innerHeight) {
+      fire();
+      onEngaged();
+    }
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  function cleanup() {
+    window.clearInterval(tick);
+    window.removeEventListener("scroll", onScroll);
+  }
+  return () => {
+    done = true;
+    cleanup();
+  };
 }
 
 /**
@@ -83,7 +125,9 @@ export function BriefSignupForm({
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (!knownUsername) beacon("landing_view");
+    if (knownUsername) return;
+    beacon("landing_view");
+    return watchEngagement(() => beacon("landing_engaged"));
   }, [knownUsername]);
 
   function onFormStart() {
@@ -180,7 +224,11 @@ export function BriefSignupForm({
       ref={formRef}
       noValidate
       onSubmit={onSubmit}
-      onFocus={onFormStart}
+      onFocus={(e) => {
+        // Only a field counts as starting the form; a tap on the Terms,
+        // Privacy or no-email link is not a form start (2026-12-12).
+        if (e.target instanceof HTMLInputElement) onFormStart();
+      }}
       onInput={() => {
         // The field message names what to fix; once they start fixing it, clear it.
         if (state.kind === "error") setState({ kind: "idle" });
@@ -247,7 +295,7 @@ export function BriefSignupForm({
         {!knownUsername && (
           <>
             {" "}No email?{" "}
-            <Link href="/connect" className="text-accent hover:underline">
+            <Link href="/connect" onClick={() => beacon("lookup_click")} className="text-accent hover:underline">
               Look up your leagues without one
             </Link>
             .
