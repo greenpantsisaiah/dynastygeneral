@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", gold: "#F2A93B", goldBg: "#FFF3DB", loss: "#AE3823" };
@@ -185,6 +185,9 @@ export function movesSummary(a: MovesArgs) {
   const moves = collectMoves(p);
   const checks = pendingChecks(p);
   const holds = byLock(p.leagues).flatMap((l) => (l.roleHolds ?? []).map((h) => roleHoldLine(h, l)));
+  // A slot nobody can fill any more is a fact the reader needs, never hidden behind "every lineup is set" (#239, #243).
+  // The option A layout had dropped it with the Strategist card; the scenario matrix caught it on the Dec 12 snapshot.
+  const missed = missedLeagues(p.leagues).map(missedLine);
   // A game-time call made before the news and kept: a decision with both numbers, never an if-out row (design-qa on #468).
   const decided = byLock(p.leagues).flatMap((l) => l.fixes.filter(isEarlyHold).map((f) => earlyHoldLine(f, l)));
   const claims = a.claims ?? [];
@@ -197,7 +200,7 @@ export function movesSummary(a: MovesArgs) {
   const checkPart = checkCount === 1 ? `1 check at ${checks[0].by}` : checkCount > 1 ? `${plural(checkCount, "check")}, first at ${checks[0].by}` : "";
   const lineupSummary = moves.length || checks.length
     ? [moves.length ? `${plural(moves.length, "move")} now` : "", checkPart].filter(Boolean).join(", ")
-    : "every lineup is set";
+    : missed.length ? "nothing left to change" : "every lineup is set";
   const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
   const offers = trades.length ? `${plural(trades.length, "offer")} worth sending` : "nothing worth sending";
   const tradeSummary = open.length ? `open in ${open.length} of ${states.length} leagues, ${offers}` : states.length ? "closed in every league" : offers;
@@ -213,7 +216,7 @@ export function movesSummary(a: MovesArgs) {
   })();
   // The panel's kicker: the analysts are shown only where they split (option A).
   const agree = moves.length ? (holds.length ? `Analysts split on ${plural(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : `all ${moves.length}`}`) : "";
-  return { moves, checks, holds, decided, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks) };
+  return { moves, checks, holds, decided, missed, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks) };
 }
 
 /** One numbered card row (a lineup move or a trade), the option A mockup's layout. */
@@ -255,11 +258,12 @@ export function renderMovesHtml(a: MovesArgs): string {
   const decided = s.decided.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Decided before the news:</b> ${s.decided.map(esc).join(" ")}</div>` : "";
   const holds = s.holds.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Where the analysts split:</b> ${s.holds.map(esc).join(" ")}</div>` : "";
   const set = s.set ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Already optimal:</b> ${esc(s.set)}</div>` : "";
+  const tooLate = s.missed.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Too late to fill:</b> ${s.missed.map(esc).join(" ")}</div>` : "";
   const stakes = playoffStakes(p);
   const stakesHtml = stakes
     ? `<div style="margin-top:10px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">${esc(stakes.title)}.</b> ${esc(stakes.line)}</div>${stakes.rows.map((r) => `<div style="margin-top:4px;">${leagueTag(r.league, colorOf(p, r.leagueId))} <span style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(r.stakes)}</span></div>`).join("")}`
     : "";
-  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${set}`;
+  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${tooLate}${set}`;
 
   const claimRows = s.claims
     .map((c) => {
@@ -306,6 +310,7 @@ export function renderMovesText(a: MovesArgs): string {
   }
   if (s.decided.length) out.push(`  Decided before the news: ${s.decided.join(" ")}`);
   if (s.holds.length) out.push(`  Where the analysts split: ${s.holds.join(" ")}`);
+  if (s.missed.length) out.push(`  Too late to fill: ${s.missed.join(" ")}`);
   if (s.set) out.push(`  Already optimal: ${s.set}`);
   out.push("", `2. WAIVERS: ${s.waiverSummary}`);
   for (const c of s.claims) {
