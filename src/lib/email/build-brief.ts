@@ -8,6 +8,7 @@
 
 import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
 import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
+import { eliminatedFacts, eliminatedRead, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
@@ -254,8 +255,23 @@ export async function buildBriefLeagues(args: {
           const bracket = { playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers };
           const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
           const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
-          const line = playoffStatusLine(st, opp?.owner_name ?? null);
-          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null };
+          let line = playoffStatusLine(st, opp?.owner_name ?? null);
+          let eliminated: DeskPlayoff["eliminated"] = null;
+          if (st.kind === "eliminated") {
+            // Out of the bracket: next season's read, never "nothing to set" (#265).
+            // The model adds the date trades reopen (withReopenDate).
+            const facts = eliminatedFacts({
+              kind: base.kind,
+              snap: ctx.snapshot,
+              week: resultsWeek + 1,
+              valueOf: (id) => ctx.pricedPool.playerValuesById[id],
+              playerOf: (id) => playerFacts(players.get(id)),
+            });
+            const read = eliminatedRead({ ...facts, kind: base.kind, reopenLabel: null });
+            line = read.line;
+            eliminated = { ...facts, hold: read.hold, when: read.when };
+          }
+          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null, eliminated };
           note = line;
         }
       }

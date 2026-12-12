@@ -145,6 +145,9 @@ function finalizeWeek(snap: Snap, wk: number, zeroRoster?: (leagueIdx: number) =
   });
 }
 
+/** An eliminated team gets next season's read, never "nothing to set until next season" (#265). */
+const ELIMINATED_LINE = /^Out of the playoffs\. (Next season starts now|Season over)/;
+
 type PlayoffRole = "alive" | "bye" | "eliminated" | "consolation" | "pending" | "final" | "third" | "won_r1" | "lost_r1";
 interface PlayoffCase {
   role: PlayoffRole;
@@ -189,7 +192,7 @@ async function main() {
   const { agreeLine, buildLineupDesk, fitsHeadline, headlineMove, lineupVerdict, panelHeadline, pendingChecks } = await import("../src/lib/email/game-day/panel");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
   const { nothingToSet } = await import("../src/lib/email/game-day/lineup");
-  const { hasGameDayRead } = await import("../src/lib/email/trade-desk/render");
+  const { hasGameDayRead, heroSub } = await import("../src/lib/email/trade-desk/render");
   const { leagueIdOfLineupHref, lineupPagePath } = await import("../src/lib/email/game-day/links");
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
@@ -302,7 +305,7 @@ async function main() {
                 winners[0] = e(1, 1, me.roster_id, o[4], { w: o[4], l: me.roster_id });
                 score(W, o[4], me.roster_id);
               }
-              c = { role, plays: false, opponent: null, line: /^Out of the playoffs; nothing to set until next season\.$/ };
+              c = { role, plays: false, opponent: null, line: ELIMINATED_LINE };
               break;
             case "consolation":
               winners = [e(1, 1, o[1], o[4]), e(1, 2, o[2], o[3]), e(2, 3, o[0], null), e(2, 4, o[5], null), e(3, 5, null, null, { p: 1 })];
@@ -332,7 +335,7 @@ async function main() {
             case "lost_r1":
               winners = [e(1, 1, me.roster_id, o[4], { w: o[4], l: me.roster_id }), e(1, 2, o[2], o[3], { w: o[2], l: o[3] }), e(2, 3, o[0], o[2]), e(2, 4, o[1], o[4]), e(3, 5, null, null, { p: 1 })];
               score(W, o[4], me.roster_id);
-              c = { role, plays: false, opponent: null, line: /^Out of the playoffs; nothing to set until next season\.$/, result: /^L 100\.0-130\.0 in round 1, out of the playoffs$/ };
+              c = { role, plays: false, opponent: null, line: ELIMINATED_LINE, result: /^L 100\.0-130\.0 in round 1, out of the playoffs$/ };
               break;
           }
           l.winners_bracket = winners;
@@ -427,6 +430,8 @@ async function main() {
     playoffScenario("playoffs_title_week", playoffWeek + 2, ["final", "third", "eliminated"], iso(sunOf(playoffWeek + 2).getTime() - 2 * HOUR), playoffWeek + 2, true, true),
     playoffScenario("playoffs_third_only", playoffWeek + 2, ["third"], iso(sunOf(playoffWeek + 2).getTime() - 2 * HOUR), playoffWeek + 2, true, true),
     playoffScenario("playoffs_bye_out_only", playoffWeek, ["bye", "eliminated"], iso(sunOf(playoffWeek).getTime() - 2 * HOUR), playoffWeek, true, true),
+    // Every league out (#265): redraft, keeper, dynasty and best ball each get their eliminated read.
+    playoffScenario("playoffs_all_out", playoffWeek + 1, ["lost_r1"], iso(sunOf(playoffWeek + 1).getTime() - 2 * HOUR), playoffWeek + 1, true, true),
     playoffScenario("playoffs_week16_brief", playoffWeek + 1, ["won_r1", "lost_r1"], iso(sunOf(playoffWeek).getTime() + 48 * HOUR), playoffWeek + 1, false, true),
     {
       // Sleeper fails for one league: it must be named as not read, never silently dropped.
@@ -549,11 +554,11 @@ async function main() {
           if ([...roles].every((r) => r === "consolation")) check(`${sc.name}: placement-only week has no title on the line`, /No title on the line/.test(email.text));
           if ([...roles].every((r) => r === "pending")) check(`${sc.name}: bracket not posted is said plainly`, /Bracket not posted/.test(email.text));
           // Every league on a bye, out or best ball: the send is a counted skip, never a lint error (design-qa, PR #241).
-          const settledOnly = [...roles].every((r) => r === "bye" || r === "eliminated");
+          const settledOnly = [...roles].every((r) => r === "bye" || r === "eliminated" || r === "lost_r1");
           check(`${sc.name}: Game Day skips cleanly exactly when no league has a lineup to set`, nothingToSet(panel) === settledOnly, `${panel.leagues.length} read, ${panel.skipped.length} skipped`);
           if (settledOnly) {
             check(`${sc.name}: nothing-to-set preview never blames Sleeper`, !/did not return/.test(`${email.subject} ${email.text}`), email.subject);
-            check(`${sc.name}: nothing-to-set preview names the next game week of each bye`, /your round 2 game is week \d+/.test(email.text));
+            if (roles.has("bye")) check(`${sc.name}: nothing-to-set preview names the next game week of each bye`, /your round 2 game is week \d+/.test(email.text));
           }
         }
         if (!panel.leagues.length) check(`${sc.name}: footer does not repeat the body's league list`, !/Not in this email/.test(email.text));
@@ -832,13 +837,41 @@ async function main() {
           const enc = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#39;");
           const rowLine = (l: (typeof leagues)[number]) => {
             const k = l.playoff!.status.kind;
-            return k === "unknown" ? "Bracket not posted yet." : k === "eliminated" && l.playoff!.result ? null : l.playoff!.line;
+            return k === "unknown" ? "Bracket not posted yet." : k === "eliminated" && l.playoff!.result ? l.playoff!.eliminated?.hold ?? null : l.playoff!.line;
           };
-          for (const l of leagues) {
-            if (!l.playoff) continue;
+          for (const l0 of leagues) {
+            if (!l0.playoff) continue;
+            // The model adds the reopen date to an eliminated team's read (withReopenDate).
+            const l = model.leagues.find((x) => x.leagueId === l0.leagueId) ?? l0;
             const want = rowLine(l);
             const row = brief.text.split("\n").find((x) => x.startsWith(`  ${l.leagueName} (`)) ?? "";
             check(`${sc.name}: rendered brief shows the bracket line for ${l.leagueName}`, want ? row.includes(want) && brief.html.includes(enc(want)) : /out of the playoffs\.$/.test(row), `${row} | want ${want}`);
+          }
+          // Eliminated (#265): dynasty and keeper name next season's sells or hold with the
+          // date trades reopen; redraft says the season is over; nobody reads "nothing to set".
+          for (const l of model.leagues) {
+            if (l.playoff?.status.kind !== "eliminated") continue;
+            const line = l.playoff.line;
+            check(`${sc.name}: eliminated ${l.leagueName} never reads "nothing to set"`, !/nothing to set/i.test(`${line} ${l.note ?? ""}`), line);
+            if (l.kind === "dynasty" || l.kind === "keeper") {
+              const e = l.playoff.eliminated;
+              check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) says when trades reopen`, !!e && (e.tradesOpen || /when trades reopen \(about [A-Z][a-z]{2} [A-Z][a-z]{2} \d+\)/.test(line)), line);
+              // A value loss carries its base (design-qa on #586): "about 4 of his 30 value points".
+              if (e?.drops.length) check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) gives each loss its base`, (line.match(/\d+ of (his |[^ ]+(?: [^ ]+)?'s )\d+/g) ?? []).length === e.drops.length && /value points\./.test(line), line);
+              check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) says the reopen date once`, (line.match(/when trades reopen/g) ?? []).length <= 1 && !/after the league's last game, about/.test(line), line);
+              check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) names its sells or says why it holds`, /shop .+ (when|before|while)|hold the core/.test(line), line);
+              for (const d of e?.drops ?? []) check(`${sc.name}: ${l.leagueName} sell ${d.name} is on the user's roster`, (l.myPlayerIds ?? []).includes(d.id), d.name);
+            } else {
+              check(`${sc.name}: eliminated ${l.leagueName} (${l.kind}) is season over, no move`, /Season over.*no move left/.test(line) && !/\bsell\b/i.test(line), line);
+            }
+            check(`${sc.name}: eliminated ${l.leagueName} brief row has no em dash`, !line.includes("\u2014"));
+          }
+          // Every team out (#265, design-qa on #586): the hero subline leads with the first offseason move when one exists.
+          if (model.leagues.every((l) => !l.playoff || l.playoff.status.kind === "eliminated")) {
+            const drops = model.leagues.flatMap((l) => l.playoff?.eliminated?.drops ?? []);
+            const top = [...drops].sort((a, b) => b.lost - a.lost)[0];
+            const head = heroSub(model);
+            check(`${sc.name}: all-out hero names the first offseason move`, top ? head.startsWith(`First offseason move: shop ${top.name} in `) : !/First offseason move/.test(head), head);
           }
           // Each sentence once: the pending-bracket line and placement wording never repeat.
           const pendingHits = brief.text.split("Sleeper has not posted").length - 1;

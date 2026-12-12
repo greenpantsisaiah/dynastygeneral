@@ -15,6 +15,8 @@
  *     least MIN_CARD_VALUE_KEPT value points.
  */
 
+import { eliminatedRead, type OffseasonDrop } from "./eliminated";
+import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import type { TeamBuild } from "@/lib/strategy/build/classify";
 import type { LeagueCharacter } from "@/lib/decisions/character";
 import type { ContendOrSellVerdict, SellCandidate } from "@/lib/strategy/verdict/compose";
@@ -85,6 +87,12 @@ export interface DeskPlayoff {
   line: string;
   /** The playoff game played in the results week, when there was one. */
   result: PlayoffResult | null;
+  /**
+   * Eliminated teams only (#265): the facts behind the eliminated read
+   * (eliminated.ts). `hold` is the read without its "Out of the playoffs."
+   * lead, for rows whose result already says so.
+   */
+  eliminated?: { drops: OffseasonDrop[]; tradesOpen: boolean; deadlineWeek: number | null; record: string | null; hold: string; when?: string | null } | null;
 }
 
 export const MAX_CARDS = 3;
@@ -236,7 +244,8 @@ export function buildTradeDeskModel(args: {
   }
   // Every seller line ends with a trade-by from the same clock as the cards
   // (issue #326): "Send it before Thu Dec 10, 7:15 PM CT, the week 14 deadline."
-  const leagues = args.leagues.map((l) => {
+  const leagues = args.leagues.map((l0) => {
+    const l = withReopenDate(l0, args.seasonStartDate);
     const by = l.verdict?.trade_window.open ? tradeBy(l.verdict.trade_window.deadline_week, args.seasonStartDate) : null;
     if (!by || !l.week?.shifts.some((s) => s.role === "seller" && s.action)) return l;
     // Once per league, on the first seller line: two seller lines in one
@@ -292,6 +301,24 @@ export function buildTradeDeskModel(args: {
     nextGameDay: args.now ? nextGameDayLabel(args.now) : null,
     builds: buildBuildsSection(leagues),
     plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1, now: args.now ?? null, claims }),
+  };
+}
+
+/**
+ * An eliminated team's read with the date trades reopen (tradeReopens), which
+ * needs the season start date only the model has. The bracket line and the
+ * note (/home prints it) both carry it (#265).
+ */
+function withReopenDate(l: DeskLeague, seasonStartDate: string | null | undefined): DeskLeague {
+  const e = l.playoff?.eliminated;
+  if (!e || !l.playoff) return l;
+  const rules = l.playoffRules;
+  const reopen = rules && !e.tradesOpen ? tradeReopens({ ...rules, seasonStartDate }) : null;
+  const read = eliminatedRead({ kind: l.kind, drops: e.drops, tradesOpen: e.tradesOpen, deadlineWeek: e.deadlineWeek, reopenLabel: reopen?.label ?? null, record: e.record });
+  return {
+    ...l,
+    note: l.note === l.playoff.line ? read.line : l.note,
+    playoff: { ...l.playoff, line: read.line, eliminated: { ...e, hold: read.hold, when: read.when } },
   };
 }
 
