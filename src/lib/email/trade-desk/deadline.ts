@@ -1,16 +1,20 @@
 /**
  * When to trade by, as a day and time (desk1 review, 2026-11-26: "Deadline:
- * Week 12" made the reader do date math). Sleeper's trade_deadline names a
- * week, not a moment, and its docs do not say whether trades lock at that
- * week's first kickoff or after its last game. The brief tells the reader
- * the SAFE time: the first kickoff of the deadline week. Acting earlier
- * than needed costs nothing; acting later than the real lock loses the
- * trade.
+ * Week 12" made the reader do date math). Sleeper's trade_deadline names the
+ * LAST week trades are allowed, not a moment; trades stay open through that
+ * week (`tradeWindow` closes once the NFL week is past it). Evidence: in
+ * Dynasty Disasters (deadline week 14) Isaiah's Stroud trade went through
+ * Fri Dec 11, 2026, after week 14's Thursday game (#620).
  *
- * Week N's first kickoff is the Thursday of week N (Sleeper's
- * season_start_date is the Wednesday before week 1). Thanksgiving's first
- * game kicks off at 11:30 AM CT; a normal Thursday night game at 7:15 PM
- * CT. Week 18 has no Thursday game, so only the day prints.
+ * The brief prints the SAFE time inside that week: noon CT on its last game
+ * day, before the Monday night game (Sunday's games in week 18, which has no
+ * Monday game, so Sat). Sleeper does not document whether the lock is at the
+ * last kickoff or when the week processes, so the earlier honest moment.
+ *
+ * Before #620 this printed the deadline week's FIRST kickoff (Thu 7:15 PM
+ * CT), a full weekend before the real lock: from Thursday night to Monday of
+ * every deadline week, pages showed a past "trades close" time beside an open
+ * window and told sellers their last chance was over.
  */
 
 const DAY_MS = 86_400_000;
@@ -40,38 +44,28 @@ function isoAt(day: Date, hour: number, minute: number): string {
   return new Date(day.getTime() + ((hour - off) * 60 + minute) * 60_000).toISOString();
 }
 
-function isThanksgiving(d: Date): boolean {
-  // Fourth Thursday of November.
-  return d.getUTCMonth() === 10 && d.getUTCDay() === 4 && d.getUTCDate() >= 22 && d.getUTCDate() <= 28;
-}
-
 export function tradeBy(deadlineWeek: number | null, seasonStartDate: string | null | undefined): TradeBy | null {
   if (deadlineWeek == null || !seasonStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(seasonStartDate)) return null;
-  const start = new Date(`${seasonStartDate}T00:00:00Z`);
-  if (Number.isNaN(start.getTime())) return null;
-  let firstThu = start.getTime();
-  while (new Date(firstThu).getUTCDay() !== 4) firstThu += DAY_MS;
-  const fmt = (d: Date, wd = "Thu") =>
+  const thu = nflWeekThursday(deadlineWeek, seasonStartDate);
+  if (!thu) return null;
+  const fmt = (d: Date, wd: string) =>
     `${wd} ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(d)}`;
   if (deadlineWeek >= 18) {
-    const sat = new Date(firstThu + (deadlineWeek - 1) * 7 * DAY_MS + 2 * DAY_MS);
+    const sat = new Date(thu.getTime() + 2 * DAY_MS);
     return { week: deadlineWeek, label: fmt(sat, "Sat"), day: sat, iso: isoAt(sat, 12, 0) };
   }
-  const thu = new Date(firstThu + (deadlineWeek - 1) * 7 * DAY_MS);
-  const tg = isThanksgiving(thu);
-  const time = tg ? "11:30 AM CT" : "7:15 PM CT";
-  return { week: deadlineWeek, label: `${fmt(thu)}, ${time}`, day: thu, iso: tg ? isoAt(thu, 11, 30) : isoAt(thu, 19, 15) };
+  const mon = new Date(thu.getTime() + 4 * DAY_MS);
+  return { week: deadlineWeek, label: `${fmt(mon, "Mon")}, 12:00 PM CT`, day: mon, iso: isoAt(mon, 12, 0) };
 }
 
 /**
  * THE trade-by clock at a moment: `tradeBy` plus whether its safe time is
  * already behind `now`. Every surface that prints a trade-by reads this, so a
- * page or email rendered after the deadline week's first kickoff never says
- * "trades close Thu Dec 10" in the future tense on Sat Dec 12 (#623: the
- * Dynasty Disasters plan card did, while the trade cards beside it had
- * already stood down). Sleeper's own week still reads the deadline week until
- * it ends, so `tradeWindow` stays open; only the safe time has passed.
- * `passed` is false when `now` is unknown.
+ * page rendered on the deadline week's last game day, after noon, never
+ * prints that time in the future tense. Sleeper's week still reads the
+ * deadline week until it processes, so `tradeWindow` stays open for those
+ * hours; only the safe time has passed. `passed` is false when `now` is
+ * unknown.
  */
 export function tradeByAt(
   deadlineWeek: number | null,
