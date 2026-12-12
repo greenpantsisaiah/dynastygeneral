@@ -112,6 +112,9 @@ export async function buildBriefLeagues(args: {
         resultsWeek,
       });
       const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(lg);
+      // One trade window per league, read from its own rules and not from the verdict, which stands
+      // down in the fantasy playoffs (#587). The week's labels and the plan card both read it.
+      const leagueTradeWindow = tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.nflWeek);
       const resultRows = matchupsByWeek[resultsWeek] ?? [];
       // Built after the plan (below), so a seller line never offers a build plan's young core (design-qa #438).
       const weekFor = async (protectedIds: Set<string>) =>
@@ -138,7 +141,7 @@ export async function buildBriefLeagues(args: {
               medianGame,
               bestBall: base.kind === "best_ball",
               // For-you labels only where a trade is possible (canonical window).
-              tradeOpen: tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.nflWeek).open,
+              tradeOpen: leagueTradeWindow.open,
               players,
               valueById: ctx.pricedPool.playerValuesById,
               leagueType: ctx.snapshot.league_type,
@@ -342,6 +345,7 @@ export async function buildBriefLeagues(args: {
         builds,
         playoffRules: planKind ? ((t) => ({ playoffWeekStart, playoffTeams, playoffRoundType: typeof t === "number" ? t : 0 }))((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type) : null,
         playoff,
+        tradeWindow: leagueTradeWindow,
         lookBack,
         waivers,
         waiverHolds,

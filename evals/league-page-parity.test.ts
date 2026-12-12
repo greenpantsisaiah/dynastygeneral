@@ -47,6 +47,9 @@ async function main() {
   const { formatShare } = await import("../src/lib/strategy/verdict/format-odds");
   let holdPairs = 0;
   let fairShareChecks = 0;
+  let provenanceCards = 0;
+  let absenceCards = 0;
+  const { predictionLabel } = await import("../src/lib/predictions/registry");
 
   let leaguesChecked = 0;
   let movesSeen = 0;
@@ -153,6 +156,23 @@ async function main() {
             check(`${name}: ${variant} card never pairs a share with the playoff chance (#362)`, !/fair share|average team/i.test(playoffLine), playoffLine);
             check(`${name}: ${variant} card prints the average-team share beside the title chance (#362)`, titleLine.includes(share), titleLine);
           }
+          // Issue #565: the "How this is computed" lines said "No injuries ... are
+          // modeled yet" while the v2 sim already takes today's Out / IR starters
+          // off their roster's mean, and printed ids like title_odds_delta@v2.
+          // The closed-window card prints no provenance, so read it from the open card.
+          const provText = renderToStaticMarkup(
+            React.createElement(ContendOrSellCard, { verdict: { ...verdict, trade_window: { ...verdict.trade_window, open: true } }, view }),
+          ).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+          provenanceCards++;
+          if (verdict.provenance.known_absences > 0) absenceCards++;
+          check(`${name}: provenance never says injuries are not modeled (#565)`, !/no injuries/i.test(provText) && /Not modeled yet: future injuries/.test(provText), provText.slice(-500));
+          check(`${name}: provenance prints no prediction ids (#565)`, !/@v\d|_odds|_decay|_premium/.test(provText), provText.slice(-500));
+          check(
+            `${name}: provenance counts the known absences the sim used (#565)`,
+            provText.includes(verdict.provenance.known_absences > 0 ? `(${verdict.provenance.known_absences} in this league right now)` : "(none in this league right now)"),
+            `known_absences=${verdict.provenance.known_absences} ${provText.slice(-420)}`,
+          );
+          check(`${name}: every registered prediction on the card has reader words (#565)`, verdict.provenance.prediction_types.every((id) => predictionLabel(id) != null), verdict.provenance.prediction_types.join(", "));
           const sellsAsMove = /(^|\s)(Lean sell|Sell)\s*:|· (Sell|Lean sell)\.|Sell to contenders/.test(text);
           if (plan) {
             check(
@@ -193,6 +213,8 @@ async function main() {
     const src = readFileSync(join(__dirname, "..", "src", "components", "league", f), "utf8");
     check(`${f}: fair share prints through formatShare (#362)`, !/fair_title_share \* 100/.test(src) && !/fair share \{/.test(src));
   }
+  check(`the fixture renders keep-or-sell provenance (#565)`, provenanceCards > 0, `${provenanceCards}`);
+  check(`at least one card's sim carried a known absence (the fixture exercises #565)`, absenceCards > 0, `${absenceCards}`);
   check(`at least one held keep-or-sell card with trades open (the fixture exercises #564)`, holdPairs > 0, `${holdPairs}`);
   check(`at least one league has a move this week (the fixture exercises the lead rule)`, movesSeen > 0, `${movesSeen}`);
 
