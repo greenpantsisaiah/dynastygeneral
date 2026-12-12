@@ -45,3 +45,25 @@ export function buildIcs(args: { title: string; dates: string; notes: string; no
     "",
   ].join("\r\n");
 }
+
+/**
+ * Send-time guard: every /api/calendar/ics link in an email must build a file.
+ * A bad link we wrote is caught here, before the email sends (the content lint
+ * holds the broadcast and logs it), so the public route can answer a bad link
+ * with a plain 400 and no incident: a junk request from anyone is not our bug.
+ */
+export function lintCalendarLinks(html: string, now: Date): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/href="([^"]*\/api\/calendar\/ics\?[^"]*)"/g)) {
+    const href = m[1].replace(/&amp;/g, "&");
+    let q: URLSearchParams;
+    try {
+      q = new URL(href).searchParams;
+    } catch {
+      out.push(`calendar link is not a valid URL (${href.slice(0, 80)})`);
+      continue;
+    }
+    if (!buildIcs({ title: q.get("t") ?? "", dates: q.get("d") ?? "", notes: q.get("n") ?? "", now })) out.push(`calendar link would not build a calendar file (dates "${(q.get("d") ?? "").slice(0, 40)}")`);
+  }
+  return out;
+}

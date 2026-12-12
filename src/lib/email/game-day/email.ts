@@ -16,6 +16,7 @@ import { movesSummary, renderMovesHtml, renderMovesText, type MovesArgs, type Tr
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import type { TradeItem } from "@/lib/decisions/items";
 import { lineupPageHref, lintLineupLinks } from "./links";
+import { lintCalendarLinks } from "./ics";
 import { renderForecastHtml, renderForecastText, renderRootHtml, renderRootText } from "./games";
 
 export const GAME_DAY_TEMPLATE_VERSION = "2026-12-08.gameday16";
@@ -177,6 +178,7 @@ ${hero}${panel}${ask}
   // The cron skips a nothing-to-set panel before composing (counted, no error tag); this only guards a direct call.
   const lint = p.leagues.length === 0 ? [nothingToSet(p) ? "no league has a lineup to set this week; the send skips this user" : "no lineup was read, so there is nothing true to send"] : [];
   lint.push(...lintLineupLinks(html, p.leagues));
+  lint.push(...lintCalendarLinks(html, new Date()));
   lint.push(...lintGameDay({ html, text, subject, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress, userNames: [args.ownerName, ...(args.userNames ?? [])] }));
   if (args.preview && lint.length) {
     html = html.replace(/<body([^>]*)>/, `<body$1><div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content lint would block this broadcast:<br>${lint.map(esc).join("<br>")}</div>`);
