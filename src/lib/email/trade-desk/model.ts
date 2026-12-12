@@ -25,7 +25,7 @@ import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
-import { topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
+import { rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
@@ -257,6 +257,16 @@ export function buildTradeDeskModel(args: {
     return { ...l, week: { ...l.week, shifts } };
   });
   const claims = topClaims(args.leagues.flatMap((l) => l.waivers ?? []));
+  // A league whose only claims the cross-league cap left out still says what waivers hold (OR16).
+  const withClaim = new Set(claims.map((c) => c.leagueId));
+  const rankedOut: ClaimHold[] = claims.length
+    ? args.leagues.flatMap((l) => {
+        const best = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
+        return best
+          ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims.length) }]
+          : [];
+      })
+    : [];
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -290,7 +300,7 @@ export function buildTradeDeskModel(args: {
     sims: DEFAULT_SIMS,
     cards,
     claims,
-    claimHolds: args.leagues.flatMap((l) => l.waiverHolds ?? []),
+    claimHolds: [...args.leagues.flatMap((l) => l.waiverHolds ?? []), ...rankedOut],
     leagues,
     recsByLeague,
     record,

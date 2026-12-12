@@ -95,12 +95,14 @@ async function main() {
   check("a light room is bottom 3 in its league", all.every((b) => b.light.every((p) => b.rooms[p].rank > b.rooms[p].of - 3)));
   check("exactly one build per league is the reader's", leagues.every((l) => (l.builds ?? []).filter((b) => b.isMe).length === 1));
 
+  // Pinned to the committed snapshot (refreshed 2026-12-12: 12 Man. and Finders Keepers lost a star
+  // share, Dynasty Disasters added TreVeyon Henderson in the Stroud trade). Update on each refresh.
   const want: Array<[string, string]> = [
     ["Europa", "Prime, WR-led, stars, light at RB"],
-    ["12 Man.", "Young, deep, no Elite room"],
+    ["12 Man.", "Young, even, no Elite room, light at RB"],
     ["The Final Countdown", "Prime, RB-led, even"],
-    ["Dynasty Disasters", "Young, stars, no Elite room, light at RB and WR"],
-    ["Finders Keepers", "Prime, WR-led, stars, light at RB"],
+    ["Dynasty Disasters", "Young, deep, no Elite room, light at WR"],
+    ["Finders Keepers", "Prime, WR-led, even, light at RB"],
     ["777.", "Prime, deep, no Elite room"],
   ];
   for (const [name, line] of want) {

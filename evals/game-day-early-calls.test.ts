@@ -34,7 +34,7 @@ async function main() {
     const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
     const { pendingChecks, collectMoves, earlyReason, namerFor } = await import("../src/lib/email/game-day/panel");
     const { ifOutRows } = await import("../src/lib/email/game-day/moves");
-    const { INACTIVES_LEAD_MIN, PLAY_RATE, SWAP_GAP_PTS, ctWhen } = await import("../src/lib/email/game-day/lineup");
+    const { INACTIVES_LEAD_MIN, PLAY_RATE, SWAP_GAP_PTS, ctWhen, earlyCallFor } = await import("../src/lib/email/game-day/lineup");
     type Fix = import("../src/lib/email/game-day/lineup").StrategistFix;
     // design-qa round 3 on #468: the approved row is one short sentence ("Monangai averages 14.2 points a game;
     // Price averages 8.6."). The reason stays one sentence of at most MAX_REASON_WORDS words, "averages" is
@@ -53,8 +53,11 @@ async function main() {
       if (ru) check(`${label}: the runner-up within ${SWAP_GAP_PTS} points is named`, t.includes(ru.name.split(" ").slice(-1)[0]), t);
     };
     const schedule = parseNflSchedule(readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8"), ns.season, ns.week);
-    // The Saturday 10 AM CT send for the captured week.
-    const now = new Date("2026-12-05T16:00:00Z");
+    // The Saturday 10 AM CT send for the captured week (16:00 UTC on the Saturday of the snapshot's week),
+    // so a refreshed snapshot replays its own week, not a date pinned to an older one.
+    const now = new Date(snap.captured_at);
+    while (now.getUTCDay() !== 6) now.setUTCDate(now.getUTCDate() + 1);
+    now.setUTCHours(16, 0, 0, 0);
     const res = await loadLineupPanel({ username: "izzydabomb", season: ns.season, week: ns.week, now, schedule, logTag: "early-calls" });
     if ("error" in res) throw new Error(res.error);
     const p = res.panel;
@@ -76,7 +79,7 @@ async function main() {
         if (f.replacement.kickoff.at.getTime() >= f.inactives.at.getTime()) continue;
         const ec = f.earlyCall;
         check(`${l.leagueName}: ${f.starter!.name} (fallback ${f.replacement.name} plays first) is an early call`, !!ec && f.startFallback === ec.start);
-        if (ec) check(`${l.leagueName}: ${f.starter!.name}'s early call counts him at the ${f.starter!.injury} play rate`, Math.abs(ec.starterIfPlays - ec.starter * (PLAY_RATE[f.starter!.injury ?? ""] ?? 1)) < 1e-9 && ec.start === ec.fallback > ec.starterIfPlays, ec);
+        if (ec) check(`${l.leagueName}: ${f.starter!.name}'s early call counts him at the ${f.starter!.injury} play rate`, Math.abs(ec.starterIfPlays - ec.starter * (PLAY_RATE[f.starter!.injury ?? ""] ?? 1)) < 1e-9 && ec.start === (ec.thinFallbackGames != null ? f.starter!.injury === "Doubtful" : ec.fallback > ec.starterIfPlays), ec);
         check(`${l.leagueName}: ${f.starter!.name} is not an if-out row`, !checks.some((c) => c.league === l.leagueName && c.starter === f.starter!.name));
         if (ec) {
           reasonChecks(`${l.leagueName}: ${f.starter!.name}`, f, l);
@@ -86,23 +89,36 @@ async function main() {
       }
     }
 
-    // The Finders case itself.
-    const fk = p.leagues.find((l) => /Finders/.test(l.leagueName))!;
-    const price = fk.fixes.find((f) => f.starter?.name === "Jadarian Price");
-    check("Finders: Price's fallback is Pat Bryant, kicking off before Price's inactives", price?.replacement?.name === "Pat Bryant" && !!price.earlyCall, price?.replacement?.name);
-    const mv = collectMoves({ ...p, leagues: [fk] }).find((m) => /Jadarian Price/.test(m.row));
-    check("Finders: the move is 'Start Pat Bryant over Jadarian Price'", mv?.row === "Start Pat Bryant over Jadarian Price", mv?.row);
-    const ec = price?.earlyCall;
-    check("Finders: Monangai is the runner-up, within the swap bar", ec?.runnerUp?.name === "Kyle Monangai", ec?.runnerUp);
-    const want = ec ? `Price's news comes after Bryant kicks off: Price ${ec.starterIfPlays.toFixed(1)} points expected counting a 7 in 10 chance he plays, Bryant ${ec.fallback.toFixed(1)} points expected, Monangai ${ec.runnerUp!.value.toFixed(1)} next best.` : "";
-    check("Finders: the why is one sentence with the numbers the engine compared, Monangai named", !!mv && mv.why === want, `${mv?.why} | want ${want}`);
+    // The Finders case (Dec 4 snapshot: Jadarian Price, Questionable Mon 7:15 PM, with Pat Bryant kicking off first)
+    // as a rule over every early call the refreshed snapshot holds, so the weekly refresh cannot retire it:
+    // a start reads "Start {fallback} over {starter}" with the reason the engine compared; a hold is no move.
+    const early = p.leagues.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !!f.earlyCall && !!f.starter && !!f.replacement).map((f) => ({ l, f })));
+    check("the snapshot holds at least one early call (Finders' Price on Dec 4, 777.'s Dowdle on Dec 12)", early.length > 0, p.leagues.map((l) => l.leagueName).join(", "));
+    for (const { l, f } of early) {
+      const label = `${l.leagueName}: ${f.starter!.name}`;
+      const asStart = (x: Fix): Fix => ({ ...x, startFallback: true, earlyCall: { ...earlyCallFor({ ...x.starter!, injury: "Doubtful" }, x.replacement!), start: true } });
+      // The call as made, and the same call as a start (Doubtful), both through the shared move wording.
+      for (const [how, fx] of [["as made", f], ["as a start", f.earlyCall!.start ? f : asStart(f)]] as const) {
+        const lg = { ...l, fixes: l.fixes.map((x) => (x === f ? fx : x)) };
+        const mv = collectMoves({ ...p, leagues: [lg] }).find((m) => m.row.includes(f.starter!.name));
+        if (fx.earlyCall!.start) {
+          check(`${label} (${how}): the move is 'Start ${f.replacement!.name} over ${f.starter!.name}'`, mv?.row === `Start ${f.replacement!.name} over ${f.starter!.name}`, mv?.row);
+          const want = earlyReason(fx, namerFor(lg));
+          check(`${label} (${how}): the why is the reason the engine compared`, !!mv && mv.why === want, `${mv?.why} | want ${want}`);
+          const ru = fx.earlyCall!.runnerUp;
+          if (ru) check(`${label} (${how}): the runner-up within the swap bar is named`, !!mv && mv.why.includes(ru.name.split(" ").slice(-1)[0]), mv?.why);
+        } else {
+          check(`${label} (${how}): a held call is no move`, !mv, mv?.row);
+        }
+      }
+    }
 
     const email = composeGameDayEmail({
       ownerName: "izzy", panel: p, appUrl: "https://dynastygeneral.app", username: "izzydabomb", userNames: res.userNames,
       unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now, preview: true,
     });
     check("email: no 'keep him in unless' anywhere", !/keep (him|[A-Z][\w.' -]+) in unless/i.test(email.text) && !/keep (him|[A-Z][\w.' -]+) in unless/i.test(email.html));
-    check("email: Finders is not listed as already optimal", !/Already optimal:[^\n]*Finders/.test(email.text), (email.text.split("\n").find((x) => /Already optimal/.test(x)) ?? ""));
+    for (const { l } of early) check(`email: ${l.leagueName} (an early call) is not listed as already optimal`, !new RegExp(`Already optimal:[^\\n]*${l.leagueName.split(" ")[0].replace(/[.]/g, "\\.")}`).test(email.text), (email.text.split("\n").find((x) => /Already optimal/.test(x)) ?? ""));
     check("email: the send lint is clean", email.lint.length === 0, email.lint.join(" | "));
   } finally {
     restore();
