@@ -36,6 +36,30 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-12-11",
+    title: "Scout a league from a username, and Coach on the product's own numbers",
+    summary:
+      "Type a Sleeper username to see how every team in your league is built. Coach now quotes the same pick prices, standings and injury news as the rest of Dynasty General.",
+    changes: [
+      {
+        tag: "LEAGUE SCOUT",
+        text: "Type your Sleeper username and see how every team in your league is built: each room's rank, each dynasty team's plan, and which opponents are thin where you are strong.",
+      },
+      {
+        tag: "COACH TRADES",
+        text: "Coach prices future picks with the values the Tuesday brief uses, reads every team's record from the standings, and says when a player's job opened because the starter ahead of him is on IR.",
+      },
+      {
+        tag: "INJURIES",
+        text: "When a Coach answer calls a player who is Out or on IR a starter this week, the answer ends with a correction from Sleeper's injury report.",
+      },
+      {
+        tag: "CONNECTION",
+        text: "If the connection drops while Coach is answering, the page checks for the saved answer first; otherwise it says what happened and keeps your question in the box.",
+      },
+    ],
+  },
+  {
     version: "2026-12-08",
     title: "Your plan, how your teams are built, and Founder Pro",
     summary:
