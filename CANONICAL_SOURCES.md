@@ -536,6 +536,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a surface sorting rosters by wins inline, or an LLM context that carries the user's record but not the other teams'.
 - **Bug class avoided**: 2026-12-10, Coach called Sweat91 (10-2, 1st) "0-13", the user's own record. Locked by `evals/coach-trade-pricing.test.ts`.
 
+### Your picks held by others (counterparty motive)
+
+- **Canonical**: `yourPicksHeldByOthers(args)`, `slotTier`, `findOwnPickAsks`, `ownPickAskCorrection` in `src/lib/players/pick-stakes.ts`.
+- **Returns**: per opponent that owns one of the user's own future picks (next three seasons): the picks, the next draft's projected slot (`projectedDraftSlots`, "by current standings"), its price at that band and at early / mid (`pricing.future_pick_values`), and one motive sentence: they gain when the user loses, so asks come from their other assets.
+- **Consumers**: Coach `opponents[i].holds_your_picks` (lint-mirrored in `REQUIRED_IN_COACH`), the system-prompt rule "Model the other side", and the route's post-model check (`[coach:own-pick-ask]`, opens an incident, appends a correction).
+- **Anti-pattern**: a trade ask that tells the user to get their own pick back from the manager who holds it, or that prices a deal with that manager at player value alone.
+- **Bug class avoided**: 2026-12-11 Isaiah, Dynasty Disasters: Chris (Tight Cheeks Shop) held Isaiah's 2027 1st (1.01) and wanted Stroud so Isaiah would score less; Coach told Isaiah to ask for that 1st back. Locked by `evals/coach-counterparty-motive.test.ts` (real-league snapshot) and test-set row r016.
+
 ### Role opening (a teammate's injury opens the job)
 
 - **Canonical**: `roleOpenings({ players, pool })` in `src/lib/players/role-opening.ts`: a player whose NFL depth chart has every player ahead of him at his position in `UNAVAILABLE_STATUSES`.

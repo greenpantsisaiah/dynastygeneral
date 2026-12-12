@@ -667,6 +667,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "the standing call must come from the single production decision door, not a re-synthesis",
     },
     {
+      field: "holds_your_picks",
+      derivedFrom: "yourPicksHeldByOthers",
+      note: "who holds the user's own picks and what they gain when the user loses comes from pick-stakes.ts (2026-12-11 Stroud/Chris)",
+    },
+    {
       field: "board_candidates",
       derivedFrom: "decision.quadrant_candidates",
       note: "the surfaced candidate set is the board's, value-sorted; Coach ranks within it",
