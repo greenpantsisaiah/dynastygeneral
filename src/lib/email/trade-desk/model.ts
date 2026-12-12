@@ -101,6 +101,12 @@ export interface DeskPlayoff {
    * lead, for rows whose result already says so.
    */
   eliminated?: { drops: OffseasonDrop[]; tradesOpen: boolean; deadlineWeek: number | null; record: string | null; hold: string; when?: string | null } | null;
+  /**
+   * title_odds@v3 from the live bracket (loadPlayoffOdds, #324): this team's
+   * chance to win the title and, when it plays a title-path game in the week
+   * ahead, its chance to win that game. Null when the bracket sim declined.
+   */
+  odds?: { title_pct: number; alive: boolean; game_win_pct: number | null } | null;
 }
 
 export const MAX_CARDS = 3;
