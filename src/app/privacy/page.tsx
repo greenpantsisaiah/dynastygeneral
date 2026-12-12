@@ -1,4 +1,5 @@
 import { SiteNav } from "@/components/site-nav";
+import { AdShareOptOut } from "@/components/ad-share-opt-out";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 
 export const metadata = {
@@ -18,7 +19,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 font-mono text-xs uppercase tracking-[0.18em] text-muted-2">
-            Last updated 2026-12-06
+            Last updated 2026-12-11
           </p>
 
           <div className="mt-8 space-y-6 text-sm leading-relaxed text-muted sm:text-base">
@@ -37,8 +38,22 @@ export default function PrivacyPage() {
                 <li>
                   Usage measurement through Google Tag Manager: which pages
                   you visit and whether you complete a signup. Tags in it
-                  may set first-party analytics cookies. Not used for
-                  advertising.
+                  may set first-party analytics cookies.
+                </li>
+                <li>
+                  The Meta pixel, on public pages only (the homepage,
+                  /my-league, pricing, how it works, methodology, the
+                  changelog and similar pages, never your teams, league
+                  pages or Coach). We use it to see which of our ads lead to
+                  signups and to show our ads again to people who visited.
+                  Meta receives the page you visited, your browser details,
+                  and whether you created an account. We never send Meta
+                  your email address, your leagues or your Sleeper
+                  username. Turn it off with{" "}
+                  <a href="#dont-share" className="text-accent hover:underline">
+                    Don&apos;t share my data
+                  </a>{" "}
+                  or your browser&apos;s Global Privacy Control setting.
                 </li>
                 <li>
                   Our own anonymous signup counts: a random visit id that
@@ -228,7 +243,7 @@ export default function PrivacyPage() {
                   the engine was right and to improve it. Published results
                   are totals across users, never one person&apos;s league.
                 </li>
-                <li>We do not sell your data. We do not share it with advertisers.</li>
+                <li>We do not sell your data. Apart from the Meta pixel described above, we do not share it with advertisers.</li>
               </ul>
             </Section>
 
@@ -285,6 +300,21 @@ export default function PrivacyPage() {
                     rel="noopener noreferrer"
                   >
                     Google's Privacy Policy
+                  </a>
+                  .
+                </li>
+                <li>
+                  <strong>Meta (Facebook)</strong> runs our ads and the
+                  Meta pixel on our public pages, as described under
+                  &quot;What we collect&quot;. Meta uses what it receives
+                  under its own{" "}
+                  <a
+                    href="https://www.facebook.com/privacy/policy/"
+                    className="text-accent hover:underline"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    privacy policy
                   </a>
                   .
                 </li>
@@ -410,8 +440,11 @@ export default function PrivacyPage() {
                 <li>
                   California (CCPA/CPRA): opt out of the sale or
                   sharing of personal information for cross-context
-                  behavioral advertising. We do not sell or share for
-                  this purpose. Limit the use of sensitive personal
+                  behavioral advertising. We do not sell personal
+                  information. The Meta pixel on our public pages counts
+                  as sharing for advertising; use Don&apos;t share my data
+                  below, or turn on Global Privacy Control in your browser,
+                  and we stop. Limit the use of sensitive personal
                   information. We do not discriminate against users
                   who exercise their rights.
                 </li>
@@ -439,9 +472,18 @@ export default function PrivacyPage() {
                 We use sign-in cookies set by Supabase to keep you signed
                 in, and Google Tag Manager, whose tags may set
                 first-party analytics cookies to count page views and
-                signups. We do not set advertising cookies and do not
-                sell or share data for cross-context advertising.
+                signups. On public pages the Meta pixel sets an advertising
+                cookie so our ads can reach visitors again and count signups.
+                It does not run on your teams, league pages or Coach.
               </p>
+              <div id="dont-share" className="mt-4 scroll-mt-24">
+                <p>
+                  <strong>Don&apos;t share my data.</strong> Stop this browser
+                  from sharing visits with Meta. We also honor Global Privacy
+                  Control, a browser setting that does the same.
+                </p>
+                <AdShareOptOut />
+              </div>
               <p className="mt-3">
                 You can clear cookies at any time by clearing site data
                 in your browser. Clearing sign-in cookies signs you out.
