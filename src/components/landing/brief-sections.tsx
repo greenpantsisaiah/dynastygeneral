@@ -71,6 +71,12 @@ export function TuesdaySection() {
             week&apos;s result and your playoff chance in each league, with
             the change since last Tuesday.
           </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            It also looks back at how last week&apos;s trade calls played
+            out. When a starting spot is empty or a starter is out, it
+            checks the waiver wire: it names the free agent worth claiming
+            and, when your roster is full, the player to drop.
+          </p>
         </div>
         <SampleTradeCard />
       </div>
