@@ -8,6 +8,8 @@
  * 2. Probes key pages and the email deep links (SMOKE_PATHS) signed out:
  *    any 5xx, timeout, crash page, or raw engine banner is an incident.
  * 3. Flags a cron whose last clean run is older than its allowed gap.
+ * 3b. Flags a failing snapshot refresh PR or a stale real-league snapshot
+ *    on main (snapshot-watch.mjs) before it turns CI red everywhere.
  * 4. Opens ONE GitHub issue per fingerprint (label `incident`), updates
  *    the counts on an open one, and reopens a closed one that recurred.
  *    Red-tier incidents also get `interrupt` and are assigned to the owner.
@@ -20,6 +22,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { advertisedUrls, redirectFault } from "./redirect-check.mjs";
+import { failedRefreshes, snapshotAgeFault } from "./snapshot-watch.mjs";
 
 const env = process.env;
 // The apex domain 307-redirects to www. fetch drops the Authorization header
@@ -383,6 +386,40 @@ async function main() {
       }
     } catch (err) {
       console.log(`stripe webhook unreachable: ${err?.message ?? err}`);
+    }
+  }
+
+  // Real-league snapshot (scripts/ops/snapshot-watch.mjs): a refresh PR that
+  // fails CI, or a snapshot on main near its age limit, is found here days
+  // before it fails CI on every branch (2026-12-12: PRs 483 and 518).
+  {
+    const now = Date.now();
+    const dir = "evals/fixtures/real-leagues";
+    if (existsSync(dir)) {
+      for (const f of readdirSync(dir).filter((x) => x.endsWith(".json") && !x.startsWith("sleeper-weeks"))) {
+        let capturedAt = null;
+        try {
+          capturedAt = JSON.parse(readFileSync(`${dir}/${f}`, "utf8")).captured_at ?? null;
+        } catch {
+          /* unreadable: the fault below says so */
+        }
+        const fault = snapshotAgeFault({ file: `${dir}/${f}`, capturedAt, nowMs: now });
+        console.log(`snapshot ${f}: ${fault ?? "fresh"}`);
+        if (fault) incidents.push({ fingerprint: fnv1a(`snapshot-stale|${f}`), source: "snapshot", key: f, message: fault, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+      }
+    }
+    const repo = env.GITHUB_REPOSITORY;
+    if (repo) {
+      try {
+        const pulls = JSON.parse(sh(["api", `repos/${repo}/pulls?state=open&per_page=100`]) || "[]");
+        const checksFor = (sha) => JSON.parse(sh(["api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`]) || "{}").check_runs ?? [];
+        for (const r of failedRefreshes(pulls, checksFor)) {
+          console.log(`snapshot refresh #${r.number}: CI failed`);
+          incidents.push({ fingerprint: fnv1a(`snapshot-refresh-failed|${r.ref}`), source: "snapshot", key: `PR #${r.number}`, message: r.message, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+        }
+      } catch (err) {
+        console.log(`snapshot refresh check could not run: ${err?.stderr || err?.message || err}`);
+      }
     }
   }
 

@@ -80,14 +80,17 @@ export function plansHeadline(plans: PlanRead[]): string {
 
 /**
  * The plan card for one league: its clock (trade window, reopen date, playoff
- * chance) read from the league's own verdict and playoff rules. The brief and
+ * chance). The trade window is the league's own `tradeWindow` (build-brief),
+ * never the verdict's copy: the verdict stands down in the fantasy playoffs and
+ * the window must not vanish with it (#587). The verdict supplies the odds and
+ * whether a sale was priced. The brief and
  * the league page both call this, so the hold line, the verdict word and the
  * date cannot differ between them. `sale` is a sale this week's moves already
  * name; `named` puts the league name inside the hold sentence (the email, so
  * two leagues never print one sentence twice).
  */
 export function planCardFor(
-  l: Pick<DeskLeague, "leagueName" | "verdict" | "playoffRules"> & { playoff?: DeskLeague["playoff"] },
+  l: Pick<DeskLeague, "leagueName" | "verdict" | "playoffRules" | "tradeWindow"> & { playoff?: DeskLeague["playoff"] },
   plan: PlanRead,
   seasonStartDate: string | null | undefined,
   sale: PlanClock["sale"],
@@ -96,7 +99,7 @@ export function planCardFor(
   opts: { now?: Date | null; claim?: string | null } = {},
 ): PlanCard {
   const v = l.verdict;
-  const tw = v?.trade_window;
+  const tw = l.tradeWindow ?? null;
   const rules = l.playoffRules;
   const reopen = rules ? tradeReopens({ playoffWeekStart: rules.playoffWeekStart, playoffTeams: rules.playoffTeams, playoffRoundType: rules.playoffRoundType, seasonStartDate }) : null;
   const by = tw?.open ? tradeBy(tw.deadline_week, seasonStartDate) : null;
@@ -106,7 +109,9 @@ export function planCardFor(
     nextBrief: now ? { label: nextBriefDayLabel(now), iso: nextBriefSend(now).toISOString() } : null,
     claim: opts.claim ?? null,
     leagueName: named ? l.leagueName : null,
-    noRead: !v,
+    noRead: !tw,
+    noSaleRead: !v,
+    outOfRace: l.playoff?.status.kind === "eliminated" || l.playoff?.status.kind === "consolation",
     tradesClosed: !!tw && !tw.open,
     deadlineWeek: tw?.deadline_week ?? null,
     reopenLabel: reopen?.label ?? null,
