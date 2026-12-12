@@ -198,6 +198,10 @@ async function main() {
     // Pinned to a send before Tue Dec 8, not the snapshot's capture time (which is past it from Dec 9 on).
     const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-04T18:00:00Z") });
     check("before that, the hold names the next brief's day", /the next check is the brief on Tue Dec 8\./.test(ddEarly.move.text), ddEarly.move.text);
+    // Once the safe trade time has passed, the card never promises it as still ahead (Sat Dec 12 read
+    // "trades close Thu Dec 10, 7:15 PM CT, before the next brief"). The window can still read open in week 14.
+    const ddAfter = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-12T13:00:00Z") });
+    check("after Thu Dec 10, 7:15 PM CT the hold says the safe trade time has passed", /the safe time to trade, Thu Dec 10, 7:15 PM CT, has passed/.test(ddAfter.move.text) && !/trades close/.test(ddAfter.move.text), ddAfter.move.text);
   } else {
     check("Dynasty Disasters' trade window is open through week 14 in the snapshot", false, JSON.stringify(ddTw));
   }

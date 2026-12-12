@@ -2298,7 +2298,7 @@ async function LeagueHub({
   // The keep-or-sell card reads the same call the plan card's sale test reads,
   // so the two cards never disagree on hold or sell (issue #564).
   const keepOrSell = contendOrSell
-    ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null })
+    ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null, now: new Date() })
     : null;
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = (() => {
