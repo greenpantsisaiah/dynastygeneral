@@ -19,7 +19,8 @@ import { playoffStatus, type PlayoffStatus, type PlayoffStatusKind } from "@/lib
 import { playoffSettings } from "@/lib/strategy/verdict/load";
 
 export type PostureSeason =
-  | { title_pct: number; teams: number }
+  /** playoff_pct: the verdict's simulated playoff odds, so a team out of the race is never read as mid-pack or better now (#258). */
+  | { title_pct: number; teams: number; playoff_pct?: number }
   | { bracket: PlayoffStatusKind };
 
 /** Bracket states that are still in the title race. */
@@ -31,7 +32,7 @@ export function postureSeason(args: {
   teams: number;
   bracket?: PlayoffStatus | null;
 }): PostureSeason | null {
-  if (args.verdict) return { title_pct: args.verdict.odds.title_pct, teams: args.teams };
+  if (args.verdict) return { title_pct: args.verdict.odds.title_pct, teams: args.teams, playoff_pct: args.verdict.odds.playoff_pct };
   if (args.bracket && args.bracket.kind !== "unknown") return { bracket: args.bracket.kind };
   return null;
 }

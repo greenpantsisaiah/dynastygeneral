@@ -63,6 +63,76 @@ export function playoffRound(week: number, playoffWeekStart: number, roundType =
 
 const has = (e: SleeperBracketEntry, id: number) => e.t1 === id || e.t2 === id;
 
+export type BracketFrom = { w?: number | null; l?: number | null } | null | undefined;
+export const fromOf = (e: SleeperBracketEntry, side: "t1_from" | "t2_from"): BracketFrom => {
+  const v = (e as Record<string, unknown>)[side];
+  return v && typeof v === "object" ? (v as BracketFrom) : null;
+};
+
+/**
+ * Match numbers on the title path: the title game (`p === 1`) and every
+ * match whose WINNER feeds it, through a `w` link or, in a reseeding league,
+ * through an open slot with no link (then every unrouted, unplaced match of
+ * the round before feeds it). Placement and consolation games are off it.
+ * Shared with playoffStatus so "alive" means one thing.
+ */
+export function titlePathMatches(winners: SleeperBracketEntry[]): Set<number> {
+  const entries = winners.filter((e) => e.m != null && e.r != null);
+  const byM = new Map(entries.map((e) => [e.m as number, e]));
+  const wLinked = new Set<number>();
+  for (const e of entries) for (const side of ["t1_from", "t2_from"] as const) {
+    const f = fromOf(e, side);
+    if (f?.w != null) wLinked.add(f.w);
+  }
+  const out = new Set<number>();
+  const final = entries.find((e) => e.p === 1);
+  if (!final) return out;
+  const stack = [final.m as number];
+  while (stack.length) {
+    const m = stack.pop()!;
+    if (out.has(m)) continue;
+    out.add(m);
+    const e = byM.get(m);
+    if (!e) continue;
+    for (const t of ["t1", "t2"] as const) {
+      const f = fromOf(e, t === "t1" ? "t1_from" : "t2_from");
+      if (f?.w != null) stack.push(f.w);
+      else if (f == null && e[t] == null && e.w == null) {
+        for (const x of entries) {
+          if ((x.r as number) === (e.r as number) - 1 && x.p == null && !wLinked.has(x.m as number)) stack.push(x.m as number);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+
+/**
+ * Winners-bracket matches that cannot lead to the title: placement games
+ * (p 3, 5, 7), games fed by a loser link, and games fed by those. Read from
+ * Sleeper's own links only, so a bracket with no links (round 2 before
+ * Sleeper fills it) never turns a title-path game into consolation.
+ */
+export function consolationMatches(winners: SleeperBracketEntry[]): Set<number> {
+  const entries = winners.filter((e) => e.m != null);
+  const out = new Set<number>();
+  for (const e of entries) if (e.p != null && e.p !== 1) out.add(e.m as number);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const e of entries) {
+      if (e.p === 1 || out.has(e.m as number)) continue;
+      const feeds = (["t1_from", "t2_from"] as const).map((side) => fromOf(e, side));
+      if (feeds.some((f) => f?.l != null || (f?.w != null && out.has(f.w)))) {
+        out.add(e.m as number);
+        grew = true;
+      }
+    }
+  }
+  return out;
+}
+
 export function playoffStatus(args: {
   week: number;
   playoffWeekStart: number;
@@ -91,8 +161,11 @@ export function playoffStatus(args: {
   const here = w.find((e) => e.r === round && has(e, me));
   if (here) {
     const final = here.p === 1;
-    const placement = here.p != null && here.p !== 1;
-    return { kind: placement ? "consolation" : "alive", round, opponentRosterId: opp(here), final, placement: placement ? here.p : null };
+    // A winners-bracket game off the title path (fed by a loser, e.g. 777.'s
+    // round-2 games for the round-1 losers) is a consolation game even
+    // without a placement number.
+    const placement = (here.p != null && here.p !== 1) || (here.m != null && consolationMatches(w).has(here.m));
+    return { kind: placement ? "consolation" : "alive", round, opponentRosterId: opp(here), final, placement: placement ? here.p ?? null : null };
   }
   const cons = lb.find((e) => e.r === round && has(e, me));
   if (cons) return { kind: "consolation", round, opponentRosterId: opp(cons), final: false };

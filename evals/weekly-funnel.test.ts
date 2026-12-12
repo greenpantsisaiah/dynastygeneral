@@ -99,7 +99,7 @@ const base: WeeklyFunnelInput = {
     { user_id: "f", kind: "weekly_brief_2026_w12_preview_desk16", status: "sent", sent_at: last },
     { user_id: "t", kind: "welcome_brief", status: "sent", sent_at: last },
   ],
-  subscriptions: [{ user_id: "f", tier: "pro", status: "active", created_at: prev }],
+  paid: [{ created_ms: Date.parse(prev), status: "active", interval: "month", amount_cents: 1000, email: "founder@real.com" }],
   activeUsersByDay: new Map([
     ["2026-11-24", ["a", "f", "t"]],
     ["2026-11-26", ["b"]],
@@ -130,7 +130,11 @@ check("brief sent counts real only", wk.email.weekly_brief_sent === 1 && wk.emai
 check("previews never count as sent", wk.email.recipients === 2, wk.email);
 check("failed send counted", wk.email.failed === 1);
 check("opens null without resend", wk.email.opened === null);
-check("founder pro sub not counted as paying", wk.paid.paying === 0);
+check("founder pro sub not counted as paying", wk.paid?.paying === 0, wk.paid);
+check("team sub named in a note", f.notes.some((n) => n.startsWith("1 paying or trialing Stripe subscription is on team or test accounts")), f.notes);
+const noStripe = buildWeeklyFunnel({ ...base, paid: null });
+check("no Stripe -> paid null + note", noStripe.weeks.every((w) => w.paid === null) && noStripe.notes.some((n) => n.includes("Stripe could not be read")));
+check("no Stripe -> report says so", renderFunnelMarkdown(noStripe).includes("not readable from Stripe"));
 
 // --- missing data states
 const dark = buildWeeklyFunnel({ ...base, events: null, activeUsersByDay: new Map(), previewByDay: new Map() });

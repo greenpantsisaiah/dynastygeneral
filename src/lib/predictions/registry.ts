@@ -32,6 +32,8 @@ export interface PredictionType {
   /** `<name>@v<N>`; a changed bar or metric is a new version. */
   id: string;
   title: string;
+  /** Short reader words for a user surface ("title odds"). Never print `id` to a user (#194, #565). */
+  label?: string;
   /** Why we expect this to be predictive, with corpus sources. */
   theory: string;
   sources: string[];
@@ -89,6 +91,7 @@ export const PREDICTION_TYPES: PredictionType[] = [
   {
     id: "playoff_odds@v2",
     title: "P(playoffs): probability a team makes its league's playoffs this season",
+    label: "playoff odds",
     theory:
       "Season outcomes are points-for driven with large weekly variance. Simulating the remaining schedule from each roster's projected weekly points (mean and spread) should beat a standings-only read, because standings early in the season are mostly noise while roster strength is persistent.",
     sources: [
@@ -143,6 +146,7 @@ export const PREDICTION_TYPES: PredictionType[] = [
   {
     id: "title_odds@v2",
     title: "P(title): probability a team wins its league championship this season",
+    label: "title odds",
     theory:
       "Same simulator as playoff_odds, run through the playoff bracket. Title odds are concentrated in the top of the points distribution, so a roster-strength model should separate favorites better than standings.",
     sources: ["Brier 1950", "DRatings, Log Loss vs. Brier Score"],
@@ -163,6 +167,31 @@ export const PREDICTION_TYPES: PredictionType[] = [
     bar_registered: "2026-11-29",
     status_evidence: "",
     notes: "Model change from v1: before simulating, each starter Sleeper lists as Out, IR, PUP or suspended comes off his roster's weekly mean for the weeks he will miss (computeKnownAbsences in src/lib/strategy/verdict/from-sleeper.ts: start share x (started ppg minus the next healthy non-starter at his position)). Absence lengths are NFL rule floors (IR/PUP 4 games minus games already missed, Out and suspended 1) until a measured table ships as v3. Same metric, baseline and bars as v1, re-registered 2026-11-29 before any row was scored. Rare-event outcome (1 per league per season): expect wide intervals; do not surface as a headline number before provisional.",
+  },
+  {
+    id: "title_odds@v3",
+    title: "P(title) in the bracket: probability a team wins its league championship, simulated from Sleeper's live playoff bracket",
+    label: "title odds in the bracket",
+    theory:
+      "Once the fantasy playoffs start, the title is decided by a known bracket, not by standings. Simulating the remaining bracket matches (with byes, decided games and reseeding) from the same shrunk weekly means and pooled variance as v2 should be sharper and better calibrated than a season simulation that guesses the bracket.",
+    sources: ["Brier 1950", "DRatings, Log Loss vs. Brier Score"],
+    metric: "Probability in [0, 1] that the team wins the winners-bracket final, from simulateBracket over Sleeper's winners_bracket.",
+    resolution_rule:
+      "Resolves the day after the league's championship week. Outcome 1 for the champion roster, else 0.",
+    baseline:
+      "Uniform over teams still alive in the winners bracket: 1 / alive teams for each, 0 otherwise.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 resolved team-weeks from at least 20 leagues, log loss lower than baseline with the paired bootstrap 90% CI of the difference excluding zero.",
+      validated:
+        "Over at least 600 resolved team-weeks across two seasons, log-loss skill vs baseline >= 0.03 with 95% CI excluding zero, and the summed predicted titles per league within 0.01 of 1.0 on every logged snapshot.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-12-09",
+    status_evidence: "",
+    notes: "In-bracket only: from playoff_week_start until the final, loadPlayoffOdds (src/lib/strategy/verdict/playoff-odds.ts). title_odds@v2 still owns the regular season. Same weekly model and known-absence correction as v2; the change is the bracket (byes, decided matches, reseeding by standings for leagues with playoff_seed_type 1, placement games off the title path). Issue #324. Rare-event outcome: expect wide intervals.",
   },
   {
     id: "title_odds_delta@v1",
@@ -191,6 +220,7 @@ export const PREDICTION_TYPES: PredictionType[] = [
   {
     id: "title_odds_delta@v2",
     title: "Delta title odds: change in P(title) a proposed move (trade, add, lineup) causes",
+    label: "title change if sold",
     theory:
       "Contend-or-sell advice is a claim that a move shifts title odds. The delta is the title_odds simulator run on the roster with and without the move.",
     sources: ["Brier 1950"],
@@ -244,6 +274,7 @@ export const PREDICTION_TYPES: PredictionType[] = [
   {
     id: "offseason_value_decay@v1",
     title: "Offseason value decay: share of a player's market value gone by the August keeper deadline if held",
+    label: "offseason value drop",
     theory:
       "Selling before the offseason is only right if held value actually shrinks. The canonical age curve (ageRetention, src/lib/players/age-curve.ts) predicts the retained share as ageRetention(age + 0.75) / ageRetention(age). The market already prices age, so this may double count; that is the hypothesis under test.",
     sources: [
@@ -297,6 +328,7 @@ export const PREDICTION_TYPES: PredictionType[] = [
   {
     id: "contender_premium@v1",
     title: "Contender premium: extra value a contending team should pay for present points",
+    label: "contender premium (unknown, priced at 0)",
     theory:
       "A team near the title line gains more title probability per point than a rebuilding team, so it should rationally pay above market for win-now pieces. We have no estimate yet.",
     sources: [],
@@ -343,6 +375,11 @@ export function validatePredictionRegistry(types: PredictionType[]): string[] {
       errors.push(`${t.id}: status ${t.status} requires at least one source`);
   }
   return errors;
+}
+
+/** Reader words for a registered type, or null when it has no label (hide it, never print the id). */
+export function predictionLabel(id: string): string | null {
+  return PREDICTION_TYPES.find((t) => t.id === id)?.label ?? null;
 }
 
 export function predictionType(id: string): PredictionType | undefined {

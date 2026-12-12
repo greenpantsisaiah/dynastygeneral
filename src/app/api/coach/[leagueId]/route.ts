@@ -16,7 +16,9 @@ import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
 import { checkBudget, recordSpend } from "@/lib/budget";
+import { coachModelTimeoutMs, COACH_SLOW_TURN_MS } from "@/lib/coach/time-budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
+import { findInjuredStarterClaims, injuredStarterCorrection } from "@/lib/coach/injured-starter";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
 import { capHitCopy } from "@/lib/consumption/window-copy";
@@ -30,6 +32,7 @@ import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
 import { findLineupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
+import { buildProductEventRow, recordProductEvents } from "@/lib/growth/product-events";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -42,6 +45,9 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ leagueId: string }> },
 ) {
+  // The function's clock starts here; the model call gets what is left
+  // (time-budget.ts), so a slow turn returns a clean reply, never a kill.
+  const startedAt = Date.now();
   // Auth required. In beta-open mode any signed-in user passes; the
   // daily Anthropic budget cap is the actual cost ceiling. Falls open
   // in dev (no Supabase configured). In prod returns 401 (sign in)
@@ -222,6 +228,21 @@ export async function POST(
         ] as Anthropic.MessageParam[],
       };
 
+  const modelTimeout = coachModelTimeoutMs(Date.now() - startedAt);
+  if (modelTimeout == null) {
+    console.error(
+      "[coach:slow]",
+      JSON.stringify({ leagueId, stage: "context", ms: Date.now() - startedAt }),
+    );
+    return NextResponse.json(
+      {
+        error:
+          "Coach took too long loading your league and stopped before answering. Your question is still in the box; send it again.",
+      },
+      { status: 503 },
+    );
+  }
+
   let response: Anthropic.Message;
   try {
     response = await client.messages.create({
@@ -245,13 +266,12 @@ export async function POST(
       ],
       messages: turn.messages,
     },
-    // Bound the call below the 60s Vercel function limit (maxDuration).
-    // A web-search-augmented turn on a large late-draft context can run
-    // long; without this the function gets hard-killed at 60s and the
-    // client sees an opaque 504 with no body and no log. A 50s SDK
-    // timeout instead throws a catchable error so we return a clean,
-    // specific 502 the user (and the logs) can act on.
-    { timeout: 50_000 },
+    // Bound the call by what is LEFT of the 60s function limit after the
+    // context build, and never retry (a retry cannot fit). A fixed 50s
+    // timeout plus the SDK's 2 default retries let a slow turn run past
+    // the limit, so the platform killed the function with no log and the
+    // browser showed "Failed to fetch" (2026-12-11). See time-budget.ts.
+    { timeout: modelTimeout, maxRetries: 0 },
     );
   } catch (err) {
     // Log message + stack per the silent-catch invariant, not just a tag.
@@ -263,8 +283,8 @@ export async function POST(
     return NextResponse.json(
       {
         error: timedOut
-          ? "Coach took too long to answer. Try a more specific question, or resend in a moment."
-          : "Coach hit an error reaching the model. Resend in a moment.",
+          ? "Coach took too long to answer and stopped. Your question is still in the box; send it again, or ask a narrower version."
+          : "Coach couldn't reach its model just now. Your question is still in the box; send it again in a moment.",
       },
       { status: 502 },
     );
@@ -306,6 +326,15 @@ export async function POST(
       JSON.stringify({ leagueId, reason: leagueState.trade_window.open ? null : leagueState.trade_window.reason }),
     );
   }
+  // Post-model injury check (#563): a reply that calls an Out / IR player a
+  // starter or usable piece this week gets a correction and opens an incident.
+  const injuredStarters = findInjuredStarterClaims(rawText, built.statusedPlayers);
+  if (injuredStarters.length > 0) {
+    console.error(
+      "[coach:injured-starter]",
+      JSON.stringify({ leagueId, players: injuredStarters.map((i) => `${i.name} (${i.status})`) }),
+    );
+  }
   // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
   const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
   if (scrubbed.leaked.length > 0) {
@@ -319,7 +348,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is
@@ -337,14 +366,22 @@ export async function POST(
       response.usage.server_tool_use?.web_search_requests ?? 0,
     userId: gate.user.id !== "anonymous-dev" ? gate.user.id : null,
   }).catch(() => {});
+  const turnMs = Date.now() - startedAt;
+  if (turnMs > COACH_SLOW_TURN_MS) {
+    console.error("[coach:slow]", JSON.stringify({ leagueId, stage: "turn", ms: turnMs }));
+  }
   console.info(
-    `[coach:usage] layout=${cacheState ? "cached_state" : "legacy"} input=${response.usage.input_tokens} cache_read=${response.usage.cache_read_input_tokens ?? 0} cache_write=${response.usage.cache_creation_input_tokens ?? 0} output=${response.usage.output_tokens}`,
+    `[coach:usage] ms=${turnMs} layout=${cacheState ? "cached_state" : "legacy"} input=${response.usage.input_tokens} cache_read=${response.usage.cache_read_input_tokens ?? 0} cache_write=${response.usage.cache_creation_input_tokens ?? 0} output=${response.usage.output_tokens}`,
   );
 
   // Per-user daily counter. Records every successful Coach turn so
   // analytics + post-beta enforcement work. Best-effort.
   if (gate.user.id !== "anonymous-dev") {
     await recordUse(gate.user.id, "coach", gate.user.tier);
+    // Activation and week-2 return (#365): fire-and-forget, never throws.
+    if (flagOn("product_events", gate.user.id)) {
+      void recordProductEvents([buildProductEventRow({ event: "coach_turn", userId: gate.user.id, leagueId, source: "direct" })]);
+    }
   }
 
   // Server-side chat history mirror. Pro-tier benefit: cross-device

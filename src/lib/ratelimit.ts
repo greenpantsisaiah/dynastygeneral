@@ -45,7 +45,8 @@ type BucketName =
   | "signin-link"
   | "signin-link-daily"
   | "funnel"
-  | "lineup-page";
+  | "lineup-page"
+  | "league-scout";
 
 type LimitSpec = {
   // Requests allowed
@@ -55,6 +56,11 @@ type LimitSpec = {
 };
 
 const LIMITS: Record<BucketName, LimitSpec> = {
+  // League scout (/my-league/{username}): public, no LLM, but each view runs
+  // Sleeper, the value pool and the 5,000-season sim for one league. A real
+  // visitor flips through a handful of leagues; 12 per 10 minutes covers
+  // that and caps a looping bot.
+  "league-scout": { requests: 12, window: "10 m" },
   coach: { requests: 10, window: "5 m" }, // 10 coach chats per 5 min per IP
   briefings: { requests: 5, window: "10 m" }, // 5 briefings runs per 10 min per IP
   decisions: { requests: 20, window: "5 m" }, // pick + trade decisions

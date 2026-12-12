@@ -13,12 +13,12 @@
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { loadCoach, loadEvents, loadResendEmails, loadSends, loadSubscriptions, loadUsers, logFunnelErr } from "@/lib/growth/funnel-load";
+import { loadCoach, loadEvents, loadResendEmails, loadSends, loadStripePaid, loadUsers, logFunnelErr } from "@/lib/growth/funnel-load";
 import { readActiveDays } from "@/lib/growth/activity";
 import {
   buildWeeklyFunnel,
   centralDay,
-  excludedEmailsFromEnv,
+  excludedEmails,
   renderFunnelMarkdown,
   weekWindows,
 } from "@/lib/growth/weekly-funnel";
@@ -46,12 +46,12 @@ export async function GET(req: Request) {
 
   try {
     const admin = getAdminClient();
-    const [users, events, coach, sends, subscriptions, activeU, activeP, resend] = await Promise.all([
+    const [users, events, coach, sends, paid, activeU, activeP, resend] = await Promise.all([
       loadUsers(admin),
       loadEvents(admin, since),
       loadCoach(admin, since),
       loadSends(admin, since),
-      loadSubscriptions(admin),
+      loadStripePaid(),
       readActiveDays("u", [...new Set(days)]).catch((err) => (logFunnelErr("[ops:funnel:activity]", err), null)),
       readActiveDays("p", [...new Set(days)]).catch((err) => (logFunnelErr("[ops:funnel:activity]", err), null)),
       loadResendEmails(sinceMs).then((rows) =>
@@ -62,12 +62,12 @@ export async function GET(req: Request) {
     const funnel = buildWeeklyFunnel({
       nowMs,
       weeks,
-      excluded: excludedEmailsFromEnv(process.env),
+      excluded: excludedEmails(process.env, users ?? []),
       users,
       events,
       coach: coach ?? [],
       sends: sends ?? [],
-      subscriptions: subscriptions ?? [],
+      paid,
       activeUsersByDay: activeU ?? new Map(),
       previewByDay: activeP ?? new Map(),
       resend,

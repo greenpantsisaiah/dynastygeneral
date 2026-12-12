@@ -50,20 +50,33 @@ export function signedMapQuery(p: MapPayload, key = secret()): string | null {
   return `d=${d}&s=${sign(d, key)}`;
 }
 
-/** Verify and parse; null on a bad signature or a malformed payload. */
-export function readMapQuery(d: string | null, s: string | null, key = secret()): MapPayload | null {
-  if (!d || !s || !key || d.length > 20000) return null;
+/** Why a map query was refused, so a refusal in production names its cause (incident #533). */
+export type MapRejectReason = "missing" | "no_key" | "too_long" | "signature" | "json" | "shape" | "too_many_points" | "other_point" | "my_point";
+
+/** Verify and parse, with the reason on a refusal. */
+export function readMapQueryWhy(d: string | null, s: string | null, key = secret()): { payload: MapPayload } | { reason: MapRejectReason } {
+  if (!d || !s) return { reason: "missing" };
+  if (!key) return { reason: "no_key" };
+  if (d.length > 20000) return { reason: "too_long" };
   const want = Buffer.from(sign(d, key));
   const got = Buffer.from(s);
-  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return { reason: "signature" };
+  let p: MapPayload;
   try {
-    const p = JSON.parse(Buffer.from(d, "base64url").toString("utf8")) as MapPayload;
-    const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
-    if (!Array.isArray(p.o) || !Array.isArray(p.m) || p.o.length + p.m.length > MAP_MAX_POINTS) return null;
-    if (!p.o.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]))) return null;
-    if (!p.m.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]) && num(x[2]) && typeof x[3] === "string" && x[3].length <= LABEL_MAX && typeof x[4] === "string" && x[4].length <= LINE_MAX && typeof x[5] === "string" && !!unpackRooms(x[5]))) return null;
-    return p;
+    p = JSON.parse(Buffer.from(d, "base64url").toString("utf8")) as MapPayload;
   } catch {
-    return null;
+    return { reason: "json" };
   }
+  const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+  if (!p || !Array.isArray(p.o) || !Array.isArray(p.m)) return { reason: "shape" };
+  if (p.o.length + p.m.length > MAP_MAX_POINTS) return { reason: "too_many_points" };
+  if (!p.o.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]))) return { reason: "other_point" };
+  if (!p.m.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]) && num(x[2]) && typeof x[3] === "string" && x[3].length <= LABEL_MAX && typeof x[4] === "string" && x[4].length <= LINE_MAX && typeof x[5] === "string" && !!unpackRooms(x[5]))) return { reason: "my_point" };
+  return { payload: p };
+}
+
+/** Verify and parse; null on a bad signature or a malformed payload. */
+export function readMapQuery(d: string | null, s: string | null, key = secret()): MapPayload | null {
+  const r = readMapQueryWhy(d, s, key);
+  return "payload" in r ? r.payload : null;
 }

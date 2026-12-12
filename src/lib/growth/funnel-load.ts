@@ -8,8 +8,9 @@
 import { getAdminClient } from "@/lib/supabase/admin";
 import { isMissingTableError } from "@/lib/growth/funnel";
 import { getStripe } from "@/lib/stripe/client";
-import type { CheckoutRow, PaidRow, ResendRow } from "./daily-funnel";
-import type { CoachMessage, EmailSendRow, FunnelEventRow, FunnelUser, SubscriptionRow } from "./weekly-funnel";
+import type { CheckoutRow, ResendRow } from "./daily-funnel";
+import type { PaidRow } from "./paid";
+import type { CoachMessage, EmailSendRow, FunnelEventRow, FunnelUser } from "./weekly-funnel";
 
 const PAGE = 1000;
 const MAX_ROWS = 100_000;
@@ -45,7 +46,8 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
     if (error) throw new Error(error.message);
     for (const u of data.users) {
       const meta = (u.user_metadata ?? {}) as { signup_source?: string };
-      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null });
+      const team = (u.app_metadata as { dg_team?: boolean } | undefined)?.dg_team === true;
+      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null, team });
     }
     if (data.users.length < PAGE) break;
   }
@@ -60,7 +62,7 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
 
 export function loadEvents(admin: Admin, since: string) {
   return fetchAll<FunnelEventRow>((a, b) =>
-    admin.from("funnel_events").select("created_at, event, outcome, visit_id, utm_campaign").gte("created_at", since).order("created_at").range(a, b),
+    admin.from("funnel_events").select("created_at, event, outcome, visit_id, utm_campaign, utm_content").gte("created_at", since).order("created_at").range(a, b),
   );
 }
 
@@ -74,10 +76,6 @@ export function loadSends(admin: Admin, since: string) {
   return fetchAll<EmailSendRow>((a, b) =>
     admin.from("notifications").select("user_id, kind, status, sent_at").gte("sent_at", since).order("sent_at").range(a, b),
   );
-}
-
-export function loadSubscriptions(admin: Admin) {
-  return fetchAll<SubscriptionRow>((a, b) => admin.from("subscriptions").select("user_id, tier, status, created_at").range(a, b));
 }
 
 /** Resend's email list back to `sinceMs` (last_event = delivered / opened / clicked / bounced). */
@@ -121,7 +119,7 @@ export async function loadResendEmails(sinceMs: number): Promise<ResendRow[] | n
   return out;
 }
 
-/** Stripe subscriptions created since `sinceMs`, plus every live one (for "paying now"). */
+/** Every Stripe subscription, reduced: the one paid source both funnel reports count through `paid.ts`. */
 export async function loadStripePaid(): Promise<PaidRow[] | null> {
   if (!process.env.STRIPE_SECRET_KEY) return null;
   try {
@@ -138,6 +136,8 @@ export async function loadStripePaid(): Promise<PaidRow[] | null> {
         interval: price?.recurring?.interval === "year" ? "year" : price?.recurring?.interval === "month" ? "month" : null,
         amount_cents: price?.unit_amount ?? null,
         email,
+        ended_ms: s.ended_at ? s.ended_at * 1000 : s.canceled_at && s.status === "canceled" ? s.canceled_at * 1000 : null,
+        cancel_at_period_end: s.cancel_at_period_end === true,
       });
       if (rows.length >= 5000) break;
     }

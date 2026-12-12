@@ -10,12 +10,13 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapEdge, swapZ, PROBIT_SCALE, PROJ_BLEND, SWAP_GAP_PTS, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { ifOutClause, faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
 import { buildLineupLanding, sleeperLabelFor, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
+import { untaggedAppLinks } from "../src/lib/email/link-source";
 import { checkDesignContract } from "./design-contracts/check";
 import { GAME_DAY_OPTION_A } from "./design-contracts/game-day-option-a";
 import { rootRows, stakesLine } from "../src/lib/email/game-day/games";
@@ -23,11 +24,12 @@ import type { WeekGame } from "../src/lib/email/game-day/lineup";
 import { resolveSendMode } from "../src/lib/email/send-guard";
 import { weekGuard } from "../src/lib/email/game-day/week-guard";
 import { gameDayFrom } from "../src/lib/email/sender";
+import { gameDayRows } from "../src/lib/decisions/emailed-calls";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { buildSimInputFromSleeper } from "../src/lib/strategy/verdict/from-sleeper";
-import { openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
+import { ifOutRows, movesSummary, openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
 import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
 import { buildIcs } from "../src/lib/email/game-day/ics";
 import type { WaiverClaim } from "../src/lib/email/trade-desk/waivers";
@@ -452,6 +454,24 @@ console.log("not playing");
   // Rate only, and the raw averages make the call alone: the mockup's "averages" sentence, kept starter first.
   const m = /keep Ty Q in over Tad Hurt\. Q averages ([\d.]+) points a game; Hurt averages ([\d.]+), and Q's news comes after Hurt kicks off\./.exec(lines);
   check("keep-in line gives the kept starter's average first, and it is the bigger one", !!m && Number(m[1]) > Number(m[2]), lines);
+
+  // OR18 (#316): "Obviously I'll play JSN." A starter who clearly outscores his fallback (20 vs 4 a game)
+  // is a stud keep. The email still prints the early hold with both numbers (the 2026-12-06 hold rule, #468);
+  // the flag only keeps the look-back from grading it as a call.
+  const stud = r;
+  const sf = stud.fixes.find((f) => f.starter?.id === "t1");
+  check("a 20-a-game starter over a 4-a-game fallback is a stud keep", sf?.studKeep === true && !sf.startFallback, JSON.stringify(sf && { stud: sf.studKeep, sfb: sf.startFallback }));
+
+  // A closer pair (14 vs 9 a game): at a 7 in 10 chance he plays the fallback wins, so it is a start call
+  // the look-back grades (it skips only stud keeps that held the starter).
+  const mw2 = JSON.parse(JSON.stringify(matchupsByWeek)) as typeof matchupsByWeek;
+  for (const [wk, rows] of Object.entries(mw2)) if (Number(wk) < 12) Object.assign(rows[0].players_points as Record<string, number>, { t1: 14, t2: 9 });
+  const close = buildLeagueLineup({ ...base, players: sp, input: { ...base.input, matchupsByWeek: mw2 }, now: sunday10 }) as LeagueLineup;
+  const cf = close.fixes.find((f) => f.starter?.id === "t1");
+  check("a closer pair starts the fallback, so the look-back grades it", cf?.startFallback === true, JSON.stringify(cf && { stud: cf.studKeep, sfb: cf.startFallback, early: cf.earlyCall }));
+  const saved = gameDayRows({ userId: "u", panel: { week: 12, leagues: [stud], skipped: [] } as never, season: "2026", templateVersion: "t", sendMode: "preview", sentAt: sunday10 })
+    .find((x) => x.kind === "lineup_fallback" && (x.item as { fix?: string }).fix === "game_time");
+  check("the saved game-day row carries stud_keep for the look-back", (saved?.item as { stud_keep?: boolean } | undefined)?.stud_keep === true);
 }
 
 {
@@ -536,7 +556,7 @@ console.log("owner rules");
   // Owner feedback 2026-11-29 (lineup links): every lineup button lands on the league it names, never a raw Sleeper link.
   check("OR7: compose lint passes the lineup-link check", !em.lint.some((l) => /lineup button|names .* but opens/.test(l)), em.lint.join(" | "));
   const hrefs = [...em.html.matchAll(/href="([^"]+)"[^>]*>(?:Fix|Check|Open)[^<]*/g)].map((m) => m[1].replace(/&amp;/g, "&"));
-  check("OR7: every lineup button opens /lineup/{that league}?u={user}", hrefs.length > 0 && hrefs.every((h) => h === "https://dynastygeneral.app/lineup/L1?u=izzy"), hrefs.join(" "));
+  check("OR7: every lineup button opens /lineup/{that league}?u={user}&src=email_game_day (#365)", hrefs.length > 0 && hrefs.every((h) => h === "https://dynastygeneral.app/lineup/L1?u=izzy&src=email_game_day"), hrefs.join(" "));
   check("OR7: no sleeper.com link anywhere in the email", !/sleeper\.(com|app)/.test(em.html) && !/sleeper\.(com|app)/.test(em.text));
   const L2 = [{ leagueId: "111", leagueName: "12 Man." }, { leagueId: "222", leagueName: "Europa" }];
   check("OR7: lint catches a button that names one league and opens another", lintLineupLinks(`<a href="https://d.app/lineup/222?u=x">Fix 12 Man. &rarr;</a>`, L2).some((l) => /names 12 Man\. but opens league 222/.test(l)));
@@ -829,6 +849,8 @@ console.log("send guard");
     const p13 = { week: 13, leagues: all13, skipped: [] };
     const s13checks = pendingChecks(p13).length;
     const em = composeGameDayEmail({ ownerName: "izzy", appUrl: "https://dynastygeneral.app", username: "izzy", panel: p13, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now13, userNames: all13.map((l) => l.leagueName) });
+    // #365: every link into our pages carries src=email_game_day, so the landing page can count the click.
+    check("real leagues: every app link in the html and text carries src=email_game_day (#365)", untaggedAppLinks(em.html, "https://dynastygeneral.app").length === 0 && untaggedAppLinks(em.text, "https://dynastygeneral.app").length === 0 && em.html.includes("src=email_game_day"), [...untaggedAppLinks(em.html, "https://dynastygeneral.app"), ...untaggedAppLinks(em.text, "https://dynastygeneral.app")].slice(0, 3).join(" "));
     // Isaiah 2026-12-05: the shipped email kept the old root-for list though he approved option A.
     // The contract is read from the mockup, must pass on the mockup itself, then on the real email.
     {
@@ -929,6 +951,24 @@ console.log("send guard");
       }
       check("OR10: the auto-sub note passes the send lint", ea.lint.length === 0, ea.lint.join(" | "));
     }
+    // #495 (AI3): the Lineups line counts the inactives table's rows, never a literal "1 check".
+    {
+      const rows13 = ifOutRows(pendingChecks(p13));
+      const line = em.text.split("\n").find((x) => x.startsWith("1. LINEUPS:")) ?? "";
+      const n = Number((line.match(/(\d+) checks?\b/) ?? [])[1] ?? 0);
+      check("#495: Lineups line check count equals the inactives table rows (real snapshot)", n === rows13.length, `${line} | rows ${rows13.length}`);
+      // Two game-time calls in different leagues and players (the Dec 7 Judkins / Golden render): the line says 2.
+      const gtLeagues = all13.filter((l) => pendingChecks({ leagues: [l] }).length > 0);
+      const gt = all13.flatMap((l) => l.fixes.filter((f) => f.kind === "game_time" && !f.startFallback && !f.earlyCall && f.starter && f.inactives).map((f) => ({ l, f })));
+      if (gt.length) {
+        const a = gt[0];
+        const twin = { ...a.f, starter: { ...a.f.starter!, name: `${a.f.starter!.name} Twin`, id: `${a.f.starter!.id}-twin` } };
+        const two = { week: 13, leagues: [{ ...a.l, fixes: [a.f, twin] }], skipped: [] };
+        const s2 = movesSummary({ panel: two, lineupHref: () => "" });
+        check("#495: two inactives rows print '2 checks, first at ...'", ifOutRows(s2.checks).length === 2 && s2.lineupSummary.includes(`2 checks, first at ${s2.checks[0].by}`), s2.lineupSummary);
+      }
+      check("#495: the real snapshot has at least one game-time call", gtLeagues.length > 0);
+    }
     const noFitAuto = pendingChecks(p13).filter((c) => !c.replacement && all13.find((l) => l.leagueName === c.league)?.autoSub);
     for (const c of noFitAuto) check(`OR10: a no-fit pickup in ${c.league} never claims an auto-sub`, !new RegExp(`${c.starter}[^\n]*auto-subs are on`).test(em.text));
     // Waivers show only claims that change a lineup (a stale stash drop never resurfaces on game day).
@@ -948,8 +988,8 @@ console.log("send guard");
   {
     // Clauses that share a league, a deadline and a move merge into one (design-qa on #330).
     const pend = [
-      { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
-      { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, at: 1 },
+      { starter: "A Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, keep: false, at: 1 },
+      { starter: "B Back", pos: "RB", replacement: null, freeAgent: null, league: "L", inLeague: "L", by: "Sun 1:35 PM", early: false, keep: false, at: 1 },
     ];
     check("merged clause: 'if A or B is ruled out ..., ... for each'", ifOutSentence(pend) === "If A Back or B Back is ruled out by Sun 1:35 PM CT, pick up the best free-agent RB for each one and start them. Nobody on that bench fits.", ifOutSentence(pend));
   }

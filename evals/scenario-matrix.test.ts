@@ -25,6 +25,7 @@
  */
 
 import { planName } from "../src/lib/strategy/posture/plan";
+import { printedPct } from "../src/lib/strategy/verdict/format-odds";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -576,9 +577,13 @@ async function main() {
         const thin = panel.leagues.flatMap((l) => l.swaps.map((x) => x.bench)).filter((p) => p.roleShift && (!p.ppg || p.ppg.games < 3));
         check(`${sc.name}: no swap rests on fill-in games for a returning starter`, thin.length === 0, thin.map((p) => `${p.name} (${p.roleShift!.lead})`).join(", "));
         if (effect.returning) {
-          // Emmett Johnson's 777. games (weeks 10 and 11) all came while Kenneth Walker III was out.
-          const recs = panel.leagues.flatMap((l) => [...l.fixes.map((f) => f.replacement), ...l.swaps.map((x) => x.bench), ...l.matchups.map((m) => m.alt)]);
-          check(`${sc.name}: Emmett Johnson is never recommended on fill-in games once Walker is back`, !recs.some((p) => p?.name === "Emmett Johnson"), recs.filter(Boolean).map((p) => p!.name).join(", "));
+          // Emmett Johnson's early games came while Kenneth Walker III was out. By the Dec 12 snapshot he has
+          // played 9 games beside Walker (3 of 12 were fill-in games), so he may be recommended, but only on the
+          // games Walker played: his rate drops the fill-in games and still has at least 3 games (OR19).
+          // A held early call ("keep Dowdle in over Johnson") names the fallback without recommending him.
+          const recs = panel.leagues.flatMap((l) => [...l.fixes.filter((f) => !(f.earlyCall && !f.earlyCall.start)).map((f) => f.replacement), ...l.swaps.map((x) => x.bench), ...l.matchups.map((m) => m.alt)]);
+          const ej = recs.filter((p) => p?.name === "Emmett Johnson");
+          check(`${sc.name}: Emmett Johnson is never recommended on fill-in games once Walker is back`, ej.every((p) => !!p?.roleShift && !!p.ppg && p.ppg.games === p.roleShift.gamesAll - p.roleShift.fillInGames && p.ppg.games >= 3), ej.map((p) => `${p!.ppg?.games ?? 0} games, roleShift ${p!.roleShift ? `${p!.roleShift.gamesAll}/${p!.roleShift.fillInGames}` : "none"}`).join("; "));
           check(`${sc.name}: no recommended player's rate counts a returning starter's missed games`, recs.every((p) => !p?.roleShift || (p.ppg?.games ?? 0) === p.roleShift.gamesAll - p.roleShift.fillInGames));
         }
         // No status roll call on any lineup surface (OR20).
@@ -639,7 +644,10 @@ async function main() {
           // design-qa on #244: a list always names every move, and "by lock time" means lock times never go backwards.
           check(`${sc.name}: order box never points at a list it does not show`, !/in the order above/.test(box), box);
           if (/^In this order, by lock time[.;]/.test(box)) {
-            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Sat: 1, Sun: 2, Mon: 3 } as Record<string, number>)[m[1] ?? "Sun"] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
+            // A clock with no weekday is on the send day (the email prints the weekday only for another day),
+            // so a Thursday send's "by 7:15 PM CT" is Thursday, not Sunday (#485 item 3).
+            const sendDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(now);
+            const mins = [...box.matchAll(/ \d+\. [^]*?by (?:(Sun|Mon|Thu|Fri|Sat) )?(\d+):(\d+) (AM|PM) CT/g)].map((m) => ({ Thu: 0, Fri: 1, Sat: 2, Sun: 3, Mon: 4 } as Record<string, number>)[m[1] ?? sendDay] * 1440 + ((Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0)) * 60 + Number(m[3]));
             check(`${sc.name}: "by lock time" list is in lock-time order`, mins.every((x, i) => i === 0 || mins[i - 1] <= x), box);
           }
           // design-qa on #244 round 2: every league card's moves open with a verb (no "evan McPherson"), every
@@ -772,6 +780,22 @@ async function main() {
         }
         if (sc.name === "playoffs_week15") check(`${sc.name}: the fixture has a labeled team still in the bracket`, racingLabeled > 0, `${racingLabeled}`);
         check(`${sc.name}: a team in the title race is never labeled tank / rebuilder / teardown`, mislabeled.length === 0, mislabeled.join(" | "));
+        // The other direction (#258): a team out of the race (printed playoff
+        // odds under 2%, or out of the title bracket) is never read as
+        // mid-pack or better now. Vic, 12 Man. (0-12): "mid-pack now and later".
+        const outReads: string[] = [];
+        const outMisread: string[] = [];
+        for (const l of leagues) {
+          const p = l.character?.posture;
+          if (!p) continue;
+          const v = l.verdict;
+          const out = v ? printedPct(v.odds.playoff_pct) < 0.02 : !!l.playoff && ["eliminated", "consolation"].includes(l.playoff.status.kind);
+          if (!out) continue;
+          outReads.push(`${l.leagueName}: ${p.headline}`);
+          if (/(mid-pack|near the top) now|contender that keeps its picks|the title push is/.test(p.headline)) outMisread.push(`${l.leagueName}: ${p.headline}`);
+        }
+        if (process.env.SCENARIO_VERBOSE) console.log(`    out of the race (${sc.name}): ${outReads.join(" | ") || "none"}`);
+        check(`${sc.name}: a team out of the race is never read as mid-pack or better now`, outMisread.length === 0, outMisread.join(" | "));
         const model = buildTradeDeskModel({ ownerName: "izzy", tier: "pro", resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
         const { items, digest } = buildDecisionItems({ model, season: ns.season });
         const tiles = leagues.flatMap((l) => {

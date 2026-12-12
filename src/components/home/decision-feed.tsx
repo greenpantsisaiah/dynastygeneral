@@ -40,6 +40,7 @@ const ordinal = (n: number) => {
 
 /** One cast everywhere: same names and colors as the email (off the red/green axis). */
 import { ANALYST } from "@/lib/decisions/analysts";
+import { lineupLeadHeadline } from "@/lib/decisions/home-headline";
 
 export { ANALYST };
 
@@ -900,11 +901,11 @@ export function DecisionHome({
   // A short headline with the count, the first move under it (Isaiah, 2026-12-01: an 8-line headline was
   // overwhelming). The email keeps its own long subject line; the facts are the same.
   const shortLead = lineupsLead && lineups!.count > 0 && !!lineups!.first;
-  const headline = shortLead
-    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} ${lineups!.countWhen ?? "this week"}.`
-    : lineupsLead
-      ? lineups!.headline
-      : digest.headline;
+  // One count of every move rendered below it, lineup moves and claims (issue #221, AI3).
+  const countLead = lineupsLead
+    ? lineupLeadHeadline({ lineupMoves: shortLead ? lineups!.count : 0, when: lineups!.countWhen ?? "this week", claims: claims.length })
+    : null;
+  const headline = countLead ?? (lineupsLead ? lineups!.headline : digest.headline);
   const subline = shortLead ? `First: ${lineups!.first}` : lineupsLead ? lineups!.sub : digest.subline;
   // The email's lineup button links to #lineups, so the anchor always exists (design-qa on #319): with no
   // lineup read yet, it says so and where to set them.
@@ -927,8 +928,7 @@ export function DecisionHome({
   return (
     <div className="mx-auto grid max-w-6xl gap-7 px-4 py-7 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
       <div className="flex min-w-0 flex-col gap-5">
-        {/* #310: the What's new / Feedback pills step aside while the headline sits in their band (floating-pills.ts). */}
-        <section data-floating-avoid="">
+        <section>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">{digest.kicker}</p>
           <h1 className="mt-2 font-serif text-2xl font-semibold leading-tight sm:text-[42px]">{headline}</h1>
           <p className="mt-3 max-w-2xl text-base text-muted">{subline}</p>

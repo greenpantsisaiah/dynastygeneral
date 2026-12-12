@@ -24,6 +24,7 @@ import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { FOUNDER_PRO, founderProFull, isProPlan, type CheckoutRefusal } from "@/lib/billing/founder-pro";
 import { ensureFounderProPrice } from "@/lib/billing/founder-pro-stripe";
 import { SIGNUP_FLAG_PARAM, isSignupMethod, withSignupFlag } from "@/lib/growth/signup-event";
+import { normalizeOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 
@@ -115,8 +116,8 @@ async function startCheckout(req: Request, plan: unknown, isJson: boolean) {
   const returnPath = (path: string) =>
     isSignupMethod(signupFlag) ? withSignupFlag(path, signupFlag) : path;
 
-  const origin =
-    process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
+  const envOrigin = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL;
+  const origin = envOrigin ? normalizeOrigin(envOrigin) : new URL(req.url).origin;
 
   // Reuse existing Stripe customer if we have one; else let Checkout
   // create one and the webhook will write it to subscriptions.

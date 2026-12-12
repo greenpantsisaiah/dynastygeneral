@@ -95,6 +95,12 @@ export interface LeagueWeek {
   shifts: LeagueShift[];
   /** Why there are no odds (simulator declined), never stale numbers. */
   odds_note: string | null;
+  /**
+   * Every manager label in the league. Any of them can be printed (a shift's
+   * "Lost 88.2-131.4 to X"), and they are user-chosen, so the copy lint
+   * blanks them all (incident #541: an opponent's team name with "!").
+   */
+  managers?: string[];
 }
 
 export interface WeekRosterInput {
@@ -274,6 +280,7 @@ export function buildLeagueWeek(args: {
     playoff_before: me && oddsBefore ? oddsBefore[me.roster_id]?.playoff_pct ?? null : null,
     shifts,
     odds_note: now.ok ? null : now.reason,
+    managers: args.rosters.map((r) => r.manager),
   };
 }
 

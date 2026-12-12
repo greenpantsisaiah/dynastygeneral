@@ -31,6 +31,11 @@ const form = readFileSync("src/components/landing/brief-signup-form.tsx", "utf8"
 
 console.log("\n1. phone hero");
 check("landing_hero_short_sub is on for everyone", FLAGS.landing_hero_short_sub.rollout[0] === 100);
+// Council 5-second test (docs/team/council/runs/2026-12-07-expm1.md): the line
+// must say what the product does, not only ask for a username (6/10 vs 10/10).
+const hero = readFileSync("src/components/landing/hero.tsx", "utf8");
+const phoneSub = hero.slice(hero.indexOf("shortPhoneSub ? ("), hero.indexOf(") : null}"));
+check("phone subhead says what the product does", /Advice on picks, trades and lineups/.test(phoneSub), phoneSub.replace(/\s+/g, " ").slice(0, 160));
 
 console.log("\n2. field check");
 const ok = { email: "a@b.co", sleeper_username: "someone" };
@@ -58,6 +63,10 @@ check("first focus keeps the form in view", /keepFormInView\(formRef\.current\)/
 console.log("\n5. placeholder fits");
 const ph = [...form.matchAll(/placeholder="([^"]+)"/g)].map((m) => m[1]);
 check("no placeholder longer than 24 characters", ph.length >= 2 && ph.every((p) => p.length <= 24), ph.join(" | "));
+
+console.log("\n6. reviewer follow-ups (#489)");
+check("the form says what the email is for", /id="email-use"/.test(form) && /\{GAME_DAY_WEEKDAY\} lineup email and Tuesday brief/.test(form));
+check("typing clears the field message", /onInput=\{\(\) => \{[\s\S]*?setState\(\{ kind: "idle" \}\)/.test(form));
 
 console.log(`\nsignup-form: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

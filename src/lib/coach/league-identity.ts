@@ -27,6 +27,8 @@
  * Pure functions, no IO. Locked by evals/coach-league-identity.test.ts.
  */
 
+import { bareSurname } from "@/lib/players/short-name";
+
 export interface IdentityRoster {
   roster_id: number;
   owner_name?: string | null;
@@ -338,12 +340,11 @@ function distinct(xs: Array<string | null>): string[] {
   return out;
 }
 
+/** The surname a user may type for a player (null for a one-word name); one rule with copy (#530). */
 function lastName(full: string): string | null {
-  const parts = full
-    .replace(/\b(?:Jr|Sr|II|III|IV|V)\.?$/i, "")
-    .trim()
-    .split(/\s+/);
-  return parts.length >= 2 ? parts[parts.length - 1] : null;
+  const t = full.trim();
+  const last = bareSurname(t, { suffix: false });
+  return last === t ? null : last;
 }
 
 function escapeRe(s: string): string {
