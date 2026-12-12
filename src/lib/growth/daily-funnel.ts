@@ -559,6 +559,15 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     }
     L.push("");
     L.push(messageTestVerdict(f.message_test));
+  } else if (f.message_test && (f.campaigns ?? []).some((c) => c.campaign === MESSAGE_TEST_CAMPAIGN && c.visits > 0)) {
+    // Test traffic exists in the window but none of it counts yet: say so
+    // instead of dropping the section (2026-12-12 stats seat: "the arm table
+    // dropped out"). The campaign row above counts from the window start and
+    // still holds our own browser-test visits from before the cutoff.
+    L.push("");
+    L.push(
+      `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. Arms count only from then, after our own test visits were removed; the ${MESSAGE_TEST_CAMPAIGN} row above is mostly those test visits. It stays empty until an arm ad runs again.`,
+    );
   }
   L.push("");
   L.push("**Email performance, last 7 days**");
