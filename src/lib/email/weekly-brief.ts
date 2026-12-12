@@ -23,7 +23,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * button) for that send went to the admin list and nobody held it
  * (src/lib/email/holds.ts), so a new template always reaches Isaiah first.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-08.desk-lookback-src";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-10.desk-playoff-odds";
 
 export type { BriefTier, DeskLeague };
 

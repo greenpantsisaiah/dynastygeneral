@@ -85,6 +85,12 @@ export interface DeskPlayoff {
   line: string;
   /** The playoff game played in the results week, when there was one. */
   result: PlayoffResult | null;
+  /**
+   * title_odds@v3 from the live bracket (loadPlayoffOdds, #324): this team's
+   * chance to win the title and, when it plays a title-path game in the week
+   * ahead, its chance to win that game. Null when the bracket sim declined.
+   */
+  odds?: { title_pct: number; alive: boolean; game_win_pct: number | null } | null;
 }
 
 export const MAX_CARDS = 3;
