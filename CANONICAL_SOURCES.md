@@ -69,6 +69,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new build / archetype / "team identity" string computed in a surface, per-league thirds, or an image route that fetches Sleeper or draws unsigned input.
 - **Bug class avoided**: 2026-12-05 builds research found about 61 build strings from 8 labelers and none that placed a team against its league. Locked by `evals/team-build.test.ts` (real-league snapshot).
 
+### League scout (every team in one league, and how to beat each)
+
+- **Canonical**: `loadLeagueScout(args)` in `src/lib/scout/league-scout.ts`; the angle rules `scoutAngles` / `theyNeed` / `askThem` / `sparePiece` / `sellerVeteran` / `bestAngles` in `src/lib/scout/angles.ts`.
+- **Returns**: one league for a Sleeper username: every roster's build (`classifyLeagueBuilds`), plan (`classifyRosterPosture` per roster, with its season standing from one sim run or the bracket), title and playoff odds (`loadContendOrSellVerdict` league_odds), roster value rank (`rosterValueRank`), trade window (`tradeWindow` / `tradeReopens`), and per opponent up to three angles, each naming a player when one fits: they need (their room Light, yours Strong or Elite: offer your first healthy spare past the starters), ask them (the reverse: ask for theirs), and the plan (a seller's most valuable player past his peak years via `peakPosition`; for a buyer, your spare in their thinnest other room; Middle gets no sentence). `best` holds the widest room gaps, one per opponent, for the line above the cards.
+- **Consumers**: `/my-league/[username]` (the "Scout every team" ad landing, username first, issue #591). Renders through `RoomGrid` / `TeamScoutCard` / `ScoutOpponents` (`components/scout/league-scout-view.tsx`) and the /home `BuildMap`.
+- **Anti-pattern**: a surface that characterizes opponents or writes "how to beat them" copy from anything but these facts, prints trade moves as "now" after the deadline, or prints one plan sentence under every team on that plan (design-qa on #592, AI1).
+- **Bug class avoided**: 2026-12-10, the scout ad promised "my league, scouted" and landed on a page that asked for an email before showing anything (ad visitors started the form at 0.8% vs 1.9%). Locked by `evals/league-scout.test.tsx` (real-league snapshot: builds and your plan match the brief, every angle has its fact, no title-race team reads as a sell-off, no angle sentence repeats across cards, every plan line names a player).
+
 ### Site origin (www, never the apex)
 
 - **Canonical**: `SITE_ORIGIN`, `siteOrigin()`, `siteUrl(path)` and `normalizeOrigin(raw)` in `src/lib/site-url.ts`.

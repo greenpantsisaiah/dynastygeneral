@@ -523,6 +523,11 @@ export const PILLARS: Pillar[] = [
       "src/app/library/**",
       "src/app/methodology/**",
       "src/app/scoreboard/**",
+      "src/app/my-league/**",
+      "src/components/scout/**",
+      "src/lib/scout/league-scout.ts",
+      "src/lib/scout/angles.ts",
+      "src/lib/landing/league-scout-copy.ts",
     ],
     journeys: [
       {
@@ -540,6 +545,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "scripts/journeys/run.cjs",
         gap: "The browser journey checks the headline, the button position, scroll, and that each arm sends landing_view and signup_form_start (answered in the browser, never stored, so journeys are never counted as visits); the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
+      },
+      {
+        id: "scout-ad-lands",
+        story: "A manager taps the 'Scout every team' ad on a phone, types a Sleeper username, and sees every team in their league before anyone asks for an email (issue #591, 2026-12-10).",
+        passes_when: "The landing asks only for a Sleeper username; the result shows every roster with yours first, the builds map, the room grid, and per opponent only angles backed by a room rank or the plan; no title-race team reads as a seller; trade moves never read as now after the deadline; the email ask comes after the read and keeps the ad's utm tags.",
+        status: "partial",
+        test: "evals/league-scout.test.tsx",
+        gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; no browser journey walks /my-league at 390px on production yet.",
       },
     ],
   },
