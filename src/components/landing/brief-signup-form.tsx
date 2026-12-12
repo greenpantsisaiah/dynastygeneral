@@ -31,7 +31,7 @@ function visitId(): string | null {
 }
 
 /** First-party funnel beacon (issue #231). Never throws, never awaited. */
-function beacon(
+export function beacon(
   event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit",
 ) {
   try {
@@ -63,7 +63,7 @@ function beacon(
  * past the first screen. Splits a bounce from a read (2026-12-12). Returns
  * the cleanup.
  */
-function watchEngagement(onEngaged: () => void): () => void {
+export function watchEngagement(onEngaged: () => void): () => void {
   let done = false;
   let seconds = 0;
   const fire = () => {
@@ -107,19 +107,28 @@ function watchEngagement(onEngaged: () => void): () => void {
 export function BriefSignupForm({
   priceTag,
   submitLabel = "Show me what I built",
+  knownUsername = null,
 }: {
   priceTag: string;
   /** Button text; the homepage message test uses one label on every arm. */
   submitLabel?: string;
+  /**
+   * Username-first (the league scout, /my-league; issue #591): the visitor
+   * already gave the username and saw their league, so the form asks only
+   * for the email. The visit was counted on the landing step (same tab, same
+   * visit id), so this form never sends a second landing_view.
+   */
+  knownUsername?: string | null;
 }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
+    if (knownUsername) return;
     beacon("landing_view");
     return watchEngagement(() => beacon("landing_engaged"));
-  }, []);
+  }, [knownUsername]);
 
   function onFormStart() {
     if (started.current) return;
@@ -225,19 +234,23 @@ export function BriefSignupForm({
         if (state.kind === "error") setState({ kind: "idle" });
       }}
       className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
-      <label className="block">
-        <span className="sr-only">Sleeper username</span>
-        <input
-          name="sleeper_username"
-          required
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="Your Sleeper username"
-          className={`${inputCls} border-accent/60`}
-        />
-      </label>
-      <label className="mt-3 block">
+      {knownUsername ? (
+        <input type="hidden" name="sleeper_username" value={knownUsername} />
+      ) : (
+        <label className="block">
+          <span className="sr-only">Sleeper username</span>
+          <input
+            name="sleeper_username"
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="Your Sleeper username"
+            className={`${inputCls} border-accent/60`}
+          />
+        </label>
+      )}
+      <label className={knownUsername ? "block" : "mt-3 block"}>
         <span className="sr-only">Email</span>
         <input
           name="email"
@@ -278,11 +291,16 @@ export function BriefSignupForm({
         <a href="/privacy" className="text-accent hover:underline">
           Privacy Policy
         </a>
-        . No email?{" "}
-        <Link href="/connect" onClick={() => beacon("lookup_click")} className="text-accent hover:underline">
-          Look up your leagues without one
-        </Link>
         .
+        {!knownUsername && (
+          <>
+            {" "}No email?{" "}
+            <Link href="/connect" onClick={() => beacon("lookup_click")} className="text-accent hover:underline">
+              Look up your leagues without one
+            </Link>
+            .
+          </>
+        )}
       </p>
     </form>
   );

@@ -157,6 +157,8 @@ async function main() {
   check("homepage form fires landing_engaged", /beacon\("landing_engaged"\)/.test(form));
   check("no-email link fires lookup_click", /onClick=\{\(\) => beacon\("lookup_click"\)\}/.test(form));
   check("form imports the client-safe constant, not the server module", form.includes('from "@/lib/growth/funnel-constants"') && !form.includes('from "@/lib/growth/funnel"'));
+  const scout = readFileSync("src/components/scout/scout-username-form.tsx", "utf8");
+  check("scout ad landing (/my-league) fires landing_engaged too", /watchEngagement\(\(\) => beacon\("landing_engaged"\)\)/.test(scout));
   check("a link tap inside the form is not a form start", form.includes("e.target instanceof HTMLInputElement) onFormStart()"));
   const route = readFileSync("src/app/api/funnel/route.ts", "utf8");
   check("route passes the user agent for the device class", route.includes('req.headers.get("user-agent")'));
