@@ -29,7 +29,7 @@ import {
   type FunnelEventRow,
   type FunnelUser,
 } from "./weekly-funnel";
-import { FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
+import { ENGAGED_SECONDS, FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
 import {
   MESSAGE_ARMS,
   MESSAGE_ARM_IDS,
@@ -528,10 +528,24 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     L.push("");
     L.push(`**Signup form by campaign, since ${dayName(f.days[0].day)}**`);
     L.push("");
-    L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
-    L.push("|---|---|---|---|---|");
+    // Where a visit stops before the form (2026-12-12): did it stay, on what
+    // device, inside an app's browser, and did it take the no-email path.
+    // Shown once migration 0023 rows exist, so an old database never prints
+    // a column of zeros that reads as "nobody stayed".
+    const detail = f.campaigns.some((c) => c.engaged || c.phone || c.in_app || c.lookups);
+    if (detail) {
+      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Tapped sign up | Looked up, no email | Results |`);
+      L.push("|---|---|---|---|---|---|---|---|---|");
+    } else {
+      L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
+      L.push("|---|---|---|---|---|");
+    }
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
-      L.push(`| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`);
+      L.push(
+        detail
+          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
+          : `| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`,
+      );
     }
   }
   if (f.message_test && f.message_test.length > 0) {
