@@ -255,8 +255,12 @@ export function waiverClaims(args: {
     const reason = empty
       ? `${empty === need ? "No healthy" : `Only ${fit.length} healthy`} ${pos}${empty === need ? `${need > 1 ? "s" : ""} to start` : `${fit.length !== 1 ? "s" : ""} for ${need} starting spots`}${hurtText ? `: ${hurtText}` : "."}`
       : hurt
-        ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317: Hurts on IR, Goff and McCarthy start).
-          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but ${joinNames(fit.slice(0, need).map((p) => p.f?.name ?? p.id))} start${need === 1 ? "s" : ""} at ${pos} either way, so ${add.name} is a value stash, not a lineup fix.`
+        ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317).
+          // The reason counts the cover and names no one: who starts is the lineup engine's call
+          // (projection blend), and naming the top-value players here contradicted it (#626,
+          // Dynasty Disasters Game Day Dec 12: "Marks and Washington Jr. start either way" while
+          // the same email benched both).
+          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but you still have ${fit.length} healthy ${pos}${fit.length === 1 ? "" : "s"} for ${need} starting spot${need === 1 ? "" : "s"}, so ${add.name} is a value stash, not a lineup fix.`
         : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
     drafts.push({
       claim: {
