@@ -7,3 +7,6 @@
 - **Failure modes.** Contradictory label (fixed: a flipped plan prints why the season decides it, never the ranks definition). A second simulated number in the brief's plan section in a bracket week (avoided: the bracket reason names the average-team line, the week table already prints the chance). Bracket sim declines: falls back to the bracket state, logs `[<tag>:posture-bracket-odds]`.
 - **What breaks at scale.** The league page and Coach now run the bracket sim in playoff weeks only, for alive or bye teams; inputs are Sleeper reads that are already cached per request.
 - **How we will know it works.** `evals/bracket-contending.test.ts` on the committed real-league snapshot (every alive or bye roster in every bracket league; the old rule would flip 5 of the 6 under-share teams), and the scenario matrix's title-race label check now uses the same rule.
+
+## Follow-up #637: the map and the footer (lane B, 2026-12-13)
+Purpose: a plan is one answer on every surface. The plans map's columns are roster-value ranks, so a team sits where its ranks put it (`mapPlacement` in plan.ts); a plan this season set is named beside it ("Contender this season"), and the map's intro says such a team is marked. The league page footer reads `planSourceLine(seasonReason)`: it says the season sets the plan instead of "read from your roster value rank". No new number.

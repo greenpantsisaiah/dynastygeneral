@@ -176,6 +176,33 @@ async function main() {
   check("the old bracket-only rule would have flipped at least one of them (the test has teeth)", legacyWouldFlip >= 1, String(legacyWouldFlip));
   console.log(`     ${racers} teams in the race, ${underShare} under the share, ${legacyWouldFlip} the old rule would have flipped`);
 
+  console.log("5. The plans map and the plan footer never say ranks for a plan the season set (#637)");
+  const { buildPlansSection } = await import("../src/lib/email/trade-desk/plans");
+  const { planSourceLine } = await import("../src/lib/strategy/posture/plan");
+  const section = buildPlansSection({ leagues: po.leagues, cards: [], seasonStartDate: ns.season_start_date ?? null, aheadWeek: playoffWeek, now });
+  check("the playoff-week brief has a plans section", !!section);
+  let seasonMarked = 0;
+  for (const cell of section?.map ?? []) {
+    for (const placed of cell.leagues) {
+      const l = poPlans.find((x) => x.leagueName === placed.name)!;
+      const plan = l.plan!;
+      const rank = plan.valueRank;
+      const tag = `${placed.name.trim()} in the ${cell.col === 2 ? "top 3" : cell.col === 1 ? "middle" : "low"} column (value rank ${rank} of ${plan.totalTeams})`;
+      if (rank != null) check(`${tag}: the column matches the roster value rank`, cell.col === 2 ? rank <= 3 : rank > 3, plan.name);
+      if (plan.seasonReason && cell.plan !== plan.category) {
+        seasonMarked++;
+        check(`${tag}: the season-set plan is named beside it`, placed.note === `${plan.name} this season`, String(placed.note));
+      }
+    }
+  }
+  check("every plan league sits on the map once", (section?.map ?? []).reduce((a, c) => a + c.leagues.length, 0) === poPlans.length);
+  check("a season-set team on the snapshot is marked (the test has teeth)", seasonMarked >= 1, String(seasonMarked));
+  check("the map's intro says marked plans exist", seasonMarked === 0 || /title chance this season sets its plan is marked/.test(section!.sub), section?.sub);
+  check("a season-set plan's footer does not say it was read from ranks", !/^Read from your roster value rank/.test(planSourceLine("25% to win the league")) && /chance to win the title/.test(planSourceLine("25% to win the league")));
+  check("an unmoved plan's footer still says ranks", /^Read from your roster value rank/.test(planSourceLine(null)));
+  const { readFileSync } = await import("node:fs");
+  check("the league page plan card prints planSourceLine", /planSourceLine\(plan\.seasonReason\)/.test(readFileSync("src/components/league/plan-card.tsx", "utf8")));
+
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed) process.exit(1);
 }

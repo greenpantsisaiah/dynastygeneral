@@ -219,6 +219,38 @@ export function planMap(totalTeams: number): PlanMapCell[] {
   return cells;
 }
 
+/**
+ * Where a team sits on the plans map. The map's columns are roster-value
+ * ranks, so a team sits where its ranks put it. When this season's title odds
+ * moved the plan off that read (`seasonReason`, posture `season_reason`), the
+ * cell names the ranks read and the note names the plan the season decided
+ * ("Contender this season"), so the map and the card under it never print two
+ * answers (#637: The Final Countdown sat in the "top 3" Contender cell while
+ * its card said 4th of 12). A teardown reads in the rebuilder cell.
+ */
+export function mapPlacement(p: {
+  category: PostureCategory;
+  seasonReason: string | null;
+  valueRank: number | null;
+  futureRank: number | null;
+  totalTeams: number;
+  recentChampion?: boolean;
+}): { plan: PostureCategory; note: string | null } {
+  const cellOf = (c: PostureCategory): PostureCategory => (c === "teardown" ? "rebuilder" : c);
+  if (p.seasonReason && p.valueRank != null && p.futureRank != null) {
+    const ranks = postureFromRanks({ valueRank: p.valueRank, futureRank: p.futureRank, totalTeams: p.totalTeams, recentChampion: p.recentChampion }).category;
+    if (cellOf(ranks) !== cellOf(p.category)) return { plan: cellOf(ranks), note: `${planName(p.category)} this season` };
+  }
+  return { plan: cellOf(p.category), note: p.category === "teardown" ? planName("teardown") : null };
+}
+
+/** What a plan is read from, printed under the plan (league page card footer). */
+export function planSourceLine(seasonReason: string | null): string {
+  return seasonReason
+    ? "This season's chance to win the title sets this plan; your roster value and pick ranks are shown for reference. Recomputed weekly."
+    : "Read from your roster value rank and future pick rank, recomputed weekly.";
+}
+
 // ---------------------------------------------------------------------------
 // Verdict
 // ---------------------------------------------------------------------------
