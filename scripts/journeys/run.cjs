@@ -270,7 +270,9 @@ async function nothingFloatsOverContent(page) {
 // runner signs in as the fixed test account through /api/ops/journey-signin
 // (src/lib/auth/journey-signin.ts) and walks /home, every league page and
 // Coach the way a new user does. Without it they are skipped with a notice.
-const HEALTH_TOKEN = process.env.HEALTH_TOKEN || "";
+// On a PR preview the workflow passes the protection bypass secret as
+// JOURNEY_SIGNIN_TOKEN instead (#593); the preview's route accepts it.
+const HEALTH_TOKEN = process.env.HEALTH_TOKEN || process.env.JOURNEY_SIGNIN_TOKEN || "";
 // Local runs can reuse a saved signed-in browser state instead.
 const STORAGE_STATE = process.env.JOURNEY_STORAGE_STATE || "";
 const CAN_SIGN_IN = Boolean(HEALTH_TOKEN || STORAGE_STATE);

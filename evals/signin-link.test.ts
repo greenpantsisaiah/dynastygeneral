@@ -18,7 +18,7 @@ import {
 import { safeNextPath } from "../src/lib/auth/safe-next";
 import { csrfMatches, renderConfirmHtml, sameOriginPost } from "../src/lib/auth/confirm-page";
 import { buildConfirmUrl, composeSignInEmail } from "../src/lib/auth/signin-link";
-import { bearerMatches, journeyAccount, JOURNEY_TEST_ACCOUNTS } from "../src/lib/auth/journey-signin";
+import { bearerMatches, journeyAccount, journeyAuth, JOURNEY_TEST_ACCOUNTS } from "../src/lib/auth/journey-signin";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -134,7 +134,24 @@ check("journey sign-in defaults to the test account", journeyAccount(null) === J
 check("journey sign-in refuses any other address", journeyAccount("someone@example.com") === null && journeyAccount("isaiah@nextupleader.com") === null);
 check("journey sign-in needs the bearer token", bearerMatches("Bearer abc", "abc") && !bearerMatches("Bearer abc", "") && !bearerMatches(null, "abc") && !bearerMatches("Bearer abd", "abc"));
 const journeyRoute = read("src/app/api/ops/journey-signin/route.ts");
-check("journey route checks the token before minting", journeyRoute.indexOf("bearerMatches(") < journeyRoute.indexOf("generateLink("));
+check("journey route checks the token before minting", journeyRoute.indexOf("journeyAuth(") > 0 && journeyRoute.indexOf("journeyAuth(") < journeyRoute.indexOf("generateLink("));
+
+// #593: a preview also accepts the protection bypass secret, production never.
+const env = { HEALTH_TOKEN: "health", VERCEL_AUTOMATION_BYPASS_SECRET: "bypass" };
+const pv = journeyAuth("Bearer bypass", { ...env, VERCEL_ENV: "preview" });
+check("preview accepts the bypass secret", pv.ok && pv.via === "preview_bypass");
+const ph = journeyAuth("Bearer health", { ...env, VERCEL_ENV: "preview" });
+check("preview still accepts HEALTH_TOKEN", ph.ok && ph.via === "health_token");
+check("production rejects the bypass secret", !journeyAuth("Bearer bypass", { ...env, VERCEL_ENV: "production" }).ok);
+check("local (no VERCEL_ENV) rejects the bypass secret", !journeyAuth("Bearer bypass", env).ok);
+const prodH = journeyAuth("Bearer health", { ...env, VERCEL_ENV: "production" });
+check("production accepts HEALTH_TOKEN", prodH.ok && prodH.via === "health_token");
+const wrong = journeyAuth("Bearer nope", { ...env, VERCEL_ENV: "preview" });
+check("a wrong token is rejected on preview", !wrong.ok && wrong.reason === "bad_bearer");
+const none = journeyAuth("Bearer x", { VERCEL_ENV: "preview" });
+check("a preview with neither secret says so", !none.ok && none.reason === "no_secret_configured");
+check("an empty bypass never matches an empty bearer", !journeyAuth("Bearer ", { VERCEL_ENV: "preview", VERCEL_AUTOMATION_BYPASS_SECRET: "" }).ok);
+check("non-journey email is refused whichever secret signed in", journeyRoute.indexOf("journeyAccount(") > journeyRoute.indexOf("journeyAuth(") && journeyRoute.includes("not_a_journey_account"));
 check("journey route never sends mail", !/resend|emails\.send/i.test(journeyRoute));
 
 if (failed) {
