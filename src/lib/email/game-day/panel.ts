@@ -90,6 +90,10 @@ export function earlyReason(f: StrategistFix, surname: Namer): string {
     return `${a[0]} averages ${fmtAvg(a[1])} points a game; ${b[0]} averages ${fmtAvg(b[1])}${third}, ${clock} after ${R} kicks off.`;
   }
   const tens = Math.max(1, Math.round(c.playRate * 10));
+  if (c.thinFallbackGames != null && !c.start) {
+    const n = c.thinFallbackGames;
+    return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} points expected counting a ${tens} in 10 chance he plays; ${R} has ${n === 1 ? "1 game" : `${n} games`} to measure, too few to start over him.`;
+  }
   const third = ru ? `, ${surname(ru.name)} ${fmt1(ru.value)} next best` : "";
   return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} points expected counting a ${tens} in 10 chance he plays, ${R} ${fmt1(c.fallback)} points expected${third}.`;
 }
@@ -98,7 +102,15 @@ export function earlyHoldLine(f: StrategistFix, l: LeagueLineup, inL = true): st
   return `${inL ? `In ${inLeague(l)}, k` : "K"}eep ${f.starter!.name} in over ${f.replacement!.name}. ${earlyReason(f, namerFor(l))}`;
 }
 /** The same early hold in one /home row. */
-export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string) => string = (n) => n): string {
+export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string) => string = (n) => n, tight = false): string {
+  if (tight) {
+    // Over ROW_MAX_CHARS the row keeps the call and both numbers the engine compared, without the clock story
+    // (scenario matrix, Dec 12 snapshot: Europa's Meyers hold ran a /home row to 294 characters).
+    const c = f.earlyCall!;
+    const tens = Math.max(1, Math.round(c.playRate * 10));
+    if (c.thinFallbackGames != null) return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}: ${fmt1(c.starterIfPlays)} points expected with a ${tens} in 10 chance he plays; ${nm(f.replacement!.name)} has too few games to measure.`;
+    return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}: ${fmt1(c.starterIfPlays)} points expected with a ${tens} in 10 chance he plays, to ${fmt1(c.fallback)}.`;
+  }
   return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}. ${earlyReason(f, namerFor(l))}`;
 }
 /** "at 3:25 PM" today, "Sun at 12:00 PM" on another day. */
@@ -1049,7 +1061,7 @@ export function rowLine(l: LeagueLineup): string {
     const auto = checks.length && l.autoSub && pendingChecks({ leagues: [l] }).some((c) => c.replacement) ? (tight ? " Auto-subs are on." : " Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive.") : "";
     const head = moves.length ? `Make ${plural(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}` : "";
     // An early hold is a decision, said once with both numbers (design-qa round 2 on #468), never an if-out check.
-    const holds = l.fixes.filter(isEarlyHold).map((f) => earlyHoldShort(f, l, nm));
+    const holds = l.fixes.filter(isEarlyHold).map((f) => earlyHoldShort(f, l, nm, tight));
     return tidy([head || (holds.length ? "No change:" : ""), ...holds, ...checks].filter(Boolean).join(" ") + auto);
   };
   if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold)) return lineupVerdict(l, true);

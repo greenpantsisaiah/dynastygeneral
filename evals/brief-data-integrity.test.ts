@@ -4,8 +4,9 @@
  * 1. A taxi player is "on taxi", never "Out". The brief's waiver reason listed
  *    every QB who could not start under one status and defaulted a missing
  *    injury tag to "Out", so Shedeur Sanders (12 Man. taxi squad, no tag) read
- *    as Out. Real 12 Man. roster from the committed snapshot; Penix is marked
- *    Out (as on a Sunday with a questionable starter) to force the QB hole.
+ *    as Out. Real 12 Man. roster from the committed snapshot; Penix and Rudolph
+ *    are marked Out (as on a Sunday with questionable starters) to force the QB
+ *    hole. (Penix alone forced it until the Dec 12 refresh added Rudolph.)
  * 2. A preview built before the week is final (Monday) shows last week's
  *    results; it now says so at the top, so a Week 12 number is never read as
  *    this weekend's. (Layout checks: look-back.test.ts, team-build.test.ts.)
@@ -35,13 +36,14 @@ const fx = JSON.parse(readFileSync("evals/fixtures/real-leagues/izzydabomb.json"
 console.log("a taxi player is never called Out (waivers.ts)");
 const SANDERS = Object.keys(fx.players).find((id) => fx.players[id].full_name === "Shedeur Sanders")!;
 const PENIX = Object.keys(fx.players).find((id) => fx.players[id].full_name === "Michael Penix Jr.")!;
+const RUDOLPH = Object.keys(fx.players).find((id) => fx.players[id].full_name === "Mason Rudolph")!;
 for (const L of fx.leagues) {
   const me = L.rosters.find((r) => isRosterOwnedBy(r, fx.user.user_id));
   const taxi = me?.taxi ?? [];
   if (!me || taxi.length === 0) continue;
   const myIds = me.players ?? [];
   const rostered = new Set(fx.leagues.find((x) => x === L)!.rosters.flatMap((r) => r.players ?? []));
-  const forcedOut = new Set<string>(L.league.name.startsWith("12 Man") ? [PENIX] : []);
+  const forcedOut = new Set<string>(L.league.name.startsWith("12 Man") ? [PENIX, RUDOLPH] : []);
   const fact = (id: string): WaiverPlayerFact | undefined => {
     const p = fx.players[id];
     if (!p) return undefined;
@@ -69,7 +71,7 @@ for (const L of fx.leagues) {
   }
   if (L.league.name.startsWith("12 Man")) {
     const qb = claims.find((c) => c.position === "QB");
-    check("12 Man.: with Penix Out the QB claim names Sanders as on taxi", !!qb && qb.reason.includes("Shedeur Sanders (on taxi)"), qb?.reason ?? "no QB claim");
+    check("12 Man.: with Penix and Rudolph Out the QB claim names Sanders as on taxi", !!qb && qb.reason.includes("Shedeur Sanders (on taxi)"), qb?.reason ?? "no QB claim");
     check("12 Man.: Sanders is the real taxi id", taxi.includes(SANDERS));
   }
 }
