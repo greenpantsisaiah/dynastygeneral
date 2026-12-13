@@ -34,6 +34,7 @@ import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { tradeReopens, tradeWindow } from "@/lib/strategy/verdict/trade-window";
+import { loadPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
@@ -202,10 +203,16 @@ async function scoutOneLeague(args: {
   const { playoffWeekStart, playoffTeams } = playoffSettings(lg);
   const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
   let bracketOf: ((rosterId: number) => PlayoffStatus) | null = null;
+  // Live-bracket title odds per roster (title_odds@v3): "contending" in the
+  // bracket is the regular season's test, not "still alive" (#615).
+  let bracketTitle: Record<number, number> | null = null;
   if (!leagueOdds && args.seasonType === "regular" && args.nflWeek != null && args.nflWeek >= playoffWeekStart) {
     try {
       const [winners, losers] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]);
       bracketOf = (rosterId) => playoffStatus({ week: args.nflWeek!, playoffWeekStart, roundType, rosterId, winners, losers });
+      const firstUnplayedWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now }) + 1;
+      const po = await loadPlayoffOdds({ league: lg, rosters, firstUnplayedWeek, matchupsByWeek, playersMap: players, winners });
+      if (po.ok) bracketTitle = Object.fromEntries(Object.entries(po.odds).map(([rid, o]) => [Number(rid), o.title_pct]));
     } catch (err) {
       console.error("[league-scout:bracket]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
     }
@@ -271,7 +278,7 @@ async function scoutOneLeague(args: {
         const season: PostureSeason | null = odds
           ? { title_pct: odds.title_pct, teams: totalTeams, playoff_pct: odds.playoff_pct }
           : bracketOf
-            ? postureSeason({ verdict: null, teams: totalTeams, bracket: bracketOf(r.roster_id) })
+            ? postureSeason({ verdict: null, teams: totalTeams, bracket: bracketOf(r.roster_id), bracketTitlePct: bracketTitle?.[r.roster_id] ?? null })
             : null;
         plan = classifyRosterPosture({
           snap,

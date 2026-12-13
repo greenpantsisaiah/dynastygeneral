@@ -87,7 +87,16 @@ export function PlanCardView({
         </span>
       </div>
       <p className="mt-2 text-[15px] leading-relaxed">
-        <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]} {card.ranks} The job: {planJob(plan.category).replace(/^./, (c) => c.toLowerCase())}
+        {plan.seasonReason ? (
+          <>
+            <b style={{ color: ACCENT }}>{card.name}</b> this season: {plan.seasonReason}.
+          </>
+        ) : (
+          <>
+            <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]}
+          </>
+        )}{" "}
+        {card.ranks} The job: {planJob(plan.category).replace(/^./, (c) => c.toLowerCase())}
       </p>
       <p className="mt-1.5 text-sm text-muted">{card.lineupNote}</p>
       {card.verdict && (

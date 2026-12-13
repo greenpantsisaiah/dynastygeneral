@@ -310,7 +310,7 @@ export async function buildBriefLeagues(args: {
           const valueRank = mineRoster ? rosterValueRank({ snap: ctx.snapshot, rosterId: mineRoster.roster_id, valueOf }) : null;
           const posture =
             planKind && mineRoster
-              ? classifyRosterPosture({ snap: ctx.snapshot, myRosterId: mineRoster.roster_id, myCurrentValueRank: valueRank, totalTeams: ctx.snapshot.total_teams, championHistory, season: postureSeason({ verdict: res.ok ? res.verdict : null, teams: ctx.snapshot.total_teams, bracket: playoff?.status ?? null }) })
+              ? classifyRosterPosture({ snap: ctx.snapshot, myRosterId: mineRoster.roster_id, myCurrentValueRank: valueRank, totalTeams: ctx.snapshot.total_teams, championHistory, season: postureSeason({ verdict: res.ok ? res.verdict : null, teams: ctx.snapshot.total_teams, bracket: playoff?.status ?? null, bracketTitlePct: playoff?.odds?.title_pct ?? null }) })
               : null;
           character = buildLeagueCharacter({
             kind,
@@ -325,6 +325,7 @@ export async function buildBriefLeagues(args: {
             verdict: res.ok ? res.verdict : null,
             championHistory,
             bracket: playoff?.status ?? null,
+            bracketTitlePct: playoff?.odds?.title_pct ?? null,
             posture,
           });
           if (posture) {

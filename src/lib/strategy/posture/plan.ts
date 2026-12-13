@@ -77,6 +77,16 @@ export function planDefinition(category: PostureCategory): string {
 export function planMeans(category: PostureCategory): string {
   return `${planName(category)} means ${planDefinition(category)}.`;
 }
+/**
+ * What the plan means for THIS team: the ranks definition, or, when this
+ * season's title odds moved the plan off its ranks read (posture
+ * season_reason), why the season decides it ("Contender this season: 25% to
+ * win the league, against an average team's 8%."). A flipped plan never
+ * prints the ranks definition beside ranks that contradict it (#615).
+ */
+export function planMeansFor(posture: { category: PostureCategory; season_reason?: string | null }): string {
+  return posture.season_reason ? `${planName(posture.category)} this season: ${posture.season_reason}.` : planMeans(posture.category);
+}
 export function planJob(category: PostureCategory): string {
   return PLAN_JOB[category];
 }
