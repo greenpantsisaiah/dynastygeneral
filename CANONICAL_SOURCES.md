@@ -69,6 +69,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: `DeskLeague.builds` (`email/build-brief.ts`), the brief section "How your teams are built" (`email/trade-desk/builds.ts`, render.ts, text twin), the image route `/api/img/build-map` (draws only a signed payload; logs `[build-map:img]`), and the /home map (`components/home/build-map.tsx`, id `builds`). League colors: `buildDots` (plan leagues keep their plan color).
 - **Anti-pattern**: a new build / archetype / "team identity" string computed in a surface, per-league thirds, or an image route that fetches Sleeper or draws unsigned input.
 - **Bug class avoided**: 2026-12-05 builds research found about 61 build strings from 8 labelers and none that placed a team against its league. Locked by `evals/team-build.test.ts` (real-league snapshot).
+- **Size fallback (#534)**: at compact step 4 (no picture) the builds section is its headline fact plus a "See the map" link (no sentence describing dots); at step 5 the link carries a short HMAC token (`mapToken` in `map-image.ts`, 22 chars, content-addressed) instead of the signed payload. The cron saves the payload before sending (`mapTokenRow`, kind `build_map`, table `emailed_decision_items`) and `/home?item=builds&m=<token>` reads it back with `loadEmailedMapByToken` (service role, signed out works; a mismatched row logs `[build-map:token]`, a failed save logs `[build-map:token-save]`). Locked by `evals/brief-size.test.ts`.
 
 ### League scout (every team in one league, and how to beat each)
 
