@@ -10,7 +10,7 @@ import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type MatchupCall, type MoneyballSwap, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
+import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
 import { rankPhrase, type DefenseRead } from "./matchup";
 import { shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
@@ -114,6 +114,50 @@ export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string
   }
   return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}. ${earlyReason(f, namerFor(l))}`;
 }
+// ---------- close calls (held start/sits, said with both numbers) ----------
+/** A close call whose printed chance is under 55%: either player is fine. Keyed on the printed number. */
+export const isCoinFlip = (c: CloseCall) => printedPct(c.p_higher) < 0.55;
+/** The close call's chance as printed ("55%"), from the one odds formatter. */
+export const closeCallPct = (c: CloseCall) => formatOdds(c.p_higher);
+/** "Cameron starts, Barkley is on your bench: 10.3 points expected to 8.5" ("if he plays" for a Questionable bench player). */
+export function closeCallTitle(c: CloseCall, l: LeagueLineup): string {
+  const nm = namerFor(l);
+  // Who is in the lineup now comes first: without it the reader cannot tell "do nothing" from "consider a swap" (design-qa on #661, AI1).
+  return `${nm(c.starter.name)} starts, ${nm(c.bench.name)} is on your bench: ${fmt1(c.benchExp)} points expected${c.playRate < 1 ? " if he plays" : ""} to ${fmt1(c.starterExp)}`;
+}
+/**
+ * Why the engine held it, in plain words: Sleeper's two projections, then the chance and the bar, or the
+ * status that kept it a call. "Sleeper projects Richardson 14.6 and Sanders 13.1. Richardson scores more
+ * 55% of the time. The 1.5-point edge is under the 2 points the engine needs to call a move." With
+ * `chance: false` (the email, whose bar prints the chance) the chance sentence is left out.
+ */
+export function closeCallWhy(c: CloseCall, l: LeagueLineup, opts: { chance?: boolean } = {}): string {
+  const withChance = opts.chance !== false;
+  const nm = namerFor(l, { suffix: false }), B = nm(c.bench.name), S = nm(c.starter.name);
+  const sleeper = `Sleeper projects ${B} ${fmt1(c.bench.proj ?? c.benchExp)} and ${S} ${fmt1(c.starter.proj ?? c.starterExp)}.`;
+  if (c.playRate < 1) {
+    const tens = Math.max(1, Math.round(c.playRate * 10));
+    const check = c.bench.kickoff ? ` Check his status ${atWhen(new Date(c.bench.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000), l.asOf)} CT.` : "";
+    const verdict = c.benchCounted < c.starterExp
+      ? `so ${S} stays in`
+      : isCoinFlip(c) ? "a coin flip, either is fine" : `${B} ahead ${closeCallPct(c)} of the time, under the ${SWAP_GAP_PTS} points the engine needs for a move`;
+    return `${sleeper} ${B} is ${c.bench.injury}: counting a ${tens} in 10 chance he plays, he is worth ${fmt1(c.benchCounted)}, ${verdict}.${check}`;
+  }
+  if (isCoinFlip(c)) return `${sleeper} A coin flip (${closeCallPct(c)}). Either is fine.`;
+  const edge = `The ${fmt1(Math.round(c.benchExp * 10) / 10 - Math.round(c.starterExp * 10) / 10)}-point edge is under the ${SWAP_GAP_PTS} points the engine needs to call a move`;
+  return withChance ? `${sleeper} ${B} scores more ${closeCallPct(c)} of the time. ${edge}.` : `${sleeper} ${edge}.`;
+}
+/** The slot as a reader says it ("FLEX", "Superflex", "RB"). */
+export const slotName = (slot: string) => slotLabel(slot);
+/** The one-line close call on /home and in Coach: "Close call at FLEX: Cameron starts, Barkley on your bench is ahead 10.3 points expected to 8.5 (60%), your call." */
+export function closeCallShort(c: CloseCall, l: LeagueLineup, nm: (n: string) => string = namerFor(l)): string {
+  const slot = slotLabel(c.slot);
+  const S = nm(c.starter.name), B = nm(c.bench.name);
+  if (isCoinFlip(c) && c.playRate === 1) return `Close call at ${slot}: ${S} starts, ${B} on your bench, a coin flip (${fmt1(c.benchExp)} to ${fmt1(c.starterExp)} points expected), either is fine.`;
+  const ifPlays = c.playRate < 1 ? ` if he plays (${c.bench.injury})` : "";
+  return `Close call at ${slot}: ${S} starts, ${B} on your bench is ahead ${fmt1(c.benchExp)} points expected${ifPlays} to ${fmt1(c.starterExp)} (${closeCallPct(c)}), your call.`;
+}
+
 /** "at 3:25 PM" today, "Sun at 12:00 PM" on another day. */
 export const atWhen = (d: Date, asOf: Date) => {
   const w = ctWhen(d, asOf);
@@ -414,11 +458,13 @@ export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: bo
   if (late) return tidy(extra);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
   const head = l.checkedSlots > 0 ? "no bench player clearly beats a starter" : "no injury or bye holes";
-  if (short) return tidy(`Already optimal: ${head}.${extra ? ` ${extra}` : ""}`);
+  // A league with a close call is not "already optimal": a bench player is ahead, just under the bar (design-qa on #661).
+  const lead = l.closeCalls?.length ? "No change" : "Already optimal";
+  if (short) return tidy(`${lead}: ${head}.${extra ? ` ${extra}` : ""}`);
   const facts = ["no starter still to play is on bye or carries an injury tag in Sleeper"];
   if (l.checkedSlots > 0) facts.push("no bench player clearly outscores one");
   if (!tough.length) facts.push("no QB, RB, WR or TE starter faces a top-3 defense at his position");
-  return tidy(`Already optimal: ${andList(facts)}.${extra ? ` ${extra}` : ""}`);
+  return tidy(`${lead}: ${andList(facts)}.${extra ? ` ${extra}` : ""}`);
 }
 
 /**
@@ -928,6 +974,21 @@ export function reads(p: LineupPanel): VoiceRead[] {
 }
 
 /** Leagues with something to do (Fix or Check), in the order they lock. A set league, big game or not, gets no button here; its games row still links to its lineup page. */
+/**
+ * The /home line under the action rows: leagues with nothing to change, then each settled league's top close call.
+ * A league with a close call is never in "No changes needed" without it: a bench player is ahead there, just under
+ * the bar (design-qa on #661).
+ */
+export function settledLine(settled: LeagueLineup[]): string | null {
+  const quiet = settled.filter((l) => !l.closeCalls?.length).map((l) => l.leagueName.trim());
+  const calls = settled.filter((l) => l.closeCalls?.length).map((l) => {
+    const c = [...l.closeCalls!].sort((a, b) => Number(isCoinFlip(a)) - Number(isCoinFlip(b)))[0];
+    const short = closeCallShort(c, l);
+    return `In ${l.leagueName.trim()}, ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
+  });
+  const parts = [quiet.length ? `No changes needed: ${andList(quiet)}.` : "", ...calls].filter(Boolean);
+  return parts.length ? tidy(parts.join(" ")) : null;
+}
 export function actionLeagues(p: LineupPanel): LeagueLineup[] {
   // A button is an action: a league whose lineup needs nothing gets none, big game or not (Isaiah, 2026-11-29).
   return byLock(p.leagues).filter((l) => actionVerb(l) !== "Open");
@@ -1068,7 +1129,22 @@ export function oddsLine(p: LineupPanel): string {
  * waits on. The matchup notes stay in the analysts' read (Isaiah, 2026-12-01:
  * the per-league paragraphs read as a wall of text).
  */
+/**
+ * The /home row for a league: the moves and checks (baseRowLine), then the league's top close call when the
+ * row still fits ROW_MAX_CHARS. A close call never pushes a move or a check out of the row; the email and
+ * Coach carry every close call.
+ */
 export function rowLine(l: LeagueLineup): string {
+  const base = baseRowLine(l);
+  const calls = [...(l.closeCalls ?? [])].sort((a, b) => Number(isCoinFlip(a)) - Number(isCoinFlip(b)));
+  if (!calls.length) return base;
+  for (const nm of [(n: string) => n, namerFor(l)]) {
+    const line = tidy(`${base} ${closeCallShort(calls[0], l, nm)}`);
+    if ([...line].length <= ROW_MAX_CHARS) return line;
+  }
+  return base;
+}
+function baseRowLine(l: LeagueLineup): string {
   // Cut in this order, and only while the row is over ROW_MAX_CHARS (a row that fits keeps every move, check and
   // fallback, design-qa on #383 and the #319 AI7 rule): full names, surnames, counted checks, then tight moves.
   const build = (nm: (n: string) => string, tight: boolean, countChecks: boolean): string => {
@@ -1123,9 +1199,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       when: "no change needed",
       verdict: rowLine(l),
     })),
-    settled: ((rest) => (rest.length ? `No changes needed: ${andList(rest)}.` : null))(
-      p.leagues.filter((l) => !actionLeagues(p).includes(l)).map((l) => l.leagueName.trim()),
-    ),
+    settled: settledLine(p.leagues.filter((l) => !actionLeagues(p).includes(l))),
     headline: panelHeadline(p),
     sub: heroSubLine(p),
     reads: voiceOrder(p).map((v, i) => ({ ...rs[i], voice: v.key, name: v.name, letter: v.letter })),

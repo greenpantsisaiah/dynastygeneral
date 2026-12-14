@@ -12,7 +12,7 @@
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { ctWhen } from "@/lib/email/game-day/lineup";
-import { actionVerb, lineupMoves, rowLine } from "@/lib/email/game-day/panel";
+import { actionVerb, closeCallShort, closeCallWhy, isCoinFlip, lineupMoves, rowLine, slotName } from "@/lib/email/game-day/panel";
 import { bareSurname } from "@/lib/players/short-name";
 
 export interface CoachLineupCall {
@@ -39,6 +39,12 @@ export interface CoachLineupCall {
    * when the gap reaches the swap bar, which is when `moves` names him).
    */
   bench: Array<{ name: string; injury_status: string | null; cannot_play: string | null; ppg: number | null; vs: { slot: string; starter: string; starter_ppg: number | null; clears: boolean } | null }>;
+  /**
+   * Start/sits the engine compared and held (closeCallsFor), the same calls the Game Day email prints under
+   * "Close calls". `line` is the /home sentence, `why` the email's reason; the numbers are the ones compared.
+   * A close call is the user's call, never a move: Coach gives both numbers and says either is defensible.
+   */
+  close_calls: Array<{ slot: string; bench: string; starter: string; bench_expected: number; starter_expected: number; bench_sleeper: number | null; starter_sleeper: number | null; bench_status: string | null; coin_flip: boolean; line: string; why: string }>;
 }
 
 export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall {
@@ -55,6 +61,19 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
       cannot_play: b.offRoster,
       ppg: b.ppg,
       vs: b.vs ? { slot: b.vs.slot, starter: b.vs.starter, starter_ppg: b.vs.starterPpg, clears: b.vs.clears } : null,
+    })),
+    close_calls: (l.closeCalls ?? []).map((c) => ({
+      slot: slotName(c.slot),
+      bench: c.bench.name,
+      starter: c.starter.name,
+      bench_expected: Math.round(c.benchExp * 10) / 10,
+      starter_expected: Math.round(c.starterExp * 10) / 10,
+      bench_sleeper: c.bench.proj != null ? Math.round(c.bench.proj * 10) / 10 : null,
+      starter_sleeper: c.starter.proj != null ? Math.round(c.starter.proj * 10) / 10 : null,
+      bench_status: c.bench.injury,
+      coin_flip: isCoinFlip(c),
+      line: closeCallShort(c, l, (n) => n),
+      why: closeCallWhy(c, l),
     })),
   };
 }
