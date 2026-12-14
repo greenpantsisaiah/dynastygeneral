@@ -236,7 +236,7 @@ export function planLine(category: Parameters<typeof planName>[0]): string {
 }
 
 /** How many other leagues one sentence can name before the footer counts by plan instead. */
-export const OTHER_PLANS_INLINE_MAX = 3;
+export const OTHER_PLANS_INLINE_MAX = 6;
 
 export interface OtherPlansRead {
   /** The one footer sentence: names for a few leagues, counts by plan for many. */
@@ -248,8 +248,8 @@ export interface OtherPlansRead {
 /**
  * "Your other plans" for a manager with several leagues (issue #572). Up to
  * `OTHER_PLANS_INLINE_MAX` other leagues: "A (Win-now push), B (Contender)".
- * Past it: counts by plan through `planName` ("10 Patient build, 4 Contender,
- * 3 Win-now push"), the names go in `groups` for a list under the line. League
+ * Past it: counts by plan through `planName` (plan first, then the count,
+ * never "7 Plan name"), the names go in `groups` for a list under the line. League
  * names are joined with commas only (they may contain "and"). Null when there
  * are no other plan leagues. The brief's map reads the same counts through
  * `plansHeadline`.
@@ -261,10 +261,12 @@ export function otherPlansRead(others: Array<{ leagueName: string; planName: str
   const groups = [...byPlan]
     .map(([plan, leagues]) => ({ plan, leagues }))
     .sort((a, b) => b.leagues.length - a.leagues.length);
+  // Counting by plan only earns its place when it is shorter than the names; up to the inline max the named line is
+  // about as short and says which league is which (Isaiah's 4 other leagues read by name).
   if (others.length <= OTHER_PLANS_INLINE_MAX) {
     const parts = [...byPlan].map(([name, names]) => `${joinList(names, { conjunction: null })} (${name})`);
     return { line: `Your other plans: ${parts.join(", ")}.`, groups: [] };
   }
-  const counts = groups.map((g) => `${g.leagues.length} ${g.plan}`).join(", ");
+  const counts = groups.map((g) => `${g.plan} ${g.leagues.length}`).join(", ");
   return { line: `Your other plans, ${others.length} leagues: ${counts}.`, groups };
 }

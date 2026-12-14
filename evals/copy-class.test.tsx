@@ -43,12 +43,15 @@ async function main() {
   const plans = ["Patient build", "Contender", "Win-now push", "Tank"];
   const twenty = names.map((n, i) => ({ leagueName: n, planName: plans[i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : 2] }));
   const big = otherPlansRead(twenty)!;
-  check("20 leagues: counts by plan, no league name in the sentence", big.line === "Your other plans, 20 leagues: 7 Patient build, 7 Contender, 6 Win-now push.", big.line);
+  check("20 leagues: counts by plan, no league name in the sentence", big.line === "Your other plans, 20 leagues: Patient build 7, Contender 7, Win-now push 6.", big.line);
   check("20 leagues: the line never joins names with and", !names.some((n) => big.line.includes(n)));
   check("20 leagues: every league listed once under its plan", big.groups.flatMap((g) => g.leagues).sort().join("|") === [...names].sort().join("|"));
   check("20 leagues: sentence is short enough for 5 phone lines", big.line.length < 120);
+  check("20 leagues: count grammar puts the plan first", !/\b\d+ (Patient build|Contender|Win-now push)\b/.test(big.line), big.line);
+  const four = otherPlansRead([["Europa", "Tank"], ["12 Man.", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]].map(([leagueName, planName]) => ({ leagueName, planName })))!;
+  check("4 single-plan leagues are named, not counted", four.line === "Your other plans: Europa (Tank), 12 Man. (Patient build), The Final Countdown (Contender), Finders Keepers (Win-now push).", four.line);
   const three = otherPlansRead(twenty.slice(0, OTHER_PLANS_INLINE_MAX))!;
-  check("3 leagues: one sentence, commas, no list", three.groups.length === 0 && three.line.startsWith("Your other plans: "), three.line);
+  check("inline max: one sentence, commas, no list", three.groups.length === 0 && three.line.startsWith("Your other plans: "), three.line);
   check("2 leagues read as one sentence", otherPlansRead(twenty.slice(0, 2))!.line.endsWith(").") && otherPlansRead([])=== null);
   const tricky = otherPlansRead([{ leagueName: "9 Amateurs and 1 Pro", planName: "Contender" }, { leagueName: "Cinnebar Island $100", planName: "Contender" }])!;
   check("league names with and are comma-separated", tricky.line === "Your other plans: 9 Amateurs and 1 Pro, Cinnebar Island $100 (Contender).", tricky.line);
@@ -98,6 +101,12 @@ async function main() {
                 React.createElement(PlanCardView, { card, plan: l.plan, leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind === "keeper" ? "keeper" : "dynasty", dot: null, coachHref: "/coach", otherPlans: others }),
               );
               check(`${l.leagueName}: plan card footer prints the other plans line`, textOf(html).includes(others.line), others.line);
+              console.log("   other plans:", others.line);
+              check(`${l.leagueName}: no link to /home#builds (OR31)`, !html.includes("/home#builds") && !textOf(html).includes("See all on"));
+              const n = inputs.leagues.filter((x) => x.leagueId !== l.leagueId && x.plan).length;
+              const otherNames = inputs.leagues.filter((x) => x.leagueId !== l.leagueId && x.plan).map((x) => x.leagueName);
+              if (others.groups.length === 0 && n >= 1) check(`${l.leagueName}: a named line carries every other league's name`, otherNames.every((nm) => others.line.includes(nm)), others.line);
+              if (others.groups.length > 0) check(`${l.leagueName}: a counted line is shorter than naming the leagues`, others.line.length < otherNames.join(", ").length + 40, others.line);
             }
           }
         }

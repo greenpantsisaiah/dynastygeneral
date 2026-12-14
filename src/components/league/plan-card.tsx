@@ -149,12 +149,6 @@ export function PlanCardView({
         {planSourceLine(plan.seasonReason)}
         {middle ? " Middle has no verdict: there is no plan to be on or off." : ""}
         {otherPlans ? ` ${otherPlans.line}` : ""}
-        {otherPlans && otherPlans.groups.length > 0 ? (
-          <>
-            {" "}
-            <Link href="/home#builds" className="underline">See all on /home</Link>
-          </>
-        ) : null}
       </p>
       {otherPlans && otherPlans.groups.length > 0 ? (
         <details className="mt-1 text-xs text-muted-2" data-testid="other-plans-list">

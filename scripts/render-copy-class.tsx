@@ -28,7 +28,7 @@ async function main() {
   const React = await import("react");
   const css = readFileSync(cssFile, "utf8");
   const page = (body: string) =>
-    `<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width"><style>${css}</style></head><body class="bg-background text-foreground"><main class="mx-auto max-w-3xl p-4">${body}</main></body></html>`.replace(/<details/g, "<details open");
+    `<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width"><style>${css}</style></head><body class="bg-background text-foreground"><main class="mx-auto max-w-3xl p-4">${body}</main></body></html>`;
 
   const id = snap.leagues.find((e) => e.league.name.includes("Dynasty Disasters"))!.league.league_id;
   const inputs = await W.loadWeekInputs({ username: "izzydabomb", season: nfl.season, week: nfl.week, seasonType: nfl.season_type, now, logTag: "render", withCharacter: true });
