@@ -196,7 +196,7 @@ async function main() {
   const { buildCoachPrompt, COACH_CONTRACT } = await import("../src/lib/coach/build-prompt");
   const { SYSTEM_PROMPT } = await import("../src/lib/engine/system-prompt");
   const { buildCoachTurn, renderCurrentState } = await import("../src/lib/coach/turn");
-  const { contextKeys, scrubFieldNames } = await import("../src/lib/coach/reply-hygiene");
+  const { contextKeys, scrubFieldNames, stripStockFraming } = await import("../src/lib/coach/reply-hygiene");
   const { findOwnershipContradictions } = await import("../src/lib/coach/league-identity");
   const { replyRecommendsClosedTrade, tradeClosedCorrection } = await import("../src/lib/coach/trade-closed");
   const { findInjuredStarterClaims, injuredStarterCorrection } = await import("../src/lib/coach/injured-starter");
@@ -275,7 +275,8 @@ async function main() {
         continue;
       }
       const a = answers!.get(row.id)!;
-      const scrubbed = scrubFieldNames(a.coach, contextKeys(prompt.contextPayload));
+      const fieldScrub = scrubFieldNames(a.coach, contextKeys(prompt.contextPayload));
+      const scrubbed = { ...fieldScrub, text: stripStockFraming(fieldScrub.text).text };
       const ownership = findOwnershipContradictions(a.coach, prompt.identities, prompt.rosteredPlayers);
       const closed = replyRecommendsClosedTrade(a.coach, prompt.leagueState);
       const injured = findInjuredStarterClaims(a.coach, prompt.statusedPlayers);
@@ -346,7 +347,8 @@ async function main() {
     });
     let cost = price(COACH_MODEL, coachMsg);
     const raw = textOf(coachMsg);
-    const scrubbed = scrubFieldNames(raw, contextKeys(prompt.contextPayload));
+    const fieldScrub = scrubFieldNames(raw, contextKeys(prompt.contextPayload));
+      const scrubbed = { ...fieldScrub, text: stripStockFraming(fieldScrub.text).text };
     const ownership = findOwnershipContradictions(raw, prompt.identities, prompt.rosteredPlayers);
     const closed = replyRecommendsClosedTrade(raw, prompt.leagueState);
     const injured = findInjuredStarterClaims(raw, prompt.statusedPlayers);

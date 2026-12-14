@@ -76,3 +76,62 @@ export function scrubFieldNames(reply: string, keys: ReadonlySet<string>): { tex
   const plain = text.replace(/\s*\u2014\s*/g, ", ").replace(/\*\*([^*]+?)\*\*/g, "$1").replace(/\*\*/g, "");
   return { text: plain, leaked: [...leaked] };
 }
+
+/**
+ * Stock framing lines: a sentence that restates or reframes the user's
+ * question instead of answering it ("The question behind the question is
+ * whether..."). The system prompt used to REQUIRE one ("What the user is
+ * really asking"), so Coach opened nearly every reply the same way; Isaiah
+ * (2026-12-10, again 2026-12-14): "literally every time I prompt it. It's
+ * annoying and causing distrust." The rule is gone ("Answer first, no
+ * framing line"); this pass removes any that still slip through, anywhere
+ * in the reply, and the route logs `[coach:stock-opener]` (opens an
+ * incident). Locked by evals/coach-stock-opener.test.ts.
+ */
+const STOCK_FRAMING: ReadonlyArray<RegExp> = [
+  /\bquestions? behind (?:the|your) questions?\b/i,
+  /\b(?:what|the thing) you(?:'re| are) (?:really|actually) (?:asking|checking|wondering|after)\b/i,
+  /\byou(?:'re| are) (?:really|actually) asking\b/i,
+  /\bunderneath(?:,| that| this| it)?,? (?:you(?:'re| are)|the (?:real )?question)\b/i,
+  /\bthe (?:real|underlying|deeper|bigger) question (?:here )?(?:is|you(?:'re| are))\b/i,
+  /\bthe read you (?:actually|really) want\b/i,
+  /^(?:great|good|fair|solid) question\b/i,
+  /^you asked (?:about|whether|if)\b/i,
+  /\bhere(?:'s| is) both\b/i,
+];
+
+/** True when one sentence is a stock framing line. */
+export function isStockFraming(sentence: string): boolean {
+  const s = sentence.trim().replace(/^[*_>#\s-]+/, "");
+  return STOCK_FRAMING.some((re) => re.test(s));
+}
+
+/**
+ * Removes stock framing sentences from a reply. Returns the cleaned text
+ * and the sentences it removed. A paragraph left empty is dropped. If
+ * removing them would leave nothing, the reply is returned unchanged.
+ */
+export function stripStockFraming(reply: string): { text: string; removed: string[] } {
+  const removed: string[] = [];
+  const paragraphs = reply.split(/\n{2,}/).map((para) => {
+    const lines = para.split("\n").map((line) => {
+      const sentences = line.match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g) ?? [line];
+      const kept = sentences.filter((s) => {
+        if (!s.trim()) return true;
+        if (isStockFraming(s)) {
+          removed.push(s.trim());
+          return false;
+        }
+        return true;
+      });
+      return kept.join("").trim();
+    });
+    return lines.filter((l, i, all) => l.length > 0 || all.length === 1).join("\n").trim();
+  });
+  const text = paragraphs.filter((p) => p.length > 0).join("\n\n");
+  if (!text.trim()) return { text: reply, removed: [] };
+  // A reply whose opener was cut starts mid-thought only if it began with a
+  // connective; capitalize the new first letter.
+  const fixed = text.replace(/^([a-z])/, (c) => c.toUpperCase());
+  return { text: removed.length ? fixed : reply, removed };
+}
