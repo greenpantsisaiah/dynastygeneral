@@ -58,12 +58,15 @@ async function main() {
         const leadWords = dropPointsWords(lead.decay.value_lost);
         const pkgWords = dropPointsWords(v.package.value_kept_by_selling);
         // Every "<N> value point(s) of offseason drop" or "gone by August" figure is the lead's or the package's.
-        const figures = [...all.matchAll(/(under 1 value point|about \d+ value points?) (?:of offseason drop|gone by August|kept)/g)].map((m) => m[1]);
+        const figures = [...all.matchAll(/(under 1 value point|about [\d.]+ value points?) (?:of offseason drop|gone by August|kept)/g)].map((m) => m[1]);
         check(`${name}: every drop figure is the player's or the package's`, figures.every((f) => f === leadWords || f === pkgWords), `${figures.join(" | ")} vs ${leadWords} / ${pkgWords}`);
         check(`${name}: the league call line never prints a bar as the loss`, !/avoids under \d+ value points/.test(all), all.match(/avoids under[^.]*\./)?.[0]);
         // The player-level lines agree: call line, sell detail.
-        const named = [...all.matchAll(new RegExp(`${lead.player.name}[^.]*?(under 1 value point|about \\d+ value points?)`, "g"))].map((m) => m[1]);
+        const named = [...all.matchAll(new RegExp(`${lead.player.name}[^.]*?(under 1 value point|about [\\d.]+ value points?)`, "g"))].map((m) => m[1]);
         check(`${name}: lines naming ${lead.player.name} agree on his drop`, named.every((f) => f === leadWords || f === pkgWords), named.join(" | "));
+        if (v.candidates.length > 1 && v.candidates[1].decay.value_lost >= 0.05) {
+          check(`${name}: the package (${pkgWords}) reads differently from ${lead.player.name} alone (${leadWords})`, leadWords !== pkgWords, `${leadWords} vs ${pkgWords}`);
+        }
         if (v.candidates.length === 1) {
           check(`${name}: one candidate, so the package equals his drop`, leadWords === pkgWords, `${leadWords} vs ${pkgWords}`);
         }
@@ -74,6 +77,9 @@ async function main() {
       restore();
     }
   }
+  // design-qa on #680: Mason alone and Mason plus Raymond both printed "about 2".
+  check("dropPointsWords: 1.6 and 1.8 read distinctly", dropPointsWords(1.613) !== dropPointsWords(1.787), `${dropPointsWords(1.613)} / ${dropPointsWords(1.787)}`);
+  check("dropPointsWords: one decimal under 10, whole from 10", dropPointsWords(1.613) === "about 1.6 value points" && dropPointsWords(12.4) === "about 12 value points" && dropPointsWords(1) === "about 1 value point" && dropPointsWords(0.4) === "under 1 value point");
   check("checked at least one keep-or-sell card with candidates", cards >= 1, String(cards));
   console.warn = warn;
   console.error = error;

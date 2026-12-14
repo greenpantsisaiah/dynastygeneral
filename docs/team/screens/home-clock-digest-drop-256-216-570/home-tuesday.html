@@ -1,0 +1,4835 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>home</title><style>/*! tailwindcss v4.2.2 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme, base, components, utilities;
+@layer theme {
+  :root, :host {
+    --font-sans: var(--font-geist-sans);
+    --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+    --font-mono: var(--font-geist-mono);
+    --color-red-100: oklch(93.6% 0.032 17.717);
+    --color-red-800: oklch(44.4% 0.177 26.899);
+    --color-amber-400: oklch(82.8% 0.189 84.429);
+    --color-amber-500: oklch(76.9% 0.188 70.08);
+    --color-emerald-100: oklch(95% 0.052 163.051);
+    --color-emerald-700: oklch(50.8% 0.118 165.612);
+    --color-emerald-900: oklch(37.8% 0.077 168.94);
+    --color-blue-300: oklch(80.9% 0.105 251.813);
+    --color-blue-400: oklch(70.7% 0.165 254.624);
+    --color-violet-300: oklch(81.1% 0.111 293.571);
+    --color-violet-400: oklch(70.2% 0.183 293.541);
+    --color-stone-100: oklch(97% 0.001 106.424);
+    --color-stone-600: oklch(44.4% 0.011 73.639);
+    --color-black: #000;
+    --color-white: #fff;
+    --spacing: 0.25rem;
+    --container-md: 28rem;
+    --container-lg: 32rem;
+    --container-xl: 36rem;
+    --container-2xl: 42rem;
+    --container-3xl: 48rem;
+    --container-4xl: 56rem;
+    --container-5xl: 64rem;
+    --container-6xl: 72rem;
+    --container-7xl: 80rem;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-base: 1rem;
+    --text-base--line-height: calc(1.5 / 1);
+    --text-lg: 1.125rem;
+    --text-lg--line-height: calc(1.75 / 1.125);
+    --text-xl: 1.25rem;
+    --text-xl--line-height: calc(1.75 / 1.25);
+    --text-2xl: 1.5rem;
+    --text-2xl--line-height: calc(2 / 1.5);
+    --text-3xl: 1.875rem;
+    --text-3xl--line-height: calc(2.25 / 1.875);
+    --text-4xl: 2.25rem;
+    --text-4xl--line-height: calc(2.5 / 2.25);
+    --text-5xl: 3rem;
+    --text-5xl--line-height: 1;
+    --text-6xl: 3.75rem;
+    --text-6xl--line-height: 1;
+    --font-weight-normal: 400;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+    --font-weight-bold: 700;
+    --font-weight-extrabold: 800;
+    --tracking-tight: -0.025em;
+    --tracking-normal: 0em;
+    --tracking-wider: 0.05em;
+    --leading-tight: 1.25;
+    --leading-snug: 1.375;
+    --leading-relaxed: 1.625;
+    --radius-sm: 0.25rem;
+    --radius-md: 0.375rem;
+    --radius-lg: 0.5rem;
+    --radius-xl: 0.75rem;
+    --radius-2xl: 1rem;
+    --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    --default-transition-duration: 150ms;
+    --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    --default-font-family: var(--font-geist-sans);
+    --default-mono-font-family: var(--font-geist-mono);
+    --color-surface-2: var(--surface-2);
+    --color-foreground: var(--foreground);
+    --color-accent: var(--accent);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+  }
+}
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  html, :host {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+    font-family: var(--default-font-family, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");
+    font-feature-settings: var(--default-font-feature-settings, normal);
+    font-variation-settings: var(--default-font-variation-settings, normal);
+    -webkit-tap-highlight-color: transparent;
+  }
+  hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  abbr:where([title]) {
+    -webkit-text-decoration: underline dotted;
+    text-decoration: underline dotted;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  a {
+    color: inherit;
+    -webkit-text-decoration: inherit;
+    text-decoration: inherit;
+  }
+  b, strong {
+    font-weight: bolder;
+  }
+  code, kbd, samp, pre {
+    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);
+    font-feature-settings: var(--default-mono-font-feature-settings, normal);
+    font-variation-settings: var(--default-mono-font-variation-settings, normal);
+    font-size: 1em;
+  }
+  small {
+    font-size: 80%;
+  }
+  sub, sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+  table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+  :-moz-focusring {
+    outline: auto;
+  }
+  progress {
+    vertical-align: baseline;
+  }
+  summary {
+    display: list-item;
+  }
+  ol, ul, menu {
+    list-style: none;
+  }
+  img, svg, video, canvas, audio, iframe, embed, object {
+    display: block;
+    vertical-align: middle;
+  }
+  img, video {
+    max-width: 100%;
+    height: auto;
+  }
+  button, input, select, optgroup, textarea, ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  :where(select:is([multiple], [size])) optgroup {
+    font-weight: bolder;
+  }
+  :where(select:is([multiple], [size])) optgroup option {
+    padding-inline-start: 20px;
+  }
+  ::file-selector-button {
+    margin-inline-end: 4px;
+  }
+  ::placeholder {
+    opacity: 1;
+  }
+  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {
+    ::placeholder {
+      color: currentcolor;
+      @supports (color: color-mix(in lab, red, red)) {
+        color: color-mix(in oklab, currentcolor 50%, transparent);
+      }
+    }
+  }
+  textarea {
+    resize: vertical;
+  }
+  ::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  ::-webkit-date-and-time-value {
+    min-height: 1lh;
+    text-align: inherit;
+  }
+  ::-webkit-datetime-edit {
+    display: inline-flex;
+  }
+  ::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+  }
+  ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {
+    padding-block: 0;
+  }
+  ::-webkit-calendar-picker-indicator {
+    line-height: 1;
+  }
+  :-moz-ui-invalid {
+    box-shadow: none;
+  }
+  button, input:where([type="button"], [type="reset"], [type="submit"]), ::file-selector-button {
+    appearance: button;
+  }
+  ::-webkit-inner-spin-button, ::-webkit-outer-spin-button {
+    height: auto;
+  }
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+@layer utilities {
+  .pointer-events-auto {
+    pointer-events: auto;
+  }
+  .pointer-events-none {
+    pointer-events: none;
+  }
+  .collapse {
+    visibility: collapse;
+  }
+  .invisible {
+    visibility: hidden;
+  }
+  .visible {
+    visibility: visible;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  .absolute {
+    position: absolute;
+  }
+  .fixed {
+    position: fixed;
+  }
+  .relative {
+    position: relative;
+  }
+  .static {
+    position: static;
+  }
+  .sticky {
+    position: sticky;
+  }
+  .inset-0 {
+    inset: calc(var(--spacing) * 0);
+  }
+  .inset-x-0 {
+    inset-inline: calc(var(--spacing) * 0);
+  }
+  .inset-x-4 {
+    inset-inline: calc(var(--spacing) * 4);
+  }
+  .-inset-y-1 {
+    inset-block: calc(var(--spacing) * -1);
+  }
+  .inset-y-0 {
+    inset-block: calc(var(--spacing) * 0);
+  }
+  .start {
+    inset-inline-start: var(--spacing);
+  }
+  .\!end {
+    inset-inline-end: var(--spacing) !important;
+  }
+  .end {
+    inset-inline-end: var(--spacing);
+  }
+  .-top-\[3px\] {
+    top: calc(3px * -1);
+  }
+  .top-0 {
+    top: calc(var(--spacing) * 0);
+  }
+  .top-1 {
+    top: calc(var(--spacing) * 1);
+  }
+  .top-1\/2 {
+    top: calc(1 / 2 * 100%);
+  }
+  .top-2 {
+    top: calc(var(--spacing) * 2);
+  }
+  .top-3 {
+    top: calc(var(--spacing) * 3);
+  }
+  .top-5 {
+    top: calc(var(--spacing) * 5);
+  }
+  .top-6 {
+    top: calc(var(--spacing) * 6);
+  }
+  .top-8 {
+    top: calc(var(--spacing) * 8);
+  }
+  .top-9 {
+    top: calc(var(--spacing) * 9);
+  }
+  .top-10 {
+    top: calc(var(--spacing) * 10);
+  }
+  .top-12 {
+    top: calc(var(--spacing) * 12);
+  }
+  .top-15 {
+    top: calc(var(--spacing) * 15);
+  }
+  .top-18 {
+    top: calc(var(--spacing) * 18);
+  }
+  .top-20 {
+    top: calc(var(--spacing) * 20);
+  }
+  .top-24 {
+    top: calc(var(--spacing) * 24);
+  }
+  .top-25 {
+    top: calc(var(--spacing) * 25);
+  }
+  .top-30 {
+    top: calc(var(--spacing) * 30);
+  }
+  .top-60 {
+    top: calc(var(--spacing) * 60);
+  }
+  .top-100 {
+    top: calc(var(--spacing) * 100);
+  }
+  .top-200 {
+    top: calc(var(--spacing) * 200);
+  }
+  .top-500 {
+    top: calc(var(--spacing) * 500);
+  }
+  .top-\[4\.5rem\] {
+    top: 4.5rem;
+  }
+  .top-full {
+    top: 100%;
+  }
+  .right-0 {
+    right: calc(var(--spacing) * 0);
+  }
+  .right-1 {
+    right: calc(var(--spacing) * 1);
+  }
+  .right-2 {
+    right: calc(var(--spacing) * 2);
+  }
+  .bottom-0 {
+    bottom: calc(var(--spacing) * 0);
+  }
+  .bottom-1 {
+    bottom: calc(var(--spacing) * 1);
+  }
+  .bottom-2 {
+    bottom: calc(var(--spacing) * 2);
+  }
+  .bottom-3 {
+    bottom: calc(var(--spacing) * 3);
+  }
+  .left-0 {
+    left: calc(var(--spacing) * 0);
+  }
+  .left-1 {
+    left: calc(var(--spacing) * 1);
+  }
+  .left-1\/2 {
+    left: calc(1 / 2 * 100%);
+  }
+  .left-1\/4 {
+    left: calc(1 / 4 * 100%);
+  }
+  .left-3\/4 {
+    left: calc(3 / 4 * 100%);
+  }
+  .isolate {
+    isolation: isolate;
+  }
+  .z-20 {
+    z-index: 20;
+  }
+  .z-30 {
+    z-index: 30;
+  }
+  .z-40 {
+    z-index: 40;
+  }
+  .z-50 {
+    z-index: 50;
+  }
+  .col-span-2 {
+    grid-column: span 2 / span 2;
+  }
+  .col-span-3 {
+    grid-column: span 3 / span 3;
+  }
+  .col-span-4 {
+    grid-column: span 4 / span 4;
+  }
+  .container {
+    width: 100%;
+    @media (width >= 40rem) {
+      max-width: 40rem;
+    }
+    @media (width >= 48rem) {
+      max-width: 48rem;
+    }
+    @media (width >= 64rem) {
+      max-width: 64rem;
+    }
+    @media (width >= 80rem) {
+      max-width: 80rem;
+    }
+    @media (width >= 96rem) {
+      max-width: 96rem;
+    }
+  }
+  .-mx-1 {
+    margin-inline: calc(var(--spacing) * -1);
+  }
+  .-mx-2 {
+    margin-inline: calc(var(--spacing) * -2);
+  }
+  .mx-0\.5 {
+    margin-inline: calc(var(--spacing) * 0.5);
+  }
+  .mx-1 {
+    margin-inline: calc(var(--spacing) * 1);
+  }
+  .mx-2 {
+    margin-inline: calc(var(--spacing) * 2);
+  }
+  .mx-3 {
+    margin-inline: calc(var(--spacing) * 3);
+  }
+  .mx-auto {
+    margin-inline: auto;
+  }
+  .my-3 {
+    margin-block: calc(var(--spacing) * 3);
+  }
+  .mt-0\.5 {
+    margin-top: calc(var(--spacing) * 0.5);
+  }
+  .mt-1 {
+    margin-top: calc(var(--spacing) * 1);
+  }
+  .mt-1\.5 {
+    margin-top: calc(var(--spacing) * 1.5);
+  }
+  .mt-2 {
+    margin-top: calc(var(--spacing) * 2);
+  }
+  .mt-3 {
+    margin-top: calc(var(--spacing) * 3);
+  }
+  .mt-4 {
+    margin-top: calc(var(--spacing) * 4);
+  }
+  .mt-5 {
+    margin-top: calc(var(--spacing) * 5);
+  }
+  .mt-6 {
+    margin-top: calc(var(--spacing) * 6);
+  }
+  .mt-8 {
+    margin-top: calc(var(--spacing) * 8);
+  }
+  .mt-10 {
+    margin-top: calc(var(--spacing) * 10);
+  }
+  .mt-12 {
+    margin-top: calc(var(--spacing) * 12);
+  }
+  .mt-\[7px\] {
+    margin-top: 7px;
+  }
+  .mr-1 {
+    margin-right: calc(var(--spacing) * 1);
+  }
+  .mr-1\.5 {
+    margin-right: calc(var(--spacing) * 1.5);
+  }
+  .mr-2 {
+    margin-right: calc(var(--spacing) * 2);
+  }
+  .-mb-2 {
+    margin-bottom: calc(var(--spacing) * -2);
+  }
+  .mb-1 {
+    margin-bottom: calc(var(--spacing) * 1);
+  }
+  .mb-1\.5 {
+    margin-bottom: calc(var(--spacing) * 1.5);
+  }
+  .mb-2 {
+    margin-bottom: calc(var(--spacing) * 2);
+  }
+  .mb-3 {
+    margin-bottom: calc(var(--spacing) * 3);
+  }
+  .mb-4 {
+    margin-bottom: calc(var(--spacing) * 4);
+  }
+  .mb-6 {
+    margin-bottom: calc(var(--spacing) * 6);
+  }
+  .mb-8 {
+    margin-bottom: calc(var(--spacing) * 8);
+  }
+  .mb-10 {
+    margin-bottom: calc(var(--spacing) * 10);
+  }
+  .ml-0\.5 {
+    margin-left: calc(var(--spacing) * 0.5);
+  }
+  .ml-1 {
+    margin-left: calc(var(--spacing) * 1);
+  }
+  .ml-1\.5 {
+    margin-left: calc(var(--spacing) * 1.5);
+  }
+  .ml-2 {
+    margin-left: calc(var(--spacing) * 2);
+  }
+  .ml-3 {
+    margin-left: calc(var(--spacing) * 3);
+  }
+  .ml-\[50\%\] {
+    margin-left: 50%;
+  }
+  .ml-auto {
+    margin-left: auto;
+  }
+  .block {
+    display: block;
+  }
+  .contents {
+    display: contents;
+  }
+  .flex {
+    display: flex;
+  }
+  .grid {
+    display: grid;
+  }
+  .hidden {
+    display: none;
+  }
+  .inline {
+    display: inline;
+  }
+  .inline-block {
+    display: inline-block;
+  }
+  .inline-flex {
+    display: inline-flex;
+  }
+  .table {
+    display: table;
+  }
+  .h-1 {
+    height: calc(var(--spacing) * 1);
+  }
+  .h-1\.5 {
+    height: calc(var(--spacing) * 1.5);
+  }
+  .h-2 {
+    height: calc(var(--spacing) * 2);
+  }
+  .h-2\.5 {
+    height: calc(var(--spacing) * 2.5);
+  }
+  .h-3 {
+    height: calc(var(--spacing) * 3);
+  }
+  .h-3\.5 {
+    height: calc(var(--spacing) * 3.5);
+  }
+  .h-4 {
+    height: calc(var(--spacing) * 4);
+  }
+  .h-5 {
+    height: calc(var(--spacing) * 5);
+  }
+  .h-6 {
+    height: calc(var(--spacing) * 6);
+  }
+  .h-7 {
+    height: calc(var(--spacing) * 7);
+  }
+  .h-8 {
+    height: calc(var(--spacing) * 8);
+  }
+  .h-9 {
+    height: calc(var(--spacing) * 9);
+  }
+  .h-10 {
+    height: calc(var(--spacing) * 10);
+  }
+  .h-11 {
+    height: calc(var(--spacing) * 11);
+  }
+  .h-12 {
+    height: calc(var(--spacing) * 12);
+  }
+  .h-16 {
+    height: calc(var(--spacing) * 16);
+  }
+  .h-\[22px\] {
+    height: 22px;
+  }
+  .h-auto {
+    height: auto;
+  }
+  .h-full {
+    height: 100%;
+  }
+  .h-px {
+    height: 1px;
+  }
+  .max-h-96 {
+    max-height: calc(var(--spacing) * 96);
+  }
+  .max-h-\[55vh\] {
+    max-height: 55vh;
+  }
+  .max-h-\[60vh\] {
+    max-height: 60vh;
+  }
+  .min-h-4 {
+    min-height: calc(var(--spacing) * 4);
+  }
+  .min-h-9 {
+    min-height: calc(var(--spacing) * 9);
+  }
+  .min-h-10 {
+    min-height: calc(var(--spacing) * 10);
+  }
+  .min-h-11 {
+    min-height: calc(var(--spacing) * 11);
+  }
+  .min-h-\[44px\] {
+    min-height: 44px;
+  }
+  .min-h-\[60px\] {
+    min-height: 60px;
+  }
+  .min-h-\[70vh\] {
+    min-height: 70vh;
+  }
+  .min-h-\[110px\] {
+    min-height: 110px;
+  }
+  .min-h-full {
+    min-height: 100%;
+  }
+  .w-0\.5 {
+    width: calc(var(--spacing) * 0.5);
+  }
+  .w-1 {
+    width: calc(var(--spacing) * 1);
+  }
+  .w-1\.5 {
+    width: calc(var(--spacing) * 1.5);
+  }
+  .w-2 {
+    width: calc(var(--spacing) * 2);
+  }
+  .w-2\.5 {
+    width: calc(var(--spacing) * 2.5);
+  }
+  .w-2\/3 {
+    width: calc(2 / 3 * 100%);
+  }
+  .w-3 {
+    width: calc(var(--spacing) * 3);
+  }
+  .w-3\.5 {
+    width: calc(var(--spacing) * 3.5);
+  }
+  .w-4 {
+    width: calc(var(--spacing) * 4);
+  }
+  .w-5 {
+    width: calc(var(--spacing) * 5);
+  }
+  .w-6 {
+    width: calc(var(--spacing) * 6);
+  }
+  .w-7 {
+    width: calc(var(--spacing) * 7);
+  }
+  .w-8 {
+    width: calc(var(--spacing) * 8);
+  }
+  .w-9 {
+    width: calc(var(--spacing) * 9);
+  }
+  .w-9\/12 {
+    width: calc(9 / 12 * 100%);
+  }
+  .w-10 {
+    width: calc(var(--spacing) * 10);
+  }
+  .w-11\/12 {
+    width: calc(11 / 12 * 100%);
+  }
+  .w-12 {
+    width: calc(var(--spacing) * 12);
+  }
+  .w-16 {
+    width: calc(var(--spacing) * 16);
+  }
+  .w-24 {
+    width: calc(var(--spacing) * 24);
+  }
+  .w-28 {
+    width: calc(var(--spacing) * 28);
+  }
+  .w-56 {
+    width: calc(var(--spacing) * 56);
+  }
+  .w-64 {
+    width: calc(var(--spacing) * 64);
+  }
+  .w-80 {
+    width: calc(var(--spacing) * 80);
+  }
+  .w-\[22px\] {
+    width: 22px;
+  }
+  .w-\[44\%\] {
+    width: 44%;
+  }
+  .w-\[48px\] {
+    width: 48px;
+  }
+  .w-\[56px\] {
+    width: 56px;
+  }
+  .w-\[60px\] {
+    width: 60px;
+  }
+  .w-fit {
+    width: fit-content;
+  }
+  .w-full {
+    width: 100%;
+  }
+  .w-px {
+    width: 1px;
+  }
+  .max-w-2xl {
+    max-width: var(--container-2xl);
+  }
+  .max-w-3xl {
+    max-width: var(--container-3xl);
+  }
+  .max-w-4xl {
+    max-width: var(--container-4xl);
+  }
+  .max-w-5xl {
+    max-width: var(--container-5xl);
+  }
+  .max-w-6xl {
+    max-width: var(--container-6xl);
+  }
+  .max-w-7xl {
+    max-width: var(--container-7xl);
+  }
+  .max-w-\[90\%\] {
+    max-width: 90%;
+  }
+  .max-w-\[95\%\] {
+    max-width: 95%;
+  }
+  .max-w-\[120px\] {
+    max-width: 120px;
+  }
+  .max-w-\[420px\] {
+    max-width: 420px;
+  }
+  .max-w-\[1400px\] {
+    max-width: 1400px;
+  }
+  .max-w-full {
+    max-width: 100%;
+  }
+  .max-w-lg {
+    max-width: var(--container-lg);
+  }
+  .max-w-md {
+    max-width: var(--container-md);
+  }
+  .max-w-prose {
+    max-width: 65ch;
+  }
+  .max-w-xl {
+    max-width: var(--container-xl);
+  }
+  .min-w-0 {
+    min-width: calc(var(--spacing) * 0);
+  }
+  .min-w-9 {
+    min-width: calc(var(--spacing) * 9);
+  }
+  .min-w-14 {
+    min-width: calc(var(--spacing) * 14);
+  }
+  .min-w-\[3\.5rem\] {
+    min-width: 3.5rem;
+  }
+  .min-w-\[12rem\] {
+    min-width: 12rem;
+  }
+  .min-w-\[28px\] {
+    min-width: 28px;
+  }
+  .min-w-\[60px\] {
+    min-width: 60px;
+  }
+  .min-w-\[78px\] {
+    min-width: 78px;
+  }
+  .min-w-\[140px\] {
+    min-width: 140px;
+  }
+  .min-w-\[640px\] {
+    min-width: 640px;
+  }
+  .min-w-\[680px\] {
+    min-width: 680px;
+  }
+  .min-w-\[760px\] {
+    min-width: 760px;
+  }
+  .min-w-\[900px\] {
+    min-width: 900px;
+  }
+  .min-w-full {
+    min-width: 100%;
+  }
+  .flex-1 {
+    flex: 1;
+  }
+  .flex-none {
+    flex: none;
+  }
+  .flex-shrink-0 {
+    flex-shrink: 0;
+  }
+  .shrink {
+    flex-shrink: 1;
+  }
+  .shrink-0 {
+    flex-shrink: 0;
+  }
+  .grow {
+    flex-grow: 1;
+  }
+  .basis-full {
+    flex-basis: 100%;
+  }
+  .table-fixed {
+    table-layout: fixed;
+  }
+  .border-collapse {
+    border-collapse: collapse;
+  }
+  .border-separate {
+    border-collapse: separate;
+  }
+  .border-spacing-y-1 {
+    --tw-border-spacing-y: calc(var(--spacing) * 1);
+    border-spacing: var(--tw-border-spacing-x) var(--tw-border-spacing-y);
+  }
+  .-translate-x-1\/2 {
+    --tw-translate-x: calc(calc(1 / 2 * 100%) * -1);
+    translate: var(--tw-translate-x) var(--tw-translate-y);
+  }
+  .-translate-y-1\/2 {
+    --tw-translate-y: calc(calc(1 / 2 * 100%) * -1);
+    translate: var(--tw-translate-x) var(--tw-translate-y);
+  }
+  .rotate-180 {
+    rotate: 180deg;
+  }
+  .transform {
+    transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,) var(--tw-skew-y,);
+  }
+  .animate-pulse {
+    animation: var(--animate-pulse);
+  }
+  .cursor-pointer {
+    cursor: pointer;
+  }
+  .touch-manipulation {
+    touch-action: manipulation;
+  }
+  .touch-none {
+    touch-action: none;
+  }
+  .resize {
+    resize: both;
+  }
+  .resize-none {
+    resize: none;
+  }
+  .resize-y {
+    resize: vertical;
+  }
+  .scroll-mt-4 {
+    scroll-margin-top: calc(var(--spacing) * 4);
+  }
+  .scroll-mt-24 {
+    scroll-margin-top: calc(var(--spacing) * 24);
+  }
+  .list-inside {
+    list-style-position: inside;
+  }
+  .list-decimal {
+    list-style-type: decimal;
+  }
+  .list-disc {
+    list-style-type: disc;
+  }
+  .list-none {
+    list-style-type: none;
+  }
+  .appearance-none {
+    appearance: none;
+  }
+  .grid-cols-1 {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+  .grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .grid-cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .grid-cols-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .grid-cols-\[1fr_auto_auto\] {
+    grid-template-columns: 1fr auto auto;
+  }
+  .grid-cols-\[1fr_auto_auto_auto\] {
+    grid-template-columns: 1fr auto auto auto;
+  }
+  .grid-cols-\[3rem_1fr_3rem_6rem\] {
+    grid-template-columns: 3rem 1fr 3rem 6rem;
+  }
+  .grid-cols-\[3rem_1fr_4rem\] {
+    grid-template-columns: 3rem 1fr 4rem;
+  }
+  .grid-cols-\[28px_100px_1fr_56px\] {
+    grid-template-columns: 28px 100px 1fr 56px;
+  }
+  .grid-cols-\[44px_1fr_56px_2fr\] {
+    grid-template-columns: 44px 1fr 56px 2fr;
+  }
+  .grid-cols-\[64px_1fr_auto\] {
+    grid-template-columns: 64px 1fr auto;
+  }
+  .grid-cols-\[160px_1fr_60px\] {
+    grid-template-columns: 160px 1fr 60px;
+  }
+  .grid-cols-\[auto_1fr\] {
+    grid-template-columns: auto 1fr;
+  }
+  .grid-cols-\[minmax\(0\,1fr\)\] {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .grid-cols-\[minmax\(0\,1fr\)_38\%_2\.5rem\] {
+    grid-template-columns: minmax(0,1fr) 38% 2.5rem;
+  }
+  .grid-cols-\[minmax\(0\,1fr\)_auto\] {
+    grid-template-columns: minmax(0,1fr) auto;
+  }
+  .grid-cols-\[minmax\(0\,15rem\)_4rem_9rem_minmax\(0\,1fr\)\] {
+    grid-template-columns: minmax(0,15rem) 4rem 9rem minmax(0,1fr);
+  }
+  .flex-col {
+    flex-direction: column;
+  }
+  .flex-wrap {
+    flex-wrap: wrap;
+  }
+  .items-baseline {
+    align-items: baseline;
+  }
+  .items-center {
+    align-items: center;
+  }
+  .items-end {
+    align-items: flex-end;
+  }
+  .items-start {
+    align-items: flex-start;
+  }
+  .justify-between {
+    justify-content: space-between;
+  }
+  .justify-center {
+    justify-content: center;
+  }
+  .justify-end {
+    justify-content: flex-end;
+  }
+  .justify-start {
+    justify-content: flex-start;
+  }
+  .gap-0\.5 {
+    gap: calc(var(--spacing) * 0.5);
+  }
+  .gap-1 {
+    gap: calc(var(--spacing) * 1);
+  }
+  .gap-1\.5 {
+    gap: calc(var(--spacing) * 1.5);
+  }
+  .gap-2 {
+    gap: calc(var(--spacing) * 2);
+  }
+  .gap-2\.5 {
+    gap: calc(var(--spacing) * 2.5);
+  }
+  .gap-3 {
+    gap: calc(var(--spacing) * 3);
+  }
+  .gap-4 {
+    gap: calc(var(--spacing) * 4);
+  }
+  .gap-5 {
+    gap: calc(var(--spacing) * 5);
+  }
+  .gap-6 {
+    gap: calc(var(--spacing) * 6);
+  }
+  .gap-7 {
+    gap: calc(var(--spacing) * 7);
+  }
+  .gap-8 {
+    gap: calc(var(--spacing) * 8);
+  }
+  .gap-10 {
+    gap: calc(var(--spacing) * 10);
+  }
+  .gap-px {
+    gap: 1px;
+  }
+  .space-y-0\.5 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 0.5) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 0.5) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-1 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 1) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 1) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-1\.5 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 1.5) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 1.5) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-2 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 2) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 2) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-2\.5 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 2.5) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 2.5) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-3 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 3) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 3) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-4 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 4) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 4) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-5 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 5) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 5) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-6 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 6) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 6) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-8 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 8) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 8) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-12 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 12) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 12) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .gap-x-2 {
+    column-gap: calc(var(--spacing) * 2);
+  }
+  .gap-x-3 {
+    column-gap: calc(var(--spacing) * 3);
+  }
+  .gap-x-4 {
+    column-gap: calc(var(--spacing) * 4);
+  }
+  .gap-x-5 {
+    column-gap: calc(var(--spacing) * 5);
+  }
+  .gap-x-6 {
+    column-gap: calc(var(--spacing) * 6);
+  }
+  .-space-x-1 {
+    :where(& > :not(:last-child)) {
+      --tw-space-x-reverse: 0;
+      margin-inline-start: calc(calc(var(--spacing) * -1) * var(--tw-space-x-reverse));
+      margin-inline-end: calc(calc(var(--spacing) * -1) * calc(1 - var(--tw-space-x-reverse)));
+    }
+  }
+  .gap-y-0\.5 {
+    row-gap: calc(var(--spacing) * 0.5);
+  }
+  .gap-y-1 {
+    row-gap: calc(var(--spacing) * 1);
+  }
+  .gap-y-1\.5 {
+    row-gap: calc(var(--spacing) * 1.5);
+  }
+  .gap-y-2 {
+    row-gap: calc(var(--spacing) * 2);
+  }
+  .gap-y-3 {
+    row-gap: calc(var(--spacing) * 3);
+  }
+  .divide-y {
+    :where(& > :not(:last-child)) {
+      --tw-divide-y-reverse: 0;
+      border-bottom-style: var(--tw-border-style);
+      border-top-style: var(--tw-border-style);
+      border-top-width: calc(1px * var(--tw-divide-y-reverse));
+      border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
+    }
+  }
+  .divide-border-soft {
+    :where(& > :not(:last-child)) {
+      border-color: var(--border-soft);
+    }
+  }
+  .self-end {
+    align-self: flex-end;
+  }
+  .self-start {
+    align-self: flex-start;
+  }
+  .truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .overflow-auto {
+    overflow: auto;
+  }
+  .overflow-hidden {
+    overflow: hidden;
+  }
+  .overflow-x-auto {
+    overflow-x: auto;
+  }
+  .overflow-y-auto {
+    overflow-y: auto;
+  }
+  .rounded {
+    border-radius: 0.25rem;
+  }
+  .rounded-2xl {
+    border-radius: var(--radius-2xl);
+  }
+  .rounded-full {
+    border-radius: calc(infinity * 1px);
+  }
+  .rounded-lg {
+    border-radius: var(--radius-lg);
+  }
+  .rounded-md {
+    border-radius: var(--radius-md);
+  }
+  .rounded-sm {
+    border-radius: var(--radius-sm);
+  }
+  .rounded-xl {
+    border-radius: var(--radius-xl);
+  }
+  .rounded-t-lg {
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
+  }
+  .rounded-t-sm {
+    border-top-left-radius: var(--radius-sm);
+    border-top-right-radius: var(--radius-sm);
+  }
+  .rounded-l-full {
+    border-top-left-radius: calc(infinity * 1px);
+    border-bottom-left-radius: calc(infinity * 1px);
+  }
+  .border {
+    border-style: var(--tw-border-style);
+    border-width: 1px;
+  }
+  .border-2 {
+    border-style: var(--tw-border-style);
+    border-width: 2px;
+  }
+  .border-t {
+    border-top-style: var(--tw-border-style);
+    border-top-width: 1px;
+  }
+  .border-t-2 {
+    border-top-style: var(--tw-border-style);
+    border-top-width: 2px;
+  }
+  .border-b {
+    border-bottom-style: var(--tw-border-style);
+    border-bottom-width: 1px;
+  }
+  .border-l-2 {
+    border-left-style: var(--tw-border-style);
+    border-left-width: 2px;
+  }
+  .border-l-4 {
+    border-left-style: var(--tw-border-style);
+    border-left-width: 4px;
+  }
+  .border-dashed {
+    --tw-border-style: dashed;
+    border-style: dashed;
+  }
+  .border-\[\#2a2a2a\] {
+    border-color: #2a2a2a;
+  }
+  .border-\[color\:\#a78bfa\]\/30 {
+    border-color: color-mix(in oklab, #a78bfa 30%, transparent);
+  }
+  .border-\[color\:\#a78bfa\]\/40 {
+    border-color: color-mix(in oklab, #a78bfa 40%, transparent);
+  }
+  .border-\[color\:\#a78bfa\]\/60 {
+    border-color: color-mix(in oklab, #a78bfa 60%, transparent);
+  }
+  .border-\[color\:\#a78bfa\]\/70 {
+    border-color: color-mix(in oklab, #a78bfa 70%, transparent);
+  }
+  .border-accent {
+    border-color: var(--accent);
+  }
+  .border-accent\/20 {
+    border-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--accent) 20%, transparent);
+    }
+  }
+  .border-accent\/30 {
+    border-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--accent) 30%, transparent);
+    }
+  }
+  .border-accent\/40 {
+    border-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+    }
+  }
+  .border-accent\/50 {
+    border-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--accent) 50%, transparent);
+    }
+  }
+  .border-accent\/60 {
+    border-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+    }
+  }
+  .border-accent\/70 {
+    border-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--accent) 70%, transparent);
+    }
+  }
+  .border-border-soft {
+    border-color: var(--border-soft);
+  }
+  .border-border-soft\/50 {
+    border-color: var(--border-soft);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--border-soft) 50%, transparent);
+    }
+  }
+  .border-border-strong {
+    border-color: var(--border-strong);
+  }
+  .border-danger {
+    border-color: var(--danger);
+  }
+  .border-danger\/20 {
+    border-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--danger) 20%, transparent);
+    }
+  }
+  .border-danger\/30 {
+    border-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--danger) 30%, transparent);
+    }
+  }
+  .border-danger\/40 {
+    border-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--danger) 40%, transparent);
+    }
+  }
+  .border-danger\/50 {
+    border-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--danger) 50%, transparent);
+    }
+  }
+  .border-danger\/60 {
+    border-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--danger) 60%, transparent);
+    }
+  }
+  .border-foreground {
+    border-color: var(--foreground);
+  }
+  .border-foreground\/25 {
+    border-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+    }
+  }
+  .border-muted-2 {
+    border-color: var(--muted-2);
+  }
+  .border-muted-2\/60 {
+    border-color: var(--muted-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--muted-2) 60%, transparent);
+    }
+  }
+  .border-success\/20 {
+    border-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--success) 20%, transparent);
+    }
+  }
+  .border-success\/30 {
+    border-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--success) 30%, transparent);
+    }
+  }
+  .border-success\/40 {
+    border-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--success) 40%, transparent);
+    }
+  }
+  .border-success\/50 {
+    border-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--success) 50%, transparent);
+    }
+  }
+  .border-success\/60 {
+    border-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--success) 60%, transparent);
+    }
+  }
+  .border-success\/70 {
+    border-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--success) 70%, transparent);
+    }
+  }
+  .border-surface {
+    border-color: var(--surface);
+  }
+  .border-warning {
+    border-color: var(--warning);
+  }
+  .border-warning\/30 {
+    border-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--warning) 30%, transparent);
+    }
+  }
+  .border-warning\/40 {
+    border-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+    }
+  }
+  .border-warning\/50 {
+    border-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--warning) 50%, transparent);
+    }
+  }
+  .border-warning\/60 {
+    border-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--warning) 60%, transparent);
+    }
+  }
+  .bg-\[\#0a0a0a\] {
+    background-color: #0a0a0a;
+  }
+  .bg-\[\#00e5a0\] {
+    background-color: #00e5a0;
+  }
+  .bg-\[\#141414\] {
+    background-color: #141414;
+  }
+  .bg-\[color\:\#a78bfa\] {
+    background-color: #a78bfa;
+  }
+  .bg-\[color\:\#a78bfa\]\/5 {
+    background-color: color-mix(in oklab, #a78bfa 5%, transparent);
+  }
+  .bg-\[color\:\#a78bfa\]\/10 {
+    background-color: color-mix(in oklab, #a78bfa 10%, transparent);
+  }
+  .bg-\[color\:\#a78bfa\]\/25 {
+    background-color: color-mix(in oklab, #a78bfa 25%, transparent);
+  }
+  .bg-\[rgb\(12\,10\,8\)\] {
+    background-color: rgb(12,10,8);
+  }
+  .bg-\[rgb\(15\,13\,10\)\] {
+    background-color: rgb(15,13,10);
+  }
+  .bg-\[rgb\(18\,16\,12\)\] {
+    background-color: rgb(18,16,12);
+  }
+  .bg-\[rgb\(20\,18\,14\)\] {
+    background-color: rgb(20,18,14);
+  }
+  .bg-\[rgb\(40\,38\,34\)\] {
+    background-color: rgb(40,38,34);
+  }
+  .bg-accent {
+    background-color: var(--accent);
+  }
+  .bg-accent\/5 {
+    background-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--accent) 5%, transparent);
+    }
+  }
+  .bg-accent\/10 {
+    background-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--accent) 10%, transparent);
+    }
+  }
+  .bg-accent\/15 {
+    background-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--accent) 15%, transparent);
+    }
+  }
+  .bg-accent\/20 {
+    background-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--accent) 20%, transparent);
+    }
+  }
+  .bg-accent\/35 {
+    background-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--accent) 35%, transparent);
+    }
+  }
+  .bg-accent\/60 {
+    background-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--accent) 60%, transparent);
+    }
+  }
+  .bg-accent\/70 {
+    background-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--accent) 70%, transparent);
+    }
+  }
+  .bg-amber-500 {
+    background-color: var(--color-amber-500);
+  }
+  .bg-background {
+    background-color: var(--background);
+  }
+  .bg-background\/40 {
+    background-color: var(--background);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--background) 40%, transparent);
+    }
+  }
+  .bg-background\/80 {
+    background-color: var(--background);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--background) 80%, transparent);
+    }
+  }
+  .bg-background\/95 {
+    background-color: var(--background);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--background) 95%, transparent);
+    }
+  }
+  .bg-black\/40 {
+    background-color: color-mix(in srgb, #000 40%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-black) 40%, transparent);
+    }
+  }
+  .bg-black\/70 {
+    background-color: color-mix(in srgb, #000 70%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-black) 70%, transparent);
+    }
+  }
+  .bg-blue-400 {
+    background-color: var(--color-blue-400);
+  }
+  .bg-border-soft {
+    background-color: var(--border-soft);
+  }
+  .bg-border-soft\/30 {
+    background-color: var(--border-soft);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--border-soft) 30%, transparent);
+    }
+  }
+  .bg-border-soft\/60 {
+    background-color: var(--border-soft);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--border-soft) 60%, transparent);
+    }
+  }
+  .bg-border-strong {
+    background-color: var(--border-strong);
+  }
+  .bg-danger {
+    background-color: var(--danger);
+  }
+  .bg-danger\/5 {
+    background-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--danger) 5%, transparent);
+    }
+  }
+  .bg-danger\/10 {
+    background-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--danger) 10%, transparent);
+    }
+  }
+  .bg-danger\/20 {
+    background-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--danger) 20%, transparent);
+    }
+  }
+  .bg-danger\/40 {
+    background-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--danger) 40%, transparent);
+    }
+  }
+  .bg-danger\/50 {
+    background-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--danger) 50%, transparent);
+    }
+  }
+  .bg-danger\/70 {
+    background-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--danger) 70%, transparent);
+    }
+  }
+  .bg-danger\/80 {
+    background-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--danger) 80%, transparent);
+    }
+  }
+  .bg-emerald-100 {
+    background-color: var(--color-emerald-100);
+  }
+  .bg-emerald-700 {
+    background-color: var(--color-emerald-700);
+  }
+  .bg-foreground {
+    background-color: var(--foreground);
+  }
+  .bg-foreground\/10 {
+    background-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+    }
+  }
+  .bg-foreground\/20 {
+    background-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+    }
+  }
+  .bg-foreground\/40 {
+    background-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--foreground) 40%, transparent);
+    }
+  }
+  .bg-foreground\/\[0\.04\] {
+    background-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+    }
+  }
+  .bg-muted-2 {
+    background-color: var(--muted-2);
+  }
+  .bg-muted-2\/15 {
+    background-color: var(--muted-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--muted-2) 15%, transparent);
+    }
+  }
+  .bg-muted-2\/30 {
+    background-color: var(--muted-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--muted-2) 30%, transparent);
+    }
+  }
+  .bg-muted-2\/40 {
+    background-color: var(--muted-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--muted-2) 40%, transparent);
+    }
+  }
+  .bg-muted-2\/50 {
+    background-color: var(--muted-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--muted-2) 50%, transparent);
+    }
+  }
+  .bg-muted\/15 {
+    background-color: var(--muted);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--muted) 15%, transparent);
+    }
+  }
+  .bg-muted\/30 {
+    background-color: var(--muted);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--muted) 30%, transparent);
+    }
+  }
+  .bg-red-100 {
+    background-color: var(--color-red-100);
+  }
+  .bg-stone-100 {
+    background-color: var(--color-stone-100);
+  }
+  .bg-success {
+    background-color: var(--success);
+  }
+  .bg-success\/5 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 5%, transparent);
+    }
+  }
+  .bg-success\/10 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 10%, transparent);
+    }
+  }
+  .bg-success\/15 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 15%, transparent);
+    }
+  }
+  .bg-success\/20 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 20%, transparent);
+    }
+  }
+  .bg-success\/30 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 30%, transparent);
+    }
+  }
+  .bg-success\/40 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 40%, transparent);
+    }
+  }
+  .bg-success\/45 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 45%, transparent);
+    }
+  }
+  .bg-success\/50 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 50%, transparent);
+    }
+  }
+  .bg-success\/60 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 60%, transparent);
+    }
+  }
+  .bg-success\/70 {
+    background-color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--success) 70%, transparent);
+    }
+  }
+  .bg-surface {
+    background-color: var(--surface);
+  }
+  .bg-surface-2 {
+    background-color: var(--surface-2);
+  }
+  .bg-surface-2\/40 {
+    background-color: var(--surface-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--surface-2) 40%, transparent);
+    }
+  }
+  .bg-surface\/30 {
+    background-color: var(--surface);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--surface) 30%, transparent);
+    }
+  }
+  .bg-surface\/40 {
+    background-color: var(--surface);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--surface) 40%, transparent);
+    }
+  }
+  .bg-surface\/50 {
+    background-color: var(--surface);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--surface) 50%, transparent);
+    }
+  }
+  .bg-surface\/60 {
+    background-color: var(--surface);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--surface) 60%, transparent);
+    }
+  }
+  .bg-surface\/95 {
+    background-color: var(--surface);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--surface) 95%, transparent);
+    }
+  }
+  .bg-transparent {
+    background-color: transparent;
+  }
+  .bg-violet-400 {
+    background-color: var(--color-violet-400);
+  }
+  .bg-warning {
+    background-color: var(--warning);
+  }
+  .bg-warning\/5 {
+    background-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--warning) 5%, transparent);
+    }
+  }
+  .bg-warning\/10 {
+    background-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--warning) 10%, transparent);
+    }
+  }
+  .bg-warning\/15 {
+    background-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--warning) 15%, transparent);
+    }
+  }
+  .bg-warning\/20 {
+    background-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--warning) 20%, transparent);
+    }
+  }
+  .bg-warning\/40 {
+    background-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--warning) 40%, transparent);
+    }
+  }
+  .bg-warning\/70 {
+    background-color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--warning) 70%, transparent);
+    }
+  }
+  .bg-gradient-to-br {
+    --tw-gradient-position: to bottom right in oklab;
+    background-image: linear-gradient(var(--tw-gradient-stops));
+  }
+  .from-\[rgb\(28\,22\,12\)\] {
+    --tw-gradient-from: rgb(28,22,12);
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+  .to-\[rgb\(15\,13\,10\)\] {
+    --tw-gradient-to: rgb(15,13,10);
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+  .fill-current {
+    fill: currentcolor;
+  }
+  .fill-muted-2 {
+    fill: var(--muted-2);
+  }
+  .p-1 {
+    padding: calc(var(--spacing) * 1);
+  }
+  .p-2 {
+    padding: calc(var(--spacing) * 2);
+  }
+  .p-2\.5 {
+    padding: calc(var(--spacing) * 2.5);
+  }
+  .p-3 {
+    padding: calc(var(--spacing) * 3);
+  }
+  .p-3\.5 {
+    padding: calc(var(--spacing) * 3.5);
+  }
+  .p-4 {
+    padding: calc(var(--spacing) * 4);
+  }
+  .p-5 {
+    padding: calc(var(--spacing) * 5);
+  }
+  .p-6 {
+    padding: calc(var(--spacing) * 6);
+  }
+  .px-0 {
+    padding-inline: calc(var(--spacing) * 0);
+  }
+  .px-0\.5 {
+    padding-inline: calc(var(--spacing) * 0.5);
+  }
+  .px-1 {
+    padding-inline: calc(var(--spacing) * 1);
+  }
+  .px-1\.5 {
+    padding-inline: calc(var(--spacing) * 1.5);
+  }
+  .px-2 {
+    padding-inline: calc(var(--spacing) * 2);
+  }
+  .px-2\.5 {
+    padding-inline: calc(var(--spacing) * 2.5);
+  }
+  .px-3 {
+    padding-inline: calc(var(--spacing) * 3);
+  }
+  .px-3\.5 {
+    padding-inline: calc(var(--spacing) * 3.5);
+  }
+  .px-4 {
+    padding-inline: calc(var(--spacing) * 4);
+  }
+  .px-5 {
+    padding-inline: calc(var(--spacing) * 5);
+  }
+  .px-6 {
+    padding-inline: calc(var(--spacing) * 6);
+  }
+  .py-0 {
+    padding-block: calc(var(--spacing) * 0);
+  }
+  .py-0\.5 {
+    padding-block: calc(var(--spacing) * 0.5);
+  }
+  .py-1 {
+    padding-block: calc(var(--spacing) * 1);
+  }
+  .py-1\.5 {
+    padding-block: calc(var(--spacing) * 1.5);
+  }
+  .py-2 {
+    padding-block: calc(var(--spacing) * 2);
+  }
+  .py-2\.5 {
+    padding-block: calc(var(--spacing) * 2.5);
+  }
+  .py-3 {
+    padding-block: calc(var(--spacing) * 3);
+  }
+  .py-4 {
+    padding-block: calc(var(--spacing) * 4);
+  }
+  .py-5 {
+    padding-block: calc(var(--spacing) * 5);
+  }
+  .py-6 {
+    padding-block: calc(var(--spacing) * 6);
+  }
+  .py-7 {
+    padding-block: calc(var(--spacing) * 7);
+  }
+  .py-8 {
+    padding-block: calc(var(--spacing) * 8);
+  }
+  .py-10 {
+    padding-block: calc(var(--spacing) * 10);
+  }
+  .py-12 {
+    padding-block: calc(var(--spacing) * 12);
+  }
+  .py-14 {
+    padding-block: calc(var(--spacing) * 14);
+  }
+  .py-16 {
+    padding-block: calc(var(--spacing) * 16);
+  }
+  .py-20 {
+    padding-block: calc(var(--spacing) * 20);
+  }
+  .py-24 {
+    padding-block: calc(var(--spacing) * 24);
+  }
+  .py-px {
+    padding-block: 1px;
+  }
+  .pt-2 {
+    padding-top: calc(var(--spacing) * 2);
+  }
+  .pt-2\.5 {
+    padding-top: calc(var(--spacing) * 2.5);
+  }
+  .pt-3 {
+    padding-top: calc(var(--spacing) * 3);
+  }
+  .pt-4 {
+    padding-top: calc(var(--spacing) * 4);
+  }
+  .pt-5 {
+    padding-top: calc(var(--spacing) * 5);
+  }
+  .pt-6 {
+    padding-top: calc(var(--spacing) * 6);
+  }
+  .pt-8 {
+    padding-top: calc(var(--spacing) * 8);
+  }
+  .pt-10 {
+    padding-top: calc(var(--spacing) * 10);
+  }
+  .pt-14 {
+    padding-top: calc(var(--spacing) * 14);
+  }
+  .pt-16 {
+    padding-top: calc(var(--spacing) * 16);
+  }
+  .pr-2 {
+    padding-right: calc(var(--spacing) * 2);
+  }
+  .pr-4 {
+    padding-right: calc(var(--spacing) * 4);
+  }
+  .pb-1 {
+    padding-bottom: calc(var(--spacing) * 1);
+  }
+  .pb-1\.5 {
+    padding-bottom: calc(var(--spacing) * 1.5);
+  }
+  .pb-2 {
+    padding-bottom: calc(var(--spacing) * 2);
+  }
+  .pb-4 {
+    padding-bottom: calc(var(--spacing) * 4);
+  }
+  .pb-5 {
+    padding-bottom: calc(var(--spacing) * 5);
+  }
+  .pb-6 {
+    padding-bottom: calc(var(--spacing) * 6);
+  }
+  .pb-8 {
+    padding-bottom: calc(var(--spacing) * 8);
+  }
+  .pb-10 {
+    padding-bottom: calc(var(--spacing) * 10);
+  }
+  .pb-12 {
+    padding-bottom: calc(var(--spacing) * 12);
+  }
+  .pb-14 {
+    padding-bottom: calc(var(--spacing) * 14);
+  }
+  .pb-16 {
+    padding-bottom: calc(var(--spacing) * 16);
+  }
+  .pb-32 {
+    padding-bottom: calc(var(--spacing) * 32);
+  }
+  .pl-1 {
+    padding-left: calc(var(--spacing) * 1);
+  }
+  .pl-1\.5 {
+    padding-left: calc(var(--spacing) * 1.5);
+  }
+  .pl-2 {
+    padding-left: calc(var(--spacing) * 2);
+  }
+  .pl-4 {
+    padding-left: calc(var(--spacing) * 4);
+  }
+  .pl-5 {
+    padding-left: calc(var(--spacing) * 5);
+  }
+  .pl-\[130px\] {
+    padding-left: 130px;
+  }
+  .text-center {
+    text-align: center;
+  }
+  .text-left {
+    text-align: left;
+  }
+  .text-right {
+    text-align: right;
+  }
+  .align-middle {
+    vertical-align: middle;
+  }
+  .align-top {
+    vertical-align: top;
+  }
+  .font-mono {
+    font-family: var(--font-geist-mono);
+  }
+  .font-serif {
+    font-family: var(--font-serif);
+  }
+  .text-2xl {
+    font-size: var(--text-2xl);
+    line-height: var(--tw-leading, var(--text-2xl--line-height));
+  }
+  .text-3xl {
+    font-size: var(--text-3xl);
+    line-height: var(--tw-leading, var(--text-3xl--line-height));
+  }
+  .text-4xl {
+    font-size: var(--text-4xl);
+    line-height: var(--tw-leading, var(--text-4xl--line-height));
+  }
+  .text-5xl {
+    font-size: var(--text-5xl);
+    line-height: var(--tw-leading, var(--text-5xl--line-height));
+  }
+  .text-base {
+    font-size: var(--text-base);
+    line-height: var(--tw-leading, var(--text-base--line-height));
+  }
+  .text-lg {
+    font-size: var(--text-lg);
+    line-height: var(--tw-leading, var(--text-lg--line-height));
+  }
+  .text-sm {
+    font-size: var(--text-sm);
+    line-height: var(--tw-leading, var(--text-sm--line-height));
+  }
+  .text-xl {
+    font-size: var(--text-xl);
+    line-height: var(--tw-leading, var(--text-xl--line-height));
+  }
+  .text-xs {
+    font-size: var(--text-xs);
+    line-height: var(--tw-leading, var(--text-xs--line-height));
+  }
+  .text-\[8px\] {
+    font-size: 8px;
+  }
+  .text-\[9px\] {
+    font-size: 9px;
+  }
+  .text-\[10px\] {
+    font-size: 10px;
+  }
+  .text-\[11px\] {
+    font-size: 11px;
+  }
+  .text-\[12px\] {
+    font-size: 12px;
+  }
+  .text-\[13px\] {
+    font-size: 13px;
+  }
+  .text-\[14px\] {
+    font-size: 14px;
+  }
+  .text-\[15px\] {
+    font-size: 15px;
+  }
+  .text-\[16px\] {
+    font-size: 16px;
+  }
+  .text-\[20px\] {
+    font-size: 20px;
+  }
+  .text-\[28px\] {
+    font-size: 28px;
+  }
+  .leading-\[1\.1\] {
+    --tw-leading: 1.1;
+    line-height: 1.1;
+  }
+  .leading-\[1\.08\] {
+    --tw-leading: 1.08;
+    line-height: 1.08;
+  }
+  .leading-none {
+    --tw-leading: 1;
+    line-height: 1;
+  }
+  .leading-relaxed {
+    --tw-leading: var(--leading-relaxed);
+    line-height: var(--leading-relaxed);
+  }
+  .leading-snug {
+    --tw-leading: var(--leading-snug);
+    line-height: var(--leading-snug);
+  }
+  .leading-tight {
+    --tw-leading: var(--leading-tight);
+    line-height: var(--leading-tight);
+  }
+  .font-bold {
+    --tw-font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-bold);
+  }
+  .font-extrabold {
+    --tw-font-weight: var(--font-weight-extrabold);
+    font-weight: var(--font-weight-extrabold);
+  }
+  .font-medium {
+    --tw-font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-medium);
+  }
+  .font-normal {
+    --tw-font-weight: var(--font-weight-normal);
+    font-weight: var(--font-weight-normal);
+  }
+  .font-semibold {
+    --tw-font-weight: var(--font-weight-semibold);
+    font-weight: var(--font-weight-semibold);
+  }
+  .tracking-\[0\.1em\] {
+    --tw-tracking: 0.1em;
+    letter-spacing: 0.1em;
+  }
+  .tracking-\[0\.2em\] {
+    --tw-tracking: 0.2em;
+    letter-spacing: 0.2em;
+  }
+  .tracking-\[0\.06em\] {
+    --tw-tracking: 0.06em;
+    letter-spacing: 0.06em;
+  }
+  .tracking-\[0\.08em\] {
+    --tw-tracking: 0.08em;
+    letter-spacing: 0.08em;
+  }
+  .tracking-\[0\.12em\] {
+    --tw-tracking: 0.12em;
+    letter-spacing: 0.12em;
+  }
+  .tracking-\[0\.14em\] {
+    --tw-tracking: 0.14em;
+    letter-spacing: 0.14em;
+  }
+  .tracking-\[0\.16em\] {
+    --tw-tracking: 0.16em;
+    letter-spacing: 0.16em;
+  }
+  .tracking-\[0\.18em\] {
+    --tw-tracking: 0.18em;
+    letter-spacing: 0.18em;
+  }
+  .tracking-\[0\.22em\] {
+    --tw-tracking: 0.22em;
+    letter-spacing: 0.22em;
+  }
+  .tracking-normal {
+    --tw-tracking: var(--tracking-normal);
+    letter-spacing: var(--tracking-normal);
+  }
+  .tracking-tight {
+    --tw-tracking: var(--tracking-tight);
+    letter-spacing: var(--tracking-tight);
+  }
+  .tracking-wider {
+    --tw-tracking: var(--tracking-wider);
+    letter-spacing: var(--tracking-wider);
+  }
+  .break-words {
+    overflow-wrap: break-word;
+  }
+  .whitespace-nowrap {
+    white-space: nowrap;
+  }
+  .whitespace-pre-wrap {
+    white-space: pre-wrap;
+  }
+  .text-\[\#737373\] {
+    color: #737373;
+  }
+  .text-\[\#D4A24C\] {
+    color: #D4A24C;
+  }
+  .text-\[\#e5e5e5\] {
+    color: #e5e5e5;
+  }
+  .text-\[\#ef4444\] {
+    color: #ef4444;
+  }
+  .text-\[color\:\#a78bfa\] {
+    color: #a78bfa;
+  }
+  .text-accent {
+    color: var(--accent);
+  }
+  .text-accent\/70 {
+    color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      color: color-mix(in oklab, var(--accent) 70%, transparent);
+    }
+  }
+  .text-amber-400 {
+    color: var(--color-amber-400);
+  }
+  .text-amber-500 {
+    color: var(--color-amber-500);
+  }
+  .text-background {
+    color: var(--background);
+  }
+  .text-black {
+    color: var(--color-black);
+  }
+  .text-blue-300 {
+    color: var(--color-blue-300);
+  }
+  .text-border-soft {
+    color: var(--border-soft);
+  }
+  .text-danger {
+    color: var(--danger);
+  }
+  .text-emerald-900 {
+    color: var(--color-emerald-900);
+  }
+  .text-foreground {
+    color: var(--foreground);
+  }
+  .text-foreground\/70 {
+    color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      color: color-mix(in oklab, var(--foreground) 70%, transparent);
+    }
+  }
+  .text-muted {
+    color: var(--muted);
+  }
+  .text-muted-2 {
+    color: var(--muted-2);
+  }
+  .text-muted-2\/70 {
+    color: var(--muted-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      color: color-mix(in oklab, var(--muted-2) 70%, transparent);
+    }
+  }
+  .text-red-800 {
+    color: var(--color-red-800);
+  }
+  .text-stone-600 {
+    color: var(--color-stone-600);
+  }
+  .text-success {
+    color: var(--success);
+  }
+  .text-success\/80 {
+    color: var(--success);
+    @supports (color: color-mix(in lab, red, red)) {
+      color: color-mix(in oklab, var(--success) 80%, transparent);
+    }
+  }
+  .text-violet-300 {
+    color: var(--color-violet-300);
+  }
+  .text-warning {
+    color: var(--warning);
+  }
+  .text-warning\/80 {
+    color: var(--warning);
+    @supports (color: color-mix(in lab, red, red)) {
+      color: color-mix(in oklab, var(--warning) 80%, transparent);
+    }
+  }
+  .text-white {
+    color: var(--color-white);
+  }
+  .text-white\/60 {
+    color: color-mix(in srgb, #fff 60%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      color: color-mix(in oklab, var(--color-white) 60%, transparent);
+    }
+  }
+  .capitalize {
+    text-transform: capitalize;
+  }
+  .lowercase {
+    text-transform: lowercase;
+  }
+  .normal-case {
+    text-transform: none;
+  }
+  .uppercase {
+    text-transform: uppercase;
+  }
+  .italic {
+    font-style: italic;
+  }
+  .not-italic {
+    font-style: normal;
+  }
+  .ordinal {
+    --tw-ordinal: ordinal;
+    font-variant-numeric: var(--tw-ordinal,) var(--tw-slashed-zero,) var(--tw-numeric-figure,) var(--tw-numeric-spacing,) var(--tw-numeric-fraction,);
+  }
+  .tabular-nums {
+    --tw-numeric-spacing: tabular-nums;
+    font-variant-numeric: var(--tw-ordinal,) var(--tw-slashed-zero,) var(--tw-numeric-figure,) var(--tw-numeric-spacing,) var(--tw-numeric-fraction,);
+  }
+  .line-through {
+    text-decoration-line: line-through;
+  }
+  .underline {
+    text-decoration-line: underline;
+  }
+  .decoration-danger\/60 {
+    text-decoration-color: var(--danger);
+    @supports (color: color-mix(in lab, red, red)) {
+      text-decoration-color: color-mix(in oklab, var(--danger) 60%, transparent);
+    }
+  }
+  .decoration-muted-2\/40 {
+    text-decoration-color: var(--muted-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      text-decoration-color: color-mix(in oklab, var(--muted-2) 40%, transparent);
+    }
+  }
+  .decoration-muted-2\/50 {
+    text-decoration-color: var(--muted-2);
+    @supports (color: color-mix(in lab, red, red)) {
+      text-decoration-color: color-mix(in oklab, var(--muted-2) 50%, transparent);
+    }
+  }
+  .decoration-dotted {
+    text-decoration-style: dotted;
+  }
+  .decoration-1 {
+    text-decoration-thickness: 1px;
+  }
+  .underline-offset-2 {
+    text-underline-offset: 2px;
+  }
+  .antialiased {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .accent-accent {
+    accent-color: var(--accent);
+  }
+  .opacity-0 {
+    opacity: 0%;
+  }
+  .opacity-50 {
+    opacity: 50%;
+  }
+  .opacity-60 {
+    opacity: 60%;
+  }
+  .opacity-70 {
+    opacity: 70%;
+  }
+  .opacity-80 {
+    opacity: 80%;
+  }
+  .shadow {
+    --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-2xl {
+    --tw-shadow: 0 25px 50px -12px var(--tw-shadow-color, rgb(0 0 0 / 0.25));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-\[0_0_8px_var\(--color-accent\)\] {
+    --tw-shadow: 0 0 8px var(--tw-shadow-color, var(--color-accent));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-\[inset_0_0_24px_rgba\(80\,200\,140\,0\.12\)\] {
+    --tw-shadow: inset 0 0 24px var(--tw-shadow-color, rgba(80,200,140,0.12));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-\[inset_0_0_24px_rgba\(245\,165\,36\,0\.10\)\] {
+    --tw-shadow: inset 0 0 24px var(--tw-shadow-color, rgba(245,165,36,0.10));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-\[inset_0_0_24px_rgba\(255\,170\,60\,0\.06\)\] {
+    --tw-shadow: inset 0 0 24px var(--tw-shadow-color, rgba(255,170,60,0.06));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-\[inset_0_0_24px_rgba\(255\,180\,80\,0\.12\)\] {
+    --tw-shadow: inset 0 0 24px var(--tw-shadow-color, rgba(255,180,80,0.12));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-lg {
+    --tw-shadow: 0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-xl {
+    --tw-shadow: 0 20px 25px -5px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 8px 10px -6px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-1 {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-2 {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-4 {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(4px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-accent\/15 {
+    --tw-ring-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--accent) 15%, transparent);
+    }
+  }
+  .ring-accent\/40 {
+    --tw-ring-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--accent) 40%, transparent);
+    }
+  }
+  .ring-background {
+    --tw-ring-color: var(--background);
+  }
+  .ring-foreground\/10 {
+    --tw-ring-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+    }
+  }
+  .ring-foreground\/15 {
+    --tw-ring-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--foreground) 15%, transparent);
+    }
+  }
+  .ring-foreground\/70 {
+    --tw-ring-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--foreground) 70%, transparent);
+    }
+  }
+  .ring-success {
+    --tw-ring-color: var(--success);
+  }
+  .outline {
+    outline-style: var(--tw-outline-style);
+    outline-width: 1px;
+  }
+  .blur {
+    --tw-blur: blur(8px);
+    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+  }
+  .drop-shadow-\[0_0_10px_rgba\(255\,180\,80\,0\.35\)\] {
+    --tw-drop-shadow-size: drop-shadow(0 0 10px var(--tw-drop-shadow-color, rgba(255,180,80,0.35)));
+    --tw-drop-shadow: var(--tw-drop-shadow-size);
+    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+  }
+  .invert {
+    --tw-invert: invert(100%);
+    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+  }
+  .filter {
+    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+  }
+  .backdrop-blur {
+    --tw-backdrop-blur: blur(8px);
+    -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
+    backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
+  }
+  .transition {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .transition-\[filter\] {
+    transition-property: filter;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .transition-all {
+    transition-property: all;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .transition-colors {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .transition-transform {
+    transition-property: transform, translate, scale, rotate;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .duration-200 {
+    --tw-duration: 200ms;
+    transition-duration: 200ms;
+  }
+  .outline-none {
+    --tw-outline-style: none;
+    outline-style: none;
+  }
+  .select-none {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .\[aar\:lane-identity\] {
+    aar: lane-identity;
+  }
+  .\[account\:email-lists\] {
+    account: email-lists;
+  }
+  .\[account\:syncFromStripe\] {
+    account: syncFromStripe;
+  }
+  .\[account\:wipe\] {
+    account: wipe;
+  }
+  .\[admin\:refresh-players\] {
+    admin: refresh-players;
+  }
+  .\[argue\:submit\] {
+    argue: submit;
+  }
+  .\[auth\:confirm\] {
+    auth: confirm;
+  }
+  .\[available\:projections\] {
+    available: projections;
+  }
+  .\[backtest\:fetch\] {
+    backtest: fetch;
+  }
+  .\[backtest\:no-proj\] {
+    backtest: no-proj;
+  }
+  .\[backtest\:start-sit\] {
+    backtest: start-sit;
+  }
+  .\[billing-portal\:config\] {
+    billing-portal: config;
+  }
+  .\[brief-signup\:config\] {
+    brief-signup: config;
+  }
+  .\[brief-signup\:create\] {
+    brief-signup: create;
+  }
+  .\[brief-signup\:created\] {
+    brief-signup: created;
+  }
+  .\[brief-signup\:preview\] {
+    brief-signup: preview;
+  }
+  .\[brief-signup\:profile\] {
+    brief-signup: profile;
+  }
+  .\[brief-signup\:signin-link\] {
+    brief-signup: signin-link;
+  }
+  .\[brief-signup\:sleeper\] {
+    brief-signup: sleeper;
+  }
+  .\[brief-signup\:welcome\] {
+    brief-signup: welcome;
+  }
+  .\[briefings\:draft-state\] {
+    briefings: draft-state;
+  }
+  .\[briefings\:run\] {
+    briefings: run;
+  }
+  .\[budget\:check\] {
+    budget: check;
+  }
+  .\[budget\:record\] {
+    budget: record;
+  }
+  .\[budget\:user-month\] {
+    budget: user-month;
+  }
+  .\[build-map\:img\] {
+    build-map: img;
+  }
+  .\[checkout\:no-url\] {
+    checkout: no-url;
+  }
+  .\[checkout\:price-lookup\] {
+    checkout: price-lookup;
+  }
+  .\[checkout\:price-mismatch\] {
+    checkout: price-mismatch;
+  }
+  .\[checkout\:stripe-config\] {
+    checkout: stripe-config;
+  }
+  .\[class-strength\:compute\] {
+    class-strength: compute;
+  }
+  .\[coach\:\*\] {
+    coach: *;
+  }
+  .\[coach\:bracket-kind\] {
+    coach: bracket-kind;
+  }
+  .\[coach\:champion-history\] {
+    coach: champion-history;
+  }
+  .\[coach\:contend-or-sell\] {
+    coach: contend-or-sell;
+  }
+  .\[coach\:decision-synthesis\] {
+    coach: decision-synthesis;
+  }
+  .\[coach\:field-leak\] {
+    coach: field-leak;
+  }
+  .\[coach\:history\] {
+    coach: history;
+  }
+  .\[coach\:injured-starter\] {
+    coach: injured-starter;
+  }
+  .\[coach\:league-read\+inflections\] {
+    coach: league-read+inflections;
+  }
+  .\[coach\:lineup-contradiction\] {
+    coach: lineup-contradiction;
+  }
+  .\[coach\:lineup-unread-claim\] {
+    coach: lineup-unread-claim;
+  }
+  .\[coach\:lineup\] {
+    coach: lineup;
+  }
+  .\[coach\:matchups\] {
+    coach: matchups;
+  }
+  .\[coach\:nfl-state\] {
+    coach: nfl-state;
+  }
+  .\[coach\:opponent-notes\] {
+    coach: opponent-notes;
+  }
+  .\[coach\:ownership\] {
+    coach: ownership;
+  }
+  .\[coach\:persist\] {
+    coach: persist;
+  }
+  .\[coach\:probe\] {
+    coach: probe;
+  }
+  .\[coach\:profile-lookup\] {
+    coach: profile-lookup;
+  }
+  .\[coach\:projections\] {
+    coach: projections;
+  }
+  .\[coach\:resolve-opponent-rosters\] {
+    coach: resolve-opponent-rosters;
+  }
+  .\[coach\:resolve-roster\] {
+    coach: resolve-roster;
+  }
+  .\[coach\:role-openings\] {
+    coach: role-openings;
+  }
+  .\[coach\:roster-room\] {
+    coach: roster-room;
+  }
+  .\[coach\:slow\] {
+    coach: slow;
+  }
+  .\[coach\:trade-closed\] {
+    coach: trade-closed;
+  }
+  .\[coach\:usage\] {
+    coach: usage;
+  }
+  .\[coach\:voice\] {
+    coach: voice;
+  }
+  .\[connect\:save-profile\] {
+    connect: save-profile;
+  }
+  .\[consumption\:day-pass-active\] {
+    consumption: day-pass-active;
+  }
+  .\[consumption\:observe\] {
+    consumption: observe;
+  }
+  .\[consumption\:record\] {
+    consumption: record;
+  }
+  .\[consumption\:spend-ceiling\] {
+    consumption: spend-ceiling;
+  }
+  .\[consumption\:spend-read\] {
+    consumption: spend-read;
+  }
+  .\[cron\:aar-notifications\] {
+    cron: aar-notifications;
+  }
+  .\[decisions\:pick\] {
+    decisions: pick;
+  }
+  .\[decisions\:strategy\] {
+    decisions: strategy;
+  }
+  .\[decisions\:trade\] {
+    decisions: trade;
+  }
+  .\[draft-picks\:skip\] {
+    draft-picks: skip;
+  }
+  .\[email\:compacted\] {
+    email: compacted;
+  }
+  .\[email\:held-row\] {
+    email: held-row;
+  }
+  .\[email\:held\] {
+    email: held;
+  }
+  .\[email\:hold\] {
+    email: hold;
+  }
+  .\[email\:lint-repaired\] {
+    email: lint-repaired;
+  }
+  .\[email\:lint-warn\] {
+    email: lint-warn;
+  }
+  .\[email\:notice-missing\] {
+    email: notice-missing;
+  }
+  .\[email\:notice-record\] {
+    email: notice-record;
+  }
+  .\[email\:preview-only\] {
+    email: preview-only;
+  }
+  .\[email\:send-now\] {
+    email: send-now;
+  }
+  .\[email\:unsubscribe\] {
+    email: unsubscribe;
+  }
+  .\[emailed-claims\:load\] {
+    emailed-claims: load;
+  }
+  .\[emailed-items\:game-day\] {
+    emailed-items: game-day;
+  }
+  .\[emailed-items\:load\] {
+    emailed-items: load;
+  }
+  .\[emailed-items\:lookup\] {
+    emailed-items: lookup;
+  }
+  .\[emailed-items\:previous\] {
+    emailed-items: previous;
+  }
+  .\[emailed-items\:save\] {
+    emailed-items: save;
+  }
+  .\[eval\:look-back\] {
+    eval: look-back;
+  }
+  .\[feedback\:notify\] {
+    feedback: notify;
+  }
+  .\[founder-pro\:seat-count\] {
+    founder-pro: seat-count;
+  }
+  .\[funnel\:insert\] {
+    funnel: insert;
+  }
+  .\[funnel\:record\] {
+    funnel: record;
+  }
+  .\[funnel\:route\] {
+    funnel: route;
+  }
+  .\[game-day\:schedule\] {
+    game-day: schedule;
+  }
+  .\[grid-area\:ev\] {
+    grid-area: ev;
+  }
+  .\[grid-area\:futbar\] {
+    grid-area: futbar;
+  }
+  .\[grid-area\:futlbl\] {
+    grid-area: futlbl;
+  }
+  .\[grid-area\:name\] {
+    grid-area: name;
+  }
+  .\[grid-area\:nowbar\] {
+    grid-area: nowbar;
+  }
+  .\[grid-area\:nowlbl\] {
+    grid-area: nowlbl;
+  }
+  .\[grid-area\:owner\] {
+    grid-area: owner;
+  }
+  .\[grid-area\:rank\] {
+    grid-area: rank;
+  }
+  .\[grid-area\:sub\] {
+    grid-area: sub;
+  }
+  .\[grid-area\:tags\] {
+    grid-area: tags;
+  }
+  .\[grid-template-areas\:\'name_ev\'_\'sub_sub\'_\'tags_tags\'\] {
+    grid-template-areas: 'name ev' 'sub sub' 'tags tags';
+  }
+  .\[grid-template-areas\:\'rank_owner\'_\'nowlbl_nowbar\'_\'futlbl_futbar\'\] {
+    grid-template-areas: 'rank owner' 'nowlbl nowbar' 'futlbl futbar';
+  }
+  .\[growth\:activity\] {
+    growth: activity;
+  }
+  .\[history\:fetch\] {
+    history: fetch;
+  }
+  .\[home\:emailed-link-limited\] {
+    home: emailed-link-limited;
+  }
+  .\[home\:emailed-link\] {
+    home: emailed-link;
+  }
+  .\[home\:preview-limited\] {
+    home: preview-limited;
+  }
+  .\[hub\:adp-projections\] {
+    hub: adp-projections;
+  }
+  .\[hub\:champion-history\] {
+    hub: champion-history;
+  }
+  .\[hub\:class-strength\] {
+    hub: class-strength;
+  }
+  .\[hub\:companion-ledger\] {
+    hub: companion-ledger;
+  }
+  .\[hub\:contender-outlook\] {
+    hub: contender-outlook;
+  }
+  .\[hub\:decision-synthesis\] {
+    hub: decision-synthesis;
+  }
+  .\[hub\:draft-paths\] {
+    hub: draft-paths;
+  }
+  .\[hub\:integrity\] {
+    hub: integrity;
+  }
+  .\[hub\:journal-entries\] {
+    hub: journal-entries;
+  }
+  .\[hub\:last-visit-digest\] {
+    hub: last-visit-digest;
+  }
+  .\[hub\:league-outlook\] {
+    hub: league-outlook;
+  }
+  .\[hub\:league-read\+inflections\] {
+    hub: league-read+inflections;
+  }
+  .\[hub\:opponent-notes\] {
+    hub: opponent-notes;
+  }
+  .\[hub\:opponent-recent-picks\] {
+    hub: opponent-recent-picks;
+  }
+  .\[hub\:opponent-trade-history\] {
+    hub: opponent-trade-history;
+  }
+  .\[hub\:path-commitment\] {
+    hub: path-commitment;
+  }
+  .\[hub\:path-competition\] {
+    hub: path-competition;
+  }
+  .\[hub\:player-enrich\] {
+    hub: player-enrich;
+  }
+  .\[hub\:posture\] {
+    hub: posture;
+  }
+  .\[hub\:ranking-sanity\] {
+    hub: ranking-sanity;
+  }
+  .\[hub\:roster-lane-identity\] {
+    hub: roster-lane-identity;
+  }
+  .\[hub\:strategy-lab\] {
+    hub: strategy-lab;
+  }
+  .\[hub\:trade-opportunities\] {
+    hub: trade-opportunities;
+  }
+  .\[hub\:user-leagues\] {
+    hub: user-leagues;
+  }
+  .\[hub\:week\] {
+    hub: week;
+  }
+  .\[landing\:session-check\] {
+    landing: session-check;
+  }
+  .\[league-doctrine\:read\] {
+    league-doctrine: read;
+  }
+  .\[league-doctrine\:write\] {
+    league-doctrine: write;
+  }
+  .\[league-outlook\:forecast\] {
+    league-outlook: forecast;
+  }
+  .\[league-scout\:bracket\] {
+    league-scout: bracket;
+  }
+  .\[league-scout\:builds\] {
+    league-scout: builds;
+  }
+  .\[league-scout\:champion-history\] {
+    league-scout: champion-history;
+  }
+  .\[league-scout\:load\] {
+    league-scout: load;
+  }
+  .\[league-scout\:nfl-state\] {
+    league-scout: nfl-state;
+  }
+  .\[league-scout\:odds\] {
+    league-scout: odds;
+  }
+  .\[league-scout\:plan\] {
+    league-scout: plan;
+  }
+  .\[lookback\:not-final\] {
+    lookback: not-final;
+  }
+  .\[my-leagues\:live\] {
+    my-leagues: live;
+  }
+  .\[opponent-notes\:create\] {
+    opponent-notes: create;
+  }
+  .\[opponent-notes\:delete\] {
+    opponent-notes: delete;
+  }
+  .\[opponent-notes\:read\] {
+    opponent-notes: read;
+  }
+  .\[ops\:canonical-origin\] {
+    ops: canonical-origin;
+  }
+  .\[ops\:email-approvals\] {
+    ops: email-approvals;
+  }
+  .\[ops\:email-dry-run\] {
+    ops: email-dry-run;
+  }
+  .\[ops\:email-tracking\] {
+    ops: email-tracking;
+  }
+  .\[ops\:funnel-daily\] {
+    ops: funnel-daily;
+  }
+  .\[ops\:funnel\.\.\.\] {
+    ops: funnel...;
+  }
+  .\[ops\:funnel\] {
+    ops: funnel;
+  }
+  .\[ops\:journey-signin\] {
+    ops: journey-signin;
+  }
+  .\[ops\:team-accounts\] {
+    ops: team-accounts;
+  }
+  .\[path\:chronicle\] {
+    path: chronicle;
+  }
+  .\[path\:create\] {
+    path: create;
+  }
+  .\[pick\:draft-state\] {
+    pick: draft-state;
+  }
+  .\[players\:cache\] {
+    players: cache;
+  }
+  .\[players\:skip\] {
+    players: skip;
+  }
+  .\[predictions\:game-line\] {
+    predictions: game-line;
+  }
+  .\[priced-pool\:available\] {
+    priced-pool: available;
+  }
+  .\[priced-pool\:enriched\] {
+    priced-pool: enriched;
+  }
+  .\[priced-pool\:startable-depth\] {
+    priced-pool: startable-depth;
+  }
+  .\[priced-pool\:values\] {
+    priced-pool: values;
+  }
+  .\[product-events\:check\] {
+    product-events: check;
+  }
+  .\[product-events\:count\] {
+    product-events: count;
+  }
+  .\[product-events\:purge\] {
+    product-events: purge;
+  }
+  .\[product-events\:silent\] {
+    product-events: silent;
+  }
+  .\[rankings\:league-context\] {
+    rankings: league-context;
+  }
+  .\[scoring-value\:enriched\] {
+    scoring-value: enriched;
+  }
+  .\[scout\:history\] {
+    scout: history;
+  }
+  .\[scout\:outlook\] {
+    scout: outlook;
+  }
+  .\[scout\:score-team\] {
+    scout: score-team;
+  }
+  .\[scout\:strategy\] {
+    scout: strategy;
+  }
+  .\[scout\:verdict-parse\] {
+    scout: verdict-parse;
+  }
+  .\[scout\:verdict\] {
+    scout: verdict;
+  }
+  .\[shared-verdicts\:create\] {
+    shared-verdicts: create;
+  }
+  .\[signin-link\:config\] {
+    signin-link: config;
+  }
+  .\[signin-link\:error\] {
+    signin-link: error;
+  }
+  .\[signin-link\:generate\] {
+    signin-link: generate;
+  }
+  .\[signin-link\:send\] {
+    signin-link: send;
+  }
+  .\[sim\:players-missing\] {
+    sim: players-missing;
+  }
+  .\[sleeper\:count\] {
+    sleeper: count;
+  }
+  .\[soundboard\:argue\] {
+    soundboard: argue;
+  }
+  .\[soundboard\:read\] {
+    soundboard: read;
+  }
+  .\[soundboard\:save\] {
+    soundboard: save;
+  }
+  .\[soundboard\:suggest\] {
+    soundboard: suggest;
+  }
+  .\[soundboard\:write\] {
+    soundboard: write;
+  }
+  .\[stripe-portal\:created\] {
+    stripe-portal: created;
+  }
+  .\[stripe-portal\:enabled-cancel\] {
+    stripe-portal: enabled-cancel;
+  }
+  .\[stripe-prices\:config\] {
+    stripe-prices: config;
+  }
+  .\[stripe-prices\:created\] {
+    stripe-prices: created;
+  }
+  .\[stripe-prices\:env-lookup\] {
+    stripe-prices: env-lookup;
+  }
+  .\[stripe-prices\:resolve\] {
+    stripe-prices: resolve;
+  }
+  .\[stripe-webhook-health\:config\] {
+    stripe-webhook-health: config;
+  }
+  .\[stripe-webhook-health\:fulfill\] {
+    stripe-webhook-health: fulfill;
+  }
+  .\[stripe-webhook-health\:fulfilled\] {
+    stripe-webhook-health: fulfilled;
+  }
+  .\[stripe-webhook-health\:repair\] {
+    stripe-webhook-health: repair;
+  }
+  .\[stripe-webhook-health\:repaired\] {
+    stripe-webhook-health: repaired;
+  }
+  .\[stripe-webhook-health\:resend\] {
+    stripe-webhook-health: resend;
+  }
+  .\[stripe-webhook-health\:resent\] {
+    stripe-webhook-health: resent;
+  }
+  .\[stripe-webhook-health\:unhealthy\] {
+    stripe-webhook-health: unhealthy;
+  }
+  .\[stripe-webhook\:price-mismatch\] {
+    stripe-webhook: price-mismatch;
+  }
+  .\[stripe\:money-alert\] {
+    stripe: money-alert;
+  }
+  .\[stripe\:webhook\] {
+    stripe: webhook;
+  }
+  .\[subscriptions\:sent-to-opted-out\] {
+    subscriptions: sent-to-opted-out;
+  }
+  .\[suggest\:submit\] {
+    suggest: submit;
+  }
+  .\[team-identity\:comparator\] {
+    team-identity: comparator;
+  }
+  .\[trade\:analysts-ungrounded\] {
+    trade: analysts-ungrounded;
+  }
+  .\[trade\:grounding-retry\] {
+    trade: grounding-retry;
+  }
+  .\[trade\:managers\] {
+    trade: managers;
+  }
+  .\[trade\:offer-values\] {
+    trade: offer-values;
+  }
+  .\[trade\:reasoning-ungrounded\] {
+    trade: reasoning-ungrounded;
+  }
+  .\[trade\:window\] {
+    trade: window;
+  }
+  .\[waitlist\:exception\] {
+    waitlist: exception;
+  }
+  .\[waitlist\:insert\] {
+    waitlist: insert;
+  }
+  .\[waitlist\:no-db\] {
+    waitlist: no-db;
+  }
+  .\[week-projections\:empty\] {
+    week-projections: empty;
+  }
+  .\[welcome-brief\:\*\] {
+    welcome-brief: *;
+  }
+  .\[welcome-brief\:account\] {
+    welcome-brief: account;
+  }
+  .\[welcome-brief\:config\] {
+    welcome-brief: config;
+  }
+  .\[welcome-brief\:error\] {
+    welcome-brief: error;
+  }
+  .\[welcome-brief\:held\] {
+    welcome-brief: held;
+  }
+  .\[welcome-brief\:lint\] {
+    welcome-brief: lint;
+  }
+  .\[welcome-brief\:nfl\] {
+    welcome-brief: nfl;
+  }
+  .\[welcome-brief\:no-leagues\] {
+    welcome-brief: no-leagues;
+  }
+  .\[welcome-brief\:send\] {
+    welcome-brief: send;
+  }
+  .\[welcome-brief\:sent\] {
+    welcome-brief: sent;
+  }
+  .\[welcome-notice\:config\] {
+    welcome-notice: config;
+  }
+  .\[welcome-notice\:nfl\] {
+    welcome-notice: nfl;
+  }
+  .\[welcome-notice\:none\] {
+    welcome-notice: none;
+  }
+  .\[welcome-notice\:profiles\] {
+    welcome-notice: profiles;
+  }
+  .\[welcome-notice\:send\] {
+    welcome-notice: send;
+  }
+  .\[welcome-pending\:backfill\] {
+    welcome-pending: backfill;
+  }
+  .\[welcome-pending\:close\] {
+    welcome-pending: close;
+  }
+  .\[welcome-pending\:mark\] {
+    welcome-pending: mark;
+  }
+  .\[welcome-pending\:read\] {
+    welcome-pending: read;
+  }
+  .\[welcome-pending\:retry-failed\] {
+    welcome-pending: retry-failed;
+  }
+  .\[welcome-pending\:sweep\] {
+    welcome-pending: sweep;
+  }
+  .group-open\:hidden {
+    &:is(:where(.group):is([open], :popover-open, :open) *) {
+      display: none;
+    }
+  }
+  .group-open\:inline {
+    &:is(:where(.group):is([open], :popover-open, :open) *) {
+      display: inline;
+    }
+  }
+  .group-open\:rotate-45 {
+    &:is(:where(.group):is([open], :popover-open, :open) *) {
+      rotate: 45deg;
+    }
+  }
+  .group-hover\:text-accent {
+    &:is(:where(.group):hover *) {
+      @media (hover: hover) {
+        color: var(--accent);
+      }
+    }
+  }
+  .group-hover\:text-foreground {
+    &:is(:where(.group):hover *) {
+      @media (hover: hover) {
+        color: var(--foreground);
+      }
+    }
+  }
+  .group-hover\:underline {
+    &:is(:where(.group):hover *) {
+      @media (hover: hover) {
+        text-decoration-line: underline;
+      }
+    }
+  }
+  .group-hover\:opacity-100 {
+    &:is(:where(.group):hover *) {
+      @media (hover: hover) {
+        opacity: 100%;
+      }
+    }
+  }
+  .placeholder\:text-muted-2 {
+    &::placeholder {
+      color: var(--muted-2);
+    }
+  }
+  .first\:mt-2 {
+    &:first-child {
+      margin-top: calc(var(--spacing) * 2);
+    }
+  }
+  .first\:border-0 {
+    &:first-child {
+      border-style: var(--tw-border-style);
+      border-width: 0px;
+    }
+  }
+  .first\:border-t-0 {
+    &:first-child {
+      border-top-style: var(--tw-border-style);
+      border-top-width: 0px;
+    }
+  }
+  .first\:pt-0 {
+    &:first-child {
+      padding-top: calc(var(--spacing) * 0);
+    }
+  }
+  .first\:pt-1 {
+    &:first-child {
+      padding-top: calc(var(--spacing) * 1);
+    }
+  }
+  .last\:border-b-0 {
+    &:last-child {
+      border-bottom-style: var(--tw-border-style);
+      border-bottom-width: 0px;
+    }
+  }
+  .open\:bg-surface-2 {
+    &:is([open], :popover-open, :open) {
+      background-color: var(--surface-2);
+    }
+  }
+  .hover\:border-\[\#00e5a0\]\/60 {
+    &:hover {
+      @media (hover: hover) {
+        border-color: color-mix(in oklab, #00e5a0 60%, transparent);
+      }
+    }
+  }
+  .hover\:border-accent {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--accent);
+      }
+    }
+  }
+  .hover\:border-accent\/40 {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:border-accent\/50 {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          border-color: color-mix(in oklab, var(--accent) 50%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:border-accent\/60 {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:border-border-strong {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--border-strong);
+      }
+    }
+  }
+  .hover\:border-border-strong\/80 {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--border-strong);
+        @supports (color: color-mix(in lab, red, red)) {
+          border-color: color-mix(in oklab, var(--border-strong) 80%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:border-danger {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--danger);
+      }
+    }
+  }
+  .hover\:border-danger\/60 {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--danger);
+        @supports (color: color-mix(in lab, red, red)) {
+          border-color: color-mix(in oklab, var(--danger) 60%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:border-foreground {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--foreground);
+      }
+    }
+  }
+  .hover\:border-warning {
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--warning);
+      }
+    }
+  }
+  .hover\:bg-accent {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--accent);
+      }
+    }
+  }
+  .hover\:bg-accent\/5 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--accent) 5%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:bg-accent\/10 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--accent) 10%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:bg-accent\/20 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--accent) 20%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:bg-accent\/25 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--accent) 25%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:bg-accent\/90 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--accent) 90%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:bg-danger {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--danger);
+      }
+    }
+  }
+  .hover\:bg-danger\/10 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--danger);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--danger) 10%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:bg-success {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--success);
+      }
+    }
+  }
+  .hover\:bg-success\/5 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--success);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--success) 5%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:bg-success\/10 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--success);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--success) 10%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:bg-surface {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--surface);
+      }
+    }
+  }
+  .hover\:bg-surface-2 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--surface-2);
+      }
+    }
+  }
+  .hover\:bg-surface-2\/60 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--surface-2);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--surface-2) 60%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:text-accent {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--accent);
+      }
+    }
+  }
+  .hover\:text-accent\/80 {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--accent);
+        @supports (color: color-mix(in lab, red, red)) {
+          color: color-mix(in oklab, var(--accent) 80%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:text-black {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--color-black);
+      }
+    }
+  }
+  .hover\:text-danger {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--danger);
+      }
+    }
+  }
+  .hover\:text-foreground {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--foreground);
+      }
+    }
+  }
+  .hover\:text-muted {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--muted);
+      }
+    }
+  }
+  .hover\:text-success {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--success);
+      }
+    }
+  }
+  .hover\:underline {
+    &:hover {
+      @media (hover: hover) {
+        text-decoration-line: underline;
+      }
+    }
+  }
+  .hover\:opacity-80 {
+    &:hover {
+      @media (hover: hover) {
+        opacity: 80%;
+      }
+    }
+  }
+  .hover\:brightness-110 {
+    &:hover {
+      @media (hover: hover) {
+        --tw-brightness: brightness(110%);
+        filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+      }
+    }
+  }
+  .focus\:border-accent {
+    &:focus {
+      border-color: var(--accent);
+    }
+  }
+  .focus\:outline-none {
+    &:focus {
+      --tw-outline-style: none;
+      outline-style: none;
+    }
+  }
+  .disabled\:cursor-not-allowed {
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+  .disabled\:bg-border-soft {
+    &:disabled {
+      background-color: var(--border-soft);
+    }
+  }
+  .disabled\:text-muted-2 {
+    &:disabled {
+      color: var(--muted-2);
+    }
+  }
+  .disabled\:opacity-50 {
+    &:disabled {
+      opacity: 50%;
+    }
+  }
+  .disabled\:opacity-60 {
+    &:disabled {
+      opacity: 60%;
+    }
+  }
+  .max-\[379px\]\:sr-only {
+    @media (width < 379px) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border-width: 0;
+    }
+  }
+  .sm\:inset-x-auto {
+    @media (width >= 40rem) {
+      inset-inline: auto;
+    }
+  }
+  .sm\:right-6 {
+    @media (width >= 40rem) {
+      right: calc(var(--spacing) * 6);
+    }
+  }
+  .sm\:col-span-2 {
+    @media (width >= 40rem) {
+      grid-column: span 2 / span 2;
+    }
+  }
+  .sm\:mt-8 {
+    @media (width >= 40rem) {
+      margin-top: calc(var(--spacing) * 8);
+    }
+  }
+  .sm\:block {
+    @media (width >= 40rem) {
+      display: block;
+    }
+  }
+  .sm\:grid {
+    @media (width >= 40rem) {
+      display: grid;
+    }
+  }
+  .sm\:hidden {
+    @media (width >= 40rem) {
+      display: none;
+    }
+  }
+  .sm\:inline {
+    @media (width >= 40rem) {
+      display: inline;
+    }
+  }
+  .sm\:inline-flex {
+    @media (width >= 40rem) {
+      display: inline-flex;
+    }
+  }
+  .sm\:table-cell {
+    @media (width >= 40rem) {
+      display: table-cell;
+    }
+  }
+  .sm\:h-7 {
+    @media (width >= 40rem) {
+      height: calc(var(--spacing) * 7);
+    }
+  }
+  .sm\:h-8 {
+    @media (width >= 40rem) {
+      height: calc(var(--spacing) * 8);
+    }
+  }
+  .sm\:h-11 {
+    @media (width >= 40rem) {
+      height: calc(var(--spacing) * 11);
+    }
+  }
+  .sm\:w-7 {
+    @media (width >= 40rem) {
+      width: calc(var(--spacing) * 7);
+    }
+  }
+  .sm\:w-8 {
+    @media (width >= 40rem) {
+      width: calc(var(--spacing) * 8);
+    }
+  }
+  .sm\:w-24 {
+    @media (width >= 40rem) {
+      width: calc(var(--spacing) * 24);
+    }
+  }
+  .sm\:w-28 {
+    @media (width >= 40rem) {
+      width: calc(var(--spacing) * 28);
+    }
+  }
+  .sm\:w-\[26rem\] {
+    @media (width >= 40rem) {
+      width: 26rem;
+    }
+  }
+  .sm\:w-auto {
+    @media (width >= 40rem) {
+      width: auto;
+    }
+  }
+  .sm\:max-w-md {
+    @media (width >= 40rem) {
+      max-width: var(--container-md);
+    }
+  }
+  .sm\:flex-1 {
+    @media (width >= 40rem) {
+      flex: 1;
+    }
+  }
+  .sm\:grid-cols-1 {
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+    }
+  }
+  .sm\:grid-cols-2 {
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .sm\:grid-cols-3 {
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .sm\:grid-cols-4 {
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .sm\:grid-cols-\[1fr_auto_1\.4fr\] {
+    @media (width >= 40rem) {
+      grid-template-columns: 1fr auto 1.4fr;
+    }
+  }
+  .sm\:grid-cols-\[28px_140px_72px_1fr_72px_1fr\] {
+    @media (width >= 40rem) {
+      grid-template-columns: 28px 140px 72px 1fr 72px 1fr;
+    }
+  }
+  .sm\:grid-cols-\[minmax\(0\,15rem\)_4rem_9rem_minmax\(0\,1fr\)\] {
+    @media (width >= 40rem) {
+      grid-template-columns: minmax(0,15rem) 4rem 9rem minmax(0,1fr);
+    }
+  }
+  .sm\:flex-row {
+    @media (width >= 40rem) {
+      flex-direction: row;
+    }
+  }
+  .sm\:flex-wrap {
+    @media (width >= 40rem) {
+      flex-wrap: wrap;
+    }
+  }
+  .sm\:items-baseline {
+    @media (width >= 40rem) {
+      align-items: baseline;
+    }
+  }
+  .sm\:items-center {
+    @media (width >= 40rem) {
+      align-items: center;
+    }
+  }
+  .sm\:justify-between {
+    @media (width >= 40rem) {
+      justify-content: space-between;
+    }
+  }
+  .sm\:justify-center {
+    @media (width >= 40rem) {
+      justify-content: center;
+    }
+  }
+  .sm\:justify-end {
+    @media (width >= 40rem) {
+      justify-content: flex-end;
+    }
+  }
+  .sm\:gap-1\.5 {
+    @media (width >= 40rem) {
+      gap: calc(var(--spacing) * 1.5);
+    }
+  }
+  .sm\:gap-2 {
+    @media (width >= 40rem) {
+      gap: calc(var(--spacing) * 2);
+    }
+  }
+  .sm\:gap-3 {
+    @media (width >= 40rem) {
+      gap: calc(var(--spacing) * 3);
+    }
+  }
+  .sm\:gap-4 {
+    @media (width >= 40rem) {
+      gap: calc(var(--spacing) * 4);
+    }
+  }
+  .sm\:gap-6 {
+    @media (width >= 40rem) {
+      gap: calc(var(--spacing) * 6);
+    }
+  }
+  .sm\:rounded-2xl {
+    @media (width >= 40rem) {
+      border-radius: var(--radius-2xl);
+    }
+  }
+  .sm\:rounded-lg {
+    @media (width >= 40rem) {
+      border-radius: var(--radius-lg);
+    }
+  }
+  .sm\:border {
+    @media (width >= 40rem) {
+      border-style: var(--tw-border-style);
+      border-width: 1px;
+    }
+  }
+  .sm\:border-border-strong {
+    @media (width >= 40rem) {
+      border-color: var(--border-strong);
+    }
+  }
+  .sm\:bg-background\/60 {
+    @media (width >= 40rem) {
+      background-color: var(--background);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(in oklab, var(--background) 60%, transparent);
+      }
+    }
+  }
+  .sm\:p-4 {
+    @media (width >= 40rem) {
+      padding: calc(var(--spacing) * 4);
+    }
+  }
+  .sm\:p-5 {
+    @media (width >= 40rem) {
+      padding: calc(var(--spacing) * 5);
+    }
+  }
+  .sm\:p-6 {
+    @media (width >= 40rem) {
+      padding: calc(var(--spacing) * 6);
+    }
+  }
+  .sm\:px-3 {
+    @media (width >= 40rem) {
+      padding-inline: calc(var(--spacing) * 3);
+    }
+  }
+  .sm\:px-5 {
+    @media (width >= 40rem) {
+      padding-inline: calc(var(--spacing) * 5);
+    }
+  }
+  .sm\:px-6 {
+    @media (width >= 40rem) {
+      padding-inline: calc(var(--spacing) * 6);
+    }
+  }
+  .sm\:py-12 {
+    @media (width >= 40rem) {
+      padding-block: calc(var(--spacing) * 12);
+    }
+  }
+  .sm\:py-16 {
+    @media (width >= 40rem) {
+      padding-block: calc(var(--spacing) * 16);
+    }
+  }
+  .sm\:py-24 {
+    @media (width >= 40rem) {
+      padding-block: calc(var(--spacing) * 24);
+    }
+  }
+  .sm\:py-28 {
+    @media (width >= 40rem) {
+      padding-block: calc(var(--spacing) * 28);
+    }
+  }
+  .sm\:py-32 {
+    @media (width >= 40rem) {
+      padding-block: calc(var(--spacing) * 32);
+    }
+  }
+  .sm\:pt-12 {
+    @media (width >= 40rem) {
+      padding-top: calc(var(--spacing) * 12);
+    }
+  }
+  .sm\:pt-16 {
+    @media (width >= 40rem) {
+      padding-top: calc(var(--spacing) * 16);
+    }
+  }
+  .sm\:pt-20 {
+    @media (width >= 40rem) {
+      padding-top: calc(var(--spacing) * 20);
+    }
+  }
+  .sm\:pt-24 {
+    @media (width >= 40rem) {
+      padding-top: calc(var(--spacing) * 24);
+    }
+  }
+  .sm\:pb-14 {
+    @media (width >= 40rem) {
+      padding-bottom: calc(var(--spacing) * 14);
+    }
+  }
+  .sm\:pb-16 {
+    @media (width >= 40rem) {
+      padding-bottom: calc(var(--spacing) * 16);
+    }
+  }
+  .sm\:pb-20 {
+    @media (width >= 40rem) {
+      padding-bottom: calc(var(--spacing) * 20);
+    }
+  }
+  .sm\:pb-24 {
+    @media (width >= 40rem) {
+      padding-bottom: calc(var(--spacing) * 24);
+    }
+  }
+  .sm\:text-right {
+    @media (width >= 40rem) {
+      text-align: right;
+    }
+  }
+  .sm\:text-2xl {
+    @media (width >= 40rem) {
+      font-size: var(--text-2xl);
+      line-height: var(--tw-leading, var(--text-2xl--line-height));
+    }
+  }
+  .sm\:text-3xl {
+    @media (width >= 40rem) {
+      font-size: var(--text-3xl);
+      line-height: var(--tw-leading, var(--text-3xl--line-height));
+    }
+  }
+  .sm\:text-4xl {
+    @media (width >= 40rem) {
+      font-size: var(--text-4xl);
+      line-height: var(--tw-leading, var(--text-4xl--line-height));
+    }
+  }
+  .sm\:text-5xl {
+    @media (width >= 40rem) {
+      font-size: var(--text-5xl);
+      line-height: var(--tw-leading, var(--text-5xl--line-height));
+    }
+  }
+  .sm\:text-6xl {
+    @media (width >= 40rem) {
+      font-size: var(--text-6xl);
+      line-height: var(--tw-leading, var(--text-6xl--line-height));
+    }
+  }
+  .sm\:text-base {
+    @media (width >= 40rem) {
+      font-size: var(--text-base);
+      line-height: var(--tw-leading, var(--text-base--line-height));
+    }
+  }
+  .sm\:text-lg {
+    @media (width >= 40rem) {
+      font-size: var(--text-lg);
+      line-height: var(--tw-leading, var(--text-lg--line-height));
+    }
+  }
+  .sm\:text-sm {
+    @media (width >= 40rem) {
+      font-size: var(--text-sm);
+      line-height: var(--tw-leading, var(--text-sm--line-height));
+    }
+  }
+  .sm\:text-xs {
+    @media (width >= 40rem) {
+      font-size: var(--text-xs);
+      line-height: var(--tw-leading, var(--text-xs--line-height));
+    }
+  }
+  .sm\:text-\[10px\] {
+    @media (width >= 40rem) {
+      font-size: 10px;
+    }
+  }
+  .sm\:text-\[11px\] {
+    @media (width >= 40rem) {
+      font-size: 11px;
+    }
+  }
+  .sm\:text-\[28px\] {
+    @media (width >= 40rem) {
+      font-size: 28px;
+    }
+  }
+  .sm\:text-\[42px\] {
+    @media (width >= 40rem) {
+      font-size: 42px;
+    }
+  }
+  .sm\:tracking-\[0\.14em\] {
+    @media (width >= 40rem) {
+      --tw-tracking: 0.14em;
+      letter-spacing: 0.14em;
+    }
+  }
+  .sm\:tracking-\[0\.18em\] {
+    @media (width >= 40rem) {
+      --tw-tracking: 0.18em;
+      letter-spacing: 0.18em;
+    }
+  }
+  .sm\:shadow-2xl {
+    @media (width >= 40rem) {
+      --tw-shadow: 0 25px 50px -12px var(--tw-shadow-color, rgb(0 0 0 / 0.25));
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    }
+  }
+  .sm\:\[grid-template-areas\:\'name_ev_sub_tags\'\] {
+    @media (width >= 40rem) {
+      grid-template-areas: 'name ev sub tags';
+    }
+  }
+  .sm\:\[grid-template-areas\:\'rank_owner_nowlbl_nowbar_futlbl_futbar\'\] {
+    @media (width >= 40rem) {
+      grid-template-areas: 'rank owner nowlbl nowbar futlbl futbar';
+    }
+  }
+  .md\:grid-cols-2 {
+    @media (width >= 48rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .md\:grid-cols-3 {
+    @media (width >= 48rem) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .lg\:sticky {
+    @media (width >= 64rem) {
+      position: sticky;
+    }
+  }
+  .lg\:top-4 {
+    @media (width >= 64rem) {
+      top: calc(var(--spacing) * 4);
+    }
+  }
+  .lg\:top-6 {
+    @media (width >= 64rem) {
+      top: calc(var(--spacing) * 6);
+    }
+  }
+  .lg\:col-span-3 {
+    @media (width >= 64rem) {
+      grid-column: span 3 / span 3;
+    }
+  }
+  .lg\:h-\[calc\(100vh-3rem\)\] {
+    @media (width >= 64rem) {
+      height: calc(100vh - 3rem);
+    }
+  }
+  .lg\:max-h-none {
+    @media (width >= 64rem) {
+      max-height: none;
+    }
+  }
+  .lg\:grid-cols-2 {
+    @media (width >= 64rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .lg\:grid-cols-3 {
+    @media (width >= 64rem) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .lg\:grid-cols-4 {
+    @media (width >= 64rem) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .lg\:grid-cols-5 {
+    @media (width >= 64rem) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+  .lg\:grid-cols-6 {
+    @media (width >= 64rem) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+  .lg\:grid-cols-\[1fr_1\.4fr\] {
+    @media (width >= 64rem) {
+      grid-template-columns: 1fr 1.4fr;
+    }
+  }
+  .lg\:grid-cols-\[1fr_1\.6fr\] {
+    @media (width >= 64rem) {
+      grid-template-columns: 1fr 1.6fr;
+    }
+  }
+  .lg\:grid-cols-\[1fr_1fr\] {
+    @media (width >= 64rem) {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .lg\:grid-cols-\[minmax\(0\,1fr\)_360px\] {
+    @media (width >= 64rem) {
+      grid-template-columns: minmax(0,1fr) 360px;
+    }
+  }
+  .lg\:grid-cols-\[minmax\(0\,1fr\)_400px\] {
+    @media (width >= 64rem) {
+      grid-template-columns: minmax(0,1fr) 400px;
+    }
+  }
+  .lg\:grid-cols-\[minmax\(0\,1fr\)_minmax\(0\,1\.1fr\)\] {
+    @media (width >= 64rem) {
+      grid-template-columns: minmax(0,1fr) minmax(0,1.1fr);
+    }
+  }
+  .lg\:grid-cols-\[minmax\(0\,1fr\)_minmax\(0\,1fr\)\] {
+    @media (width >= 64rem) {
+      grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    }
+  }
+  .lg\:items-start {
+    @media (width >= 64rem) {
+      align-items: flex-start;
+    }
+  }
+  .lg\:gap-12 {
+    @media (width >= 64rem) {
+      gap: calc(var(--spacing) * 12);
+    }
+  }
+  .lg\:pt-2 {
+    @media (width >= 64rem) {
+      padding-top: calc(var(--spacing) * 2);
+    }
+  }
+  .lg\:pl-2 {
+    @media (width >= 64rem) {
+      padding-left: calc(var(--spacing) * 2);
+    }
+  }
+  .\[\&_ul\]\:grid-cols-\[minmax\(0\,1fr\)\] {
+    & ul {
+      grid-template-columns: minmax(0,1fr);
+    }
+  }
+  .\[\&\:\:-webkit-slider-thumb\]\:h-4 {
+    &::-webkit-slider-thumb {
+      height: calc(var(--spacing) * 4);
+    }
+  }
+  .\[\&\:\:-webkit-slider-thumb\]\:w-4 {
+    &::-webkit-slider-thumb {
+      width: calc(var(--spacing) * 4);
+    }
+  }
+  .\[\&\:\:-webkit-slider-thumb\]\:appearance-none {
+    &::-webkit-slider-thumb {
+      appearance: none;
+    }
+  }
+  .\[\&\:\:-webkit-slider-thumb\]\:rounded-full {
+    &::-webkit-slider-thumb {
+      border-radius: calc(infinity * 1px);
+    }
+  }
+  .\[\&\:\:-webkit-slider-thumb\]\:border-2 {
+    &::-webkit-slider-thumb {
+      border-style: var(--tw-border-style);
+      border-width: 2px;
+    }
+  }
+  .\[\&\:\:-webkit-slider-thumb\]\:border-accent {
+    &::-webkit-slider-thumb {
+      border-color: var(--accent);
+    }
+  }
+  .\[\&\:\:-webkit-slider-thumb\]\:bg-foreground {
+    &::-webkit-slider-thumb {
+      background-color: var(--foreground);
+    }
+  }
+}
+:root {
+  --background: #07080a;
+  --surface: #0d0f13;
+  --surface-2: #14171d;
+  --border-soft: #1f232c;
+  --border-strong: #2a2f3a;
+  --foreground: #e7e9ee;
+  --muted: #a3a8b4;
+  --muted-2: #7a8090;
+  --accent: #f59e0b;
+  --accent-soft: #fbbf24;
+  --success: #34d399;
+  --warning: #f59e0b;
+  --danger: #f87171;
+}
+html {
+  font-size: 18px;
+}
+html,
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+.bg-grid {
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.bg-glow {
+  background: radial-gradient(
+    1000px 600px at 20% -10%,
+    rgba(245, 158, 11, 0.08),
+    transparent 60%
+  );
+}
+::selection {
+  background: rgba(245, 158, 11, 0.3);
+  color: var(--foreground);
+}
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+button,
+[role="button"],
+select,
+summary,
+a {
+  cursor: pointer;
+}
+@property --tw-border-spacing-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-border-spacing-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-translate-x {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-translate-y {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-translate-z {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-rotate-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-rotate-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-rotate-z {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-skew-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-skew-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-space-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-space-x-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-divide-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-border-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@property --tw-gradient-position {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-gradient-from {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #0000;
+}
+@property --tw-gradient-via {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #0000;
+}
+@property --tw-gradient-to {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #0000;
+}
+@property --tw-gradient-stops {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-gradient-via-stops {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-gradient-from-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --tw-gradient-via-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+@property --tw-gradient-to-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-leading {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-tracking {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ordinal {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-slashed-zero {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-numeric-figure {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-numeric-spacing {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-numeric-fraction {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-inset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-ring-inset {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-offset-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tw-ring-offset-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: #fff;
+}
+@property --tw-ring-offset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-outline-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@property --tw-blur {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-brightness {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-contrast {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-grayscale {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-hue-rotate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-invert {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-opacity {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-saturate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-sepia {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-drop-shadow-size {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-blur {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-brightness {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-contrast {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-grayscale {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-hue-rotate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-invert {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-opacity {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-saturate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-sepia {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-duration {
+  syntax: "*";
+  inherits: false;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-border-spacing-x: 0;
+      --tw-border-spacing-y: 0;
+      --tw-translate-x: 0;
+      --tw-translate-y: 0;
+      --tw-translate-z: 0;
+      --tw-rotate-x: initial;
+      --tw-rotate-y: initial;
+      --tw-rotate-z: initial;
+      --tw-skew-x: initial;
+      --tw-skew-y: initial;
+      --tw-space-y-reverse: 0;
+      --tw-space-x-reverse: 0;
+      --tw-divide-y-reverse: 0;
+      --tw-border-style: solid;
+      --tw-gradient-position: initial;
+      --tw-gradient-from: #0000;
+      --tw-gradient-via: #0000;
+      --tw-gradient-to: #0000;
+      --tw-gradient-stops: initial;
+      --tw-gradient-via-stops: initial;
+      --tw-gradient-from-position: 0%;
+      --tw-gradient-via-position: 50%;
+      --tw-gradient-to-position: 100%;
+      --tw-leading: initial;
+      --tw-font-weight: initial;
+      --tw-tracking: initial;
+      --tw-ordinal: initial;
+      --tw-slashed-zero: initial;
+      --tw-numeric-figure: initial;
+      --tw-numeric-spacing: initial;
+      --tw-numeric-fraction: initial;
+      --tw-shadow: 0 0 #0000;
+      --tw-shadow-color: initial;
+      --tw-shadow-alpha: 100%;
+      --tw-inset-shadow: 0 0 #0000;
+      --tw-inset-shadow-color: initial;
+      --tw-inset-shadow-alpha: 100%;
+      --tw-ring-color: initial;
+      --tw-ring-shadow: 0 0 #0000;
+      --tw-inset-ring-color: initial;
+      --tw-inset-ring-shadow: 0 0 #0000;
+      --tw-ring-inset: initial;
+      --tw-ring-offset-width: 0px;
+      --tw-ring-offset-color: #fff;
+      --tw-ring-offset-shadow: 0 0 #0000;
+      --tw-outline-style: solid;
+      --tw-blur: initial;
+      --tw-brightness: initial;
+      --tw-contrast: initial;
+      --tw-grayscale: initial;
+      --tw-hue-rotate: initial;
+      --tw-invert: initial;
+      --tw-opacity: initial;
+      --tw-saturate: initial;
+      --tw-sepia: initial;
+      --tw-drop-shadow: initial;
+      --tw-drop-shadow-color: initial;
+      --tw-drop-shadow-alpha: 100%;
+      --tw-drop-shadow-size: initial;
+      --tw-backdrop-blur: initial;
+      --tw-backdrop-brightness: initial;
+      --tw-backdrop-contrast: initial;
+      --tw-backdrop-grayscale: initial;
+      --tw-backdrop-hue-rotate: initial;
+      --tw-backdrop-invert: initial;
+      --tw-backdrop-opacity: initial;
+      --tw-backdrop-saturate: initial;
+      --tw-backdrop-sepia: initial;
+      --tw-duration: initial;
+    }
+  }
+}
+</style></head><body class="bg-background text-foreground"><main class="mx-auto max-w-3xl p-4"><div class="mx-auto grid max-w-6xl gap-7 px-4 py-7 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start"><div class="flex min-w-0 flex-col gap-5"><section><p class="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">izzydabomb · Week 13 is in · Week 14 ahead</p><h1 class="mt-2 font-serif text-2xl font-semibold leading-tight sm:text-[42px]">2 decisions this week: 2 waiver claims.</h1><p class="mt-3 max-w-2xl text-base text-muted">6 are set; 1 has an empty slot too late to fill. 12 Man. is your big game: playoffs 45% with a win, under 2% with a loss. 7 matchups this week: you&#x27;re favored in 2, a coin flip in 3 and the underdog in 2.</p></section><section id="your-teams" class="flex flex-col gap-2"><h2 class="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Your teams · who they are, who they chase</h2><ul class="grid grid-cols-[minmax(0,1fr)] gap-2"><li class="min-w-0 rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-center justify-between gap-2"><a href="/leagues/1389362598062850048" class="min-w-0 font-semibold text-foreground hover:text-accent">Imaginary Football</a><span class="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">Redraft</span></div><p class="mt-1 text-sm text-muted">WR is the strongest room at 4th of 10, thin at RB (8th of 10): a 9-4 title threat, 1 game up on yardmaster9000, who has the better odds.</p><div class="mt-3 grid grid-cols-2 gap-4"><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&gt;98%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Playoffs</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Playoffs &gt;98%"><div class="h-1.5 rounded-full bg-success" style="width:100%"></div></div></div><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">25%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Win it all</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Win it all 25%"><div class="h-1.5 rounded-full bg-accent" style="width:26.56%"></div></div></div></div><div class="mt-3 flex flex-col gap-1.5"><div class="flex items-center gap-2 text-xs" aria-label="Best: WR, 4th of 10"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Best</span><span class="w-7 shrink-0 font-semibold text-foreground">WR</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-success"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">4th/10</span></div><div class="flex items-center gap-2 text-xs" aria-label="Thinnest: RB, 8th of 10"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Thinnest</span><span class="w-7 shrink-0 font-semibold text-foreground">RB</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-warning"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">8th/10</span></div></div><div class="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5"><div class="mb-1.5 flex items-center justify-between gap-2"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Top rival · title race</span><span class="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums border-success/50 text-success">1 up</span></div><div class="flex flex-col gap-1"><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate font-semibold text-foreground">You</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">9-4</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-accent" style="width:26.56%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">25%</span></div><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-foreground">yardmaster9000</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">8-5</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-muted-2" style="width:35.6%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">35%</span></div></div></div></li><li class="min-w-0 rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-center justify-between gap-2"><a href="/leagues/1350550831975403520" class="min-w-0 font-semibold text-foreground hover:text-accent">The Final Countdown</a><span class="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">Contender</span></div><p class="mt-1 text-sm text-muted">Best QB room in the league, thin at WR (9th of 12): an 11-2 title threat, 1 game up on GrogansHeroes, who has the better odds.</p><div class="mt-3 grid grid-cols-2 gap-4"><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&gt;98%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Playoffs</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Playoffs &gt;98%"><div class="h-1.5 rounded-full bg-success" style="width:100%"></div></div></div><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">20%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Win it all</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Win it all 20%"><div class="h-1.5 rounded-full bg-accent" style="width:18.96%"></div></div></div></div><div class="mt-3 flex flex-col gap-1.5"><div class="flex items-center gap-2 text-xs" aria-label="Best: QB, 1st of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Best</span><span class="w-7 shrink-0 font-semibold text-foreground">QB</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-2.5 w-2.5 rounded-full bg-success"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">1st/12</span></div><div class="flex items-center gap-2 text-xs" aria-label="Thinnest: WR, 9th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Thinnest</span><span class="w-7 shrink-0 font-semibold text-foreground">WR</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-warning"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">9th/12</span></div></div><div class="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5"><div class="mb-1.5 flex items-center justify-between gap-2"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Top rival · title race</span><span class="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums border-success/50 text-success">1 up</span></div><div class="flex flex-col gap-1"><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate font-semibold text-foreground">You</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">11-2</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-accent" style="width:18.96%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">20%</span></div><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-foreground">GrogansHeroes</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">10-3</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-muted-2" style="width:30.5%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">30%</span></div></div></div></li><li class="min-w-0 rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-center justify-between gap-2"><a href="/leagues/1360707552823750656" class="min-w-0 font-semibold text-foreground hover:text-accent">777.</a><span class="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">Redraft</span></div><p class="mt-1 text-sm text-muted">Best QB room in the league, thin at TE (9th of 12): an 8-5 title threat, 1 game back of Shhhh777.</p><div class="mt-3 grid grid-cols-2 gap-4"><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&gt;98%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Playoffs</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Playoffs &gt;98%"><div class="h-1.5 rounded-full bg-success" style="width:100%"></div></div></div><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">15%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Win it all</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Win it all 15%"><div class="h-1.5 rounded-full bg-accent" style="width:14.280000000000001%"></div></div></div></div><div class="mt-3 flex flex-col gap-1.5"><div class="flex items-center gap-2 text-xs" aria-label="Best: QB, 1st of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Best</span><span class="w-7 shrink-0 font-semibold text-foreground">QB</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-2.5 w-2.5 rounded-full bg-success"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">1st/12</span></div><div class="flex items-center gap-2 text-xs" aria-label="Thinnest: TE, 9th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Thinnest</span><span class="w-7 shrink-0 font-semibold text-foreground">TE</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-warning"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">9th/12</span></div></div><div class="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5"><div class="mb-1.5 flex items-center justify-between gap-2"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Top rival · title race</span><span class="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums border-warning/50 text-warning">1 GB</span></div><div class="flex flex-col gap-1"><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate font-semibold text-foreground">You</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">8-5</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-accent" style="width:14.280000000000001%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">15%</span></div><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-foreground">Shhhh777</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">9-4</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-muted-2" style="width:18.360000000000003%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">20%</span></div></div></div></li></ul><details class="group"><summary class="cursor-pointer list-none py-1 text-sm text-accent"><span class="group-open:hidden">Show 5 more teams</span><span class="hidden group-open:inline">Show fewer teams</span></summary><ul class="mt-2 grid gap-2"><li class="min-w-0 rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-center justify-between gap-2"><a href="/leagues/1386493633850519552" class="min-w-0 font-semibold text-foreground hover:text-accent">Smells like jabroni spirit</a><span class="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">Best ball</span></div><p class="mt-1 text-sm text-muted">Deep WR room (4th of 12), weakest TE room in the league: a 12-14 long shot, 4 games back of Brosiah1.</p><div class="mt-3 grid grid-cols-2 gap-4"><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">10%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Playoffs</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Playoffs 10%"><div class="h-1.5 rounded-full bg-success" style="width:10.54%"></div></div></div><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&lt;2%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Win it all</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Win it all &lt;2%"><div class="h-1.5 rounded-full bg-accent" style="width:3%"></div></div></div></div><div class="mt-3 flex flex-col gap-1.5"><div class="flex items-center gap-2 text-xs" aria-label="Best: WR, 4th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Best</span><span class="w-7 shrink-0 font-semibold text-foreground">WR</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-success"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">4th/12</span></div><div class="flex items-center gap-2 text-xs" aria-label="Thinnest: TE, 12th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Thinnest</span><span class="w-7 shrink-0 font-semibold text-foreground">TE</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-warning"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">12th/12</span></div></div><div class="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5"><div class="mb-1.5 flex items-center justify-between gap-2"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Top rival · title race</span><span class="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums border-warning/50 text-warning">4 GB</span></div><div class="flex flex-col gap-1"><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate font-semibold text-foreground">You</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">12-14</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-accent" style="width:3%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">&lt;2%</span></div><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-foreground">Brosiah1</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">16-10</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-muted-2" style="width:31.2%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">30%</span></div></div></div></li><li class="min-w-0 rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-center justify-between gap-2"><a href="/leagues/1360709342365519872" class="min-w-0 font-semibold text-foreground hover:text-accent">12 Man.</a><span class="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">Patient build</span></div><p class="mt-1 text-sm text-muted">Title window opens 2028. QB is the strongest room at 6th of 12, thin at RB (10th of 12): a 7-6 long shot, 3 games back of Willfredson.</p><div class="mt-3 grid grid-cols-2 gap-4"><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">10%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Playoffs</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Playoffs 10%"><div class="h-1.5 rounded-full bg-success" style="width:9.28%"></div></div></div><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&lt;2%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Win it all</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Win it all &lt;2%"><div class="h-1.5 rounded-full bg-accent" style="width:3%"></div></div></div></div><div class="mt-3 flex flex-col gap-1.5"><div class="flex items-center gap-2 text-xs" aria-label="Best: QB, 6th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Best</span><span class="w-7 shrink-0 font-semibold text-foreground">QB</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-success"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">6th/12</span></div><div class="flex items-center gap-2 text-xs" aria-label="Thinnest: RB, 10th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Thinnest</span><span class="w-7 shrink-0 font-semibold text-foreground">RB</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-warning"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">10th/12</span></div></div><div class="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5"><div class="mb-1.5 flex items-center justify-between gap-2"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Top rival · title race</span><span class="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums border-warning/50 text-warning">3 GB</span></div><div class="flex flex-col gap-1"><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate font-semibold text-foreground">You</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">7-6</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-accent" style="width:3%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">&lt;2%</span></div><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-foreground">Willfredson</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">10-3</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-muted-2" style="width:30.12%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">30%</span></div></div></div></li><li class="min-w-0 rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-center justify-between gap-2"><a href="/leagues/1392780792911888384" class="min-w-0 font-semibold text-foreground hover:text-accent">Europa</a><span class="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">Tank</span></div><p class="mt-1 text-sm text-muted">Best WR room in the league, thin at RB (9th of 10): a 4-9 long shot, 6 games back of ladovina11.</p><div class="mt-3 grid grid-cols-2 gap-4"><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&lt;2%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Playoffs</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Playoffs &lt;2%"><div class="h-1.5 rounded-full bg-success" style="width:3%"></div></div></div><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&lt;2%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Win it all</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Win it all &lt;2%"><div class="h-1.5 rounded-full bg-accent" style="width:3%"></div></div></div></div><div class="mt-3 flex flex-col gap-1.5"><div class="flex items-center gap-2 text-xs" aria-label="Best: WR, 1st of 10"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Best</span><span class="w-7 shrink-0 font-semibold text-foreground">WR</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-2.5 w-2.5 rounded-full bg-success"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">1st/10</span></div><div class="flex items-center gap-2 text-xs" aria-label="Thinnest: RB, 9th of 10"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Thinnest</span><span class="w-7 shrink-0 font-semibold text-foreground">RB</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-warning"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">9th/10</span></div></div><div class="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5"><div class="mb-1.5 flex items-center justify-between gap-2"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Top rival · title race</span><span class="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums border-warning/50 text-warning">6 GB</span></div><div class="flex flex-col gap-1"><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate font-semibold text-foreground">You</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">4-9</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-accent" style="width:3%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">&lt;2%</span></div><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-foreground">ladovina11</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">10-3</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-muted-2" style="width:29.18%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">30%</span></div></div></div></li><li class="min-w-0 rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-center justify-between gap-2"><a href="/leagues/1344495382889000960" class="min-w-0 font-semibold text-foreground hover:text-accent">Finders Keepers 🏈🔐</a><span class="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">Win-now push</span></div><p class="mt-1 text-sm text-muted">Deep WR room (2nd of 12): a 3-10 long shot, 8 games back of Surf and Turf 🌊🦞🥩 (Jacky1781).</p><div class="mt-3 grid grid-cols-2 gap-4"><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&lt;2%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Playoffs</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Playoffs &lt;2%"><div class="h-1.5 rounded-full bg-success" style="width:3%"></div></div></div><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&lt;2%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Win it all</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Win it all &lt;2%"><div class="h-1.5 rounded-full bg-accent" style="width:3%"></div></div></div></div><div class="mt-3 flex flex-col gap-1.5"><div class="flex items-center gap-2 text-xs" aria-label="Best: WR, 2nd of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Best</span><span class="w-7 shrink-0 font-semibold text-foreground">WR</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-success"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">2nd/12</span></div><div class="flex items-center gap-2 text-xs" aria-label="Thinnest: RB, 8th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Thinnest</span><span class="w-7 shrink-0 font-semibold text-foreground">RB</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-warning"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">8th/12</span></div></div><div class="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5"><div class="mb-1.5 flex items-center justify-between gap-2"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Top rival · title race</span><span class="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums border-warning/50 text-warning">8 GB</span></div><div class="flex flex-col gap-1"><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate font-semibold text-foreground">You</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">3-10</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-accent" style="width:3%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">&lt;2%</span></div><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-foreground">Surf and Turf 🌊🦞🥩 (Jacky1781)</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">11-2</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-muted-2" style="width:32.26%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">30%</span></div></div></div></li><li class="min-w-0 rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-center justify-between gap-2"><a href="/leagues/1315790476086878208" class="min-w-0 font-semibold text-foreground hover:text-accent">Dynasty Disasters</a><span class="shrink-0 rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-foreground">Patient build</span></div><p class="mt-1 text-sm text-muted">Title window opens 2028. TE is the strongest room at 6th of 12, weakest QB room in the league: a 0-13 long shot, 11 games back of Drew Lock-ness Monster (Sweat91).</p><div class="mt-3 grid grid-cols-2 gap-4"><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&lt;2%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Playoffs</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Playoffs &lt;2%"><div class="h-1.5 rounded-full bg-success" style="width:3%"></div></div></div><div class="flex flex-col gap-1"><span class="text-3xl font-semibold leading-none tabular-nums text-foreground">&lt;2%</span><span class="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Win it all</span><div class="h-1.5 rounded-full bg-surface-2" role="img" aria-label="Win it all &lt;2%"><div class="h-1.5 rounded-full bg-accent" style="width:3%"></div></div></div></div><div class="mt-3 flex flex-col gap-1.5"><div class="flex items-center gap-2 text-xs" aria-label="Best: TE, 6th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Best</span><span class="w-7 shrink-0 font-semibold text-foreground">TE</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-success"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">6th/12</span></div><div class="flex items-center gap-2 text-xs" aria-label="Thinnest: QB, 12th of 12"><span class="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-2">Thinnest</span><span class="w-7 shrink-0 font-semibold text-foreground">QB</span><span class="flex min-w-0 flex-1 items-center justify-between" aria-hidden="true"><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-1.5 w-1.5 rounded-full bg-border-strong"></span><span class="h-2.5 w-2.5 rounded-full bg-warning"></span></span><span class="w-12 shrink-0 text-right tabular-nums text-muted">12th/12</span></div></div><div class="mt-3 rounded-lg border border-border-soft bg-background/40 p-2.5"><div class="mb-1.5 flex items-center justify-between gap-2"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Top rival · title race</span><span class="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] tabular-nums border-warning/50 text-warning">11 GB</span></div><div class="flex flex-col gap-1"><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate font-semibold text-foreground">You</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">0-13</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-accent" style="width:3%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">&lt;2%</span></div><div class="flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-foreground">Drew Lock-ness Monster (Sweat91)</span><span class="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">11-2</span><span class="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24"><span class="block h-1.5 rounded-full bg-muted-2" style="width:42.26%"></span></span><span class="w-10 shrink-0 text-right tabular-nums text-foreground">40%</span></div></div></div></li></ul></details></section><section id="lineups" class="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-strong bg-surface p-5"><div class="flex flex-wrap items-center justify-between gap-2"><p class="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-2">Week 14 lineups · in kickoff order</p></div><p class="text-sm text-muted">Nothing left to change.</p><details class="group rounded-lg border border-border-soft px-3 py-2"><summary class="cursor-pointer text-sm text-accent">Why: your two analysts on this week</summary><ul class="mt-2 flex flex-col"><li class="flex gap-3 border-t border-border-soft py-3 first:border-t-0 first:pt-1"><span aria-hidden="true" class="inline-flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full font-mono text-[11px] font-semibold text-white" style="background:#C76A12">G</span><div class="min-w-0 flex-1"><p class="text-sm font-semibold text-foreground">Gambler <span class="font-normal text-muted-2">·</span> <span style="color:#C76A12">12 Man. vs MrFinance19</span></p><p class="mt-1 text-sm text-muted">Your biggest game, 20% to win. Playoffs 10% now.</p><p class="mt-1 text-xs text-muted-2">Odds from 5,000 simulated seasons of each league. Matchups: points each defense has allowed by position, from players rostered in that league. The lineup stays as is: no starter still to play is on bye or carries an injury tag in Sleeper; and no QB, RB, WR or TE starter faces a top-3 defense at his position.</p></div></li><li class="flex gap-3 border-t border-border-soft py-3 first:border-t-0 first:pt-1"><span aria-hidden="true" class="inline-flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full font-mono text-[11px] font-semibold text-white" style="background:#7C5CC4">S</span><div class="min-w-0 flex-1"><p class="text-sm font-semibold text-foreground">Strategist <span class="font-normal text-muted-2">·</span> <span style="color:#7C5CC4">Too late to fill</span></p><p class="mt-1 text-sm text-muted">Dynasty Disasters plays without a QB: every bench fit has kicked off. Too late to fill.</p><p class="mt-1 text-xs text-muted-2">From Sleeper injury status and this week&#x27;s kickoff times.</p></div></li></ul></details><p class="text-xs text-muted-2">Not read: Smells like jabroni spirit (best ball sets itself).</p><p class="text-xs text-muted-2">Dynasty General can&#x27;t change Sleeper lineups for you. Each button opens that league&#x27;s call, then Sleeper.</p></section><section id="claim:2026w14:1392780792911888384:7527" class="scroll-mt-4 flex flex-col gap-2 rounded-xl border bg-surface p-5 border-border-strong"><p class="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-2">Worth claiming · 1 of 2 · Europa</p><div class="flex flex-wrap gap-2"><span class="rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-muted">Waivers run Wed</span><span class="rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-muted">Bid: your call</span></div><h3 class="font-serif text-2xl font-semibold leading-snug text-foreground">Add Mac Jones, drop Jalen McMillan.</h3><p class="text-base text-foreground">Jalen Hurts is on IR, but you still have 4 healthy QBs for 2 starting spots, so Mac Jones is a value stash, not a lineup fix.</p><p class="text-sm text-muted">Mac Jones is worth 14 value points on the 0-100 value scale to Jalen McMillan&#x27;s 6.</p><p class="text-sm text-muted">Jalen McMillan is the lowest-value player on your Europa bench (6 value points). All three analysts agree.</p><div class="mt-2"><a href="/leagues/1392780792911888384/coach" class="inline-flex min-h-11 items-center rounded-lg border border-border-strong px-4 text-foreground">Talk the drop through with Coach →</a></div></section><section id="claim:2026w14:1315790476086878208:6130" class="scroll-mt-4 flex flex-col gap-2 rounded-xl border bg-surface p-5 border-border-strong"><p class="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-2">Worth claiming · 2 of 2 · Dynasty Disasters</p><div class="flex flex-wrap gap-2"><span class="rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-muted">Waivers run daily</span><span class="rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-muted">Bid: your call</span></div><h3 class="font-serif text-2xl font-semibold leading-snug text-foreground">Add Devin Singletary, drop Isaiah Williams and Kalif Raymond.</h3><p class="text-base text-foreground">TreVeyon Henderson is on IR, but you still have 5 healthy RBs for 2 starting spots, so Devin Singletary is a value stash, not a lineup fix.</p><p class="text-sm text-muted">Devin Singletary is worth 5 value points on the 0-100 value scale to Isaiah Williams&#x27;s under 1.</p><p class="text-sm text-muted">You are 1 over the roster limit, so this add needs 2 drops: Isaiah Williams (under 1 value point) and Kalif Raymond (1 value point), the lowest-value players on your Dynasty Disasters bench. Moneyballer would cut Robert Henry Jr. instead of Kalif Raymond.</p><div class="mt-2"><a href="/leagues/1315790476086878208/coach" class="inline-flex min-h-11 items-center rounded-lg border border-border-strong px-4 text-foreground">Talk the drop through with Coach →</a></div><p class="text-xs text-muted-2">No bid amount yet: the brief names one once bids can be graded.</p></section><section class="rounded-xl border border-border-soft bg-surface p-5"><div class="flex flex-wrap items-baseline justify-between gap-2"><h2 class="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">No trade move this week</h2><span class="text-xs text-muted-2">Tap a league for the reason and the analysts</span></div><ul class="mt-2"><li class="border-t border-border-soft"><details id="league_call:2026w14:1315790476086878208:call" class="group scroll-mt-4 py-3 "><summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1"><span class="font-semibold text-foreground">Dynasty Disasters</span><span class="rounded-full border border-border-strong px-2 py-0.5 text-xs text-foreground">Hold</span><span class="font-mono text-[11px] text-muted-2">Playoffs &lt;2% · Dynasty · 0-13</span></summary><p class="mt-2 text-sm text-foreground">The analysts lean sell, but no sale is worth chasing yet.</p><p class="mt-1 text-sm text-muted">Selling Jordan Mason this week avoids about 1.6 value points of offseason drop, under the 3 it takes to force a deal. It becomes a move when selling him saves 3 or more value points.</p><ul class="mt-2 flex flex-col gap-1.5"><li class="text-sm text-muted"><span class="font-semibold" style="color:#2A6FB8">Moneyballer · Would sell.</span> Selling Jordan Mason and Kalif Raymond avoids about 1.8 value points of offseason drop and barely moves your chance to win the league (under 1 point).</li><li class="text-sm text-muted"><span class="font-semibold" style="color:#C76A12">Gambler · Would sell.</span> Chance to win the league under 2% against an average team&#x27;s 8%. A long shot; the chips are worth cashing at a fair price.</li><li class="text-sm text-muted"><span class="font-semibold" style="color:#7C5CC4">Strategist · Lean keep.</span> The roster keeps nearly all of its value through the offseason. This season is over, but the core holds its value, so keep it for next season rather than selling cheap.</li></ul><a href="/leagues/1315790476086878208" class="mt-2 inline-block text-sm font-semibold text-accent hover:underline">Open Dynasty Disasters →</a></details></li><li class="border-t border-border-soft"><details id="league_call:2026w14:1389362598062850048:call" class="group scroll-mt-4 py-3 "><summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1"><span class="font-semibold text-foreground">Imaginary Football</span><span class="rounded-full border border-border-strong px-2 py-0.5 text-xs text-foreground">Keep going</span><span class="font-mono text-[11px] text-muted-2">Playoffs &gt;98% · Redraft · 9-4</span></summary><p class="mt-2 text-sm text-foreground">No trade needed this week: &gt;98% playoffs, 25% to win the league.</p><p class="mt-1 text-sm text-muted">Redraft rosters reset after the season, so a sale banks nothing. Set your best lineup each week instead.</p><ul class="mt-2 flex flex-col gap-1.5"><li class="text-sm text-muted"><span class="font-semibold" style="color:#2A6FB8">Moneyballer · Lean keep.</span> Redraft rosters reset after the season, so selling banks no future value. With your playoff chance at over 98%, no trade is needed this week.</li><li class="text-sm text-muted"><span class="font-semibold" style="color:#C76A12">Gambler · Keep going.</span> At 9-4 your chance to win the league is 25% against an average team&#x27;s 10%. That is 2.5 times an average team&#x27;s chance, and a sale cashes out nothing in redraft.</li><li class="text-sm text-muted"><span class="font-semibold" style="color:#7C5CC4">Strategist · Keep going.</span> At 9-4 this is a real window, and redraft has no next season, so keep the roster and start your best lineup each week.</li></ul><a href="/leagues/1389362598062850048" class="mt-2 inline-block text-sm font-semibold text-accent hover:underline">Open Imaginary Football →</a></details></li><li class="border-t border-border-soft"><details id="league_call:2026w14:1360707552823750656:call" class="group scroll-mt-4 py-3 "><summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1"><span class="font-semibold text-foreground">777.</span><span class="rounded-full border border-border-strong px-2 py-0.5 text-xs text-foreground">Nothing to trade</span><span class="font-mono text-[11px] text-muted-2">Playoffs &gt;98% · Redraft · 8-6</span></summary><p class="mt-2 text-sm text-foreground">No trades this week: the deadline passed after week 12.</p><p class="mt-1 text-sm text-muted">Trade deadline passed after week 12. Trades are done for this season.</p><a href="/leagues/1360707552823750656" class="mt-2 inline-block text-sm font-semibold text-accent hover:underline">Open 777. →</a></details></li><li class="border-t border-border-soft"><details id="league_call:2026w14:1350550831975403520:call" class="group scroll-mt-4 py-3 "><summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1"><span class="font-semibold text-foreground">The Final Countdown</span><span class="rounded-full border border-border-strong px-2 py-0.5 text-xs text-foreground">Nothing to trade</span><span class="font-mono text-[11px] text-muted-2">Playoffs &gt;98% · Dynasty · 11-2</span></summary><p class="mt-2 text-sm text-foreground">No trades this week: the deadline passed after week 12.</p><p class="mt-1 text-sm text-muted">Trade deadline passed after week 12, so there is nothing to buy or sell until the offseason.</p><a href="/leagues/1350550831975403520" class="mt-2 inline-block text-sm font-semibold text-accent hover:underline">Open The Final Countdown →</a></details></li><li class="border-t border-border-soft"><details id="league_call:2026w14:1386493633850519552:call" class="group scroll-mt-4 py-3 "><summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1"><span class="font-semibold text-foreground">Smells like jabroni spirit</span><span class="rounded-full border border-border-strong px-2 py-0.5 text-xs text-foreground">Nothing to trade</span><span class="font-mono text-[11px] text-muted-2">Playoffs 10% · Best ball · 12-14</span></summary><p class="mt-2 text-sm text-foreground">No trades in best ball: the lineup sets itself each week.</p><p class="mt-1 text-sm text-muted">Best ball league: no trades, waivers or lineup moves, so there is nothing to buy or sell.</p><a href="/leagues/1386493633850519552" class="mt-2 inline-block text-sm font-semibold text-accent hover:underline">Open Smells like jabroni spirit →</a></details></li><li class="border-t border-border-soft"><details id="league_call:2026w14:1360709342365519872:call" class="group scroll-mt-4 py-3 "><summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1"><span class="font-semibold text-foreground">12 Man.</span><span class="rounded-full border border-border-strong px-2 py-0.5 text-xs text-foreground">Nothing to trade</span><span class="font-mono text-[11px] text-muted-2">Playoffs 10% · Dynasty · 7-6</span></summary><p class="mt-2 text-sm text-foreground">No trades this week: the deadline passed after week 12.</p><p class="mt-1 text-sm text-muted">Trade deadline passed after week 12, so there is nothing to buy or sell until the offseason.</p><a href="/leagues/1360709342365519872" class="mt-2 inline-block text-sm font-semibold text-accent hover:underline">Open 12 Man. →</a></details></li><li class="border-t border-border-soft"><details id="league_call:2026w14:1392780792911888384:call" class="group scroll-mt-4 py-3 "><summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1"><span class="font-semibold text-foreground">Europa</span><span class="rounded-full border border-border-strong px-2 py-0.5 text-xs text-foreground">Nothing to trade</span><span class="font-mono text-[11px] text-muted-2">Playoffs &lt;2% · Dynasty · 4-9</span></summary><p class="mt-2 text-sm text-foreground">No trades this week: the deadline passed after week 12.</p><p class="mt-1 text-sm text-muted">Trade deadline passed after week 12, so there is nothing to buy or sell until the offseason.</p><a href="/leagues/1392780792911888384" class="mt-2 inline-block text-sm font-semibold text-accent hover:underline">Open Europa →</a></details></li><li class="border-t border-border-soft"><details id="league_call:2026w14:1344495382889000960:call" class="group scroll-mt-4 py-3 "><summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1"><span class="font-semibold text-foreground">Finders Keepers 🏈🔐</span><span class="rounded-full border border-border-strong px-2 py-0.5 text-xs text-foreground">Nothing to trade</span><span class="font-mono text-[11px] text-muted-2">Playoffs &lt;2% · Keeper · 4-10</span></summary><p class="mt-2 text-sm text-foreground">No trades this week: the deadline passed after week 11.</p><p class="mt-1 text-sm text-muted">Trade deadline passed after week 11, so there is nothing to buy or sell until the offseason.</p><a href="/leagues/1344495382889000960" class="mt-2 inline-block text-sm font-semibold text-accent hover:underline">Open Finders Keepers 🏈🔐 →</a></details></li></ul></section></div><aside class="flex flex-col gap-5 lg:sticky lg:top-4"><section class="rounded-xl border border-border-soft bg-surface p-4"><div class="flex items-baseline justify-between gap-2"><h2 class="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">Week 13 across your 8 leagues</h2><a href="/leagues" class="shrink-0 text-xs text-accent hover:underline">All my leagues →</a></div><p class="mt-1 text-sm text-muted">3-4 last week. Your playoff chances rose in 1 league, fell in 2 leagues.</p><ul class="mt-1"><li id="week_row:2026w13:1392780792911888384:row" class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5"><a href="/leagues/1392780792911888384" class="group min-w-0 text-foreground"><span class="block truncate text-sm font-semibold group-hover:underline">Europa <span class="text-muted-2">›</span></span><span class="text-[11px] text-muted-2">Dynasty · 4-9 · L 135.4-140.3</span></a><span class="text-right font-mono text-xs">&lt;2%</span><a href="#league_call:2026w14:1392780792911888384:call" class="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">Nothing to trade</a></li><li id="week_row:2026w13:1389362598062850048:row" class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5"><a href="/leagues/1389362598062850048" class="group min-w-0 text-foreground"><span class="block truncate text-sm font-semibold group-hover:underline">Imaginary Football <span class="text-muted-2">›</span></span><span class="text-[11px] text-muted-2">Redraft · 9-4 · W 123.2-94.7</span></a><span class="text-right font-mono text-xs">&gt;98%<span class="block text-[11px] text-success">▲ 5</span></span><a href="#league_call:2026w14:1389362598062850048:call" class="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">Keep going</a></li><li id="week_row:2026w13:1386493633850519552:row" class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5"><a href="/leagues/1386493633850519552" class="group min-w-0 text-foreground"><span class="block truncate text-sm font-semibold group-hover:underline">Smells like jabroni spirit <span class="text-muted-2">›</span></span><span class="text-[11px] text-muted-2">Best ball · 12-14 · 9th in pts</span></a><span class="text-right font-mono text-xs">10%<span class="block text-[11px] text-danger">▼ 5</span></span><a href="#league_call:2026w14:1386493633850519552:call" class="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">Nothing to trade</a></li><li id="week_row:2026w13:1360709342365519872:row" class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5"><a href="/leagues/1360709342365519872" class="group min-w-0 text-foreground"><span class="block truncate text-sm font-semibold group-hover:underline">12 Man. <span class="text-muted-2">›</span></span><span class="text-[11px] text-muted-2">Dynasty · 7-6 · L 59.9-102.8</span></a><span class="text-right font-mono text-xs">10%<span class="block text-[11px] text-danger">▼ 30</span></span><a href="#league_call:2026w14:1360709342365519872:call" class="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">Nothing to trade</a></li><li id="week_row:2026w13:1360707552823750656:row" class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5"><a href="/leagues/1360707552823750656" class="group min-w-0 text-foreground"><span class="block truncate text-sm font-semibold group-hover:underline">777. <span class="text-muted-2">›</span></span><span class="text-[11px] text-muted-2">Redraft · 8-6 · L 0.0-19.1</span></a><span class="text-right font-mono text-xs">&gt;98%</span><a href="#league_call:2026w14:1360707552823750656:call" class="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">Nothing to trade</a></li><li id="week_row:2026w13:1350550831975403520:row" class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5"><a href="/leagues/1350550831975403520" class="group min-w-0 text-foreground"><span class="block truncate text-sm font-semibold group-hover:underline">The Final Countdown <span class="text-muted-2">›</span></span><span class="text-[11px] text-muted-2">Dynasty · 11-2 · W 141.7-116.6</span></a><span class="text-right font-mono text-xs">&gt;98%</span><a href="#league_call:2026w14:1350550831975403520:call" class="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">Nothing to trade</a></li><li id="week_row:2026w13:1344495382889000960:row" class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5"><a href="/leagues/1344495382889000960" class="group min-w-0 text-foreground"><span class="block truncate text-sm font-semibold group-hover:underline">Finders Keepers 🏈🔐 <span class="text-muted-2">›</span></span><span class="text-[11px] text-muted-2">Keeper · 4-10 · W 11.3-0.0</span></a><span class="text-right font-mono text-xs">&lt;2%</span><a href="#league_call:2026w14:1344495382889000960:call" class="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">Nothing to trade</a></li><li id="week_row:2026w13:1315790476086878208:row" class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5"><a href="/leagues/1315790476086878208" class="group min-w-0 text-foreground"><span class="block truncate text-sm font-semibold group-hover:underline">Dynasty Disasters <span class="text-muted-2">›</span></span><span class="text-[11px] text-muted-2">Dynasty · 0-13 · L 60.7-130.5</span></a><span class="text-right font-mono text-xs">&lt;2%</span><a href="#league_call:2026w14:1315790476086878208:call" class="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">Hold</a></li></ul><p class="mt-2 text-xs text-muted-2">Playoff chance, with the change since last week. Tap a league to open it.</p></section><section class="rounded-xl border border-border-soft bg-surface p-4"><h2 class="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">League shifts since last Tuesday</h2><p class="mt-1 text-sm text-muted">8 teams changed their season. 1 could sell to you.</p><ul class="mt-1"><li id="shift:2026w13:1350550831975403520:6" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>Nextdoor Nabers (Couurage)</b> <span class="text-muted-2">The Final Countdown</span></span></div><p class="font-mono text-[11px] text-muted">In the hunt → No chance</p><p class="text-muted">Lost 84.2-99.5 to Tank It Till You Make It (messmn225), now 5-8; playoff chance 60% to &lt;2%</p></li><li id="shift:2026w13:1389362598062850048:4" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>I lost the formu-oli:( (Sweat91)</b> <span class="text-muted-2">Imaginary Football</span></span><span class="text-xs font-semibold text-warning">Seller</span></div><p class="font-mono text-[11px] text-muted">Bubble → No chance</p><p class="text-muted">Lost 83.0-105.9 to Curse B Upon Us (GrumpusGrampus), now 6-7; playoff chance 35% to &lt;2%</p></li><li id="shift:2026w13:1360709342365519872:1" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>rexrdot</b> <span class="text-muted-2">12 Man.</span></span></div><p class="font-mono text-[11px] text-muted">In the hunt → Long shot</p><p class="text-muted">Lost 68.8-87.0 to JLovinDihh (DGoonerz), now 7-6; playoff chance 55% to 20%</p></li><li id="shift:2026w13:1350550831975403520:1" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>TopDog27</b> <span class="text-muted-2">The Final Countdown</span></span></div><p class="font-mono text-[11px] text-muted">Bubble → Favorite</p><p class="text-muted">Beat GrogansHeroes 158.8-136.9, now 7-6; playoff chance 45% to &gt;98%</p></li><li id="shift:2026w13:1392780792911888384:2" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>Winston675</b> <span class="text-muted-2">Europa</span></span></div><p class="font-mono text-[11px] text-muted">Long shot → No chance</p><p class="text-muted">Lost 79.4-104.5 to Flanigan69, now 5-8; playoff chance 5% to &lt;2%</p></li><li id="shift:2026w13:1392780792911888384:5" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>Flanigan69</b> <span class="text-muted-2">Europa</span></span></div><p class="font-mono text-[11px] text-muted">Bubble → In the hunt</p><p class="text-muted">Beat Winston675 104.5-79.4, now 6-7; playoff chance 25% to 60%</p></li><li id="shift:2026w13:1392780792911888384:8" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>Good Better Best (jonfromchicago)</b> <span class="text-muted-2">Europa</span></span></div><p class="font-mono text-[11px] text-muted">In the hunt → Bubble</p><p class="text-muted">Lost 106.3-126.6 to Mafew666, now 7-6; playoff chance 70% to 40%</p></li><li id="shift:2026w13:1389362598062850048:1" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>Local 69 Meme Farmers (briarpatch)</b> <span class="text-muted-2">Imaginary Football</span></span><span class="text-xs font-semibold text-danger">Rival</span></div><p class="font-mono text-[11px] text-muted">In the hunt → Favorite</p><p class="text-muted">Beat yardmaster9000 127.9-117.3, now 8-5; playoff chance 60% to 95%</p></li></ul><details class="border-t border-border-soft pt-2"><summary class="cursor-pointer text-sm text-accent">5 more teams moved</summary><ul class="mt-1"><li id="shift:2026w13:1386493633850519552:7" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>DaBigGLeboWsky (MrBrownLebowsky)</b> <span class="text-muted-2">Smells like jabroni spirit</span></span></div><p class="font-mono text-[11px] text-muted">Favorite → In the hunt</p><p class="text-muted">Scored 53.9, now 14-12; playoff chance 85% to 65%</p></li><li id="shift:2026w13:1386493633850519552:9" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>Anti Birthday Bashers (CanStark)</b> <span class="text-muted-2">Smells like jabroni spirit</span></span></div><p class="font-mono text-[11px] text-muted">In the hunt → Bubble</p><p class="text-muted">Scored 98.2, now 14-12; playoff chance 60% to 45%</p></li><li id="shift:2026w13:1360709342365519872:3" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>Mafew666</b> <span class="text-muted-2">12 Man.</span></span></div><p class="font-mono text-[11px] text-muted">In the hunt → Favorite</p><p class="text-muted">Beat Willfredson 174.2-134.8, now 7-6; playoff chance 60% to 85%</p></li><li id="shift:2026w13:1360709342365519872:4" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>Shhhh777</b> <span class="text-muted-2">12 Man.</span></span></div><p class="font-mono text-[11px] text-muted">Long shot → Bubble</p><p class="text-muted">Beat izzydabomb 102.8-59.9, now 7-6; playoff chance 15% to 25%</p></li><li id="shift:2026w13:1360709342365519872:9" class="scroll-mt-4 border-t border-border-soft py-2.5 text-sm"><div class="flex justify-between gap-2"><span><b>bmttmb</b> <span class="text-muted-2">12 Man.</span></span></div><p class="font-mono text-[11px] text-muted">Bubble → In the hunt</p><p class="text-muted">Beat lincolnenglish 127.8-65.2, now 7-6; playoff chance 40% to 60%</p></li></ul></details><p class="mt-2 text-[11px] text-muted-2">Ranges: Favorite 80%+ playoffs, In the hunt 50-80, Bubble 25-50, Long shot 2-25, No chance under 2%.</p></section></aside></div></main></body></html>

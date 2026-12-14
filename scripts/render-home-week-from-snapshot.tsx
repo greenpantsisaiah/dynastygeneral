@@ -39,7 +39,7 @@ async function main() {
   const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
   const now = nowArg ? new Date(nowArg) : captureSunday(snap.captured_at);
   const inputs = await loadWeekInputs({ username, season: nfl.season, week: nfl.week, seasonType: nfl.season_type, now, logTag: "render-home", withCharacter: true });
-  const d = composeWeekDecisions({ inputs, ownerName: "x", tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims: null, emailedTrades: [], lineups: inputs.lineups });
+  const d = composeWeekDecisions({ inputs, ownerName: username, tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims: null, emailedTrades: [], lineups: inputs.lineups });
   const teams = inputs.leagues.flatMap((l) => {
     const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
     return t ? [attachFirstMove(t, { lineupMove: inputs.lineups?.firstMoves?.[l.leagueId] ?? null, items: d.items })] : [];
