@@ -27,13 +27,14 @@ export function GameDaySection() {
             <li>
               <span className="font-semibold text-foreground">Your weekend forecast.</span>{" "}
               Your chance to win each regular-season matchup, from 5,000
-              simulated seasons of that league. Once your playoffs start, what
+              simulated seasons of that league. In your playoffs, it says what
               each game decides.
             </li>
             <li>
               <span className="font-semibold text-foreground">The game that matters.</span>{" "}
               In the regular season, your playoff chance with a win and with
-              a loss; in your playoffs, win and you advance. Plus the score
+              a loss; in your playoffs, win and you advance, if you&apos;re still
+              alive. Plus the score
               from last time if it&apos;s a rematch or a revenge game.
             </li>
             <li>
