@@ -17,6 +17,7 @@
  * items in. Every number here is read from Sleeper's final scores.
  */
 
+import { endSentence } from "@/lib/voice/end-sentence";
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { isOut } from "./waivers";
 import type { TradeItem } from "@/lib/decisions/items";
@@ -355,7 +356,7 @@ export function gradeGameDayCalls(args: {
       // "Fill the empty K" when the lineup at send already had a K (or had the fill-in starting): a hole
       // that was not there. Graded Wrong, no credit (OR18: "I had Zvada in the K spot").
       if (r.item.fix === "empty" && rep && sentStarters.length && (atSend.has(rep.id) || (slot != null && !sentStarters.some((x) => x.slot === slot && !x.id)))) {
-        checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote: `Fill the empty ${slot ?? "slot"} with ${rep.name}.`, did: `Your ${slot ?? "slot"} was already filled when the email went out.`, grade: "stale", sub: "no credit", why: "" });
+        checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote: `Fill the empty ${slot ?? "slot"} with ${endSentence(rep.name)}`, did: `Your ${slot ?? "slot"} was already filled when the email went out.`, grade: "stale", sub: "no credit", why: "" });
         continue;
       }
       if (r.item.fix === "game_time" && !r.item.start_fallback && st && rep && studKeep(r, st, rep)) continue;
@@ -366,7 +367,7 @@ export function gradeGameDayCalls(args: {
     const bench = pb(r.item.bench);
     const starter = pb(r.item.starter);
     if (!bench || !starter) continue;
-    const quote = `Start ${bench.name} over ${starter.name}.`;
+    const quote = `Start ${bench.name} over ${endSentence(starter.name)}`;
     if (atSend.has(bench.id)) {
       checked.push({ leagueId: args.leagueId, leagueName: args.leagueName, source, quote, did: `You already had ${bench.name} in when the email went out.`, grade: "stale", sub: "no credit", why: "" });
       continue;
@@ -380,7 +381,7 @@ export function gradeGameDayCalls(args: {
       leagueName: args.leagueName,
       source,
       quote,
-      did: followed ? `You started ${bench.name}.` : `You kept ${starter.name} in.`,
+      did: followed ? `You started ${endSentence(bench.name)}` : `You kept ${starter.name} in.`,
       grade: d >= 0 ? "right" : "wrong",
       // A tie prints "same score": "0 pts" trips the zero-value content check and blocks the brief (#340-#342).
       sub: round1(d) === 0 ? "same score" : followed ? signed(d) : d > 0 ? `${round1(d)} pts left` : `${round1(-d)} pts saved`,

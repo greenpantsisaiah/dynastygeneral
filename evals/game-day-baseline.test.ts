@@ -33,6 +33,7 @@ async function main() {
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
   const { ifOutRows } = await import("../src/lib/email/game-day/moves");
+  const { coachLineupCall } = await import("../src/lib/coach/lineup-call");
 
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
   const ns = snap.nfl_state as { season: string; week: number };
@@ -77,8 +78,18 @@ async function main() {
     }
     const imaginary = panel.leagues.find((l) => /Imaginary/.test(l.leagueName));
     if (imaginary && clock.name === "Saturday send") {
-      const v = P.lineupVerdict(imaginary, true);
-      check("Imaginary Football (Skattebo 10.7 to Douglas 7.4) is a no-clear-swap call that names both", /^No clear swap: .*Skattebo averages 10\.7 points a game to Douglas's 7\.4/.test(v), v);
+      // Since #661 this pair is a held close call (Skattebo ahead about 55% on projections), so the row names it once
+      // as the close call and the season-leader line stands down for it (one pair, said once).
+      const row = P.rowLine(imaginary);
+      // Coach regression on a real held close call (#661's fixture week fired none): Coach gets this pair with the
+      // email's numbers and the /home sentence, and lineup_call names no move for it.
+      const coach = coachLineupCall(imaginary, panel.week);
+      const cc = coach.close_calls.find((x) => /Skattebo/.test(x.bench) && /Douglas/.test(x.starter));
+      const held = imaginary.closeCalls!.find((c) => /Skattebo/.test(c.bench.name))!;
+      check("Coach lineup_call carries the Imaginary Football close call (Skattebo over Douglas)", !!cc, coach.close_calls);
+      check("Coach close call has the email's compared numbers", !!cc && cc.bench_expected === Math.round(held.benchExp * 10) / 10 && cc.starter_expected === Math.round(held.starterExp * 10) / 10 && cc.bench_expected > cc.starter_expected, cc);
+      check("Coach close call line is the /home sentence and is held, not a move", !!cc && row.includes(cc.line.replace(/\.$/, "").slice(0, 40)) && !coach.moves.some((m) => /Skattebo/.test(m)), { line: cc?.line, moves: coach.moves });
+      check("Imaginary Football (Skattebo over Douglas) is named once, as the close call", /Close call at [A-Z]+: (Caleb )?Douglas starts, (Cam )?Skattebo on your bench is ahead/.test(row) && !P.seasonLeaders(imaginary).some((x) => /Skattebo/.test(x.bench)), row);
     }
     const optimalLine = email.text.split("\n").find((x) => /Already optimal:/.test(x)) ?? "";
     const quietLeaders = panel.leagues.filter((l) => P.seasonLeaders(l).length && !P.lineupMoves(l).length && !P.pendingChecks({ leagues: [l] }).length && !l.fixes.some(P.isEarlyHold));

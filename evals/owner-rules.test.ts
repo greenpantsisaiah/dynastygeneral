@@ -37,15 +37,15 @@ const ROOT = join(__dirname, "..");
 const SCAN = ["src/app", "src/components", "src/lib/email", "src/lib/share", "src/lib/decisions", "src/lib/home"];
 
 // Known debt at 2026-11-28 (#207). Shrink only.
-const KNOWN_DEBT = new Set([
-  "src/app/account/shared-verdicts/shared-verdict-row.tsx",
-  "src/app/t/[code]/opengraph-image.tsx",
-  "src/app/t/[code]/page.tsx",
-  "src/components/decision/result-card.tsx",
-  "src/components/league/league-spectrum.tsx",
-]);
+const KNOWN_DEBT = new Set<string>([]);
 
-const CONFIDENCE_RENDER = /%\s*confiden(ce|t)\b/i;
+// Three shapes: "N% confidence", "conf {N}%" (a label then a number), and a percent printed straight
+// off a confidence field ("{Math.round(x.confidence * 100)}%", also primary_confidence). #687: the first
+// shape alone missed the league page.
+// The shape-match percent on the team identity panel ("strong match . 94%", `similarity * 100`) is a fourth: a fit score
+// with no registered prediction type behind it.
+const CONFIDENCE_RENDERS = [/%\s*confiden(ce|t)\b/i, /\bconf\s+\{/i, /confidence\s*\*\s*100\s*\)?\s*\}?\s*%/i, /similarity\s*\*\s*100\s*\)?\s*\}?\s*%/i];
+const CONFIDENCE_RENDER = { test: (l: string) => CONFIDENCE_RENDERS.some((r) => r.test(l)) };
 
 function walk(dir: string, out: string[]) {
   let entries: string[] = [];
@@ -68,8 +68,17 @@ function codeLines(src: string): string[] {
 }
 
 console.log("OR4: no invented confidence numbers in user-facing code");
+check("OR4 lint catches the shapes #687 found on the league page", [
+  "conf {Math.round(out.confidence * 100)}%",
+  "{conf} · {Math.round(item.confidence * 100)}%",
+  "{Math.round(data.build.primary_confidence * 100)}% match to this build",
+  "87% confidence",
+  "{data.comparator.confidence_label} match · {Math.round(data.comparator.similarity * 100)}%",
+].every((l) => CONFIDENCE_RENDER.test(l)) && !CONFIDENCE_RENDER.test("const pct = Math.min(1, w.confidence) * 100;"));
 const files: string[] = [];
 for (const d of SCAN) walk(join(ROOT, d), files);
+// /admin/* is the operator debug surface (raw ids and scores on purpose); readers never see it.
+files.splice(0, files.length, ...files.filter((f) => !relative(ROOT, f).startsWith("src/app/admin/")));
 const offenders = new Set<string>();
 for (const f of files) {
   if (codeLines(readFileSync(f, "utf8")).some((l) => CONFIDENCE_RENDER.test(l))) {

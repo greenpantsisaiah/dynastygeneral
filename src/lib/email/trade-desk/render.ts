@@ -5,6 +5,7 @@
  * here: the model decides, this file only writes it down once.
  */
 
+import { endSentence } from "@/lib/voice/end-sentence";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
@@ -34,6 +35,7 @@ import { PLANS_KICKER, type PlansEntry, type PlansSection } from "./plans";
 import { BUILDS_KICKER, MAP_TAP_SENTENCE } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
 import { planName } from "@/lib/strategy/posture/plan";
+import { countNoun } from "@/lib/voice/count-noun";
 
 /** A league page link that identifies the reader's roster even when signed out. */
 export function leagueHref(appUrl: string, m: TradeDeskModel, leagueId: string, sub = ""): string {
@@ -103,7 +105,7 @@ export function esc(s: string): string {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const fmtInt = (n: number) => Math.round(n).toLocaleString("en-US");
 /** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
-const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`);
+const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : countNoun(Math.round(n), "value point"));
 export function ordinal(n: number): string {
   const s = ["th", "st", "nd", "rd"], v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
@@ -904,7 +906,7 @@ function lookBackText(m: TradeDeskModel): string[] {
 // ---------- worth claiming (waivers.ts) ----------
 /** Every player the add needs cut: one drop, plus more when the roster is over its limit. */
 const dropNames = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => d != null).map((d) => d.name).join(" and ");
-export const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${dropNames(c)}.` : `Add ${c.add.name}.`);
+export const claimTitle = (c: WaiverClaim) => (c.drop ? `Add ${c.add.name}, drop ${endSentence(dropNames(c))}` : `Add ${endSentence(c.add.name)}`);
 export const claimValue = (c: WaiverClaim) =>
   c.reasonKind === "empty_slot"
     ? `${c.add.name}${c.add.team ? ` (${c.add.team})` : ""} is the best healthy ${c.position} on waivers, ${valuePts(c.add.value)} on the 0-100 value scale.`

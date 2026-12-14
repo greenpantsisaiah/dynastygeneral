@@ -198,6 +198,13 @@ export const PILLARS: Pillar[] = [
         test: "evals/game-day.test.ts",
       },
       {
+        id: "one-hole-one-player",
+        story: "Europa: Quinshon Judkins is Out and the best healthy player on the bench is projected 3.9 points. Isaiah reads the lineup fix and the brief's claim for that hole.",
+        passes_when: "One rule names the free agent for a hole (the Out starter's backup, then this week's projection, then recent points), and he is named over a healthy bench fit only when projected 2 or more points above it. A backup's number is labelled as the Out starter's, never printed as his own.",
+        status: "live",
+        test: "evals/one-free-agent-pick.test.ts",
+      },
+      {
         id: "lineup-page-stays-in-app",
         story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more.",
         passes_when: "The lineup page's main button opens our 12 Man. league page as him, Coach opens on that lineup, and Sleeper is only a secondary link that names no league, at 390px and desktop.",
@@ -457,6 +464,13 @@ export const PILLARS: Pillar[] = [
         status: "live",
         test: "evals/rookie-value-format.test.tsx",
       },
+      {
+        id: "league-page-one-build-name",
+        story: "Isaiah reads the brief's line for Europa (\"Prime, WR-led, stars, light at RB\"), then opens the Europa league page.",
+        passes_when: "The Team identity card's build and headline use that same line, name no archetype, and print no shape-match percent.",
+        status: "live",
+        test: "evals/team-identity-build-name.test.ts",
+      },
     ],
   },
   {
@@ -539,6 +553,9 @@ export const PILLARS: Pillar[] = [
       "src/lib/scout/league-scout.ts",
       "src/lib/scout/angles.ts",
       "src/lib/landing/league-scout-copy.ts",
+      "src/app/offseason/**",
+      "src/lib/scout/offseason.ts",
+      "src/lib/landing/offseason-copy.ts",
     ],
     journeys: [
       {
@@ -564,6 +581,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/league-scout.test.tsx",
         gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; no browser journey walks /my-league at 390px on production yet.",
+      },
+      {
+        id: "offseason-ad-lands",
+        story: "A dynasty manager taps a 'Win your offseason' ad after their season ends, types a Sleeper username on /offseason, and lands on their league's offseason card (2026-12-14).",
+        passes_when: "/offseason asks only for a username and shows a made-up sample under the form; the result opens at the offseason card for dynasty and keeper leagues past the deadline; the top rookie 1sts match projectedDraftSlots; every age-watch veteran equals the brief's offseason drops; every seller buy is backed by your room level; no line promises an email.",
+        status: "partial",
+        test: "evals/offseason-scout.test.tsx",
+        gap: "Checked offline on the real-league snapshot and by rendered HTML and screenshots at 390px and 1280px; no browser journey walks /offseason on production yet.",
       },
     ],
   },

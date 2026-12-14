@@ -29,6 +29,7 @@
 
 import type { PostureCategory } from "./types";
 import { postureFromRanks } from "./rules";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export const PLAN_NAME: Record<PostureCategory, string> = {
   contender: "Contender",
@@ -94,6 +95,35 @@ export function planJob(category: PostureCategory): string {
 }
 export function planLineupNote(category: PostureCategory): string {
   return PLAN_LINEUP_NOTE[category];
+}
+
+/**
+ * The job and lineup note once this season is decided (#258). The plan name
+ * stays the ranks read (one vocabulary), but a team out of the title race is
+ * never told Middle's "choose a direction" or Win-now's "spend picks": its
+ * job is to build or sell. Build plans already say so, so only the plans that
+ * claim something about now (Contender, Win-now push, Middle) are overridden.
+ * The sentence carries its own reason, so the reader never meets "Win-now
+ * push" beside "build for next season" unexplained. Trades open: sell what
+ * will not last. Trades closed: the date they reopen, from `tradeReopens`
+ * (the plan card's `reopenLabel`), never a literal.
+ */
+export function planJobFor(
+  category: PostureCategory,
+  state: { outOfRace?: boolean; tradesClosed?: boolean; reopenLabel?: string | null } = {},
+): string {
+  if (!state.outOfRace || isBuildPlan(category)) return planJob(category);
+  if (!state.tradesClosed) return "This season is decided, so the job is to sell what will not last and build for next season.";
+  return `This season is decided, so the job is to build for next season.${state.reopenLabel ? ` Trades reopen about ${state.reopenLabel}.` : " Trades are closed."}`;
+}
+/** The job as a card prints it: "The job: ..." normally, the job's own sentence once the season is decided. */
+export function planJobLine(category: PostureCategory, state: Parameters<typeof planJobFor>[1] = {}): string {
+  const job = planJobFor(category, state);
+  return state.outOfRace && !isBuildPlan(category) ? job : `The job: ${job.replace(/^./, (c) => c.toLowerCase())}`;
+}
+export function planLineupNoteFor(category: PostureCategory, state: { outOfRace?: boolean } = {}): string {
+  if (!state.outOfRace || isBuildPlan(category)) return planLineupNote(category);
+  return `${planName(category)} describes how the roster is built. Keep playing your best lineup every week.`;
 }
 /** The six plans, strongest read first (the "All six plans" list order). */
 export const PLAN_ORDER: PostureCategory[] = ["contender", "win_now", "balanced", "rebuilder", "teardown", "tank"];
@@ -164,7 +194,7 @@ export function distanceToNextPlan(args: {
 /** "6th in roster value reads Middle, 2 spots up" */
 export function distanceLine(step: PlanStep): string {
   const axis = step.axis === "value" ? "roster value" : "picks";
-  return `${ordinal(step.toRank)} in ${axis} reads ${planName(step.plan)}, ${step.spots} spot${step.spots === 1 ? "" : "s"} up`;
+  return `${ordinal(step.toRank)} in ${axis} reads ${planName(step.plan)}, ${countNoun(step.spots, "spot")} up`;
 }
 
 /**

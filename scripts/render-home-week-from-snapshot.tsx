@@ -10,7 +10,7 @@
  * Default clock: Sunday 9 AM CT of the capture's week (the test's clock).
  * Prints the headline, the lineup move count and the claim cards rendered.
  *
- * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO]
+ * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO] [--sleeper-weeks]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as React from "react";
@@ -32,14 +32,15 @@ async function main() {
   const cssPath = process.argv.find((a) => a.startsWith("--css="))?.split("=")[1];
   const nowArg = process.argv.find((a) => a.startsWith("--now="))?.split("=")[1];
   const snap = loadRealLeagueSnapshot(username, { allowStale: true });
-  installSnapshotFetch(snap);
+  // --sleeper-weeks serves the captured weekly stats and projections (start/sit blend, close calls).
+  installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--sleeper-weeks") });
   const { loadWeekInputs, composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");
   const { DecisionHome } = await import("../src/components/home/decision-feed");
   const { attachFirstMove, teamTile } = await import("../src/lib/decisions/character");
   const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
   const now = nowArg ? new Date(nowArg) : captureSunday(snap.captured_at);
   const inputs = await loadWeekInputs({ username, season: nfl.season, week: nfl.week, seasonType: nfl.season_type, now, logTag: "render-home", withCharacter: true });
-  const d = composeWeekDecisions({ inputs, ownerName: "x", tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims: null, emailedTrades: [], lineups: inputs.lineups });
+  const d = composeWeekDecisions({ inputs, ownerName: username, tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims: null, emailedTrades: [], lineups: inputs.lineups });
   const teams = inputs.leagues.flatMap((l) => {
     const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
     return t ? [attachFirstMove(t, { lineupMove: inputs.lineups?.firstMoves?.[l.leagueId] ?? null, items: d.items })] : [];

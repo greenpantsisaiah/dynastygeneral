@@ -25,6 +25,15 @@
 import { resolveInflectionWindow } from "../src/lib/engine/inflection/resolve";
 import { buildOpportunitySignal } from "../src/lib/engine/inflection/opportunity-signal";
 import type { InflectionInputs } from "../src/lib/engine/inflection/types";
+import {
+  draftCapitalRead,
+  draftDayOf,
+} from "../src/lib/engine/inflection/draft-day";
+import {
+  ALL_SOURCED_COMPARATORS,
+  ROOKIE_SOURCED,
+  rookieComparatorsFor,
+} from "../src/lib/engine/inflection/comparators";
 import { buildInflectionsFromSnapshot } from "../src/lib/engine/inflection/from-snapshot";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
 import type { SleeperPlayer } from "../src/lib/sleeper/schemas";
@@ -511,6 +520,96 @@ async function run() {
       dNone != null && dNone.direction === "data_missing",
       dNone?.direction ?? "none",
     );
+  }
+
+
+  console.log("\n── 8. Draft-capital tiers say the real draft day (issue #253) ──");
+  {
+    const obs = (pick: number, round?: number) =>
+      draftCapitalRead(pick, { round }).observation;
+    // Pin the boundaries: 15, 16, 32, 33, 50, 51, 100, 101.
+    check("pick 15 is top-15", /top-15/.test(obs(15)));
+    check("pick 16 is picks 16 to 50", /picks 16 to 50/.test(obs(16)));
+    check("pick 32 is Day 1", draftDayOf(32) === 1);
+    check("pick 33 is Day 2", draftDayOf(33) === 2);
+    check("pick 50 is picks 16 to 50, no day printed", !/Day/.test(obs(50)));
+    check("pick 51 is Day 2", /Day 2/.test(obs(51)) && !/Day 3/.test(obs(51)));
+    check("pick 100 is Day 2", draftDayOf(100) === 2 && /Day 2/.test(obs(100)));
+    check("pick 101 is Day 3", draftDayOf(101) === 3 && /Day 3/.test(obs(101)));
+    // The exact picks customers saw mislabelled "Day 3" in production.
+    for (const pick of [53, 56, 61, 69, 74, 75, 79, 84, 87, 89, 90, 95]) {
+      check(
+        `pick ${pick} reads Day 2, never Day 3`,
+        /Day 2/.test(obs(pick)) && !/Day 3/.test(obs(pick)),
+        obs(pick),
+      );
+    }
+    // Direction and thresholds are unchanged from the shipped model.
+    check("pick 74 stays story_b", draftCapitalRead(74).direction === "story_b");
+    check("pick 30 stays neutral", draftCapitalRead(30).direction === "neutral");
+    // A known round wins over the pick bands (comp picks move round 3's end).
+    check("round 3 pick 102 is Day 2", draftDayOf(102, { round: 3 }) === 2);
+    check("round 4 pick 99 is Day 3", draftDayOf(99, { round: 4 }) === 3);
+    // The live card path prints it.
+    const card = resolveInflectionWindow(
+      "rookie_debut",
+      baseInputs({ position: "WR", years_exp: 0, age: 22, draft_pick_overall: 74 }),
+    );
+    const row = card?.signals.find((x) => x.name === "Draft capital");
+    check(
+      "rookie card at pick 74 prints Day 2",
+      /Day 2/.test(row?.observation ?? "") && !/Day 3/.test(row?.observation ?? ""),
+      row?.observation ?? "none",
+    );
+  }
+
+  console.log("\n── 9. Comparator facts, each with its source (issues #253, #650) ──");
+  {
+    check("every comparator has an https source", ALL_SOURCED_COMPARATORS.every((c) => /^https:\/\//.test(c.source)));
+    // The Peterson line: his post-ACL rushing title was 2012 (MVP year, the
+    // separate post-injury comparator); the age-30 rushing title was 2015.
+    // 2017 was a split season (Saints, Cardinals) with no title.
+    const aging = ALL_SOURCED_COMPARATORS.filter((c) => c.player === "Adrian Peterson");
+    check("no Adrian Peterson 2017 line", !aging.some((c) => c.year === 2017));
+    check(
+      "Peterson age-30 rushing title is 2015",
+      aging.some((c) => c.year === 2015 && /Rushing title/.test(c.outcome_summary) && /age 30/.test(c.outcome_summary)),
+    );
+    // Any "age N" or "at N" in an outcome must match the season (a birthday
+    // either side of kickoff makes the age Y-born or Y-born-1).
+    for (const c of ALL_SOURCED_COMPARATORS) {
+      const m = c.outcome_summary.match(/(?:age|at) (\d{2})\b/);
+      if (!m || c.born == null || c.year == null) continue;
+      const n = Number(m[1]);
+      const season = c.year - c.born;
+      check(
+        `${c.player} ${c.year}: age ${n} fits a ${c.born} birth year`,
+        n === season || n === season - 1,
+        `season age ${season}`,
+      );
+    }
+    // Garrett Wilson was the No. 10 pick, not a Day 3 pick.
+    const wilson = ROOKIE_SOURCED.WR?.find((c) => c.player === "Garrett Wilson");
+    check("Garrett Wilson is not a Day-3 pick", wilson != null && !/Day-?3/i.test(wilson.outcome_summary) && /No\. 10/.test(wilson.outcome_summary));
+    // Rookie comparators are keyed by position; no player sits in two lists.
+    const seen = new Map<string, string>();
+    let dup = "";
+    for (const [pos, rows] of Object.entries(ROOKIE_SOURCED)) {
+      for (const r of rows ?? []) {
+        if (seen.has(r.player) && seen.get(r.player) !== pos) dup = r.player;
+        seen.set(r.player, pos);
+      }
+    }
+    check("no rookie comparator appears under two positions", dup === "", dup);
+    check("a position with no curated list shows none (K)", rookieComparatorsFor("K").length === 0);
+    for (const pos of ["QB", "RB", "WR", "TE"] as const) {
+      const comps = resolveInflectionWindow(
+        "rookie_debut",
+        baseInputs({ position: pos, years_exp: 0, age: 22, draft_pick_overall: 20 }),
+      )?.comparators ?? [];
+      const own = new Set((ROOKIE_SOURCED[pos] ?? []).map((c) => c.player));
+      check(`${pos} rookie shows only ${pos} comparators`, comps.length > 0 && comps.every((c) => own.has(c.player)));
+    }
   }
 
   console.log(`\n${passed} passed · ${failed} failed`);

@@ -47,6 +47,10 @@ import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
 import { peakPosition } from "@/lib/players/age-curve";
 import { BUILD_POSITIONS, type BuildPos } from "@/lib/strategy/build/bands";
+import { offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
+import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
+import { draftTop, offseasonRead, type OffseasonRead } from "./offseason";
+import { resolveRookieRounds } from "@/lib/players/future-picks";
 
 export type ScoutLeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 
@@ -89,6 +93,8 @@ export interface LeagueScout {
   builds: TeamBuild[];
   /** The widest room gaps in the league, one per opponent, for the line above the cards (bestAngles). */
   best: Array<{ rosterId: number; text: string }>;
+  /** Dynasty and keeper only: your veterans to sell before August and who is selling (offseason.ts). */
+  offseason: OffseasonRead | null;
 }
 
 export type LeagueScoutResult =
@@ -307,5 +313,41 @@ async function scoutOneLeague(args: {
   });
   teams.sort((a, b) => Number(b.isMe) - Number(a.isMe) || (a.valueRank ?? 99) - (b.valueRank ?? 99));
   const best = bestAngles(teams.filter((t) => !t.isMe), myBuild);
-  return { leagueId: lg.league_id, leagueName: lg.name.trim(), kind, totalTeams, trade, teams, builds, best };
+
+  // The offseason read: the brief's offseasonDrops for your roster, plus who is short and who is selling.
+  // Only once the trade deadline has passed: while trades are open, the in-season keep-or-sell call owns
+  // the move, and a contender told to "shop" its RB1 here would contradict the league page.
+  let offseason: OffseasonRead | null = null;
+  if (planKind && meRoster && !win.open && win.reason === "deadline_passed") {
+    try {
+      const drops = offseasonDrops({
+        kind,
+        playerIds: meRoster.player_ids,
+        valueOf,
+        playerOf: (id) => playerFacts(players.get(id)),
+      });
+      const teamOf = (r: (typeof snap.rosters)[number]) => {
+        const t = teams.find((x) => x.rosterId === r.roster_id)!;
+        return { rosterId: r.roster_id, label: t.label, plan: t.plan, build: t.build, roster: rosterOf(r.player_ids) };
+      };
+      offseason = offseasonRead({
+        kind,
+        trade: trade.open ? { open: true } : { open: false, reopens: trade.reopens },
+        me: teamOf(meRoster),
+        opponents: snap.rosters.filter((r) => !r.is_me).map(teamOf),
+        drops,
+        totalTeams,
+        minLost: MIN_CARD_VALUE_KEPT,
+        draft: draftTop({
+          rosters: snap.rosters.map((r) => ({ roster_id: r.roster_id, wins: r.wins, losses: r.losses, ties: r.ties, label: managerLabel(r), isMe: !!r.is_me })),
+          tradedPicks: snap.draft.traded_picks,
+          season: String(snap.season),
+          rounds: resolveRookieRounds(snap.draft.rounds),
+        }),
+      });
+    } catch (err) {
+      console.error("[league-scout:offseason]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
+  return { leagueId: lg.league_id, leagueName: lg.name.trim(), kind, totalTeams, trade, teams, builds, best, offseason };
 }
