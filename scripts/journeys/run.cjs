@@ -270,24 +270,47 @@ async function nothingFloatsOverContent(page) {
 // runner signs in as the fixed test account through /api/ops/journey-signin
 // (src/lib/auth/journey-signin.ts) and walks /home, every league page and
 // Coach the way a new user does. Without it they are skipped with a notice.
-const HEALTH_TOKEN = process.env.HEALTH_TOKEN || "";
+// On a PR preview the workflow passes the protection bypass secret as
+// JOURNEY_SIGNIN_TOKEN instead (#593); the preview's route accepts it.
+const HEALTH_TOKEN = process.env.HEALTH_TOKEN || process.env.JOURNEY_SIGNIN_TOKEN || "";
 // Local runs can reuse a saved signed-in browser state instead.
 const STORAGE_STATE = process.env.JOURNEY_STORAGE_STATE || "";
 const CAN_SIGN_IN = Boolean(HEALTH_TOKEN || STORAGE_STATE);
+// A one-time link another run spent (see signIn). Matches the /auth/confirm
+// error text "That sign-in link expired or was already used."
+const SPENT_LINK = /expired or was already used/i;
+const SIGNIN_TRIES = 4;
 
 async function signIn(page) {
   if (STORAGE_STATE) {
     await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
     return;
   }
-  const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
-    headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
-  });
-  if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
-  const { confirm_url } = await res.json();
-  await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  await page.locator("button, input[type=submit]").first().click();
-  await page.waitForURL(/\/home/, { timeout: 60_000 });
+  // Every journey run signs in the same test account, and minting a new
+  // one-time link spends the one before it. Runs overlap (main merges land
+  // three deployments inside a minute, PR previews build in parallel), so a
+  // run can click a link another run just spent and land on /login with
+  // "expired or was already used" (main 2f47261 and 967d58a, 2026-12-14).
+  // That is not a product fault: mint a fresh link and try again. Any other
+  // /login error still fails the journey.
+  for (let attempt = 1; ; attempt++) {
+    const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
+      headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
+    });
+    if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
+    const { confirm_url } = await res.json();
+    await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator("button, input[type=submit]").first().click();
+    await page.waitForURL((u) => /^\/(home|login)\b/.test(u.pathname), { timeout: 60_000 });
+    const landed = new URL(page.url());
+    if (landed.pathname.startsWith("/home")) break;
+    const reason = landed.searchParams.get("error") || "no reason given";
+    if (attempt >= SIGNIN_TRIES || !SPENT_LINK.test(reason)) {
+      throw new Error(`journey sign-in landed on /login after ${attempt} link(s): ${reason}`);
+    }
+    console.log(`[journeys] sign-in link spent by a parallel run (try ${attempt} of ${SIGNIN_TRIES}); minting a new one`);
+    await page.waitForTimeout(1500 + Math.floor(Math.random() * 3500));
+  }
   await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
   const b = await built(page);
   if (b) throw new Error(`/home: ${b}`);

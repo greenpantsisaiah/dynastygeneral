@@ -10,7 +10,8 @@ name: journeys
 #   for Automation). Without it the preview run is skipped with a notice.
 # - Nightly against production, so a journey that breaks from data alone
 #   (a new week, a deadline passing) opens an incident before a user sees it.
-# - Signed in (nightly and on demand): with the HEALTH_TOKEN secret, the
+# - Signed in (nightly, on demand, and on PR previews via the bypass
+#   secret, #593): with the HEALTH_TOKEN secret, the
 #   runner signs in as the fixed test account (/api/ops/journey-signin) and
 #   walks /home, every league page against /home's moves, and Coach typed on
 #   a phone (the launch gate, 2026-12-04).
@@ -99,9 +100,15 @@ jobs:
           # Empty: the journey picks the username's own leagues (incident #433).
           JOURNEY_LEAGUES: ${{ inputs.leagues }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-          # Signed-in journeys (launch gate): production only, where the
-          # HEALTH_TOKEN the site checks is set. Previews run signed out.
-          HEALTH_TOKEN: ${{ github.event_name != 'deployment_status' && secrets.HEALTH_TOKEN || '' }}
+          # Signed-in journeys (launch gate): nightly, dispatch and the
+          # production deployment of a main merge sign in with HEALTH_TOKEN.
+          # A PR preview signs in with the protection bypass secret, which
+          # the route accepts only when VERCEL_ENV is preview (#593). The
+          # choice keys on the deployment's environment, not the event name:
+          # deployment_status also fires for Production, and sending it the
+          # bypass secret failed every signed-in journey on every merge (#641).
+          HEALTH_TOKEN: ${{ (github.event_name != 'deployment_status' || github.event.deployment.environment == 'Production') && secrets.HEALTH_TOKEN || '' }}
+          JOURNEY_SIGNIN_TOKEN: ${{ github.event_name == 'deployment_status' && github.event.deployment.environment != 'Production' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
       - uses: actions/upload-artifact@v4
         if: always() && steps.site.outputs.skip != 'true'
         with:

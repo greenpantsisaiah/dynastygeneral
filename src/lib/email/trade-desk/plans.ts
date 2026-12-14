@@ -8,9 +8,8 @@
 
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { buildPlanCard, planLine, ranksLine, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
-import { PLAN_NAME, PLAN_ORDER, isBuildPlan, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
+import { PLAN_NAME, PLAN_ORDER, isBuildPlan, mapPlacement, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
-import type { PostureCategory } from "@/lib/strategy/posture/types";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import { nextBriefDayLabel, nextBriefSend } from "@/lib/email/brief-schedule";
 import { tradeBy } from "./deadline";
@@ -80,14 +79,17 @@ export function plansHeadline(plans: PlanRead[]): string {
 
 /**
  * The plan card for one league: its clock (trade window, reopen date, playoff
- * chance) read from the league's own verdict and playoff rules. The brief and
+ * chance). The trade window is the league's own `tradeWindow` (build-brief),
+ * never the verdict's copy: the verdict stands down in the fantasy playoffs and
+ * the window must not vanish with it (#587). The verdict supplies the odds and
+ * whether a sale was priced. The brief and
  * the league page both call this, so the hold line, the verdict word and the
  * date cannot differ between them. `sale` is a sale this week's moves already
  * name; `named` puts the league name inside the hold sentence (the email, so
  * two leagues never print one sentence twice).
  */
 export function planCardFor(
-  l: Pick<DeskLeague, "leagueName" | "verdict" | "playoffRules"> & { playoff?: DeskLeague["playoff"] },
+  l: Pick<DeskLeague, "leagueName" | "verdict" | "playoffRules" | "tradeWindow"> & { playoff?: DeskLeague["playoff"] },
   plan: PlanRead,
   seasonStartDate: string | null | undefined,
   sale: PlanClock["sale"],
@@ -96,7 +98,7 @@ export function planCardFor(
   opts: { now?: Date | null; claim?: string | null } = {},
 ): PlanCard {
   const v = l.verdict;
-  const tw = v?.trade_window;
+  const tw = l.tradeWindow ?? null;
   const rules = l.playoffRules;
   const reopen = rules ? tradeReopens({ playoffWeekStart: rules.playoffWeekStart, playoffTeams: rules.playoffTeams, playoffRoundType: rules.playoffRoundType, seasonStartDate }) : null;
   const by = tw?.open ? tradeBy(tw.deadline_week, seasonStartDate) : null;
@@ -106,7 +108,9 @@ export function planCardFor(
     nextBrief: now ? { label: nextBriefDayLabel(now), iso: nextBriefSend(now).toISOString() } : null,
     claim: opts.claim ?? null,
     leagueName: named ? l.leagueName : null,
-    noRead: !v,
+    noRead: !tw,
+    noSaleRead: !v,
+    outOfRace: l.playoff?.status.kind === "eliminated" || l.playoff?.status.kind === "consolation",
     tradesClosed: !!tw && !tw.open,
     deadlineWeek: tw?.deadline_week ?? null,
     reopenLabel: reopen?.label ?? null,
@@ -147,20 +151,29 @@ export function buildPlansSection(args: {
     entries.push({ leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind, dot: dotOf.get(l.leagueId)!, plan, card });
   }
 
-  // The map: each league sits in the cell its plan reads in (teardown reads in the rebuilder cell).
-  const cellPlan = (c: PostureCategory): PostureCategory => (c === "teardown" ? "rebuilder" : c);
-  const map: PlansMapCell[] = planMap(n).map((cell) => ({
+  // The map: each league sits in the cell its ranks read in (mapPlacement). A plan
+  // this season's title odds decided is marked, never placed under ranks it lacks (#637).
+  const cells = planMap(n);
+  const placed = planLeagues.map((l) => {
+    const at = mapPlacement(l.plan);
+    // A league whose ranks read in no cell of this map keeps its plan's cell.
+    return cells.some((c) => c.plan === at.plan) ? { l, ...at } : { l, ...mapPlacement({ ...l.plan, seasonReason: null }) };
+  });
+  const map: PlansMapCell[] = cells.map((cell) => ({
     ...cell,
-    leagues: planLeagues
-      .filter((l) => cellPlan(l.plan.category) === cell.plan)
-      .map((l) => ({ name: l.leagueName, dot: dotOf.get(l.leagueId)!, note: l.plan.category === "teardown" ? PLAN_NAME.teardown : null })),
+    leagues: placed
+      .filter((x) => x.plan === cell.plan)
+      .map((x) => ({ name: x.l.leagueName, dot: dotOf.get(x.l.leagueId)!, note: x.note })),
   }));
+  const seasonMarked = placed.some((x) => x.l.plan.seasonReason && x.note && x.note !== PLAN_NAME.teardown);
 
   const oneSeason = args.leagues.filter((l) => l.kind === "redraft" || l.kind === "best_ball").map((l) => l.leagueName);
   return {
     week: args.aheadWeek,
     headline: plansHeadline(planLeagues.map((l) => l.plan)),
-    sub: "Each team's plan comes from where its roster and its picks rank in its own league:",
+    sub: seasonMarked
+      ? "Each team sits where its roster and its picks rank in its own league; a team whose title chance this season sets its plan is marked in brackets:"
+      : "Each team's plan comes from where its roster and its picks rank in its own league:",
     map,
     entries,
     middles,

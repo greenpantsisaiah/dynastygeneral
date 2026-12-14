@@ -51,8 +51,11 @@ import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
 import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
 import { briefItemRows } from "@/lib/decisions/emailed-calls";
+import { markForAudience } from "@/lib/email/audience";
+import { loadAudiencePlan } from "@/lib/email/audience-load";
 import { siteOrigin } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
@@ -102,7 +105,7 @@ async function handleCron(request: Request): Promise<Response> {
       { status: 503 },
     );
   }
-  if (!dry && !unsubscribeUrl("https://x", "preflight")) {
+  if (!dry && !unsubscribeUrl("https://x", "preflight", "weekly_brief")) {
     console.warn("[cron:weekly-brief:exit] unsubscribe_secret_unconfigured");
     return NextResponse.json({ ok: false, error: "unsubscribe_secret_unconfigured" }, { status: 503 });
   }
@@ -173,10 +176,10 @@ async function handleCron(request: Request): Promise<Response> {
       .select("user_id, kind, status, sent_at")
       .in("user_id", ids)
       .eq("league_id", OPT_OUT.league_id)
-      .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), sendKind]),
+      .in("kind", [...optOutKinds("weekly_brief"), sendKind]),
   ]);
   const tierBy = new Map((subs ?? []).map((s) => [s.user_id as string, effectiveTier(s)]));
-  const optedOut = new Set((marks ?? []).filter((m) => m.kind !== sendKind).map((m) => m.user_id as string));
+  const optedOut = optedOutUsers((marks ?? []) as Array<{ user_id: string; kind: string }>, "weekly_brief");
   const doneThisWeek = alreadySentIds((marks ?? []) as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }>, { kind: sendKind, notice, slot, force: forceResend });
   // One brief per person per week, under ANY template version (2026-12-02
   // audit): a fix merged mid-week must never re-mail someone who already
@@ -196,7 +199,16 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of weekGuard((weekRows ?? []).map((r) => ({ user_id: r.user_id as string, kind: r.kind as string })), weekPrefix, "broadcast").sentUsers) doneThisWeek.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, compacted: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
+  // Test accounts are marked and duplicates skipped (audience.ts, 2026-12-08).
+  let audience: Awaited<ReturnType<typeof loadAudiencePlan>>;
+  try {
+    audience = await loadAudiencePlan(admin, (profiles ?? []).map((p) => ({ id: p.id as string, sleeper_username: (p.sleeper_username as string | null) ?? null })));
+  } catch (err) {
+    console.error("[cron:weekly-brief:audience]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
+  }
+
+  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, duplicate: 0, test_accounts: 0, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, compacted: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per recipient, no email addresses. */
   const auditRows: Array<{ user: string; status: "would_send" | "would_send_flagged" | "held" | "already_sent" | "deferred"; block: string[]; warn: string[]; repaired: string[]; compacted: string[]; leagues: number }> = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
@@ -231,18 +243,12 @@ async function handleCron(request: Request): Promise<Response> {
       if (audit) auditRows.push({ user: auditUser, status: "deferred", block: [], warn: [], repaired: [], compacted: [], leagues: 0 });
       return;
     }
-    const unsub = unsubscribeUrl(appUrl, userId);
+    const unsub = unsubscribeUrl(appUrl, userId, "weekly_brief");
     if (!unsub) {
       unsubscribeUnconfigured = true;
       return;
     }
-    let email: string | null = null;
-    try {
-      const { data } = await admin.auth.admin.getUserById(userId);
-      email = data?.user?.email ?? null;
-    } catch (err) {
-      console.error("[cron:weekly-brief:auth]", userId, err instanceof Error ? err.message : err);
-    }
+    const email = audience.emails.get(userId) ?? null;
     if (!email) {
       result.skipped++;
       return;
@@ -253,6 +259,13 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (preview && !preview.has(email.toLowerCase())) {
       result.not_admin++;
+      return;
+    }
+    const plan = audience.plan.get(userId);
+    // A second account reading the same Sleeper user into the same inbox
+    // (or a test account on a customer's Sleeper user) repeats a real email.
+    if (plan?.duplicateOf && !preview && !notice) {
+      result.duplicate++;
       return;
     }
     result.eligible++;
@@ -351,18 +364,25 @@ async function handleCron(request: Request): Promise<Response> {
         return;
       }
     }
+    // Last check before the send: a list that is off never gets mail (issue #371).
+    if (!sendAllowed({ userId, list: "weekly_brief", optedOut })) {
+      result.skipped++;
+      return;
+    }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
     const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold
       ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Monday night's game and the odds refresh when it sends." })
       : { html: brief.html, text: brief.text };
+    const marked = markForAudience({ subject: brief.subject, ...body }, { audience: plan?.audience ?? "customer", email, sleeperUsername: username });
+    if (plan?.audience === "test") result.test_accounts++;
     const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from,
       to: email,
       replyTo,
-      subject: preview ? `[Preview] ${brief.subject}` : brief.subject,
-      html: body.html,
-      text: body.text,
+      subject: preview ? `[Preview] ${marked.subject}` : marked.subject,
+      html: marked.html,
+      text: marked.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     }));
     const { error: markErr } = await admin.from("notifications").upsert(

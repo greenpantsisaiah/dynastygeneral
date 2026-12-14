@@ -157,15 +157,18 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - Sends nobody (all-or-nothing lint).
 - Sends twice (dedupe keyed on template version).
+- A test account's email looks like a customer's, so the owner cannot tell a test from a real send (2026-12-08).
+- Two accounts that are one person (same inbox, same Sleeper user) each get a copy.
 - Needs Isaiah to act to go out.
 - Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.
 
 **Journeys.**
 
 - `delivery-zero-taps` (partly checked, `evals/send-claim.test.ts`): Tuesday 7 AM CT arrives with no action from Isaiah. Passes when: Every eligible person gets exactly one brief, and a ledger records each send. Gap: Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).
+- `delivery-test-vs-real` (checked in CI, `evals/email-audience.test.ts`): Tuesday 7 AM CT: Isaiah's inbox holds his own brief plus the team test accounts' briefs. Passes when: Every test account email starts [Test] and carries a banner naming the account; a test account on a customer's Sleeper user, or a second account on the same inbox and Sleeper user, gets no copy.
 - `delivery-feedback-loop` (not checked): A reader's brief bounces, another clicks a trade item, a third replies with a complaint. Passes when: Each bounce, click and reply is recorded against that reader and that week's send, and shows on /admin/email. Gap: No bounce, click or reply tracking exists today; replies land in the shared inbox only.
 
-**Code.** `src/lib/email/send-*.ts`, `src/lib/email/sender.ts`, `src/lib/email/recipient.ts`, `src/lib/email/holds.ts`, `src/lib/email/held-ledger.ts`, `src/lib/email/lint-policy.ts`, `src/lib/email/unsubscribe.ts`, `src/lib/email/brief-schedule.ts`, `src/lib/email/mailing-address.ts`, `src/lib/email/feedback-notify.ts`, `src/lib/email/aar-notify.ts`, `src/app/api/cron/aar-notifications/**`, `src/app/api/email/**`, `src/app/admin/email/**`, `scripts/ops/email-dry-run.mjs`, `.github/workflows/email-dry-run.yml`
+**Code.** `src/lib/email/send-*.ts`, `src/lib/email/sender.ts`, `src/lib/email/recipient.ts`, `src/lib/email/audience*.ts`, `src/lib/email/holds.ts`, `src/lib/email/held-ledger.ts`, `src/lib/email/lint-policy.ts`, `src/lib/email/unsubscribe.ts`, `src/lib/email/subscriptions.ts`, `src/lib/email/brief-schedule.ts`, `src/lib/email/mailing-address.ts`, `src/lib/email/feedback-notify.ts`, `src/lib/email/aar-notify.ts`, `src/app/api/cron/aar-notifications/**`, `src/app/api/email/**`, `src/app/admin/email/**`, `scripts/ops/email-dry-run.mjs`, `.github/workflows/email-dry-run.yml`
 
 ## /home (`home`)
 
@@ -245,8 +248,9 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - `site-visit-to-signup` (partly checked, `scripts/journeys/run.cjs`): A visitor from a Reddit ad on a phone reads the homepage and signs up. Passes when: At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event. Gap: The browser journey checks layout, that the signup field is within two screens at 390px and 1280px, and that the page sends landing_view and, on a tap of the field, signup_form_start (answered in the browser, never stored); it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).
 - `ad-arm-lands` (partly checked, `scripts/journeys/run.cjs`): A manager taps one of the three homepage message-test ads on a phone (bet 1, 2026-12-08). Passes when: At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm. Gap: The browser journey checks the headline, the button position, scroll, and that each arm sends landing_view and signup_form_start (answered in the browser, never stored, so journeys are never counted as visits); the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.
+- `scout-ad-lands` (partly checked, `evals/league-scout.test.tsx`): A manager taps the 'Scout every team' ad on a phone, types a Sleeper username, and sees every team in their league before anyone asks for an email (issue #591, 2026-12-10). Passes when: The landing asks only for a Sleeper username; the result shows every roster with yours first, the builds map, the room grid, and per opponent only angles backed by a room rank or the plan; no title-race team reads as a seller; trade moves never read as now after the deadline; the email ask comes after the read and keeps the ad's utm tags. Gap: Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; no browser journey walks /my-league at 390px on production yet.
 
-**Code.** `src/app/page.tsx`, `src/components/landing/**`, `src/app/how-it-works/**`, `src/app/pricing/**`, `src/app/vs-fantasypros/**`, `src/app/changelog/**`, `src/lib/changelog/**`, `src/app/library/**`, `src/app/methodology/**`, `src/app/scoreboard/**`
+**Code.** `src/app/page.tsx`, `src/components/landing/**`, `src/app/how-it-works/**`, `src/app/pricing/**`, `src/app/vs-fantasypros/**`, `src/app/changelog/**`, `src/lib/changelog/**`, `src/app/library/**`, `src/app/methodology/**`, `src/app/scoreboard/**`, `src/app/my-league/**`, `src/components/scout/**`, `src/lib/scout/league-scout.ts`, `src/lib/scout/angles.ts`, `src/lib/landing/league-scout-copy.ts`
 
 ## Signup and first read (`signup-onboarding`)
 

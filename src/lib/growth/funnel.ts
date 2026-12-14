@@ -1,9 +1,11 @@
 /**
  * First-party signup funnel (issue #231).
  *
- * Events: landing_view, signup_form_start, signup_submit (client, via
- * POST /api/funnel) and signup_result (server, inside /api/brief-signup).
- * Stored in `funnel_events` (migration 0020), read at /admin/growth.
+ * Events: landing_view, landing_engaged, lookup_click, signup_form_start,
+ * signup_submit (client, via POST /api/funnel) and signup_result (server,
+ * inside /api/brief-signup). Stored in `funnel_events` (migration 0020;
+ * 0023 adds the engaged and lookup events plus a coarse device class), read
+ * at /admin/growth and in the daily report.
  *
  * Two rules: nothing here may fail or slow a signup (writes are
  * fire-and-forget and swallow errors after logging message + stack), and
@@ -17,6 +19,8 @@ import { parseSignupSource, type SignupSource } from "./signup-source";
 
 export const FUNNEL_EVENTS = [
   "landing_view",
+  "landing_engaged",
+  "lookup_click",
   "signup_form_start",
   "signup_submit",
   "signup_result",
@@ -26,9 +30,33 @@ export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
 /** Events the browser may send. signup_result is server-only. */
 export const CLIENT_FUNNEL_EVENTS: readonly FunnelEvent[] = [
   "landing_view",
+  "landing_engaged",
+  "lookup_click",
   "signup_form_start",
   "signup_submit",
 ];
+
+export { ENGAGED_SECONDS } from "./funnel-constants";
+
+/** Coarse device class from the user agent (the agent itself is never stored). */
+export type DeviceClass = "phone" | "tablet" | "desktop";
+
+/** In-app browsers (Facebook, Instagram, TikTok, Snapchat, Reddit, X, LINE). */
+const IN_APP_UA = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|musical_ly|TikTok|BytedanceWebview|Snapchat|Reddit|Twitter|Line\//i;
+
+/**
+ * Phone, tablet or desktop, plus whether the page opened inside a social
+ * app's browser. Null device when there is no user agent. Pure.
+ */
+export function deviceOf(userAgent: string | null | undefined): { device: DeviceClass | null; in_app: boolean | null } {
+  const ua = userAgent ?? "";
+  if (!ua) return { device: null, in_app: null };
+  const in_app = IN_APP_UA.test(ua);
+  let device: DeviceClass = "desktop";
+  if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) device = "tablet";
+  else if (/Mobi|iPhone|iPod|Android/i.test(ua)) device = "phone";
+  return { device, in_app };
+}
 
 export const FUNNEL_OUTCOMES = [
   "ok",
@@ -87,6 +115,10 @@ export type FunnelRow = {
   utm_content: string | null;
   ref: string | null;
   referrer_host: string | null;
+  /** Coarse device class (migration 0023); absent on server-written rows. */
+  device?: DeviceClass | null;
+  /** Opened inside a social app's browser (migration 0023). */
+  in_app?: boolean | null;
 };
 
 const VISIT_ID = /^[a-zA-Z0-9_-]{8,64}$/;
@@ -101,8 +133,11 @@ export function buildFunnelRow(args: {
   outcome?: FunnelOutcome | null;
   visitId?: unknown;
   source?: unknown;
+  /** Raw user agent; only its device class is kept. */
+  userAgent?: string | null;
 }): FunnelRow {
   const src: SignupSource | null = parseSignupSource(args.source);
+  const dev = args.userAgent !== undefined ? deviceOf(args.userAgent) : null;
   return {
     event: args.event,
     outcome: args.outcome ?? null,
@@ -113,6 +148,7 @@ export function buildFunnelRow(args: {
     utm_content: src?.utm_content ?? null,
     ref: src?.ref ?? null,
     referrer_host: src?.referrer_host ?? null,
+    ...(dev ? { device: dev.device, in_app: dev.in_app } : {}),
   };
 }
 
@@ -149,7 +185,7 @@ export function parseClientFunnelEvent(json: unknown, userAgent?: string | null)
   const event = CLIENT_FUNNEL_EVENTS.find((e) => e === b.event);
   if (!event) return null;
   if (isAutomatedVisit({ automated: b.automated, userAgent })) return null;
-  return buildFunnelRow({ event, visitId: b.visit_id, source: b.source });
+  return buildFunnelRow({ event, visitId: b.visit_id, source: b.source, userAgent: userAgent ?? null });
 }
 
 /**
@@ -165,6 +201,20 @@ export function isMissingTableError(err: unknown): boolean {
   if (e.code === "42P01" || e.code === "PGRST205") return true;
   const m = typeof e.message === "string" ? e.message : "";
   return /could not find the table/i.test(m) || /relation ["']?(public\.)?funnel_events["']? does not exist/i.test(m);
+}
+
+/**
+ * True when the database is older than this code: a column it does not have
+ * yet (Postgres 42703, PostgREST PGRST204) or an event name its check
+ * constraint does not allow yet (23514). Expected for the minutes between a
+ * deploy and migration 0023 applying, so it stays silent.
+ */
+export function isSchemaBehindError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: unknown; message?: unknown };
+  if (e.code === "42703" || e.code === "PGRST204" || e.code === "23514") return true;
+  const m = typeof e.message === "string" ? e.message : "";
+  return /column .* does not exist|could not find the '.*' column|violates check constraint/i.test(m);
 }
 
 type Inserter = {
@@ -190,8 +240,16 @@ export async function recordFunnelEvent(
 ): Promise<void> {
   try {
     const client = await getClient();
-    const { error } = await client.from("funnel_events").insert(row);
-    if (error && !isMissingTableError(error)) console.error("[funnel:insert]", error.message);
+    let { error } = await client.from("funnel_events").insert(row);
+    // Database older than this code (migration 0023 not applied yet): keep
+    // the row without the new fields; a new event name is dropped quietly.
+    if (error && isSchemaBehindError(error) && ("device" in row || "in_app" in row)) {
+      const { device: _d, in_app: _i, ...legacy } = row;
+      void _d;
+      void _i;
+      ({ error } = await client.from("funnel_events").insert(legacy));
+    }
+    if (error && !isMissingTableError(error) && !isSchemaBehindError(error)) console.error("[funnel:insert]", error.message);
   } catch (err) {
     if (isMissingTableError(err)) return;
     console.error(
@@ -243,6 +301,13 @@ function emptyResults(): Record<FunnelOutcome, number> {
 /** One funnel's step counts. */
 export type FunnelTally = {
   visits: number;
+  /** Visits that stayed ENGAGED_SECONDS with the page visible, or scrolled past the first screen. */
+  engaged: number;
+  /** Visits that tapped "Look up your leagues without one" (no-email path, no account). */
+  lookups: number;
+  /** Visits on a phone, and inside a social app's browser (null device rows count in neither). */
+  phone: number;
+  in_app: number;
   form_starts: number;
   submits: number;
   results: Record<FunnelOutcome, number>;
@@ -256,11 +321,19 @@ export type FunnelTally = {
  * Pure.
  */
 export function tallyFunnel(
-  events: Array<{ event: FunnelEvent | string; outcome: string | null; visit_id: string | null }>,
+  events: Array<{
+    event: FunnelEvent | string;
+    outcome: string | null;
+    visit_id: string | null;
+    device?: string | null;
+    in_app?: boolean | null;
+  }>,
 ): FunnelTally {
-  const t: FunnelTally = { visits: 0, form_starts: 0, submits: 0, results: emptyResults() };
+  const t: FunnelTally = { visits: 0, engaged: 0, lookups: 0, phone: 0, in_app: 0, form_starts: 0, submits: 0, results: emptyResults() };
   const seen: Record<string, Set<string>> = {
     landing_view: new Set(),
+    landing_engaged: new Set(),
+    lookup_click: new Set(),
     signup_form_start: new Set(),
     signup_submit: new Set(),
   };
@@ -276,7 +349,12 @@ export function tallyFunnel(
     const id = e.visit_id ?? `anon-${anon++}`;
     if (set.has(id)) continue;
     set.add(id);
-    if (e.event === "landing_view") t.visits += 1;
+    if (e.event === "landing_view") {
+      t.visits += 1;
+      if (e.device === "phone") t.phone += 1;
+      if (e.in_app === true) t.in_app += 1;
+    } else if (e.event === "landing_engaged") t.engaged += 1;
+    else if (e.event === "lookup_click") t.lookups += 1;
     else if (e.event === "signup_form_start") t.form_starts += 1;
     else t.submits += 1;
   }

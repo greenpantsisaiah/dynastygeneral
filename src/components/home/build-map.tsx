@@ -9,7 +9,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import type { TeamBuild, RoomLevel } from "@/lib/strategy/build/bands";
-import { BUILD_POSITIONS, ROOM_WORD, ROOMS_FOOTNOTE } from "@/lib/strategy/build/bands";
+import { BUILD_POSITIONS, ROOM_CHIP_CLASS, ROOM_WORD, ROOMS_FOOTNOTE } from "@/lib/strategy/build/bands";
 import { mapBandLines, mapPoint, placeLabels } from "@/lib/strategy/build/geometry";
 import { mapLabelText } from "@/lib/strategy/build/bands";
 
@@ -32,12 +32,7 @@ const PAD = { l: 70, r: 8, t: 8, b: 36 };
 const PW = W - PAD.l - PAD.r;
 const PH = H - PAD.t - PAD.b;
 
-const CHIP: Record<RoomLevel, string> = {
-  elite: "bg-emerald-700 text-white",
-  strong: "bg-emerald-100 text-emerald-900",
-  middle: "bg-stone-100 text-stone-600",
-  light: "bg-red-100 text-red-800",
-};
+const CHIP: Record<RoomLevel, string> = ROOM_CHIP_CLASS;
 
 function ordinal(n: number): string {
   const s = ["th", "st", "nd", "rd"];
@@ -62,7 +57,27 @@ export function homeMapPoint(age: number, topShare: number) {
   return { x: PAD.l + q.x * PW, y: PAD.t + q.y * PH };
 }
 
-export function BuildMap({ leagues, othersTappable = true, footer = null }: { leagues: BuildMapLeague[]; othersTappable?: boolean; footer?: ReactNode }) {
+export function BuildMap({
+  leagues,
+  othersTappable = true,
+  footer = null,
+  heading = "How your teams are built",
+  intro = null,
+  teamAnchors = false,
+  myLabel = null,
+}: {
+  leagues: BuildMapLeague[];
+  othersTappable?: boolean;
+  footer?: ReactNode;
+  /** The league scout (/my-league) titles the one-league map for the whole league. */
+  heading?: string;
+  /** Replaces the default "Each dot is a roster in your leagues" line. */
+  intro?: ReactNode;
+  /** The league scout: the picked team links to its card on the same page (#team-{rosterId}), not the league plan. */
+  teamAnchors?: boolean;
+  /** The label beside your dot; defaults to the league name (one league on the scout: "You"). */
+  myLabel?: string | null;
+}) {
   const [only, setOnly] = useState<string | null>(null);
   const mineFirst = leagues.find((l) => l.builds.some((b) => b.isMe));
   const firstMine = mineFirst ? { leagueId: mineFirst.leagueId, rosterId: mineFirst.builds.find((b) => b.isMe)!.rosterId } : null;
@@ -84,15 +99,15 @@ export function BuildMap({ leagues, othersTappable = true, footer = null }: { le
   const selBuild = sel?.builds.find((b) => b.rosterId === picked!.rosterId) ?? null;
   const others = dots.filter((d) => !d.b.isMe);
   const mine = dots.filter((d) => d.b.isMe);
-  const labels = homeLabelLayout(mine.map((d) => ({ x: d.x, y: d.y, name: d.l.leagueName })));
+  const labels = homeLabelLayout(mine.map((d) => ({ x: d.x, y: d.y, name: myLabel ?? d.l.leagueName })));
 
   return (
     <section id="builds" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-soft bg-surface p-5">
-      <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">How your teams are built</h2>
+      <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">{heading}</h2>
       <p className="text-sm text-muted">
-        Each dot is a roster in your leagues. Left is younger, higher means more value in the top 3 players. Tap {othersTappable ? "a dot" : "one of your teams"}.
+        {intro ?? <>Each dot is a roster in your leagues. Left is younger, higher means more value in the top 3 players. Tap {othersTappable ? "a dot" : "one of your teams"}.</>}
       </p>
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+      <div className={`-mx-1 gap-1.5 overflow-x-auto px-1 pb-1 ${leagues.length > 1 ? "flex" : "hidden"}`}>
         <button
           type="button"
           onClick={() => setOnly(null)}
@@ -193,10 +208,16 @@ export function BuildMap({ leagues, othersTappable = true, footer = null }: { le
               Top 3: {selBuild.top.map((t) => `${t.name}${t.age != null ? ` (${t.age})` : ""}`).join(", ")}
             </p>
           )}
-          {selBuild.isMe && (
-            <a href={`${sel.href}#plan`} className="text-sm font-semibold text-accent">
-              {sel.leagueName}: your plan &rarr;
+          {teamAnchors ? (
+            <a href={`#team-${selBuild.rosterId}`} className="text-sm font-semibold text-accent">
+              {selBuild.isMe ? "Your team's card" : `How to beat ${selBuild.label}`} &darr;
             </a>
+          ) : (
+            selBuild.isMe && (
+              <a href={`${sel.href}#plan`} className="text-sm font-semibold text-accent">
+                {sel.leagueName}: your plan &rarr;
+              </a>
+            )
           )}
         </div>
       )}

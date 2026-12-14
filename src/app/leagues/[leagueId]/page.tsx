@@ -2131,6 +2131,7 @@ async function LeagueHub({
           seasonType: nflState?.season_type ?? null,
           verdict: res.ok ? res.verdict : null,
           logTag: "hub",
+          rosters,
         });
         if (season) rosterPosture = classifyPostureWithSeason(season);
       }

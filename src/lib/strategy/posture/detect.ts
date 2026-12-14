@@ -13,9 +13,8 @@
  */
 
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
-import { isContending } from "@/lib/strategy/verdict/title-race";
 import { formatOdds, formatShare, printedPct } from "@/lib/strategy/verdict/format-odds";
-import { TITLE_RACE_BRACKET, type PostureSeason } from "@/lib/strategy/posture/season";
+import { seasonContending, type PostureSeason } from "@/lib/strategy/posture/season";
 import {
   computeOwnedFuturePicks,
   totalFuturePickValue,
@@ -169,6 +168,27 @@ export function headlineFor(
   }
 }
 
+/**
+ * Why this season outranks the roster value, as a clause: the title odds
+ * against an average team's share, read off the regular-season sim or the
+ * live bracket (one wording for both, #615). Only called when contending.
+ */
+function seasonReasonFor(season: PostureSeason): string {
+  if ("title_pct" in season) {
+    return `${formatOdds(season.title_pct, { style: "symbol" })} to win the league, against an average team's ${formatShare(1 / Math.max(2, season.teams))}`;
+  }
+  if (season.bracket === "champion") return "league champion";
+  const where = season.bracket === "bye" ? "a playoff bye" : "still alive in the playoff bracket";
+  // In the bracket the brief's week table prints the title chance itself
+  // (playoffOddsText); the plan says only which side of the average-team
+  // line it sits on, so a bracket week's plan section carries no second
+  // simulated number (scenario matrix).
+  if (season.bracket_title_pct != null && season.teams != null) {
+    return `${where} with at least an average team's chance to win the title (1 in ${Math.max(2, season.teams)})`;
+  }
+  return season.bracket === "bye" ? "a playoff bye, still in the title race" : where;
+}
+
 export function classifyRosterPosture(args: {
   snap: LeagueSnapshot;
   myRosterId: number;
@@ -279,25 +299,17 @@ export function classifyRosterPosture(args: {
   // Empire). Still contending (title odds at or above an average team's
   // share, the same line the analysts draw) means the push is this season.
   const season = args.season ?? null;
-  const contendingNow = season
-    ? "title_pct" in season
-      ? isContending(season.title_pct, season.teams)
-      : TITLE_RACE_BRACKET.includes(season.bracket)
-    : false;
-  const seasonLine = !season || !contendingNow
-    ? null
-    : "title_pct" in season
-      ? `This season outranks the roster value: ${formatOdds(season.title_pct, { style: "symbol" })} to win the league, against an average team's ${formatShare(1 / Math.max(2, season.teams))}.`
-      : season.bracket === "champion"
-        ? "This season outranks the roster value: league champion."
-        : season.bracket === "bye"
-          ? "This season outranks the roster value: a playoff bye, still in the title race."
-          : "This season outranks the roster value: still alive in the playoff bracket.";
+  // One rule for the regular season and the bracket (seasonContending, #615).
+  const contendingNow = seasonContending(season);
+  const seasonReason = !season || !contendingNow ? null : seasonReasonFor(season);
+  const seasonLine = seasonReason ? `This season outranks the roster value: ${seasonReason}.` : null;
   // Balanced flips too: its lens ("neither the roster nor the picks lead,
   // pick one direction") would tell a title favorite to hedge, and /home
   // and the league page must give one label for one team.
+  let seasonDriven: string | null = null;
   if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown" || category === "balanced")) {
     category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
+    seasonDriven = seasonReason;
     confidence = 0.7;
     signals.length = 0;
     signals.push(seasonLine);
@@ -360,6 +372,7 @@ export function classifyRosterPosture(args: {
     future_capital: futureCapital,
     signals,
     recommended_lens: lensFor(category),
+    season_reason: seasonDriven,
     headline: headlineFor(category, window, {
       valueRank: myCurrentValueRank,
       futureRank: myFutureRank,
