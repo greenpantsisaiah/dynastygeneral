@@ -145,7 +145,9 @@ async function main() {
   console.log = quiet.log;
 
   const byName = (n: string) => leagues.find((l) => l.leagueName.startsWith(n));
-  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Middle"]];
+  // Pinned to the committed snapshot (refreshed 2026-12-12: Finders Keepers is 3rd in roster value, so it reads
+  // Win-now push off the ranks, whatever its 3-10 record). Update on each refresh.
+  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]];
   for (const [name, plan] of want) {
     const l = byName(name);
     check(`${name} reads ${plan}`, !!l?.plan && planName(l.plan.category) === plan, l?.plan ? planName(l.plan.category) : "no plan");
@@ -161,9 +163,9 @@ async function main() {
   const chips = [...sec.matchAll(/padding:2px 8px;border-radius:10px;background-color:#6D28D9;[^>]*>([^<]+)</g)].map((m) => m[1].replace(/&middot;/g, "·").replace(/&#39;/g, "'"));
   check("every plan chip in the brief starts with a planName", chips.length >= 4 && chips.every((c) => Object.values(PLAN_NAME).some((n) => c.startsWith(n))), chips.join(" | "));
   check("the brief maps one-season leagues out", /one-season leagues, so there is no plan to track/.test(brief.text));
-  check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb#plan`)));
+  check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb&amp;src=email_brief#plan`)));
   check("every map and card cell with a background carries bgcolor", (sec.match(/<td[^>]*background-color/g) ?? []).every((t) => /bgcolor=/.test(t)) || !(sec.match(/<td[^>]*background-color/g) ?? []).length);
-  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-08.desk-lookback-grading");
+  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-13.desk-playoff-odds-eliminated-stash-count-bracket-contending");
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));
   check("no posture percent reaches the brief", !/confidence/i.test(sec));
 
@@ -193,7 +195,8 @@ async function main() {
   const ddLast = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: tue });
   if (ddTw?.open && ddTw.deadline_week === 14) {
     check("Dynasty Disasters on the Tue Dec 8 brief: trades close Thu Dec 10, so no 'next brief' check", ddLast.move.text.includes("trades close Thu Dec 10") && !/next check/.test(ddLast.move.text), ddLast.move.text);
-    const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now });
+    // Pinned to a send before Tue Dec 8, not the snapshot's capture time (which is past it from Dec 9 on).
+    const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-04T18:00:00Z") });
     check("before that, the hold names the next brief's day", /the next check is the brief on Tue Dec 8\./.test(ddEarly.move.text), ddEarly.move.text);
   } else {
     check("Dynasty Disasters' trade window is open through week 14 in the snapshot", false, JSON.stringify(ddTw));
@@ -211,7 +214,15 @@ async function main() {
     check(`${l.leagueName.trim()}: no seller line offers the young core`, offers.every((a) => keep.every((k) => !a.includes(`Offer ${k} (`))), offers.join(" | "));
   }
   // 4. The Middle row ends in a move or a hold.
-  const mids = brief.text.split("\n").filter((x) => / reads Middle: /.test(x));
+  let mids = brief.text.split("\n").filter((x) => / reads Middle: /.test(x));
+  if (!mids.length) {
+    // No league reads Middle on this snapshot: read one through the same section builder by placing
+    // Finders Keepers on Middle, so the rule is still checked on real-league facts.
+    const { buildPlansSection } = await import("../src/lib/email/trade-desk/plans");
+    const fkL = byName("Finders Keepers")!;
+    const forced = leagues.map((l) => (l === fkL ? { ...l, plan: { ...l.plan!, category: "balanced" as PostureCategory, name: planName("balanced") } } : l));
+    mids = (buildPlansSection({ leagues: forced, cards: [], seasonStartDate: ns.season_start_date, aheadWeek: ns.week, now })?.middles ?? []).map((x) => x.line);
+  }
   check("every Middle row ends in a move or a hold", mids.length > 0 && mids.every((x) => /(Hold|Move): /.test(x)), mids.join(" | "));
   // 5. No plan prints its future 1st count twice.
   for (const l of leagues.filter((x) => x.plan && x.plan.category !== "balanced")) {
@@ -222,6 +233,26 @@ async function main() {
   // The "ahead" verdict reads the raw chance: 49% is not ahead even though it prints as 50%.
   const near = buildPlanCard({ ...dd.plan!, leaks: [] }, { tradesClosed: true, deadlineWeek: 12, reopenLabel: null, playoffWeekStart: 15, playoffPct: 0.49, sale: null });
   check("a build at a raw 49% playoff chance is not ahead of plan", near.verdict?.kind !== "ahead", near.verdict?.label);
+
+  // #531: rank words follow the printed odds. The Final Countdown on the committed snapshot.
+  const { titleStanding } = await import("../src/lib/strategy/verdict/title-race");
+  const fcl = byName("The Final Countdown")!;
+  const fv = fcl.verdict;
+  check("The Final Countdown: plan card and keep-or-sell verdict rank the title odds the same way", !!fcl.plan?.title && !!fv && fcl.plan.title.rank === fv.league.rank_by_title_odds && fcl.plan.title.tied === fv.league.tied_by_title_odds, JSON.stringify({ plan: fcl.plan?.title, v: fv?.league }));
+  if (fcl.plan?.title?.rival && fv) {
+    // Replay the reported week: this team and the best other team both print 30% (MacCheese13's page, Dec 8).
+    const rivalId = Object.values(fv.league_odds).filter((o) => o.roster_id !== fv.roster_id).sort((a, b) => b.title_pct - a.title_pct)[0].roster_id;
+    const tiedOdds = Object.values(fv.league_odds).map((o) => (o.roster_id === fv.roster_id ? 0.3049 : o.roster_id === rivalId ? 0.2961 : Math.min(o.title_pct, 0.2)));
+    const meTie = 0.2961;
+    const st = titleStanding(meTie, tiedOdds.filter((_, i) => Object.values(fv.league_odds)[i].roster_id !== fv.roster_id));
+    check("a printed 30% tie at the top ranks both teams 1st", st.rank === 1 && st.tied === 1, JSON.stringify(st));
+    const tie = buildPlanCard({ ...fcl.plan, title: { pct: meTie, ...st, rival: { manager: fcl.plan.title.rival.manager, pct: 0.3049 } } }, { tradesClosed: true, deadlineWeek: 12, reopenLabel: null, playoffWeekStart: 15, playoffPct: 0.9, sale: null });
+    check("the tied plan card never says 2nd best or not yet the favorite", !/2nd best|not yet the favorite/.test(tie.verdictLine ?? "") && /tied for the best title chance: 30%, level with /.test(tie.verdictLine ?? ""), tie.verdictLine ?? "");
+    const { titleRankWords, titleRankOf } = await import("../src/lib/strategy/verdict/title-race");
+    check("the keep-or-sell line and the trade card stat say the same tie", titleRankWords(st) === "tied for the best chance" && titleRankOf(st, fv.league.teams) === `tied 1st of ${fv.league.teams}`);
+    const trail = buildPlanCard({ ...fcl.plan, title: { pct: 0.2, ...titleStanding(0.2, [0.3049, 0.2]), rival: { manager: fcl.plan.title.rival.manager, pct: 0.3049 } } }, { tradesClosed: true, deadlineWeek: 12, reopenLabel: null, playoffWeekStart: 15, playoffPct: 0.9, sale: null });
+    check("a team level with the 2nd-best odds reads tied for 2nd", /not yet the favorite: 20% for the title, tied for 2nd best/.test(trail.verdictLine ?? ""), trail.verdictLine ?? "");
+  }
 
   check("the card shows no confidence percent", !/confidence|%/.test(html.replace(/width:[\d.]+%|left:[\d.]+%/g, "")));
   // The posture banner prints plan names, never the raw labels, and no confidence percent.
@@ -256,7 +287,7 @@ async function main() {
   }
   const fk = byName("Finders Keepers")!;
   const fkCard = planCardFor(fk, fk.plan!, ns.season_start_date ?? null, null, false, { now });
-  check("Finders Keepers (2-10, trades closed): the hold names its 1st at 1.01, labelled by current standings", fkCard.pickSlots === "By current standings, your 2027 1st projects 1.01 (your own, 2-10)." && fkCard.move.kind === "hold" && fk.plan!.record.wins === 2, fkCard.pickSlots ?? "none");
+  check("Finders Keepers (3-10, trades closed): the hold names its 1st at 1.01, labelled by current standings", fkCard.pickSlots === "By current standings, your 2027 1st projects 1.01 (your own, 3-10)." && fkCard.move.kind === "hold" && fk.plan!.record.wins === 3, fkCard.pickSlots ?? "none");
   const euCard = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, true, { now });
   check("Europa (Tank, trades closed): the hold names the 1st's projected slot", /By current standings in Europa, your 2027 1st projects 1\.\d\d/.test(euCard.pickSlots ?? ""), euCard.pickSlots ?? "none");
   const tw = byName("12 Man.")!;
@@ -268,7 +299,7 @@ async function main() {
   check("Dynasty Disasters: its own 2027 1st is traded, so it is never listed as 'your own'", !byName("Dynasty Disasters")!.plan!.nextFirsts.some((x) => x.from === null) || !byName("Dynasty Disasters")!.plan!.leaks.some((x) => x.season === "2027"));
   check("the slot line is null when a team holds no next 1st", pickSlotsLine({ ...eu.plan!, nextFirsts: [] }) === null);
   const pageHtml = renderToStaticMarkup(React.createElement(PlanCardView, { card: fkCard, plan: fk.plan!, leagueId: fk.leagueId, leagueName: fk.leagueName, kind: fk.kind, dot: null, coachHref: "/c", otherPlans: null }));
-  check("the league page card prints the slot line after the hold", pageHtml.includes("By current standings, your 2027 1st projects 1.01 (your own, 2-10)."));
+  check("the league page card prints the slot line after the hold", pageHtml.includes("By current standings, your 2027 1st projects 1.01 (your own, 3-10)."));
   check("the brief prints the slot line for a closed-window build", /By current standings in (Europa|12 Man\.|Finders Keepers)/.test(brief.text));
 
   // Coach reads the same plan name.

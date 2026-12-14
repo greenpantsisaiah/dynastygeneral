@@ -47,6 +47,15 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [100],
   },
+  product_events: {
+    description:
+      "Measurement only (issue #365, decision #101): writes product_events rows for signed-in home_view, league_view, coach_turn and email_open_click, read on /admin/growth as activation and week-2 return. No user-visible change. Kill switch: FLAG_OVERRIDES=product_events=off.",
+    owner: "product-steward",
+    created: "2026-12-07",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   contend_or_sell_verdict: {
     description:
       "Coach mirror of the contend-or-sell verdict (prompt section + context field). Dark until a Coach test-set run clears it. The hub card moved to contend_or_sell_card.",
@@ -103,6 +112,15 @@ export const FLAGS = {
       "Homepage hero at phone width: 'on' replaces the 7-line subhead with one short line ('Advice on picks, trades and lineups for every Sleeper league you're in. Type your username to see yours.') so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage'). Rolled to 100 for issue #487: on the default hero the signup button sat below a 390x664 phone screen (bottom at 716px) and paid visitors started the form 6 times with 0 submits.",
     owner: "marketing lead",
     created: "2026-12-03",
+    expires: "2027-01-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
+  ad_message_test: {
+    description:
+      "Homepage message test (bet 1, approved by Isaiah 2026-12-08). 'on' lets a visit from one of the test's ads (utm_campaign=msg-test-1, utm_content=arm-a, arm-b, arm-c or arm-d) see that arm: A, B and C swap the headline and subhead (src/lib/landing/message-test.ts) with the form right under them; D is the founder story page (src/lib/landing/founder-story.ts, added 2026-12-09). Visits without that tag always get the default hero. Read per arm in the daily growth report. Kill switch: FLAG_OVERRIDES=ad_message_test=off.",
+    owner: "marketing lead",
+    created: "2026-12-08",
     expires: "2027-01-31",
     variants: ["off", "on"],
     rollout: [100],

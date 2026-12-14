@@ -6,7 +6,7 @@
  * report) instead of failing the whole count.
  */
 import { getAdminClient } from "@/lib/supabase/admin";
-import { isMissingTableError } from "@/lib/growth/funnel";
+import { isMissingTableError, isSchemaBehindError } from "@/lib/growth/funnel";
 import { getStripe } from "@/lib/stripe/client";
 import type { CheckoutRow, ResendRow } from "./daily-funnel";
 import type { PaidRow } from "./paid";
@@ -46,7 +46,8 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
     if (error) throw new Error(error.message);
     for (const u of data.users) {
       const meta = (u.user_metadata ?? {}) as { signup_source?: string };
-      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null });
+      const team = (u.app_metadata as { dg_team?: boolean } | undefined)?.dg_team === true;
+      users.push({ id: u.id, email: u.email ?? null, created_at: u.created_at, signup_source: meta.signup_source ?? null, team });
     }
     if (data.users.length < PAGE) break;
   }
@@ -59,10 +60,24 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
   return users;
 }
 
-export function loadEvents(admin: Admin, since: string) {
-  return fetchAll<FunnelEventRow>((a, b) =>
-    admin.from("funnel_events").select("created_at, event, outcome, visit_id, utm_campaign").gte("created_at", since).order("created_at").range(a, b),
-  );
+const EVENT_COLUMNS = "created_at, event, outcome, visit_id, utm_campaign, utm_content";
+
+/**
+ * Funnel rows since `since`, with the device columns when migration 0023 is
+ * applied and without them until then (the report then reads the device
+ * columns as 0 rather than failing the whole count).
+ */
+export async function loadEvents(admin: Admin, since: string) {
+  const read = (cols: string) =>
+    fetchAll<FunnelEventRow>((a, b) =>
+      admin.from("funnel_events").select(cols).gte("created_at", since).order("created_at").range(a, b),
+    );
+  try {
+    return await read(`${EVENT_COLUMNS}, device, in_app`);
+  } catch (err) {
+    if (!isSchemaBehindError(err)) throw err;
+    return read(EVENT_COLUMNS);
+  }
 }
 
 export function loadCoach(admin: Admin, since: string) {
@@ -135,6 +150,8 @@ export async function loadStripePaid(): Promise<PaidRow[] | null> {
         interval: price?.recurring?.interval === "year" ? "year" : price?.recurring?.interval === "month" ? "month" : null,
         amount_cents: price?.unit_amount ?? null,
         email,
+        ended_ms: s.ended_at ? s.ended_at * 1000 : s.canceled_at && s.status === "canceled" ? s.canceled_at * 1000 : null,
+        cancel_at_period_end: s.cancel_at_period_end === true,
       });
       if (rows.length >= 5000) break;
     }

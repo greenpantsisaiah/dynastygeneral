@@ -7,6 +7,7 @@
  */
 
 import Link from "next/link";
+import { SiteNav } from "@/components/site-nav";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getAllArticles, getArticleBySlug } from "@/lib/library/articles";
@@ -40,6 +41,8 @@ export default async function LibraryArticlePage({
   if (!article) notFound();
 
   return (
+    <>
+    <SiteNav />
     <main className="mx-auto max-w-2xl px-5 py-10">
       <nav className="mb-8 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-2">
         <Link href="/library" className="hover:text-accent">
@@ -98,6 +101,7 @@ export default async function LibraryArticlePage({
 
       <ArticleFooter article={article} />
     </main>
+    </>
   );
 }
 

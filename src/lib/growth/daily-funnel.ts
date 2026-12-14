@@ -29,7 +29,16 @@ import {
   type FunnelEventRow,
   type FunnelUser,
 } from "./weekly-funnel";
-import { FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
+import { ENGAGED_SECONDS, FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
+import {
+  MESSAGE_ARMS,
+  MESSAGE_ARM_IDS,
+  MESSAGE_TEST_CAMPAIGN,
+  MESSAGE_TEST_CLEAN_SINCE,
+  armRateText,
+  messageTestVerdict,
+  type ArmReadout,
+} from "../landing/message-test";
 import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, dollarsOf, PAYING_STATUSES, TRIAL_STATUSES, type PaidRow, type PaidSummary } from "./paid";
 
 const DAY_MS = 86_400_000;
@@ -93,6 +102,8 @@ export type DailyFunnelInput = {
   paid: PaidRow[] | null;
   checkouts: CheckoutRow[] | null;
   offerOpen: boolean;
+  /** First moment the message-test arms count (default MESSAGE_TEST_CLEAN_SINCE). Tests pass 0. */
+  messageTestSinceMs?: number;
 };
 
 export type DayStats = {
@@ -141,11 +152,17 @@ export type DailyFunnel = {
   days: DayStats[];
   /** Per utm_campaign over the whole span, most visits first; null when not collecting. */
   campaigns: CampaignFunnel[] | null;
+  /** Homepage message test (bet 1): one row per arm with any traffic, null when not collecting. */
+  message_test: ArmReadout[] | null;
+  /** Central day the arm counts start (the later of the window start and the clean-data cutoff). */
+  message_test_since: string;
   email: EmailEngagement[];
   /** `paying` / `monthly_revenue_cents` exclude free trials; `paid` is the full canonical summary (null = Stripe unreadable). */
   totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null; paid: PaidSummary | null };
   /** Each live Pro subscription (paying or in its free trial, real accounts only), oldest first: no email or id. */
-  paying_detail: Array<{ started: string; account_since: string | null; amount_cents: number | null; interval: "month" | "year" | null; status: string }>;
+  paying_detail: Array<{ started: string; account_since: string | null; amount_cents: number | null; interval: "month" | "year" | null; status: string; ending?: boolean }>;
+  /** Paying changes on the last full Central day (real accounts only); null when Stripe was unreadable. */
+  paying_changes: { day: string; started: number; ended: number; ending: number; past_due: number } | null;
   tracking: TrackingStatus | null;
   notes: string[];
 };
@@ -294,6 +311,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
         amount_cents: p.amount_cents,
         interval: p.interval,
         status: p.status,
+        ending: p.cancel_at_period_end === true,
       };
     });
 
@@ -313,6 +331,24 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       .sort((a, b) => b.visits - a.visits || a.campaign.localeCompare(b.campaign));
   }
 
+  // Homepage message test (bet 1): the same step count, split by arm.
+  let message_test: ArmReadout[] | null = null;
+  const armSinceMs = Math.max(span.start, input.messageTestSinceMs ?? Date.parse(MESSAGE_TEST_CLEAN_SINCE));
+  if (input.events) {
+    message_test = [];
+    for (const id of MESSAGE_ARM_IDS) {
+      const evs = input.events.filter(
+        (e) =>
+          inWin(Date.parse(e.created_at), { start: armSinceMs, end: span.end }) &&
+          e.utm_campaign === MESSAGE_TEST_CAMPAIGN &&
+          (e.utm_content ?? "").toLowerCase() === id,
+      );
+      if (evs.length === 0) continue;
+      const t = tallyFunnel(evs);
+      message_test.push({ id, label: MESSAGE_ARMS[id].label, visits: t.visits, form_starts: t.form_starts, submits: t.submits });
+    }
+  }
+
   const notes: string[] = [];
   if (!input.events) notes.push("Visits are not collecting (funnel_events table missing).");
   if (!input.activeUsersByDay) notes.push("Active accounts are not tracked yet (activity sets unavailable).");
@@ -330,6 +366,16 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     notes.push(`${paidUnmatched} paying or trialing Stripe subscription${paidUnmatched === 1 ? " has" : "s have"} an email that matches no account, not counted. Check them in Stripe.`);
   const todayWin = windows.find((w) => w.partial);
   const lastFull = [...windows].reverse().find((w) => !w.partial);
+  const payingChanges =
+    paid && lastFull
+      ? {
+          day: lastFull.label,
+          started: paidStarts(paid, lastFull).started,
+          ended: paid.filter((p) => p.ended_ms != null && inWin(p.ended_ms, lastFull)).length,
+          ending: live.filter((p) => p.cancel_at_period_end).length,
+          past_due: live.filter((p) => p.status === "past_due").length,
+        }
+      : null;
   for (const [w, label] of [
     [lastFull, "yesterday"],
     [todayWin, "today so far"],
@@ -349,6 +395,8 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     timezone: FUNNEL_TZ,
     days,
     campaigns,
+    message_test,
+    message_test_since: centralDay(armSinceMs),
     email,
     totals: {
       accounts: real.length,
@@ -357,6 +405,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       paid: paidNow,
     },
     paying_detail: payingDetail,
+    paying_changes: payingChanges,
     tracking: input.tracking,
     notes,
   };
@@ -443,23 +492,28 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   const L: string[] = [];
   L.push(`**Daily growth stats, ${dayName(y.day)}** (Central)`);
   L.push("");
+  // Paying customers lead the report (Isaiah 2026-12-08: paying customers are the key number).
+  const plan = (p: DailyFunnel["paying_detail"][number]) =>
+    p.amount_cents == null ? "unknown price" : `${dollarsOf(p.amount_cents)} a ${p.interval ?? "period"}`;
+  const c = f.paying_changes;
+  const changeLine = c
+    ? ` ${dayName(c.day)}: ${c.started} new, ${c.ended} cancelled${c.ending ? `; ${c.ending} set to cancel at the period end` : ""}${c.past_due ? `; ${c.past_due} with a failed payment` : ""}.`
+    : "";
+  L.push(
+    `- **Paying customers:** ${f.totals.paid == null ? "not readable from Stripe today" : `${payingNowLine(f.totals.paid)}.${changeLine}`}`,
+  );
+  for (const p of f.paying_detail) {
+    L.push(
+      `  - ${plan(p)}, ${p.status === "trialing" ? "started" : "paying since"} ${dayName(p.started)}${p.account_since ? `, account since ${dayName(p.account_since)}` : ""}${p.ending ? ", set to cancel" : ""}${STATUS_NOTE[p.status] ?? ""}.`,
+    );
+  }
+  if (f.paying_detail.length) L.push("  - Names and emails: dynastygeneral.app/admin/growth, Paying customers.");
   L.push(`- **Signups:** ${y.signups}${change(y.signups, before?.signups ?? null)}, ${y.signups_with_sleeper} connected Sleeper. 7 days: ${sum(last7, (d) => d.signups)}. ${f.totals.accounts} real accounts total.`);
   const paidLine =
     y.paid_new == null
       ? "not readable from Stripe today"
       : `${y.paid_new} new${y.paid_new ? ` (${y.paid_monthly} monthly, ${y.paid_yearly} yearly)` : ""}${y.checkouts_started != null ? ` from ${y.checkouts_started} checkouts opened` : ""}`;
-  L.push(
-    `- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}. Now: ${f.totals.paid ? payingNowLine(f.totals.paid) : "not readable from Stripe"}.`,
-  );
-  if (f.paying_detail.length) {
-    const plan = (p: DailyFunnel["paying_detail"][number]) =>
-      p.amount_cents == null ? "unknown price" : `${dollarsOf(p.amount_cents)} a ${p.interval ?? "period"}`;
-    L.push(
-      `  - Who is paying: ${f.paying_detail
-        .map((p) => `${plan(p)} since ${dayName(p.started)}${p.account_since ? ` (account since ${dayName(p.account_since)})` : ""}${STATUS_NOTE[p.status] ?? ""}`)
-        .join("; ")}. Names are on /admin/growth.`,
-    );
-  }
+  L.push(`- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}.`);
   L.push(
     `- **Visits:** ${y.visits == null ? "not collecting" : `${y.visits}${change(y.visits, before?.visits ?? null)} homepage visits, ${formSteps(y)}`}. 7 days: ${y.visits == null ? n(sum(last7, (d) => d.visits)) : `${n(sum(last7, (d) => d.visits))} visits, ${formSteps(sumSteps(last7))}`}.`,
   );
@@ -474,11 +528,46 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     L.push("");
     L.push(`**Signup form by campaign, since ${dayName(f.days[0].day)}**`);
     L.push("");
-    L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
-    L.push("|---|---|---|---|---|");
-    for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
-      L.push(`| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`);
+    // Where a visit stops before the form (2026-12-12): did it stay, on what
+    // device, inside an app's browser, and did it take the no-email path.
+    // Shown once migration 0023 rows exist, so an old database never prints
+    // a column of zeros that reads as "nobody stayed".
+    const detail = f.campaigns.some((c) => c.engaged || c.phone || c.in_app || c.lookups);
+    if (detail) {
+      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Tapped sign up | Looked up, no email | Results |`);
+      L.push("|---|---|---|---|---|---|---|---|---|");
+    } else {
+      L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
+      L.push("|---|---|---|---|---|");
     }
+    for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
+      L.push(
+        detail
+          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
+          : `| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`,
+      );
+    }
+  }
+  if (f.message_test && f.message_test.length > 0) {
+    L.push("");
+    L.push(`**Homepage message test, since ${dayName(f.message_test_since)}**`);
+    L.push("");
+    L.push("| Arm | Visits | Started form | Start rate | Submitted |");
+    L.push("|---|---|---|---|---|");
+    for (const a of f.message_test) {
+      L.push(`| ${a.label} | ${a.visits} | ${a.form_starts} | ${armRateText(a)} | ${a.submits} |`);
+    }
+    L.push("");
+    L.push(messageTestVerdict(f.message_test));
+  } else if (f.message_test && (f.campaigns ?? []).some((c) => c.campaign === MESSAGE_TEST_CAMPAIGN && c.visits > 0)) {
+    // Test traffic exists in the window but none of it counts yet: say so
+    // instead of dropping the section (2026-12-12 stats seat: "the arm table
+    // dropped out"). The campaign row above counts from the window start and
+    // still holds our own browser-test visits from before the cutoff.
+    L.push("");
+    L.push(
+      `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. Arms count only from then, after our own test visits were removed; the ${MESSAGE_TEST_CAMPAIGN} row above is mostly those test visits. It stays empty until an arm ad runs again.`,
+    );
   }
   L.push("");
   L.push("**Email performance, last 7 days**");

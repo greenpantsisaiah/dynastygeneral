@@ -4,6 +4,7 @@ import { BriefSignupForm } from "@/components/landing/brief-signup-form";
 import { SampleTeams } from "@/components/landing/sample-teams";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { MESSAGE_TEST_BUTTON, type MessageArm } from "@/lib/landing/message-test";
 
 /**
  * Hero, rebuilt 2026-11-29 around the payoff (Isaiah: the page never
@@ -15,7 +16,15 @@ import { founderProOpen } from "@/lib/billing/founder-pro-open";
  * preview of those leagues. The right column is the real `YourTeams`
  * tile component with made-up leagues (sample-teams.tsx).
  */
-export function Hero({ shortPhoneSub = false }: { shortPhoneSub?: boolean }) {
+export function Hero({
+  shortPhoneSub = false,
+  arm = null,
+}: {
+  shortPhoneSub?: boolean;
+  /** Homepage message test arm (flag ad_message_test), from the ad's URL. */
+  arm?: MessageArm | null;
+}) {
+  if (arm) return <MessageArmHero arm={arm} />;
   return (
     <section className="relative overflow-hidden border-b border-border-soft">
       <div className="absolute inset-0 bg-grid opacity-50" />
@@ -45,6 +54,52 @@ export function Hero({ shortPhoneSub = false }: { shortPhoneSub?: boolean }) {
             </p>
 
             <BriefSignupForm priceTag={priceShort(founderProOpen())} />
+
+            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-2">
+              <Link href="/how-it-works" className="hover:text-foreground">
+                How it works →
+              </Link>
+              <Link href="/scout" className="hover:text-foreground">
+                Scout any manager →
+              </Link>
+              <Link href="/methodology" className="hover:text-foreground">
+                Methodology →
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:pl-2">
+            <SampleTeams />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Hero for one arm of the homepage message test (bet 1, 2026-12-08). Paid
+ * visitors see the arm's headline and the line under it, then the form
+ * straight away (the default hero put the button below a 390px screen,
+ * issue #487). Everything except those two lines is the same on all three
+ * arms: the ticker, the form, the button, the links and the sample teams.
+ */
+function MessageArmHero({ arm }: { arm: MessageArm }) {
+  return (
+    <section className="relative overflow-hidden border-b border-border-soft" data-arm={arm.id}>
+      <div className="absolute inset-0 bg-grid opacity-50" />
+      <div className="absolute inset-0 bg-glow" />
+      <div className="relative mx-auto max-w-6xl px-6 pt-6 pb-16 sm:pt-16 sm:pb-24">
+        <Ticker label="Sleeper · every league you're in" />
+
+        <div className="mt-4 grid items-start gap-10 sm:mt-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
+          <div>
+            <h1 className="text-[28px] font-semibold leading-[1.1] tracking-tight text-foreground sm:text-5xl">
+              {arm.headline}
+            </h1>
+            <p className="mt-3 max-w-xl text-base leading-snug text-muted sm:text-lg">{arm.subhead}</p>
+
+            <BriefSignupForm priceTag={priceShort(founderProOpen())} submitLabel={MESSAGE_TEST_BUTTON} />
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-2">
               <Link href="/how-it-works" className="hover:text-foreground">

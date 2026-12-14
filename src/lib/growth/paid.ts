@@ -31,6 +31,10 @@ export type PaidRow = {
   interval: "month" | "year" | null;
   amount_cents: number | null;
   email: string | null;
+  /** When the subscription ended (Stripe ended_at / canceled_at), if it has. */
+  ended_ms?: number | null;
+  /** Live but set to end at the period end. */
+  cancel_at_period_end?: boolean;
 };
 
 export const PAYING_STATUSES: ReadonlySet<string> = new Set(["active", "past_due"]);

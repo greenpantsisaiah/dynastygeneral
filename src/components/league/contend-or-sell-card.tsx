@@ -11,9 +11,11 @@
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { shortNamer } from "@/lib/players/short-name";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { titleRankWords } from "@/lib/strategy/verdict/title-race";
 import { formatShare } from "@/lib/strategy/verdict/format-odds";
 import { STANCE_SCORE, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { keepOrSellView, type KeepOrSellView } from "@/lib/decisions/keep-or-sell-view";
+import { provenanceLines } from "@/lib/strategy/verdict/provenance";
 
 const VOICE: Record<VoiceName, { label: string; dot: string; text: string }> = {
   // One cast everywhere (2026-11-26): the three analysts keep the same
@@ -33,11 +35,6 @@ const MIN_VALUE_SAVED = 2;
 const avgTeam = (v: ContendOrSellVerdict) => `an average team has ${formatShare(v.league.fair_title_share)}`;
 const pp = (d: number) => `${Math.abs(d * 100).toFixed(1)} pts`;
 const valuePts = (n: number) => `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`;
-const ordinal = (n: number) => {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
-};
 
 /**
  * `view` is the week's one call read onto this card (`keepOrSellView`, issue
@@ -57,7 +54,7 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
           Where you stand · hypothesis, not yet scored
         </p>
         <h3 className="mt-1 text-lg font-semibold">
-          Win the league {fmtPct(v.odds.title_pct)}, {ordinal(v.league.rank_by_title_odds)}-best chance of {v.league.teams} ({avgTeam(v)})
+          Win the league {fmtPct(v.odds.title_pct)}, {titleRankWords({ rank: v.league.rank_by_title_odds, tied: v.league.tied_by_title_odds ?? 0 })} of {v.league.teams} ({avgTeam(v)})
         </h3>
         <p className="text-sm text-muted">Playoffs {fmtPct(v.odds.playoff_pct)}.</p>
         <p className="mt-2 text-sm text-muted">{v.trade_window.label}</p>
@@ -84,7 +81,7 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
             Keep going or sell · hypothesis, not yet scored
           </p>
           <h3 className="mt-1 text-lg font-semibold">
-            {headline}: win the league {fmtPct(v.odds.title_pct)}, {ordinal(v.league.rank_by_title_odds)}-best chance of {v.league.teams} ({avgTeam(v)})
+            {headline}: win the league {fmtPct(v.odds.title_pct)}, {titleRankWords({ rank: v.league.rank_by_title_odds, tied: v.league.tied_by_title_odds ?? 0 })} of {v.league.teams} ({avgTeam(v)})
           </h3>
           <p className="text-sm text-muted">
             Playoffs {fmtPct(v.odds.playoff_pct)} · {consensus}.
@@ -188,10 +185,15 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
           Voices weigh the same numbers differently; the Moneyballer prices a title at{" "}
           {v.title_worth} value points.
         </p>
-        <p className="mt-1">
-          Registered predictions (all hypotheses until the ledger scores them): {v.provenance.prediction_types.join(", ")}.
-          No injuries, byes, or two-week playoff rounds are modeled yet.
-        </p>
+        {(() => {
+          const lines = provenanceLines(v.provenance);
+          return (
+            <p className="mt-1">
+              {lines.absences} {lines.gaps}
+              {lines.predictions ? ` ${lines.predictions}` : ""}
+            </p>
+          );
+        })()}
       </details>
     </section>
   );
