@@ -1,0 +1,115 @@
+/**
+ * Game Day follow-ups to #691 (the parts of #494 it did not carry).
+ *
+ *   1. A starter who can't play and whose game has kicked off is locked in by
+ *      Sleeper: the slot is too late to change. It is said in words (OR20, no
+ *      "Name (Out)" roll call) and the league is never "already optimal" or
+ *      "set" (#293, #474: 12 Man. Sunday night, two Out QBs while /home said
+ *      "every lineup is set").
+ *   2. The headline count: a league with a live move counts as needing a
+ *      change even when another slot is too late, and the buckets add up to
+ *      every lineup (reviewer on #494: Finders' move went uncounted).
+ *   3. The brief's pinned claim add: the lineup fix takes him first while he
+ *      qualifies; when it passes him over, the claim card and /home say who the
+ *      fix starts and why (#476).
+ *
+ * On the committed real-league snapshot (Dec 12 capture, week 14) with
+ * Sleeper's week replayed, at Sunday 12:30 PM CT and Saturday's send.
+ *
+ *   npx tsx --tsconfig tsconfig.json evals/game-day-too-late-and-claims.test.ts
+ */
+import { readFileSync } from "node:fs";
+import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+
+let passed = 0;
+let failed = 0;
+function check(name: string, ok: boolean, detail?: unknown) {
+  if (ok) passed++;
+  else failed++;
+  console.log(`  ${ok ? "✓" : "✗"} ${name}${detail !== undefined && !ok ? ` (${typeof detail === "string" ? detail : JSON.stringify(detail)})` : ""}`);
+}
+
+async function main() {
+  const log = console.log;
+  console.warn = () => {};
+  console.error = () => {};
+  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const ns = snap.nfl_state as { season: string; week: number; season_type: string };
+  const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
+  try {
+    const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
+    const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
+    const P = await import("../src/lib/email/game-day/panel");
+    const { movesSummary, renderMovesText } = await import("../src/lib/email/game-day/moves");
+    const { lineupStatus } = await import("../src/lib/decisions/emailed-calls");
+    const { statusRecital } = await import("../src/lib/voice/tagline-rules");
+    const schedule = parseNflSchedule(readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8"), ns.season, ns.week);
+    const load = async (iso: string, claimAdds = new Map<string, string[]>()) => {
+      console.log = () => {};
+      const r = await loadLineupPanel({ username: "izzydabomb", season: ns.season, week: ns.week, now: new Date(iso), schedule, logTag: "eval", claimAdds });
+      console.log = log;
+      if ("error" in r) throw new Error(r.error);
+      return r.panel;
+    };
+
+    console.log("\n1. Sunday 12:30 PM CT: Out starters locked in are too late to change");
+    const sun = await load("2026-12-13T18:30:00Z");
+    const locked = sun.leagues.filter((l) => (l.lockedOut ?? []).length > 0);
+    check("the snapshot has a locked-in Out or IR starter", locked.length > 0, sun.leagues.map((l) => l.leagueName));
+    for (const l of locked) {
+      const v = P.lineupVerdict(l);
+      check(`${l.leagueName}: the verdict says too late to change, never already optimal`, /Too late to change/.test(v) && !/Already optimal/.test(v), v);
+      check(`${l.leagueName}: the email/home status is not optimal`, lineupStatus(l).status !== "optimal", lineupStatus(l));
+    }
+    const lateText = sun.leagues.filter(P.hasTooLate).map(P.missedLine).join(" ");
+    check("too-late lines state the status in words, no roll call (OR20)", lateText.length > 0 && statusRecital(lateText) === null, statusRecital(lateText) ?? lateText);
+    const s = movesSummary({ panel: sun } as Parameters<typeof movesSummary>[0]);
+    check("the lineups summary never says every lineup is set", !/every lineup is set/.test(s.lineupSummary), s.lineupSummary);
+    check("a locked league is not listed as already optimal", !locked.some((l) => s.set.includes(l.leagueName.trim().split(" ")[0])), s.set);
+    const txt = String(renderMovesText({ panel: sun, lineupHref: (id: string) => `https://x/lineup/${id}` }));
+    check("the email text names the locked starter under Too late to change", locked.every((l) => l.lockedOut!.every((x) => txt.includes(x.name))) && /Too late to change:/.test(txt), txt.slice(0, 600));
+
+    console.log("\n2. The headline count");
+    const mc = P.moveCountLine(sun);
+    const nums = [...mc.matchAll(/(?:^|; )(\d+)(?: of \d+ lineups?)?(?: lineups?)? (?:needs?|waits?|is|are|has|have)\b/g)].map((x) => Number(x[1]));
+    check("the buckets add up to every lineup", nums.reduce((a, b) => a + b, 0) === sun.leagues.length, { mc, n: sun.leagues.length });
+    const changeCount = sun.leagues.filter((l) => P.lineupVerdict(l).startsWith("Make ")).length;
+    check("every league with a live move is counted as a change", Number(mc.match(/^(\d+) of/)?.[1] ?? 0) === changeCount, { mc, changeCount });
+    check("the snapshot has a league with both a live move and a too-late slot", sun.leagues.some((l) => P.lineupVerdict(l).startsWith("Make ") && P.hasTooLate(l)), mc);
+    check("that league's too-late slot is said inside the change part", /a change \((it also has|\d+ also ha(s|ve)|each also has) a slot too late to change\)/.test(mc), mc);
+
+    console.log("\n3. The brief's pinned claim add");
+    const sat = "2026-12-12T16:00:00Z";
+    const base = await load(sat);
+    const faFix = base.leagues.flatMap((l) => l.fixes.filter((f) => f.freeAgent).map((f) => ({ l, f })))[0];
+    check("Saturday has a hole filled by a free agent", !!faFix, base.leagues.map((l) => l.leagueName));
+    if (faFix) {
+      const { l, f } = faFix;
+      const pinned = await load(sat, new Map([[l.leagueId, [f.freeAgent!.id]]]));
+      const pf = pinned.leagues.find((x) => x.leagueId === l.leagueId)!.fixes.find((x) => x.slot === f.slot && x.starter?.name === f.starter?.name);
+      check("a pinned add who qualifies is kept and marked as the brief's claim", pf?.freeAgent?.id === f.freeAgent!.id && pf.freeAgent.fromClaim === true, pf?.freeAgent);
+      const fake = "999999999";
+      const skipped = await load(sat, new Map([[l.leagueId, [fake]]]));
+      const sf = skipped.leagues.find((x) => x.leagueId === l.leagueId)!.fixes.find((x) => x.slot === f.slot && x.starter?.name === f.starter?.name);
+      check("an unknown pinned add is not the pick (the fix keeps its free agent)", sf?.freeAgent?.id === f.freeAgent!.id && !sf.freeAgent.fromClaim, sf?.freeAgent);
+      const note = P.claimLineupNote({ leagueId: l.leagueId, add: { name: f.freeAgent!.name } }, base.leagues);
+      check("no claim note when the fix took the claim's add", note === null, note);
+      const passed = { ...l, fixes: l.fixes.map((x) => (x === f ? { ...x, claimSkip: { name: "Some Player", why: "is listed Out" } } : x)) };
+      const n2 = P.claimLineupNote({ leagueId: l.leagueId, add: { name: "Some Player" } }, [passed]);
+      check("a passed-over claim gets one line naming the fix's player and the reason", n2 === `This week's lineup fix starts free agent ${f.freeAgent!.name} instead: Some Player is listed Out.`, n2);
+      const desk = P.buildLineupDesk({ ...base, leagues: base.leagues.map((x) => (x.leagueId === l.leagueId ? passed : x)) });
+      check("/home gets the same line for that claim", desk?.claimNotes?.some((c) => c.addName === "Some Player" && c.note === n2) ?? false, desk?.claimNotes);
+    }
+  } finally {
+    restore();
+  }
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed) process.exit(1);
+}
+
+main().catch((e) => {
+  console.error = (...a: unknown[]) => process.stderr.write(a.join(" ") + "\n");
+  console.error(e);
+  process.exit(1);
+});

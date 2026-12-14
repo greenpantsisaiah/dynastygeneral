@@ -151,6 +151,22 @@ export function faName(fa: StrategistFix["freeAgent"]): string {
 export function faShort(fa: StrategistFix["freeAgent"]): string {
   return fa ? `free agent ${fa.name}` : "a free agent";
 }
+/**
+ * The claim card's line when this week's lineup fix passes over the brief's
+ * claim add (pickHoleFreeAgent `prefer` could not keep him): "This week's
+ * lineup fix starts free agent Mason Rudolph instead: Marcus Mariota is listed
+ * Out." Null when the fix took the claim's add or no fix weighed him (#476).
+ */
+export function claimLineupNote(c: { leagueId: string; add: { name: string } }, leagues: readonly LeagueLineup[] | null | undefined): string | null {
+  const l = leagues?.find((x) => x.leagueId === c.leagueId);
+  // The add fills a hole in this league (any fix): the claim and the lineup agree, nothing to say.
+  if (l?.fixes.some((x) => x.freeAgent?.name === c.add.name)) return null;
+  const f = l?.fixes.find((x) => x.claimSkip?.name === c.add.name);
+  if (!f?.claimSkip) return null;
+  const lead = f.freeAgent ? `This week's lineup fix starts free agent ${f.freeAgent.name} instead` : "This week's lineup fix cannot use him";
+  return `${lead}: ${c.add.name} ${f.claimSkip.why}.`;
+}
+
 /** "Kenneth Gainwell (PIT RB, 21.8 last week)": the reason he has a role rides with the name (design-qa on #332). */
 export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
   // The role once (OR7, design-qa on #454): a depth-chart starter reads "(TEN TE1)", not "(TEN TE, TEN's starting TE)".
@@ -249,12 +265,51 @@ function gameTimeLines(gt: Fx[]): string[] {
   return out.filter(Boolean);
 }
 
-/** Leagues playing this week with an empty slot nobody can fill any more. */
-export const missedLeagues = (leagues: LeagueLineup[]) => leagues.filter((l) => (l.missedSlots ?? []).length > 0);
+/**
+ * Leagues playing this week with a slot nobody can change any more: an empty
+ * slot whose bench fits have all kicked off, or a starter who can't play whose
+ * own game has kicked off. One test for every surface (email, /home, the
+ * league page, Coach), so none of them calls such a lineup set (#239, #293, #474).
+ */
+export const hasTooLate = (l: LeagueLineup) => (l.missedSlots ?? []).length > 0 || (l.lockedOut ?? []).length > 0;
+export const missedLeagues = (leagues: LeagueLineup[]) => leagues.filter(hasTooLate);
 
-/** "777. plays without a K: every bench fit has kicked off." A too-late hole is a fact, never "every lineup is set" (#239, #243). */
+/** The too-late facts, without the league name: "the empty K has no bench fit left to play; Jayden Daniels (Out) and ... have kicked off". */
+function tooLateFacts(l: LeagueLineup): string[] {
+  const out: string[] = [];
+  const m = l.missedSlots ?? [];
+  if (m.length) out.push(`every bench fit for the empty ${andList(m.map(slotLabel))} has kicked off`);
+  const lo = l.lockedOut ?? [];
+  if (lo.length) {
+    // "Jayden Daniels and Michael Penix Jr. are Out and locked in": the status is the reason, stated in words,
+    // never a "Name (Out)" roll call (OR20; the Dec 7 capture put four Out starters in one headline).
+    const groups = new Map<string, string[]>();
+    for (const x of lo) groups.set(x.why, [...(groups.get(x.why) ?? []), x.name]);
+    const parts = [...groups].map(([why, ns]) => `${andList(ns)} ${ns.length === 1 ? "is" : "are"} ${why}`);
+    const since = `since ${lo.length === 1 ? "his game has" : "their games have"} kicked off`;
+    out.push(parts.length === 1 ? `${parts[0]} and locked in, ${since}` : `${parts.join(" and ")}, all locked in ${since}`);
+  }
+  return out;
+}
+
+/** "777. plays without a K: every bench fit has kicked off." A too-late hole is a fact, never "every lineup is set" (#239, #243, #293). */
 export function missedLine(l: LeagueLineup): string {
-  return `${l.leagueName} plays without a ${andList((l.missedSlots ?? []).map(slotLabel))}: every bench fit has kicked off.`;
+  const m = l.missedSlots ?? [];
+  const lo = l.lockedOut ?? [];
+  const empty = m.length ? `${l.leagueName} plays without a ${andList(m.map(slotLabel))}: every bench fit has kicked off.` : "";
+  if (!lo.length) return empty;
+  const locked = tooLateFacts({ ...l, missedSlots: [] })[0];
+  return empty ? `${empty} ${locked.charAt(0).toUpperCase()}${locked.slice(1)}.` : `${l.leagueName}: ${locked}.`;
+}
+
+/** The verdict's too-late sentence for one league ("Too late to change: ..."), or "". */
+export function tooLateSentence(l: LeagueLineup): string {
+  const m = l.missedSlots ?? [];
+  const lo = l.lockedOut ?? [];
+  if (m.length && !lo.length) return `Too late to fill the empty ${andList(m.map(slotLabel))}: every bench fit has kicked off.`;
+  if (!m.length && !lo.length) return "";
+  const f = tooLateFacts(l).join("; ");
+  return `Too late to change: ${f}.`;
 }
 
 export function strategistRead(leagues: LeagueLineup[]): VoiceRead {
@@ -262,8 +317,8 @@ export function strategistRead(leagues: LeagueLineup[]): VoiceRead {
   const holes = all.filter((x) => x.f.kind !== "game_time").sort((a, b) => (a.f.lock?.getTime() ?? Infinity) - (b.f.lock?.getTime() ?? Infinity));
   const gt = all.filter((x) => x.f.kind === "game_time");
   const missed = missedLeagues(leagues);
-  const lines = [...holes.map(({ f, l }) => holeLine(f, inLeague(l), l.asOf)), ...gameTimeLines(gt), ...missed.map((l) => `${missedLine(l)} Too late to fill.`)];
-  const title = holes.length > 1 ? "Fill the holes first" : holes.length ? "Fill the hole first" : gt.some((x) => x.f.startFallback) ? "Swap before the news" : gt.length ? "Watch the inactives" : missed.length ? "Too late to fill" : "No holes to fill";
+  const lines = [...holes.map(({ f, l }) => holeLine(f, inLeague(l), l.asOf)), ...gameTimeLines(gt), ...missed.map((l) => `${missedLine(l)} Too late to change.`)];
+  const title = holes.length > 1 ? "Fill the holes first" : holes.length ? "Fill the hole first" : gt.some((x) => x.f.startFallback) ? "Swap before the news" : gt.length ? "Watch the inactives" : missed.length ? "Too late to change" : "No holes to fill";
   return {
     title,
     lines: lines.length ? lines : ["No starter is Out, on IR, on bye or Questionable, and every slot is filled."],
@@ -395,7 +450,8 @@ export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: bo
   const bm = l.bestMatchup;
   const best = bm && !moves.some((t) => t.includes(bm.starter.name)) ? `Best matchup: ${bm.starter.name} vs ${bm.starter.kickoff!.opponent} (${rankPhrase(bm.def)} ${bm.starter.pos} points allowed in this league).` : "";
   // An empty slot nobody can fill any more is not "already optimal" (design-qa, 2026-11-29: the page after kickoff).
-  const late = l.missedSlots?.length ? `Too late to fill the empty ${andList(l.missedSlots.map(slotLabel))}: every bench fit has kicked off.` : "";
+  // A starter who can't play and is locked in is not "already optimal" either (#293, #474: 12 Man., Sunday night).
+  const late = tooLateSentence(l);
   const extra = [
     late,
     best,
@@ -1007,6 +1063,8 @@ export interface LineupDesk {
   settled: string | null;
   /** One row per league with nothing to change, carrying its verdict ("Already optimal: ..."), for the league page (QA on #395). */
   settledRows?: Array<{ leagueId: string; leagueName: string; verb: "Set"; when: string; verdict: string }>;
+  /** Holes whose fix passed over the brief's claim add, with the line for that claim's card (claimLineupNote). */
+  claimNotes?: Array<{ leagueId: string; addName: string; note: string }>;
 }
 
 /**
@@ -1017,19 +1075,28 @@ export interface LineupDesk {
 export function moveCountLine(p: LineupPanel): string {
   if (!p.leagues.length) return "";
   const n = p.leagues.length;
-  const wait = p.leagues.filter((l) => lineupVerdict(l).startsWith("No change yet"));
-  const missed = missedLeagues(p.leagues);
-  // A league playing with a slot too late to fill is not "no changes" (#239): it is counted on its own.
-  const change = p.leagues.filter((l) => lineupVerdict(l).startsWith("Make ") && !wait.includes(l) && !missed.includes(l)).length;
-  const fine = p.leagues.filter((l) => !lineupVerdict(l).startsWith("Make ") && !wait.includes(l) && !missed.includes(l)).length;
-  const late = missed.length ? `${missed.length} ${missed.length === 1 ? "has an empty slot" : "have empty slots"} too late to fill` : "";
+  // Every lineup lands in one bucket: a change first (a league with a live move is counted as needing a
+  // change even when another slot is too late: #494 QA, Finders' Mariota move went uncounted), then waiting
+  // on inactives, then too late only, then set. The parts add up to n; a too-late slot in a league that
+  // also needs a change is said after the count.
+  const allMissed = missedLeagues(p.leagues);
+  const changeL = p.leagues.filter((l) => lineupVerdict(l).startsWith("Make "));
+  const wait = p.leagues.filter((l) => !changeL.includes(l) && lineupVerdict(l).startsWith("No change yet"));
+  const missed = allMissed.filter((l) => !changeL.includes(l) && !wait.includes(l));
+  // A too-late slot in a league counted as a change or a wait, said inside that part.
+  const alsoLate = (ls: LeagueLineup[]) => {
+    const k = ls.filter((l) => allMissed.includes(l)).length;
+    return k ? ` (${k === ls.length ? (k === 1 ? "it also has" : "each also has") : `${k} also ${k === 1 ? "has" : "have"}`} a slot too late to change)` : "";
+  };
+  const change = changeL.length;
+  const fine = n - change - wait.length - missed.length;
+  const late = missed.length ? `${missed.length} ${missed.length === 1 ? "has a slot" : "have slots"} too late to change` : "";
   // Stated positively from the same count (#310: "0 of 7 lineups need no changes" read as a bug).
-  // Every lineup lands in one bucket (missed, then waiting, then change or set), so the parts add up to n.
   const verb = (k: number, one: string, many: string) => (k === 1 ? one : many);
-  if (change === 0 && !wait.length && !missed.length) return n === 1 ? "Your lineup is set." : `All ${countNoun(n, "lineup")} are set.`;
+  if (change === 0 && !wait.length && !allMissed.length) return n === 1 ? "Your lineup is set." : `All ${countNoun(n, "lineup")} are set.`;
   const parts = [
-    change ? `${change} of ${countNoun(n, "lineup")} ${verb(change, "needs", "need")} a change` : "",
-    wait.length ? `${change ? wait.length : countNoun(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives` : "",
+    change ? `${change} of ${countNoun(n, "lineup")} ${verb(change, "needs", "need")} a change${alsoLate(changeL)}` : "",
+    wait.length ? `${change ? wait.length : countNoun(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives${alsoLate(wait)}` : "",
     fine ? `${fine} ${verb(fine, "is", "are")} set` : "",
     late,
   ].filter(Boolean);
@@ -1102,7 +1169,14 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   const rs = reads(p);
   const moves = collectMoves(p);
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const claimNotes = p.leagues.flatMap((l) =>
+    l.fixes.flatMap((f) => {
+      const note = f.claimSkip ? claimLineupNote({ leagueId: l.leagueId, add: { name: f.claimSkip.name } }, [l]) : null;
+      return note ? [{ leagueId: l.leagueId, addName: f.claimSkip!.name, note }] : [];
+    }),
+  );
   return {
+    claimNotes,
     week: p.week,
     count: moves.length,
     countWhen: moves[0] ? (movesWhen(p, moves[0].at) === " today" ? "today" : "this week") : "this week",
