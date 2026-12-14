@@ -55,7 +55,9 @@ export function namerFor(l: LeagueLineup, opts: { suffix?: boolean } = {}): Name
       ...l.fixes.flatMap((f) => [f.starter?.name, f.replacement?.name]),
       ...l.swaps.flatMap((x) => [x.starter.name, x.bench.name]),
     ];
-    nm = shortNamer(scope, opts);
+    // A free agent a move adds joins the roster: "Sanders" is ambiguous once Raheim joins Shedeur (design-qa on #681).
+    const added = l.fixes.map((f) => f.freeAgent?.name).filter((n): n is string => !!n);
+    nm = shortNamer([...scope.filter((n): n is string => !!n), ...added], opts);
     byOpt.set(key, nm);
   }
   return nm;
@@ -232,7 +234,10 @@ export function benchWhy(f: StrategistFix, surname: Namer = (n) => n): string {
   const o = f.freeAgent?.overBench;
   if (!o) return "no bench fit";
   if (o.faPointsFrom) return `Sleeper still projects ${surname(o.faPointsFrom)} for ${fmt1(o.faPoints)} points and has no projection for ${surname(f.freeAgent!.name)}, to ${o.name}'s ${fmt1(o.points)}`;
-  return `projected ${fmt1(o.faPoints)} points to ${o.name}'s ${fmt1(o.points)}`;
+  // One projection clause per move, with its subject named (design-qa on #681: "(he can't play; projected 9.2 ...)"
+  // read as the hurt starter's number, right after the tag already said "projected 9.2 points this week").
+  if (/projected/.test(f.freeAgent!.reason ?? "")) return `your best bench fit, ${o.name}, is projected ${fmt1(o.points)}`;
+  return `${surname(f.freeAgent!.name)} is projected ${fmt1(o.faPoints)} points to ${o.name}'s ${fmt1(o.points)}`;
 }
 
 /** The free agent over the bench player as a sentence (benchWhy's numbers). */
@@ -976,7 +981,9 @@ export function panelHeadline(p: LineupPanel): string {
   // Fit 3 lines at 390 px: full names first, then surnames, then without the big-game tag (it is on the line below
   // too), then without "today" / "this week". The count and the first move with its lock time always stay.
   // Last resort: the free agent by surname ("with free agent Sanders"); the order box right below names him in full.
-  const faSur = first.short.replace(/free agent (.+?)(?= by |,|$)/, (_m, n: string) => `free agent ${bareSurname(n)}`);
+  // The league namer keeps the full name when the surname is shared on that roster (Shedeur and Raheim Sanders).
+  const faLeague = p.leagues.find((l) => l.leagueName === first.league);
+  const faSur = first.short.replace(/free agent (.+?)(?= by |,|$)/, (_m, n: string) => `free agent ${faLeague ? namerFor(faLeague)(n) : bareSurname(n)}`);
   const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", ""), head(faSur, "", "")];
   return tries.find(fitsHeadline) ?? tries[tries.length - 1];
 }

@@ -116,6 +116,19 @@ async function main() {
     }
 
     // ---- #485 ----
+    // design-qa on #681: a headline surname never names a different player on that league's roster, and no move
+    // sentence prints the same "projected N" twice (the tag and the bench comparison).
+    {
+      const head = P.panelHeadline(panel);
+      const first = P.collectMoves(panel)[0];
+      const fl = first && panel.leagues.find((l) => l.leagueName === first.league);
+      const m = /free agent ([A-Z][^ ]*(?: [A-Z][^ ]*)*?)(?= by |,|\.|$)/.exec(head);
+      const fa = fl?.fixes.find((f) => f.freeAgent)?.freeAgent?.name;
+      const clash = !!(m && fl && fa && !m[1].includes(" ") && [...(fl.startersAtSend ?? []), ...(fl.benchAtSend ?? [])].some((x) => !!x.name && x.name !== fa && x.name.endsWith(` ${m[1]}`)));
+      check(`${clock.name}: the headline's free-agent name is not another rostered player's surname`, !clash, head);
+      const repeats = P.collectMoves(panel).flatMap((mv) => [mv.clause, mv.row]).filter((t) => { const ns = [...t.matchAll(/projected (\d+\.\d)/g)].map((x) => x[1]); return new Set(ns).size < ns.length; });
+      check(`${clock.name}: no move prints the same "projected N" twice`, repeats.length === 0, repeats);
+    }
     if (desk) check(`${clock.name}: /home headline fits 3 phone lines`, P.fitsHeadline(desk.headline), `${[...desk.headline].length}: ${desk.headline}`);
     check(`${clock.name}: email headline fits 3 phone lines`, P.fitsHeadline(P.panelHeadline(panel)), P.panelHeadline(panel));
     const ob = P.orderBox(panel.leagues);
