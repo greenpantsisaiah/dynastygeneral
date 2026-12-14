@@ -8,6 +8,7 @@
  */
 
 import type { LastVisitFingerprint } from "./cookie";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type LastVisitDelta = {
   // ms since last visit, or null when no prior visit (first time).
@@ -137,15 +138,15 @@ export function formatTimeSince(msAgo: number | null): string {
   if (msAgo == null) return "since you were last here";
   const minutes = Math.floor(msAgo / 60_000);
   if (minutes < 1) return "moments ago";
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  if (minutes < 60) return `${countNoun(minutes, "minute")} ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  if (hours < 24) return `${countNoun(hours, "hour")} ago`;
   const days = Math.floor(hours / 24);
   if (days === 1) return "yesterday";
   if (days < 7) return `${days} days ago`;
   if (days < 30) {
     const weeks = Math.floor(days / 7);
-    return `${weeks} week${weeks === 1 ? "" : "s"} ago`;
+    return `${countNoun(weeks, "week")} ago`;
   }
   return "last month";
 }
@@ -161,7 +162,7 @@ export function composeDigestLine(delta: LastVisitDelta): string | null {
   const parts: string[] = [];
   if (delta.picks_made_total > 0) {
     parts.push(
-      `${delta.picks_made_total} pick${delta.picks_made_total === 1 ? "" : "s"} made`,
+      `${countNoun(delta.picks_made_total, "pick")} made`,
     );
   }
   if (delta.standing_call_changed) {

@@ -30,6 +30,7 @@ import {
   type LeftOutItem,
 } from "@/lib/trade/screenshot-match";
 import { friendlyFetchError } from "@/lib/http/fetch-error";
+import { countNoun } from "@/lib/voice/count-noun";
 
 type Choice = {
   player_id: string;
@@ -349,11 +350,11 @@ export function TradeScreenshotImport({
             </button>
             {unresolved > 0 ? (
               <span className="text-xs text-muted">
-                Pick the player for {unresolved} name{unresolved === 1 ? "" : "s"} above.
+                Pick the player for {countNoun(unresolved, "name")} above.
               </span>
             ) : unmatched > 0 ? (
               <span className="text-xs text-muted">
-                {unmatched} item{unmatched === 1 ? "" : "s"} not matched. Tap Fill the form, then type {unmatched === 1 ? "it" : "them"} in by hand.
+                {countNoun(unmatched, "item")} not matched. Tap Fill the form, then type {unmatched === 1 ? "it" : "them"} in by hand.
               </span>
             ) : null}
           </div>

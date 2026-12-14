@@ -50,6 +50,7 @@ import {
   CLAIM_NOTE,
 } from "@/lib/email/trade-desk/render";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type DecisionKind =
   /** A trade worth trying before the league's trade deadline. */
@@ -287,7 +288,7 @@ function packageNote(v: TradeCard["verdict"]): string | null {
   if (v.candidates.length < 2) return null;
   const names = v.candidates.map((x) => x.player.name).join(" and ");
   const kept = Math.round(v.package.value_kept_by_selling);
-  const keptText = kept < 1 ? "under 1 value point" : `about ${kept} value point${kept === 1 ? "" : "s"}`;
+  const keptText = kept < 1 ? "under 1 value point" : `about ${countNoun(kept, "value point")}`;
   const before = fmtPct(v.odds.title_pct);
   const after = fmtPct(v.package.title_pct_if_sold);
   const near = (x: string) => (x.startsWith("<") ? `under ${x.slice(1)}` : x.startsWith(">") ? `over ${x.slice(1)}` : `near ${x}`);

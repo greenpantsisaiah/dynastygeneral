@@ -14,6 +14,7 @@ import { isBuildPlan, ordinal, planDefinition, planJob, planLineupNote, planMean
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotLabel } from "@/lib/players/future-picks";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
+import { countNoun, joinList, pluralize } from "@/lib/voice/count-noun";
 
 /** What the week's league state says about trading, read from the contend-or-sell verdict and the schedule. */
 export interface PlanClock {
@@ -78,8 +79,8 @@ export interface PlanCard {
   pickSlots: string | null;
 }
 
-const list = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const list = (xs: string[]): string => joinList(xs);
+const plural = countNoun;
 const person = (p: { name: string; age: number | null }) => (p.age != null ? `${p.name} (${p.age})` : p.name);
 const nth = (n: number, total: number) => `${ordinal(n)} of ${total}`;
 
@@ -223,7 +224,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   }
 
   const rootLine = p.rootAgainst.length
-    ? `This week: root for ${list(p.rootAgainst)} to lose. You hold their ${p.heldFirsts.find((h) => p.rootAgainst.includes(h.from))?.season ?? ""} 1st${p.rootAgainst.length === 1 ? "" : "s"}.`
+    ? `This week: root for ${list(p.rootAgainst)} to lose. You hold their ${p.heldFirsts.find((h) => p.rootAgainst.includes(h.from))?.season ?? ""} ${pluralize(p.rootAgainst.length, "1st")}.`
     : null;
 
   return {
@@ -248,4 +249,42 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
 /** The "All six plans" line: "Tank: bottom third in both roster value and future picks (or bottom 3 in value). Collect picks and young players." */
 export function planLine(category: Parameters<typeof planName>[0]): string {
   return `${planName(category)}: ${planDefinition(category)}. ${planJob(category)}`;
+}
+
+/** How many other leagues one sentence can name before the footer counts by plan instead. */
+export const OTHER_PLANS_INLINE_MAX = 6;
+
+export interface OtherPlansRead {
+  /** The one footer sentence: names for a few leagues, counts by plan for many. */
+  line: string;
+  /** Past the inline max: one entry per plan (counts line order), league names under it for a list. */
+  groups: Array<{ plan: string; leagues: string[] }>;
+}
+
+/**
+ * "Your other plans" for a manager with several leagues (issue #572). Up to
+ * `OTHER_PLANS_INLINE_MAX` other leagues: "A (Win-now push), B (Contender)".
+ * Past it: counts by plan through `planName` (plan first, then the count,
+ * never "7 Plan name"), the names go in `groups` for a list under the line. League
+ * names are joined with commas only (they may contain "and"). Null when there
+ * are no other plan leagues. The brief's map reads the same counts through
+ * `plansHeadline`.
+ */
+export function otherPlansRead(others: Array<{ leagueName: string; planName: string }>): OtherPlansRead | null {
+  if (others.length === 0) return null;
+  const byPlan = new Map<string, string[]>();
+  for (const o of others) byPlan.set(o.planName, [...(byPlan.get(o.planName) ?? []), o.leagueName]);
+  const groups = [...byPlan]
+    .map(([plan, leagues]) => ({ plan, leagues }))
+    .sort((a, b) => b.leagues.length - a.leagues.length);
+  // Counting by plan only earns its place when it is shorter than the names; up to the inline max the named line is
+  // about as short and says which league is which (Isaiah's 4 other leagues read by name).
+  if (others.length <= OTHER_PLANS_INLINE_MAX) {
+    // One plan in brackets per league: a shared bracket ("12 Man., Dynasty Disasters (Patient build)") read as if the
+    // first league had no plan (design-qa on #668).
+    const parts = others.map((o) => `${o.leagueName} (${o.planName})`);
+    return { line: `Your other plans: ${parts.join(", ")}.`, groups: [] };
+  }
+  const counts = groups.map((g) => `${g.plan} ${g.leagues.length}`).join(", ");
+  return { line: `Your other plans, ${others.length} leagues: ${counts}.`, groups };
 }
