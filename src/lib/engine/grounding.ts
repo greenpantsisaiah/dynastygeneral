@@ -50,6 +50,8 @@ export interface GroundingIssue {
   /** Which output field ("analysts[0]", "reasoning[2]", "recommendation"). */
   field: string;
   numbers: number[];
+  /** Claims that disagree with the offer facts (timing, slot, experience, motive). */
+  claims?: string[];
   text: string;
 }
 
@@ -67,12 +69,15 @@ export function checkGrounding(fields: Array<{ field: string; text: string | nul
 
 /** One retry instruction naming exactly what was invented. */
 export function groundingFeedback(issues: GroundingIssue[]): string {
-  const lines = issues.map((i) => `- ${i.field} cites ${i.numbers.join(", ")}, which is not in the context.`);
+  const lines = issues.flatMap((i) => [
+    ...(i.numbers.length > 0 ? [`- ${i.field} cites ${i.numbers.join(", ")}, which is not in the context.`] : []),
+    ...(i.claims ?? []).map((c) => `- ${i.field} claims ${c}.`),
+  ]);
   return [
     `## Correction required`,
-    `Your previous answer cited numbers that are not in the context:`,
+    `Your previous answer cited numbers that are not in the context, or made claims the offer facts contradict:`,
     ...lines,
-    `Redo the decision. Quote prices only from the "Offer values" block and other numbers that appear above. If a piece is UNPRICED, say it is unpriced; do not estimate it.`,
+    `State a pick's timing and slot, a player's experience and the other manager's side only as the Offer values block gives them. Redo the decision. Quote prices only from the "Offer values" block and other numbers that appear above. If a piece is UNPRICED, say it is unpriced; do not estimate it.`,
   ].join("\n");
 }
 
@@ -140,8 +145,11 @@ export function mergeIssues(a: GroundingIssue[], b: GroundingIssue[]): Grounding
   const out = a.map((i) => ({ ...i, numbers: [...i.numbers] }));
   for (const i of b) {
     const hit = out.find((o) => o.field === i.field);
-    if (!hit) out.push({ ...i, numbers: [...i.numbers] });
-    else for (const n of i.numbers) if (!hit.numbers.includes(n)) hit.numbers.push(n);
+    if (!hit) out.push({ ...i, numbers: [...i.numbers], claims: i.claims ? [...i.claims] : undefined });
+    else {
+      for (const n of i.numbers) if (!hit.numbers.includes(n)) hit.numbers.push(n);
+      if (i.claims) hit.claims = [...(hit.claims ?? []), ...i.claims.filter((c) => !(hit.claims ?? []).includes(c))];
+    }
   }
   return out;
 }

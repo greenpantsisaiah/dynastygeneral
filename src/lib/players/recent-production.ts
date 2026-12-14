@@ -35,6 +35,8 @@ export interface RecentProduction {
   avg: number;
   /** Mean over the weeks he scored (games he played); null when he scored in none. */
   perGame: number | null;
+  /** Games that went into `perGame` (known weeks with points other than 0). Print this beside `perGame`, never `known`. */
+  games: number;
   /** The most recent known week and its points. */
   lastWeek: number;
   last: number;
@@ -79,6 +81,7 @@ export function recentProductionReader(args: {
       scored: pts.filter((x) => x.p >= SCORED_WEEK_PTS).length,
       avg: pts.reduce((s, x) => s + x.p, 0) / pts.length,
       perGame: pts.some((x) => x.p !== 0) ? pts.filter((x) => x.p !== 0).reduce((s, x) => s + x.p, 0) / pts.filter((x) => x.p !== 0).length : null,
+      games: pts.filter((x) => x.p !== 0).length,
       lastWeek: pts[0].week,
       last: pts[0].p,
       quiet: (() => { let q = 0; for (const x of pts) { if (x.p >= SCORED_WEEK_PTS) break; q++; } return q; })(),
