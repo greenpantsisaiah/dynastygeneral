@@ -3,7 +3,7 @@
  * and what they gain when the user loses.
  *
  * The case (2026-12-11, Isaiah, Dynasty Disasters): Chris (Tight Cheeks Shop,
- * roster 9) holds Isaiah's own 2027 1st. Isaiah is 0-12, so that pick
+ * roster 9) holds Isaiah's own 2027 1st. Isaiah is winless, so that pick
  * projects to 1.01. Chris wanted C.J. Stroud so Isaiah would score less and
  * the pick would land higher, and Isaiah said so. Coach still told him to ask
  * Chris for the 2027 1st back.
@@ -109,7 +109,7 @@ async function main() {
   const held = chrisEntry?.holds_your_picks;
   check("Chris's entry carries holds_your_picks", !!held, chrisEntry?.owner);
   const p2027 = held?.picks.find((p) => p.pick === "2027 1st");
-  check("it is Isaiah's 2027 1st, projected 1.01 (Isaiah is 0-12)", p2027?.projected_slot === "1.01" && payload.me.record === "0-12", `${p2027?.projected_slot} ${payload.me.record}`);
+  check("it is Isaiah's 2027 1st, projected 1.01 (Isaiah is winless)", p2027?.projected_slot === "1.01" && /^0-\d+$/.test(String(payload.me.record)), `${p2027?.projected_slot} ${payload.me.record}`);
   check("the pick carries a price", typeof p2027?.value_now === "number", `${p2027?.value_now}`);
   check("the motive says they gain when you lose", /gain when you lose/.test(held?.motive ?? ""), held?.motive);
   check("the route's check sees the same stakes", built.pickStakes.has(CHRIS));
