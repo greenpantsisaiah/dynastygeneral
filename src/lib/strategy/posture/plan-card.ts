@@ -10,7 +10,7 @@
  */
 
 import type { PlanRead } from "./plan-read";
-import { isBuildPlan, ordinal, planDefinition, planJob, planLineupNote, planMeans, planName, planVerdict, type PlanVerdict } from "./plan";
+import { isBuildPlan, ordinal, planDefinition, planJob, planLineupNote, planMeansFor, planName, planVerdict, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotLabel } from "@/lib/players/future-picks";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
@@ -216,9 +216,12 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   return {
     name: planName(category),
     chip: p.windowYear ? `${planName(category)} · window ${p.windowYear}` : planName(category),
-    means: planMeans(category),
+    means: planMeansFor({ category, season_reason: p.seasonReason }),
     ranks: ranksLine(p),
-    definitionLine: `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
+    // A plan the season moved prints why the season decides it, never the ranks definition its ranks contradict (#615).
+    definitionLine: p.seasonReason
+      ? `${planName(category)} this season: ${p.seasonReason}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
+      : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
     lineupNote: planLineupNote(category),
     verdict,
     verdictLine,

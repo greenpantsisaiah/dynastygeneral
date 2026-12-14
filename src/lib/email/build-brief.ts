@@ -8,10 +8,12 @@
 
 import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
 import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
+import { eliminatedFacts, eliminatedRead, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
@@ -257,8 +259,36 @@ export async function buildBriefLeagues(args: {
           const bracket = { playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers };
           const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
           const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
-          const line = playoffStatusLine(st, opp?.owner_name ?? null);
-          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null };
+          let line = playoffStatusLine(st, opp?.owner_name ?? null);
+          let eliminated: DeskPlayoff["eliminated"] = null;
+          if (st.kind === "eliminated") {
+            // Out of the bracket: next season's read, never "nothing to set" (#265).
+            // The model adds the date trades reopen (withReopenDate).
+            const facts = eliminatedFacts({
+              kind: base.kind,
+              snap: ctx.snapshot,
+              week: resultsWeek + 1,
+              valueOf: (id) => ctx.pricedPool.playerValuesById[id],
+              playerOf: (id) => playerFacts(players.get(id)),
+            });
+            const read = eliminatedRead({ ...facts, kind: base.kind, reopenLabel: null });
+            line = read.line;
+            eliminated = { ...facts, hold: read.hold, when: read.when };
+          }
+          // Title odds from the live bracket (title_odds@v3, #324): the same
+          // loader every surface reads in the playoffs. A declined sim keeps
+          // the bracket line alone; it never prints a guessed number.
+          const po = await loadPlayoffOdds({
+            league: lg,
+            rosters,
+            firstUnplayedWeek: resultsWeek + 1,
+            track: me.roster_id,
+            matchupsByWeek,
+            playersMap: players,
+            winners,
+          });
+          const odds = teamPlayoffOdds(po, { rosterId: me.roster_id, aheadWeek: resultsWeek + 1 });
+          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null, eliminated, odds };
           note = line;
         }
       }
@@ -280,7 +310,7 @@ export async function buildBriefLeagues(args: {
           const valueRank = mineRoster ? rosterValueRank({ snap: ctx.snapshot, rosterId: mineRoster.roster_id, valueOf }) : null;
           const posture =
             planKind && mineRoster
-              ? classifyRosterPosture({ snap: ctx.snapshot, myRosterId: mineRoster.roster_id, myCurrentValueRank: valueRank, totalTeams: ctx.snapshot.total_teams, championHistory, season: postureSeason({ verdict: res.ok ? res.verdict : null, teams: ctx.snapshot.total_teams, bracket: playoff?.status ?? null }) })
+              ? classifyRosterPosture({ snap: ctx.snapshot, myRosterId: mineRoster.roster_id, myCurrentValueRank: valueRank, totalTeams: ctx.snapshot.total_teams, championHistory, season: postureSeason({ verdict: res.ok ? res.verdict : null, teams: ctx.snapshot.total_teams, bracket: playoff?.status ?? null, bracketTitlePct: playoff?.odds?.title_pct ?? null }) })
               : null;
           character = buildLeagueCharacter({
             kind,
@@ -295,6 +325,7 @@ export async function buildBriefLeagues(args: {
             verdict: res.ok ? res.verdict : null,
             championHistory,
             bracket: playoff?.status ?? null,
+            bracketTitlePct: playoff?.odds?.title_pct ?? null,
             posture,
           });
           if (posture) {

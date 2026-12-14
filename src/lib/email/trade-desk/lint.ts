@@ -132,6 +132,23 @@ export function userSuppliedNames(m: Pick<TradeDeskModel, "ownerName" | "leagues
   return [...names].sort((a, b) => b.length - a.length);
 }
 
+/**
+ * Every name a Sleeper league member answers to: the handle and the team name. Game Day prints
+ * opponents as "Team (handle)" and your own team by its team name (`teamLabel` / `myTeamName`), so
+ * both are user-supplied words the copy rules must not police. Incident #629 (2026-12-12): a team
+ * name with a "!" tripped the Game Day lint because only handles were exempted (#548 was the brief).
+ */
+export function leagueUserNames(users: ReadonlyArray<{ display_name?: string | null; metadata?: Record<string, unknown> | null } | null | undefined>): string[] {
+  const out = new Set<string>();
+  for (const u of users) {
+    const handle = u?.display_name?.trim();
+    if (handle) out.add(handle);
+    const team = u?.metadata?.team_name;
+    if (typeof team === "string" && team.trim()) out.add(team.trim());
+  }
+  return [...out];
+}
+
 /** Text with every user-supplied name blanked out, for the copy checks. */
 export function withoutNames(text: string, names: string[]): string {
   let out = text;

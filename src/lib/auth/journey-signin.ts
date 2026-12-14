@@ -24,3 +24,28 @@ export function bearerMatches(header: string | null | undefined, token: string |
   if (!t) return false;
   return header?.trim() === `Bearer ${t}`;
 }
+
+/**
+ * Which secret may sign the journey runner in (#593). Production and local
+ * accept only HEALTH_TOKEN. A Vercel PREVIEW also accepts the protection
+ * bypass secret (VERCEL_AUTOMATION_BYPASS_SECRET), which the journey runner
+ * already holds to open the protected preview, so a PR's own build gets its
+ * signed-in journeys before merge without a second secret in the Vercel
+ * dashboard. Returns which secret matched, or why none did, so a 401 can say
+ * which secret is missing.
+ */
+export type JourneyAuth =
+  | { ok: true; via: "health_token" | "preview_bypass" }
+  | { ok: false; reason: "no_secret_configured" | "bad_bearer" };
+
+export function journeyAuth(
+  header: string | null | undefined,
+  env: { HEALTH_TOKEN?: string; VERCEL_ENV?: string; VERCEL_AUTOMATION_BYPASS_SECRET?: string },
+): JourneyAuth {
+  if (bearerMatches(header, env.HEALTH_TOKEN)) return { ok: true, via: "health_token" };
+  const preview = env.VERCEL_ENV === "preview";
+  const bypass = preview ? env.VERCEL_AUTOMATION_BYPASS_SECRET : undefined;
+  if (bearerMatches(header, bypass)) return { ok: true, via: "preview_bypass" };
+  const configured = Boolean(env.HEALTH_TOKEN?.trim() || bypass?.trim());
+  return { ok: false, reason: configured ? "bad_bearer" : "no_secret_configured" };
+}

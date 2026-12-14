@@ -492,7 +492,8 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 - **Canonical**: `simulateBracket(input, opts)` and `bracketSeeds(rosters)` in `src/lib/strategy/verdict/bracket-sim.ts`; the title path is `titlePathMatches(winners)` in `src/lib/sleeper/playoff-status.ts`; one loader `loadPlayoffOdds(args)` in `src/lib/strategy/verdict/playoff-odds.ts`.
 - **Returns**: per bracket roster `{ title_pct, alive, weekly_mean }`, the current round, and (with `track`) this week's game for one roster: opponent (null while a reseed has not happened), week, win chance, final flag. `{ ok: false, reason }` before the playoffs, on an unposted bracket (quiet), or on a bracket the engine cannot read (logs `[playoff-sim]`).
-- **Rule**: from `playoff_week_start` until the final, title odds come from Sleeper's `winners_bracket` (byes, decided games, `from` links, a two-week final). Leagues with `playoff_seed_type` 1 reseed: Sleeper leaves the round-2 slot open with no link, and the sim gives the best remaining seed the worst (seeds by `bracketSeeds`, wins then points). Placement games (p 3, 5, 7) and loser-fed games are off the title path; `playoffStatus` reads them as consolation. Same weekly model as the season simulator (`scoreModel`, known absences). Prediction type `title_odds@v3`; `title_odds@v2` still owns the regular season.
+- **Rule**: from `playoff_week_start` until the final, title odds come from Sleeper's `winners_bracket` (byes, decided games, `from` links, a two-week final). Leagues with `playoff_seed_type` 1 reseed: Sleeper leaves the round-2 slot open with no link, and the sim gives the best remaining seed the worst (seeds by `bracketSeeds`, wins then points). Placement games (p 3, 5, 7) and loser-fed games are off the title path; `playoffStatus` reads them as consolation. Same weekly model as the season simulator (`scoreModel`, known absences). Prediction type `title_odds@v3`; `title_odds@v2` still owns the regular season. The next title-path game chance (`teamPlayoffOdds` `game_win_pct`) is `matchup_win_odds@v2` (`PLAYOFF_GAME_TYPE`); `matchup_win_odds@v1` stays regular-season only.
+- **Per team (surfaces)**: `teamPlayoffOdds(po, { rosterId, aheadWeek })` in the same loader file returns `{ title_pct, alive, game_win_pct }` (game chance only for this week's title-path game with a known opponent). The Tuesday brief prints it after the bracket status line (`playoffOddsText` in `email/trade-desk/render.ts`, through `fmtPct`), only for a team still in the title race. Locked by `evals/playoff-brief-odds.test.ts` (real-league snapshot, every bracket roster).
 - **Anti-pattern**: running `simulateSeason` after the playoffs start, guessing the bracket from standings, or reading a game as "win and you advance" from its round alone.
 - **Bug class avoided**: issue #324. The contend-or-sell loader stands down at `playoff_week_start`, so every surface lost title odds the week they matter most; 777.'s consolation games read as alive. Locked by `evals/playoff-odds.test.ts` (real-league snapshot, all 8 leagues, The Final Countdown reseed).
 
@@ -603,6 +604,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new `emails.send(` to a user address without the check. `evals/email-recipient.test.ts` fails any file that calls `emails.send(` and is not classified as a user send (checked) or an admin send (exempt).
 - **Bug class avoided**: incident #445 (2026-12-06). An account signed up with an example.com address; Resend refused it with a validation_error, which logged as a failed game-day send and opened an incident on every broadcast.
 
+### Email audience (test account or customer, one copy per person)
+
+- **Canonical**: `audienceFor(email, cfg)`, `planAudience(rows, cfg)` and `markForAudience(email, audience)` in `src/lib/email/audience.ts`; `loadAudiencePlan(admin, profiles)` in `src/lib/email/audience-load.ts` loads every auth email once per run.
+- **Returns**: per account `{ audience: "customer" | "test", duplicateOf }`. Test = `isInternalAccount` over the team list (ADMIN_EMAILS, FUNNEL_EXCLUDE_EMAILS, EMAIL_PREVIEW_TO, EMAIL_REPLY_TO, plus the journey account's inbox), except an exact team address, which is that person's real account. Duplicate = same inbox (plus tag and Gmail dots ignored) and same Sleeper user as an account already sending, or a test account on a customer's Sleeper user.
+- **Rule**: a test account's email starts "[Test]" and opens with a banner naming the account and Sleeper user; a duplicate is not sent. Consumers: weekly brief and game-day crons (mark + skip duplicates), welcome send (mark).
+- **Anti-pattern**: a content send that uses the rendered subject directly, or a second test-account filter. `evals/email-audience.test.ts` checks the three content sends.
+- **Bug class avoided**: 2026-12-08 Week 13 brief. Isaiah got six briefs in a minute, four to test aliases under customer subjects, and could not tell whether anything was wrong.
+
 ### Weekly brief send time (next brief day)
 
 - **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)
@@ -692,6 +701,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: `/home` (`app/home/page.tsx`) and the league page (`app/leagues/[leagueId]/page.tsx`).
 - **Anti-pattern**: a page that builds its own trade desk model or a one-league model for the week. Lint "no app-side trade desk model outside week-decisions" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: launch gate 2026-12-04 (issue #298 class). 6 of 8 of Isaiah's league pages led with "Nothing to trade this week" while /home named lineup moves (LeQuint over Bigsby, Monangai over Price, the Caleb Douglas contingency). Locked by `evals/league-page-parity.test.ts` on the real-league snapshot.
+
+### Eliminated-team read (out of the fantasy playoffs)
+
+- **Canonical**: `eliminatedRead(args)`, `eliminatedFacts(args)` and `offseasonDrops(args)` in `src/lib/email/trade-desk/eliminated.ts`; the model adds the reopen date in `withReopenDate` (`trade-desk/model.ts`, through `tradeReopens`).
+- **Returns**: `{ lead, hold, line, when }`. `when` is the one clock phrase ("when trades reopen (about Mon Jan 4)"); `dropLine(d)` gives each loss its base ("about 4 of his 21 value points", no percent: a percent in the brief is a simulated chance); `firstOffseasonMove(rows)` names the largest drop across leagues for the brief hero subline when every league is out. Dynasty and keeper: "Next season starts now: shop <up to 2 veterans with the largest offseason drop> <when>", when = before the deadline while trades are open, else when trades reopen after the league's last game with the date; no veteran over the trade card's bar (`MIN_CARD_VALUE_KEPT`) reads "hold the core and check again <when>". Redraft and best ball: "Season over at <record>: ... no move left in this league."
+- **Inputs**: the snapshot's `is_me` roster, the scoring value seam, Sleeper player facts (`playerPosition`), `tradeWindow` for the week ahead.
+- **Consumers**: the brief's week table and text twin (`DeskPlayoff.line` / `eliminated.hold`), /home (the model's league note), and the Game Day / lineup-page skip reason (`buildLeagueLineup`, which points dynasty and keeper teams to the brief by `nextBriefDayLabel`). `playoffStatusLine` says only "Out of the playoffs." for this state.
+- **Anti-pattern**: "nothing to set until next season" (or any no-move line) for an eliminated dynasty or keeper team; a second decay ranking for offseason sells.
+- **Bug class avoided**: issue #265 (2026-11-30 gap review): every eliminated team, most accounts by Jan 4, read "nothing to set until next season" right when dynasty selling season starts. Locked by `evals/scenario-matrix.test.ts` (`playoffs_all_out`, real-league snapshot).
 
 ### Keep-or-sell card under a hold (league page)
 

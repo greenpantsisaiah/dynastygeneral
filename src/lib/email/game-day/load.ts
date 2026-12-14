@@ -18,6 +18,7 @@ import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { TradeState } from "./moves";
+import { leagueUserNames } from "@/lib/email/trade-desk/lint";
 
 /** Who rosters what in one league, so an emailed claim is shown only while it can still be made (claimStillOpen). */
 export interface LeagueRosterState {
@@ -52,7 +53,7 @@ export async function loadLineupPanel(args: {
     userNames.add(name);
     try {
       const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg)]);
-      for (const u of users) if (u.display_name) userNames.add(u.display_name);
+      for (const n of leagueUserNames(users)) userNames.add(n);
       const myRoster = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
       rosterStates.push({
         leagueId: lg.league_id,

@@ -277,6 +277,10 @@ const cutF = buildDailyFunnel({ ...base, events: armEvents, messageTestSinceMs: 
 check("message test: visits before the clean-data cutoff never count", (cutF.message_test ?? []).length === 0, cutF.message_test);
 check("message test: report names the day the arms count from", renderDailyMarkdown(buildDailyFunnel({ ...base, events: [...armEvents, { ...armEv("landing_view", "late1", "arm-a"), created_at: D("2026-12-04", "20:00") }], messageTestSinceMs: Date.parse(D("2026-12-04", "19:00")) })).includes("**Homepage message test, since Fri Dec 4**"));
 check("message test: default cutoff is the clean-data time", buildDailyFunnel({ ...base, events: armEvents }).message_test?.length === 0);
+// 2026-12-12 stats seat: the arm table vanished with no word while the
+// campaign table still showed msg-test-1 visits. Say why instead.
+const preCutMd = renderDailyMarkdown(cutF);
+check("message test: test traffic before the cutoff gets a line, not silence", preCutMd.includes("**Homepage message test:** no arm visits counted since") && preCutMd.includes("until an arm ad runs again"), preCutMd);
 
 if (failed) {
   console.error(`daily-funnel: ${failed} failed`);

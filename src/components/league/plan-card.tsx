@@ -11,7 +11,7 @@ import Link from "next/link";
 import type { PlanCard as PlanCardData } from "@/lib/strategy/posture/plan-card";
 import { planLine } from "@/lib/strategy/posture/plan-card";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
-import { PLAN_ORDER, distanceLine, ordinal, planJob, planMeans, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
+import { PLAN_ORDER, distanceLine, ordinal, planJob, planMeans, planSourceLine, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
 import { PlanFeedback } from "./plan-feedback";
 
 const ACCENT = "#a78bfa";
@@ -87,7 +87,16 @@ export function PlanCardView({
         </span>
       </div>
       <p className="mt-2 text-[15px] leading-relaxed">
-        <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]} {card.ranks} The job: {planJob(plan.category).replace(/^./, (c) => c.toLowerCase())}
+        {plan.seasonReason ? (
+          <>
+            <b style={{ color: ACCENT }}>{card.name}</b> this season: {plan.seasonReason}.
+          </>
+        ) : (
+          <>
+            <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]}
+          </>
+        )}{" "}
+        {card.ranks} The job: {planJob(plan.category).replace(/^./, (c) => c.toLowerCase())}
       </p>
       <p className="mt-1.5 text-sm text-muted">{card.lineupNote}</p>
       {card.verdict && (
@@ -137,7 +146,7 @@ export function PlanCardView({
       </details>
 
       <p className="mt-3 text-xs text-muted-2">
-        Read from your roster value rank and future pick rank, recomputed weekly.
+        {planSourceLine(plan.seasonReason)}
         {middle ? " Middle has no verdict: there is no plan to be on or off." : ""}
         {otherPlans ? ` ${otherPlans}` : ""}
       </p>
