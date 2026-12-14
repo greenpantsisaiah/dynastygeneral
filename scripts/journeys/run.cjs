@@ -288,8 +288,10 @@ async function signIn(page) {
   // (2026-12-14, PR #655: "That sign-in link expired"). That is the test's
   // setup failing, not the product: ask for a fresh link, up to 3 times.
   for (let attempt = 1; ; attempt++) {
+    const t = Date.now();
     try {
       await signInOnce(page);
+      page.signInMs = Date.now() - t;
       return;
     } catch (err) {
       const expired = /\/login\?error=/.test(page.url());
@@ -469,7 +471,7 @@ const SWEEP_PUBLIC = [
   "/", "/pricing", "/how-it-works", "/built-by", "/changelog", "/methodology",
   "/library", "/library/:first", "/scoreboard", "/scoreboard/methodology",
   "/vs-fantasypros", "/privacy", "/terms", "/login", "/connect", "/scout",
-  "/scout/:user", "/my-league", "/my-league/:user", "/share/ev-bank",
+  "/my-league", "/my-league/:user", "/share/ev-bank",
 ];
 const SWEEP_SIGNED_IN = [
   "/home", "/account", "/account/shared-verdicts", "/leagues", "/rankings",
@@ -487,6 +489,10 @@ const SWEEP_SKIP = {
   "/admin/signals/teams": "team-only admin page",
   "/soundboard/admin": "team-only admin page",
   "/t/[code]": "tracking redirect, renders nothing",
+  // Each load runs a paid model call (src/lib/scout/verdict.ts); sweeping it
+  // on every preview would spend against the monthly API cap. Its model text
+  // goes through scrubFieldNames instead ([scout:field-leak]).
+  "/scout/[username]": "calls the model on every load (API cap)",
 };
 
 async function sweepPath(page, path) {
@@ -552,7 +558,8 @@ const JOURNEYS = [
       const problems = [];
       const t0 = Date.now();
       await signIn(page);
-      const secs = (Date.now() - t0) / 1000;
+      // Time the attempt that worked: a retried expired link is test setup.
+      const secs = (page.signInMs ?? Date.now() - t0) / 1000;
       if (secs > 20) problems.push(`sign-in to a loaded /home took ${secs.toFixed(1)} s`);
       for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
         const p = await check(page);
