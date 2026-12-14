@@ -230,7 +230,8 @@ export function tradeGroundingIssues(
   context: string,
   offer: OfferValues | null = null,
   offerBlock = "",
-  offerer: string | null = null,
+  /** Who sent it: null = the user left it blank; undefined = the caller does not say (no motive check without a priced offer). */
+  offerer?: string | null,
 ): GroundingIssue[] {
   const fields = [
     ...(out.analysts ?? []).map((a, i) => ({ field: `analysts[${i}] ${a.voice}`, text: a.line })),
@@ -242,7 +243,7 @@ export function tradeGroundingIssues(
   const general = checkGrounding(fields, context);
   if (!offer || !offerBlock) {
     // Unpriced: no facts to hold timing or experience to, but a motive for a manager nobody named is still invented.
-    return offerer?.trim() ? general : mergeIssues(general, checkMotiveClaims([{ field: "opponent_read", text: out.opponent_read }, ...fields]));
+    return offerer === undefined || offerer?.trim() ? general : mergeIssues(general, checkMotiveClaims([{ field: "opponent_read", text: out.opponent_read }, ...fields]));
   }
   // Claims about timing, slot, experience and motive also cover the opponent read.
   const claimFields = [...fields, { field: "opponent_read", text: out.opponent_read }];
