@@ -17,7 +17,6 @@
 
 import type { PickTier } from "@/lib/players/values";
 import { countNoun } from "@/lib/voice/count-noun";
-import { offerFairness } from "@/lib/strategy/verdict/ask";
 
 export interface PricedPiece {
   /** What the user typed. */
@@ -30,6 +29,23 @@ export interface PricedPiece {
   pick?: PickFacts;
   /** Player facts (kind "player"): NFL seasons played (0 = rookie), null when Sleeper has none. */
   yearsExp?: number | null;
+  /** Player facts (kind "player"): fantasy position, null when unknown. */
+  pos?: string | null;
+}
+
+/** One starting slot of the user's lineup with who fills it and his trade value. */
+export interface LineupSlot {
+  /** Sleeper slot: QB, RB, WR, TE, FLEX, SUPER_FLEX, ... */
+  slot: string;
+  name: string;
+  pos: string | null;
+  value: number | null;
+}
+
+/** The user's starting lineup, read from the game-day lineup canonical (`startersAtSend`) or, offseason, the roster's starters. */
+export interface LineupRead {
+  source: "lineup" | "starters";
+  slots: LineupSlot[];
 }
 
 /**
@@ -69,6 +85,8 @@ export interface OfferValues {
   complete: boolean;
   /** The manager who sent the offer, null when the user left it blank. */
   offerer: string | null;
+  /** The user's starters, for the Strategist's roster read. Absent when not loaded. */
+  lineup?: LineupRead | null;
 }
 
 export interface PlayerRef {
@@ -126,6 +144,8 @@ export function priceOffer(args: {
   offerer?: string | null;
   /** Today, for the pick timing facts. */
   now?: Date;
+  /** The user's starters, for the Strategist's roster read. */
+  lineup?: LineupRead | null;
 }): OfferValues {
   const now = args.now ?? new Date();
   const price = (input: string): PricedPiece => {
@@ -152,7 +172,7 @@ export function priceOffer(args: {
       const tags = [h.position, typeof h.age === "number" ? `age ${Math.round(h.age)}` : null].filter(Boolean);
       const label = `${h.name}${tags.length ? ` (${tags.join(", ")})` : ""}`;
       const yearsExp = typeof h.yearsExp === "number" ? h.yearsExp : null;
-      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v), yearsExp } : { input: raw, kind: "unpriced", label, value: null };
+      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v), yearsExp, pos: h.position } : { input: raw, kind: "unpriced", label, value: null };
     }
     return { input: raw, kind: "unpriced", label: raw, value: null };
   };
@@ -170,6 +190,7 @@ export function priceOffer(args: {
     band_pct: args.bandPct,
     complete: [...send, ...receive].every((p) => p.kind !== "unpriced"),
     offerer: args.offerer?.trim() ? args.offerer.trim() : null,
+    lineup: args.lineup ?? null,
   };
 }
 
@@ -206,7 +227,6 @@ export function renderOfferValues(o: OfferValues): string {
     const lo = Math.round(o.send_total * (1 - o.band_pct / 100));
     const hi = Math.round(o.send_total * (1 + o.band_pct / 100));
     out.push(`- Fair band for what you receive: ${lo} to ${hi} points.`);
-    out.push(`- Trade desk wording (same engine): ${offerFairness(o.send_total, o.receive_total)}.`);
   }
   out.push(
     o.offerer

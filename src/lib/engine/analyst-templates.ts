@@ -7,7 +7,10 @@
  */
 import { offerFairness } from "@/lib/strategy/verdict/ask";
 import type { AnalystTake, TradeAction } from "./schemas";
-import { experienceFact, pickFactLine, type OfferValues, type PricedPiece } from "./offer-values";
+import { countNoun } from "@/lib/voice/count-noun";
+import { SLOT_ELIGIBLE, SLOT_LABEL } from "@/lib/email/game-day/lineup";
+import type { Position } from "@/lib/strategy/archetypes/schema";
+import { experienceFact, type OfferValues, type PricedPiece } from "./offer-values";
 
 export const VOICE_ORDER: AnalystTake["voice"][] = ["moneyball", "strategist", "gambler"];
 
@@ -19,33 +22,70 @@ export function moneyballStance(o: OfferValues): TradeAction {
   return o.ratio >= 1 - o.band_pct / 100 ? "accept" : "counter";
 }
 
-function pieceFacts(o: OfferValues): string[] {
-  return [...o.send, ...o.receive].flatMap((p) =>
-    p.pick ? [`${p.label}: ${pickFactLine(p.pick)}`] : p.yearsExp != null ? [`${p.label.replace(/\s*\(.*\)\s*$/, "")}: ${experienceFact(p.yearsExp)}`] : [],
-  );
+const baseName = (p: PricedPiece) => p.label.replace(/\s*\(.*\)\s*$/, "");
+const listNames = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * The Strategist's roster read: where the best player coming in lands in the
+ * user's starting lineup (slots from the game-day lineup canonical,
+ * `SLOT_ELIGIBLE` / `SLOT_LABEL`), after the players going out leave it.
+ * Returns null when the read has nothing to say (no lineup loaded, no
+ * position).
+ */
+export function lineupReadLine(o: OfferValues): string | null {
+  const incoming = o.receive.filter((p) => p.kind === "player").sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+  if (incoming.length === 0) return o.receive.length > 0 ? "You receive only picks, so your lineup does not change." : null;
+  const lineup = o.lineup;
+  if (!lineup || lineup.slots.length === 0) return null;
+  const target = incoming[0];
+  const pos = target.pos as Position | null | undefined;
+  if (!pos) return null;
+  const name = baseName(target);
+  const leaving = new Set(o.send.filter((p) => p.kind === "player").map(baseName));
+  const fits = lineup.slots.filter((s) => (SLOT_ELIGIBLE[s.slot] ?? []).includes(pos));
+  if (fits.length === 0) return `${name} plays a position your lineup does not start.`;
+  const opened = fits.find((s) => leaving.has(s.name));
+  if (opened) return `${name} takes the ${SLOT_LABEL[opened.slot] ?? opened.slot} spot ${opened.name} leaves.`;
+  const stay = fits.filter((s) => !leaving.has(s.name));
+  const weakest = [...stay].sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity))[0];
+  if (target.value != null && weakest && weakest.value != null && target.value > weakest.value) {
+    return `${name} would take the ${SLOT_LABEL[weakest.slot] ?? weakest.slot} spot from ${weakest.name} by trade value.`;
+  }
+  const names = stay.map((s) => s.name);
+  return `${name} would sit on your bench behind ${listNames(names)}.`;
 }
 
-export function templateTake(voice: AnalystTake["voice"], o: OfferValues, action: TradeAction): AnalystTake {
+/** The Gambler's one short read: the timing or experience fact the offer turns on. */
+export function gamblerLine(o: OfferValues): string {
+  const facts: string[] = [];
+  const rookie = o.receive.find((p) => p.kind === "player" && p.yearsExp != null);
+  if (rookie) facts.push(rookie.yearsExp! <= 0 ? `${baseName(rookie)} is a rookie with 0 NFL seasons played` : `${baseName(rookie)} has ${experienceFact(rookie.yearsExp!)}`);
+  const pick = [...o.send.map((p) => ({ p, own: true })), ...o.receive.map((p) => ({ p, own: false }))].find((x) => x.p.pick);
+  if (pick?.p.pick) {
+    facts.push(pick.p.pick.monthsAway === 0 ? `${pick.own ? "your" : "the"} ${pick.p.label} rookie draft is this month` : `${pick.own ? "your" : "the"} ${pick.p.label} is about ${countNoun(pick.p.pick.monthsAway, "month")} from its rookie draft`);
+  }
+  if (facts.length === 0) return `Neither side carries a timing or experience fact to price, so the odds rest on the totals.`;
+  const line = facts.slice(0, 2).join("; ");
+  return `${line[0].toUpperCase()}${line.slice(1)}.`;
+}
+
+/**
+ * One rebuilt voice. The Moneyballer's stance comes from its own fact (the
+ * priced gap). The Strategist and Gambler are facts with NO stance: copying
+ * the verdict's stance would count one verdict as three analysts agreeing.
+ */
+export function templateTake(voice: AnalystTake["voice"], o: OfferValues): AnalystTake {
   if (voice === "moneyball") {
     const priced = o.send_total > 0 && o.receive_total > 0;
     const line = priced
-      ? `You send ${o.send_total} and receive ${o.receive_total} on the 0-100 trade scale: ${offerFairness(o.send_total, o.receive_total)}${o.complete ? "" : ", with the unpriced pieces left out"}.`
+      ? `You send ${o.send_total} and receive ${o.receive_total} on the 0-100 trade scale: ${offerFairness(o.send_total, o.receive_total, "incoming")}${o.complete ? "" : ", with the unpriced pieces left out"}.`
       : `Part of this offer has no value on file, so the price is unpriced and the total is partial.`;
     return { voice, stance: moneyballStance(o), line };
   }
   if (voice === "strategist") {
-    return {
-      voice,
-      stance: action,
-      line: `You send ${labels(o.send)} and receive ${labels(o.receive)}; check the swap against your starting lineup before you sign off.`,
-    };
+    return { voice, line: lineupReadLine(o) ?? `Your lineup is not loaded, so there is no roster read on ${labels(o.receive)}.` };
   }
-  const facts = pieceFacts(o);
-  return {
-    voice,
-    stance: action,
-    line: facts.length > 0 ? `Variance sits in the timing and experience: ${facts.join("; ")}.` : `Variance sits in the ages and roles of ${labels(o.receive)}.`,
-  };
+  return { voice, line: gamblerLine(o) };
 }
 
 /**
@@ -57,14 +97,13 @@ export function repairAnalysts(
   analysts: AnalystTake[] | null | undefined,
   failing: ReadonlySet<AnalystTake["voice"]>,
   offer: OfferValues | null,
-  action: TradeAction,
 ): AnalystTake[] | null {
   if (!analysts) return null;
   const out: AnalystTake[] = [];
   for (const voice of VOICE_ORDER) {
     const kept = analysts.find((a) => a.voice === voice);
     if (kept && !failing.has(voice)) out.push(kept);
-    else if (kept && offer) out.push(templateTake(voice, offer, action));
+    else if (kept && offer) out.push(templateTake(voice, offer));
   }
   return out.length > 0 ? out : null;
 }

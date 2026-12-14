@@ -1,7 +1,7 @@
 import { runStructured, type RunResult } from "./anthropic";
 import { assembleContext, renderContextForPrompt } from "./context";
 import { repairAnalysts } from "./analyst-templates";
-import { checkOfferFacts } from "./offer-claims";
+import { checkMotiveClaims, checkOfferFacts } from "./offer-claims";
 import { checkGrounding, checkOfferClaims, groundingFeedback, mergeIssues, type GroundingIssue } from "./grounding";
 import { loadOfferValues } from "./offer-pricing";
 import { renderOfferValues, type OfferValues } from "./offer-values";
@@ -167,15 +167,15 @@ export async function runTradeIncoming(
   // voice or bullet (repairVerdict), never by dropping the analysts row.
   let result = await run(userMessage);
   if (result.mode === "live") {
-    let issues = tradeGroundingIssues(result.output, userMessage, offer, offerBlock);
+    let issues = tradeGroundingIssues(result.output, userMessage, offer, offerBlock, input.offer.other_manager ?? null);
     // Retry only when the first call left room under the route's limit.
     if (issues.length > 0 && result.latencyMs < 30_000) {
       console.warn("[trade:grounding-retry]", JSON.stringify(issues));
       const retry = await run(`${userMessage}\n\n${groundingFeedback(issues)}`);
       result = { ...retry, latencyMs: result.latencyMs + retry.latencyMs };
-      issues = tradeGroundingIssues(result.output, userMessage, offer, offerBlock);
+      issues = tradeGroundingIssues(result.output, userMessage, offer, offerBlock, input.offer.other_manager ?? null);
     }
-    result = { ...result, output: repairVerdict(result.output, issues, offer) };
+    result = { ...result, output: repairVerdict(result.output, issues, offer, input.offer.other_manager ?? null) };
   }
   return { ...result, teamDisplay: ctx.me.team_name };
 }
@@ -190,7 +190,7 @@ export const NO_OFFERER_READ = "No manager was named as the sender, so there is 
  * with an invented motive becomes the plain no-read line. Each repair logs a
  * tagged line (an incident opens). Other failures ship with a log.
  */
-export function repairVerdict(out: TradeIncomingOutput, issues: GroundingIssue[], offer: OfferValues | null): TradeIncomingOutput {
+export function repairVerdict(out: TradeIncomingOutput, issues: GroundingIssue[], offer: OfferValues | null, offerer: string | null = null): TradeIncomingOutput {
   if (issues.length === 0) return out;
   let next = out;
   const failingVoices = new Set<AnalystTake["voice"]>();
@@ -199,7 +199,7 @@ export function repairVerdict(out: TradeIncomingOutput, issues: GroundingIssue[]
     if (m) failingVoices.add(m[1] as AnalystTake["voice"]);
   }
   if (failingVoices.size > 0) {
-    const rebuilt = repairAnalysts(out.analysts, failingVoices, offer, out.action);
+    const rebuilt = repairAnalysts(out.analysts, failingVoices, offer);
     for (const v of failingVoices) {
       const issue = issues.find((i) => i.field.endsWith(` ${v}`));
       console.error(offer ? "[trade:analyst-rebuilt]" : "[trade:analyst-dropped]", JSON.stringify({ voice: v, numbers: issue?.numbers, claims: issue?.claims }));
@@ -213,7 +213,7 @@ export function repairVerdict(out: TradeIncomingOutput, issues: GroundingIssue[]
     console.error("[trade:reasoning-claim-dropped]", JSON.stringify(issues.filter((i) => i.field.startsWith("reasoning["))));
     next = { ...next, reasoning: out.reasoning.filter((_, idx) => !badBullets.has(idx)) };
   }
-  if (issues.some((i) => i.field === "opponent_read" && (i.claims?.length ?? 0) > 0) && offer && !offer.offerer) {
+  if (issues.some((i) => i.field === "opponent_read" && (i.claims?.length ?? 0) > 0) && !(offer ? offer.offerer : offerer?.trim())) {
     console.error("[trade:opponent-read-reset]", JSON.stringify(issues.filter((i) => i.field === "opponent_read")));
     next = { ...next, opponent_read: NO_OFFERER_READ };
   }
@@ -230,6 +230,7 @@ export function tradeGroundingIssues(
   context: string,
   offer: OfferValues | null = null,
   offerBlock = "",
+  offerer: string | null = null,
 ): GroundingIssue[] {
   const fields = [
     ...(out.analysts ?? []).map((a, i) => ({ field: `analysts[${i}] ${a.voice}`, text: a.line })),
@@ -239,7 +240,10 @@ export function tradeGroundingIssues(
     { field: "walk_away_floor", text: out.walk_away_floor },
   ];
   const general = checkGrounding(fields, context);
-  if (!offer || !offerBlock) return general;
+  if (!offer || !offerBlock) {
+    // Unpriced: no facts to hold timing or experience to, but a motive for a manager nobody named is still invented.
+    return offerer?.trim() ? general : mergeIssues(general, checkMotiveClaims([{ field: "opponent_read", text: out.opponent_read }, ...fields]));
+  }
   // Claims about timing, slot, experience and motive also cover the opponent read.
   const claimFields = [...fields, { field: "opponent_read", text: out.opponent_read }];
   return mergeIssues(

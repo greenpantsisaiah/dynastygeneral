@@ -108,3 +108,20 @@ export function checkOfferFacts(
   }
   return issues;
 }
+
+/**
+ * Motive claims alone, for an offer that could not be priced: nobody named
+ * the sender, so any read of the other manager's motives is invented.
+ */
+export function checkMotiveClaims(fields: Array<{ field: string; text: string | null | undefined }>): GroundingIssue[] {
+  const issues: GroundingIssue[] = [];
+  for (const f of fields) {
+    if (!f.text) continue;
+    const claims = clausesOf(f.text)
+      .map((c) => c.trim())
+      .filter((c) => COUNTERPARTY.test(c) && MOTIVE.test(c))
+      .map((c) => `a motive for the other manager ("${c.match(MOTIVE)![0]}"), but "Offer sent by" is not given`);
+    if (claims.length > 0) issues.push({ field: f.field, numbers: [], claims, text: f.text });
+  }
+  return issues;
+}

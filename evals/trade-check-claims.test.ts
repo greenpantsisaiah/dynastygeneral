@@ -117,7 +117,7 @@ async function main() {
   Object.assign(console, quiet);
   check("still three analysts, in order", fixed.analysts?.length === 3 && fixed.analysts.map((a) => a.voice).join() === "moneyball,strategist,gambler", fixed.analysts?.map((a) => a.voice).join());
   check("the two good voices are kept word for word", fixed.analysts?.[0].line === verdict.analysts?.[0].line && fixed.analysts?.[1].line === verdict.analysts?.[1].line);
-  check("the gambler is rebuilt, not invented", fixed.analysts?.[2].line !== verdict.analysts?.[2].line && !!fixed.analysts?.[2].line.includes("rookie, 0 NFL seasons played"), fixed.analysts?.[2].line);
+  check("the gambler is rebuilt, not invented", fixed.analysts?.[2].line !== verdict.analysts?.[2].line && !!fixed.analysts?.[2].line.includes("is a rookie with 0 NFL seasons played"), fixed.analysts?.[2].line);
   check("the rebuilt voice passes the full check", tradeGroundingIssues(fixed, block, o, block).filter((i) => i.field.startsWith("analysts")).length === 0, JSON.stringify(tradeGroundingIssues(fixed, block, o, block).filter((i) => i.field.startsWith("analysts"))));
   check("the false bullet is dropped, two remain", fixed.reasoning.length === 2 && !fixed.reasoning.some((r) => /undervaluing/.test(r)));
   check("the opponent read becomes the no-read line", fixed.opponent_read === NO_OFFERER_READ);
@@ -136,6 +136,67 @@ async function main() {
     return r.analysts?.length === 2;
   })());
   check("a clean verdict is returned untouched", repairVerdict(verdict, [], o) === verdict);
+
+  console.log("\n4. Incoming-offer wording, voices without a copied stance (design-qa on #686)");
+  const { offerFairness } = await import("../src/lib/strategy/verdict/ask");
+  const { analystHeader } = await import("../src/lib/engine/analyst-header");
+  const { templateTake, lineupReadLine, gamblerLine } = await import("../src/lib/engine/analyst-templates");
+  check("incoming offer the user wins: +36% reads as receiving more", offerFairness(11, 15, "incoming") === "you receive 36% more than you send by the engine's trade values", offerFairness(11, 15, "incoming"));
+  check("incoming offer the user loses: reads as receiving less, no counter", offerFairness(15, 11, "incoming") === "you receive 27% less than you send by the engine's trade values", offerFairness(15, 11, "incoming"));
+  check("incoming about even inside 5%", offerFairness(100, 103, "incoming").startsWith("about even"));
+  check("outgoing wording is unchanged", offerFairness(11, 15) === "27% under his value, so expect a counter");
+  const win = priceOffer({ send: ["2027 3rd"], receive: ["Malachi Fields"], players: new Map([["malachi fields", [{ id: "1", name: "Malachi Fields", position: "WR", age: 23, yearsExp: 0 }]]]), playerValue: () => 15, pickValue: () => 11, bandPct: 15, now: NOW });
+  const winBlock = renderOfferValues(win);
+  const mb = templateTake("moneyball", win).line;
+  check("the Moneyballer never says expect a counter on an offer the user wins", !/expect a counter/.test(mb) && mb.includes("receive 36% more"), mb);
+  check("the prompt block has no second fairness line", !winBlock.includes("Trade desk wording") && winBlock.includes("+36%"));
+  const lose = priceOffer({ send: ["2027 3rd"], receive: ["Malachi Fields"], players: new Map([["malachi fields", [{ id: "1", name: "Malachi Fields", position: "WR", age: 23, yearsExp: 0 }]]]), playerValue: () => 11, pickValue: () => 15, bandPct: 15, now: NOW });
+  check("an incoming offer the user loses reads as less, matching the block's -27%", templateTake("moneyball", lose).line.includes("receive 27% less") && renderOfferValues(lose).includes("-27%"));
+  check("the rebuilt Moneyballer line passes the number check", tradeGroundingIssues({ ...verdict, analysts: [templateTake("moneyball", lose)] } as Out, renderOfferValues(lose), lose, renderOfferValues(lose)).filter((i) => i.field.startsWith("analysts")).length === 0);
+
+  const rebuilt = [templateTake("moneyball", lose), templateTake("strategist", win), templateTake("gambler", win)];
+  check("rebuilt Strategist and Gambler carry no stance", rebuilt[1].stance === undefined && rebuilt[2].stance === undefined);
+  check("two rebuilt voices: the header does not claim all three agree", !/All three|Both/.test(analystHeader(rebuilt) ?? ""), analystHeader(rebuilt) ?? "null");
+  check("a single stanced voice is not called agreement", analystHeader(rebuilt) === "One analyst gives a call: counter.");
+  const model = (v: "moneyball" | "strategist" | "gambler", stance: "accept" | "counter") => ({ voice: v, stance, line: "x line" });
+  check("three model voices that agree still read All three", analystHeader([model("moneyball", "accept"), model("strategist", "accept"), model("gambler", "accept")] as never) === "All three say take it.");
+  check("a split still reads as a split", analystHeader([model("moneyball", "accept"), model("strategist", "counter"), model("gambler", "accept")] as never) === "They split: 2 take it, 1 counter.");
+  // Repair path: the verdict says accept, two voices fail; the rebuilt ones must not echo it.
+  const twoBad = { ...verdict, analysts: (verdict.analysts ?? []).map((a, i) => (i > 0 ? { ...a, line: "They are undervaluing him and it is 99 points." } : a)) } as Out;
+  console.error = () => {};
+  const fixedTwo = repairVerdict(twoBad, tradeGroundingIssues(twoBad, block, o, block), o);
+  Object.assign(console, quiet);
+  check("repair leaves no copied stance", fixedTwo.analysts?.slice(1).every((a) => a.stance === undefined) === true);
+  check("repair header does not say All three", !/All three/.test(analystHeader(fixedTwo.analysts ?? []) ?? ""));
+
+  // Strategist reads the lineup.
+  const slot = (slotName: string, name: string, pos: string, value: number) => ({ slot: slotName, name, pos, value });
+  const lineup = { source: "lineup" as const, slots: [slot("WR", "Jayden Higgins", "WR", 30), slot("WR", "Sam Smith", "WR", 25), slot("FLEX", "Bo Jones", "RB", 8), slot("RB", "Ray Back", "RB", 40)] };
+  const behind = { ...lose, lineup: { ...lineup, slots: lineup.slots.map((x) => ({ ...x, value: (x.value ?? 0) + 30 })) } };
+  check("Strategist: a player below every eligible starter sits behind them by name", lineupReadLine(behind)?.includes("would sit on your bench behind Jayden Higgins, Sam Smith and Bo Jones") === true, lineupReadLine(behind) ?? "null");
+  const starts = { ...win, lineup };
+  check("Strategist: a player above the weakest eligible starter takes his spot", lineupReadLine(starts) === "Malachi Fields would take the FLEX spot from Bo Jones by trade value.", lineupReadLine(starts) ?? "null");
+  check("Strategist: no homework line", !/check the swap|before you sign/i.test(lineupReadLine(starts) ?? ""));
+  const swap = priceOffer({ send: ["Sam Smith"], receive: ["Malachi Fields"], players: new Map([["malachi fields", [{ id: "1", name: "Malachi Fields", position: "WR", age: 23, yearsExp: 0 }]], ["sam smith", [{ id: "2", name: "Sam Smith", position: "WR", age: 25, yearsExp: 3 }]]]), playerValue: (id) => (id === "1" ? 20 : 25), pickValue: () => undefined, bandPct: 15, now: NOW, lineup });
+  check("Strategist: a sent starter's slot is the one filled", lineupReadLine(swap) === "Malachi Fields takes the WR spot Sam Smith leaves.", lineupReadLine(swap) ?? "null");
+  check("Strategist: no lineup loaded is said plainly", templateTake("strategist", win).line.startsWith("Your lineup is not loaded"));
+  check("the rebuilt Strategist passes the full check", tradeGroundingIssues({ ...verdict, analysts: [templateTake("strategist", starts)] } as Out, renderOfferValues(starts), starts, renderOfferValues(starts)).filter((i) => i.field.startsWith("analysts")).length === 0);
+
+  // Gambler: one short read.
+  const g = gamblerLine(o);
+  check("Gambler: no colon-joined list, under 24 words", !g.includes(":") && g.split(/\s+/).length <= 24, `${g.split(/\s+/).length} words: ${g}`);
+  check("Gambler: one fact is under 12 words", gamblerLine({ ...o, send: [] }).split(/\s+/).length <= 12, gamblerLine({ ...o, send: [] }));
+
+  console.log("\n5. Unpriced offer, no sender: the opponent read resets");
+  const invented = { ...verdict, opponent_read: "The manager is dumping a rookie." } as Out;
+  const unpricedIssues = tradeGroundingIssues(invented, "ctx", null, "", null);
+  check("an invented motive is caught with no priced offer", unpricedIssues.some((i) => i.field === "opponent_read" && (i.claims?.length ?? 0) > 0), JSON.stringify(unpricedIssues));
+  console.error = () => {};
+  const reset = repairVerdict(invented, unpricedIssues, null, null);
+  Object.assign(console, quiet);
+  check("repairVerdict resets it to NO_OFFERER_READ", reset.opponent_read === NO_OFFERER_READ);
+  check("a named sender allows the read on an unpriced offer", tradeGroundingIssues(invented, "ctx", null, "", "Sam").every((i) => i.field !== "opponent_read"));
+  check("a named sender keeps the read", repairVerdict(invented, tradeGroundingIssues(invented, "ctx", null, "", "Sam"), null, "Sam").opponent_read === invented.opponent_read);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);

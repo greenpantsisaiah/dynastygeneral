@@ -1,4 +1,5 @@
 import { ANALYST } from "@/lib/decisions/analysts";
+import { analystHeader, TAKE_LABEL } from "@/lib/engine/analyst-header";
 import type {
   AnalystTake,
   PickOutput,
@@ -194,22 +195,11 @@ export function TradeIncomingResult({
 
 // The three analysts' takes on an incoming offer. They can disagree; the
 // count line says how they split so the user weighs it rather than obeys.
-const TAKE_LABEL: Record<AnalystTake["stance"], string> = {
-  accept: "Take it",
-  counter: "Counter",
-  decline: "Pass",
-  wait: "Wait",
-};
 function AnalystTakes({ takes }: { takes: AnalystTake[] }) {
-  const counts = new Map<string, number>();
-  for (const t of takes) counts.set(t.stance, (counts.get(t.stance) ?? 0) + 1);
-  const split = [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([s, n]) => `${n} ${TAKE_LABEL[s as AnalystTake["stance"]].toLowerCase()}`)
-    .join(", ");
+  const header = analystHeader(takes);
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-2">{counts.size === 1 ? `${takes.length === 3 ? "All three say" : takes.length === 2 ? "Both say" : "The one analyst says"} ${TAKE_LABEL[takes[0].stance].toLowerCase()}.` : `They split: ${split}.`}</p>
+      {header && <p className="text-xs text-muted-2">{header}</p>}
       <ul className="space-y-2">
         {takes.map((t) => {
           const a = ANALYST[t.voice];
@@ -224,7 +214,7 @@ function AnalystTakes({ takes }: { takes: AnalystTake[] }) {
               </span>
               <span>
                 <b style={{ color: a.color }}>
-                  {a.name} · {TAKE_LABEL[t.stance]}.
+                  {t.stance ? `${a.name} · ${TAKE_LABEL[t.stance]}.` : `${a.name}.`}
                 </b>{" "}
                 <span className="text-muted">{t.line}</span>
               </span>
