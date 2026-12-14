@@ -122,11 +122,12 @@ export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string
 export const isCoinFlip = (c: CloseCall) => printedPct(c.p_higher) < 0.55;
 /** The close call's chance as printed ("55%"), from the one odds formatter. */
 export const closeCallPct = (c: CloseCall) => formatOdds(c.p_higher);
-/** "Cameron starts, Barkley is on your bench: 10.3 points expected to 8.5" ("if he plays" for a Questionable bench player). */
+/** "Cameron starts at 8.5 points expected, Barkley is on your bench at 10.3" ("if he plays" for a Questionable bench player). */
 export function closeCallTitle(c: CloseCall, l: LeagueLineup): string {
   const nm = namerFor(l);
   // Who is in the lineup now comes first: without it the reader cannot tell "do nothing" from "consider a swap" (design-qa on #661, AI1).
-  return `${nm(c.starter.name)} starts, ${nm(c.bench.name)} is on your bench: ${fmt1(c.benchExp)} points expected${c.playRate < 1 ? " if he plays" : ""} to ${fmt1(c.starterExp)}`;
+  // Each number sits beside its own player, in the order they are named (design-qa on #681).
+  return `${nm(c.starter.name)} starts at ${fmt1(c.starterExp)} points expected, ${nm(c.bench.name)} is on your bench at ${fmt1(c.benchExp)}${c.playRate < 1 ? " if he plays" : ""}`;
 }
 /**
  * Why the engine held it, in plain words: Sleeper's two projections, then the chance and the bar, or the
@@ -136,7 +137,8 @@ export function closeCallTitle(c: CloseCall, l: LeagueLineup): string {
  */
 export function closeCallWhy(c: CloseCall, l: LeagueLineup, opts: { chance?: boolean } = {}): string {
   const withChance = opts.chance !== false;
-  const nm = namerFor(l, { suffix: false }), B = nm(c.bench.name), S = nm(c.starter.name);
+  // The title's name form, so one player reads one way in the card ("Richardson Sr." both times, design-qa on #681).
+  const nm = namerFor(l), B = nm(c.bench.name), S = nm(c.starter.name);
   const sleeper = `Sleeper projects ${B} ${fmt1(c.bench.proj ?? c.benchExp)} and ${S} ${fmt1(c.starter.proj ?? c.starterExp)}.`;
   if (c.playRate < 1) {
     const tens = Math.max(1, Math.round(c.playRate * 10));
@@ -245,6 +247,8 @@ export function benchSentence(f: StrategistFix, named = false, surname: Namer = 
   const fa = f.freeAgent!, o = fa.overBench!;
   const bench = named ? `${o.name}, your best healthy fit on the bench,` : o.name;
   if (o.faPointsFrom) return `${surname(fa.name)} takes ${surname(o.faPointsFrom)}'s job. Sleeper still projects ${surname(o.faPointsFrom)} for ${fmt1(o.faPoints)} points and has no projection for ${surname(fa.name)}. ${bench} is projected ${fmt1(o.points)}.`;
+  // The free agent's tag already printed his projection ("projected 9.2 points this week"): say only the bench side (design-qa on #681).
+  if (named && /projected/.test(fa.reason ?? "")) return `${surname(o.name)}, your best healthy fit on the bench, is projected ${fmt1(o.points)}.`;
   return named ? `${surname(fa.name)} is projected ${fmt1(o.faPoints)} points to ${surname(o.name)}'s ${fmt1(o.points)}, your best healthy fit on the bench.` : `${surname(fa.name)} is projected ${fmt1(o.faPoints)} points to ${o.name}'s ${fmt1(o.points)}.`;
 }
 

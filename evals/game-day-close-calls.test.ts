@@ -49,7 +49,7 @@ async function main() {
     check("Barkley's reason names both Sleeper projections", /Barkley 10\.8/.test(why) && /Cameron 8\.4/.test(why), why);
     check("Barkley's reason says he is Questionable, counts his chance to play, and says who stays in", /Questionable/.test(why) && /7 in 10/.test(why) && /Cameron stays in/.test(why), why);
     check("Barkley's reason gives the status check time", /Check his status Sun at 10:30 AM CT/.test(why), why);
-    check("the title says who is in the lineup now (design-qa on #661, AI1)", /^Cameron starts, Barkley is on your bench: 10\.8 points expected if he plays to 8\.4$/.test(P.closeCallTitle(calls[0], fakeLeague)), P.closeCallTitle(calls[0], fakeLeague));
+    check("the title says who is in the lineup now (design-qa on #661, AI1)", /^Cameron starts at 8\.4 points expected, Barkley is on your bench at 10\.8 if he plays$/.test(P.closeCallTitle(calls[0], fakeLeague)), P.closeCallTitle(calls[0], fakeLeague));
     check("the /home line says both numbers and 'your call'", /Close call at FLEX: Cameron starts, Barkley on your bench is ahead 10\.8 points expected if he plays \(Questionable\) to 8\.4/.test(P.closeCallShort(calls[0], fakeLeague)), P.closeCallShort(calls[0], fakeLeague));
   }
   // A 2-point healthy edge is a move (the swap path), never a close call.
@@ -91,7 +91,7 @@ async function main() {
         const pcts = [...why.matchAll(/(\d+)%/g)].map((m) => `${m[1]}%`);
         check(`${who}: every printed chance is the one odds formatter's`, pcts.every((x) => x === formatOdds(c.p_higher)), `${pcts} vs ${formatOdds(c.p_higher)}`);
         check(`${who}: 'coin flip' only when the printed chance is under 55%`, /coin flip/i.test(why) === (P.isCoinFlip(c) && c.playRate === 1 ? true : /coin flip/i.test(why) && P.isCoinFlip(c)), why);
-        check(`${who}: the title and the /home line say who starts now`, P.closeCallTitle(c, l).includes(" starts, ") && P.closeCallShort(c, l).includes(" starts, "));
+        check(`${who}: the title and the /home line say who starts now`, / starts at \d+\.\d points expected, .* is on your bench at \d+\.\d/.test(P.closeCallTitle(c, l)) && P.closeCallShort(c, l).includes(" starts, "));
         check(`${who}: no em dash`, !why.includes("—") && !P.closeCallTitle(c, l).includes("—"));
       }
       const row = P.rowLine(l);
