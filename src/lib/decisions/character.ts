@@ -222,9 +222,11 @@ export function characterSentence(c: LeagueCharacter): string | null {
     standing = standingPhrase(c.me, favorite);
     if (c.rival) standing += `, ${rivalPhrase(c.me, c.rival, favorite)}`;
   }
-  if (roomText && standing) return `${roomText}: ${standing}.`;
-  if (roomText) return `${roomText}.`;
-  if (standing) return `${standing.charAt(0).toUpperCase()}${standing.slice(1)}.`;
+  // Whatever phrase leads the sentence starts it with a capital ("Thin at RB", not "thin at RB").
+  const cap = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
+  if (roomText && standing) return `${cap(roomText)}: ${standing}.`;
+  if (roomText) return `${cap(roomText)}.`;
+  if (standing) return `${cap(standing)}.`;
   return null;
 }
 

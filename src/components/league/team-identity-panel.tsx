@@ -27,8 +27,8 @@ export function TeamIdentityPanel({
   movesClosed?: boolean;
 }) {
   if (!data) return null;
-  // Only render when at least the build readout has confidence.
-  if (data.build.primary_name === "Forming") return null;
+  // Render when the archetype read has confidence or the canonical build line exists (the brief and /home print it).
+  if (data.build.primary_name === "Forming" && !data.build.name_line) return null;
 
   return (
     <section

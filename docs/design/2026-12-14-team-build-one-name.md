@@ -1,0 +1,9 @@
+# Design note: one build name and one room read per team
+
+- **Pillar and purpose.** league-page, decision-engine and weekly-brief (`evals/purpose/pillars.ts`). Purpose: the league page, the brief and /home tell one story about a team. Serves win-the-decision.
+- **The user problem.** A team read two ways. 777. printed "no Elite room" beside "league's best QB" on its card, and the /home tile named different strong and thin rooms than the card. design-qa #692: 15/20, "card vs line fixed" but the tile line began lowercase ("Title window opens 2028. thin at RB") and Dynasty Disasters had no card.
+- **Designed from the purpose.** One build (`classifyLeagueBuilds`) names the team and its rooms. Every surface reads that build: the card, the headline, the tile and the welcome email. Kept: the card layout. Replaced: the card's own room ranking and the old archetype gate.
+- **One source of truth.** Team build: `classifyLeagueBuilds` and `roomCalls(build)` (CANONICAL_SOURCES "Team build"). Room rank definition: the top starters plus one backup by player value (`roomValue`). The tile sentence: `characterSentence`, which now capitalizes whatever phrase leads.
+- **Failure modes.** A sentence that starts lowercase when no strongest room leads (3 of 8 teams). A team with a build line and no card (Forming archetype). A footnote that defines rooms differently from the code. Dynasty, redraft, best ball, past the deadline and many leagues are all covered by the real-snapshot tests.
+- **What breaks at scale.** Nothing new: the build is computed once per league per run.
+- **How we will know it works.** `evals/league-character.test.ts` section 7 (every tile sentence starts with a capital, on the real snapshot), `evals/team-identity-build-name.test.ts` (card agrees with the line), tagline-lint.
