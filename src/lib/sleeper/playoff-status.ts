@@ -201,7 +201,8 @@ export function playoffStatusLine(s: PlayoffStatus, opponentLabel: string | null
       return `${lead}: no game this week; your ${nx.final ? "title game" : `round ${nx.round} game`} is week ${nx.week}.`;
     }
     case "eliminated":
-      return "Out of the playoffs; nothing to set until next season.";
+      // The surfaces with a roster add the next-season read (eliminatedRead, #265).
+      return "Out of the playoffs.";
     case "champion":
       return "League champion.";
     default:

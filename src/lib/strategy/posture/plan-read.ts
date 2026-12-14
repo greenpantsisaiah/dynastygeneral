@@ -32,6 +32,8 @@ export interface PlanRead {
   category: PostureCategory;
   name: string;
   definition: string;
+  /** Why this season moved the plan off its ranks read (posture season_reason), else null (#615). */
+  seasonReason: string | null;
   valueRank: number | null;
   futureRank: number | null;
   totalTeams: number;
@@ -181,6 +183,7 @@ export function buildPlanRead(args: {
     category: posture.category,
     name: planName(posture.category),
     definition: planDefinition(posture.category),
+    seasonReason: posture.season_reason ?? null,
     valueRank: args.valueRank,
     futureRank,
     totalTeams: snap.total_teams,

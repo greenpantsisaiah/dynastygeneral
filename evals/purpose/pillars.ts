@@ -347,6 +347,7 @@ export const PILLARS: Pillar[] = [
       "src/lib/email/send-*.ts",
       "src/lib/email/sender.ts",
       "src/lib/email/recipient.ts",
+      "src/lib/email/audience*.ts",
       "src/lib/email/holds.ts",
       "src/lib/email/held-ledger.ts",
       "src/lib/email/lint-policy.ts",
@@ -364,6 +365,8 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Sends nobody (all-or-nothing lint).",
       "Sends twice (dedupe keyed on template version).",
+      "A test account's email looks like a customer's, so the owner cannot tell a test from a real send (2026-12-08).",
+      "Two accounts that are one person (same inbox, same Sleeper user) each get a copy.",
       "Needs Isaiah to act to go out.",
       "Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.",
     ],
@@ -375,6 +378,13 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/send-claim.test.ts",
         gap: "Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).",
+      },
+      {
+        id: "delivery-test-vs-real",
+        story: "Tuesday 7 AM CT: Isaiah's inbox holds his own brief plus the team test accounts' briefs.",
+        passes_when: "Every test account email starts [Test] and carries a banner naming the account; a test account on a customer's Sleeper user, or a second account on the same inbox and Sleeper user, gets no copy.",
+        status: "live",
+        test: "evals/email-audience.test.ts",
       },
       {
         id: "delivery-feedback-loop",
@@ -420,6 +430,7 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Raw engine terms on the default view.",
       "Says 'nothing to trade' with no move while /home has one.",
+      "A dynasty-only read (a rookie's dynasty trade value, future capital, a multi-year plan) on a redraft or best ball page.",
     ],
     journeys: [
       {
@@ -437,6 +448,13 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/league-page-parity.test.ts",
         gap: "Offline on the real-league snapshot (evals/league-page-parity.test.ts): every league's page moves match /home's and lead before the call (#395). Signed-in browser journey `league-page-matches-home` in scripts/journeys/run.cjs checks the same against production nightly; previews run signed out.",
+      },
+      {
+        id: "league-page-format-respected",
+        story: "A redraft or best ball manager opens their league page and reads a rookie's card.",
+        passes_when: "No dynasty trade value prints there; dynasty and keeper rookies keep the block (#596).",
+        status: "live",
+        test: "evals/rookie-value-format.test.tsx",
       },
     ],
   },
@@ -478,6 +496,14 @@ export const PILLARS: Pillar[] = [
         gap: "Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.",
       },
       {
+        id: "coach-connection-drops",
+        story: "Isaiah sends Coach a trade question and the connection drops before the answer comes back (Dec 11, Dynasty Disasters: a red \"Failed to fetch\" and no reply).",
+        passes_when: "At 390px and desktop the page never shows the browser's raw error. If the server saved the reply, it appears; otherwise a plain sentence says the connection dropped and the question is back in the box.",
+        status: "partial",
+        test: "scripts/journeys/run.cjs",
+        gap: "The journey simulates the dropped connection in the browser (no model call); evals/fetch-error.test.ts locks the server time budget and every client fetch error. Why a given connection dropped is not visible without Vercel logs; slow turns now log [coach:slow].",
+      },
+      {
         id: "coach-knows-home-move",
         story: "On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged.",
         passes_when: "Coach names the same start and sit /home shows, and never says lineup data is not in its context.",
@@ -507,6 +533,11 @@ export const PILLARS: Pillar[] = [
       "src/app/library/**",
       "src/app/methodology/**",
       "src/app/scoreboard/**",
+      "src/app/my-league/**",
+      "src/components/scout/**",
+      "src/lib/scout/league-scout.ts",
+      "src/lib/scout/angles.ts",
+      "src/lib/landing/league-scout-copy.ts",
     ],
     journeys: [
       {
@@ -515,7 +546,7 @@ export const PILLARS: Pillar[] = [
         passes_when: "At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "The browser journey checks layout and that the signup field is within two screens at 390px and 1280px; it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
+        gap: "The browser journey checks layout, that the signup field is within two screens at 390px and 1280px, and that the page sends landing_view and, on a tap of the field, signup_form_start (answered in the browser, never stored); it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
       },
       {
         id: "ad-arm-lands",
@@ -523,7 +554,15 @@ export const PILLARS: Pillar[] = [
         passes_when: "At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "The browser journey checks the headline, the button position and scroll; the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
+        gap: "The browser journey checks the headline, the button position, scroll, and that each arm sends landing_view and signup_form_start (answered in the browser, never stored, so journeys are never counted as visits); the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
+      },
+      {
+        id: "scout-ad-lands",
+        story: "A manager taps the 'Scout every team' ad on a phone, types a Sleeper username, and sees every team in their league before anyone asks for an email (issue #591, 2026-12-10).",
+        passes_when: "The landing asks only for a Sleeper username; the result shows every roster with yours first, the builds map, the room grid, and per opponent only angles backed by a room rank or the plan; no title-race team reads as a seller; trade moves never read as now after the deadline; the email ask comes after the read and keeps the ad's utm tags.",
+        status: "partial",
+        test: "evals/league-scout.test.tsx",
+        gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; no browser journey walks /my-league at 390px on production yet.",
       },
     ],
   },

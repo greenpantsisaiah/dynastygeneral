@@ -18,6 +18,7 @@
  */
 
 import { readAutoSubPolicy } from "@/lib/sleeper/auto-sub";
+import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 import { playerPosition, type Position } from "@/lib/strategy/archetypes/schema";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
 import { simulateSeason } from "@/lib/strategy/verdict/season-sim";
@@ -199,6 +200,13 @@ export interface StrategistFix {
     starter: number; starterIfPlays: number; fallback: number; playRate: number; start: boolean; basis: "projection" | "rate";
     /** The next bench fit when he is within SWAP_GAP_PTS of the fallback on the same measure, so a switch between them is explained. */
     runnerUp?: { name: string; value: number; raw: number | null } | null;
+    /**
+     * Rate basis only: the fallback has fewer than MIN_GAMES games to measure (a backup whose games
+     * while the starter ahead of him was out are dropped, OR19), so his shrunk rate cannot bench the
+     * starter. The count is printed in the reason. Scenario matrix, Dec 12 snapshot: 777. started
+     * Emmett Johnson (1 game beside Walker, 6.3 points) over Rico Dowdle on a shrunk 9.7.
+     */
+    thinFallbackGames?: number | null;
   } | null;
   /**
    * No bench fit: the best free agent who fits the slot and plays after the
@@ -454,6 +462,9 @@ export function earlyCallFor(
   const s = es ?? starter.ppg?.shrunk ?? null, f = ef ?? fallback.ppg?.shrunk ?? null;
   const basis = es != null || ef != null ? "projection" : "rate";
   if (s == null || f == null) return { starter: s ?? 0, starterIfPlays: (s ?? 0) * playRate, fallback: f ?? 0, playRate, basis, start: starter.injury === "Doubtful" };
+  // A fallback with too few games to measure, and no projection, never benches the starter on his shrunk rate alone.
+  const thin = ef == null && (fallback.ppg?.games ?? 0) < MIN_GAMES;
+  if (thin) return { starter: s, starterIfPlays: s * playRate, fallback: f, playRate, basis, start: starter.injury === "Doubtful", thinFallbackGames: fallback.ppg?.games ?? 0 };
   return { starter: s, starterIfPlays: s * playRate, fallback: f, playRate, basis, start: f > s * playRate };
 }
 
@@ -650,7 +661,13 @@ export function buildLeagueLineup(args: {
   const inPlayoffs = args.week >= args.playoffWeekStart;
   if (inPlayoffs) {
     const k = args.playoff?.kind;
-    if (k === "eliminated") return { skip: "out of the playoffs; nothing to set until next season", settled: true };
+    if (k === "eliminated") {
+      // Out of the bracket: no lineup, but dynasty and keeper teams have next season's sells,
+      // which the brief names with the date trades reopen (eliminatedRead, #265).
+      const type = (settings as { type?: unknown }).type;
+      const carries = type === 1 || type === 2;
+      return { skip: carries ? `out of the playoffs; the offseason read is in the brief on ${nextBriefDayLabel(args.now)}` : "out of the playoffs; the season is over", settled: true };
+    }
     if (k === "champion") return { skip: "season won", settled: true };
     if (k === "bye") {
       const nx = args.playoff?.next;

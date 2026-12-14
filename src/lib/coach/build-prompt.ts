@@ -72,7 +72,7 @@ import { dialsForSynthesisFrom } from "@/lib/strategy/decision-synthesis/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { loadPostureSeason } from "@/lib/strategy/posture/season";
 import { hasRecentTitle } from "@/lib/strategy/posture/rules";
-import { distanceLine, distanceToNextPlan, planMeans, planName } from "@/lib/strategy/posture/plan";
+import { distanceLine, distanceToNextPlan, planMeansFor, planName } from "@/lib/strategy/posture/plan";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import {
   getSeasonStats,
@@ -1816,6 +1816,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           seasonType: coachNflState?.season_type ?? null,
           verdict: contendOrSell,
           logTag: "coach",
+          rosters,
         }),
       });
       const { confidence: _omitConfidence, ...postureRead } = coachPosture;
@@ -1830,7 +1831,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       coachPostureContext = {
         ...postureRead,
         plan: planName(coachPosture.category),
-        plan_means: planMeans(coachPosture.category),
+        plan_means: planMeansFor(coachPosture),
         next_plan: [dist.value, dist.picks].filter((x): x is NonNullable<typeof x> => x != null).map(distanceLine),
       };
     }

@@ -61,9 +61,58 @@ check("preview without bypass fails loudly and is not production", noBypass.stat
 const deploy = site("deployment_status", { DEPLOY_URL: preview, HAS_BYPASS: "true" });
 check("preview deployment run is not production", deploy.prod !== "true", JSON.stringify(deploy));
 
+// Which secret signs the journeys in (incident #641, 2026-12-13). A
+// deployment_status run fires for PR previews AND for the production
+// deployment of every main merge. Only a preview's route accepts the bypass
+// secret (journeyAuth: VERCEL_ENV === preview); a production deployment
+// wants HEALTH_TOKEN. Keying the choice on the event name sent the bypass
+// secret to production and failed every signed-in journey on every merge.
+// Evaluates the workflow's own env expressions for each trigger.
+function envExpr(name: string): string {
+  const m = wf.match(new RegExp(`\\n\\s+${name}: \\$\\{\\{ (.+?) \\}\\}\\n`));
+  return m?.[1] ?? "";
+}
+function evalExpr(expr: string, ctx: { event: string; environment: string }): string {
+  const js = expr
+    .replace(/github\.event_name/g, JSON.stringify(ctx.event))
+    .replace(/github\.event\.deployment\.environment/g, JSON.stringify(ctx.environment))
+    .replace(/secrets\.(\w+)/g, (_m, k) => JSON.stringify(`<${k}>`))
+    .replace(/'([^']*)'/g, (_m, v) => JSON.stringify(v));
+  if (/[A-Za-z_]\w*\.[A-Za-z_]/.test(js.replace(/"[^"]*"/g, ""))) return `unevaluated: ${js}`;
+  return String(new Function(`return (${js});`)());
+}
+const healthExpr = envExpr("HEALTH_TOKEN");
+const signinExpr = envExpr("JOURNEY_SIGNIN_TOKEN");
+check("journeys step sets HEALTH_TOKEN and JOURNEY_SIGNIN_TOKEN", !!healthExpr && !!signinExpr);
+const tokenCases: { name: string; event: string; environment: string; health: string; signin: string }[] = [
+  { name: "nightly", event: "schedule", environment: "", health: "<HEALTH_TOKEN>", signin: "" },
+  { name: "dispatch", event: "workflow_dispatch", environment: "", health: "<HEALTH_TOKEN>", signin: "" },
+  { name: "PR preview deployment", event: "deployment_status", environment: "Preview", health: "", signin: "<VERCEL_AUTOMATION_BYPASS_SECRET>" },
+  { name: "production deployment of a main merge (#641)", event: "deployment_status", environment: "Production", health: "<HEALTH_TOKEN>", signin: "" },
+];
+for (const c of tokenCases) {
+  const h = evalExpr(healthExpr, c);
+  const s = evalExpr(signinExpr, c);
+  check(`${c.name} signs in with ${c.health || c.signin}`, h === c.health && s === c.signin, JSON.stringify({ h, s }));
+}
+
 const incident = steps.find((s) => s.startsWith("name: Open an incident"));
 check("incident step exists", !!incident);
 check("incident opens only when the site checked was production", /if:[^\n]*failure\(\)[^\n]*steps\.site\.outputs\.prod == 'true'/.test(incident ?? ""), (incident ?? "").split("\n")[1]);
+
+// Overlapping runs share one test account, so a run can click a sign-in link
+// another run just spent (main 2f47261 and 967d58a, 2026-12-14). The runner
+// retries only on the exact spent-link error /auth/confirm prints; if that
+// copy changes and the runner's pattern does not, the retry silently stops.
+const runner = readFileSync("scripts/journeys/run.cjs", "utf8");
+const confirm = readFileSync("src/app/auth/confirm/route.ts", "utf8");
+const expiredPath = confirm.match(/const EXPIRED = "([^"]+)"/)?.[1] ?? "";
+const expiredText = new URL(expiredPath, "https://x").searchParams.get("error") ?? "";
+const spentSrc = runner.match(/const SPENT_LINK = \/(.+)\/(\w*);/);
+const spent = spentSrc ? new RegExp(spentSrc[1], spentSrc[2]) : null;
+check("/auth/confirm has a spent-link error", expiredText.length > 0, expiredPath);
+check("runner retries on /auth/confirm's spent-link error", !!spent && spent.test(expiredText), `${spentSrc?.[0]} vs "${expiredText}"`);
+check("runner retries sign-in a bounded number of times", /const SIGNIN_TRIES = [2-9];/.test(runner));
 
 console.log(failed ? `\n${failed} failed` : "\njourneys workflow: all checks passed");
 if (failed) process.exit(1);

@@ -116,6 +116,19 @@ async function main() {
       { nflWeek: nfl.week - 1, now: at(1, 1) },
       { nflWeek: nfl.week - 1, now: at(2, 1) },
     ];
+    // Trade cards only exist while a trade window is open. A capture taken
+    // after most deadlines (2026-12-12, week 14: every league but Dynasty
+    // Disasters and a no-deadline redraft is closed, and those two hold) has
+    // no card to compare, so the offer and card parity checks would prove
+    // nothing. Replay the Tuesday of the last week a passed deadline still
+    // allowed trades, so the card paths always run on real rosters.
+    const passedDeadlines = snap.leagues
+      .map((e) => Number((e.league.settings as Record<string, unknown> | undefined)?.trade_deadline))
+      .filter((w) => Number.isFinite(w) && w > 0 && w < nfl.week);
+    const lastOpenWeek = passedDeadlines.length ? Math.max(...passedDeadlines) : null;
+    if (lastOpenWeek != null && lastOpenWeek < nfl.week - 1) {
+      scenarios.push({ nflWeek: lastOpenWeek, now: at(2, nfl.week - lastOpenWeek) });
+    }
     const restore = installSnapshotFetch(snap);
     try {
       for (const { nflWeek, now } of scenarios) {

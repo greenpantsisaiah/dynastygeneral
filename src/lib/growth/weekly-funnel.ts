@@ -138,9 +138,12 @@ export type FunnelUser = {
 
 export type FunnelEventRow = {
   created_at: string;
-  event: "landing_view" | "signup_form_start" | "signup_submit" | "signup_result";
+  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit" | "signup_result";
   outcome: string | null;
   visit_id: string | null;
+  /** Coarse device class and in-app browser flag (migration 0023); absent before it. */
+  device?: string | null;
+  in_app?: boolean | null;
   /** Ad / creator campaign tag (issue #461); absent on older loaders. */
   utm_campaign?: string | null;
   /** Ad variant tag; the homepage message test puts its arm here. */

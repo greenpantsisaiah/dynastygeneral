@@ -54,6 +54,8 @@ export function buildLeagueCharacter(args: {
   championHistory?: ChampionHistory | null;
   /** Bracket state in a fantasy playoff week (the verdict declines then). */
   bracket?: PlayoffStatus | null;
+  /** This team's live-bracket title odds (title_odds@v3) when the bracket sim ran (#615). */
+  bracketTitlePct?: number | null;
   /** The classifier's read when the caller already ran it (build-brief does, for the plan section). */
   posture?: RosterPosture | null;
 }): LeagueCharacter | null {
@@ -72,7 +74,7 @@ export function buildLeagueCharacter(args: {
         myCurrentValueRank: rosterValueRank({ snap, rosterId: mine.roster_id, valueOf }),
         totalTeams: snap.total_teams,
         championHistory: args.championHistory ?? null,
-        season: postureSeason({ verdict: args.verdict, teams: snap.total_teams, bracket: args.bracket ?? null }),
+        season: postureSeason({ verdict: args.verdict, teams: snap.total_teams, bracket: args.bracket ?? null, bracketTitlePct: args.bracketTitlePct ?? null }),
       });
     posture = { category: p.category, headline: p.headline };
   }
