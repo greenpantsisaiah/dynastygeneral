@@ -32,6 +32,7 @@
     "test:founder-pro-price": "tsx --tsconfig tsconfig.json evals/founder-pro-price.test.ts",
     "test:privacy-tables": "tsx --tsconfig tsconfig.json evals/privacy-tables.test.ts",
     "test:email-recipient": "tsx --tsconfig tsconfig.json evals/email-recipient.test.ts",
+    "test:email-audience": "tsx --tsconfig tsconfig.json evals/email-audience.test.ts",
     "test:send-claim": "tsx --tsconfig tsconfig.json evals/send-claim.test.ts",
     "test:lint-policy": "tsx --tsconfig tsconfig.json evals/lint-policy.test.ts",
     "test:integrity": "tsx --tsconfig tsconfig.json evals/integrity.test.ts",

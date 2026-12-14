@@ -90,6 +90,8 @@ export interface ContendOrSellVerdict {
     weeks_remaining: number;
     playoff_teams: number;
     prediction_types: string[];
+    /** Starters out today that the sim took off their roster's mean (SimInput.absences). */
+    known_absences: number;
   };
 }
 
@@ -231,6 +233,7 @@ export function buildContendOrSellVerdict(args: {
         sims: base.sims,
         seed: base.seed,
         ...base.model,
+        known_absences: args.sim.absences?.length ?? 0,
         prediction_types: seasonOnly
           ? ["playoff_odds@v2", "title_odds@v2"]
           : [
