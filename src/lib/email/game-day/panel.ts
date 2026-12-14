@@ -6,6 +6,7 @@
  * the Moneyballer owns rate swaps, the Gambler owns the swing game.
  */
 
+import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
@@ -99,7 +100,7 @@ export function earlyReason(f: StrategistFix, surname: Namer): string {
 }
 /** The early hold, said as a decision with both numbers: never an if-out check whose news comes too late. */
 export function earlyHoldLine(f: StrategistFix, l: LeagueLineup, inL = true): string {
-  return `${inL ? `In ${inLeague(l)}, k` : "K"}eep ${f.starter!.name} in over ${f.replacement!.name}. ${earlyReason(f, namerFor(l))}`;
+  return `${inL ? `In ${inLeague(l)}, k` : "K"}eep ${f.starter!.name} in over ${endSentence(f.replacement!.name)} ${earlyReason(f, namerFor(l))}`;
 }
 /** The same early hold in one /home row. */
 export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string) => string = (n) => n, tight = false): string {
@@ -121,6 +122,7 @@ export const atWhen = (d: Date, asOf: Date) => {
 const plays = (p: LineupPlayer, asOf: Date) => (p.kickoff ? atWhen(p.kickoff.at, asOf) : "");
 /** League names can end in a period ("12 Man."): never print "12 Man..". */
 export const tidy = (t: string) => t.replace(/([^.\s])\.\.(?=\s|$)/g, "$1.");
+export { endSentence };
 
 /**
  * The league name every lineup button prints ("Fix {name} lineup"). The
@@ -413,7 +415,7 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
   const tail = rs.leadQuestionableBy
     ? `. ${lastName(lead)} is Questionable: if he is ruled out by ${rs.leadQuestionableBy} CT, start ${b.name} over ${h.starter.name} instead.`
     : `, and ${lastName(lead)} is back this week.`;
-  return `In ${inLeague(l)}, keep ${h.starter.name} in over ${b.name}. ${why}${tail}`;
+  return `In ${inLeague(l)}, keep ${h.starter.name} in over ${endSentence(b.name)} ${why}${tail}`;
 }
 
 /**
@@ -808,7 +810,7 @@ export function panelHeadline(p: LineupPanel): string {
         : `If ${nm(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT, start ${nm(first.replacement)} in ${first.league}.`;
       // Tightest: no bench clause, the free agent by name (the row and the lineup page carry the rest).
       const bare = !first.replacement && first.freeAgentName
-        ? `If ${surname(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT in ${first.league}, add ${first.freeAgentName}.`
+        ? `If ${surname(first.starter)} is ruled out ${/^\d/.test(first.by) ? "at " : ""}${first.by} CT in ${first.league}, add ${endSentence(first.freeAgentName ?? "")}`
         : null;
       const tries = [tidy(moveOf((n) => n)), tidy(moveOf(surname)), tidy(moveOf(surname, true)), ...(bare ? [tidy(bare)] : [])];
       return tries.find(fitsHeadline) ?? tries[tries.length - 1];
