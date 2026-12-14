@@ -31,7 +31,6 @@ export const AGING_RB_SOURCED: SourcedComparator[] = [
   { player: "Adrian Peterson", year: 2015, outcome_summary: "Rushing title (1,485 yards) at age 30.", story: "a", born: 1985, source: wiki("Adrian_Peterson") },
   { player: "Frank Gore", year: 2016, outcome_summary: "1,025 rushing yards at age 33.", story: "a", born: 1983, source: wiki("Frank_Gore") },
   { player: "Curtis Martin", year: 2004, outcome_summary: "Rushing title (1,697 yards) at age 31.", story: "a", born: 1973, source: wiki("Curtis_Martin") },
-  { player: "Marshawn Lynch", year: 2015, outcome_summary: "Cliff at 29: five games, then retired after the season.", story: "b", born: 1986, source: wiki("Marshawn_Lynch") },
   { player: "Chris Johnson", year: 2014, outcome_summary: "Cliff at 29: 663 yards for the Jets.", story: "b", born: 1985, source: wiki("Chris_Johnson_(running_back)") },
   { player: "Steven Jackson", year: 2013, outcome_summary: "Cliff at 30: 543 yards in an injury-hit year.", story: "b", born: 1983, source: wiki("Steven_Jackson_(running_back)") },
 ];
@@ -94,7 +93,6 @@ export const ROOKIE_SOURCED: Partial<Record<Position, SourcedComparator[]>> = {
   TE: [
     { player: "Kyle Pitts", year: 2021, outcome_summary: "1,026 receiving yards as the No. 4 pick.", story: "a", source: wiki("Kyle_Pitts") },
     { player: "Sam LaPorta", year: 2023, outcome_summary: "86 catches, a rookie tight end record, as the No. 34 pick.", story: "a", source: wiki("Sam_LaPorta") },
-    { player: "Trey McBride", year: 2022, outcome_summary: "A slow rookie year behind a veteran: 39 catches as the No. 55 pick.", story: "b", source: wiki("Trey_McBride") },
     { player: "Michael Mayer", year: 2023, outcome_summary: "A slow rookie year: 27 catches as the No. 35 pick.", story: "b", source: wiki("Michael_Mayer_(American_football)") },
   ],
 };

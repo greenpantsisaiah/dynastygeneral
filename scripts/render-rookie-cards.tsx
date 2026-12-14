@@ -1,10 +1,11 @@
 /**
  * Renders the league-page rookie / inflection cards from the committed
- * real-league snapshot (issues #650, #253): week 14 with season stats from
- * the captured Sleeper weeks, NFL picks 33 to 100 for the rookies (the NFL
- * pick lives in player_signals, not in the snapshot).
+ * real-league snapshot (issues #650, #253). The snapshot holds Sleeper
+ * weeks 10 to 14 only (no full-season totals, no snap counts, so no role
+ * line) and no NFL draft picks (they live in player_signals): no pick is
+ * invented, so cards render without a draft-slot line.
  *
- * Usage: npx tsx --tsconfig tsconfig.json scripts/render-rookie-cards.tsx <username> <league name fragment> <out.html> <css>
+ * Usage: npx tsx --tsconfig tsconfig.json scripts/render-rookie-cards.tsx <username> <league name fragment> <out.html> <css> [inseason|pre|ir]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +17,7 @@ import { buildInflectionsFromSnapshot } from "../src/lib/engine/inflection/from-
 import { InflectionPanel } from "../src/components/league/inflection-panel";
 
 async function main() {
-  const [username, fragment, out, cssPath] = process.argv.slice(2);
+  const [username, fragment, out, cssPath, mode = "inseason"] = process.argv.slice(2);
   const snap = loadRealLeagueSnapshot(username);
   const weeks = JSON.parse(readFileSync(join(__dirname, "../evals/fixtures/real-leagues/sleeper-weeks-2026.json"), "utf8"));
   const stats = new Map<string, any>();
@@ -37,11 +38,17 @@ async function main() {
   };
   const me = entry.rosters.find((r) => r.owner_id === snap.user.user_id)!;
   const picks = new Map<string, number>();
-  let i = 0;
-  for (const id of (me.players as string[]) ?? []) if ((playersMap.get(id) as any)?.years_exp === 0) picks.set(id, 33 + ((i++ * 7) % 68));
+  let pm = playersMap;
+  if (mode === "ir") {
+    pm = new Map(playersMap);
+    for (const id of (me.players as string[]) ?? []) {
+      const pl: any = playersMap.get(id);
+      if (pl?.years_exp === 0) pm.set(id, { ...pl, injury_status: "IR" });
+    }
+  }
   const items = await buildInflectionsFromSnapshot({
-    snap: lsnap, playersMap, playerSignalsMap: new Map(), teamSignalsMap: new Map(), playerHealthMap: new Map(),
-    draftPickByPlayerId: picks, currentSeasonStats: stats, seasonClock: { seasonType: "regular", week: 14 },
+    snap: lsnap, playersMap: pm, playerSignalsMap: new Map(), teamSignalsMap: new Map(), playerHealthMap: new Map(),
+    draftPickByPlayerId: picks, currentSeasonStats: mode === "inseason" ? stats : new Map(), seasonClock: mode === "pre" ? { seasonType: "pre", week: 1 } : { seasonType: "regular", week: 14 },
   });
   const rookies = items.filter((c) => c.resolutions.some((r) => r.window === "rookie_debut")).slice(0, 4);
   const css = readFileSync(cssPath, "utf8");

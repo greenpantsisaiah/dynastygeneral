@@ -15,6 +15,7 @@
  * phase. v1 is restrained, clearly labeled prototype.
  */
 
+import { splitPcts } from "@/lib/engine/inflection/split-pct";
 import type { InflectionContext } from "@/lib/engine/inflection";
 import type { EvaluationOutput } from "@/lib/engine/evaluation";
 import { isRubricPriorDriven } from "@/lib/engine/evaluation/wiring";
@@ -75,8 +76,9 @@ export function InflectionPanel({
           const r = row.resolution;
           const lean = r.p_story_a >= r.p_story_b ? "a" : "b";
           const leanLabel = lean === "a" ? r.story_a_label : r.story_b_label;
-          const leanPct = Math.round(Math.max(r.p_story_a, r.p_story_b) * 100);
-          const offPct = Math.round(Math.min(r.p_story_a, r.p_story_b) * 100);
+          const pcts = splitPcts(r.p_story_a, r.p_story_b);
+          const leanPct = Math.max(pcts.a, pcts.b);
+          const offPct = Math.min(pcts.a, pcts.b);
           const offLabel = lean === "a" ? r.story_b_label : r.story_a_label;
           const aComps = r.comparators
             .filter((c) => c.story === "a")
@@ -128,13 +130,13 @@ export function InflectionPanel({
                       className="flex h-7 items-center justify-center rounded-sm bg-success/20 font-mono uppercase tracking-[0.14em] text-success"
                       style={{ flex: r.p_story_a }}
                     >
-                      {Math.round(r.p_story_a * 100)}% {r.story_a_label}
+                      {pcts.a}% {r.story_a_label}
                     </div>
                     <div
                       className="flex h-7 items-center justify-center rounded-sm bg-danger/20 font-mono uppercase tracking-[0.14em] text-danger"
                       style={{ flex: r.p_story_b }}
                     >
-                      {Math.round(r.p_story_b * 100)}% {r.story_b_label}
+                      {pcts.b}% {r.story_b_label}
                     </div>
                   </div>
 

@@ -6,9 +6,9 @@
  * Runs the production builder (`buildInflectionsFromSnapshot`) and the real
  * `InflectionPanel` over every league's rosters in the snapshot, at a
  * week-14 clock with season stats aggregated from the captured Sleeper
- * weeks, and at a preseason clock. The NFL overall pick is not in the
- * snapshot (it lives in player_signals), so rookies are given deterministic
- * picks across 33 to 100, the range that was mislabelled.
+ * weeks (the snapshot holds weeks 10 to 14), and at a preseason clock. The
+ * NFL overall pick is not in the snapshot (it lives in player_signals), so
+ * NO pick is invented: cards render without a draft-slot line.
  *
  *   npx tsx --tsconfig tsconfig.json evals/inflection-real-league.test.tsx
  */
@@ -74,7 +74,6 @@ async function run() {
   const stats = seasonStats();
   let rookieCards = 0;
   let positionsSeen = new Set<string>();
-  let day2Cards = 0;
 
   for (const name of names) {
     const snap = loadRealLeagueSnapshot(name);
@@ -97,10 +96,6 @@ async function run() {
       } as unknown as LeagueSnapshot;
 
       const picks = new Map<string, number>();
-      let i = 0;
-      for (const id of (me.players as string[]) ?? []) {
-        if (playersMap.get(id)?.years_exp === 0) picks.set(id, 33 + ((i++ * 7) % 68));
-      }
       const common = {
         snap: lsnap,
         playersMap,
@@ -133,13 +128,19 @@ async function run() {
           res.in_season_read != null && res.in_season_read.line.length > 0,
           res.in_season_read?.line,
         );
-        const dc = res.signals.find((s) => s.name === "Draft capital");
-        const pick = picks.get(ctx.player_id)!;
-        if (pick > 50 && pick <= 100) day2Cards++;
+        const dc = res.signals.find((x) => x.name === "Draft capital");
         check(
-          `${label}: ${ctx.player_name} pick ${pick} label matches its day`,
-          dc != null && !(pick <= 100 && /Day 3/.test(dc.observation ?? "")),
+          `${label}: ${ctx.player_name} has no invented draft slot`,
+          dc == null || dc.direction === "data_missing",
           dc?.observation ?? "none",
+        );
+        const hiddenOk = !/data missing/.test(res.confidence_summary.text);
+        check(`${label}: ${ctx.player_name} header counts only visible rows`, hiddenOk, res.confidence_summary.text);
+        const visible = res.signals.filter((x) => x.direction !== "data_missing").length;
+        check(
+          `${label}: ${ctx.player_name} header denominator equals visible rows`,
+          res.confidence_summary.text.startsWith(`${res.confidence_summary.validated_count} of ${visible} live signals`),
+          `${visible} visible`,
         );
       }
       check(`${label}: week-14 rookie cards print no preseason odds bar`, !/Model leans|% Year-1 breakout<|% Slow start/.test(html.replace(/<details.*?<\/details>/gs, "")));
@@ -156,12 +157,37 @@ async function run() {
         `${label}: preseason rookie cards keep the odds`,
         pre.every((c) => c.resolutions.every((r) => r.window !== "rookie_debut" || r.in_season_read == null)),
       );
+      const preRookies = pre.filter((c) => c.resolutions.some((r) => r.window === "rookie_debut"));
+      const preHtml = renderToStaticMarkup(<InflectionPanel items={preRookies} />);
+      for (const m of preHtml.matchAll(/(\d+)% Year-1 breakout<[^]*?(\d+)% Slow start/g)) {
+        check(`${label}: preseason split adds to 100`, Number(m[1]) + Number(m[2]) === 100, `${m[1]} + ${m[2]}`);
+      }
+      for (const c of preRookies) {
+        for (const r of c.resolutions.filter((x) => x.window === "rookie_debut")) {
+          const t = r.in_season_read?.preseason_read;
+          check(`${label}: ${c.player_name} preseason cards print no hidden-row count`, !/data missing/.test(r.confidence_summary.text) && t == null);
+        }
+      }
+      // A rookie on IR with no games: the card says so and stays honest.
+      const irId = (me.players as string[]).find((id) => playersMap.get(id)?.years_exp === 0);
+      if (irId) {
+        const irMap = new Map(playersMap);
+        irMap.set(irId, { ...(playersMap.get(irId) as object), injury_status: "IR" } as unknown as SleeperPlayer);
+        const irCards = await buildInflectionsFromSnapshot({
+          ...common,
+          playersMap: irMap,
+          currentSeasonStats: new Map(),
+          seasonClock: week14,
+        });
+        const c = irCards.find((x) => x.player_id === irId);
+        const r = c?.resolutions.find((x) => x.window === "rookie_debut");
+        check(`${label}: IR rookie with no games reads "No games played"`, r?.in_season_read?.line === "No games played this season yet.", r?.in_season_read?.line);
+      }
     }
   }
 
   check("the snapshot has rookie cards", rookieCards > 0, String(rookieCards));
   check("QB, RB, WR and TE rookies are all covered", ["QB", "RB", "WR", "TE"].every((p) => positionsSeen.has(p)), [...positionsSeen].join(","));
-  check("Day 2 picks were exercised", day2Cards > 0, String(day2Cards));
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

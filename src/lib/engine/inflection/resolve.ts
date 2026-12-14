@@ -42,12 +42,15 @@ const AGING_TE_COMPARATORS = stripSource(AGING_TE_SOURCED);
 const AGING_QB_COMPARATORS = stripSource(AGING_QB_SOURCED);
 const POST_INJURY_COMPARATORS = stripSource(POST_INJURY_SOURCED);
 
+import { splitPcts } from "./split-pct";
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
 function confidenceSummary(
   signals: InflectionSignal[],
+  opts: { hideMissing?: boolean } = {},
 ): InflectionResolution["confidence_summary"] {
   const validated_count = signals.filter(
     (s) => s.confidence === "validated" && s.direction !== "data_missing",
@@ -76,14 +79,24 @@ function confidenceSummary(
     evidence_basis = "prior_driven";
     calibration_note =
       live_signal_count === 0
-        ? `No live signals yet: ${data_missing_count} of ${total} data missing. This is the position base rate, not a read on this player.`
-        : `Mostly prior-driven: ${live_signal_count} of ${total} signals live. Base-rate lean, not yet evidence-backed.`;
+        ? opts.hideMissing
+          ? "No live signals yet. This is the position base rate, not a read on this player."
+          : `No live signals yet: ${data_missing_count} of ${total} data missing. This is the position base rate, not a read on this player.`
+        : opts.hideMissing
+          ? "Mostly prior-driven: 1 live signal. Base-rate lean, not yet evidence-backed."
+          : `Mostly prior-driven: ${live_signal_count} of ${total} signals live. Base-rate lean, not yet evidence-backed.`;
   } else {
     evidence_basis = "mixed";
-    calibration_note = `Partial read: ${live_signal_count} of ${total} signals live, ${data_missing_count} still missing.`;
+    calibration_note = opts.hideMissing
+      ? `Partial read: ${live_signal_count} live signals, the rest not yet available.`
+      : `Partial read: ${live_signal_count} of ${total} signals live, ${data_missing_count} still missing.`;
   }
 
-  const text = `${validated_count} of ${total} signals validated, ${partial_count} partial, ${weak_count} weak, ${data_missing_count} data missing.`;
+  // A card that hides its missing rows counts only the rows it shows, so the
+  // header and the visible scorecard agree.
+  const text = opts.hideMissing
+    ? `${validated_count} of ${live_signal_count} live signals validated, ${partial_count} partial, ${weak_count} weak.`
+    : `${validated_count} of ${total} signals validated, ${partial_count} partial, ${weak_count} weak, ${data_missing_count} data missing.`;
   return {
     validated_count,
     partial_count,
@@ -105,7 +118,8 @@ function composeHeadline(
   storyB: string,
 ): string {
   const lean = pA >= pB ? storyA : storyB;
-  const leanPct = Math.round(Math.max(pA, pB) * 100);
+  const pct = splitPcts(pA, pB);
+  const leanPct = pA >= pB ? pct.a : pct.b;
   return `${player} is in the ${windowLabel}. Model leans ${lean} (${leanPct}%). Two stories play out for players in this window: ${storyA} or ${storyB}. The signals below say which.`;
 }
 
@@ -138,7 +152,8 @@ function composeChatFraming(
     .map((s) => `${s.name.toLowerCase()}: ${s.observation ?? "(see scorecard)"}`)
     .join(" | ");
   const lean = pA >= pB ? storyA : storyB;
-  const leanPct = Math.round(Math.max(pA, pB) * 100);
+  const pct = splitPcts(pA, pB);
+  const leanPct = pA >= pB ? pct.a : pct.b;
   return `${player}: model leans ${lean} (${leanPct}%). Comp tree: ${storyA} like ${aText}; ${storyB} like ${bText}. Things I would ask the league chat about: ${flippers || "what signals you would add"}.`;
 }
 
@@ -638,7 +653,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
         games_played: season.games_played,
         line: rookieSeasonLine(season),
         rank_line: season.rank_line,
-        preseason_read: `Preseason read: ${Math.round(pA * 100)}% Year-1 breakout, ${Math.round(pB * 100)}% slow start / bust.`,
+        preseason_read: `Preseason read: ${splitPcts(pA, pB).a}% Year-1 breakout, ${splitPcts(pA, pB).b}% slow start / bust.`,
       }
     : undefined;
   if (inSeasonRead) {
@@ -648,7 +663,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       story_b_label: "Slow start / bust",
       p_story_a: round2(pA),
       p_story_b: round2(pB),
-      confidence_summary: confidenceSummary(signals),
+      confidence_summary: confidenceSummary(signals, { hideMissing: true }),
       signals,
       comparators: rookieComps,
       in_season_read: inSeasonRead,
@@ -662,7 +677,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     story_b_label: "Slow start / bust",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
-    confidence_summary: confidenceSummary(signals),
+    confidence_summary: confidenceSummary(signals, { hideMissing: true }),
     signals,
     comparators: rookieComps,
     headline: composeHeadline(p.player_name, "Rookie debut window", pA, pB, "Year-1 breakout", "Slow start / bust"),
