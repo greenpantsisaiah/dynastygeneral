@@ -6,6 +6,7 @@
  * formatOdds); this file only gathers the leagues and orders them.
  */
 
+import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { buildPlanCard, planLine, ranksLine, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
 import { PLAN_NAME, PLAN_ORDER, isBuildPlan, mapPlacement, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
@@ -117,6 +118,7 @@ export function planCardFor(
     playoffWeekStart: rules?.playoffWeekStart ?? null,
     playoffPct: v?.odds.playoff_pct ?? null,
     inBracket: !!l.playoff,
+    pathLine: playoffPath(l.playoff, { numbers: !named })?.line ?? null,
     sale,
   });
 }

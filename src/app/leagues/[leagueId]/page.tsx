@@ -2636,6 +2636,7 @@ async function LeagueHub({
               standing={standing}
               totalTeams={totalRosters}
               verdict={contendOrSell}
+              playoff={weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null}
               call={
                 weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
@@ -3572,6 +3573,7 @@ async function LeagueHub({
                         ? seasonQuickPrompts({
                             kind: leagueKind(league),
                             tradeOpen: contendOrSell?.trade_window.open ?? true,
+                            bracket: weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff?.status.kind ?? null,
                           })
                         : null
                     }
