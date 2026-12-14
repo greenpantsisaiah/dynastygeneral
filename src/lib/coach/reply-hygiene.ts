@@ -95,15 +95,41 @@ const STOCK_FRAMING: ReadonlyArray<RegExp> = [
   /\bunderneath(?:,| that| this| it)?,? (?:you(?:'re| are)|the (?:real )?question)\b/i,
   /\bthe (?:real|underlying|deeper|bigger) question (?:here )?(?:is|you(?:'re| are))\b/i,
   /\bthe read you (?:actually|really) want\b/i,
-  /^(?:great|good|fair|solid) question\b/i,
-  /^you asked (?:about|whether|if)\b/i,
-  /\bhere(?:'s| is) both\b/i,
+  // Only the bare compliment, never a sentence that goes on to answer.
+  /^(?:great|good|fair|solid) question[.!]*$/i,
+  /^here(?:'s| is) both[.:!]*$/i,
 ];
 
-/** True when one sentence is a stock framing line. */
+/**
+ * True when one sentence is a whole stock framing line. A sentence that
+ * carries a number or answers after a colon ("You asked about Pollard
+ * too: hold him") is content, never framing (QA on #662).
+ */
 export function isStockFraming(sentence: string): boolean {
-  const s = sentence.trim().replace(/^[*_>#\s-]+/, "");
+  const s = sentence.trim().replace(/^[*_>#\s-]+/, "").replace(/[*_\s]+$/, "");
+  if (!s) return false;
+  if (/\d/.test(s)) return false;
+  // An answer after a colon is content; a restated question after one is not.
+  if (/:\s*\S/.test(s) && !/\?["')\]]*$/.test(s)) return false;
   return STOCK_FRAMING.some((re) => re.test(s));
+}
+
+/**
+ * Splits a line into sentences, each with its trailing space. A boundary is
+ * end punctuation followed by space, so "10.3 points", "C.J. Stroud" and
+ * "Allen Jr. (3.9)" stay whole.
+ */
+export function splitSentences(line: string): string[] {
+  const out: string[] = [];
+  const re = /(?<!\b(?:[A-Z]|Jr|Sr|St|Mt|vs))[.!?]+["')\]*_]*\s+/g;
+  let start = 0;
+  for (const m of line.matchAll(re)) {
+    const end = (m.index ?? 0) + m[0].length;
+    out.push(line.slice(start, end));
+    start = end;
+  }
+  if (start < line.length) out.push(line.slice(start));
+  return out;
 }
 
 /**
@@ -115,7 +141,7 @@ export function stripStockFraming(reply: string): { text: string; removed: strin
   const removed: string[] = [];
   const paragraphs = reply.split(/\n{2,}/).map((para) => {
     const lines = para.split("\n").map((line) => {
-      const sentences = line.match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g) ?? [line];
+      const sentences = splitSentences(line);
       const kept = sentences.filter((s) => {
         if (!s.trim()) return true;
         if (isStockFraming(s)) {

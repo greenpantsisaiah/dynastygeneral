@@ -78,11 +78,22 @@ async function main() {
     "You asked for Barkley's projection: 10.8 points.",
     "Here's the math: 22 for the 2028 1st, 16 for the 2027 2nd.",
     "Both are fine starts.",
+    // QA on #662 (2026-12-14): the old splitter cut "10.3" at the decimal and
+    // "You asked about ..." deleted a real answer.
+    "Start Barkley. He projects 10.3 points to Cameron's 8.4.",
+    "You asked about Barkley at 10.3 points: start him.",
+    "You asked about Pollard too: hold him.",
+    "Great question, and the answer is no: Chris holds your 1st.",
+    "C.J. Stroud is on Chris's roster now. LeQuint Allen Jr. (3.9) stays in the offer.",
   ];
   for (const p of plain) {
     const out = stripStockFraming(p);
     check(`unchanged: "${p.slice(0, 50)}"`, out.text === p && out.removed.length === 0, out.text);
   }
+  const mixed = "The question behind the question is timing. Barkley projects 10.3 points; start him.\n\nYou asked about Pollard too: hold him.";
+  const mixedOut = stripStockFraming(mixed);
+  check("QA case: only the framing sentence goes, 10.3 and the Pollard answer stay", mixedOut.removed.length === 1 && mixedOut.text === "Barkley projects 10.3 points; start him.\n\nYou asked about Pollard too: hold him.", JSON.stringify(mixedOut));
+  check("a framing sentence with a number is left alone", !isStockFraming("The real question is whether 10.3 points beats 8.4."));
   check("a reply that is only a framing line is returned as is (never empty)", stripStockFraming("The question behind the question is timing.").text.length > 0);
   check("isStockFraming on the reported phrase", isStockFraming("The question behind the question is whether you need a QB."));
 
