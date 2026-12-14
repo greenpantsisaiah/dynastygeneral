@@ -98,6 +98,15 @@ export const FLAGS = {
     // follow-up turn. Then raise rollout to 100.
     rollout: [0],
   },
+  meta_pixel: {
+    description:
+      "Meta pixel 978477101809251 on public pages only (AD_TRACKED_PATHS in src/lib/ads/meta-pixel.ts): PageView plus CompleteRegistration on a new account, no parameters, automatic configuration off, opt-out cookie and Global Privacy Control honored. Builds the website-visitor retargeting audience and lets ads optimize for signups. Isaiah decision card 2026-12-11 ('Add the Meta pixel to the public site now?' Yes). Kill switch: FLAG_OVERRIDES=meta_pixel=off.",
+    owner: "growth",
+    created: "2026-12-11",
+    expires: "2027-06-30",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   founder_pro_offer: {
     description:
       "/pricing shows the Founder Pro offer ($10 a month or $90 a year, first 100 accounts, price locked; Isaiah decision card 2026-12-02) in place of 'Paid plan: Coming'. Turn on (rollout 100, or FLAG_OVERRIDES=founder_pro_offer=on plus a redeploy) the day Founder Pro checkout is live, never before: the page must not offer a plan nobody can buy. Claim rows C-028 / C-029 must be approved first (evals/marketing-claims.test.ts enforces it).",
