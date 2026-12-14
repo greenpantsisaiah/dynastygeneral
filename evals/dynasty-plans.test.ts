@@ -194,10 +194,18 @@ async function main() {
   const tue = new Date("2026-12-08T13:00:00Z");
   const ddLast = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: tue });
   if (ddTw?.open && ddTw.deadline_week === 14) {
-    check("Dynasty Disasters on the Tue Dec 8 brief: trades close Thu Dec 10, so no 'next brief' check", ddLast.move.text.includes("trades close Thu Dec 10") && !/next check/.test(ddLast.move.text), ddLast.move.text);
+    check("Dynasty Disasters on the Tue Dec 8 brief: trades close Mon Dec 14, so no 'next brief' check", ddLast.move.text.includes("trades close Mon Dec 14, 12:00 PM CT") && !/next check/.test(ddLast.move.text), ddLast.move.text);
     // Pinned to a send before Tue Dec 8, not the snapshot's capture time (which is past it from Dec 9 on).
     const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-04T18:00:00Z") });
     check("before that, the hold names the next brief's day", /the next check is the brief on Tue Dec 8\./.test(ddEarly.move.text), ddEarly.move.text);
+    // #620: on Sat Dec 12 the card printed "trades close Thu Dec 10" beside an open window, and a trade had gone
+    // through Fri Dec 11. Trades stay open through the deadline week: the card names its Monday until then.
+    const ddSat = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-12T13:00:00Z") });
+    check("on Sat Dec 12 the hold still names Mon Dec 14 as ahead, never a past Thursday (#620)", ddSat.move.text.includes("trades close Mon Dec 14, 12:00 PM CT") && !/Thu Dec 10/.test(ddSat.move.text), ddSat.move.text);
+    const ddAfter = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-14T19:00:00Z") });
+    check("after Mon Dec 14, noon CT the hold says the safe trade time has passed", /the safe time to trade, Mon Dec 14, 12:00 PM CT, has passed/.test(ddAfter.move.text) && !/trades close/.test(ddAfter.move.text), ddAfter.move.text);
+    // design-qa on #628: a dynasty card keeps its reopen date through the passed day (no lose-then-regain flicker).
+    check("after Mon Dec 14, noon CT the dynasty hold still names when trades reopen", /trades reopen about \w{3} \w{3} \d+/.test(ddAfter.move.text), ddAfter.move.text);
   } else {
     check("Dynasty Disasters' trade window is open through week 14 in the snapshot", false, JSON.stringify(ddTw));
   }
