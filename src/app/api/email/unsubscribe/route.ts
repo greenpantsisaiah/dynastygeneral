@@ -1,24 +1,25 @@
 /**
- * Unsubscribe from the weekly brief.
+ * Unsubscribe from one email list, or from every one (issue #371).
  *
- * GET shows a confirm page with a button (link scanners prefetch GETs,
- * so a GET never unsubscribes on its own). POST records the opt-out:
- * from that button, or from a mail client's RFC 8058 one-click
- * (List-Unsubscribe-Post). The link is HMAC-signed per user, so it needs
- * no login and cannot unsubscribe someone else.
+ * GET shows a confirm page (link scanners prefetch GETs, so a GET never
+ * unsubscribes on its own): one button for the email's own list, one to
+ * stop everything. POST records the opt-out: from those buttons, or from a
+ * mail client's RFC 8058 one-click (List-Unsubscribe-Post), which stops the
+ * link's own list. The link is HMAC-signed per user and list, so it needs no
+ * login and cannot unsubscribe someone else.
  *
- * Storage: a notifications row (league_id "*", kind "<list>_optout"),
- * which the weekly brief cron checks before every send. No migration.
+ * Links sent before #371 carry no `v=2` and stop everything, as they promised.
+ * So does a one-time email's link (the welcome): stopping only itself would
+ * stop nothing the reader gets again.
+ * Storage and list state: `@/lib/email/subscriptions`.
  */
 
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { OPT_OUT, WEEKLY_BRIEF_LIST, verifyUnsubscribeToken } from "@/lib/email/unsubscribe";
+import { listDef, parseUnsubscribeLink, recordOptOut } from "@/lib/email/subscriptions";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-const LISTS = new Set([WEEKLY_BRIEF_LIST]);
 
 function page(body: string, status = 200): Response {
   return new Response(
@@ -27,46 +28,43 @@ function page(body: string, status = 200): Response {
   );
 }
 
-function params(url: URL) {
-  const u = url.searchParams.get("u") ?? "";
-  const l = url.searchParams.get("l") ?? WEEKLY_BRIEF_LIST;
-  const t = url.searchParams.get("t") ?? "";
-  return { u, l, t, valid: LISTS.has(l) && /^[0-9a-f-]{36}$/i.test(u) && verifyUnsubscribeToken(u, t, l) };
-}
+const BUTTON = "padding:10px 16px;border:0;font-weight:600;cursor:pointer;margin:0 8px 8px 0";
 
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const p = params(url);
-  if (!p.valid) return page("<p>This unsubscribe link is not valid. Reply to any brief and we will remove you by hand.</p>", 400);
-  const action = `/api/email/unsubscribe?${url.searchParams.toString()}`;
+  const p = parseUnsubscribeLink(url);
+  if (!p.valid || !p.l) return page("<p>This unsubscribe link is not valid. Reply to any email from us and we will remove you by hand.</p>", 400);
+  const base = new URLSearchParams(url.searchParams);
+  base.delete("scope");
+  const action = (scope: "list" | "all") => {
+    const q = new URLSearchParams(base);
+    if (scope === "all") q.set("scope", "all");
+    return `/api/email/unsubscribe?${q.toString()}`.replace(/"/g, "&quot;");
+  };
+  const def = listDef(p.l);
+  const all = `<form method="post" action="${action("all")}" style="display:inline"><button type="submit" style="${BUTTON};background:#2a2a2a;color:#e5e5e5">Stop all emails</button></form>`;
+  if (p.stopsAll) {
+    return page(
+      `<h1 style="font-size:20px">Stop all Dynasty General emails?</h1><p style="color:#bbb">You will stop getting the weekly brief, Game Day and every other email we send about your leagues. Your account and leagues are not affected. To keep some, choose them on your Account page after you sign in.</p>${all.replace("#2a2a2a;color:#e5e5e5", "#f5a524;color:#0a0a0a")}`,
+    );
+  }
   return page(
-    `<h1 style="font-size:20px">Stop the weekly brief?</h1><p style="color:#bbb">You will stop getting the Tuesday contend-or-sell email. Your account and leagues are not affected.</p><form method="post" action="${action.replace(/"/g, "&quot;")}"><button type="submit" style="padding:10px 16px;background:#f5a524;border:0;font-weight:600;cursor:pointer">Unsubscribe</button></form>`,
+    `<h1 style="font-size:20px">${def.stop.title}</h1><p style="color:#bbb">${def.blurb} Your other emails, your account and your leagues are not affected. You can turn emails back on from your Account page.</p><form method="post" action="${action("list")}" style="display:inline"><button type="submit" style="${BUTTON};background:#f5a524;color:#0a0a0a">${def.stop.button}</button></form>${all}`,
   );
 }
 
 export async function POST(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const p = params(url);
-  if (!p.valid) return NextResponse.json({ ok: false, error: "invalid_link" }, { status: 400 });
+  const p = parseUnsubscribeLink(url);
+  if (!p.valid || !p.l) return NextResponse.json({ ok: false, error: "invalid_link" }, { status: 400 });
   try {
-    const admin = getAdminClient();
-    const { error } = await admin.from("notifications").upsert(
-      {
-        user_id: p.u,
-        league_id: OPT_OUT.league_id,
-        kind: OPT_OUT.kind(p.l),
-        status: "sent",
-        error_message: null,
-        sent_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,league_id,kind" },
-    );
-    if (error) throw new Error(error.message);
+    await recordOptOut(getAdminClient(), p.u, p.scope === "all" ? "all" : p.l);
   } catch (err) {
     console.error("[email:unsubscribe]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
-    return page("<p>Unsubscribe failed on our side. Reply to any brief and we will remove you by hand.</p>", 500);
+    return page("<p>Unsubscribe failed on our side. Reply to any email from us and we will remove you by hand.</p>", 500);
   }
   const accept = request.headers.get("accept") ?? "";
-  if (!accept.includes("text/html")) return NextResponse.json({ ok: true });
-  return page("<h1 style=\"font-size:20px\">Unsubscribed.</h1><p style=\"color:#bbb\">No more weekly briefs. Reply to any past brief if you want it back.</p>");
+  if (!accept.includes("text/html")) return NextResponse.json({ ok: true, scope: p.scope === "all" ? "all" : p.l });
+  const what = p.scope === "all" ? "No more emails from Dynasty General." : `${listDef(p.l).stop.done} Your other emails keep coming.`;
+  return page(`<h1 style="font-size:20px">Unsubscribed.</h1><p style="color:#bbb">${what} You can turn emails back on from your Account page.</p>`);
 }

@@ -33,11 +33,11 @@ import type { NextConfig } from "next";
  */
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://js.stripe.com https://*.vercel-insights.com",
+  "script-src 'self' 'unsafe-inline' https://js.stripe.com https://*.vercel-insights.com https://connect.facebook.net",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://api.sleeper.app https://api.fantasycalc.com https://keeptradecut.com https://api.anthropic.com https://*.supabase.co wss://*.supabase.co https://*.vercel-insights.com https://api.resend.com",
+  "connect-src 'self' https://api.sleeper.app https://api.fantasycalc.com https://keeptradecut.com https://api.anthropic.com https://*.supabase.co wss://*.supabase.co https://*.vercel-insights.com https://api.resend.com https://www.facebook.com https://connect.facebook.net",
   "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
   "object-src 'none'",
   "base-uri 'self'",
