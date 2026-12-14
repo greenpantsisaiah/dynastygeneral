@@ -20,6 +20,7 @@
  * Every failure path logs a `[welcome-brief:*]` tag, so it becomes an incident.
  */
 
+import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
@@ -37,6 +38,7 @@ import { isDeliverableAddress } from "@/lib/email/recipient";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { flagOn } from "@/lib/flags/server";
 import { effectiveTier } from "@/lib/auth/session";
+import { siteOrigin } from "@/lib/site-url";
 
 /** notifications.kind for a sent welcome (one per account, ever). */
 export const WELCOME_KIND = "welcome_brief";
@@ -207,7 +209,7 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     const apiKey = process.env.RESEND_API_KEY;
     const mailingAddress = resolveMailingAddress()?.value;
     const replyTo = process.env.EMAIL_REPLY_TO?.trim();
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+    const appUrl = siteOrigin();
     const unsub = unsubscribeUrl(appUrl, userId);
     if (!apiKey || !mailingAddress || !replyTo || !unsub) {
       console.error("[welcome-brief:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, unsubscribe: !unsub }));
@@ -280,14 +282,19 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     }
     if (verdict.warn.length > 0) console.error("[email:lint-warn]", "welcome", userId, JSON.stringify(verdict.warn));
 
+    // A team test account's welcome says so (audience.ts, 2026-12-08).
+    const marked = markForAudience(
+      { subject: brief.subject, html: brief.html, text: brief.text },
+      { audience: audienceFor(email, audienceConfigFromEnv()), email, sleeperUsername: username },
+    );
     const { Resend } = await import("resend");
     const { error: sendErr } = await new Resend(apiKey).emails.send({
       from: briefFrom(),
       to: email,
       replyTo,
-      subject: brief.subject,
-      html: brief.html,
-      text: brief.text,
+      subject: marked.subject,
+      html: marked.html,
+      text: marked.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
     await admin.from("notifications").upsert(
@@ -323,7 +330,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
   const apiKey = process.env.RESEND_API_KEY;
   const mailingAddress = resolveMailingAddress()?.value;
   const replyTo = process.env.EMAIL_REPLY_TO?.trim();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const appUrl = siteOrigin();
   const list = new Set(parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(replyTo));
   if (!apiKey || !mailingAddress || !replyTo || list.size === 0) {
     console.error("[welcome-notice:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, preview_list: list.size === 0 }));

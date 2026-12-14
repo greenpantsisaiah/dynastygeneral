@@ -255,8 +255,12 @@ export function waiverClaims(args: {
     const reason = empty
       ? `${empty === need ? "No healthy" : `Only ${fit.length} healthy`} ${pos}${empty === need ? `${need > 1 ? "s" : ""} to start` : `${fit.length !== 1 ? "s" : ""} for ${need} starting spots`}${hurtText ? `: ${hurtText}` : "."}`
       : hurt
-        ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317: Hurts on IR, Goff and McCarthy start).
-          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but ${joinNames(fit.slice(0, need).map((p) => p.f?.name ?? p.id))} start${need === 1 ? "s" : ""} at ${pos} either way, so ${add.name} is a value stash, not a lineup fix.`
+        ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317).
+          // The reason counts the cover and names no one: who starts is the lineup engine's call
+          // (projection blend), and naming the top-value players here contradicted it (#626,
+          // Dynasty Disasters Game Day Dec 12: "Marks and Washington Jr. start either way" while
+          // the same email benched both).
+          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but you still have ${fit.length} healthy ${pos}${fit.length === 1 ? "" : "s"} for ${need} starting spot${need === 1 ? "" : "s"}, so ${add.name} is a value stash, not a lineup fix.`
         : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
     drafts.push({
       claim: {
@@ -430,6 +434,16 @@ export function tooCloseLine(a: { leagueName: string; addName: string; position:
   const vs = a.dropName ? `${a.dropName} (${Math.round(a.dropValue)})` : "your weakest bench player";
   const better = a.gain < 1 ? `is no better than ${vs}` : `is only ${valuePts(a.gain)} better than ${vs}`;
   return `No claim in ${a.leagueName.trim()}: ${a.addName} (${a.position}, ${valuePts(a.addValue)}) ${better}. A claim needs ${minClaimGain(a.addValue)}.`;
+}
+/**
+ * A claim the engine made that the brief's cross-league cap (topClaims) left out. Without this line the
+ * league's page said nothing about waivers at all (league-page parity on the Dec 12 snapshot: Imaginary
+ * Football and Finders Keepers each had a claim, neither in the top MAX_EMAIL_CLAIMS, and no checked line).
+ * It names the add, the drop and the gain, and why it is not this week's call.
+ */
+export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain">, shown: number): string {
+  const over = c.drop ? ` over ${c.drop.name} (${valuePts(c.drop.value)})` : "";
+  return `No claim in ${c.leagueName.trim()} this week: ${c.add.name} (${c.position}, ${valuePts(c.add.value)}) would gain ${valuePts(c.gain)}${over}, less than the ${shown === 1 ? "claim" : `${shown} claims`} named across your leagues.`;
 }
 const joinNames = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
