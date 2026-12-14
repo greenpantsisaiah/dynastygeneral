@@ -229,7 +229,7 @@ function PickDetail({ pick }: { pick: PathPick }) {
         >
           survival {Math.round(rec.survival * 100)}%
         </span>
-        <span>EV {rec.expected_value.toFixed(1)}</span>
+        <span title="Value x chance he is still there x roster fit">path score {rec.expected_value.toFixed(1)}</span>
       </div>
       {pick.candidates.length > 1 && (
         <details className="mt-1">

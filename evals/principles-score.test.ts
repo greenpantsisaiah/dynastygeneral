@@ -8,9 +8,14 @@
  * number for them, so pages grew with every correctness fix. This locks:
  *   - every surface is scored on all eight principles, 0 to 2, each with a
  *     quoted line of evidence (a score with no quote is a 0 in the bar),
- *   - a surface's total never drops below an earlier entry unless the entry
- *     says who approved the drop and why (the ratchet),
- *   - the measured budgets have a ceiling no looser than what was measured.
+ *   - from 2026-12-14 every entry grades Value and Delight, 0 to 10, each with
+ *     a quoted line (Isaiah: "Deliver VALUE and DELIGHT. We should be grading
+ *     our work based on those criteria"),
+ *   - a surface's Value and Delight (and, before then, its P total) never
+ *     drop below an earlier entry unless the entry says who approved the drop
+ *     and why (the ratchet),
+ *   - the tripwires carry no target (no invented length goal) and a ceiling
+ *     no looser than what was measured.
  */
 import { readFileSync } from "node:fs";
 
@@ -26,19 +31,24 @@ function check(name: string, ok: boolean, detail?: string) {
   }
 }
 
-type Entry = { date: string; scorer: string; source: string; scores: Record<string, [number, string]>; accepted_drop?: string };
+type Grade = [number, string];
+type Entry = { date: string; scorer: string; source: string; scores: Record<string, [number, string]>; value?: Grade; delight?: Grade; accepted_drop?: string };
+const GRADED_FROM = "2026-12-14";
 const file = JSON.parse(readFileSync("docs/team/principles/scores.json", "utf8")) as {
   principles: Record<string, string>;
+  grades: Record<string, string>;
   surfaces: Record<string, { label: string; history: Entry[] }>;
 };
 const P = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"];
 
 console.log("principles score");
+check("value and delight are defined with anchors", ["value", "delight"].every((g) => (file.grades?.[g] ?? "").length > 60));
 check("all eight principles are defined", P.every((p) => (file.principles[p] ?? "").length > 20));
 for (const s of ["home", "league", "email", "coach"]) check(`${s} is scored`, !!file.surfaces[s]?.history?.length);
 
 for (const [key, surface] of Object.entries(file.surfaces)) {
   let prev: number | null = null;
+  const prevGrade: Record<string, number | null> = { value: null, delight: null };
   surface.history.forEach((e, i) => {
     const tag = `${surface.label} ${e.date}`;
     const keys = Object.keys(e.scores);
@@ -54,12 +64,23 @@ for (const [key, surface] of Object.entries(file.surfaces)) {
       check(`${tag}: total ${total} is not below the last ${prev} (or the drop is approved)`, total >= prev || !!e.accepted_drop?.trim(), key);
     }
     prev = total;
+    if (e.date >= GRADED_FROM) {
+      for (const g of ["value", "delight"] as const) {
+        const [n, why] = e[g] ?? [];
+        check(`${tag}: ${g} is 0 to 10 with a quoted line`, typeof n === "number" && n >= 0 && n <= 10 && typeof why === "string" && why.trim().split(/\s+/).length >= 4);
+        const last = prevGrade[g];
+        if (last !== null && typeof n === "number") {
+          check(`${tag}: ${g} ${n} is not below the last ${last} (or the drop is approved)`, n >= last || !!e.accepted_drop?.trim(), key);
+        }
+        if (typeof n === "number") prevGrade[g] = n;
+      }
+    }
   });
 }
 
-console.log("measured budgets");
+console.log("tripwires");
 const budgets = JSON.parse(readFileSync("docs/team/principles/budgets.json", "utf8")) as {
-  surfaces: Record<string, Record<string, { ceiling: number | null; target: number; measured: number }>>;
+  surfaces: Record<string, Record<string, { ceiling: number | null; measured: number; target?: unknown }>>;
 };
 for (const [s, metrics] of Object.entries(budgets.surfaces)) {
   for (const [m, b] of Object.entries(metrics)) {
@@ -68,10 +89,8 @@ for (const [s, metrics] of Object.entries(budgets.surfaces)) {
       check(`${s} ${m}: known_open names what is open`, typeof (b as { known_open?: unknown }).known_open === "string");
       continue;
     }
-    check(`${s} ${m}: target is set and at or below the measured value`, typeof b.target === "number" && b.target <= b.measured);
-    if (b.ceiling !== null) {
-      check(`${s} ${m}: ceiling ${b.ceiling} is at or above the target`, b.ceiling >= b.target);
-    }
+    check(`${s} ${m}: no target (tripwires are not goals)`, !("target" in b));
+    check(`${s} ${m}: ceiling is a number at or above the measured value`, typeof b.ceiling === "number" && b.ceiling >= b.measured);
   }
 }
 

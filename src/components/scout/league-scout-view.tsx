@@ -39,7 +39,7 @@ export function RoomGrid({ scout }: { scout: LeagueScout }) {
         <tbody>
           {rows.map((t) => (
             <tr key={t.rosterId}>
-              <td className={`truncate pr-2 ${t.isMe ? "font-semibold text-foreground" : "text-muted"}`}>
+              <td className={`pr-2 leading-tight [overflow-wrap:anywhere] ${t.isMe ? "font-semibold text-foreground" : "text-muted"}`}>
                 <a href={`#team-${t.rosterId}`} className="hover:underline">
                   {t.isMe ? "You" : t.label}
                 </a>

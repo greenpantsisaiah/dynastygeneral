@@ -172,7 +172,7 @@ export function ClassStrengthChip({
                 <span className="font-mono text-[10px] uppercase tracking-[0.18em]">
                   {pos}
                 </span>
-                <span className="font-mono text-[8px] uppercase tracking-[0.14em] text-muted-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
                   {source === "user_override" ? "you" : "data"}
                 </span>
               </div>

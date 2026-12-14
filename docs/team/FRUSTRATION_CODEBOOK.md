@@ -184,6 +184,15 @@ Fixed since (PRs #545, #547): paying customers lead the daily report with names,
 | 72 | Dec 08 | Doesn't this both seem like key info to me and something you should track? | A1 | Coordinator and chief of staff | 3 | Money anomaly treated as a data-reconciliation bug, not news |
 | 73 | Dec 08 | (both subs were Minhaj's tests; he was not on the team-account list) | A2 | Coordinator and chief of staff | 3 | Team roster unknown; repo named him, accounts list did not |
 | 74 | Dec 08 | (funnel PR #267 never merged for 6 days after he asked) | A5 | Coordinator and chief of staff | 3 | Nobody owned the merge after the thread ended |
+| 75 | Dec 14 | the team never found these gaps; it has been too positive | P2 | Product lead | 3 | Feel principles were prose with no grade and no owner, so nobody looked |
+| 76 | Dec 14 | "send me 3 screenshots that will define our entire future" is NOT what you need; anxious hired gun | A3 | Coordinator and chief of staff | 3 | Asked the owner for taste the team should research and own (exemplars), instead of deciding |
+| 77 | Dec 14 | I did not make these numbers and they feel arbitrary | K2 | Product lead | 2 | Team-invented numbers (length budgets, 9 words per fact) presented to him as his decision |
+| 78 | Dec 14 | we need visual checking... little faith it is operating intelligently | R3 | Design QA | 2 | No machine check for overlap or cut-off text; the first run found scout names drawn over rank chips and cut-off names on /home and the homepage |
+| 79 | Dec 14 | no idea what you're referencing (held close calls, A/B/C) | K2 | Coordinator and chief of staff | 1 | A 9-day-old ask relisted by letter with no context |
+
+## Since v1 (rows 75 to 79, 2026-12-14)
+
+Two severity-3 rows in one morning, both the same root as A3 and P2: the team waited to be told what good looks like. Rule added the same day: OR33 (the team owns its taste and its numbers). Tables above are the v1 counts to Dec 8; the evaluator re-tallies Monday.
 
 ## Keeping it current
 

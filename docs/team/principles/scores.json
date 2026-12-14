@@ -1,5 +1,5 @@
 {
-  "about": "Principles score (QUALITY_BAR part B). Each surface is scored P1 to P8, 0 to 2 each, total of 16, with one quoted line of evidence per score. history is oldest first; a later total may not be lower than an earlier one unless that entry carries accepted_drop (who approved the drop and why). Checked by evals/principles-score.test.ts.",
+  "about": "Value and Delight (QUALITY_BAR part B). From 2026-12-14 every entry grades value and delight, 0 to 10 each, as [score, quoted evidence], plus the eight diagnostics P1 to P8, 0 to 2 each with a quote. history is oldest first; a later value or delight may not be lower than an earlier one unless the entry carries accepted_drop (who approved the drop and why). Entries before 2026-12-14 carry P-scores only. Checked by evals/principles-score.test.ts.",
   "principles": {
     "P1": "Scan, focus, consume: layer 1 is the number and the verdict on the first screen; layer 2 a chart plus 2-3 sentences on a tap; layer 3 provenance.",
     "P2": "The information is the interface: the data itself is what you look at and tap, not paragraphs standing in for a chart.",
@@ -8,7 +8,7 @@
     "P5": "Characterize my teams: words for each roster no other site gives, then the first 1-2 decisions.",
     "P6": "Competing voices, not a verdict: Moneyballer, Strategist and Gambler shown on the same facts.",
     "P7": "The casual user feels like a genius: the first 1.5 seconds land on the answer, in plain league-mate language.",
-    "P8": "Built to be screenshotted: calls, ranks and comparisons crop cleanly and carry the dynastygeneral.app mark."
+    "P8": "Built to be shared: calls, ranks and comparisons crop cleanly and carry the dynastygeneral.app mark; nothing overlaps, cuts off or floats over them."
   },
   "surfaces": {
     "home": {
@@ -19,14 +19,38 @@
           "scorer": "pitch thread (first pass, design-qa re-scores blind)",
           "source": "production screenshot at 390px, Dec 3",
           "scores": {
-            "P1": [1, "Headline leads (\"2 lineup decisions today.\"); the lineup calls start about 1,700px down."],
-            "P2": [1, "Tiles are good, but 5 of 8 leagues sit behind \"Show 5 more teams\"."],
-            "P3": [0, "Nothing says what changed since the last visit."],
-            "P4": [1, "Rival race bars on each tile."],
-            "P5": [2, "Posture, best and thinnest rooms, and the top rival on each tile."],
-            "P6": [1, "The three analysts show on trade cards only."],
-            "P7": [1, "Lineup calls read as chains of if-clauses (\"If Carnell Tate is ruled out Sun 10:30 AM CT...\")."],
-            "P8": [1, "Tiles crop well; the NEW and FEEDBACK pills covered content (fixed in PR #375)."]
+            "P1": [
+              1,
+              "Headline leads (\"2 lineup decisions today.\"); the lineup calls start about 1,700px down."
+            ],
+            "P2": [
+              1,
+              "Tiles are good, but 5 of 8 leagues sit behind \"Show 5 more teams\"."
+            ],
+            "P3": [
+              0,
+              "Nothing says what changed since the last visit."
+            ],
+            "P4": [
+              1,
+              "Rival race bars on each tile."
+            ],
+            "P5": [
+              2,
+              "Posture, best and thinnest rooms, and the top rival on each tile."
+            ],
+            "P6": [
+              1,
+              "The three analysts show on trade cards only."
+            ],
+            "P7": [
+              1,
+              "Lineup calls read as chains of if-clauses (\"If Carnell Tate is ruled out Sun 10:30 AM CT...\")."
+            ],
+            "P8": [
+              1,
+              "Tiles crop well; the NEW and FEEDBACK pills covered content (fixed in PR #375)."
+            ]
           }
         }
       ]
@@ -39,14 +63,38 @@
           "scorer": "pitch thread (first pass, design-qa re-scores blind)",
           "source": "production screenshot of Europa at 390px, Dec 3",
           "scores": {
-            "P1": [0, "\"Nothing to trade\" then a second card restating it; 12.7 phone screens long."],
-            "P2": [1, "A standings table, but manager names wrap to 3 lines at 390px."],
-            "P3": [0, "No delta since the last visit."],
-            "P4": [0, "No rival, race or hook on the page."],
-            "P5": [1, "Record and odds, no character line for the roster."],
-            "P6": [1, "The three analysts show on the sell card only."],
-            "P7": [1, "The call is there but sits below two cards of context."],
-            "P8": [0, "The NEW and FEEDBACK pills covered the season card (fixed in PR #375)."]
+            "P1": [
+              0,
+              "\"Nothing to trade\" then a second card restating it; 12.7 phone screens long."
+            ],
+            "P2": [
+              1,
+              "A standings table, but manager names wrap to 3 lines at 390px."
+            ],
+            "P3": [
+              0,
+              "No delta since the last visit."
+            ],
+            "P4": [
+              0,
+              "No rival, race or hook on the page."
+            ],
+            "P5": [
+              1,
+              "Record and odds, no character line for the roster."
+            ],
+            "P6": [
+              1,
+              "The three analysts show on the sell card only."
+            ],
+            "P7": [
+              1,
+              "The call is there but sits below two cards of context."
+            ],
+            "P8": [
+              0,
+              "The NEW and FEEDBACK pills covered the season card (fixed in PR #375)."
+            ]
           }
         }
       ]
@@ -59,14 +107,38 @@
           "scorer": "pitch thread (first pass, design-qa re-scores blind)",
           "source": "scripts/render-brief-from-snapshot.ts izzydabomb, Nov 26 snapshot, 390px",
           "scores": {
-            "P1": [1, "Headline leads (\"1 trade and 2 claims worth trying before Thu Nov 26, 11:30 AM CT.\"); the methodology paragraph sits in the hero."],
-            "P2": [2, "\"WHERE THE THREE ANALYSTS LAND\" scale is the best visual the product has."],
-            "P3": [1, "The week 11 look-back shows what went up and down."],
-            "P4": [1, "One biggest-swing line in the look-back; no rival or race."],
-            "P5": [1, "One line per league."],
-            "P6": [2, "Moneyballer \"Sell now\", Gambler \"Sell now\", Strategist \"Lean keep\" on one scale."],
-            "P7": [1, "Six paragraphs run over 30 words (the longest is 48)."],
-            "P8": [0, "No card crops into a shareable image."]
+            "P1": [
+              1,
+              "Headline leads (\"1 trade and 2 claims worth trying before Thu Nov 26, 11:30 AM CT.\"); the methodology paragraph sits in the hero."
+            ],
+            "P2": [
+              2,
+              "\"WHERE THE THREE ANALYSTS LAND\" scale is the best visual the product has."
+            ],
+            "P3": [
+              1,
+              "The week 11 look-back shows what went up and down."
+            ],
+            "P4": [
+              1,
+              "One biggest-swing line in the look-back; no rival or race."
+            ],
+            "P5": [
+              1,
+              "One line per league."
+            ],
+            "P6": [
+              2,
+              "Moneyballer \"Sell now\", Gambler \"Sell now\", Strategist \"Lean keep\" on one scale."
+            ],
+            "P7": [
+              1,
+              "Six paragraphs run over 30 words (the longest is 48)."
+            ],
+            "P8": [
+              0,
+              "No card crops into a shareable image."
+            ]
           }
         }
       ]
@@ -79,17 +151,45 @@
           "scorer": "pitch thread (first pass, design-qa re-scores blind)",
           "source": "production Coach on Europa at 390px, Dec 3",
           "scores": {
-            "P1": [0, "The answer scrolls inside a 460px box under the page header."],
-            "P2": [0, "Prose only, no table or chips for the numbers it cites."],
-            "P3": [0, "A new visit shows nothing about what changed since the last answer."],
-            "P4": [0, "No rival, race or fun hook in any reply."],
-            "P5": [1, "Uses roster facts (\"Watson sits healthy without a job\")."],
-            "P6": [0, "One voice; it cites \"the brief\" instead of the three analysts."],
-            "P7": [1, "A clear call, buried at the end of the reply."],
-            "P8": [0, "The pills covered the answer (fixed in PR #375); a long reply in a scroll box does not crop into an image."]
+            "P1": [
+              0,
+              "The answer scrolls inside a 460px box under the page header."
+            ],
+            "P2": [
+              0,
+              "Prose only, no table or chips for the numbers it cites."
+            ],
+            "P3": [
+              0,
+              "A new visit shows nothing about what changed since the last answer."
+            ],
+            "P4": [
+              0,
+              "No rival, race or fun hook in any reply."
+            ],
+            "P5": [
+              1,
+              "Uses roster facts (\"Watson sits healthy without a job\")."
+            ],
+            "P6": [
+              0,
+              "One voice; it cites \"the brief\" instead of the three analysts."
+            ],
+            "P7": [
+              1,
+              "A clear call, buried at the end of the reply."
+            ],
+            "P8": [
+              0,
+              "The pills covered the answer (fixed in PR #375); a long reply in a scroll box does not crop into an image."
+            ]
           }
         }
       ]
     }
+  },
+  "grades": {
+    "value": "Did the manager leave better at the decision in front of them? 0 nothing to act on or wrong; 3 there but buried; 5 clear move and deadline, generic; 8 first screen answers it with a league fact no other site has; 10 worth paying for alone.",
+    "delight": "Would they smile, feel smart, or show someone? 0 broken or a log file; 3 clean, forgettable; 5 one real moment of personality; 8 they would post it in the league chat as is; 10 they open it again for fun. Judged against docs/team/STYLE_GUIDE.md."
   }
 }

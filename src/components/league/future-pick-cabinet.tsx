@@ -146,7 +146,7 @@ function PickPill({
       }`}
     >
       <div
-        className={`font-mono text-[8px] uppercase tracking-[0.14em] ${
+        className={`font-mono text-[10px] uppercase tracking-[0.14em] ${
           isZero ? "text-muted-2" : accent ? "text-accent" : "text-muted-2"
         }`}
       >

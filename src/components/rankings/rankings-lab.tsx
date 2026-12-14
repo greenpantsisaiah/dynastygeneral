@@ -902,7 +902,7 @@ function DialControl({
       </div>
       <div className="mt-1 flex items-baseline gap-1.5">
         <span
-          className={`rounded-sm border px-1.5 py-0 font-mono text-[8px] uppercase tracking-[0.14em] ${
+          className={`rounded-sm border px-1.5 py-0 font-mono text-[10px] uppercase tracking-[0.14em] ${
             affects === "table"
               ? "border-accent/60 bg-accent/10 text-accent"
               : "border-[color:#a78bfa]/60 bg-[color:#a78bfa]/10 text-[color:#a78bfa]"
@@ -917,7 +917,7 @@ function DialControl({
         </span>
         {(id === "risk_tolerance" || id === "consensus_lean") && (
           <span
-            className="font-mono text-[8px] uppercase tracking-[0.14em] text-warning"
+            className="font-mono text-[10px] uppercase tracking-[0.14em] text-warning"
             title={
               id === "risk_tolerance"
                 ? "v1 heuristic: variance proxy from rookie status + position rank. v2 will incorporate KTC-vs-ADP divergence."
@@ -929,7 +929,7 @@ function DialControl({
         )}
         {locked && (
           <span
-            className="font-mono text-[8px] uppercase tracking-[0.14em] text-warning"
+            className="font-mono text-[10px] uppercase tracking-[0.14em] text-warning"
             title="Sign in to use this dial"
           >
             locked
@@ -1228,7 +1228,7 @@ function RankRow({
               <span
                 key={s.label}
                 title={s.hint}
-                className={`rounded-sm border bg-surface px-1.5 py-0 font-mono text-[8px] uppercase tracking-[0.14em] ${s.tone}`}
+                className={`rounded-sm border bg-surface px-1.5 py-0 font-mono text-[10px] uppercase tracking-[0.14em] ${s.tone}`}
               >
                 {s.label}
               </span>

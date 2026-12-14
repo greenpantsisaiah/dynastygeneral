@@ -69,8 +69,8 @@ export function SampleGameDay() {
           {FORECAST.map((r) => (
             <li key={r.league} className="grid grid-cols-[minmax(0,1fr)_38%_2.5rem] items-center gap-2">
               <span className="min-w-0">
-                <span className="block truncate text-[13px] font-semibold" style={{ color: r.color }}>{r.league}</span>
-                <span className="block truncate text-xs" style={{ color: C.mute }}>vs {r.opp}</span>
+                <span className="block text-[13px] font-semibold leading-snug" style={{ color: r.color }}>{r.league}</span>
+                <span className="block text-xs leading-snug" style={{ color: C.mute }}>vs {r.opp}</span>
               </span>
               <span className="h-3 rounded" style={{ background: "#EEE9DF" }}>
                 <span className="block h-3 rounded" style={{ width: `${r.pct}%`, background: barColor(r.pct) }} />

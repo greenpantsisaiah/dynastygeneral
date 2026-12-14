@@ -1,43 +1,23 @@
 {
-  "about": "Measured parts of the principles score, as ratchets. A PR fails if a surface gets worse than its ceiling. When a PR beats a ceiling, lower the ceiling in the same PR (the check prints the new value). target is where the pitch says the surface should end up. Measured at 390x844 by scripts/check-principles.tsx (email, offline from the real-league snapshot). Pages join when the browser journeys (PR #352) land.",
+  "about": "Tripwires, not goals. The weekly email may not get longer, or carry more paragraphs over 30 words, than when it was last measured; nothing here is a target (Isaiah, 2026-12-14: no length number is his, and surfaces are graded on Value and Delight, docs/team/QUALITY_BAR.md part B). When a PR makes the email shorter, lower the ceiling in the same PR (the check prints the value). Measured at 390x844 by scripts/check-principles.tsx, offline from the real-league snapshot.",
   "phone_screen_px": 844,
   "surfaces": {
     "email": {
       "screens": {
         "ceiling": 7.6,
-        "target": 3,
         "measured": 7.5,
         "measured_at": "2026-12-14",
-        "note": "Regressed from 6.7 on 2026-12-03 while nothing measured it. Ceiling reset to today so it cannot grow again; target unchanged."
+        "note": "Grew from 6.7 on 2026-12-03 while nothing measured it. Held at the 2026-12-14 value."
       },
       "long_paragraphs": {
         "ceiling": 9,
-        "target": 0,
         "measured": 9,
         "measured_at": "2026-12-14",
         "words": 30,
-        "note": "Regressed from 6 on 2026-12-03. Ceiling reset to today; target unchanged."
+        "note": "Grew from 6 on 2026-12-03. Held at the 2026-12-14 value."
       },
       "first_screen_move": {
         "known_open": "first screen of the 390px brief names claims but no day and CT time (2026-12-14); the weekly ceiling PR owns it"
-      }
-    },
-    "home": {
-      "screens": {
-        "ceiling": null,
-        "target": 2,
-        "measured": 9.0,
-        "measured_at": "2026-12-03",
-        "note": "production screenshot; automated once the journeys land"
-      }
-    },
-    "league": {
-      "screens": {
-        "ceiling": null,
-        "target": 2,
-        "measured": 12.7,
-        "measured_at": "2026-12-03",
-        "note": "production screenshot; automated once the journeys land"
       }
     }
   }

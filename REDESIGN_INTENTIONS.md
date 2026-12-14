@@ -123,9 +123,12 @@ epiphany): Box 1 and Box 2 use "Value vs ADP" or "vsADP" wherever
 their old "EV bank" / "EV banked" labels lived. New surfaces that
 project forward production label themselves "Forward Production."
 "Forward Value" remains reserved and data-gated. The bare word "EV"
-does not appear in chrome. OPEN DECISION (2026-12-14): Isaiah says
-he never meant "EV" as a hard ban and wants examples before ruling.
-Until he rules, keep this rule.
+does not appear in chrome. RULED 2026-12-14 (Isaiah took the team's
+recommendation): on the draft board a number reads "+8.4 value vs ADP
+(fell 21 picks past his ADP)"; in email and Coach it is a sentence,
+"Warren went 21 picks after his ADP: +8.4 value banked." A number that
+is not value vs ADP gets its own plain name (the draft-path projector's
+"path score"), never "EV".
 
 ### 9. Cool conversations + screenshots
 

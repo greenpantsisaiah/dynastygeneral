@@ -4,7 +4,8 @@
  * Opens the real site in Chromium at phone (390px) and desktop (1280px)
  * widths and walks named user journeys from evals/purpose/pillars.ts.
  * Saves a screenshot per journey per width to journeys-out/ and exits 1 if
- * any journey fails.
+ * any journey fails. Every journey also runs the visual layout lint
+ * (scripts/lib/layout-lint.cjs) on the page it ends on.
  *
  *   BASE_URL=https://www.dynastygeneral.app node scripts/journeys/run.cjs
  *
@@ -17,6 +18,7 @@
 const { chromium } = require("playwright");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
+const { layoutLint } = require("../lib/layout-lint.cjs");
 
 const BASE = (process.env.BASE_URL || "https://www.dynastygeneral.app").replace(/\/$/, "");
 const BYPASS = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
@@ -826,6 +828,12 @@ const JOURNEYS = [
         }
       }
       if (consoleErrors.length) problems.push(`browser errors: ${consoleErrors.slice(0, 3).join(" | ")}`);
+      // Visual check on the page the journey ended on: text drawn over text,
+      // text cut off or off the screen, unreadable sizes, code leaking into
+      // copy, broken images (scripts/lib/layout-lint.cjs). Isaiah 2026-12-14:
+      // "visual checking of the UI to make sure text isn't overlapping/breaking".
+      const layout = await page.evaluate(layoutLint, {}).catch((e) => [`layout check crashed: ${e.message}`]);
+      for (const l of layout) problems.push(`layout ${l}`);
       const shot = join(OUT, `${j.id}-${w.name}.png`);
       await page.screenshot({ path: shot, fullPage: false }).catch(() => {});
       await ctx.close();
