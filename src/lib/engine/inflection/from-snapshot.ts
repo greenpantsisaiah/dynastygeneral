@@ -15,6 +15,11 @@ import {
   type EnrichedPlayerOptions,
 } from "@/lib/players/enriched-player";
 import type { InflectionContext } from "./types";
+import {
+  buildRookieSeason,
+  rookieReadsInSeason,
+  type SeasonClock,
+} from "./rookie-season";
 
 export async function buildInflectionsFromSnapshot(args: {
   snap: LeagueSnapshot;
@@ -35,6 +40,11 @@ export async function buildInflectionsFromSnapshot(args: {
   // Lights up the rookie-debut card's "Draft capital" signal (Phase 3b);
   // null entries degrade gracefully to data_missing.
   draftPickByPlayerId?: Map<string, number>;
+  // This season's stats (Sleeper /stats, season to date) and the NFL clock.
+  // Once the regular season is under way, rookie cards lead with what the
+  // rookie has done instead of the preseason odds (issue #650).
+  currentSeasonStats?: Map<string, PlayerSeasonStats>;
+  seasonClock?: SeasonClock | null;
   // Optional pre-fetched canonical maps. The resolver itself short-
   // circuits to the 24h cache in production; tests pass empty Maps
   // to avoid the Supabase env-var requirement.
@@ -49,10 +59,30 @@ export async function buildInflectionsFromSnapshot(args: {
     prevPrevSeasonStats,
     careerUsage,
     draftPickByPlayerId,
+    currentSeasonStats,
+    seasonClock,
     playerSignalsMap,
     teamSignalsMap,
     playerHealthMap,
   } = args;
+  const scoring: "PPR" | "half-PPR" | "standard" = snap.scoring?.includes("PPR")
+    ? "PPR"
+    : snap.scoring?.includes("half-PPR")
+      ? "half-PPR"
+      : "standard";
+  // Rookies on any roster in this league, by position: the peer group for
+  // the "rank among rookies" line.
+  const rookiePeers = new Map<string, Array<{ player_id: string; stats: PlayerSeasonStats | undefined }>>();
+  for (const r of snap.rosters) {
+    for (const id of r.player_ids ?? []) {
+      const sp = playersMap.get(id);
+      if (!sp || sp.years_exp !== 0) continue;
+      const pos = (sp.position ?? "").toUpperCase();
+      const list = rookiePeers.get(pos) ?? [];
+      list.push({ player_id: id, stats: currentSeasonStats?.get(id) });
+      rookiePeers.set(pos, list);
+    }
+  }
   const myRoster = snap.rosters.find((r) => r.is_me);
   if (!myRoster) return [];
 
@@ -94,7 +124,25 @@ export async function buildInflectionsFromSnapshot(args: {
   for (const id of myIds) {
     const enriched = enrichedByPlayerId.get(id);
     if (!enriched?.inflection_inputs) continue;
-    const resolved = resolveInflections(enriched.inflection_inputs);
+    let inputs = enriched.inflection_inputs;
+    if (inputs.years_exp === 0) {
+      const stats = currentSeasonStats?.get(id);
+      if (rookieReadsInSeason(seasonClock, stats?.games_played ?? 0)) {
+        inputs = {
+          ...inputs,
+          injury_status:
+            (playersMap.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null,
+          rookie_season: buildRookieSeason({
+            playerId: id,
+            position: inputs.position,
+            stats,
+            scoring,
+            peerStats: rookiePeers.get(inputs.position) ?? [],
+          }),
+        };
+      }
+    }
+    const resolved = resolveInflections(inputs);
     if (resolved) out.push(resolved);
   }
   return out;
