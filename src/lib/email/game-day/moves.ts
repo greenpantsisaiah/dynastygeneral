@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, ctWhen, type CloseCall, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, namerFor, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 import { countNoun } from "@/lib/voice/count-noun";
 
@@ -102,6 +102,11 @@ export function autoSubLeagues(p: LineupPanel): Set<string> {
   return new Set(p.leagues.filter((l) => l.autoSub).map((l) => l.leagueName));
 }
 
+/** No free agent named: the fact, as the table's action ("add no one: no free-agent RB has a role"). */
+function noFaAct(c: PendingCheck): string {
+  return c.faNone ? `add no one, ${noFaFact(c.faNone)}` : `add the best free-agent ${c.pos ?? "player"}, start him`;
+}
+
 export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set()): Array<{ starter: string; by: string; acts: Array<{ league: string; act: string }> }> {
   const rows: Array<{ starter: string; by: string; acts: Array<{ league: string; act: string }> }> = [];
   for (const c of checks) {
@@ -110,7 +115,7 @@ export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set
           ? `start ${c.replacement} (auto-subs are on, so Sleeper can swap him in if ${c.starter} is ruled inactive)`
           : `start ${c.replacement}`
         : // The mockup's table verb: "add free agent DeMario Douglas (NE WR1), start him".
-          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : `add the best free-agent ${c.pos ?? "player"}, start him`;
+          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : noFaAct(c);
     const row = rows.find((r) => r.starter === c.starter && r.by === c.by);
     if (row) row.acts.push({ league: c.league, act });
     else rows.push({ starter: c.starter, by: c.by, acts: [{ league: c.league, act }] });
@@ -181,7 +186,9 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   // A league with a call held before the news is not "already optimal": the call is listed under "Decided before the news" (design-qa on #468).
   // A league with a close call is covered by its close-call row, never called "already optimal" right under it (design-qa on #661).
   const close = (l: LeagueLineup) => !!l.closeCalls?.length;
-  const done = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !close(l));
+  const quiet = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !close(l));
+  // A league with a bench player averaging more than a starter is "no clear swap", never "optimal" (#293, OR11).
+  const done = quiet.filter((l) => !seasonLeaders(l).length);
   const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName) && !close(l));
   const all = p.leagues.map((l) => l.leagueName);
   const names = (ls: LeagueLineup[]) => andList(ls.map((l) => shortLeague(l.leagueName, all)));
@@ -191,6 +198,15 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
     waitOnly.length ? `${names(waitOnly)} ${waitOnly.length === 1 ? "is" : "are"} set unless a player above is ruled out.` : "",
   ].filter(Boolean);
   return tidy(parts.join(" "));
+}
+
+/** Leagues left alone with a bench player averaging more than a starter: "no clear swap" and why, never "optimal" (#293, OR11). */
+function noSwapLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string {
+  const moved = new Set(moves.map((m) => m.leagueId));
+  const waiting = new Set(checks.map((c) => c.league));
+  const ls = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && seasonLeaders(l).length);
+  const all = p.leagues.map((l) => l.leagueName);
+  return tidy(ls.map((l) => `${shortLeague(l.leagueName, all)}: ${seasonLeaders(l).map((x) => seasonLeaderLine(x, l)).join(". ")}.`).join(" "));
 }
 
 function claimRow(c: WaiverClaim): { title: string; why: string } {
@@ -239,7 +255,7 @@ export function movesSummary(a: MovesArgs) {
   })();
   // The panel's kicker: the analysts are shown only where they split (option A).
   const agree = moves.length ? (holds.length ? `Analysts split on ${countNoun(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : `all ${moves.length}`}`) : "";
-  return { moves, checks, holds, decided, close, missed, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks) };
+  return { moves, checks, holds, decided, close, missed, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks), noSwap: noSwapLine(p, moves, checks) };
 }
 
 /** Every league's close calls, real leans before coin flips, then earliest lock, each with its league. */
@@ -302,12 +318,13 @@ export function renderMovesHtml(a: MovesArgs): string {
     : "";
   const holds = s.holds.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Where the analysts split:</b> ${s.holds.map(esc).join(" ")}</div>` : "";
   const set = s.set ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Already optimal:</b> ${esc(s.set)}</div>` : "";
+  const noSwap = s.noSwap ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">No clear swap:</b> ${esc(s.noSwap)}</div>` : "";
   const tooLate = s.missed.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Too late to fill:</b> ${s.missed.map(esc).join(" ")}</div>` : "";
   const stakes = playoffStakes(p);
   const stakesHtml = stakes
     ? `<div style="margin-top:10px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">${esc(stakes.title)}.</b> ${esc(stakes.line)}</div>${stakes.rows.map((r) => `<div style="margin-top:4px;">${leagueTag(r.league, colorOf(p, r.leagueId))} <span style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(r.stakes)}</span></div>`).join("")}`
     : "";
-  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${close}${tooLate}${set}`;
+  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${close}${tooLate}${set}${noSwap}`;
 
   const claimRows = s.claims
     .map((c) => {
@@ -362,6 +379,7 @@ export function renderMovesText(a: MovesArgs): string {
   }
   if (s.missed.length) out.push(`  Too late to fill: ${s.missed.join(" ")}`);
   if (s.set) out.push(`  Already optimal: ${s.set}`);
+  if (s.noSwap) out.push(`  No clear swap: ${s.noSwap}`);
   out.push("", `2. WAIVERS: ${s.waiverSummary}`);
   for (const c of s.claims) {
     const r = claimRow(c);

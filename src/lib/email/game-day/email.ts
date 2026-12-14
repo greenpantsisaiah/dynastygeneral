@@ -20,7 +20,7 @@ import { lintCalendarLinks } from "./ics";
 import { renderForecastHtml, renderForecastText, renderRootHtml, renderRootText } from "./games";
 import { countNoun } from "@/lib/voice/count-noun";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-12-13.gameday17s";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-12-14.gameday18s";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";

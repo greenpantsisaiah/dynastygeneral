@@ -138,11 +138,12 @@ async function main() {
   if (gt) {
     const thu = new Date("2026-12-11T01:15:00Z");
     const kincaid = roster.find((n) => /Kincaid/.test(n)) ?? gt.replacement!.name;
+    // Two different players: distinct ids, so a move benching Javonte never reads as benching Jameson (#681 keys that by id).
     const dana: League = {
       ...l,
       swaps: [], roleHolds: [], matchups: [],
       fixes: [
-        { kind: "cant_play", slot: "RB", starter: { ...gt.starter!, name: "Javonte Williams", injury: "Out", kickoff: { ...gt.starter!.kickoff!, at: thu } }, replacement: { ...gt.replacement! }, lock: thu, inactives: undefined, startFallback: undefined, earlyCall: null },
+        { kind: "cant_play", slot: "RB", starter: { ...gt.starter!, id: `${gt.starter!.id}-javonte`, name: "Javonte Williams", injury: "Out", kickoff: { ...gt.starter!.kickoff!, at: thu } }, replacement: { ...gt.replacement! }, lock: thu, inactives: undefined, startFallback: undefined, earlyCall: null },
         { ...gt, slot: "FLEX", starter: { ...gt.starter!, name: "Jameson Williams" }, replacement: { ...gt.replacement!, name: kincaid } },
       ],
     };
