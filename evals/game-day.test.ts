@@ -896,6 +896,12 @@ console.log("send guard");
       check("calendar: the real Saturday send carries an Apple / Outlook link and every one builds a file", icsLinks.length > 0 && lintCalendarLinks(emSat.html, sat).length === 0, String(icsLinks.length));
       const brokeIcs = emSat.html.replace(/(\/api\/calendar\/ics\?[^"]*?d=)[^&"]*/, "$1garbage");
       check("calendar: a calendar link that would not build a file fails the send lint", brokeIcs !== emSat.html && lintCalendarLinks(brokeIcs, sat).length === 1);
+      // The wiring, not only the function (design-qa on #480): compose a send whose inactives clock cannot become a valid .ics stamp
+      // (year 10000 prints as "+010000..."), and the composed email's own lint must report it. Removing the lint line in email.ts fails this.
+      const farPanel = structuredClone(pSat) as typeof pSat;
+      for (const l of farPanel.leagues) for (const f of l.fixes) if (f.inactives) f.inactives.at = new Date("+010000-01-01T00:00:00Z");
+      const emFar = composeGameDayEmail({ ownerName: "izzydabomb", appUrl: "https://dynastygeneral.app", username: "izzydabomb", panel: farPanel, tradeStates, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sat, userNames: allSat.map((l) => l.leagueName) });
+      check("calendar: the composed email's own lint holds a send whose calendar link would not build a file", emFar.lint.some((x) => x.includes("calendar link would not build")), emFar.lint.join(" | "));
       // The free-agent tag is the mockup's depth form "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
       const oldTag = emSat.html.replace("Devin Singletary (NYG RB2)", "Devin Singletary (NYG RB, Cam Skattebo's backup)");
       check("approved design: the contract catches the old backup tag", oldTag !== emSat.html && checkDesignContract(oldTag, GAME_DAY_OPTION_A).some((e) => /backup/.test(e)));
