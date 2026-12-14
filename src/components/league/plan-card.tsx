@@ -11,7 +11,7 @@ import Link from "next/link";
 import type { OtherPlansRead, PlanCard as PlanCardData } from "@/lib/strategy/posture/plan-card";
 import { planLine } from "@/lib/strategy/posture/plan-card";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
-import { PLAN_ORDER, distanceLine, ordinal, planJob, planMeans, planSourceLine, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
+import { PLAN_ORDER, distanceLine, ordinal, planMeans, planSourceLine, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
 import { PlanFeedback } from "./plan-feedback";
 
 const ACCENT = "#a78bfa";
@@ -96,7 +96,7 @@ export function PlanCardView({
             <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]}
           </>
         )}{" "}
-        {card.ranks} The job: {planJob(plan.category).replace(/^./, (c) => c.toLowerCase())}
+        {card.ranks} The job: {card.job.replace(/^./, (c) => c.toLowerCase())}
       </p>
       <p className="mt-1.5 text-sm text-muted">{card.lineupNote}</p>
       {card.verdict && (

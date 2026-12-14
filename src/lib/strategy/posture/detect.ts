@@ -374,6 +374,7 @@ export function classifyRosterPosture(args: {
     signals,
     recommended_lens: lensFor(category),
     season_reason: seasonDriven,
+    out_of_race: outOfRace,
     headline: headlineFor(category, window, {
       valueRank: myCurrentValueRank,
       futureRank: myFutureRank,
