@@ -132,6 +132,9 @@ const card = (inner: string, border?: string) =>
 const button = (t: string, href: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${C.ink}" style="background-color:${C.ink};border:1px solid ${C.ink};border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 16px;font-family:${SANS};font-size:13px;font-weight:600;color:#ffffff;background-color:${C.ink};border-radius:6px;text-decoration:none;">${t}</a></td></tr></table>`;
 
+/** The brief's email kit, shared by the offseason brief so both emails look like one product (issue #264). */
+export const emailKit = { C, SANS, SERIF, MONO, kicker, chip, h, p, card, button } as const;
+
 /**
  * Analyst scale v2 (BUILD_SPEC, after Isaiah's phone review 2026-11-26):
  * three rows (dots, track, labels) in a fixed-layout table so every column

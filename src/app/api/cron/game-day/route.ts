@@ -122,6 +122,23 @@ async function handleCron(request: Request): Promise<Response> {
   // send, so a version merged after the first preview still gets one; outside
   // that window there is nothing to preview yet.
   if (notice && !inNoticeWindow(GAME_DAY_CRON, new Date())) return NextResponse.json({ ok: true, note: "outside_notice_window" });
+  // Game Day is a regular-season email only (issue #264: the weekly brief
+  // carries the offseason). Read the season before the send gate, so an
+  // offseason Saturday is a quiet exit and never a "[email:preview-only]"
+  // incident for a notice that was never due.
+  let nflError: string | null = null;
+  const nfl = await getNflState().catch((err: unknown) => {
+    nflError = err instanceof Error ? err.message : String(err);
+    return null;
+  });
+  if (!nfl) {
+    console.error("[cron:game-day:skipped]", "nfl_state_unreadable", nflError);
+    return NextResponse.json({ ok: false, error: "nfl_state_unreadable" }, { status: 503 });
+  }
+  if (nfl.season_type !== "regular" || !nfl.week) {
+    console.info("[cron:game-day:exit] regular_season_only", nfl.season_type, nfl.week);
+    return NextResponse.json({ ok: true, note: "regular_season_only" });
+  }
   const slot: SendSlot = { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: slotDate(GAME_DAY_CRON, new Date()) };
   const admin = getAdminClient();
   let gate;
@@ -154,10 +171,6 @@ async function handleCron(request: Request): Promise<Response> {
   const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
   const appUrl = siteOrigin();
 
-  const nfl = await getNflState();
-  if (!nfl || nfl.season_type !== "regular" || !nfl.week) {
-    return NextResponse.json({ ok: true, note: "not_regular_season" });
-  }
   const sendMode = preview ? "preview" : "broadcast";
   // The notice run logs under the notice kind: that row is what lets the send broadcast.
   const sendKind = notice ? noticeKind(slot) : briefSendKind(`game_day_${nfl.season}_w${nfl.week}`, GAME_DAY_TEMPLATE_VERSION, sendMode);

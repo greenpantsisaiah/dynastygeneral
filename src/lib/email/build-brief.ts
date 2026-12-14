@@ -8,7 +8,7 @@
 
 import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
 import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
-import { eliminatedFacts, eliminatedRead, playerFacts } from "@/lib/email/trade-desk/eliminated";
+import { eliminatedFacts, eliminatedRead, offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
@@ -18,7 +18,10 @@ import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
-import type { DeskLeague, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
+import type { DeskLeague, DeskOffseason, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
+import { calcStanding } from "@/lib/strategy/standings";
+import { projectedDraftSlots } from "@/lib/players/future-picks";
+import { isOffseasonType } from "@/lib/email/offseason-brief";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
@@ -364,6 +367,23 @@ export async function buildBriefLeagues(args: {
       } catch (err) {
         console.error(`[${args.logTag}:builds]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
+      // After the regular season (issue #264): how the season ended and next season's facts.
+      let offseason: DeskOffseason | null = null;
+      if (isOffseasonType(args.seasonType)) {
+        try {
+          offseason = await offseasonFacts({
+            kind: base.kind,
+            snap: ctx.snapshot,
+            rosters,
+            winners: await getWinnersBracket(lg.league_id),
+            plan,
+            valueOf: (id) => ctx.pricedPool.playerValuesById[id],
+            playerOf: (id) => playerFacts(players.get(id)),
+          });
+        } catch (err) {
+          console.error(`[${args.logTag}:offseason]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+        }
+      }
       const protectedIds = new Set(plan && isBuildPlan(plan.category) ? plan.keep.map((p) => p.id).filter((id): id is string => !!id) : []);
       const week = await weekFor(protectedIds);
       leagues.push({
@@ -381,6 +401,7 @@ export async function buildBriefLeagues(args: {
         waivers,
         waiverHolds,
         rosteredIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids),
+        offseason,
         myPlayerIds: ((m) => (m ? [...m.player_ids, ...(m.reserve_player_ids ?? []), ...(m.taxi_player_ids ?? [])] : undefined))(ctx.snapshot.rosters.find((r) => r.is_me)),
       });
     } catch (err) {
@@ -390,6 +411,40 @@ export async function buildBriefLeagues(args: {
     }
   }
   return { leagues, resultsWeek };
+}
+
+/**
+ * One league's offseason facts (issue #264), every number from a canonical:
+ * the record and place from the standings sort, the champion from the
+ * Sleeper winners bracket (the p 1 game), the veterans to shop from
+ * offseasonDrops, trades from tradeWindow with no NFL week, and the user's
+ * own next 1st with its slot by final record (projectedDraftSlots).
+ */
+export async function offseasonFacts(args: {
+  kind: LeagueKind;
+  snap: Awaited<ReturnType<typeof buildLeagueContext>>["snapshot"];
+  rosters: Array<{ roster_id: number; settings?: Record<string, unknown> | null }>;
+  winners: Array<{ p?: number | null; w?: number | null; r?: number | null }>;
+  plan: PlanRead | null;
+  valueOf: (id: string) => number | undefined;
+  playerOf: (id: string) => { name: string; position: string | null; age: number | null } | null;
+}): Promise<DeskOffseason> {
+  const me = args.snap.rosters.find((r) => r.is_me) ?? null;
+  const played = me != null && me.wins + me.losses + me.ties > 0;
+  const standing = me && played ? calcStanding(args.rosters, me.roster_id) : null;
+  const final = args.winners.filter((m) => m.p === 1 && typeof m.w === "number").sort((a, b) => (b.r ?? 0) - (a.r ?? 0))[0];
+  const champRoster = final ? args.snap.rosters.find((r) => r.roster_id === final.w) : undefined;
+  const slots = projectedDraftSlots(args.snap.rosters);
+  const own = args.plan?.ownNextFirst ?? null;
+  return {
+    record: me && played ? `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ""}` : null,
+    standing: standing?.rank ?? null,
+    teams: args.snap.total_teams,
+    champion: champRoster ? { label: managerLabel(champRoster), isMe: champRoster.is_me } : null,
+    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf }) : [],
+    tradesOpen: tradeWindow(buildFormatRulesFromSnapshot(args.snap), null).open,
+    ownFirst: own && me ? { season: own.season, holder: own.holder, slot: slots?.get(me.roster_id) ?? null } : null,
+  };
 }
 
 /** Greeting name: never anything that looks like an email address. */
