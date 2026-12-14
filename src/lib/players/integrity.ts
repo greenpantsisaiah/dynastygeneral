@@ -32,6 +32,7 @@ import type { Decision } from "../strategy/decision-synthesis/types";
 import { effectiveStarterReqs } from "../strategy/decision-synthesis/synthesize";
 import { buildFormatRulesFromSnapshot } from "../engine/llm-contract";
 import { runCompletenessSanityChecks, COMPLETENESS_LIMIT } from "./sanity";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type IntegrityKind =
   | "pool_missing_player"
@@ -308,7 +309,7 @@ function runPositionNormalizationCheck(args: {
       // resolve through `playerPosition`; what is left here is IDP or a
       // record with no fantasy position, which no skill-position math reads.
       severity: "warning",
-      headline: `${unknown} player${unknown === 1 ? "" : "s"} on your roster ${unknown === 1 ? "has" : "have"} unrecognized position`,
+      headline: `${countNoun(unknown, "player")} on your roster ${unknown === 1 ? "has" : "have"} unrecognized position`,
       detail: `These players don't count toward starter-requirement math. The engine may report wrong holes (e.g., "fill RB hole" when you actually have an RB the system can't categorize). Likely causes: Sleeper schema change, new position code, or stale player record without a position field.`,
       evidence: `player_ids on roster: ${expected}, counted by position: ${counted}, unaccounted: ${unknown}`,
     },
@@ -617,5 +618,5 @@ export function userFacingIntegrityNotes(issues: IntegrityIssue[], max = 3): str
   );
   if (lines.length <= max) return lines;
   const hidden = lines.length - max;
-  return [...lines.slice(0, max), `${hidden} more data issue${hidden === 1 ? "" : "s"} logged for a fix.`];
+  return [...lines.slice(0, max), `${countNoun(hidden, "more data issue")} logged for a fix.`];
 }

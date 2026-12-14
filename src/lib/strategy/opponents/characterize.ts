@@ -31,6 +31,7 @@ import {
   type AdpFormatKey,
 } from "@/lib/players/projections";
 import { managerLabel } from "@/lib/coach/league-identity";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type TeamLean =
   | "punted_season"
@@ -261,7 +262,7 @@ export function characterizeOpponent(
       reasons: [
         picksCount === 0
           ? `No picks yet (pre-draft)`
-          : `${picksCount} pick${picksCount === 1 ? "" : "s"} so far. very low signal`,
+          : `${countNoun(picksCount, "pick")} so far. very low signal`,
       ],
       trade_implication: tradeImplicationFor("balanced"),
     };

@@ -13,6 +13,7 @@
  */
 
 import type { DraftPickRecord } from "@/lib/strategy/league-state/snapshot";
+import { countNoun } from "@/lib/voice/count-noun";
 
 type Position = "QB" | "RB" | "WR" | "TE";
 
@@ -80,7 +81,7 @@ export function PositionRunWatch({
             Position run watch
           </span>
           <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-            {total} pick{total === 1 ? "" : "s"} made
+            {countNoun(total, "pick")} made
           </span>
         </div>
         {myNextPickNo && (

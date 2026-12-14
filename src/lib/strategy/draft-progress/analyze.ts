@@ -27,6 +27,7 @@ import type {
   ProgressTier,
   ThinAlert,
 } from "./types";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const SCORING_POSITIONS: PositionCode[] = ["QB", "RB", "WR", "TE"];
 const RUN_WINDOW_SIZE = 8;
@@ -220,10 +221,10 @@ function composePositionSummary(args: {
   const { position, have, need, state, bestName } = args;
   if (state === "empty") {
     if (need === 0) return `Optional. None drafted.`;
-    return `No ${position} drafted yet. ${need} starter${need === 1 ? "" : "s"} required.`;
+    return `No ${position} drafted yet. ${countNoun(need, "starter")} required.`;
   }
   if (state === "thin") {
-    return `Starter only (${bestName ?? position}). ${need - have} more starter${need - have === 1 ? "" : "s"} needed.`;
+    return `Starter only (${bestName ?? position}). ${countNoun(need - have, "more starter")} needed.`;
   }
   if (state === "ok") {
     return bestName
@@ -618,7 +619,7 @@ function composeCallouts(args: {
   // Watch-outs: empty needed positions and bottom-quartile rank
   for (const d of position_diagnostic) {
     if (d.state === "empty" && d.need > 0) {
-      watch_outs.push(`${d.position} untouched. ${d.need} starter${d.need === 1 ? "" : "s"} still required.`);
+      watch_outs.push(`${d.position} untouched. ${countNoun(d.need, "starter")} still required.`);
     }
   }
   if (leagueRankMetric.tier === "off_track" && !leagueRankMetric.ungraded) {

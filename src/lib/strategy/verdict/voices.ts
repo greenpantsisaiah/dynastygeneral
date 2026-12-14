@@ -23,6 +23,7 @@
 
 import type { VerdictHorizon } from "./decay";
 import { formatOdds, formatShare, printedPct } from "./format-odds";
+import { pluralize } from "@/lib/voice/count-noun";
 
 /**
  * Title odds against an average team's share, compared AS PRINTED. The line
@@ -148,7 +149,7 @@ export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?:
   // value (2026-11-26: "keeps about 4" read against "worth about 24").
   const keptClause = Math.round(gain) < 1
     ? "avoids almost no offseason value drop"
-    : `avoids about ${pts(gain)} value point${Math.round(gain) === 1 ? "" : "s"} of offseason drop`;
+    : `avoids about ${pts(gain)} ${pluralize(Math.round(gain), "value point")} of offseason drop`;
   return {
     voice: "moneyball",
     stance,

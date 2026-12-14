@@ -21,6 +21,7 @@ import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, type LeagueLineup, type LineupPanel } from "./lineup";
 import { andList, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", gold: "#F2A93B", goldBg: "#FFF3DB", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -52,7 +53,6 @@ export interface MovesArgs {
   appUrl?: string;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const ctTime = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(d);
 
@@ -197,12 +197,12 @@ export function movesSummary(a: MovesArgs) {
   const open = states.filter((s) => s.open);
   // The check count is the inactives table's rows (one per starter and deadline), never a literal (#495, AI3).
   const checkCount = ifOutRows(checks).length;
-  const checkPart = checkCount === 1 ? `1 check at ${checks[0].by}` : checkCount > 1 ? `${plural(checkCount, "check")}, first at ${checks[0].by}` : "";
+  const checkPart = checkCount === 1 ? `1 check at ${checks[0].by}` : checkCount > 1 ? `${countNoun(checkCount, "check")}, first at ${checks[0].by}` : "";
   const lineupSummary = moves.length || checks.length
-    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checkPart].filter(Boolean).join(", ")
+    ? [moves.length ? `${countNoun(moves.length, "move")} now` : "", checkPart].filter(Boolean).join(", ")
     : missed.length ? "nothing left to change" : "every lineup is set";
-  const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
-  const offers = trades.length ? `${plural(trades.length, "offer")} worth sending` : "nothing worth sending";
+  const waiverSummary = claims.length ? `${countNoun(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
+  const offers = trades.length ? `${countNoun(trades.length, "offer")} worth sending` : "nothing worth sending";
   const tradeSummary = open.length ? `open in ${open.length} of ${states.length} leagues, ${offers}` : states.length ? "closed in every league" : offers;
   const tradeNote = (() => {
     const lines: string[] = [];
@@ -215,7 +215,7 @@ export function movesSummary(a: MovesArgs) {
     return lines.join(" ");
   })();
   // The panel's kicker: the analysts are shown only where they split (option A).
-  const agree = moves.length ? (holds.length ? `Analysts split on ${plural(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : `all ${moves.length}`}`) : "";
+  const agree = moves.length ? (holds.length ? `Analysts split on ${countNoun(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : `all ${moves.length}`}`) : "";
   return { moves, checks, holds, decided, missed, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks) };
 }
 
