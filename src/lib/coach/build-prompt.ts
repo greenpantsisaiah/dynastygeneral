@@ -58,7 +58,7 @@ import {
 } from "@/lib/strategy/opponents/observe";
 import { buildOpponentTradeHistory } from "@/lib/strategy/opponents/trade-history";
 import { resolveRookieRounds } from "@/lib/players/future-picks";
-import { yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
+import { roundsYouHold, yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
 import {
   groupNotesByOpponent,
   readOpponentNotesForLeague,
@@ -1125,6 +1125,8 @@ export type CoachPrompt =
       statusedPlayers: StatusedPlayer[];
       /** Opponents holding the user's own picks, for the post-model own-pick-ask check. */
       pickStakes: Map<number, HolderStake>;
+      /** Rounds the user still owns a pick of (an unyeared "your 1st" is then ambiguous). */
+      roundsYouHold: Set<number>;
     };
 
 export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachPrompt> {
@@ -1641,6 +1643,15 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         prices: opContext.pricing.future_pick_values,
       })
     : new Map<number, HolderStake>();
+  const myRoundsHeld = me
+    ? roundsYouHold({
+        myRosterId: me.roster_id,
+        rosterIds: standingRows.map((r) => r.roster_id),
+        tradedPicks: snapshot.draft.traded_picks,
+        season: snapshot.season,
+        rounds: resolveRookieRounds(snapshot.draft.rounds),
+      })
+    : new Set<number>();
   // League state on EVERY turn (not only inside the flagged
   // contend_or_sell verdict): trade window from the tradeWindow canonical
   // plus the season clock. See src/lib/coach/trade-closed.ts.
@@ -2454,6 +2465,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       ),
     ],
     pickStakes,
+    roundsYouHold: myRoundsHeld,
     lineupUnread: !!me && !coachLineup.call && !coachLineup.skipped && leagueState.season_type === "regular",
   };
 }

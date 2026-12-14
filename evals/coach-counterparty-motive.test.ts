@@ -12,7 +12,7 @@
  */
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { findOwnPickAsks, ownPickAskCorrection, slotTier, yourPicksHeldByOthers, type HolderStake } from "../src/lib/players/pick-stakes";
+import { findOwnPickAsks, ownPickAskCorrection, roundsYouHold, slotTier, yourPicksHeldByOthers, type HolderStake } from "../src/lib/players/pick-stakes";
 
 let passed = 0;
 let failed = 0;
@@ -66,8 +66,18 @@ async function main() {
     "Ask for his 2028 1st and a young WR instead.",
     "He wants your 2027 1st to land higher.",
     "Ask Chris for his own 2027 2nd.",
+    "Chris will want your 1st, so lead with Pickens.",
+    "Offer Stroud and add your 1st to close the gap.",
+    "Offer Stroud plus your 2028 1st.",
+    "Include your 2027 1st only if he adds Pickens.",
   ];
   for (const r of good) check(`does not flag: "${r}"`, findOwnPickAsks(r, stakes).length === 0);
+  check("flags: \"Get your 2027 first back in the deal.\"", findOwnPickAsks("Get your 2027 first back in the deal.", stakes).length === 1);
+  const youHold = roundsYouHold({ myRosterId: ISAIAH, rosterIds: rosters.map((r) => r.roster_id), tradedPicks: [{ season: "2027", round: 1, original_owner: ISAIAH, current_owner: CHRIS }], season: "2026", rounds: 4 });
+  check("the user still holds a 1st in a later season", youHold.has(1));
+  check("unyeared ask is ambiguous when the user holds another 1st", findOwnPickAsks("Ask Chris for your 1st and a 2nd.", stakes, youHold).length === 0);
+  check("unyeared ask flags when the user holds no other 1st", findOwnPickAsks("Ask Chris for your 1st and a 2nd.", stakes, new Set()).length === 1);
+  check("\"back\" always flags, even unyeared", findOwnPickAsks("Get your 1st back and you're set.", stakes, youHold).length === 1);
   const corr = ownPickAskCorrection(findOwnPickAsks(bad[0], stakes), () => "Tight Cheeks Shop (chris-stidham)");
   check("correction names the holder and the slot", corr.includes("Tight Cheeks Shop (chris-stidham) holds your 2027 1st (1.01 by current standings)"), corr);
   check("no stakes, no check", findOwnPickAsks(bad[0], new Map<number, HolderStake>()).length === 0);

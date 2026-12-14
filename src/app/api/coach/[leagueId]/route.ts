@@ -339,7 +339,7 @@ export async function POST(
   // Post-model own-pick check (pick-stakes.ts): a reply that tells the user
   // to ask for their own pick back from the manager who holds it (and gains
   // when the user loses) gets a correction and opens an incident.
-  const ownPickAsks = findOwnPickAsks(rawText, built.pickStakes);
+  const ownPickAsks = findOwnPickAsks(rawText, built.pickStakes, built.roundsYouHold);
   if (ownPickAsks.length > 0) {
     console.error("[coach:own-pick-ask]", JSON.stringify({ leagueId, picks: ownPickAsks.map((p) => p.pick) }));
   }

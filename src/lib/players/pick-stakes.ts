@@ -119,32 +119,48 @@ function motiveLine(picks: PickStake[]): string {
   return `Holds your own ${list}. They gain when you lose: a weaker lineup for you this season moves that pick up.${swing} They will not give it back, so asks come from their other assets, and a deal that costs you points this season is worth more to them than its player value alone.`;
 }
 
-const ROUND_WORD = "(1st|2nd|3rd|4th|first|second|third|fourth)";
-const ASK_OWN_PICK = new RegExp(
+const ROUND_WORD = "(?:1st|2nd|3rd|4th|first|second|third|fourth)";
+const YOUR_PICK = `\\byour (?:own )?(?:20\\d\\d )?${ROUND_WORD}`;
+/**
+ * Only an ASK frame counts. "Chris will want your 1st" is the motive the
+ * prompt asks Coach to state, and "add / plus / include your 1st" gives a
+ * pick away; neither asks for one back (design-qa on #611, 2026-12-11).
+ */
+const ASK_FRAME = new RegExp(`\\b(?:ask(?:ing)?(?: \\w+)? for|ask(?:ing)? \\w+ (?:to send|to return|to give)|request(?:ing)?|demand(?:ing)?|insist(?:ing)? on)\\b[^.\\n]{0,60}${YOUR_PICK}\\b|\\b(?:ask|counter)\\s*:[^.\\n]{0,40}\\bfor\\b[^.\\n]{0,60}${YOUR_PICK}\\b`, "i");
+/** "...your 1st back" or "...pick back": a pick only comes back from whoever holds it. */
+const BACK_FRAME = new RegExp(
   [
-    `\\b(ask|get|request|demand|include|require|insist|plus|add|want|counter|recoup|reclaim)\\b[^.\\n]{0,60}\\byour (own )?(20\\d\\d )?${ROUND_WORD}\\b`,
-    `\\byour (own )?(20\\d\\d )?${ROUND_WORD}( round)?( pick)? back\\b`,
-    `\\b(get|ask for|request|reclaim|recoup)\\b[^.\\n]{0,30}\\b(own )?(1st|first|pick)s? back\\b`,
+    `${YOUR_PICK}(?: round)?(?: pick)? back\\b`,
+    `\\b(?:get|ask(?:ing)? for|request|reclaim|recoup)\\b[^.\\n]{0,30}\\b(?:own )?(?:1st|first|pick)s? back\\b`,
+    `\\b(?:get|reclaim|recoup)\\b[^.\\n]{0,40}${YOUR_PICK}\\b[^.\\n]{0,40}\\bfrom\\b`,
   ].join("|"),
   "i",
 );
+const YOUR_PICK_PARTS = new RegExp(`\\byour (?:own )?(20\\d\\d )?(1st|2nd|3rd|4th|first|second|third|fourth)\\b`, "i");
 
 const ROUND_OF: Record<string, number> = { "1st": 1, first: 1, "2nd": 2, second: 2, "3rd": 3, third: 3, "4th": 4, fourth: 4 };
 
 /**
  * Post-model check: sentences that tell the user to ask for one of their own
  * picks back from the manager who holds it. Returns the held picks named.
+ *
+ * `roundsYouHold`: rounds the user still owns a pick of in some season. An
+ * ask with no year and no "back" ("ask for your 1st") is ambiguous when the
+ * user holds another pick of that round, so it is not flagged.
  */
-export function findOwnPickAsks(reply: string, stakes: Map<number, HolderStake>): PickStake[] {
+export function findOwnPickAsks(reply: string, stakes: Map<number, HolderStake>, roundsYouHold: ReadonlySet<number> = new Set()): PickStake[] {
   if (stakes.size === 0) return [];
   const held = [...stakes.values()].flatMap((s) => s.picks);
   const hits: PickStake[] = [];
   for (const sentence of reply.split(/(?<=[.!?])\s+|\n+/)) {
-    const m = sentence.match(ASK_OWN_PICK);
+    const back = sentence.match(BACK_FRAME);
+    const ask = back ? null : sentence.match(ASK_FRAME);
+    const m = back ?? ask;
     if (!m) continue;
-    const roundWord = (m[4] ?? m[7] ?? "").toLowerCase();
-    const round = ROUND_OF[roundWord] ?? 1;
-    const year = sentence.match(/\b(20\d\d)\b/)?.[1] ?? null;
+    const parts = m[0].match(YOUR_PICK_PARTS);
+    const round = parts ? ROUND_OF[parts[2].toLowerCase()] ?? 1 : 1;
+    const year = parts?.[1]?.trim() || null;
+    if (ask && !year && roundsYouHold.has(round)) continue;
     for (const p of held) {
       if (p.round !== round) continue;
       if (year && p.season !== year) continue;
@@ -152,6 +168,25 @@ export function findOwnPickAsks(reply: string, stakes: Map<number, HolderStake>)
     }
   }
   return hits;
+}
+
+/** Rounds the user still owns at least one pick of, across the seasons Sleeper trades. */
+export function roundsYouHold(args: {
+  myRosterId: number;
+  rosterIds: number[];
+  tradedPicks: TradedPick[];
+  season: string;
+  rounds: number;
+}): Set<number> {
+  const out = new Set<number>();
+  const year = parseInt(args.season, 10);
+  if (!Number.isFinite(year)) return out;
+  for (let s = year + 1; s <= year + STAKE_SEASONS; s++) {
+    for (const p of ownedPicksWithOrigin({ rosterId: args.myRosterId, rosterIds: args.rosterIds, tradedPicks: args.tradedPicks, season: String(s), rounds: args.rounds })) {
+      out.add(p.round);
+    }
+  }
+  return out;
 }
 
 export function ownPickAskCorrection(hits: PickStake[], holderName: (pick: PickStake) => string): string {
