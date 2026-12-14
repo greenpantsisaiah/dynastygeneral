@@ -19,7 +19,7 @@ import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { postureFromRanks } from "../src/lib/strategy/posture/rules";
 import {
-  PLAN_NAME, PLAN_ORDER, distanceLine, distanceToNextPlan, planDefinition, planJob, planLineupNote, planMap, planMeans, planName, planVerdict, rankBar,
+  PLAN_NAME, PLAN_ORDER, distanceLine, isBuildPlan, distanceToNextPlan, planDefinition, planJob, planLineupNote, planMap, planMeans, planName, planVerdict, rankBar,
 } from "../src/lib/strategy/posture/plan";
 import { tradeReopens } from "../src/lib/strategy/verdict/trade-window";
 import type { PostureCategory } from "../src/lib/strategy/posture/types";
@@ -115,6 +115,8 @@ async function main() {
   check("a contender that leads the title race is ahead", planVerdict({ ...base, category: "contender", titleRace: "lead" })?.label === "Ahead of plan");
   check("a contender under an average team's share is behind", planVerdict({ ...base, category: "contender", contending: false })?.label === "Behind plan");
   check("a contender otherwise is on plan", planVerdict({ ...base, category: "contender" })?.label === "On plan");
+  check("a win-now push out of the title race is behind, never on plan (#676)", planVerdict({ ...base, category: "win_now", outOfRace: true })?.kind === "behind");
+  check("a build plan out of the title race keeps its build verdict", planVerdict({ ...base, category: "rebuilder", outOfRace: true })?.label === "On plan");
 
   console.log("5. When trades reopen");
   const r = tradeReopens({ playoffWeekStart: 15, playoffTeams: 6, seasonStartDate: "2026-09-09" });
@@ -296,6 +298,30 @@ async function main() {
   const fk = byName("Finders Keepers")!;
   const fkCard = planCardFor(fk, fk.plan!, ns.season_start_date ?? null, null, false, { now });
   check("Finders Keepers (3-10, trades closed): the hold names its 1st at 1.01, labelled by current standings", fkCard.pickSlots === "By current standings, your 2027 1st projects 1.01 (your own, 3-10)." && fkCard.move.kind === "hold" && fk.plan!.record.wins === 3, fkCard.pickSlots ?? "none");
+  // #676: a team out of the title race (eliminated or consolation) never reads a bracket line, on the brief or the page.
+  // The committed snapshot is captured before week 15; the Tue Dec 15 send reads the posted bracket (week 14 final).
+  const sendDec15 = new Date("2026-12-15T13:00:00Z");
+  Object.assign(console, { warn: () => {}, error: () => {}, log: () => {} });
+  const wk15 = await buildBriefLeagues({ username: "izzydabomb", season: ns.season, nflWeek: 15, seasonType: ns.season_type, logTag: "eval", now: sendDec15 });
+  const brief15 = composeWeeklyBrief({
+    ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
+    sleeperUsername: snap.user.username, tier: "pro", leagues: wk15.leagues, resultsWeek: wk15.resultsWeek, nflWeek: 15, seasonStartDate: ns.season_start_date, season: ns.season,
+    appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street (eval)", sendDate: sendDec15, preview: true,
+  });
+  Object.assign(console, quiet);
+  const outLeagues = wk15.leagues.filter((l) => l.plan && (l.playoff?.status.kind === "eliminated" || l.playoff?.status.kind === "consolation"));
+  check("week 15: Finders Keepers is a win plan out of the title race", outLeagues.some((l) => l.leagueName.startsWith("Finders Keepers") && l.plan!.category === "win_now" && l.playoff!.status.kind === "eliminated"), outLeagues.map((l) => `${l.leagueName}:${l.playoff!.status.kind}`).join(", "));
+  for (const l of outLeagues) {
+    for (const named of [true, false]) {
+      const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, named, { now: sendDec15 });
+      const words = [c.verdictLine ?? "", c.statLine, c.move.text, c.rootLine ?? "", c.pickSlots ?? ""].join(" ");
+      check(`week 15, ${l.leagueName.trim()} (${l.playoff!.status.kind}, ${named ? "brief" : "page"}): no bracket line, and a win plan is not On plan`, !/bracket|this week's test/.test(words) && (isBuildPlan(l.plan!.category) || c.verdict?.kind !== "on_plan"), `${c.verdict?.label}: ${words}`);
+    }
+  }
+  check("week 15 brief: no plan tells an out-of-race team the bracket is this week's test", !/bracket in (Finders Keepers|Europa|12 Man\.|Dynasty Disasters)/.test(brief15.text), brief15.text.match(/Built to win[^\n]*/g)?.join(" | "));
+  check("week 15 brief: Finders Keepers' plan says it is out of the title race, as its week line does", /Built to win, but out of the title race in Finders Keepers/.test(brief15.text) && /Finders Keepers[^\n]*Out of the playoffs/.test(brief15.text));
+  const fcIn = wk15.leagues.find((l) => l.leagueName.startsWith("The Final Countdown"))!;
+  check("week 15: a contender still in the bracket keeps its bracket line", /bracket in The Final Countdown is this week's test/.test(brief15.text) || fcIn.playoff?.status.kind !== "bye", fcIn.playoff?.status.kind);
   const euCard = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, true, { now });
   check("Europa (Tank, trades closed): the hold names the 1st's projected slot", /By current standings in Europa, your 2027 1st projects 1\.\d\d/.test(euCard.pickSlots ?? ""), euCard.pickSlots ?? "none");
   const tw = byName("12 Man.")!;
