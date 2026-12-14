@@ -204,6 +204,8 @@ async function main() {
     check("on Sat Dec 12 the hold still names Mon Dec 14 as ahead, never a past Thursday (#620)", ddSat.move.text.includes("trades close Mon Dec 14, 12:00 PM CT") && !/Thu Dec 10/.test(ddSat.move.text), ddSat.move.text);
     const ddAfter = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-14T19:00:00Z") });
     check("after Mon Dec 14, noon CT the hold says the safe trade time has passed", /the safe time to trade, Mon Dec 14, 12:00 PM CT, has passed/.test(ddAfter.move.text) && !/trades close/.test(ddAfter.move.text), ddAfter.move.text);
+    // design-qa on #628: a dynasty card keeps its reopen date through the passed day (no lose-then-regain flicker).
+    check("after Mon Dec 14, noon CT the dynasty hold still names when trades reopen", /trades reopen about \w{3} \w{3} \d+/.test(ddAfter.move.text), ddAfter.move.text);
   } else {
     check("Dynasty Disasters' trade window is open through week 14 in the snapshot", false, JSON.stringify(ddTw));
   }

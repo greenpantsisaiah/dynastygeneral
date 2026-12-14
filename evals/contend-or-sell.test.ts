@@ -235,6 +235,8 @@ check("null deadline is open", tradeWindow({ best_ball: false, trade_deadline_we
 {
   const label = (t: "redraft" | "keeper" | "dynasty") => { const w = tradeWindow({ best_ball: false, trade_deadline_week: 12, league_type: t }, 14); return w.open ? "" : w.label; };
   check("redraft past the deadline: trades are done for the season, no offseason", /Trades are done for this season/.test(label("redraft")) && !/offseason/.test(label("redraft")), label("redraft"));
+  // design-qa on #628: an eliminated redraft team has no lineup lever, so the label never points at one.
+  check("redraft past-deadline label never names a lineup lever", !/lineup|lever/i.test(label("redraft")), label("redraft"));
   check("dynasty and keeper past the deadline keep the offseason line", /offseason/.test(label("dynasty")) && /offseason/.test(label("keeper")));
   // Real-league snapshot: every redraft league (777., Imaginary Football) reads its type from Sleeper settings.
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });

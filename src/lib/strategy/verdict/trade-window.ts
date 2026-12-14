@@ -52,7 +52,7 @@ export function tradeWindow(
       // Redraft rosters reset, so there is no offseason trading to promise (#580). Unknown type keeps the old line.
       label:
         rules.league_type === "redraft"
-          ? `Trade deadline passed after week ${deadline}. Trades are done for this season; your lever is the lineup.`
+          ? `Trade deadline passed after week ${deadline}. Trades are done for this season.`
           : `Trade deadline passed after week ${deadline}, so there is nothing to buy or sell until the offseason.`,
     };
   }

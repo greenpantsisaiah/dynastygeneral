@@ -45,7 +45,7 @@ export interface PlanClock {
   playoffPct: number | null;
   /** A trade this week's card or call names: a sale the user can make now. */
   sale: { player: string; buyer: string } | null;
-  /** When trades lock (the safe trade-by: the deadline week's first kickoff), while they are open; `passed` once that time is behind the render (tradeByAt). */
+  /** When trades lock (the safe trade-by: the deadline week's last game day at noon CT), while they are open; `passed` once that time is behind the render (tradeByAt). */
   tradeBy?: { label: string; iso: string; passed?: boolean } | null;
   /** The next weekly brief ("Tue Dec 15"), the plan's next check. */
   nextBrief?: { label: string; iso: string } | null;
@@ -197,7 +197,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     move = { kind: "hold", text: `Hold: ${closed}${reopen}.${lever}${sellTail}` };
   } else if (clock.tradeBy?.passed) {
     // The safe trade-by is behind us while Sleeper's week still reads the deadline week (#623): past tense, no "next check".
-    move = { kind: "hold", text: `Hold: ${lg}the safe time to trade, ${clock.tradeBy.label}, has passed, so this season's trade checks are done.` };
+    move = { kind: "hold", text: `Hold: ${lg}the safe time to trade, ${clock.tradeBy.label}, has passed, so this season's trade checks are done${clock.reopenLabel ? `; trades reopen about ${clock.reopenLabel}` : ""}.` };
   } else if (clock.noSaleRead) {
     // Trades open but nothing was priced (a league with no deadline, in the playoffs): never "no sale clears the bar".
     const why = clock.inBracket ? ", because sale reads pause during the fantasy playoffs" : "";
