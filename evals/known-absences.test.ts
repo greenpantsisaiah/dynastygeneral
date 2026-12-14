@@ -133,7 +133,7 @@ console.log("\n── a short hot streak is not the replacement (2026-12-04, 777
   // 3 games at 31 against a bench of 8 read 19.5, below the starter.
   const mk = (pts: Record<string, number>) => ({ roster_id: 1, matchup_id: 1, points: 0, players: Object.keys(pts), starters: [], players_points: pts }) as unknown as SleeperMatchup;
   const weeks: Record<number, SleeperMatchup[]> = { 1: [mk({ hot: 31 })], 2: [mk({ hot: 31 })], 3: [mk({ hot: 31, steady: 12 })], 4: [mk({ steady: 12 })] };
-  const raw = replacementPpg(weeks, 1, ["hot", "steady"], 5);
+  const raw = replacementPpg(weeks, 1, ["hot", "steady"], 5, null);
   check("raw averages pick the 3-game streak", raw.player_id === "hot" && near(raw.ppg, 31));
   const shrunk = replacementPpg(weeks, 1, ["hot", "steady"], 5, 8);
   check("shrunk toward the bench level, the streak reads 19.5", shrunk.player_id === "hot" && near(shrunk.ppg, (3 * 31 + 3 * 8) / 6), JSON.stringify(shrunk));
