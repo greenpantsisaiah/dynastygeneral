@@ -37,13 +37,7 @@ const ROOT = join(__dirname, "..");
 const SCAN = ["src/app", "src/components", "src/lib/email", "src/lib/share", "src/lib/decisions", "src/lib/home"];
 
 // Known debt at 2026-11-28 (#207). Shrink only.
-const KNOWN_DEBT = new Set([
-  "src/app/account/shared-verdicts/shared-verdict-row.tsx",
-  "src/app/t/[code]/opengraph-image.tsx",
-  "src/app/t/[code]/page.tsx",
-  "src/components/decision/result-card.tsx",
-  "src/components/league/league-spectrum.tsx",
-]);
+const KNOWN_DEBT = new Set<string>([]);
 
 const CONFIDENCE_RENDER = /%\s*confiden(ce|t)\b/i;
 

@@ -75,9 +75,6 @@ export function PickResult({
           <StrategyBadge fit={result.strategy_fit} />
           {mode === "stub" && <ActionBadge label="Dev stub" tone="muted" />}
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          {Math.round(result.confidence * 100)}% confidence
-        </span>
       </div>
       <div className="px-5 pb-5 pt-3 text-xl font-semibold leading-tight text-foreground">
         {result.recommendation}
@@ -129,7 +126,6 @@ export function TradeIncomingResult({
     wait: "muted",
   };
   const verdictText = formatIncomingVerdict(result);
-  const confidencePct = Math.round(result.confidence * 100);
   return (
     <div className="overflow-hidden rounded-lg border border-border-strong bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
@@ -140,9 +136,6 @@ export function TradeIncomingResult({
           {mode === "stub" && <ActionBadge label="Dev stub" tone="muted" />}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-            {confidencePct}% confidence
-          </span>
           <VerdictCopyButton text={verdictText} />
           {shareContext && (
             <ShareVerdictButton
@@ -151,7 +144,7 @@ export function TradeIncomingResult({
               output={result as unknown as Record<string, unknown>}
               input={shareContext.input ?? null}
               teamDisplay={shareContext.teamDisplay ?? null}
-              confidencePct={confidencePct}
+              confidencePct={null}
             />
           )}
         </div>
@@ -295,7 +288,6 @@ export function TradeOutboundResult({
   };
 }) {
   const verdictText = formatOutboundVerdict(result);
-  const confidencePct = Math.round(result.confidence * 100);
   return (
     <div className="overflow-hidden rounded-lg border border-border-strong bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
@@ -304,9 +296,6 @@ export function TradeOutboundResult({
           {mode === "stub" && <ActionBadge label="Dev stub" tone="muted" />}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-            {confidencePct}% confidence
-          </span>
           <VerdictCopyButton text={verdictText} />
           {shareContext && (
             <ShareVerdictButton
@@ -315,7 +304,7 @@ export function TradeOutboundResult({
               output={result as unknown as Record<string, unknown>}
               input={shareContext.input ?? null}
               teamDisplay={shareContext.teamDisplay ?? null}
-              confidencePct={confidencePct}
+              confidencePct={null}
             />
           )}
         </div>
@@ -376,9 +365,6 @@ export function StrategyResult({
           <ActionBadge label={result.state} tone={stateTone[result.state]} />
           {mode === "stub" && <ActionBadge label="Dev stub" tone="muted" />}
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          {Math.round(result.confidence * 100)}% confidence
-        </span>
       </div>
       <div className="px-5 pb-5 pt-3 text-xl font-semibold leading-tight text-foreground">
         Current build: {result.state}
@@ -490,11 +476,10 @@ function CalibrationFooter() {
 // ── Verdict text formatters (for league-chat sharing) ─────────────────────
 
 function formatIncomingVerdict(r: TradeIncomingOutput): string {
-  const conf = Math.round(r.confidence * 100);
   const lines: string[] = [
     `Trade verdict via Dynasty General`,
     ``,
-    `${r.action.toUpperCase()} (${conf}% confidence · ${r.leverage} leverage · ${r.strategy_fit.replace(/_/g, " ")})`,
+    `${r.action.toUpperCase()} (${r.leverage} leverage · ${r.strategy_fit.replace(/_/g, " ")})`,
     ``,
     r.recommendation,
     ``,
@@ -527,11 +512,10 @@ function formatIncomingVerdict(r: TradeIncomingOutput): string {
 }
 
 function formatOutboundVerdict(r: TradeOutboundOutput): string {
-  const conf = Math.round(r.confidence * 100);
   const lines: string[] = [
     `Trade attack via Dynasty General`,
     ``,
-    `${r.attack_angle} (${conf}% confidence · ${r.leverage} leverage)`,
+    `${r.attack_angle} (${r.leverage} leverage)`,
     ``,
     `Opponent read: ${r.opponent_read}`,
     ``,
