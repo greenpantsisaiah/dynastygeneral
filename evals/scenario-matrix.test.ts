@@ -729,6 +729,18 @@ async function main() {
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             const l = leagues.find((x) => x.leagueId === lid);
             check(`${sc.name}: ${pc.role} bracket line in ${l?.leagueName}`, !!l?.playoff && pc.line.test(l.playoff.line), l?.playoff?.line ?? "no playoff line");
+            // #644: a team in the title race gets its path (seed, bye or opponent, game and title chances) from the one DeskPlayoff, on the plan card hold too.
+            if (pc.role === "alive" || pc.role === "bye") {
+              const { playoffPath } = await import("../src/lib/strategy/verdict/playoff-path");
+              const { fmtPct } = await import("../src/lib/email/trade-desk/league-week");
+              const path = playoffPath(l?.playoff);
+              const o = l?.playoff?.odds;
+              check(`${sc.name}: ${pc.role} has a seed in ${l?.leagueName}`, typeof l?.playoff?.seed === "number", String(l?.playoff?.seed));
+              check(`${sc.name}: ${pc.role} path line in ${l?.leagueName}`, !!path && /^Seed \d+, /.test(path.line), path?.line ?? "no path");
+              if (o?.alive) check(`${sc.name}: ${pc.role} path prints the loader's title chance in ${l?.leagueName}`, !!path?.line.includes(`${fmtPct(o.title_pct)} to win the title`), path?.line ?? "");
+              if (pc.role === "alive") check(`${sc.name}: alive path names the opponent in ${l?.leagueName}`, !!l?.playoff?.opponent && !!path?.line.includes(l.playoff.opponent), path?.line ?? "");
+              if (pc.role === "bye") check(`${sc.name}: bye path says bye and has no game chance in ${l?.leagueName}`, !!path && path.bye && path.gamePct == null && /bye/i.test(path.line), path?.line ?? "");
+            }
             if (pc.result) {
               const r = l?.playoff?.result;
               const t = r ? `${r.won == null ? "T" : r.won ? "W" : "L"} ${r.my.toFixed(1)}-${r.opp.toFixed(1)} in ${r.game}${r.outcome ? `, ${r.outcome}` : ""}` : "no result";

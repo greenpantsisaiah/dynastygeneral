@@ -32,6 +32,8 @@ export interface PlanClock {
    * number prints), so the plan prints none either.
    */
   inBracket?: boolean;
+  /** A team still in the title race: its path (playoffPath(...).line), printed in the hold in place of "Playoffs start". */
+  pathLine?: string | null;
   /** The league's trade rules did not load this week, so whether trades are open is unknown: the move says so. */
   noRead?: boolean;
   /**
@@ -207,6 +209,13 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     move = { kind: "hold", text: `Hold: ${lg}no sale clears the bar, and trades close ${clock.tradeBy.label}, before the next brief, so this is the season's last trade check.` };
   } else {
     move = { kind: "hold", text: `Hold: ${lg}no sale clears the bar this week, and the next check is ${clock.nextBrief ? `the brief on ${clock.nextBrief.label}` : "the next brief"}.` };
+  }
+
+  // A bracket team's hold names its path: seed or bye, opponent, game and title chances (#644).
+  if (clock.pathLine && move.kind === "hold") {
+    const lever = " This week's lever is the lineup.";
+    const had = move.text.includes(lever);
+    move = { ...move, text: `${move.text.replace(lever, "")} Your path: ${clock.pathLine}${had ? lever : ""}` };
   }
 
   const rootLine = p.rootAgainst.length
