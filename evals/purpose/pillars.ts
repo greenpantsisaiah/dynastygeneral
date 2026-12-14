@@ -198,6 +198,13 @@ export const PILLARS: Pillar[] = [
         test: "evals/game-day.test.ts",
       },
       {
+        id: "one-hole-one-player",
+        story: "Europa: Quinshon Judkins is Out and the best healthy player on the bench is projected 3.9 points. Isaiah reads the lineup fix and the brief's claim for that hole.",
+        passes_when: "One rule names the free agent for a hole (the Out starter's backup, then this week's projection, then recent points), and he is named over a healthy bench fit only when projected 2 or more points above it. A backup's number is labelled as the Out starter's, never printed as his own.",
+        status: "live",
+        test: "evals/one-free-agent-pick.test.ts",
+      },
+      {
         id: "lineup-page-stays-in-app",
         story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more.",
         passes_when: "The lineup page's main button opens our 12 Man. league page as him, Coach opens on that lineup, and Sleeper is only a secondary link that names no league, at 390px and desktop.",

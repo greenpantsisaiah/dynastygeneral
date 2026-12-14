@@ -10,7 +10,7 @@
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { buildConfirmUrl } from "@/lib/auth/signin-link";
-import { journeyAccount, journeyAuth } from "@/lib/auth/journey-signin";
+import { journeyAccount, journeyAuth, journeyLinkSecret, journeyLinkTag } from "@/lib/auth/journey-signin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     }
     const next = url.searchParams.get("next") ?? "/home";
     return NextResponse.json(
-      { ok: true, confirm_url: buildConfirmUrl(url.origin, tokenHash, next) },
+      { ok: true, confirm_url: buildConfirmUrl(url.origin, tokenHash, next, journeyLinkTag(tokenHash, journeyLinkSecret({ HEALTH_TOKEN: process.env.HEALTH_TOKEN, VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET }))) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (err) {

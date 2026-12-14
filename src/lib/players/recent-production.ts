@@ -191,6 +191,8 @@ export interface ProjectedWeeks {
   weeks: number;
   /** Mean projected points over the weeks the source answered (0 when none). */
   perWeek: number;
+  /** Projected points for the first coming week (0 when he has no row); null when that week's read failed. */
+  next?: number | null;
 }
 
 /**
@@ -204,7 +206,8 @@ export function projectedReader(byWeek: readonly WeekPoints[]): (id: string) => 
   if (weeks.length === 0) return () => null;
   return (id) => {
     const pts = weeks.map((w) => w.get(id) ?? 0);
-    return { of: weeks.length, weeks: pts.filter((p) => p >= PROJECTED_PLAYS_PTS).length, perWeek: pts.reduce((s, p) => s + p, 0) / weeks.length };
+    const next = byWeek[0] && byWeek[0].size > 0 ? (byWeek[0].get(id) ?? 0) : null;
+    return { of: weeks.length, weeks: pts.filter((p) => p >= PROJECTED_PLAYS_PTS).length, perWeek: pts.reduce((s, p) => s + p, 0) / weeks.length, next };
   };
 }
 
