@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "../src/lib/email/lint-policy";
-import { repeatedSentences, visibleText } from "../src/lib/email/trade-desk/lint";
+import { bannedCopy, repeatedSentences, visibleText } from "../src/lib/email/trade-desk/lint";
 import { sendWithRateLimitRetry, isRateLimited, RATE_LIMIT_RETRIES } from "../src/lib/email/send-retry";
 
 let passed = 0;
@@ -56,6 +56,13 @@ for (const r of [
   "uses the background: shorthand, which Gmail strips (use background-color)",
   'button "Open the league" text contrast 3.1:1 is under 4.5:1',
 ]) check(`warns: ${r}`, classifyLint([r]).warn.length === 1);
+
+// Dec 12 snapshot: the welcome lint flagged "Finders Keepers (Win-now push)" while the brief lint passed it.
+// One exemption list for every email lint: user names and our plan names are never policed, our own words are.
+console.log("\n── one exemption list for every email lint ──");
+check("a plan name never trips the push rule", bannedCopy(["Finders Keepers (Win-now push)"], []).length === 0);
+check("a user's name never trips the copy rules", bannedCopy(["Team Push It! won"], ["Team Push It!"]).length === 0);
+check("our own push still trips it", bannedCopy(["Time to push for the title."], []).includes('contains the word "push"'));
 
 console.log("\n── compliance and correctness findings hold ──");
 for (const r of [

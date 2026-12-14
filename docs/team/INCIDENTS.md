@@ -17,7 +17,7 @@ All faults land in one deduped incident log (`src/lib/ops/incidents.ts`, Upstash
 
 | Source | How it is captured |
 |---|---|
-| `server_error` | `onRequestError` in `src/instrumentation.ts` (every uncaught server error, by route) |
+| `server_error` | `onRequestError` in `src/instrumentation.ts` (every uncaught server error that is our fault, by route; `classifyRequestError` in `src/lib/ops/request-errors.ts` keeps framework control flow and requests naming a Server Action this deploy does not have, which are scanner POSTs or deploy skew, out of this log and out of the tripwire count, incident #654) |
 | `logged_error` | Every tagged `console.error("[stage]", err)`, mirrored by the console capture installed in `register()` |
 | `integrity` | Each severe engine-integrity issue on the hub, one incident per kind |
 | `cron` | `withCronIncidents` around every cron: a throw or 5xx records an incident; a clean run stamps a heartbeat |

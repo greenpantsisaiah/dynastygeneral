@@ -20,11 +20,12 @@ import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-
 import type { DeskLeague } from "@/lib/email/trade-desk/model";
 import { VOICE_COLOR, VOICE_NAME } from "@/lib/email/trade-desk/model";
 import { esc, ordinal } from "@/lib/email/trade-desk/render";
-import { BANNED, userSuppliedNames, visibleText, withoutNames } from "@/lib/email/trade-desk/lint";
+import { bannedCopy, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { tagEmailLinks } from "@/lib/email/link-source";
 
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
@@ -307,6 +308,9 @@ ${hero}${teams}${call}${founder}
   if (a.founderPro) out.push(`${founderProLine()} See Founder Pro: ${pricingUrl}`, "");
   out.push(METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
+  // Every link into our pages carries src=email_welcome (#365, tagEmailLinks).
+  html = tagEmailLinks(html, a.appUrl, "email_welcome", { html: true });
+  text = tagEmailLinks(text, a.appUrl, "email_welcome", { html: false });
 
   const lint = lintWelcomeBrief({ subject, html, text, unsubscribeUrl: a.unsubscribeUrl, mailingAddress: a.mailingAddress, leagues: a.leagues, ownerName: a.ownerName });
   if (a.preview && lint.length > 0) {
@@ -333,9 +337,7 @@ export function lintWelcomeBrief(a: {
   // The copy rules police OUR words. A league, team, manager or player name
   // is the user's text ("Dynasty \u2014 2024", "Push It!"), the same carve-out the
   // weekly brief lint makes through userSuppliedNames (incident #414).
-  const names = userSuppliedNames({ ownerName: a.ownerName ?? "", leagues: a.leagues });
-  const ours = withoutNames(visible, names);
-  for (const [re, what] of BANNED) if (re.test(ours)) out.push(`contains ${what}`);
+  out.push(...bannedCopy([visible], userSuppliedNames({ ownerName: a.ownerName ?? "", leagues: a.leagues })));
   if (!a.html.includes(esc(a.unsubscribeUrl)) || !a.text.includes(a.unsubscribeUrl)) out.push("missing unsubscribe link");
   if (!a.mailingAddress.trim() || !a.text.includes(a.mailingAddress)) out.push("missing mailing address");
   // Every league is named somewhere (a row, or the "no read yet" line); nothing silently dropped.

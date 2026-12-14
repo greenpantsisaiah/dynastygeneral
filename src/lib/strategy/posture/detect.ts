@@ -13,9 +13,8 @@
  */
 
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
-import { isContending } from "@/lib/strategy/verdict/title-race";
-import { formatOdds, formatShare } from "@/lib/strategy/verdict/format-odds";
-import { TITLE_RACE_BRACKET, type PostureSeason } from "@/lib/strategy/posture/season";
+import { formatOdds, formatShare, printedPct } from "@/lib/strategy/verdict/format-odds";
+import { seasonContending, type PostureSeason } from "@/lib/strategy/posture/season";
 import {
   computeOwnedFuturePicks,
   totalFuturePickValue,
@@ -119,11 +118,30 @@ export function axesRead(valueRank: number | null, futureRank: number | null, n:
 export function headlineFor(
   category: PostureCategory,
   window: ContenderWindow,
-  facts: { valueRank: number | null; futureRank: number | null; totalTeams: number; firstRounders: number; lastTitle: string | null; throughSeason?: string | null },
+  facts: {
+    valueRank: number | null;
+    futureRank: number | null;
+    totalTeams: number;
+    firstRounders: number;
+    lastTitle: string | null;
+    throughSeason?: string | null;
+    /**
+     * In-season, the team is out of the race (printed playoff odds under 2%,
+     * or out of the title bracket). "Now" is this season's results, not the
+     * roster value rank (#258: a 0-12 team read "mid-pack now").
+     */
+    outOfRace?: "playoff" | "title" | null;
+  },
 ): string {
   const { valueRank: v, futureRank: f, totalTeams: n, firstRounders: r1, lastTitle } = facts;
   const value = v != null ? `${ordinal(v)} of ${n} in roster value` : `roster value unranked in a ${n}-team league`;
   const future = f != null ? `${ordinal(f)} in future picks` : "future picks unranked";
+  // The build plans (rebuilder, teardown, tank) already read as next season's
+  // plans; the others claim something about now, which the results overrule.
+  if (facts.outOfRace && (category === "contender" || category === "win_now" || category === "balanced")) {
+    const later = rankBand(f, n);
+    return `${value}, ${future}: out of the ${facts.outOfRace} race now${later === "unranked" ? "" : `, ${later} in picks`}.`;
+  }
   const firsts = `${r1} future first${r1 === 1 ? "" : "s"}${facts.throughSeason ? ` through ${facts.throughSeason}` : ""}`;
   const year = window.peak_year;
   switch (category) {
@@ -148,6 +166,27 @@ export function headlineFor(
     case "tank":
       return `${value}, ${future}: no window in view yet.`;
   }
+}
+
+/**
+ * Why this season outranks the roster value, as a clause: the title odds
+ * against an average team's share, read off the regular-season sim or the
+ * live bracket (one wording for both, #615). Only called when contending.
+ */
+function seasonReasonFor(season: PostureSeason): string {
+  if ("title_pct" in season) {
+    return `${formatOdds(season.title_pct, { style: "symbol" })} to win the league, against an average team's ${formatShare(1 / Math.max(2, season.teams))}`;
+  }
+  if (season.bracket === "champion") return "league champion";
+  const where = season.bracket === "bye" ? "a playoff bye" : "still alive in the playoff bracket";
+  // In the bracket the brief's week table prints the title chance itself
+  // (playoffOddsText); the plan says only which side of the average-team
+  // line it sits on, so a bracket week's plan section carries no second
+  // simulated number (scenario matrix).
+  if (season.bracket_title_pct != null && season.teams != null) {
+    return `${where} with at least an average team's chance to win the title (1 in ${Math.max(2, season.teams)})`;
+  }
+  return season.bracket === "bye" ? "a playoff bye, still in the title race" : where;
 }
 
 export function classifyRosterPosture(args: {
@@ -260,28 +299,36 @@ export function classifyRosterPosture(args: {
   // Empire). Still contending (title odds at or above an average team's
   // share, the same line the analysts draw) means the push is this season.
   const season = args.season ?? null;
-  const contendingNow = season
-    ? "title_pct" in season
-      ? isContending(season.title_pct, season.teams)
-      : TITLE_RACE_BRACKET.includes(season.bracket)
-    : false;
-  const seasonLine = !season || !contendingNow
-    ? null
-    : "title_pct" in season
-      ? `This season outranks the roster value: ${formatOdds(season.title_pct, { style: "symbol" })} to win the league, against an average team's ${formatShare(1 / Math.max(2, season.teams))}.`
-      : season.bracket === "champion"
-        ? "This season outranks the roster value: league champion."
-        : season.bracket === "bye"
-          ? "This season outranks the roster value: a playoff bye, still in the title race."
-          : "This season outranks the roster value: still alive in the playoff bracket.";
+  // One rule for the regular season and the bracket (seasonContending, #615).
+  const contendingNow = seasonContending(season);
+  const seasonReason = !season || !contendingNow ? null : seasonReasonFor(season);
+  const seasonLine = seasonReason ? `This season outranks the roster value: ${seasonReason}.` : null;
   // Balanced flips too: its lens ("neither the roster nor the picks lead,
   // pick one direction") would tell a title favorite to hedge, and /home
   // and the league page must give one label for one team.
+  let seasonDriven: string | null = null;
   if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown" || category === "balanced")) {
     category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
+    seasonDriven = seasonReason;
     confidence = 0.7;
     signals.length = 0;
     signals.push(seasonLine);
+  }
+
+  // The other direction (#258): a team out of the race this season (printed
+  // playoff odds under 2%, or out of the title bracket) is never read as
+  // mid-pack or better NOW. The category stays the multi-year read (the
+  // plan's definition is ranks), but the headline and the signal say the
+  // season is decided.
+  const outOfRace: "playoff" | "title" | null = !season || contendingNow
+    ? null
+    : "title_pct" in season
+      ? season.playoff_pct != null && printedPct(season.playoff_pct) < 0.02 ? "playoff" : null
+      : season.bracket === "eliminated" || season.bracket === "consolation" ? "title" : null;
+  if (outOfRace && season && "title_pct" in season) {
+    signals.push(`This season is decided: ${formatOdds(season.playoff_pct ?? 0)} to make the playoffs. The roster value read is for next season.`);
+  } else if (outOfRace) {
+    signals.push("This season is decided: out of the title bracket. The roster value read is for next season.");
   }
 
   // Contender window. Use the forecast peak_year when available; for
@@ -325,6 +372,7 @@ export function classifyRosterPosture(args: {
     future_capital: futureCapital,
     signals,
     recommended_lens: lensFor(category),
+    season_reason: seasonDriven,
     headline: headlineFor(category, window, {
       valueRank: myCurrentValueRank,
       futureRank: myFutureRank,
@@ -332,6 +380,7 @@ export function classifyRosterPosture(args: {
       firstRounders: futureCapital.total_first_rounders,
       lastTitle: championHistory?.seasons.find((s) => s.was_me)?.season ?? null,
       throughSeason: Object.keys(futureCapital.by_season).sort().at(-1) ?? null,
+      outOfRace,
     }),
   };
 }

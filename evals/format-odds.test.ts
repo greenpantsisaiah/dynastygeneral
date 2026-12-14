@@ -12,6 +12,7 @@ import { formatOdds, formatShare, printedPct } from "../src/lib/strategy/verdict
 import { fmtPct, printedPct as briefPrintedPct } from "../src/lib/email/trade-desk/league-week";
 import { oddsLine, pctOf } from "../src/lib/email/game-day/panel";
 import { gambler, moneyball, strategist, titleVsFair } from "../src/lib/strategy/verdict/voices";
+import { titleRace, titleRankOf, titleRankWords, titleStanding } from "../src/lib/strategy/verdict/title-race";
 
 let passed = 0;
 let failed = 0;
@@ -108,6 +109,28 @@ for (let teams = 4; teams <= 16; teams++) {
 }
 check("no line's words contradict its printed numbers", gridBad === 0, `${gridBad} bad`);
 check("same printed odds, same league size: same Gambler verdict", gridSplit === 0, `${gridSplit} splits`);
+
+console.log("format-odds: title rank words follow the printed odds (#531, grid)");
+// Every pair of raw title chances: equal printed odds share a rank and read "tied"; the
+// rank word never splits two lines that print the same, and agrees with titleRace.
+let rankBad = 0;
+const rankBadEx: string[] = [];
+for (let a = 0; a <= 0.6; a += 0.0025) {
+  for (let b = 0; b <= 0.6; b += 0.0025) {
+    const s = titleStanding(a, [b]);
+    const words = titleRankWords(s);
+    const same = formatOdds(a) === formatOdds(b);
+    const ok = same
+      ? s.rank === 1 && s.tied === 1 && words === "tied for the best chance" && titleRace(a, b) === "level"
+      : printedPct(a) > printedPct(b)
+        ? s.rank === 1 && s.tied === 0 && words === "best chance" && titleRace(a, b) === "lead"
+        : s.rank === 2 && s.tied === 0 && words === "2nd-best chance" && titleRace(a, b) === "trail";
+    if (!ok) { rankBad++; if (rankBadEx.length < 3) rankBadEx.push(`${a.toFixed(4)} vs ${b.toFixed(4)}: ${formatOdds(a)}/${formatOdds(b)} ${JSON.stringify(s)} ${words}`); }
+  }
+}
+check("rank words follow the printed odds for every pair", rankBad === 0, `${rankBad} bad: ${rankBadEx.join(" | ")}`);
+check("three teams at 30%, one at 40%: tied for 2nd", titleRankWords(titleStanding(0.302, [0.298, 0.31, 0.4])) === "tied for the 2nd-best chance" && titleRankOf(titleStanding(0.302, [0.298, 0.31, 0.4]), 12) === "tied 2nd of 12");
+check("a clear 3rd reads 3rd-best, no tie", titleRankWords(titleStanding(0.1, [0.3, 0.2, 0.05])) === "3rd-best chance");
 
 console.log("format-odds: best ball lines say best ball");
 const bb = { teams: 12, title_pct: 0.2, playoff_pct: 0.7, title_delta: 0, value_kept_by_selling: 0, roster_retained_share: 1, horizon: "this_season" as const, best_ball: true };
