@@ -160,8 +160,10 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   const moved = new Set(moves.map((m) => m.leagueId));
   const waiting = new Set(checks.map((c) => c.league));
   // A league with a call held before the news is not "already optimal": the call is listed under "Decided before the news" (design-qa on #468).
-  const done = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold));
-  const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName));
+  // A league with a close call is covered by its close-call row, never called "already optimal" right under it (design-qa on #661).
+  const close = (l: LeagueLineup) => !!l.closeCalls?.length;
+  const done = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !close(l));
+  const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName) && !close(l));
   const all = p.leagues.map((l) => l.leagueName);
   const names = (ls: LeagueLineup[]) => andList(ls.map((l) => shortLeague(l.leagueName, all)));
   // "Already optimal", not the mockup's bare "Set:" label: owner rule OR5 (Isaiah, 2026-11-28, twice) bans "Set:".

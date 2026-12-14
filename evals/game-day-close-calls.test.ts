@@ -49,7 +49,8 @@ async function main() {
     check("Barkley's reason names both Sleeper projections", /Barkley 10\.8/.test(why) && /Cameron 8\.4/.test(why), why);
     check("Barkley's reason says he is Questionable, counts his chance to play, and says who stays in", /Questionable/.test(why) && /7 in 10/.test(why) && /Cameron stays in/.test(why), why);
     check("Barkley's reason gives the status check time", /Check his status Sun at 10:30 AM CT/.test(why), why);
-    check("the /home line says both numbers and 'your call'", /Close call at FLEX: Barkley 10\.8 points expected if he plays \(Questionable\) to Cameron's 8\.4/.test(P.closeCallShort(calls[0], fakeLeague)), P.closeCallShort(calls[0], fakeLeague));
+    check("the title says who is in the lineup now (design-qa on #661, AI1)", /^Cameron starts, Barkley is on your bench: 10\.8 points expected if he plays to 8\.4$/.test(P.closeCallTitle(calls[0], fakeLeague)), P.closeCallTitle(calls[0], fakeLeague));
+    check("the /home line says both numbers and 'your call'", /Close call at FLEX: Cameron starts, Barkley on your bench is ahead 10\.8 points expected if he plays \(Questionable\) to 8\.4/.test(P.closeCallShort(calls[0], fakeLeague)), P.closeCallShort(calls[0], fakeLeague));
   }
   // A 2-point healthy edge is a move (the swap path), never a close call.
   const big = L.closeCallsFor({ starters: [{ slot: "FLEX", p: cameron }], bench: [pl("x", "Big Edge", "WR", 10.5)], fits: fitsFlex });
@@ -90,9 +91,11 @@ async function main() {
         const pcts = [...why.matchAll(/(\d+)%/g)].map((m) => `${m[1]}%`);
         check(`${who}: every printed chance is the one odds formatter's`, pcts.every((x) => x === formatOdds(c.p_higher)), `${pcts} vs ${formatOdds(c.p_higher)}`);
         check(`${who}: 'coin flip' only when the printed chance is under 55%`, /coin flip/i.test(why) === (P.isCoinFlip(c) && c.playRate === 1 ? true : /coin flip/i.test(why) && P.isCoinFlip(c)), why);
+        check(`${who}: the title and the /home line say who starts now`, P.closeCallTitle(c, l).includes(" starts, ") && P.closeCallShort(c, l).includes(" starts, "));
         check(`${who}: no em dash`, !why.includes("—") && !P.closeCallTitle(c, l).includes("—"));
       }
       const row = P.rowLine(l);
+      if (cc.length) check(`${l.leagueName}: a league with a close call is never "Already optimal" on /home`, !/Already optimal/.test(row) && !/Already optimal/.test(P.lineupVerdict(l)), row);
       check(`${l.leagueName}: /home row fits ${P.ROW_MAX_CHARS} characters`, [...row].length <= P.ROW_MAX_CHARS, `${[...row].length}: ${row}`);
       const call = coachLineupCall(l, p.week);
       check(`${l.leagueName}: Coach gets the same close calls as the email`, call.close_calls.length === cc.length && call.close_calls.every((x, i) => x.bench === cc[i].bench.name && x.starter === cc[i].starter.name && x.bench_expected === Math.round(cc[i].benchExp * 10) / 10));
@@ -102,6 +105,17 @@ async function main() {
       unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now, preview: true,
     });
     check("email (HTML and text) has the Close calls part", email.html.includes("Close calls") && email.text.includes("Close calls"));
+    // /home: a settled league with a close call says the call, never just "No changes needed" (design-qa on #661).
+    const settled = p.leagues.filter((l) => !P.actionLeagues(p).includes(l));
+    const sl = P.settledLine(settled) ?? "";
+    for (const l of settled.filter((x) => x.closeCalls?.length)) {
+      check(`${l.leagueName}: /home settled line names its close call, not "No changes needed"`, sl.includes(`In ${l.leagueName.trim()}, close call at`) && !(sl.match(/No changes needed:[^.]*\./)?.[0] ?? "").includes(l.leagueName.trim()), sl);
+    }
+    // No league is both in the close-call list and in the "Already optimal" line right under it (design-qa on #661).
+    const setNames = (email.text.split("\n").find((x) => x.includes("Already optimal:")) ?? "").replace(/^.*Already optimal:/, "");
+    for (const l of p.leagues.filter((x) => x.closeCalls?.length)) {
+      check(`${l.leagueName}: has a close call, so it is not in "Already optimal: ${setNames}"`, !setNames.includes(l.leagueName.trim().split(" ")[0]), setNames);
+    }
     for (const { c, l } of all) {
       const t = P.closeCallTitle(c, l);
       check(`email prints "${t}"`, email.text.includes(t) && email.html.includes(t.replace(/'/g, "&#39;")));
