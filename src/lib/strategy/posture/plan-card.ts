@@ -264,7 +264,9 @@ export function otherPlansRead(others: Array<{ leagueName: string; planName: str
   // Counting by plan only earns its place when it is shorter than the names; up to the inline max the named line is
   // about as short and says which league is which (Isaiah's 4 other leagues read by name).
   if (others.length <= OTHER_PLANS_INLINE_MAX) {
-    const parts = [...byPlan].map(([name, names]) => `${joinList(names, { conjunction: null })} (${name})`);
+    // One plan in brackets per league: a shared bracket ("12 Man., Dynasty Disasters (Patient build)") read as if the
+    // first league had no plan (design-qa on #668).
+    const parts = others.map((o) => `${o.leagueName} (${o.planName})`);
     return { line: `Your other plans: ${parts.join(", ")}.`, groups: [] };
   }
   const counts = groups.map((g) => `${g.plan} ${g.leagues.length}`).join(", ");

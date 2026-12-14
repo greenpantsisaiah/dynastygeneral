@@ -54,7 +54,12 @@ async function main() {
   check("inline max: one sentence, commas, no list", three.groups.length === 0 && three.line.startsWith("Your other plans: "), three.line);
   check("2 leagues read as one sentence", otherPlansRead(twenty.slice(0, 2))!.line.endsWith(").") && otherPlansRead([])=== null);
   const tricky = otherPlansRead([{ leagueName: "9 Amateurs and 1 Pro", planName: "Contender" }, { leagueName: "Cinnebar Island $100", planName: "Contender" }])!;
-  check("league names with and are comma-separated", tricky.line === "Your other plans: 9 Amateurs and 1 Pro, Cinnebar Island $100 (Contender).", tricky.line);
+  check("league names with and are comma-separated", tricky.line === "Your other plans: 9 Amateurs and 1 Pro (Contender), Cinnebar Island $100 (Contender).", tricky.line);
+  // Two leagues on one plan (The Final Countdown and Finders Keepers pages, design-qa on #668): each league carries
+  // its own bracket, so no league reads as having no plan.
+  const shared = otherPlansRead([["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"]].map(([leagueName, planName]) => ({ leagueName, planName })))!;
+  check("shared plan: every league has its own plan in brackets", shared.line === "Your other plans: Europa (Tank), 12 Man. (Patient build), Dynasty Disasters (Patient build).", shared.line);
+  check("shared plan: no league name sits outside a bracket pair", ["Europa", "12 Man.", "Dynasty Disasters"].every((n) => shared.line.includes(`${n} (`)), shared.line);
 
   // 3. The real-league snapshot at week 14 (#633 and #572 on live builders).
   const origWarn = console.warn;
