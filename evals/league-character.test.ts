@@ -150,6 +150,29 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   check("win-now headline: no 'but' when both ranks are weak", !/in roster value but/.test(mid.headline) || mid.category !== "win_now", mid.headline);
   const weak = classifyRosterPosture({ snap: { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot, myRosterId: 1, myCurrentValueRank: 9, totalTeams: 12, season: { title_pct: 0.3, teams: 12 } });
   check("season-driven win-now on weak ranks reads without 'but'", !/ but /.test(weak.headline), weak.headline);
+  // #258: the other direction. A team out of the race this season is never
+  // read as mid-pack or better NOW (Vic, 12 Man., 0-12 on purpose, read
+  // "6th of 12 in roster value, 2nd in future picks: mid-pack now and later").
+  const midSnap = { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot;
+  const banned = /(mid-pack|near the top) now/;
+  for (const [label, rank] of [["mid-pack value", 6], ["top-3 value", 2], ["top-half value", 5]] as const) {
+    const out = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: rank, totalTeams: 12, season: { title_pct: 0.001, teams: 12, playoff_pct: 0.004 } });
+    check(`out of the playoff race (${label}): never "${banned.source}"`, !banned.test(out.headline) && /out of the playoff race now/.test(out.headline), out.headline);
+    check(`out of the playoff race (${label}): the signal says the season is decided, with the printed odds`, out.signals.some((x) => /season is decided: under 2% to make the playoffs/.test(x)), out.signals.join(" | "));
+    const before = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: rank, totalTeams: 12 });
+    check(`out of the playoff race (${label}): the plan (category) stays the multi-year read`, out.category === before.category, `${before.category} -> ${out.category}`);
+  }
+  const bubble = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: 6, totalTeams: 12, season: { title_pct: 0.03, teams: 12, playoff_pct: 0.3 } });
+  check("still in the playoff race (30%): keeps the roster value read", /mid-pack now/.test(bubble.headline) && !bubble.signals.some((x) => /decided/.test(x)), bubble.headline);
+  // Exactly at the printed edge: 2.4% prints "under 5%", not "under 2%", so the team is still in it.
+  const edge = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: 6, totalTeams: 12, season: { title_pct: 0.001, teams: 12, playoff_pct: 0.024 } });
+  check("playoff odds printed as under 5%: not called out of the race", !/out of the playoff race/.test(edge.headline), edge.headline);
+  for (const kind of ["eliminated", "consolation"] as const) {
+    const p = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: 6, totalTeams: 12, season: { bracket: kind } });
+    check(`playoffs, ${kind}, mid-pack value: "out of the title race now"`, !banned.test(p.headline) && /out of the title race now/.test(p.headline), p.headline);
+  }
+  check("postureSeason carries the verdict's playoff odds", (postureSeason({ verdict: { odds: { title_pct: 0.01, playoff_pct: 0.003 } } as never, teams: 12 }) as { playoff_pct?: number } | null)?.playoff_pct === 0.003);
+
   // postureSeason: the odds when the verdict loaded, else the bracket, else nothing.
   check("postureSeason: bracket used when no verdict", JSON.stringify(postureSeason({ verdict: null, teams: 12, bracket: { kind: "alive", round: 1, opponentRosterId: 2, final: false } })) === JSON.stringify({ bracket: "alive" }));
   check("postureSeason: unknown bracket gives nothing", postureSeason({ verdict: null, teams: 12, bracket: { kind: "unknown", round: 1, opponentRosterId: null, final: false } }) === null);

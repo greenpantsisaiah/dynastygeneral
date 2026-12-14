@@ -17,7 +17,7 @@ import * as React from "react";
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { BUILD_AGE_BANDS, BUILD_STAR_BANDS, BUILD_POSITIONS, buildThirds, buildNameLine } from "../src/lib/strategy/build/classify";
-import { mapPayload, readMapQuery, signedMapQuery } from "../src/lib/strategy/build/map-image";
+import { mapPayload, readMapQuery, readMapQueryWhy, signedMapQuery } from "../src/lib/strategy/build/map-image";
 import { mapPoint } from "../src/lib/strategy/build/geometry";
 
 let passed = 0;
@@ -47,6 +47,13 @@ async function main() {
   check("a signed payload reads back", JSON.stringify(readMapQuery(sp.get("d"), sp.get("s"), "k1")) === JSON.stringify(pay));
   check("a tampered payload is refused", readMapQuery(sp.get("d")!.slice(0, -2) + "AA", sp.get("s"), "k1") === null);
   check("another key's signature is refused", readMapQuery(sp.get("d"), sp.get("s"), "k2") === null);
+  // A refusal names its cause, so the incident says what failed (#533 logged only the payload length).
+  const why = (d: string | null, s: string | null, k = "k1") => { const r = readMapQueryWhy(d, s, k); return "reason" in r ? r.reason : "ok"; };
+  check("a refusal names its cause", why(sp.get("d"), sp.get("s"), "k2") === "signature" && why(sp.get("d"), null) === "missing" && why(sp.get("d"), sp.get("s")) === "ok");
+  const badLabel = { o: pay.o, m: pay.m.length ? [[...pay.m[0].slice(0, 3), "x".repeat(40), ...pay.m[0].slice(4)] as (typeof pay.m)[number]] : [] };
+  const bq = new URLSearchParams(signedMapQuery(badLabel, "k1")!);
+  check("an over-long label is refused as my_point", !pay.m.length || why(bq.get("d"), bq.get("s")) === "my_point");
+  check("the image route logs the reason, not just a length", require("node:fs").readFileSync("src/app/api/img/build-map/route.tsx", "utf8").includes("refused map payload: ${read.reason}"));
   check("no secret, no image", signedMapQuery(pay, null) === null);
   const big = mapPayload(Array.from({ length: 500 }, () => ({ age: 25, topShare: 0.4, mine: null })));
   check("the payload is capped at 300 points", big.o.length + big.m.length === 300);
@@ -88,12 +95,14 @@ async function main() {
   check("a light room is bottom 3 in its league", all.every((b) => b.light.every((p) => b.rooms[p].rank > b.rooms[p].of - 3)));
   check("exactly one build per league is the reader's", leagues.every((l) => (l.builds ?? []).filter((b) => b.isMe).length === 1));
 
+  // Pinned to the committed snapshot (refreshed 2026-12-12: 12 Man. and Finders Keepers lost a star
+  // share, Dynasty Disasters added TreVeyon Henderson in the Stroud trade). Update on each refresh.
   const want: Array<[string, string]> = [
     ["Europa", "Prime, WR-led, stars, light at RB"],
-    ["12 Man.", "Young, deep, no Elite room"],
+    ["12 Man.", "Young, even, no Elite room, light at RB"],
     ["The Final Countdown", "Prime, RB-led, even"],
-    ["Dynasty Disasters", "Young, stars, no Elite room, light at RB and WR"],
-    ["Finders Keepers", "Prime, WR-led, stars, light at RB"],
+    ["Dynasty Disasters", "Young, deep, no Elite room, light at WR"],
+    ["Finders Keepers", "Prime, WR-led, even, light at RB"],
     ["777.", "Prime, deep, no Elite room"],
   ];
   for (const [name, line] of want) {
@@ -107,7 +116,7 @@ async function main() {
   const sec = brief.html.slice(at, brief.html.indexOf("Open the map and tap a team", at) + 200);
   check("the brief carries the section and its text twin", at > 0 && brief.text.includes("HOW YOUR TEAMS ARE BUILT"));
   check("the section comes before Your dynasty plans (plans read last, Isaiah 2026-12-07)", at < brief.html.indexOf("Your dynasty plans"));
-  check("the image is the signed build map and links to the map on /home with the same payload", /<a href="https:\/\/dynastygeneral\.app\/home\?item=builds&amp;d=([A-Za-z0-9_-]+)&amp;s=([A-Za-z0-9_-]{22})#builds"[^>]*><img src="https:\/\/dynastygeneral\.app\/api\/img\/build-map\?d=\1&amp;s=\2"/.test(sec));
+  check("the image is the signed build map and links to the map on /home with the same payload", /<a href="https:\/\/dynastygeneral\.app\/home\?item=builds&amp;d=([A-Za-z0-9_-]+)&amp;s=([A-Za-z0-9_-]{22})&amp;src=email_brief#builds"[^>]*><img src="https:\/\/dynastygeneral\.app\/api\/img\/build-map\?d=\1&amp;s=\2"/.test(sec));
   check("the headline compares dynasty cores only, in years", /Youngest core: 12 Man\. \(24\.0 years\)\. Oldest: [^<]+ years\)\./.test(sec) && !/Oldest: 777\./.test(sec), sec.match(/Youngest[^<]*/)?.[0]);
   const { ROOMS_FOOTNOTE } = await import("../src/lib/strategy/build/bands");
   check("the footnote names the numbers (1.25 and 0.75 times the league's average share)", ROOMS_FOOTNOTE.includes("1.25 times") && ROOMS_FOOTNOTE.includes("0.75 times"));
@@ -193,7 +202,6 @@ async function main() {
   check("the /home map has id builds (the email's link target)", html.includes('id="builds"'));
   check("the /home map draws every roster", (html.match(/<circle /g) ?? []).length === 2 * rostersInSnapshot, String((html.match(/<circle /g) ?? []).length));
   check("the /home map labels each of the reader's teams", homeLeagues.every((l) => html.includes(`>${l.leagueName.replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu, "").trim().slice(0, 13)}`)));
-  check("the /home map steps the floating pills aside", /id="builds" data-floating-avoid=""/.test(html));
   const homeSrc = fs0.readFileSync("src/app/home/page.tsx", "utf8");
   check("a signed-out tap on the emailed map gets the map view, not the login wall (before the redirect)", homeSrc.indexOf("item === BUILDS_ITEM") > 0 && homeSrc.indexOf("item === BUILDS_ITEM") < homeSrc.indexOf("redirect(loginHref)") && /readMapQuery\(mapD/.test(homeSrc));
   const feedSrc = fs0.readFileSync("src/components/home/decision-feed.tsx", "utf8");

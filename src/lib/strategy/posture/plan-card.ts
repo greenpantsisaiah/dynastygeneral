@@ -10,8 +10,9 @@
  */
 
 import type { PlanRead } from "./plan-read";
-import { isBuildPlan, ordinal, planDefinition, planJob, planLineupNote, planMeans, planName, planVerdict, type PlanVerdict } from "./plan";
+import { isBuildPlan, ordinal, planDefinition, planJob, planLineupNote, planMeansFor, planName, planVerdict, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
+import { slotLabel } from "@/lib/players/future-picks";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
 
 /** What the week's league state says about trading, read from the contend-or-sell verdict and the schedule. */
@@ -31,8 +32,15 @@ export interface PlanClock {
    * number prints), so the plan prints none either.
    */
   inBracket?: boolean;
-  /** No contend-or-sell read this week (the league failed to load a verdict): the move says so. */
+  /** The league's trade rules did not load this week, so whether trades are open is unknown: the move says so. */
   noRead?: boolean;
+  /**
+   * No contend-or-sell verdict this week (it stands down in the fantasy playoffs, or declined), so no
+   * sale was priced. With trades open the hold says so instead of claiming no sale clears the bar.
+   */
+  noSaleRead?: boolean;
+  /** Playoff weeks: this team is out of the title race (eliminated or in a consolation game), so its picks are the stake. */
+  outOfRace?: boolean;
   /** The league's playoff chance now (0..1), null when the simulator declined. */
   playoffPct: number | null;
   /** A trade this week's card or call names: a sale the user can make now. */
@@ -64,6 +72,8 @@ export interface PlanCard {
   move: { kind: "hold" | "move"; text: string };
   /** "root for A, B to lose. You hold their 2027 1sts." */
   rootLine: string | null;
+  /** "By current standings, your 2027 1st projects 1.01 (your own, 0-12)." Printed after the hold while trades are closed (pickSlotsLine). */
+  pickSlots: string | null;
 }
 
 const list = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -75,6 +85,22 @@ export function ranksLine(p: PlanRead): string {
   const v = p.valueRank != null ? `${nth(p.valueRank, p.totalTeams)} in roster value` : "unranked in roster value";
   const f = p.futureRank != null ? `${ordinal(p.futureRank)} in picks` : "unranked in picks";
   return `You are ${v} and ${f}.`;
+}
+
+/**
+ * "By current standings, your 2027 1sts project 1.01 (your own, 0-12) and
+ * 1.04 (from Mud Crabs, 3-9)." Null when the team holds none of the next
+ * draft's 1sts or no game has been played. Labelled as a projection: the
+ * slots come from `projectedDraftSlots`, never the league's real draft order.
+ */
+export function pickSlotsLine(p: PlanRead, leagueName?: string | null): string | null {
+  const picks = p.nextFirsts;
+  if (picks.length === 0) return null;
+  const where = leagueName ? ` in ${leagueName.trim()}` : "";
+  const shown = picks.slice(0, 3).map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.record})`);
+  const more = picks.length > 3 ? ` and ${picks.length - 3} more` : "";
+  const items = picks.length > 3 ? `${shown.join(", ")}${more}` : list(shown);
+  return `By current standings${where}, your ${picks[0].season} 1st${picks.length === 1 ? " projects" : "s project"} ${items}.`;
 }
 
 export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
@@ -123,7 +149,10 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
           ? `The picks are in place: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
           : clock.inBracket
             ? `Built to win: the bracket${clock.leagueName ? ` in ${clock.leagueName.trim()}` : ""} is this week's test.`
-            : `Built to win, not yet the favorite: ${formatOdds(p.title?.pct ?? 0)} for the title${p.title ? `, ${ordinal(p.title.rank)} best` : ""}${p.title?.rival ? ` (${p.title.rival.manager} ${formatOdds(p.title.rival.pct)})` : ""}.`;
+            : share === "level" && p.title?.rival
+              ? // Odds that print the same are a tie, never "2nd best" or "not yet the favorite" (#531).
+                `Built to win, tied for the best title chance: ${formatOdds(p.title.pct)}, level with ${p.title.rival.manager}.`
+              : `Built to win, not yet the favorite: ${formatOdds(p.title?.pct ?? 0)} for the title${p.title ? `, ${p.title.tied ? "tied for " : ""}${ordinal(p.title.rank)} best` : ""}${p.title?.rival ? ` (${p.title.rival.manager} ${formatOdds(p.title.rival.pct)})` : ""}.`;
         break;
     }
   }
@@ -146,19 +175,30 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
 
   // Move or hold.
   let move: PlanCard["move"];
+  let pickSlots: string | null = null;
   const sellTail = p.sell.length && category !== "rebuilder" && build ? ` Then sell ${list(p.sell.map(person))} for picks.` : "";
   const lg = clock.leagueName ? `in ${clock.leagueName.trim()}, ` : "";
   if (clock.noRead) {
-    move = { kind: "hold", text: `Hold: ${lg}no trade read this week.` };
+    move = { kind: "hold", text: `Hold: ${lg}Sleeper settings did not load this week, so trades could not be checked.` };
   } else if (clock.sale && !clock.tradesClosed) {
     move = { kind: "move", text: `Move: sell ${clock.sale.player} to ${clock.sale.buyer}. The offer is in this week's moves.` };
   } else if (clock.tradesClosed) {
     const closed = clock.deadlineWeek != null ? `${lg}trades closed after week ${clock.deadlineWeek}` : `${lg}trades are closed`;
     // One sentence, so a second league past the same deadline never repeats this one word for word.
-    // Sleeper does not document the reopen moment, so the date is "about" (tradeReopens).
-    const reopen = clock.reopenLabel ? ` and reopen after ${clock.leagueName ? "the" : "your"} league's last game, about ${clock.reopenLabel}` : "";
-    const lever = !build ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
+    // Sleeper does not document the reopen moment (after the league's last game), so the date is "about" (tradeReopens).
+    // OR7: deadline week and reopen date, no restated reason (design-qa #598).
+    const reopen = clock.reopenLabel ? ` and reopen about ${clock.reopenLabel}` : "";
+    // A team out of the title race has no lineup lever left this season; its picks are the stake (pick-slot line below).
+    const lever = !build && !clock.outOfRace ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
+    // Trades closed: the picks are the plan's stake until they reopen, so name where they land (#258 AC 3).
+    // A contender's own late 1st is not the story; a build, a team out of the race, or a team holding another team's 1st is.
+    const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02) || !!clock.outOfRace;
+    pickSlots = picksMatter ? pickSlotsLine(p, clock.leagueName) : null;
     move = { kind: "hold", text: `Hold: ${closed}${reopen}.${lever}${sellTail}` };
+  } else if (clock.noSaleRead) {
+    // Trades open but nothing was priced (a league with no deadline, in the playoffs): never "no sale clears the bar".
+    const why = clock.inBracket ? ", because sale reads pause during the fantasy playoffs" : "";
+    move = { kind: "hold", text: `Hold: ${lg}trades are open, but no sale was priced this week${why}. The next check is ${clock.nextBrief ? `the brief on ${clock.nextBrief.label}` : "the next brief"}.` };
   } else if (clock.tradeBy && clock.nextBrief && Date.parse(clock.tradeBy.iso) < Date.parse(clock.nextBrief.iso)) {
     // Trades lock before the next brief, so that brief is no check at all (design-qa #438: Dynasty Disasters closes Thu Dec 10, the next brief is Tue Dec 15).
     move = { kind: "hold", text: `Hold: ${lg}no sale clears the bar, and trades close ${clock.tradeBy.label}, before the next brief, so this is the season's last trade check.` };
@@ -173,15 +213,19 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   return {
     name: planName(category),
     chip: p.windowYear ? `${planName(category)} · window ${p.windowYear}` : planName(category),
-    means: planMeans(category),
+    means: planMeansFor({ category, season_reason: p.seasonReason }),
     ranks: ranksLine(p),
-    definitionLine: `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
+    // A plan the season moved prints why the season decides it, never the ranks definition its ranks contradict (#615).
+    definitionLine: p.seasonReason
+      ? `${planName(category)} this season: ${p.seasonReason}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
+      : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
     lineupNote: planLineupNote(category),
     verdict,
     verdictLine,
     statLine: stat.join(" "),
     move,
     rootLine,
+    pickSlots,
   };
 }
 
