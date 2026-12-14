@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { beacon } from "@/components/landing/brief-signup-form";
+import { beacon, watchEngagement } from "@/components/landing/brief-signup-form";
 
 export function ScoutUsernameForm({ submitLabel }: { submitLabel: string }) {
   const started = useRef(false);
@@ -18,6 +18,8 @@ export function ScoutUsernameForm({ submitLabel }: { submitLabel: string }) {
 
   useEffect(() => {
     beacon("landing_view");
+    // Stayed or bounced (2026-12-12): the scout ad lands here.
+    return watchEngagement(() => beacon("landing_engaged"));
   }, []);
 
   function onStart() {
