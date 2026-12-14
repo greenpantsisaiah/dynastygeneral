@@ -136,6 +136,14 @@ const BACK_FRAME = new RegExp(
   ].join("|"),
   "i",
 );
+/**
+ * A sentence that tells the user NOT to ask ("Don't ask Chris for your 1st
+ * back", "Asking for your 1st back makes no sense") is the right advice, not
+ * the bug (QA on #611, 2026-12-14).
+ */
+const NEGATED_BEFORE = /\b(?:don'?t|do not|never|not|no|won'?t|stop|avoid|skip|forget|instead of|rather than|no point|no reason|no use|pointless|futile|can'?t|cannot|isn'?t|aren'?t)\b/i;
+const NEGATED_AFTER = /^[^.\n]{0,40}\b(?:makes? no sense|is pointless|is futile|won'?t work|will not work|goes nowhere|is a non-?starter|is off the table|gets you nothing|is a dead end|is the wrong ask|is wrong|never happens|will never happen|won'?t happen)\b/i;
+
 const YOUR_PICK_PARTS = new RegExp(`\\byour (?:own )?(20\\d\\d )?(1st|2nd|3rd|4th|first|second|third|fourth)\\b`, "i");
 
 const ROUND_OF: Record<string, number> = { "1st": 1, first: 1, "2nd": 2, second: 2, "3rd": 3, third: 3, "4th": 4, fourth: 4 };
@@ -157,6 +165,8 @@ export function findOwnPickAsks(reply: string, stakes: Map<number, HolderStake>,
     const ask = back ? null : sentence.match(ASK_FRAME);
     const m = back ?? ask;
     if (!m) continue;
+    const at = m.index ?? 0;
+    if (NEGATED_BEFORE.test(sentence.slice(0, at)) || NEGATED_AFTER.test(sentence.slice(at + m[0].length))) continue;
     const parts = m[0].match(YOUR_PICK_PARTS);
     const round = parts ? ROUND_OF[parts[2].toLowerCase()] ?? 1 : 1;
     const year = parts?.[1]?.trim() || null;

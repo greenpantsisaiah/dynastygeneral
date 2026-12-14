@@ -70,6 +70,11 @@ async function main() {
     "Offer Stroud and add your 1st to close the gap.",
     "Offer Stroud plus your 2028 1st.",
     "Include your 2027 1st only if he adds Pickens.",
+    "Don't ask Chris for your 1st back.",
+    "Asking for your 2027 1st back makes no sense; Chris wants it to land at 1.01.",
+    "Never ask Chris to return your 1st.",
+    "Skip asking for your own 1st back: he will not move it.",
+    "Instead of asking for your 2027 1st back, ask for his 2028 1st.",
   ];
   for (const r of good) check(`does not flag: "${r}"`, findOwnPickAsks(r, stakes).length === 0);
   check("flags: \"Get your 2027 first back in the deal.\"", findOwnPickAsks("Get your 2027 first back in the deal.", stakes).length === 1);
