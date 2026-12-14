@@ -21,12 +21,14 @@ import { siteOrigin } from "@/lib/site-url";
 
 export const SIGNIN_FROM = "Dynasty General <login@dynastygeneral.app>";
 
-export function buildConfirmUrl(appUrl: string, tokenHash: string, next: string): string {
+export function buildConfirmUrl(appUrl: string, tokenHash: string, next: string, journeyTag?: string | null): string {
   const q = new URLSearchParams({
     token_hash: tokenHash,
     type: "magiclink",
     next: safeNextPath(next),
   });
+  // Journey test links only (#653): see journeyLinkTag.
+  if (journeyTag) q.set("j", journeyTag);
   return `${appUrl.replace(/\/+$/, "")}/auth/confirm?${q.toString()}`;
 }
 
