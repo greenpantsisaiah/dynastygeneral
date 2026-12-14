@@ -837,11 +837,22 @@ function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
   return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? f.freeAgent!.name : null, faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
 }
 
+/** Ids of starters this league's moves already sit (a swap, a matchup call, a fix that starts a fallback). */
+export function benchedByMove(l: LeagueLineup): Set<string> {
+  const ids = new Set<string>();
+  for (const sw of l.swaps) ids.add(sw.starter.id);
+  for (const m of calls(l)) if (m.alt) ids.add(m.starter.id);
+  for (const f of l.fixes) if (f.starter && f.replacement && (f.kind !== "game_time" || f.startFallback)) ids.add(f.starter.id);
+  return ids;
+}
+
 export function pendingChecks(p: { leagues: LeagueLineup[] }): PendingCheck[] {
   const out: PendingCheck[] = [];
   for (const l of p.leagues) {
     for (const f of l.fixes) {
       if (!isPendingCheck(f) || !f.inactives || !f.starter) continue;
+      // A starter the same row already benches has nothing left to wait on: no "if he is ruled out" clause, one clock per player (design-qa on #681).
+      if (benchedByMove(l).has(f.starter.id)) continue;
       out.push(checkOf(f, l));
     }
   }
@@ -1135,6 +1146,21 @@ export function rowLine(l: LeagueLineup): string {
   return last;
 }
 
+/**
+ * The /home line under the lineup rows for leagues with nothing to do. A league holding a season leader reads
+ * "No clear swap" (the email's verdict, from the same `seasonLeaders` field), never "No changes needed".
+ */
+export function settledLine(p: LineupPanel): string | null {
+  const rest = p.leagues.filter((l) => !actionLeagues(p).includes(l));
+  const swap = rest.filter((l) => seasonLeaders(l).length);
+  const set = rest.filter((l) => !seasonLeaders(l).length);
+  const parts = [
+    swap.length ? `No clear swap: ${andList(swap.map((l) => l.leagueName.trim()))}.` : "",
+    set.length ? `No changes needed: ${andList(set.map((l) => l.leagueName.trim()))}.` : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" ") : null;
+}
+
 export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   if (p.leagues.length === 0) return null;
   const rs = reads(p);
@@ -1159,9 +1185,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       when: "no change needed",
       verdict: rowLine(l),
     })),
-    settled: ((rest) => (rest.length ? `No changes needed: ${andList(rest)}.` : null))(
-      p.leagues.filter((l) => !actionLeagues(p).includes(l)).map((l) => l.leagueName.trim()),
-    ),
+    settled: settledLine(p),
     headline: panelHeadline(p),
     sub: heroSubLine(p),
     reads: voiceOrder(p).map((v, i) => ({ ...rs[i], voice: v.key, name: v.name, letter: v.letter })),

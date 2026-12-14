@@ -84,6 +84,26 @@ async function main() {
     const quietLeaders = panel.leagues.filter((l) => P.seasonLeaders(l).length && !P.lineupMoves(l).length && !P.pendingChecks({ leagues: [l] }).length && !l.fixes.some(P.isEarlyHold));
     check(`${clock.name}: the email's "Already optimal" line never names a no-clear-swap league`, quietLeaders.every((l) => !optimalLine.includes(l.leagueName.trim().split(/[ .]/)[0])), optimalLine);
 
+    // ---- parity: one verdict for a season-leader hold, /home and email (design-qa on #681, item 1) ----
+    const held = panel.leagues.filter((l) => P.seasonLeaders(l).length && !P.actionLeagues(panel).includes(l));
+    const homeSettled = desk?.settled ?? "";
+    for (const l of held) {
+      const nm = l.leagueName.trim();
+      check(`${clock.name}: /home settled line says "No clear swap" for ${nm}, not "No changes needed"`, new RegExp(`No clear swap: [^.]*${nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(homeSettled) && !new RegExp(`No changes needed: [^.]*${nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(homeSettled), homeSettled);
+      const row = desk?.settledRows?.find((r) => r.leagueId === l.leagueId)?.verdict ?? "";
+      check(`${clock.name}: ${nm} /home row and the email read the same "No clear swap" line`, row.startsWith("No clear swap") && email.text.includes(P.seasonLeaderLine(P.seasonLeaders(l)[0], l)) && row.includes(P.seasonLeaderLine(P.seasonLeaders(l)[0], l)), row);
+    }
+
+    // ---- no "if X is ruled out" for a starter the same row benches; one clock per player ----
+    for (const l of panel.leagues) {
+      const benched = P.benchedByMove(l);
+      const checks = P.pendingChecks({ leagues: [l] });
+      check(`${clock.name}: ${l.leagueName} has no if-out check on a starter its moves bench`, l.fixes.every((f) => !(f.starter && benched.has(f.starter.id) && checks.some((c) => c.starter === f.starter!.name))), checks.map((c) => c.starter));
+      const row = P.rowLine(l);
+      const sat = [...row.matchAll(/(?:start|put) .+? (?:for|over) ([A-Z][\w.' -]+?)(?: by | \(|\.|,)/g)].map((m) => m[1].trim());
+      check(`${clock.name}: ${l.leagueName} row never conditions on a player it benches`, sat.every((n) => !new RegExp(`If ${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is ruled out`).test(row)), row);
+    }
+
     // ---- #485 ----
     if (desk) check(`${clock.name}: /home headline fits 3 phone lines`, P.fitsHeadline(desk.headline), `${[...desk.headline].length}: ${desk.headline}`);
     check(`${clock.name}: email headline fits 3 phone lines`, P.fitsHeadline(P.panelHeadline(panel)), P.panelHeadline(panel));
