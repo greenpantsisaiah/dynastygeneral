@@ -2299,7 +2299,7 @@ async function LeagueHub({
   // The keep-or-sell card reads the same call the plan card's sale test reads,
   // so the two cards never disagree on hold or sell (issue #564).
   const keepOrSell = contendOrSell
-    ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null })
+    ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null, now: new Date() })
     : null;
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = (() => {
@@ -2636,6 +2636,7 @@ async function LeagueHub({
               standing={standing}
               totalTeams={totalRosters}
               verdict={contendOrSell}
+              playoff={weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null}
               call={
                 weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
@@ -3572,6 +3573,7 @@ async function LeagueHub({
                         ? seasonQuickPrompts({
                             kind: leagueKind(league),
                             tradeOpen: contendOrSell?.trade_window.open ?? true,
+                            bracket: weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff?.status.kind ?? null,
                           })
                         : null
                     }

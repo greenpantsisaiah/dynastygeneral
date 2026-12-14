@@ -65,6 +65,7 @@ export function BuildMap({
   intro = null,
   teamAnchors = false,
   myLabel = null,
+  planLink = true,
 }: {
   leagues: BuildMapLeague[];
   othersTappable?: boolean;
@@ -77,6 +78,8 @@ export function BuildMap({
   teamAnchors?: boolean;
   /** The label beside your dot; defaults to the league name (one league on the scout: "You"). */
   myLabel?: string | null;
+  /** False on the homepage sample, whose made-up leagues have no plan page. */
+  planLink?: boolean;
 }) {
   const [only, setOnly] = useState<string | null>(null);
   const mineFirst = leagues.find((l) => l.builds.some((b) => b.isMe));
@@ -213,7 +216,7 @@ export function BuildMap({
               {selBuild.isMe ? "Your team's card" : `How to beat ${selBuild.label}`} &darr;
             </a>
           ) : (
-            selBuild.isMe && (
+            selBuild.isMe && planLink && (
               <a href={`${sel.href}#plan`} className="text-sm font-semibold text-accent">
                 {sel.leagueName}: your plan &rarr;
               </a>

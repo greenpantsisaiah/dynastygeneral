@@ -81,13 +81,13 @@ check("short buyer with no fair return says there is nothing concrete to ask for
 // email said a 4-point drop).
 {
   const l = league("sell", ["sell", "sell", "push"], [cand({ stances: ["sell", "sell", "push"] })]);
-  const model = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: 11, leagues: [l], seasonStartDate: "2026-09-09", now: new Date("2026-12-04T01:16:00Z") });
+  const model = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: 11, leagues: [l], seasonStartDate: "2026-09-09", now: new Date("2026-12-07T19:16:00Z") });
   const pc = buildDecisionItems({ model, season: "2026" }).items.find((i): i is LeagueCallItem => i.kind === "league_call");
   check("past trade-by: no trade card", model.cards.length === 0);
-  check("past trade-by: reason names the closed window", !!pc?.reason.includes("Thu Dec 3, 7:15 PM CT, has passed"), pc?.reason);
+  check("past trade-by: reason names the closed window", !!pc?.reason.includes("Mon Dec 7, 12:00 PM CT, has passed"), pc?.reason);
   check("past trade-by: no drop-size reason", !!pc && !/value point/.test(pc.reason), pc?.reason);
   const l2 = league("sell", ["sell", "sell", "push"], [cand({ stances: ["sell", "sell", "push"], buyers: [deepBuyer] })]);
-  const m2 = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: 11, leagues: [l2], seasonStartDate: "2026-09-09", now: new Date("2026-12-04T01:16:00Z") });
+  const m2 = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: 11, leagues: [l2], seasonStartDate: "2026-09-09", now: new Date("2026-12-07T19:16:00Z") });
   const pc2 = buildDecisionItems({ model: m2, season: "2026" }).items.find((i): i is LeagueCallItem => i.kind === "league_call");
   check("past trade-by, no card anyway: keeps its own reason", !!pc2?.reason.startsWith("No team is short at RB") && !pc2.reason.includes("has passed"), pc2?.reason);
 }
@@ -152,7 +152,7 @@ function holdContract(c: LeagueCallItem | undefined, label: string) {
 for (const [name, c] of [["0 sell voices", s0], ["1 sell voice", s1], ["no short buyer", sb], ["worth too little", sv], ["small drop", sl], ["no fair return", na]] as const) holdContract(c, name);
 {
   const l = league("sell", ["sell", "sell", "push"], [cand({ stances: ["sell", "sell", "push"] })]);
-  const model = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: 11, leagues: [l], seasonStartDate: "2026-09-09", now: new Date("2026-12-04T01:16:00Z") });
+  const model = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: 11, leagues: [l], seasonStartDate: "2026-09-09", now: new Date("2026-12-07T19:16:00Z") });
   const pc = buildDecisionItems({ model, season: "2026" }).items.find((i): i is LeagueCallItem => i.kind === "league_call");
   holdContract(pc, "past trade-by");
   check("past trade-by: names the trade-by time, not a closed window", !!pc?.title.includes("safe trade-by time has passed"), pc?.title);
