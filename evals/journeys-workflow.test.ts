@@ -100,5 +100,19 @@ const incident = steps.find((s) => s.startsWith("name: Open an incident"));
 check("incident step exists", !!incident);
 check("incident opens only when the site checked was production", /if:[^\n]*failure\(\)[^\n]*steps\.site\.outputs\.prod == 'true'/.test(incident ?? ""), (incident ?? "").split("\n")[1]);
 
+// Overlapping runs share one test account, so a run can click a sign-in link
+// another run just spent (main 2f47261 and 967d58a, 2026-12-14). The runner
+// retries only on the exact spent-link error /auth/confirm prints; if that
+// copy changes and the runner's pattern does not, the retry silently stops.
+const runner = readFileSync("scripts/journeys/run.cjs", "utf8");
+const confirm = readFileSync("src/app/auth/confirm/route.ts", "utf8");
+const expiredPath = confirm.match(/const EXPIRED = "([^"]+)"/)?.[1] ?? "";
+const expiredText = new URL(expiredPath, "https://x").searchParams.get("error") ?? "";
+const spentSrc = runner.match(/const SPENT_LINK = \/(.+)\/(\w*);/);
+const spent = spentSrc ? new RegExp(spentSrc[1], spentSrc[2]) : null;
+check("/auth/confirm has a spent-link error", expiredText.length > 0, expiredPath);
+check("runner retries on /auth/confirm's spent-link error", !!spent && spent.test(expiredText), `${spentSrc?.[0]} vs "${expiredText}"`);
+check("runner retries sign-in a bounded number of times", /const SIGNIN_TRIES = [2-9];/.test(runner));
+
 console.log(failed ? `\n${failed} failed` : "\njourneys workflow: all checks passed");
 if (failed) process.exit(1);
