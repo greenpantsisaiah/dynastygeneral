@@ -401,7 +401,8 @@ export function gradeGameDayCalls(args: {
         leagueId: args.leagueId,
         leagueName: args.leagueName,
         source,
-        quote: "Already optimal: no bench player clearly beats a starter.",
+        // A no-clear-swap call (a bench player averaging more, held under the bar) quotes what was emailed (#293).
+        quote: typeof verdict.item.verdict === "string" && verdict.item.verdict.startsWith("No clear swap") ? verdict.item.verdict : "Already optimal: no bench player clearly beats a starter.",
         did: "You left it as it was.",
         grade: "wrong",
         sub: `-${d} pts`,
