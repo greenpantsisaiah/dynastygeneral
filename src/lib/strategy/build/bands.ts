@@ -66,6 +66,13 @@ export interface BuildPlayer {
 export const AGE_WORD: Record<AgeBand, string> = { young: "Young", prime: "Prime", veteran: "Veteran" };
 export const STAR_WORD: Record<StarBand, string> = { deep: "deep", even: "even", stars: "stars" };
 export const ROOM_WORD: Record<RoomLevel, string> = { elite: "Elite", strong: "Strong", middle: "Middle", light: "Light" };
+/** Room chip colors (Tailwind), one set for the /home map, the league scout's room grid and its team cards. */
+export const ROOM_CHIP_CLASS: Record<RoomLevel, string> = {
+  elite: "bg-emerald-700 text-white",
+  strong: "bg-emerald-100 text-emerald-900",
+  middle: "bg-stone-100 text-stone-600",
+  light: "bg-red-100 text-red-800",
+};
 
 /** The footnote every surface prints under the rooms (numbers from the constants above). */
 export const ROOMS_FOOTNOTE = `Each room is ranked in its league by the value of its starters plus one backup. Elite: top 3 and at least ${ROOM_ELITE_INDEX} times the league's average share of value at that position. Light: bottom 3 and at most ${ROOM_LIGHT_INDEX} times it.`;

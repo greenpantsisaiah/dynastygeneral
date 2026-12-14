@@ -178,7 +178,7 @@ async function main() {
   });
   check("an injured starter fires a claim for a healthy, rostered-on-a-team FA", claims.length === 1 && claims[0].add.name === "Good FA" && claims[0].reasonKind === "stash", JSON.stringify(claims[0]?.add));
   check("the drop is the lowest-value bench player there", claims[0]?.drop?.name === "Backup QB" && claims[0]?.gain === 7);
-  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB is on IR, but Backup QB starts at QB either way, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
+  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB is on IR, but you still have 1 healthy QB for 1 starting spot, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
   const none = waiverClaims({
     leagueId: "L1", leagueName: "Lg", settings: {}, myPlayerIds: ["q2", "w1"], reserveIds: [], taxiIds: [], starterReqs: { QB: 1 }, startable: { QB: 1 },
     available: [facts.get("fa3")!], facts: (id) => facts.get(id), valueOf: (id) => vals[id],
@@ -367,7 +367,11 @@ async function main() {
     const claimLine = dm.claims?.length ? `${dm.claims.length === 1 ? "1 claim" : `${dm.claims.length} claims`} worth making: add ${dm.claims[0].add.name}` : null;
     if (claimLine && dm.cards.length === 0) check("the hero names the first claim, like the subject", brief.text.includes(claimLine) && brief.subject.includes(dm.claims![0].add.name), brief.subject);
     for (const c of dm.claims ?? []) {
-      if (c.reasonKind === "stash") check(`${c.leagueName}: an out starter with healthy cover is a stash, not a hole`, /either way, so .+ is a value stash, not a lineup fix\.$/.test(c.reason), c.reason);
+      if (c.reasonKind === "stash") check(`${c.leagueName}: an out starter with healthy cover is a stash, not a hole`, /still have \d+ healthy [A-Z]+s? for \d+ starting spots?, so .+ is a value stash, not a lineup fix\.$/.test(c.reason), c.reason);
+      // #626: who starts is the lineup engine's call, so a claim reason never names a healthy
+      // rostered player as a starter (Dynasty Disasters, Dec 12: "Woody Marks and Mike Washington Jr.
+      // start at RB either way" beside "Start Woody Marks for Tank Bigsby" and Strange over Washington Jr.).
+      check(`${c.leagueName}: the claim reason names no player as a starter (#626)`, !/\bstarts? at [A-Z]+ either way\b/.test(c.reason), c.reason);
       const needed = c.drop ? 1 + (c.overLimit ?? 0) : 0;
       check(`${c.leagueName}: the claim names every drop the roster limit needs`, (c.drop ? 1 : 0) + (c.extraDrops?.length ?? 0) === needed, `${c.drop?.name} + ${c.extraDrops?.map((d) => d.name).join()}`);
     }

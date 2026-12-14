@@ -82,6 +82,51 @@ async function sendBypassHeader(ctx) {
 }
 
 /**
+ * The signup funnel beacon (/api/funnel) is answered here, never sent: a
+ * journey is not a visitor. Before this, every preview build and the nightly
+ * run stored the four message-test arm URLs as real visits with no form
+ * start (2026-12-11: arm D 55 "visits" on 0 Meta deliveries, all arms 0
+ * starts). Registered after sendBypassHeader so it wins. Each beacon's event
+ * is kept on the page so a journey can check the form still reports.
+ */
+async function holdFunnelBeacons(ctx, page) {
+  page.funnelEvents = [];
+  await ctx.route(
+    (u) => u.pathname === "/api/funnel",
+    (route) => {
+      try {
+        const body = JSON.parse(route.request().postData() || "{}");
+        if (body.event) page.funnelEvents.push(body.event);
+      } catch {
+        page.funnelEvents.push("unreadable");
+      }
+      return route.fulfill({ status: 204, body: "" });
+    },
+  );
+}
+
+/**
+ * The signup form reports a visit and a form start (2026-12-11). Taps the
+ * username field, types one letter, and checks both beacons left the page.
+ * Without this, a form that stopped reporting reads exactly like visitors
+ * who never tried it, and the message test is read on nothing.
+ */
+async function formReports(page, label) {
+  const problems = [];
+  const input = page.locator('input[name="sleeper_username"]').first();
+  if ((await input.count()) === 0) return [`${label}: no Sleeper username field`];
+  page.funnelEvents.length = 0;
+  await input.click();
+  await page.keyboard.type("x");
+  await page.waitForTimeout(800);
+  if (!page.funnelEvents.includes("signup_form_start")) {
+    problems.push(`${label}: tapping the signup field sent no signup_form_start beacon (form starts would read 0)`);
+  }
+  await input.fill("");
+  return problems;
+}
+
+/**
  * A journey that lands on Vercel's login or protection page, or anywhere off
  * our site, is a failure, never a pass. Without this, a protected preview
  * with no working bypass secret showed "Log in to Vercel" and a journey whose
@@ -104,6 +149,7 @@ async function onOurSite(page) {
 
 /** Goes to a path on our site and throws if it lands anywhere else. */
 async function open(page, path, opts) {
+  if (page.funnelEvents) page.funnelEvents.length = 0;
   await page.goto(url(path), opts);
   const p = await onOurSite(page);
   if (p) throw new Error(p);
@@ -224,24 +270,47 @@ async function nothingFloatsOverContent(page) {
 // runner signs in as the fixed test account through /api/ops/journey-signin
 // (src/lib/auth/journey-signin.ts) and walks /home, every league page and
 // Coach the way a new user does. Without it they are skipped with a notice.
-const HEALTH_TOKEN = process.env.HEALTH_TOKEN || "";
+// On a PR preview the workflow passes the protection bypass secret as
+// JOURNEY_SIGNIN_TOKEN instead (#593); the preview's route accepts it.
+const HEALTH_TOKEN = process.env.HEALTH_TOKEN || process.env.JOURNEY_SIGNIN_TOKEN || "";
 // Local runs can reuse a saved signed-in browser state instead.
 const STORAGE_STATE = process.env.JOURNEY_STORAGE_STATE || "";
 const CAN_SIGN_IN = Boolean(HEALTH_TOKEN || STORAGE_STATE);
+// A one-time link another run spent (see signIn). Matches the /auth/confirm
+// error text "That sign-in link expired or was already used."
+const SPENT_LINK = /expired or was already used/i;
+const SIGNIN_TRIES = 4;
 
 async function signIn(page) {
   if (STORAGE_STATE) {
     await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
     return;
   }
-  const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
-    headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
-  });
-  if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
-  const { confirm_url } = await res.json();
-  await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  await page.locator("button, input[type=submit]").first().click();
-  await page.waitForURL(/\/home/, { timeout: 60_000 });
+  // Every journey run signs in the same test account, and minting a new
+  // one-time link spends the one before it. Runs overlap (main merges land
+  // three deployments inside a minute, PR previews build in parallel), so a
+  // run can click a link another run just spent and land on /login with
+  // "expired or was already used" (main 2f47261 and 967d58a, 2026-12-14).
+  // That is not a product fault: mint a fresh link and try again. Any other
+  // /login error still fails the journey.
+  for (let attempt = 1; ; attempt++) {
+    const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
+      headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
+    });
+    if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
+    const { confirm_url } = await res.json();
+    await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator("button, input[type=submit]").first().click();
+    await page.waitForURL((u) => /^\/(home|login)\b/.test(u.pathname), { timeout: 60_000 });
+    const landed = new URL(page.url());
+    if (landed.pathname.startsWith("/home")) break;
+    const reason = landed.searchParams.get("error") || "no reason given";
+    if (attempt >= SIGNIN_TRIES || !SPENT_LINK.test(reason)) {
+      throw new Error(`journey sign-in landed on /login after ${attempt} link(s): ${reason}`);
+    }
+    console.log(`[journeys] sign-in link spent by a parallel run (try ${attempt} of ${SIGNIN_TRIES}); minting a new one`);
+    await page.waitForTimeout(1500 + Math.floor(Math.random() * 3500));
+  }
   await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
   const b = await built(page);
   if (b) throw new Error(`/home: ${b}`);
@@ -695,6 +764,8 @@ const JOURNEYS = [
         const vh = page.viewportSize().height;
         if (!box || box.y > vh * 2) problems.push(`signup field is ${Math.round((box?.y ?? 0) / vh)} screens down`);
       }
+      if (!page.funnelEvents.includes("landing_view")) problems.push("homepage sent no landing_view beacon (visits would read 0)");
+      problems.push(...(await formReports(page, "homepage")));
       return problems;
     },
   },
@@ -723,6 +794,8 @@ const JOURNEYS = [
         const box = await button.boundingBox().catch(() => null);
         const vh = page.viewportSize().height;
         if (!box || box.y + box.height > vh) problems.push(`${arm}: signup button bottom at ${Math.round((box?.y ?? 0) + (box?.height ?? 0))}px, below the ${vh}px screen`);
+        if (!page.funnelEvents.includes("landing_view")) problems.push(`${arm}: sent no landing_view beacon`);
+        problems.push(...(await formReports(page, arm)));
         if (arm === "arm-d") {
           // The four questions each show their visual, and the plan card image loads.
           const shown = await page.locator("[data-question]").count();
@@ -750,6 +823,7 @@ const JOURNEYS = [
       const ctx = await browser.newContext({ viewport: w.viewport, isMobile: w.isMobile, hasTouch: w.hasTouch, ...(j.signedIn && STORAGE_STATE ? { storageState: STORAGE_STATE } : {}) });
       await sendBypassHeader(ctx);
       const page = await ctx.newPage();
+      await holdFunnelBeacons(ctx, page);
       const consoleErrors = [];
       page.on("pageerror", (e) => consoleErrors.push(e.message));
       let problems;

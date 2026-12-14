@@ -6,7 +6,7 @@
  */
 
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
-import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
+import { bannedCopy, exemptNames, visibleText, withoutNames } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
 import { tagEmailLinks } from "@/lib/email/link-source";
 import { nothingToSet, type LineupPanel } from "./lineup";
@@ -18,7 +18,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { lineupPageHref, lintLineupLinks } from "./links";
 import { renderForecastHtml, renderForecastText, renderRootHtml, renderRootText } from "./games";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-12-08.gameday16";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-12-13.gameday17s";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -187,9 +187,9 @@ ${hero}${panel}${ask}
 
 export function lintGameDay(a: { html: string; text: string; subject: string; unsubscribeUrl: string; mailingAddress: string; userNames: string[] }): string[] {
   const out: string[] = [];
-  let ours = `${a.subject}\n${visibleText(a.html)}\n${a.text}`;
-  for (const n of [...a.userNames].filter(Boolean).sort((x, y) => y.length - x.length)) ours = ours.split(n).join(" ");
-  for (const [re, what] of BANNED) if (re.test(ours)) out.push(`contains ${what}`);
+  const all = `${a.subject}\n${visibleText(a.html)}\n${a.text}`;
+  const ours = withoutNames(all, exemptNames(a.userNames));
+  out.push(...bannedCopy([all], a.userNames));
   if (/\bundefined\b|\bnull\b|\bNaN\b/.test(ours)) out.push("a value failed to render (undefined, null or NaN)");
   if (/Roster \d+/.test(ours)) out.push("a manager shows as a roster number");
   if (!a.html.includes(esc(a.unsubscribeUrl)) || !a.text.includes(a.unsubscribeUrl)) out.push("missing unsubscribe link");

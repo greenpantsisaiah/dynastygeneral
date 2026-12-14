@@ -18,7 +18,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 font-mono text-xs uppercase tracking-[0.18em] text-muted-2">
-            Last updated 2026-12-06
+            Last updated 2026-12-08
           </p>
 
           <div className="mt-8 space-y-6 text-sm leading-relaxed text-muted sm:text-base">
@@ -101,9 +101,12 @@ export default function PrivacyPage() {
                   Tuesdays and a game-day email on {GAME_DAY_WEEKDAY}s during the NFL
                   season, built from your Sleeper leagues. We store which
                   email went out for which league, when, whether it failed,
-                  and whether you unsubscribed. Every email carries an
-                  unsubscribe link that needs no login; unsubscribing stops
-                  both the weekly brief and the game-day email.
+                  and which emails you turned off. Every email carries an
+                  unsubscribe link that needs no login; it stops that email
+                  (the welcome email&apos;s link stops all of them), and the
+                  page it opens also offers to stop every email. You
+                  can turn each email on or off on your Account page.
+                  Sign-in links are not marketing and always arrive.
                 </li>
                 <li>
                   The calls an email makes: each trade, waiver claim and
@@ -218,9 +221,10 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   Your email address is used for the weekly brief, sign-in
-                  links, and account notices. Unsubscribing stops the
-                  weekly brief and the game-day email; sign-in links still
-                  arrive when you ask for one.
+                  links, and account notices. Each email's unsubscribe link
+                  stops that email, and the page it opens also offers to
+                  stop every email; sign-in links still arrive when you ask
+                  for one.
                 </li>
                 <li>
                   The calls our emails and the app made, and how they
