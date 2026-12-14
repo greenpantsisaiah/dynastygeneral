@@ -278,7 +278,7 @@ export function buildTradeDeskModel(args: {
     ? args.leagues.flatMap((l) => {
         const best = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
         return best
-          ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims.length) }]
+          ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims) }]
           : [];
       })
     : [];

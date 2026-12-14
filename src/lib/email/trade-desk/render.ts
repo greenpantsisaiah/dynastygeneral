@@ -366,17 +366,33 @@ export function biggestSwing(m: TradeDeskModel): string | null {
 }
 export const MAX_SHIFT_ROWS = 8;
 const ORDER: PlayoffRange[] = ["no_chance", "long_shot", "bubble", "in_the_hunt", "favorite"];
-export function allShifts(m: TradeDeskModel, limit = MAX_SHIFT_ROWS): Array<LeagueShift & { league: string; leagueId: string }> {
+/** A shift row, plus the injured player named on several rows (said once in the headline, #647). */
+export type ShiftRow = LeagueShift & { league: string; leagueId: string; repeatedInjury?: { player: string; status: string; count: number } };
+export function allShifts(m: TradeDeskModel, limit = MAX_SHIFT_ROWS): ShiftRow[] {
   const carded = new Set(m.cards.map((c) => c.leagueId));
   const size = (s: LeagueShift) => (s.from && s.to ? Math.abs(ORDER.indexOf(s.to) - ORDER.indexOf(s.from)) : 0);
   // Playoff leagues: past the trade deadline, so no buyer or seller rows.
-  return m.leagues
+  const all = m.leagues
     .filter((l) => !l.playoff)
     .flatMap((l) => (l.week?.shifts ?? []).map((s) => ({ ...s, league: l.leagueName.trim(), leagueId: l.leagueId, carded: carded.has(l.leagueId) })))
     // A buyer row with no concrete action for you is dropped, not padded
     // with "likely to pay for help" (2026-11-27).
-    .filter((s) => s.role !== "buyer" || forYou(s, m) !== null)
-    .sort((a, b) => Number(b.carded) - Number(a.carded) || Number(!!b.injury) - Number(!!a.injury) || size(b) - size(a))
+    .filter((s) => s.role !== "buyer" || forYou(s, m) !== null);
+  // One injured player who is the key injury on several rows (Jahmyr Gibbs on all eight, Dec 13) is said
+  // once in the headline. The rows drop the repeated clause, and a row with nothing else new is cut.
+  const seen = new Map<string, number>();
+  for (const s of all) if (s.injury) seen.set(s.injury.player, (seen.get(s.injury.player) ?? 0) + 1);
+  return all
+    .map((s): ShiftRow & { carded: boolean } => {
+      const n = s.injury ? seen.get(s.injury.player) ?? 0 : 0;
+      if (!s.injury || n < 2) return s;
+      const clause = `${s.injury.player} is ${s.injury.status}`;
+      const why = s.why.split("; ").filter((x) => x !== clause).join("; ");
+      return { ...s, why, repeatedInjury: { player: s.injury.player, status: s.injury.status, count: n } };
+    })
+    .filter((s) => !(s.repeatedInjury && !(s.from && s.to) && forYou(s, m) === null))
+    // Outlook changes lead; a key injury with no change in outlook sits below them.
+    .sort((a, b) => Number(!!(b.from && b.to)) - Number(!!(a.from && a.to)) || Number(b.carded) - Number(a.carded) || size(b) - size(a) || Number(!!b.injury) - Number(!!a.injury))
     .slice(0, limit);
 }
 /**
@@ -400,7 +416,7 @@ export function forYou(s: LeagueShift & { leagueId: string }, m: TradeDeskModel)
   }
   return s.role && s.action ? { text: s.action, role: s.role } : null;
 }
-export function shiftsHeadline(rows: Array<LeagueShift & { leagueId: string }>, m: TradeDeskModel): string {
+export function shiftsHeadline(rows: Array<LeagueShift & { leagueId: string; repeatedInjury?: ShiftRow["repeatedInjury"] }>, m: TradeDeskModel): string {
   const fy = rows.map((r) => forYou(r, m));
   const sell = fy.filter((x) => x?.role === "seller").length;
   const buy = fy.filter((x) => x?.role === "buyer").length;
@@ -409,7 +425,11 @@ export function shiftsHeadline(rows: Array<LeagueShift & { leagueId: string }>, 
     buy ? `${buy} could buy from you` : null,
   ].filter(Boolean);
   const head = `${plural(rows.length, "team")} changed ${rows.length === 1 ? "its" : "their"} season.`;
-  return m.tier === "pro" && parts.length ? `${head} ${parts.join(", ")}.` : head;
+  const rep = new Map<string, { player: string; status: string; count: number }>();
+  for (const r of rows as ShiftRow[]) if (r.repeatedInjury) rep.set(r.repeatedInjury.player, r.repeatedInjury);
+  const injuries = [...rep.values()].map((r) => `${r.player} (${r.status}) is the key injury in ${r.count} of your leagues.`).join(" ");
+  const base = m.tier === "pro" && parts.length ? `${head} ${parts.join(", ")}.` : head;
+  return injuries ? `${base} ${injuries}` : base;
 }
 export const RANGES_LEGEND = "Ranges: Favorite 80%+ playoffs, In the hunt 50 to 80, Bubble 25 to 50, Long shot 2 to 25, No chance under 2%.";
 export function founderAsk(m: TradeDeskModel): string {

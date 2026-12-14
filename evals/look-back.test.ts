@@ -376,6 +376,26 @@ async function main() {
       check(`${c.leagueName}: the claim names every drop the roster limit needs`, (c.drop ? 1 : 0) + (c.extraDrops?.length ?? 0) === needed, `${c.drop?.name} + ${c.extraDrops?.map((d) => d.name).join()}`);
     }
 
+    // #643: every "No claim" line that ranked out compares two gains; no claim COUNT after the comparison word.
+    const { buildDecisionItems } = await import("../src/lib/decisions/items");
+    const { allShifts, MAX_SHIFT_ROWS } = await import("../src/lib/email/trade-desk/render");
+    const holdLines = [...(dm.claimHolds ?? []).map((h) => h.line)].filter((x) => /^No claim in .+ would gain/.test(x));
+    check("#643: ranked-out lines never put a claim count after 'less than'", holdLines.every((x) => !/(less|smaller) than the (\d+ claims|claim) named/.test(x) && !/your leagues/.test(x)), holdLines.join(" | "));
+    check("#643: each ranked-out line compares a gain on both sides, with units", holdLines.every((x) => /would gain \d+ value points?.*(less than the \d+ value points? gain of .+ in .+|and the brief names .+ in .+ first \(\d+ value points?\))\.$/.test(x) || /would gain under 1 value point/.test(x) || /gain of .+ in /.test(x)), holdLines.join(" | "));
+    // #647: an injured player who is the key injury on several rows prints once, and outlook moves lead.
+    const shiftRows = allShifts(dm, Number.POSITIVE_INFINITY);
+    const injuryClauses = new Map<string, number>();
+    for (const r of shiftRows) for (const inj of r.injury ? [r.injury] : []) if (r.why.includes(`${inj.player} is ${inj.status}`)) injuryClauses.set(inj.player, (injuryClauses.get(inj.player) ?? 0) + 1);
+    check("#647: no injury clause repeats across league shift rows", [...injuryClauses.values()].every((n) => n <= 1), JSON.stringify([...injuryClauses]));
+    const firstInjuryOnly = shiftRows.findIndex((r) => !(r.from && r.to));
+    check("#647: outlook changes lead the shift rows", firstInjuryOnly === -1 || shiftRows.slice(firstInjuryOnly).every((r) => !(r.from && r.to)), shiftRows.map((r) => (r.from && r.to ? "move" : "injury")).join());
+    const homeItems = buildDecisionItems({ model: dm, season: String(new Date(now).getFullYear()) });
+    const homeShift = homeItems.items.filter((i) => i.kind === "shift") as Array<{ cause: string }>;
+    const hdr = homeItems.digest.shifts_summary ?? "";
+    const repeated = new Set(shiftRows.flatMap((r) => (r.repeatedInjury ? [r.repeatedInjury.player] : [])));
+    check("#647: /home rows drop a repeated injury and the summary says it once", [...repeated].every((p) => homeShift.every((i) => !i.cause.includes(`${p} is `)) && hdr.split(p).length === 2), hdr);
+    void MAX_SHIFT_ROWS;
+
     // Edge cases the matrix asked for: no leagues, best ball only, and a week with real game-day calls.
     const empty = compose([]);
     check("no leagues: the brief passes lint with no look-back or claims", empty.lint.length === 0 && !empty.html.includes("Lineups in hindsight") && !empty.html.includes("Worth claiming"), empty.lint.join(" | "));

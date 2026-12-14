@@ -441,9 +441,17 @@ export function tooCloseLine(a: { leagueName: string; addName: string; position:
  * Football and Finders Keepers each had a claim, neither in the top MAX_EMAIL_CLAIMS, and no checked line).
  * It names the add, the drop and the gain, and why it is not this week's call.
  */
-export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain">, shown: number): string {
+export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain">, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain">>): string {
   const over = c.drop ? ` over ${c.drop.name} (${valuePts(c.drop.value)})` : "";
-  return `No claim in ${c.leagueName.trim()} this week: ${c.add.name} (${c.position}, ${valuePts(c.add.value)}) would gain ${valuePts(c.gain)}${over}, less than the ${shown === 1 ? "claim" : `${shown} claims`} named across your leagues.`;
+  // Compare like with like (#643): this gain against the weakest claim the brief names, by league and
+  // number. A count of claims after "less than" is not a comparison and never prints.
+  const bar = shown.length ? shown.reduce((lo, x) => (x.gain < lo.gain ? x : lo)) : null;
+  const why = !bar
+    ? ""
+    : Math.round(bar.gain) > Math.round(c.gain)
+      ? `, less than the ${valuePts(bar.gain)} gain of ${bar.add.name} in ${bar.leagueName.trim()}`
+      : `, and the brief names ${bar.add.name} in ${bar.leagueName.trim()} first (${valuePts(bar.gain)})`;
+  return `No claim in ${c.leagueName.trim()} this week: ${c.add.name} (${c.position}, ${valuePts(c.add.value)}) would gain ${valuePts(c.gain)}${over}${why}`.replace(/\.?$/, ".");
 }
 const joinNames = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
