@@ -61,6 +61,41 @@ check("preview without bypass fails loudly and is not production", noBypass.stat
 const deploy = site("deployment_status", { DEPLOY_URL: preview, HAS_BYPASS: "true" });
 check("preview deployment run is not production", deploy.prod !== "true", JSON.stringify(deploy));
 
+// Which secret signs the journeys in (incident #641, 2026-12-13). A
+// deployment_status run fires for PR previews AND for the production
+// deployment of every main merge. Only a preview's route accepts the bypass
+// secret (journeyAuth: VERCEL_ENV === preview); a production deployment
+// wants HEALTH_TOKEN. Keying the choice on the event name sent the bypass
+// secret to production and failed every signed-in journey on every merge.
+// Evaluates the workflow's own env expressions for each trigger.
+function envExpr(name: string): string {
+  const m = wf.match(new RegExp(`\\n\\s+${name}: \\$\\{\\{ (.+?) \\}\\}\\n`));
+  return m?.[1] ?? "";
+}
+function evalExpr(expr: string, ctx: { event: string; environment: string }): string {
+  const js = expr
+    .replace(/github\.event_name/g, JSON.stringify(ctx.event))
+    .replace(/github\.event\.deployment\.environment/g, JSON.stringify(ctx.environment))
+    .replace(/secrets\.(\w+)/g, (_m, k) => JSON.stringify(`<${k}>`))
+    .replace(/'([^']*)'/g, (_m, v) => JSON.stringify(v));
+  if (/[A-Za-z_]\w*\.[A-Za-z_]/.test(js.replace(/"[^"]*"/g, ""))) return `unevaluated: ${js}`;
+  return String(new Function(`return (${js});`)());
+}
+const healthExpr = envExpr("HEALTH_TOKEN");
+const signinExpr = envExpr("JOURNEY_SIGNIN_TOKEN");
+check("journeys step sets HEALTH_TOKEN and JOURNEY_SIGNIN_TOKEN", !!healthExpr && !!signinExpr);
+const tokenCases: { name: string; event: string; environment: string; health: string; signin: string }[] = [
+  { name: "nightly", event: "schedule", environment: "", health: "<HEALTH_TOKEN>", signin: "" },
+  { name: "dispatch", event: "workflow_dispatch", environment: "", health: "<HEALTH_TOKEN>", signin: "" },
+  { name: "PR preview deployment", event: "deployment_status", environment: "Preview", health: "", signin: "<VERCEL_AUTOMATION_BYPASS_SECRET>" },
+  { name: "production deployment of a main merge (#641)", event: "deployment_status", environment: "Production", health: "<HEALTH_TOKEN>", signin: "" },
+];
+for (const c of tokenCases) {
+  const h = evalExpr(healthExpr, c);
+  const s = evalExpr(signinExpr, c);
+  check(`${c.name} signs in with ${c.health || c.signin}`, h === c.health && s === c.signin, JSON.stringify({ h, s }));
+}
+
 const incident = steps.find((s) => s.startsWith("name: Open an incident"));
 check("incident step exists", !!incident);
 check("incident opens only when the site checked was production", /if:[^\n]*failure\(\)[^\n]*steps\.site\.outputs\.prod == 'true'/.test(incident ?? ""), (incident ?? "").split("\n")[1]);
