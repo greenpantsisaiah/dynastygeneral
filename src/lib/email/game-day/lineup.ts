@@ -255,6 +255,31 @@ export interface MoneyballSwap {
   lock: Date;
 }
 
+/**
+ * A start/sit the engine compared and held: Sleeper projects the bench player
+ * ahead of an unlocked starter, but by less than the swap bar (or only if a
+ * Questionable bench player plays). Printed with both numbers so a close call
+ * is never silent (Isaiah, 2026-12-06, 12 Man.: Barkley sat at FLEX, Sleeper
+ * had him above Cameron and Fields, and nothing said a comparison was made).
+ */
+export interface CloseCall {
+  slot: string;
+  starter: LineupPlayer;
+  bench: LineupPlayer;
+  /** expectedPts for each side; the bench number is "if he plays" when playRate < 1. */
+  benchExp: number;
+  starterExp: number;
+  /** PLAY_RATE for the bench player's tag (1 when he has none). */
+  playRate: number;
+  /** The bench player's points counted at playRate: the number the engine compared. */
+  benchCounted: number;
+  /** Chance the bench player outscores the starter, on benchCounted (calibrated, PROBIT_SCALE). */
+  p_higher: number;
+  lock: Date;
+}
+/** At most this many close calls per league, the largest edges first. */
+export const MAX_CLOSE_CALLS = 2;
+
 /** One start/sit comparison: the bench player's expected edge over the starter. */
 export interface SwapEdge {
   basis: "projection" | "rate";
@@ -335,6 +360,8 @@ export interface LeagueLineup {
   projected?: boolean;
   /** Swaps the raw rate asked for, held because the rate came while a teammate ahead was out. */
   roleHolds?: RoleHold[];
+  /** Start/sits compared and held under the swap bar, with both numbers (closeCallsFor). */
+  closeCalls?: CloseCall[];
   /** Starters facing a bottom-3 defense at their position (league scoring). */
   matchups: MatchupCall[];
   /** The kept starter with the softest matchup, when it sits in the generous half of the league. */
@@ -443,6 +470,54 @@ export function swapEdge(
   const z = swapZ(starter.ppg, bench.ppg);
   if (z == null) return null;
   return { basis: "rate", bench: bench.ppg!.shrunk, starter: starter.ppg!.shrunk, p_higher: normCdf(z), clears: z >= SWAP_Z };
+}
+
+/**
+ * THE close-call read. A pair qualifies when both players carry Sleeper's
+ * projection (the projection basis of swapEdge), neither game has started,
+ * the bench player is healthy or only Questionable, his expected points and
+ * Sleeper's projection both beat the starter's, and the swap still did not clear: the gap is under
+ * SWAP_GAP_PTS, or it clears only if a Questionable player plays (his points
+ * counted at PLAY_RATE fall short). One call per starter and per bench
+ * player, the largest edge first, at most MAX_CLOSE_CALLS.
+ */
+export function closeCallsFor(args: {
+  starters: Array<{ slot: string; p: LineupPlayer }>;
+  bench: LineupPlayer[];
+  fits: (slot: string, p: LineupPlayer) => boolean;
+}): CloseCall[] {
+  const ready = (p: LineupPlayer) => !p.offRoster && !p.bye && !p.locked && !!p.kickoff;
+  const cands: CloseCall[] = [];
+  for (const s of args.starters) {
+    if (!s.p.pos || !SKILL.has(s.p.pos) || !ready(s.p) || s.p.injury) continue;
+    for (const b of args.bench) {
+      if (!b.pos || !ready(b) || !args.fits(s.slot, b)) continue;
+      if (b.injury && b.injury !== "Questionable") continue;
+      const e = swapEdge(s.p, b);
+      // Ahead on both numbers: our expected points and Sleeper's own projection.
+      if (!e || e.basis !== "projection" || e.bench <= e.starter || (b.proj ?? 0) <= (s.p.proj ?? 0)) continue;
+      const playRate = PLAY_RATE[b.injury ?? ""] ?? 1;
+      const counted = e.bench * playRate;
+      if (counted - e.starter >= SWAP_GAP_PTS) continue; // a real move: the swap path names it
+      const scale = s.p.pos === "QB" || b.pos === "QB" ? PROBIT_SCALE.QB : PROBIT_SCALE.FLEX;
+      cands.push({
+        slot: s.slot, starter: s.p, bench: b, benchExp: e.bench, starterExp: e.starter, playRate, benchCounted: counted,
+        p_higher: normCdf((counted - e.starter) / scale), lock: new Date(Math.min(s.p.kickoff!.at.getTime(), b.kickoff!.at.getTime())),
+      });
+    }
+  }
+  cands.sort((x, y) => (y.benchExp - y.starterExp) - (x.benchExp - x.starterExp));
+  const out: CloseCall[] = [];
+  const slotUsed = new Set<string>(), benchUsed = new Set<string>();
+  for (const c of cands) {
+    const key = `${c.slot}:${c.starter.id}`;
+    if (slotUsed.has(key) || benchUsed.has(c.bench.id)) continue;
+    slotUsed.add(key);
+    benchUsed.add(c.bench.id);
+    out.push(c);
+    if (out.length >= MAX_CLOSE_CALLS) break;
+  }
+  return out;
 }
 
 /**
@@ -893,6 +968,13 @@ export function buildLeagueLineup(args: {
     if (hold) roleHolds.push({ slot: hold.s.slot, starter: hold.s.p, bench: b });
   }
 
+  // Close calls: what the Moneyballer compared and held, said with both numbers (closeCallsFor).
+  const closeCalls = closeCallsFor({
+    starters: open.filter((s) => !taken.has(s.i)).map((s) => ({ slot: s.slot, p: s.p })),
+    bench: bench.filter((b) => !used.has(b.id) && !roleHolds.some((h) => h.bench.id === b.id)),
+    fits,
+  });
+
   // Matchups: starters left alone who face one of the stingiest defenses at their position.
   const defenses = buildDefenseTable({ matchupsByWeek, players: args.players, opponentsByWeek: args.schedule.opponentsByWeek, week: args.week });
   const matchups: MatchupCall[] = [];
@@ -1002,6 +1084,7 @@ export function buildLeagueLineup(args: {
     fixes,
     swaps,
     roleHolds,
+    closeCalls,
     matchups,
     bestMatchup,
     checkedSlots: open.length - swaps.length,

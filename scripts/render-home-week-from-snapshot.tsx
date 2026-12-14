@@ -10,7 +10,7 @@
  * Default clock: Sunday 9 AM CT of the capture's week (the test's clock).
  * Prints the headline, the lineup move count and the claim cards rendered.
  *
- * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO]
+ * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO] [--sleeper-weeks]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as React from "react";
@@ -32,7 +32,8 @@ async function main() {
   const cssPath = process.argv.find((a) => a.startsWith("--css="))?.split("=")[1];
   const nowArg = process.argv.find((a) => a.startsWith("--now="))?.split("=")[1];
   const snap = loadRealLeagueSnapshot(username, { allowStale: true });
-  installSnapshotFetch(snap);
+  // --sleeper-weeks serves the captured weekly stats and projections (start/sit blend, close calls).
+  installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--sleeper-weeks") });
   const { loadWeekInputs, composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");
   const { DecisionHome } = await import("../src/components/home/decision-feed");
   const { attachFirstMove, teamTile } = await import("../src/lib/decisions/character");
