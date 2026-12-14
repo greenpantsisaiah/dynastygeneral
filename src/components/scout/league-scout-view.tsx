@@ -220,24 +220,23 @@ export function OffseasonCard({ read, id = "offseason" }: { read: OffseasonRead;
       <div className={`flex flex-col gap-2 ${read.draft ? "border-t border-border-soft pt-3" : ""}`}>
         <h3 className="text-base font-semibold text-foreground">{OFFSEASON_SELL_TITLE}</h3>
         {read.hold && <p className="text-sm leading-snug text-muted">{read.hold}</p>}
-        <ul className="flex flex-col gap-3">
-          {read.sells.map((s) => (
-            <li key={s.name} className="flex flex-col gap-1">
-              <p className="text-sm leading-snug text-foreground">
-                <span className="font-semibold">
-                  Shop {s.name}
-                  {s.pos || s.age != null ? ` (${[s.pos, s.age != null ? Math.floor(s.age) : null].filter((x) => x != null).join(", ")})` : ""}
-                </span>{" "}
-                {read.when}. {s.line}
-              </p>
-              {s.short.length > 0 && (
-                <p className="text-xs leading-snug text-muted">
-                  Most short at {s.pos}: {s.short.map((t) => t.text).join("; ")}.
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
+        {read.sells.length > 0 && <p className="text-sm leading-snug text-muted">Shop these {read.when}.</p>}
+        {read.sellGroups.map((g) => (
+          <div key={g.pos ?? "other"} className="flex flex-col gap-1">
+            <ul className="flex flex-col gap-1">
+              {g.sells.map((s) => (
+                <li key={s.name} className="text-sm leading-snug text-foreground">
+                  <span className="font-semibold">
+                    {s.name}
+                    {s.pos || s.age != null ? ` (${[s.pos, s.age != null ? Math.floor(s.age) : null].filter((x) => x != null).join(", ")})` : ""}
+                  </span>
+                  : {s.line}.
+                </li>
+              ))}
+            </ul>
+            {g.short && <p className="text-xs leading-snug text-muted">{g.short}</p>}
+          </div>
+        ))}
       </div>
       {read.buyHalf && (
         <div className="flex flex-col gap-2 border-t border-border-soft pt-3">
@@ -245,13 +244,21 @@ export function OffseasonCard({ read, id = "offseason" }: { read: OffseasonRead;
           {read.buys.length === 0 ? (
             <p className="text-sm leading-snug text-muted">No team on a selling plan has a veteran in a room where you are Middle or Light.</p>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {read.buys.map((b) => (
-                <li key={b.rosterId} className="text-sm leading-snug text-foreground">
-                  {b.text}
-                </li>
+            <>
+              {read.buyWhy && <p className="text-sm leading-snug text-muted">{read.buyWhy}</p>}
+              {read.buyGroups.map((g) => (
+                <div key={g.pos} className="flex flex-col gap-1">
+                  <p className="text-sm font-semibold leading-snug text-foreground">{g.room}</p>
+                  <ul className="flex flex-col gap-1">
+                    {g.buys.map((b) => (
+                      <li key={b.rosterId} className="text-sm leading-snug text-foreground">
+                        {b.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </>
           )}
         </div>
       )}

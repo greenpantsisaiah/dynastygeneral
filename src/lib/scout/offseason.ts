@@ -70,7 +70,7 @@ export interface OffseasonSell {
   age: number | null;
   value: number;
   lost: number;
-  /** "By August the age curve takes about 6 of his 31 value points." */
+  /** "about 6 of his 31 value points gone by August" (his numbers only; the clock prints once per section). */
   line: string;
   /** The teams most short at his position, thinnest first. */
   short: Array<{ rosterId: number; label: string; text: string }>;
@@ -81,7 +81,23 @@ export interface OffseasonBuy {
   label: string;
   player: string;
   pos: BuildPos;
+  /** "Mud Crabs (KnewJack), Patient build: George Kittle (TE, 33), 18 value points." Only his facts. */
   text: string;
+}
+
+/** Age watch veterans grouped by position, so the short teams print once per position. */
+export interface OffseasonSellGroup {
+  pos: string | null;
+  sells: OffseasonSell[];
+  /** "Most short at RB: ..." printed once for the group; null when no team fits. */
+  short: string | null;
+}
+
+/** Who is selling, grouped by your room, so "Your TE room is Middle, 6th of 12." prints once. */
+export interface OffseasonBuyGroup {
+  pos: BuildPos;
+  room: string;
+  buys: OffseasonBuy[];
 }
 
 export interface DraftFirst {
@@ -113,6 +129,10 @@ export interface OffseasonRead {
   /** When no veteran clears the bar: the hold line. Null when there are sells. */
   hold: string | null;
   buys: OffseasonBuy[];
+  sellGroups: OffseasonSellGroup[];
+  buyGroups: OffseasonBuyGroup[];
+  /** Why the buy half shows: your plan, then what each line is. Null without a buy half. */
+  buyWhy: string | null;
   /** True when your plan buys or sits in the Middle, so the buy half applies at all. */
   buyHalf: boolean;
   /** The next rookie draft's top 1sts by current standings; null before any game or without rosters. */
@@ -177,15 +197,19 @@ export function draftFirstLine(f: Pick<DraftFirst, "fromRosterId" | "holderRoste
         : "their own"
       : f.from === "You"
         ? "your"
-        : /s$/i.test(f.from)
+        : /\)$/.test(f.from)
+          ? null
+          : /s$/i.test(f.from)
           ? `${f.from}'`
           : `${f.from}'s`;
-  return `${f.holderIsMe ? "You hold" : `${f.holder} holds`} ${whose} 1st`;
+  const holds = f.holderIsMe ? "You hold" : `${f.holder} holds`;
+  // "Team (handle)'s" hangs the possessive on the parenthesis (design-qa on #659).
+  return whose == null ? `${holds} the 1st of ${f.from}` : `${holds} ${whose} 1st`;
 }
 
 /** The loss with its base (the brief's dropLine words, one player). */
 export function sellLine(d: OffseasonDropFact): string {
-  return `By August the age curve takes about ${Math.round(d.lost)} of his ${Math.round(d.value)} value points.`;
+  return `about ${Math.round(d.lost)} of his ${Math.round(d.value)} value points gone by August`;
 }
 
 export function offseasonWhen(trade: { open: true } | { open: false; reopens: string | null }): string {
@@ -266,7 +290,7 @@ export function offseasonRead(args: {
         player: vet.name,
         pos: vet.pos,
         value: vet.value,
-        text: `${t.label}, ${planName(t.plan)}: ${vet.name} (${vet.pos}${vet.age != null ? `, ${Math.floor(vet.age)}` : ""}), their most valuable player past his peak years. Your ${vet.pos} room is ${WORD[mine.level]}, ${ordinal(mine.rank)} of ${args.totalTeams}.`,
+        text: `${t.label}, ${planName(t.plan)}: ${vet.name} (${vet.pos}${vet.age != null ? `, ${Math.floor(vet.age)}` : ""}), ${Math.round(vet.value)} value points.`,
       });
     }
   }
@@ -274,5 +298,25 @@ export function offseasonRead(args: {
     .sort((a, b) => b.value - a.value || a.rosterId - b.rosterId)
     .slice(0, MAX_OFFSEASON_LINES)
     .map(({ value: _value, ...b }) => b);
-  return { when, sells, hold, buys, buyHalf, draft: args.draft ?? null };
+
+  // design-qa on #659: a shared line prints once per group, never under every player.
+  const sellGroups: OffseasonSellGroup[] = [];
+  for (const x of sells) {
+    const g = sellGroups.find((y) => y.pos === x.pos);
+    if (g) g.sells.push(x);
+    else sellGroups.push({ pos: x.pos, sells: [x], short: x.short.length ? `Most short at ${x.pos}: ${x.short.map((t) => t.text).join("; ")}.` : null });
+  }
+  const buyGroups: OffseasonBuyGroup[] = [];
+  for (const b of buys) {
+    const g = buyGroups.find((y) => y.pos === b.pos);
+    if (g) g.buys.push(b);
+    else {
+      const mine = myBuild!.rooms[b.pos];
+      buyGroups.push({ pos: b.pos, room: `Your ${b.pos} room is ${WORD[mine.level]}, ${ordinal(mine.rank)} of ${args.totalTeams}.`, buys: [b] });
+    }
+  }
+  const buyWhy = buyHalf
+    ? `${myPlan ? `Your plan reads ${planName(myPlan)}, so a veteran can still help. ` : ""}Each is a selling team's most valuable player past his peak years, in a room where you are Middle or Light.`
+    : null;
+  return { when, sells, hold, buys, sellGroups, buyGroups, buyWhy, buyHalf, draft: args.draft ?? null };
 }

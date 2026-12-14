@@ -59,11 +59,17 @@ async function main() {
   check("short teams: lowest room rank first, sellers left out", short.map((t) => t.label).join(",") === "A,C", short.map((t) => t.label).join(","));
   check("a short line says room, rank and plan", short[0].text === "A: RB Light, 10th of 12, Win-now push", short[0].text);
   const read = offseasonRead({ kind: "dynasty", trade: { open: false, reopens: "Mon Jan 4" }, me, opponents: opps, drops: [{ name: "Vet Back", position: "RB", age: 29, value: 30, lost: 5.4 }], totalTeams: 12, minLost: 3 })!;
-  check("sell line gives the loss with its base", read.sells[0].line === "By August the age curve takes about 5 of his 30 value points.", read.sells[0].line);
+  check("sell line gives the loss with its base", read.sells[0].line === "about 5 of his 30 value points gone by August", read.sells[0].line);
   check("when names the reopen date", read.when === "when trades reopen (about Mon Jan 4)");
   // Old Arm (QB, your Strong room) and Old End (TE, your Elite room) never show; most valuable first.
   check("buys come only from sellers, only for Middle or Light rooms", read.buys.map((b) => b.player).join(",") === "Old Back,Old Wide", read.buys.map((b) => b.player).join(","));
-  check("a buy line names plan, player and your room", read.buys[1]?.text === "B, Tank: Old Wide (WR, 30), their most valuable player past his peak years. Your WR room is Light, 11th of 12.", read.buys[1]?.text);
+  check("a buy line names plan, player and his value", read.buys[1]?.text === "B, Tank: Old Wide (WR, 30), 30 value points.", read.buys[1]?.text);
+  check("your room prints once per buy group", read.buyGroups.map((g) => g.room).join(" | ") === "Your RB room is Middle, 6th of 12. | Your WR room is Light, 11th of 12.", read.buyGroups.map((g) => g.room).join(" | "));
+  check("the buy half says why it shows (your plan)", read.buyWhy?.startsWith("Your plan reads Contender, so a veteran can still help.") === true, read.buyWhy ?? "");
+  {
+    const two = offseasonRead({ kind: "dynasty", trade: { open: false, reopens: "Mon Jan 4" }, me, opponents: opps, drops: [{ name: "Vet Back", position: "RB", age: 29, value: 30, lost: 5.4 }, { name: "Vet Two", position: "RB", age: 30, value: 20, lost: 4.1 }], totalTeams: 12, minLost: 3 })!;
+    check("two veterans at one position share one short line", two.sellGroups.length === 1 && two.sellGroups[0].sells.length === 2 && (two.sellGroups[0].short ?? "").startsWith("Most short at RB: A"), JSON.stringify(two.sellGroups.map((g) => g.short)));
+  }
   const seller = offseasonRead({ kind: "dynasty", trade: { open: false, reopens: null }, me: { ...me, plan: "teardown" }, opponents: opps, drops: [], totalTeams: 12, minLost: 3 })!;
   check("a selling plan gets no buy half", seller.buyHalf === false && seller.buys.length === 0);
   check("no drops reads as a hold with its bar", seller.hold === "No veteran on your roster is set to lose 3 or more value points (of 100) by August, so hold the core and check again when trades reopen after the league's last game.", seller.hold ?? "");
@@ -83,6 +89,7 @@ async function main() {
     check("draft: level records share a range", d.firsts[1].slot === "1.02 or 1.03" && d.firsts[2].slot === "1.02 or 1.03", d.firsts[1].slot);
     check("draft: two of the top picks in one hand is called out", d.concentration === "Three holds 2 of the top 3.", d.concentration ?? "");
     check("draft line: plural name takes a bare apostrophe", draftFirstLine({ fromRosterId: 2, holderRosterId: 3, holderIsMe: false, from: "Draft Day Dreamers", holder: "Three" }) === "Three holds Draft Day Dreamers' 1st");
+    check("draft line: a Team (handle) label takes \"the 1st of\"", draftFirstLine({ fromRosterId: 2, holderRosterId: 3, holderIsMe: false, from: "TheDoofaknights (Strawhatdoofy)", holder: "Three" }) === "Three holds the 1st of TheDoofaknights (Strawhatdoofy)");
     check("draft line: your own pick", draftFirstLine({ fromRosterId: 1, holderRosterId: 1, holderIsMe: true, from: "You", holder: "You" }) === "You hold your own 1st");
     check("draft line: their own pick", draftFirstLine({ fromRosterId: 3, holderRosterId: 3, holderIsMe: false, from: "Three", holder: "Three" }) === "Three holds their own 1st");
     check("draft: no games played, no projection", draftTop({ rosters: rs.map((r) => ({ ...r, wins: 0, losses: 0 })), tradedPicks: [], season: "2026", rounds: 4 }) === null);
@@ -159,7 +166,15 @@ async function main() {
   check("some league names a veteran to sell", withCard.some((s) => s.offseason!.sells.length > 0));
   const html = withCard.map((s) => renderToStaticMarkup(<OffseasonCard read={s.offseason!} />)).join("");
   check("no engine ids on the card", !/\b(rebuilder|win_now|teardown|balanced|buyHalf)\b/.test(html.replace(/id="[^"]*"/g, "")));
-  check("no em dashes on the card", !html.includes("—"));
+  check("no em dashes on the card", !html.includes("\u2014"));
+  // design-qa on #659: no sentence repeats inside a card (the angle check in league-scout.test.tsx, per card).
+  for (const s of withCard) {
+    const text = renderToStaticMarkup(<OffseasonCard read={s.offseason!} />).replace(/<\/(p|li|h3)>/g, "\n").replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&");
+    const sentences = text.split(/\n|(?<=\.)\s+(?=[A-Z])/).map((x) => x.trim()).filter((x) => x.length > 12);
+    const dup = sentences.filter((x, i) => sentences.indexOf(x) !== i);
+    check(`${s.leagueName}: no sentence repeats on the offseason card`, dup.length === 0, dup.join(" | "));
+    check(`${s.leagueName}: no possessive hung on a parenthesis`, !/\)'s?\b/.test(text), text.match(/[^.]*\)'s?[^.]*/)?.[0] ?? "");
+  }
 
   console.log("3. The landing sample");
   const { sampleOffseasonRead, SampleOffseason, SAMPLE_OFFSEASON_LEAGUE } = await import("../src/components/landing/sample-offseason");
