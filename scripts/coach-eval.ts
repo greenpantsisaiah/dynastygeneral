@@ -191,7 +191,16 @@ async function main() {
   // replay from the snapshot. The replay throws on any uncaptured URL, so the
   // client keeps the real fetch (first CI run, Dec 4: "Connection error").
   const liveFetch = globalThis.fetch;
-  installSnapshotFetch(snap);
+  // Weekly stats and Sleeper projections replay too, as the route reads them live:
+  // without projections the lineup engine falls back to season rates and never
+  // holds a close call (PR #661 check: close_calls was empty on every row).
+  installSnapshotFetch(snap, { sleeperWeeks: true });
+  // The lineup clock: the Saturday 10 AM CT Game Day send after the capture, the
+  // same clock evals/game-day-close-calls.test.ts guards. The wall clock made the
+  // lineup context depend on the day the eval ran (after kickoff, all locked).
+  const lineupNow = new Date(snap.captured_at);
+  while (lineupNow.getUTCDay() !== 6) lineupNow.setUTCDate(lineupNow.getUTCDate() + 1);
+  lineupNow.setUTCHours(16, 0, 0, 0);
   const quiet = { warn: console.warn, error: console.error };
   const { buildCoachPrompt, COACH_CONTRACT } = await import("../src/lib/coach/build-prompt");
   const { SYSTEM_PROMPT } = await import("../src/lib/engine/system-prompt");
@@ -240,6 +249,7 @@ async function main() {
       activePlays: [],
       companionBeat: null,
       userId: "anonymous-dev",
+      now: lineupNow,
     }).finally(() => Object.assign(console, quiet));
     if (!prompt.ok) throw new Error(`${row.id}: Coach prompt failed (${prompt.status} ${prompt.error})`);
     built++;

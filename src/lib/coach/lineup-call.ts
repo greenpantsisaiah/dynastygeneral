@@ -93,6 +93,8 @@ export async function loadCoachLineupCall(args: {
   week: number | null;
   seasonType: string | null;
   budgetMs?: number;
+  /** The lineup clock; the real time unless a caller (the Coach eval) pins one. */
+  now?: Date;
 }): Promise<{ call: CoachLineupCall | null; skipped: string | null }> {
   if (!args.username || !args.season || args.week == null || args.seasonType !== "regular") {
     return { call: null, skipped: null };
@@ -110,7 +112,7 @@ export async function loadCoachLineupCall(args: {
         username: args.username,
         season: args.season!,
         week: args.week!,
-        now: new Date(),
+        now: args.now ?? new Date(),
         logTag: "coach:lineup",
         onlyLeagueId: args.leagueId,
       });
