@@ -15,7 +15,7 @@ import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
 import { buildLineupLanding, sleeperLabelFor, SLEEPER_OPEN_LABEL } from "../src/lib/email/game-day/landing";
-import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
+import { composeGameDayEmail, gameDayContentLint, GAME_DAY_TEMPLATE_VERSION } from "../src/lib/email/game-day/email";
 import { untaggedAppLinks } from "../src/lib/email/link-source";
 import { checkDesignContract } from "./design-contracts/check";
 import { GAME_DAY_OPTION_A } from "./design-contracts/game-day-option-a";
@@ -896,6 +896,12 @@ console.log("send guard");
       check("calendar: the real Saturday send carries an Apple / Outlook link and every one builds a file", icsLinks.length > 0 && lintCalendarLinks(emSat.html, sat).length === 0, String(icsLinks.length));
       const brokeIcs = emSat.html.replace(/(\/api\/calendar\/ics\?[^"]*?d=)[^&"]*/, "$1garbage");
       check("calendar: a calendar link that would not build a file fails the send lint", brokeIcs !== emSat.html && lintCalendarLinks(brokeIcs, sat).length === 1);
+      // The wiring, not just the function (design-qa on #480): the send's own lint step must hold a broken
+      // calendar link, and composeGameDayEmail must report exactly what that step reports.
+      const satLintArgs = { panel: pSat, text: emSat.text, subject: emSat.subject, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", userNames: ["izzydabomb", ...allSat.map((l) => l.leagueName)], now: sat };
+      check("calendar: the composed email's lint is the send lint step", JSON.stringify(gameDayContentLint({ ...satLintArgs, html: emSat.html })) === JSON.stringify(emSat.lint), JSON.stringify(gameDayContentLint({ ...satLintArgs, html: emSat.html })));
+      const brokeLint = gameDayContentLint({ ...satLintArgs, html: brokeIcs });
+      check("calendar: the send lint holds a Game Day email with a broken calendar link", brokeLint.some((x) => /calendar link would not build/.test(x)), JSON.stringify(brokeLint));
       // The free-agent tag is the mockup's depth form "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
       const oldTag = emSat.html.replace("Devin Singletary (NYG RB2)", "Devin Singletary (NYG RB, Cam Skattebo's backup)");
       check("approved design: the contract catches the old backup tag", oldTag !== emSat.html && checkDesignContract(oldTag, GAME_DAY_OPTION_A).some((e) => /backup/.test(e)));

@@ -175,16 +175,28 @@ ${hero}${panel}${ask}
   html = tagEmailLinks(html, args.appUrl, "email_game_day", { html: true });
   text = tagEmailLinks(text, args.appUrl, "email_game_day", { html: false });
 
-  // The cron skips a nothing-to-set panel before composing (counted, no error tag); this only guards a direct call.
-  const lint = p.leagues.length === 0 ? [nothingToSet(p) ? "no league has a lineup to set this week; the send skips this user" : "no lineup was read, so there is nothing true to send"] : [];
-  lint.push(...lintLineupLinks(html, p.leagues));
-  lint.push(...lintCalendarLinks(html, new Date()));
-  lint.push(...lintGameDay({ html, text, subject, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress, userNames: [args.ownerName, ...(args.userNames ?? [])] }));
+  const lint = gameDayContentLint({ panel: p, html, text, subject, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress, userNames: [args.ownerName, ...(args.userNames ?? [])], now: args.sendDate });
   if (args.preview && lint.length) {
     html = html.replace(/<body([^>]*)>/, `<body$1><div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content lint would block this broadcast:<br>${lint.map(esc).join("<br>")}</div>`);
     text = `PREVIEW ONLY. The content lint would block this broadcast:\n${lint.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
   }
   return { subject, html, text, lint };
+}
+
+/**
+ * The whole content lint a Game Day send runs before it broadcasts: one step, so a
+ * test can run it on a broken body and prove each check is wired (design-qa on #480).
+ * Calendar links are checked here so the public /api/calendar/ics route can answer
+ * junk with a plain 400 and no incident.
+ */
+export function gameDayContentLint(a: { panel: LineupPanel; html: string; text: string; subject: string; unsubscribeUrl: string; mailingAddress: string; userNames: string[]; now: Date }): string[] {
+  const p = a.panel;
+  // The cron skips a nothing-to-set panel before composing (counted, no error tag); this only guards a direct call.
+  const lint = p.leagues.length === 0 ? [nothingToSet(p) ? "no league has a lineup to set this week; the send skips this user" : "no lineup was read, so there is nothing true to send"] : [];
+  lint.push(...lintLineupLinks(a.html, p.leagues));
+  lint.push(...lintCalendarLinks(a.html, a.now));
+  lint.push(...lintGameDay({ html: a.html, text: a.text, subject: a.subject, unsubscribeUrl: a.unsubscribeUrl, mailingAddress: a.mailingAddress, userNames: a.userNames }));
+  return lint;
 }
 
 export function lintGameDay(a: { html: string; text: string; subject: string; unsubscribeUrl: string; mailingAddress: string; userNames: string[] }): string[] {
