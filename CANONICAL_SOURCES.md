@@ -808,6 +808,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: building Coach context or prompt text inside the route, or a harness that re-creates the prompt. The scored prompt must be the shipped prompt. `evals/coach-prompt.test.ts` checks the route calls the builder, builds no payload of its own, and that the harness uses the route's model, sampling and tools.
 - **Bug class avoided**: 2026-12-01 Coach could not be scored: the route built the prompt inline, so nothing outside an HTTP request could produce it (PR #89 closed stale), and every Coach PR merged without a score.
 
+### Count nouns and joined lists (singular or plural, long lists capped)
+
+- **Canonical**: `countNoun(n, singular, plural?)` ("1 week", "2 weeks"), `pluralize(n, singular, plural?)` (the word alone) and `joinList(items, { max?, conjunction? })` in `src/lib/voice/count-noun.ts`.
+- **Returns**: the count with its noun in the right number; a joined list ("A, B and C"). `joinList` past `max` prints the first `max` and "and N more"; `conjunction: null` is commas only, for names that may themselves contain "and" (league names).
+- **Other plans footer**: `otherPlansRead(others)` in `strategy/posture/plan-card.ts` (through `otherPlansForLeague` in `email/trade-desk/plans.ts`): up to `OTHER_PLANS_INLINE_MAX` (3) other leagues name them with their plan; past that it counts by plan through `planName` ("Your other plans, 20 leagues: 7 Patient build, 7 Contender, 6 Win-now push.") and the league page lists each league under its plan with a link to the /home builds map. League names are never joined with "and".
+- **Anti-pattern**: `n === 1 ? "" : "s"` on a count noun, or a league or player list joined by hand. Lint "no hand-rolled count plural (use countNoun / pluralize)" in `evals/anti-patterns.test.ts` fails any new file with the pattern; the allowlist there (draft-only surfaces and verb agreement) only shrinks.
+- **Bug class avoided**: issue #633 (2026-12-13): "1 regular-season weeks left" on every league page in week 14. Issue #572 (2026-12-09 to 14): 14 league names joined with "and" on the plan card. Locked by `evals/copy-class.test.tsx` (real-league snapshot at week 14 plus a 20-league fixture).
+
 ### Client fetch errors (no raw "Failed to fetch" on a screen)
 
 - **Canonical**: `friendlyFetchError(err, { action, retry })`, `isNetworkError(err)`, `isTimeoutError(err)` in `src/lib/http/fetch-error.ts`; Coach's time budget `coachModelTimeoutMs(elapsedMs)` and `COACH_CLIENT_TIMEOUT_MS` in `src/lib/coach/time-budget.ts`.
