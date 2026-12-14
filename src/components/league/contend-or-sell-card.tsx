@@ -13,6 +13,7 @@ import { shortNamer } from "@/lib/players/short-name";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { titleRankWords } from "@/lib/strategy/verdict/title-race";
 import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { dropPointsWords } from "@/lib/strategy/verdict/decay";
 import { STANCE_SCORE, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { keepOrSellView, type KeepOrSellView } from "@/lib/decisions/keep-or-sell-view";
 import { countNoun } from "@/lib/voice/count-noun";
@@ -35,7 +36,6 @@ const MIN_VALUE_SAVED = 2;
  */
 const avgTeam = (v: ContendOrSellVerdict) => `an average team has ${formatShare(v.league.fair_title_share)}`;
 const pp = (d: number) => `${Math.abs(d * 100).toFixed(1)} pts`;
-const valuePts = (n: number) => countNoun(Math.round(n), "value point");
 
 /**
  * `view` is the week's one call read onto this card (`keepOrSellView`, issue
@@ -146,7 +146,7 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
                   </span>
                 </p>
                 <p className="text-muted">
-                  Age curve expects about {valuePts(c.decay.value_lost)} gone by August.{" "}
+                  Age curve expects {dropPointsWords(c.decay.value_lost)} gone by August.{" "}
                   {c.weekly_points_lost >= 0.05
                     ? `Selling him costs ${c.weekly_points_lost.toFixed(1)} pts per week`
                     : "Selling him costs your lineup almost nothing each week"}
@@ -166,7 +166,7 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
           {worthListing.length === v.candidates.length && v.candidates.length > 1 && (
           <p className="mt-2 text-xs text-muted-2">
             Selling {((nm) => v.candidates.map((c) => nm(c.player.name)).join(" and "))(shortNamer(v.candidates.map((c) => c.player.name), { suffix: false }))} together: chance to win the league {fmtPct(v.odds.title_pct)} to {fmtPct(v.package.title_pct_if_sold)},
-            about {valuePts(v.package.value_kept_by_selling)} kept. Contender premium is unknown and priced
+            {dropPointsWords(v.package.value_kept_by_selling)} kept. Contender premium is unknown and priced
             at 0, so ask for market value, not more.
           </p>
           )}

@@ -1686,8 +1686,13 @@ async function LeagueHub({
       // list, produces user-facing copy. Renders at the top of the
       // dashboard below the Ticker. Best-effort.
       try {
-        const prior = await readLastVisit(leagueId);
         const myRoster = leagueSnapshot.rosters.find((r) => r.is_me);
+        // Keyed by the roster being viewed: another manager's fingerprint
+        // is never a prior for this one (issue #216).
+        const prior = await readLastVisit(
+          leagueId,
+          leagueSnapshot.my_roster_id,
+        );
         const delta = computeLastVisitDelta({
           prior,
           now: {
@@ -1699,6 +1704,7 @@ async function LeagueHub({
             my_position_counts: myRoster?.position_counts ?? undefined,
             my_league_rank:
               draftProgress?.league_rank.numeric_value ?? null,
+            draft_complete: draftState?.status === "complete",
           },
         });
         lastVisitDigestLine = composeDigestLine(delta);
@@ -3003,6 +3009,7 @@ async function LeagueHub({
                   fingerprint={{
                     v: 1,
                     ts: new Date().toISOString(),
+                    roster_id: leagueSnapshot.my_roster_id ?? undefined,
                     total_picks_made: leagueSnapshot.draft.picks_made.length,
                     standing_call_id:
                       decision?.recommendation.player_id ?? null,

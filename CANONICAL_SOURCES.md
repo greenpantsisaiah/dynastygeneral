@@ -43,6 +43,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 - **Canonical**: `planName(category)`, `planDefinition(category)`, `planMeans(category)`, `planJob`, `planLineupNote`, `PLAN_NAME` in `src/lib/strategy/posture/plan.ts`; the rule itself is `postureFromRanks` in `src/lib/strategy/posture/rules.ts` (the decision tree `classifyRosterPosture` applies to a snapshot).
 - **Returns**: the plan name a reader sees (Contender, Win-now push, Middle, Patient build, Teardown, Tank), a one-line definition stated in the classifier's own thresholds ("bottom third in both roster value and future picks"), and the plan's job. The internal category ids (`rebuilder`, `win_now`, `balanced`) never reach a screen.
+- **Out of the race**: `planJobFor(category, { outOfRace, tradesClosed, reopenLabel })`, `planJobLine` and `planLineupNoteFor` (`plan.ts`) replace Middle's "choose a direction" and Win-now's "spend picks" with a build or sell job once a team is out of the title race (`posture.out_of_race`, `PlanClock.outOfRace`). The plan name does not change. The job sentence carries its own reason ("This season is decided, so the job is to build for next season. Trades reopen about Mon Jan 4.") and the reopen date comes from `tradeReopens` through `PlanClock.reopenLabel`, never a literal. `PlanCard.job` / `jobLine` feed the league page card; Coach gets `posture.plan_job` (no date, "Trades are closed."). Issue #258.
 - **Distance to the next plan**: `distanceToNextPlan({ valueRank, futureRank, totalTeams, recentChampion })` and `distanceLine(step)` ("6th in roster value reads Middle, 2 spots up"). It climbs one rank at a time through `postureFromRanks`, so a threshold change moves it. This replaces any confidence percent: posture confidence is not shown to users and is dropped from Coach's context. `rankBar` draws the same distance on the league card; `planMap` lays the classifier's rules out as the brief's map.
 - **Verdict**: `planVerdict(...)` (rules written at the top of `plan.ts`): Ahead of plan, On plan, On plan with a leak, Waiting on the offseason, Behind plan. Middle has none.
 - **Facts and copy**: `buildPlanRead` (`plan-read.ts`: pick ownership through `computeOwnedFuturePicks` / `ownedPicksWithOrigin`, names through `managerLabel`, age bands through `peakPosition` in `age-curve.ts`) and `buildPlanCard` (`plan-card.ts`: every sentence the brief and the league page print for a plan, odds through `formatOdds`, title race through `titleRace`). `planCardFor` (`email/trade-desk/plans.ts`) adds the league's clock: `tradeReopens` (`verdict/trade-window.ts`, next to `tradeWindow`) gives the date a closed trade window reopens (after the league's last game).
@@ -76,6 +77,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: `/my-league/[username]` (the "Scout every team" ad landing, username first, issue #591). Renders through `RoomGrid` / `TeamScoutCard` / `ScoutOpponents` (`components/scout/league-scout-view.tsx`) and the /home `BuildMap`.
 - **Anti-pattern**: a surface that characterizes opponents or writes "how to beat them" copy from anything but these facts, prints trade moves as "now" after the deadline, or prints one plan sentence under every team on that plan (design-qa on #592, AI1).
 - **Bug class avoided**: 2026-12-10, the scout ad promised "my league, scouted" and landed on a page that asked for an email before showing anything (ad visitors started the form at 0.8% vs 1.9%). Locked by `evals/league-scout.test.tsx` (real-league snapshot: builds and your plan match the brief, every angle has its fact, no title-race team reads as a sell-off, no angle sentence repeats across cards, every plan line names a player).
+
+### Offseason read (top rookie picks, age watch, who is selling)
+
+- **Canonical**: `offseasonRead(args)`, `draftTop(args)`, `draftFirstLine(f)`, `shortAt(...)` in `src/lib/scout/offseason.ts`; computed once per league by `loadLeagueScout` as `LeagueScout.offseason`; rendered by `OffseasonCard` (`components/scout/league-scout-view.tsx`).
+- **Returns**: the next rookie draft's top 1sts by current standings with each holder (through `projectedDraftSlots` / `ownedPicksWithOrigin`), the veterans the age curve hits hardest by August (exactly the brief's `offseasonDrops`), the non-selling teams most short at each one's position, and seller-plan opponents' `sellerVeteran` in rooms where you are Middle or Light.
+- **Rule**: only dynasty and keeper leagues past the trade deadline (while trades are open the keep-or-sell call owns the move). Age loss is the registered hypothesis `offseason_value_decay@v1`: printed as "Age watch", never as a sell instruction. No line promises an offseason email (#264).
+- **Consumers**: `/my-league/[username]` (card after your team), the `/offseason` landing sample (`components/landing/sample-offseason.tsx`) and the offseason ad creatives.
+- **Anti-pattern**: sorting rosters by wins inline to say who holds the top picks, or a second offseason sell list.
+- **Bug class avoided**: 2026-12-14, the scout page had nothing to say to a team whose season was over. Locked by `evals/offseason-scout.test.tsx` (real-league snapshot).
 
 ### Site origin (www, never the apex)
 
@@ -507,6 +517,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: `Math.round(x.title_pct * 100)%` or any second rounding of a simulated chance, or a verdict word keyed on the raw chance while the line prints the rounded one. Lint "no inline odds percent (use formatOdds / printedPct)" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: issue #255 (2026-12-03). One card printed 777.'s league-win chance as "15%" in the headline (5-step) and "17%" in the Gambler line (1-step). The game-day forecast bar printed "52%" while the game line under it would say "50% to win". Locked by `evals/format-odds.test.ts`.
 
+### Week clock and offseason drop wording (home kicker, keep-or-sell)
+
+- **Canonical**: `weekPhase(now)`, `weekKicker(...)`, `resultsWeekLabel(...)` in `src/lib/decisions/week-clock.ts` (Tuesday/Wednesday results, Sunday from 7 AM CT and Monday in progress, otherwise pregame; the results week still comes from `lastCompletedWeek`). `dropPointsWords(lost)` in `src/lib/strategy/verdict/decay.ts` is the one wording of an offseason drop ("under 1 value point", "about 1.6 value points"), read by the league-call line, the keep-or-sell card and the Moneyballer voice.
+- **Last-visit digest**: the cookie is keyed by league and viewed roster (`cookieNameFor`, `priorForRoster` in `src/lib/last-visit/cookie.ts`), so viewing another manager never diffs against someone else's visit; the draft-only value-vs-ADP delta is dropped once the draft is complete.
+- **Anti-pattern**: printing the threshold (`MIN_CARD_VALUE_KEPT`) where the player's own drop belongs; a "Week N ahead" kicker while that week is being played; a per-league cookie that ignores which roster was viewed.
+- **Bug class avoided**: issues #256, #216, #570. Locked by `evals/home-week-clock-last-visit.test.ts` and `evals/keep-or-sell-drop-number.test.ts` (real-league snapshot).
+
 ### Contend-or-sell verdict (sell package, buyers, three voices)
 
 - **Canonical**: `buildContendOrSellVerdict(args)` in `src/lib/strategy/verdict/compose.ts`, composed from `offseasonValueDecay` (`verdict/decay.ts`, reads `ageRetention`), `rankBuyers` (`verdict/buyers.ts`, reads `startable_counts` + realistic starter need) and `convene` (`verdict/voices.ts`).
@@ -799,6 +816,17 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule (OR18, #316)**: grade against the starters saved at send (a call the user had already made, or a "fill the empty slot" when that slot was filled, gets a neutral "No credit" pill and counts as neither right nor wrong); a keep-your-stud call (the starter beats his fallback by `SWAP_Z` combined standard errors, the swap bar mirrored) is neither graded nor listed, and the game-day email names only the fallback for it; a league whose results week is not final (a game not `GAME_FINAL_HOURS` past kickoff, a played starter with no score, or most played starters at 0) gets no look-back and logs `[lookback:not-final]`. The brief lint blocks "not final" / "final games".
 - **Anti-pattern**: grading against the lineup after the user changed it, a second "is this a close call" threshold, or printing a look-back on live scores.
 - **Bug class avoided**: 2026-12-01 look-back mockup: credit for Zvada already in K, "Obviously I'll play JSN", Dynasty Disasters graded at 14.4 on Monday night. Locked by `evals/look-back.test.ts` and `evals/game-day.test.ts`.
+
+### Free agent for a hole (one player per empty or lost starting spot)
+
+- **Canonical**: `pickHoleFreeAgent(candidates, ctx)` / `rankHoleFreeAgents` in `src/lib/roster/free-agent-pick.ts`.
+- **Returns**: the free agent for one hole with `reason`, `basis` (`backup` / `projection` / `role` / `depth`), `points` and `pointsFrom`, or null.
+- **Backups stepping in**: a free agent who is his team's next man behind a ruled-out starter carries `startsFor` (set once in `loadWaiverPool` from `depthStarters()` in `players/cache.ts`) and is ranked on that starter's projection. That rule is unmeasured (routed to stats-steward): copy never prints the starter's number as the backup's. `pointsFrom` names the starter and the copy says Sleeper still projects him and has no projection for the backup.
+- **Bench vs free agent**: `holeFill` in `email/game-day/lineup.ts` names the hole's free agent over a healthy bench fit only when he is projected `SWAP_GAP_PTS` above it (`FreeAgentPick.overBench`, printed by `benchWhy` / `benchSentence` in `game-day/panel.ts`), so a claim and a lineup fix never split one hole.
+- **Rule**: qualifies only with a job this week (the ruled-out starter's backup, a depth-chart starter, a recent role, or projected above 0), healthy, Active, on a team, at a slot position, kicking off after the slot's clock when one is given. Order: backup first, then this week's projection when the read is known, then recent points.
+- **Consumers**: the brief's empty-slot claim (`waiverClaims`, this week's projection from `projectedReader.next`) and the lineup fix (`freeAgentFor` / `holeFill`), and through `loadLineupPanel` the Game Day email, /home, the league page, /lineup and Coach `me.lineup_call`. Upgrade claims (stash, thin) stay ranked by value.
+- **Anti-pattern**: a second free-agent ranking for a lineup hole, or naming an empty-slot add by dynasty value alone.
+- **Bug class avoided**: 2026-12-07 capture: the Game Day fix named Marcus Mariota and the claim named Mason Rudolph for the same 12 Man. QB hole; Finders Keepers claimed Mariota while the fix put WR Pat Bryant in the same superflex spot. Locked by `evals/one-free-agent-pick.test.ts` (real-league snapshot).
 
 ### Coach lineup call (this week's start/sit for Coach)
 

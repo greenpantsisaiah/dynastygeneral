@@ -73,9 +73,6 @@ export function TeamIdentityPanel({
             {data.build.description}
           </p>
         )}
-        <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          {Math.round(data.build.primary_confidence * 100)}% match to this build
-        </div>
       </div>
 
       {/* Position fingerprint */}

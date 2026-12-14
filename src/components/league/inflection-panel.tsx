@@ -329,9 +329,6 @@ export function RubricProjection({ out }: { out: EvaluationOutput }) {
         <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
           Projected dynasty value
         </span>
-        <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted-2">
-          conf {Math.round(out.confidence * 100)}%
-        </span>
       </div>
       <p className="mt-1 text-[12px] leading-snug text-foreground">
         <span className="font-mono font-semibold">
