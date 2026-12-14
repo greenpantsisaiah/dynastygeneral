@@ -8,8 +8,21 @@
 
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
 
-export function seasonQuickPrompts(args: { kind: LeagueKind; tradeOpen: boolean }): string[] {
+export function seasonQuickPrompts(args: {
+  kind: LeagueKind;
+  tradeOpen: boolean;
+  /** Bracket state in a fantasy playoff week (playoffStatus kind). A team still in the title race gets playoff prompts (#644). */
+  bracket?: string | null;
+}): string[] {
   const { kind, tradeOpen } = args;
+  if (args.bracket === "alive" || args.bracket === "bye") {
+    return [
+      args.bracket === "bye" ? "Who could I face in round 2, and what are my odds?" : "Who do I face this round, and what are my odds?",
+      "Who should I root against?",
+      ...(kind === "best_ball" ? [] : ["Who should I start this week?"]),
+      "What would change my title chances most?",
+    ];
+  }
   if (kind === "best_ball") {
     return [
       "What are my real chances this season, and what would change them?",

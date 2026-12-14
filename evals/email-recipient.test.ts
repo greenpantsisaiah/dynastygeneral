@@ -42,7 +42,7 @@ const USER_SENDS = [
   "src/lib/auth/signin-link.ts",
   "src/lib/email/aar-notify.ts",
 ];
-const ADMIN_SENDS = ["src/lib/ops/alert.ts", "src/lib/email/feedback-notify.ts", "src/app/api/admin/welcome-preview/route.ts"];
+const ADMIN_SENDS = ["src/lib/ops/alert.ts", "src/lib/billing/money-alert.ts", "src/lib/email/feedback-notify.ts", "src/app/api/admin/welcome-preview/route.ts"];
 function walk(dir: string, out: string[] = []): string[] {
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);

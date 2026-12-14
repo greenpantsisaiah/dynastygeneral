@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ClientCopy } from "@/components/decision/client-copy";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 type Props = {
   shortCode: string;
@@ -40,7 +41,7 @@ export function SharedVerdictRow(props: Props) {
       setDeleted(true);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Couldn't delete. Try again.",
+        friendlyFetchError(err, { action: "the delete", retry: "try again." }),
       );
     } finally {
       setDeleting(false);

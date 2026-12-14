@@ -6,11 +6,12 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
-import { cardTitle, deskSubject, hasLookBack, heroHeadline, lookBackHeadline } from "./render";
+import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
 import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
+import { PLAN_NAME } from "@/lib/strategy/posture/plan";
 
 export const MAX_HTML_BYTES = 95 * 1024;
 
@@ -21,6 +22,8 @@ export const BANNED: Array<[RegExp, string]> = [
   [/title odds/i, "the phrase \"title odds\""],
   [/\bEV\b/, "bare \"EV\""],
   [/receipts/i, "the word \"receipts\""],
+  // #587: a hold with no reason. The plan card names the trade window or why it is unknown.
+  [/no trade read/i, "a bare \"no trade read\" hold"],
   // Owner rule OR5: one definition, shared with src/lib/copy/owner-rules.ts.
   ...AMBIGUOUS_STATUS_RULES,
 ];
@@ -95,6 +98,7 @@ export function userSuppliedNames(m: Pick<TradeDeskModel, "ownerName" | "leagues
     add(l.character?.rival?.manager);
     const r = l.week?.result;
     if (r?.kind === "h2h") add(r.opp_label);
+    for (const n of l.week?.managers ?? []) add(n);
     for (const sh of l.week?.shifts ?? []) {
       add(sh.manager);
       add(sh.injury?.player);
@@ -128,11 +132,46 @@ export function userSuppliedNames(m: Pick<TradeDeskModel, "ownerName" | "leagues
   return [...names].sort((a, b) => b.length - a.length);
 }
 
+/**
+ * Every name a Sleeper league member answers to: the handle and the team name. Game Day prints
+ * opponents as "Team (handle)" and your own team by its team name (`teamLabel` / `myTeamName`), so
+ * both are user-supplied words the copy rules must not police. Incident #629 (2026-12-12): a team
+ * name with a "!" tripped the Game Day lint because only handles were exempted (#548 was the brief).
+ */
+export function leagueUserNames(users: ReadonlyArray<{ display_name?: string | null; metadata?: Record<string, unknown> | null } | null | undefined>): string[] {
+  const out = new Set<string>();
+  for (const u of users) {
+    const handle = u?.display_name?.trim();
+    if (handle) out.add(handle);
+    const team = u?.metadata?.team_name;
+    if (typeof team === "string" && team.trim()) out.add(team.trim());
+  }
+  return [...out];
+}
+
 /** Text with every user-supplied name blanked out, for the copy checks. */
 export function withoutNames(text: string, names: string[]): string {
   let out = text;
   for (const n of names) out = out.split(n).join(" ");
   return out;
+}
+
+/**
+ * Names the copy rules never police: the user's own names plus our approved plan vocabulary
+ * (PLAN_NAME; a plan name ending in "push" would trip the \bpush rule). Longest first, so a name containing
+ * another is blanked whole. Every email lint (weekly brief, welcome, Game Day) reads this one list:
+ * on the Dec 12 snapshot the welcome lint flagged "Finders Keepers (Win-now push)" while the brief
+ * lint, which already exempted plan names, passed the same words.
+ */
+export function exemptNames(userNames: Array<string | null | undefined>): string[] {
+  return [...new Set([...userNames.map((n) => n?.trim()).filter((n): n is string => !!n), ...Object.values(PLAN_NAME)])].sort((a, b) => b.length - a.length);
+}
+
+/** The BANNED findings ("contains ...") in our own words: user names and plan names blanked first. */
+export function bannedCopy(texts: string[], userNames: Array<string | null | undefined>): string[] {
+  const names = exemptNames(userNames);
+  const ours = texts.map((t) => withoutNames(t, names));
+  return BANNED.filter(([re]) => ours.some((t) => re.test(t))).map(([, what]) => `contains ${what}`);
 }
 
 /**
@@ -156,9 +195,61 @@ export function withoutScorePairs(text: string): string {
  * full. The lint reports the first; the send repairs them all
  * (lint-policy.ts dropRepeatedSentences).
  */
-export function repeatedSentences(body: string): string[] {
+export function repeatedSentences(body: string, facts?: LeagueFacts): string[] {
   const sentences = body.split(new RegExp(`${SENTENCE_END.source}|\\n`)).map((s) => s.trim()).filter((s) => s.length > 40 && /[.?]$/.test(s));
-  return [...new Set(sentences.filter((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s)))];
+  const count = (s: string) => sentences.filter((x) => x === s).length;
+  return [...new Set(sentences.filter((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s) && !(facts && isHonestCrossLeagueRepeat(s, count(s), facts))))];
+}
+
+/** Sentence to the leagues whose own section prints it. */
+export type LeagueFacts = Map<string, Set<string>>;
+
+/**
+ * A fact can be true in two leagues: "The picks are in place: 5 future 1sts
+ * through 2031." on two plan cards, or "At <2% to make the playoffs, Zay
+ * Flowers is worth more to them as a trade chip." on two seller lines
+ * (2026-12-08 send, incidents #539 to #543). Those are not template
+ * repeats, and the repair used to cut the second league's line, so that
+ * league lost its plan verdict. A repeat is honest when each copy belongs to
+ * a different league's own section and the sentence is a fact (leagueFacts
+ * keeps only those). A fact printed twice inside one league, or echoed
+ * again by the hero, still counts as a repeat.
+ */
+export function isHonestCrossLeagueRepeat(sentence: string, occurrences: number, facts: LeagueFacts): boolean {
+  return (facts.get(sentence)?.size ?? 0) >= occurrences;
+}
+
+/**
+ * A sentence that states a fact: it carries a number or names a player,
+ * manager or league. A line with neither ("Keep playing your best lineup
+ * every week.") is filler, and filler printed twice is a template repeat
+ * even across leagues (desk1 review, 2026-11-26).
+ */
+export function isFactSentence(sentence: string, names: string[]): boolean {
+  return /\d/.test(sentence) || names.some((n) => n.length >= 3 && sentence.includes(n));
+}
+
+export function leagueFacts(m: Pick<TradeDeskModel, "plans">, items: DecisionItem[], names: string[]): LeagueFacts {
+  const out: LeagueFacts = new Map();
+  const add = (league: string, raw: string | null | undefined) => {
+    if (!raw) return;
+    for (const s of raw.split(SENTENCE_END).map((x) => x.trim()).filter((x) => x && isFactSentence(x, names))) {
+      const set = out.get(s) ?? new Set<string>();
+      set.add(league);
+      out.set(s, set);
+    }
+  };
+  for (const item of items) {
+    if (!item.league_id) continue;
+    for (const raw of itemSentences(item)) add(item.league_id, raw);
+    // A claim card's reason and drop lines are its league's own facts too.
+    if (item.kind === "claim") for (const raw of [item.reason, item.value_line, item.drop_line]) add(item.league_id, raw);
+  }
+  for (const e of m.plans?.entries ?? []) {
+    const c = e.card;
+    for (const raw of [c.means, c.ranks, c.definitionLine, c.lineupNote, c.verdictLine, c.statLine, c.move.text, c.rootLine]) add(e.leagueId, raw);
+  }
+  return out;
 }
 
 const PLACEHOLDER_ADDRESS = /\[mailing address|\(mailing address\)/i;
@@ -174,6 +265,8 @@ export function lintTradeDesk(args: {
   expectedLeagueIds: string[];
   unsubscribeUrl: string;
   mailingAddress: string;
+  /** Sentences each league prints in its own section (leagueFacts), so a fact true in two leagues is not a repeat. */
+  facts?: LeagueFacts;
 }): string[] {
   const f: string[] = [];
   const m = args.model;
@@ -209,16 +302,20 @@ export function lintTradeDesk(args: {
   // Before this exemption one abandoned roster blocked the whole Tuesday
   // send (scenario matrix, 2026-11-29).
   if (/\b0\.0\b/.test(withoutScorePairs(body))) f.push("\"0.0\" rendered");
-  const names = userSuppliedNames(m);
+  // The plan names are our own approved vocabulary (the win-now one would trip the \bpush rule), blanked like a user's names.
+  const names = exemptNames(userSuppliedNames(m));
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
   // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
   const zero = body.match(/[^\n]{0,60}(?:\b0 (?:value )?(?:points|pts)\b|about 0\b|worth 0\b)[^\n]{0,20}/);
   if (zero) f.push(`a zero value line: "${zero[0].trim()}"`);
+  // OR18 (#316): the look-back grades only final scores and says "games", so neither phrase ever reaches a reader.
+  const notFinal = body.match(/[^\n]{0,40}\b(?:not final|final games)\b[^\n]{0,20}/i);
+  if (notFinal) f.push(`look-back on unfinished scores: "${notFinal[0].trim()}"`);
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
-  const dup = repeatedSentences(body)[0];
+  const dup = repeatedSentences(body, args.facts)[0];
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
@@ -226,11 +323,7 @@ export function lintTradeDesk(args: {
   const bodyKey = nameKey(body);
   for (const l of m.leagues) if (!bodyKey.includes(nameKey(l.leagueName))) f.push(`league "${l.leagueName}" missing from the body`);
 
-  const oursText = withoutNames(args.text, names);
-  const oursSubject = withoutNames(args.subject, names);
-  for (const [re, what] of BANNED) {
-    if (re.test(ours) || re.test(oursText) || re.test(oursSubject)) f.push(`contains ${what}`);
-  }
+  f.push(...bannedCopy([body, args.text, args.subject], names));
 
   if (Buffer.byteLength(args.html, "utf8") > MAX_HTML_BYTES) f.push(`HTML is ${Math.round(Buffer.byteLength(args.html, "utf8") / 1024)} KB (limit 95)`);
   if (!args.text.trim()) f.push("missing plain-text part");
@@ -255,10 +348,11 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
   const ids = items.map((i) => i.id);
   if (new Set(ids).size !== ids.length) f.push("two decision items share an id");
   const sentences: string[] = [];
+  const exempt = exemptNames(names);
   for (const item of items) {
     for (const raw of itemSentences(item)) {
-      const ours = withoutNames(raw, names);
-      for (const [re, what] of BANNED) if (re.test(ours)) f.push(`item ${item.id} contains ${what}`);
+      const ours = withoutNames(raw, exempt);
+      for (const c of bannedCopy([raw], names)) f.push(`item ${item.id} ${c}`);
       if (/\bNaN\b|undefined|\bnull\b/.test(raw)) f.push(`item ${item.id} renders NaN, undefined or null`);
       if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push(`item ${item.id} has a 0% or 100% probability`);
       // The repeat rule is for the email; app-only items (e.g. two leagues past
@@ -266,7 +360,10 @@ export function lintDecisionItems(items: DecisionItem[], names: string[]): strin
       if (item.delivery.emailed) sentences.push(...raw.split(SENTENCE_END).map((x) => x.trim()).filter((x) => x.length > 40 && /[.?]$/.test(x)));
     }
   }
-  const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x));
+  // A fact true in two leagues is not a repeat (isHonestCrossLeagueRepeat).
+  const facts = leagueFacts({ plans: null }, items.filter((i) => i.delivery.emailed), names);
+  const count = (s: string) => sentences.filter((x) => x === s).length;
+  const dup = sentences.find((x, i) => sentences.indexOf(x) !== i && !isSharedPlayoffLine(x) && !isHonestCrossLeagueRepeat(x, count(x), facts));
   if (dup) f.push(`item sentence repeated: "${dup.slice(0, 80)}"`);
   return [...new Set(f)];
 }
@@ -284,8 +381,10 @@ export function approvedSections(m: TradeDeskModel, body: string): string[] {
   // That a look-back gets built at all is checked on the real snapshot in evals/look-back.test.ts.
   if (hasLookBack(m)) {
     if (!has(`Week ${m.resultsWeek}, checked`)) f.push(`approved section missing: "Week ${m.resultsWeek}, checked"`);
-    if (lookBackHeadline(m) && !has("Lineups in hindsight")) f.push(`approved section missing: "Lineups in hindsight"`);
+    // "Lineups in hindsight" and "Checked waivers" were removed by Isaiah (2026-12-07): they must not come back unnoticed.
+    if (has("Lineups in hindsight")) f.push(`removed section is back: "Lineups in hindsight"`);
   }
+  if (has("Checked waivers")) f.push(`removed section is back: "Checked waivers"`);
   for (const c of m.claims ?? []) {
     if (!has("Worth claiming")) f.push(`approved section missing: "Worth claiming"`);
     else if (!has(`Add ${c.add.name}`)) f.push(`waiver claim for ${c.add.name} is in the model but not in the email`);

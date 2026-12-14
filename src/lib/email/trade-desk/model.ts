@@ -15,6 +15,9 @@
  *     least MIN_CARD_VALUE_KEPT value points.
  */
 
+import { eliminatedRead, type OffseasonDrop } from "./eliminated";
+import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
+import type { TeamBuild } from "@/lib/strategy/build/classify";
 import type { LeagueCharacter } from "@/lib/decisions/character";
 import type { ContendOrSellVerdict, SellCandidate } from "@/lib/strategy/verdict/compose";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
@@ -22,11 +25,15 @@ import type { Panel, Stance, VoiceName } from "@/lib/strategy/verdict/voices";
 import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
-import { tradeBy, type TradeBy } from "./deadline";
+import { tradeByAt, tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
-import { topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
+import { rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
+import type { PlanRead } from "@/lib/strategy/posture/plan-read";
+import { buildPlansSection, type PlansSection } from "./plans";
+import { buildBuildsSection, type BuildsSection } from "./builds";
+import type { TradeWindow } from "@/lib/strategy/verdict/trade-window";
 
 export type LeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 export type BriefTier = "free" | "pro";
@@ -57,6 +64,19 @@ export interface DeskLeague {
   rosteredIds?: string[];
   /** The user's own player ids in this league (taxi and reserve included). */
   myPlayerIds?: string[];
+  /** Dynasty and keeper only: the facts behind this team's plan (plan-read.ts). */
+  plan?: PlanRead | null;
+  /** How every roster in the league is built (classifyLeagueBuilds); the brief's map and /home read the same list. */
+  builds?: TeamBuild[];
+  /** The league's playoff calendar, for the date a closed trade window reopens (tradeReopens). */
+  playoffRules?: { playoffWeekStart: number; playoffTeams: number; playoffRoundType: number } | null;
+  /**
+   * Whether trades are open this week, from the canonical `tradeWindow` over the league's own
+   * format rules. Set whether or not a verdict loaded, so the plan card never loses the trade
+   * window when the contend-or-sell verdict stands down in the fantasy playoffs (#587).
+   * Null only when the league's rules did not load.
+   */
+  tradeWindow?: TradeWindow | null;
 }
 
 export interface DeskLookBack {
@@ -73,8 +93,24 @@ export interface DeskPlayoff {
   status: PlayoffStatus;
   /** playoffStatusLine for the week ahead. */
   line: string;
+  /** Regular-season seed (1 = top, bracketSeeds, Sleeper's order), the one the bye and the path read. */
+  seed?: number | null;
+  /** This week's opponent as managerLabel prints it; null on a bye, an open reseed slot or no game. */
+  opponent?: string | null;
   /** The playoff game played in the results week, when there was one. */
   result: PlayoffResult | null;
+  /**
+   * Eliminated teams only (#265): the facts behind the eliminated read
+   * (eliminated.ts). `hold` is the read without its "Out of the playoffs."
+   * lead, for rows whose result already says so.
+   */
+  eliminated?: { drops: OffseasonDrop[]; tradesOpen: boolean; deadlineWeek: number | null; record: string | null; hold: string; when?: string | null } | null;
+  /**
+   * title_odds@v3 from the live bracket (loadPlayoffOdds, #324): this team's
+   * chance to win the title and, when it plays a title-path game in the week
+   * ahead, its chance to win that game. Null when the bracket sim declined.
+   */
+  odds?: { title_pct: number; alive: boolean; game_win_pct: number | null } | null;
 }
 
 export const MAX_CARDS = 3;
@@ -188,6 +224,10 @@ export interface TradeDeskModel {
   claimHolds?: ClaimHold[];
   /** "Dec 6": the next game-day email, for the look-back's empty state. Null without a send time. */
   nextGameDay?: string | null;
+  /** "Your dynasty plans": one card per dynasty or keeper team (plans.ts). Null when the reader has none. */
+  plans?: PlansSection | null;
+  /** "How your teams are built": the build map and one row per team (builds.ts). Null when no team has a build. */
+  builds?: BuildsSection | null;
 }
 
 export function buildTradeDeskModel(args: {
@@ -222,9 +262,12 @@ export function buildTradeDeskModel(args: {
   }
   // Every seller line ends with a trade-by from the same clock as the cards
   // (issue #326): "Send it before Thu Dec 10, 7:15 PM CT, the week 14 deadline."
-  const leagues = args.leagues.map((l) => {
-    const by = l.verdict?.trade_window.open ? tradeBy(l.verdict.trade_window.deadline_week, args.seasonStartDate) : null;
+  const leagues = args.leagues.map((l0) => {
+    const l = withReopenDate(l0, args.seasonStartDate);
+    const by = l.verdict?.trade_window.open ? tradeByAt(l.verdict.trade_window.deadline_week, args.seasonStartDate, args.now) : null;
     if (!by || !l.week?.shifts.some((s) => s.role === "seller" && s.action)) return l;
+    // Past the safe trade-by: the cards already stand down, so the seller lines carry no offer either.
+    if (by.passed) return { ...l, week: { ...l.week, shifts: l.week.shifts.map((s) => (s.role === "seller" && s.action ? { ...s, action: null, action_players: [] } : s)) } };
     // Once per league, on the first seller line: two seller lines in one
     // league each carrying it rendered the same sentence twice and blocked the
     // brief (2026-12-02 Send now).
@@ -234,6 +277,17 @@ export function buildTradeDeskModel(args: {
     );
     return { ...l, week: { ...l.week, shifts } };
   });
+  const claims = topClaims(args.leagues.flatMap((l) => l.waivers ?? []));
+  // A league whose only claims the cross-league cap left out still says what waivers hold (OR16).
+  const withClaim = new Set(claims.map((c) => c.leagueId));
+  const rankedOut: ClaimHold[] = claims.length
+    ? args.leagues.flatMap((l) => {
+        const best = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
+        return best
+          ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims) }]
+          : [];
+      })
+    : [];
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -266,8 +320,8 @@ export function buildTradeDeskModel(args: {
     aheadWeek: args.resultsWeek + 1,
     sims: DEFAULT_SIMS,
     cards,
-    claims: topClaims(args.leagues.flatMap((l) => l.waivers ?? [])),
-    claimHolds: args.leagues.flatMap((l) => l.waiverHolds ?? []),
+    claims,
+    claimHolds: [...args.leagues.flatMap((l) => l.waiverHolds ?? []), ...rankedOut],
     leagues,
     recsByLeague,
     record,
@@ -275,6 +329,26 @@ export function buildTradeDeskModel(args: {
     fell,
     tradeByPassed,
     nextGameDay: args.now ? nextGameDayLabel(args.now) : null,
+    builds: buildBuildsSection(leagues),
+    plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1, now: args.now ?? null, claims }),
+  };
+}
+
+/**
+ * An eliminated team's read with the date trades reopen (tradeReopens), which
+ * needs the season start date only the model has. The bracket line and the
+ * note (/home prints it) both carry it (#265).
+ */
+function withReopenDate(l: DeskLeague, seasonStartDate: string | null | undefined): DeskLeague {
+  const e = l.playoff?.eliminated;
+  if (!e || !l.playoff) return l;
+  const rules = l.playoffRules;
+  const reopen = rules && !e.tradesOpen ? tradeReopens({ ...rules, seasonStartDate }) : null;
+  const read = eliminatedRead({ kind: l.kind, drops: e.drops, tradesOpen: e.tradesOpen, deadlineWeek: e.deadlineWeek, reopenLabel: reopen?.label ?? null, record: e.record });
+  return {
+    ...l,
+    note: l.note === l.playoff.line ? read.line : l.note,
+    playoff: { ...l.playoff, line: read.line, eliminated: { ...e, hold: read.hold, when: read.when } },
   };
 }
 

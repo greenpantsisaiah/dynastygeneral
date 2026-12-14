@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 import { ClientCopy } from "@/components/decision/client-copy";
 import { FocusScroll } from "@/components/home/focus-scroll";
+import { BuildMap, BUILDS_ITEM, type BuildMapLeague } from "@/components/home/build-map";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import type {
   ClaimItem,
@@ -39,6 +40,8 @@ const ordinal = (n: number) => {
 
 /** One cast everywhere: same names and colors as the email (off the red/green axis). */
 import { ANALYST } from "@/lib/decisions/analysts";
+import { lineupLeadHeadline } from "@/lib/decisions/home-headline";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export { ANALYST };
 
@@ -376,7 +379,7 @@ export function WeekTable({
     <section className="rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
-          Week {week} across your {rows.length} league{rows.length === 1 ? "" : "s"}
+          Week {week} across your {countNoun(rows.length, "league")}
         </h2>
         <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
           All my leagues →
@@ -414,7 +417,7 @@ export function WeekTable({
               </span>
               {r.recs > 0 ? (
                 <a href={recHref(r.league_id ?? "")} className="min-w-14 rounded-full bg-foreground px-2.5 py-1 text-center text-xs font-semibold text-background">
-                  {r.recs} rec{r.recs === 1 ? "" : "s"} →
+                  {countNoun(r.recs, "rec")} →
                 </a>
               ) : call ? (
                 <a href={`#${call.id}`} className="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">
@@ -855,7 +858,10 @@ export function DecisionHome({
   teams = [],
   closedNote = null,
   holds = [],
+  builds = [],
 }: {
+  /** The build map (classifyLeagueBuilds per league), shown under the team tiles. */
+  builds?: Omit<BuildMapLeague, "href">[];
   /** "Checked waivers": stash claims the engine withdrew (every drop projected to score), one line each (OR16). */
   holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string }[];
   digest: DecisionDigest;
@@ -896,11 +902,11 @@ export function DecisionHome({
   // A short headline with the count, the first move under it (Isaiah, 2026-12-01: an 8-line headline was
   // overwhelming). The email keeps its own long subject line; the facts are the same.
   const shortLead = lineupsLead && lineups!.count > 0 && !!lineups!.first;
-  const headline = shortLead
-    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} ${lineups!.countWhen ?? "this week"}.`
-    : lineupsLead
-      ? lineups!.headline
-      : digest.headline;
+  // One count of every move rendered below it, lineup moves and claims (issue #221, AI3).
+  const countLead = lineupsLead
+    ? lineupLeadHeadline({ lineupMoves: shortLead ? lineups!.count : 0, when: lineups!.countWhen ?? "this week", claims: claims.length })
+    : null;
+  const headline = countLead ?? (lineupsLead ? lineups!.headline : digest.headline);
   const subline = shortLead ? `First: ${lineups!.first}` : lineupsLead ? lineups!.sub : digest.subline;
   // The email's lineup button links to #lineups, so the anchor always exists (design-qa on #319): with no
   // lineup read yet, it says so and where to set them.
@@ -923,15 +929,14 @@ export function DecisionHome({
   return (
     <div className="mx-auto grid max-w-6xl gap-7 px-4 py-7 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
       <div className="flex min-w-0 flex-col gap-5">
-        {/* #310: the What's new / Feedback pills step aside while the headline sits in their band (floating-pills.ts). */}
-        <section data-floating-avoid="">
+        <section>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">{digest.kicker}</p>
           <h1 className="mt-2 font-serif text-2xl font-semibold leading-tight sm:text-[42px]">{headline}</h1>
           <p className="mt-3 max-w-2xl text-base text-muted">{subline}</p>
         </section>
 
         {closedNote && <ClosedNote note={closedNote} />}
-        <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : null} />
+        <FocusScroll id={focused ? focused.id : closedNote ? CLOSED_NOTE_ID : focusId === BUILDS_ITEM && builds.length ? "builds" : null} />
 
         <YourTeams teams={teams} leagueHref={hrefs.league} />
 
@@ -971,6 +976,9 @@ export function DecisionHome({
 
 
         <QuietList items={quiet} hrefFor={hrefs.item} />
+
+        {/* Below the week's decisions (design-qa #441): who your teams are, after what needs you. */}
+        <BuildMap leagues={builds.map((b) => ({ ...b, href: hrefs.league(b.leagueId) }))} />
 
         {actCalls.length > 0 && (
           <section className="flex flex-col gap-3">

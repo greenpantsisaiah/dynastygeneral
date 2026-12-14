@@ -17,6 +17,7 @@ import {
 } from "@/lib/sleeper/client";
 import { leagueManagerOptions } from "@/lib/trade/manager-options";
 import { buildFormatRulesFromRosterPositions } from "@/lib/engine/llm-contract";
+import { leagueTypeFromSettings } from "@/lib/strategy/league-state/snapshot";
 import { tradeWindow, type TradeWindow } from "@/lib/strategy/verdict/trade-window";
 
 /**
@@ -34,6 +35,7 @@ async function loadTradeWindow(leagueId: string): Promise<TradeWindow | null> {
       scoringHighlights: [],
       isSuperflex: false,
       leagueSettings: (league.settings ?? null) as Record<string, unknown> | null,
+      leagueType: leagueTypeFromSettings((league.settings ?? null) as Record<string, unknown> | null),
     });
     return tradeWindow(rules, nfl.week ?? null);
   } catch (err) {
@@ -116,7 +118,7 @@ export default async function TradePage({ params, searchParams }: PageProps) {
               role="status"
               className="mt-4 max-w-2xl rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground"
             >
-              {window.reason === "deadline_passed"
+              {window.reason === "deadline_passed" && window.league_type !== "redraft"
                 ? `Trade deadline passed after week ${window.deadline_week}, so no trade can go through until the offseason. You can still check an offer to plan for then.`
                 : window.label}
             </p>

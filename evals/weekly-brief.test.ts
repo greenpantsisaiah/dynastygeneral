@@ -20,7 +20,7 @@ import { emailedTradeRows, overlayEmailedTrades } from "../src/lib/decisions/ema
 import type { TradeItem } from "../src/lib/decisions/items";
 import { decisionItemHref } from "../src/lib/decisions/ids";
 import { leagueHref } from "../src/lib/email/trade-desk/render";
-import { tradeBy } from "../src/lib/email/trade-desk/deadline";
+import { tradeBy, tradeByAt } from "../src/lib/email/trade-desk/deadline";
 import { resolveMailingAddress } from "../src/lib/email/mailing-address";
 import { lintDecisionItems, BANNED_SUBJECT_LEAD, withoutScorePairs } from "../src/lib/email/trade-desk/lint";
 import { inactiveRosterIds } from "../src/lib/sleeper/manager-activity";
@@ -29,6 +29,7 @@ import { briefFrom } from "../src/lib/email/sender";
 import { strategist } from "../src/lib/strategy/verdict/voices";
 import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
+import { tagEmailLinks, tagUrl, untaggedAppLinks } from "../src/lib/email/link-source";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
 import { owedLandingSignups, WELCOME_LAUNCHED_AT } from "../src/lib/email/welcome-send";
@@ -199,6 +200,20 @@ check("league name is escaped", pro.html.includes("Finders &amp; Keepers"));
 const nameless = compose(FIXTURES.trades, "pro", "");
 check("nameless owner: no dangling separator", !nameless.text.includes("· Week 11 is in") || nameless.text.split("\n")[2].startsWith("Week 11 is in"));
 
+console.log("\n── email link source (#365) ──");
+{
+  const tagged = compose(FIXTURES.trades, "pro", "Izzy");
+  const APP = "https://dynastygeneral.app";
+  check("every app link in the brief carries src=email_brief (html and text)", untaggedAppLinks(tagged.html, APP).length === 0 && untaggedAppLinks(tagged.text, APP).length === 0 && tagged.html.includes("src=email_brief"), [...untaggedAppLinks(tagged.html, APP), ...untaggedAppLinks(tagged.text, APP)].slice(0, 3).join(" "));
+  check("unsubscribe and image links are left alone", !/\/api\/[^"\s]*src=email_brief/.test(tagged.html));
+  check("tagUrl keeps the fragment last and joins with &amp; in html", tagUrl("https://a.app/home?item=builds#builds", "email_brief", "&amp;") === "https://a.app/home?item=builds&amp;src=email_brief#builds");
+  check("tagUrl adds ? when there is no query", tagUrl("https://a.app/leagues/1", "email_brief") === "https://a.app/leagues/1?src=email_brief");
+  check("tagUrl never double-tags", tagUrl("https://a.app/home?src=email_welcome", "email_brief") === "https://a.app/home?src=email_welcome");
+  check("text: a trailing period stays outside the link", tagEmailLinks("Open https://a.app/home.", "https://a.app", "email_brief", { html: false }) === "Open https://a.app/home?src=email_brief.");
+  check("other sites are untouched", tagEmailLinks('<a href="https://sleeper.com/x">', "https://a.app", "email_brief", { html: true }) === '<a href="https://sleeper.com/x">');
+  check("a host that only starts like ours is untouched", tagEmailLinks("https://a.apple.com/x", "https://a.app", "email_brief", { html: false }) === "https://a.apple.com/x");
+}
+
 console.log("\n── content lint catches what it should ──");
 const atName = compose(FIXTURES.trades, "pro", "someone@example.com");
 check("lint: @ in greeting", atName.lint.some((l) => l.includes("@")));
@@ -247,18 +262,21 @@ check("template version bumped for the Trade Desk", WEEKLY_BRIEF_TEMPLATE_VERSIO
 
 
 console.log("\n── desk1 review fixes ──");
-check("trade-by: week 12 is Thanksgiving, 11:30 AM CT", tradeBy(12, "2026-09-09")?.label === "Thu Nov 26, 11:30 AM CT");
-check("trade-by: week 13 is a Thursday night", tradeBy(13, "2026-09-09")?.label === "Thu Dec 3, 7:15 PM CT");
+// #620: Sleeper's deadline week is the last week trades are allowed (a trade went through Fri Dec 11 in a
+// week-14 league), so the safe time is that week's last game day at noon CT, never its Thursday kickoff.
+check("trade-by: week 12 is its Monday, noon CT", tradeBy(12, "2026-09-09")?.label === "Mon Nov 30, 12:00 PM CT", tradeBy(12, "2026-09-09")?.label);
+check("trade-by: week 13 is its Monday, noon CT", tradeBy(13, "2026-09-09")?.label === "Mon Dec 7, 12:00 PM CT");
+check("trade-by: week 14 (Dynasty Disasters) is still ahead on Fri Dec 11 (#620)", tradeByAt(14, "2026-09-09", new Date("2026-12-11T21:00:00Z"))?.passed === false && tradeByAt(14, "2026-09-09", new Date("2026-12-14T19:00:00Z"))?.passed === true);
 check("trade-by: no deadline or no start date prints no day", tradeBy(null, "2026-09-09") === null && tradeBy(12, null) === null);
 const dated = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL" });
-check("hero names the trade-by day", dated.text.includes("1 trade worth trying before Thu Nov 26, 11:30 AM CT."), dated.text.split("\n")[3]);
-check("card chip names the trade-by day", dated.text.includes("Trade before Thu Nov 26, 11:30 AM CT"));
+check("hero names the trade-by day", dated.text.includes("1 trade worth trying before Mon Nov 30, 12:00 PM CT."), dated.text.split("\n")[3]);
+check("card chip names the trade-by day", dated.text.includes("Trade before Mon Nov 30, 12:00 PM CT"));
 check("dated brief is lint clean", dated.lint.length === 0, dated.lint.join(" | "));
-const late = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-26T20:23:00Z") });
-check("a send after the trade-by time drops that trade", !late.text.includes("before Thu Nov 26") && !late.text.includes("WORTH TRYING"), late.text.split("\n")[3]);
+const late = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-30T20:23:00Z") });
+check("a send after the trade-by time drops that trade", !late.text.includes("before Mon Nov 30") && !late.text.includes("WORTH TRYING"), late.text.split("\n")[3]);
 check("past-deadline brief is lint clean", late.lint.length === 0, late.lint.join(" | "));
 const early = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-24T13:00:00Z") });
-check("a send before the trade-by time keeps the trade", early.text.includes("1 trade worth trying before Thu Nov 26, 11:30 AM CT."));
+check("a send before the trade-by time keeps the trade", early.text.includes("1 trade worth trying before Mon Nov 30, 12:00 PM CT."));
 check("playoffs tile leads with the range label", /Playoffs: (Favorite|In the hunt|Bubble|Long shot|No chance) \(/.test(pro.text));
 check("one player per card: no other-piece line", !pro.text.includes("other piece worth moving"));
 const cardVoices = pro.text.split("\n").filter((l) => /^  (Strategist|Moneyballer|Gambler) · /.test(l));

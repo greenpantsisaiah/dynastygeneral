@@ -1,4 +1,5 @@
 import { SiteNav } from "@/components/site-nav";
+import { AdShareOptOut } from "@/components/ad-share-opt-out";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 
 export const metadata = {
@@ -18,7 +19,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 font-mono text-xs uppercase tracking-[0.18em] text-muted-2">
-            Last updated 2026-12-03
+            Last updated 2026-12-11
           </p>
 
           <div className="mt-8 space-y-6 text-sm leading-relaxed text-muted sm:text-base">
@@ -37,8 +38,22 @@ export default function PrivacyPage() {
                 <li>
                   Usage measurement through Google Tag Manager: which pages
                   you visit and whether you complete a signup. Tags in it
-                  may set first-party analytics cookies. Not used for
-                  advertising.
+                  may set first-party analytics cookies.
+                </li>
+                <li>
+                  The Meta pixel, on public pages only (the homepage,
+                  /my-league, pricing, how it works, methodology, the
+                  changelog and similar pages, never your teams, league
+                  pages or Coach). We use it to see which of our ads lead to
+                  signups and to show our ads again to people who visited.
+                  Meta receives the page you visited, your browser details,
+                  and whether you created an account. We never send Meta
+                  your email address, your leagues or your Sleeper
+                  username. Turn it off with{" "}
+                  <a href="#dont-share" className="text-accent hover:underline">
+                    Don&apos;t share my data
+                  </a>{" "}
+                  or your browser&apos;s Global Privacy Control setting.
                 </li>
                 <li>
                   Our own anonymous signup counts: a random visit id that
@@ -80,6 +95,17 @@ export default function PrivacyPage() {
                   sign in later with Google on the same address or with a
                   one-time sign-in link we email you.
                 </li>
+                <li>
+                  Which parts of the app you use while signed in: when you
+                  open your home page or a league page, ask Coach a
+                  question, or arrive from one of our emails, we store the
+                  event, the time, your account id, the league id and which
+                  email the link came from. Not your chat text, email
+                  address, IP address or Sleeper username. We use it only
+                  to count how many new accounts find a first useful read
+                  and come back a week later. These usage records are
+                  kept for 400 days, then deleted.
+                </li>
               </ul>
               <p className="mt-4">
                 <strong>When you get our emails:</strong>
@@ -90,9 +116,12 @@ export default function PrivacyPage() {
                   Tuesdays and a game-day email on {GAME_DAY_WEEKDAY}s during the NFL
                   season, built from your Sleeper leagues. We store which
                   email went out for which league, when, whether it failed,
-                  and whether you unsubscribed. Every email carries an
-                  unsubscribe link that needs no login; unsubscribing stops
-                  both the weekly brief and the game-day email.
+                  and which emails you turned off. Every email carries an
+                  unsubscribe link that needs no login; it stops that email
+                  (the welcome email&apos;s link stops all of them), and the
+                  page it opens also offers to stop every email. You
+                  can turn each email on or off on your Account page.
+                  Sign-in links are not marketing and always arrive.
                 </li>
                 <li>
                   The calls an email makes: each trade, waiver claim and
@@ -100,6 +129,15 @@ export default function PrivacyPage() {
                   managers it names, its deadline, and when it was sent. We
                   keep them so the app shows the same call until its
                   deadline and the next brief can check how it played out.
+                </li>
+                <li>
+                  Whether you opened an email and which of its links you
+                  clicked. Our email provider (Resend) records this with a
+                  small image in the email and by routing links through
+                  its servers, and keeps that record per email on its
+                  systems. We use it only to count how each kind of email
+                  performs; our reports show totals per kind of email and
+                  name no one.
                 </li>
               </ul>
               <p className="mt-4">
@@ -198,9 +236,10 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   Your email address is used for the weekly brief, sign-in
-                  links, and account notices. Unsubscribing stops the
-                  weekly brief and the game-day email; sign-in links still
-                  arrive when you ask for one.
+                  links, and account notices. Each email's unsubscribe link
+                  stops that email, and the page it opens also offers to
+                  stop every email; sign-in links still arrive when you ask
+                  for one.
                 </li>
                 <li>
                   The calls our emails and the app made, and how they
@@ -208,7 +247,7 @@ export default function PrivacyPage() {
                   the engine was right and to improve it. Published results
                   are totals across users, never one person&apos;s league.
                 </li>
-                <li>We do not sell your data. We do not share it with advertisers.</li>
+                <li>We do not sell your data. Apart from the Meta pixel described above, we do not share it with advertisers.</li>
               </ul>
             </Section>
 
@@ -269,9 +308,25 @@ export default function PrivacyPage() {
                   .
                 </li>
                 <li>
+                  <strong>Meta (Facebook)</strong> runs our ads and the
+                  Meta pixel on our public pages, as described under
+                  &quot;What we collect&quot;. Meta uses what it receives
+                  under its own{" "}
+                  <a
+                    href="https://www.facebook.com/privacy/policy/"
+                    className="text-accent hover:underline"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    privacy policy
+                  </a>
+                  .
+                </li>
+                <li>
                   <strong>Resend</strong> delivers the weekly brief and
                   other product email. It receives your email address and
-                  the content of each email.
+                  the content of each email, and records whether each
+                  email was opened and which links were clicked.
                 </li>
                 <li>
                   <strong>Google Tag Manager</strong> measures site usage
@@ -389,8 +444,11 @@ export default function PrivacyPage() {
                 <li>
                   California (CCPA/CPRA): opt out of the sale or
                   sharing of personal information for cross-context
-                  behavioral advertising. We do not sell or share for
-                  this purpose. Limit the use of sensitive personal
+                  behavioral advertising. We do not sell personal
+                  information. The Meta pixel on our public pages counts
+                  as sharing for advertising; use Don&apos;t share my data
+                  below, or turn on Global Privacy Control in your browser,
+                  and we stop. Limit the use of sensitive personal
                   information. We do not discriminate against users
                   who exercise their rights.
                 </li>
@@ -418,9 +476,18 @@ export default function PrivacyPage() {
                 We use sign-in cookies set by Supabase to keep you signed
                 in, and Google Tag Manager, whose tags may set
                 first-party analytics cookies to count page views and
-                signups. We do not set advertising cookies and do not
-                sell or share data for cross-context advertising.
+                signups. On public pages the Meta pixel sets an advertising
+                cookie so our ads can reach visitors again and count signups.
+                It does not run on your teams, league pages or Coach.
               </p>
+              <div id="dont-share" className="mt-4 scroll-mt-24">
+                <p>
+                  <strong>Don&apos;t share my data.</strong> Stop this browser
+                  from sharing visits with Meta. We also honor Global Privacy
+                  Control, a browser setting that does the same.
+                </p>
+                <AdShareOptOut />
+              </div>
               <p className="mt-3">
                 You can clear cookies at any time by clearing site data
                 in your browser. Clearing sign-in cookies signs you out.

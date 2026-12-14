@@ -271,6 +271,32 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "verdict", "format-odds.ts"),
     ],
   },
+  // Email list state reads through @/lib/email/subscriptions (issue #371):
+  // a sender that builds an opt-out kind inline checks the wrong list.
+  {
+    name: "no inline email opt-out kind (use @/lib/email/subscriptions)",
+    why: "Every sender checks its own list through optOutKinds / optedOutUsers / isSubscribed in src/lib/email/subscriptions.ts. An inline OPT_OUT.kind(...) read is a second opt-out scheme that skips per-list and stop-everything rows. Per CANONICAL_SOURCES.md \"Email list subscriptions\".",
+    pattern: /OPT_OUT\.kind\(/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "email", "unsubscribe.ts"),
+      join(SRC, "lib", "email", "subscriptions.ts"),
+    ],
+  },
+  // Plan names print through planName (strategy/posture/plan.ts): the six
+  // postures have ONE vocabulary (Isaiah, 2026-12-05). A literal "Patient
+  // build" or "Win-now push" in another file is a copy of it that drifts.
+  {
+    name: "no hardcoded plan name literal (use planName)",
+    why: "The brief, the league card, the banner, /home and Coach print plan names through planName (strategy/posture/plan.ts). A string literal for Patient build or Win-now push elsewhere drifts the next time a name changes. Per CANONICAL_SOURCES.md \"Plan vocabulary\".",
+    pattern: /["'`](?:Patient build|Win-now push)\b/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "strategy", "posture", "plan.ts"),
+    ],
+  },
   // Player position must normalize through normalizePosition, which
   // merges DEF -> DST. An inline `position.toUpperCase() === "DEF"`
   // normalizer is the duplicate shape that drifts (code checking
@@ -287,6 +313,49 @@ const RULES: Rule[] = [
     allowFilePrefixes: [
       EVALS,
       join(SRC, "lib", "strategy", "archetypes", "schema.ts"),
+    ],
+  },
+  // A printed count picks its singular or plural through countNoun / pluralize
+  // (src/lib/voice/count-noun.ts). Issue #633: "1 regular-season weeks left"
+  // on every league page in week 14. The files below still carry a hand-rolled
+  // plural (draft-only surfaces, verb agreement, the brief's local helpers);
+  // the list only shrinks. A new file with the pattern fails.
+  {
+    name: "no hand-rolled count plural (use countNoun / pluralize)",
+    why: "A count noun's plural goes through countNoun / pluralize (voice/count-noun.ts), so every in-season surface prints \"1 week\", never \"1 weeks\". Per CANONICAL_SOURCES.md.",
+    pattern: /(?:===|!==|==)\s*1\s*\?\s*(?:""\s*:\s*"s"|"s"\s*:\s*"")/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "voice", "count-noun.ts"),
+      join(SRC, "components", "league", "dashboard", "ev-trajectory-chart.tsx"),,
+      join(SRC, "components", "league", "draft-journal.tsx"),,
+      join(SRC, "components", "league", "draft-path-projector.tsx"),,
+      join(SRC, "components", "league", "posture-banner.tsx"),,
+      join(SRC, "components", "league", "same-path-threats.tsx"),,
+      join(SRC, "components", "league", "the-call", "the-call.tsx"),,
+      join(SRC, "lib", "email", "game-day", "panel.ts"),,
+      join(SRC, "lib", "email", "trade-desk", "render.ts"),,
+      join(SRC, "lib", "email", "trade-desk", "waivers.ts"),,
+      join(SRC, "lib", "players", "sanity.ts"),,
+      join(SRC, "lib", "strategy", "decision-synthesis", "synthesize.ts"),,
+      join(SRC, "lib", "strategy", "draft-progress", "analyze.ts"),,
+      join(SRC, "lib", "strategy", "pick-approach", "predict.ts"),
+    ],
+  },
+  // A player's short name (the surname on a second mention or a tight line)
+  // goes through shortNamer (players/short-name.ts), which keeps the full
+  // name when another player on the roster shares the surname. Issue #530:
+  // The Final Countdown's lineup row read "start Mason for Williams ... If
+  // Williams is ruled out" with two different Williamses on the roster.
+  {
+    name: "no inline surname shortening (use shortNamer)",
+    why: "Shortening a player name to a surname must go through shortNamer / bareSurname (players/short-name.ts), so two rostered players with one surname keep their full names. Per CANONICAL_SOURCES.md.",
+    pattern: /\.split\((?:" "|\/\\s\+\/)\)\s*\.(?:slice\((?:1|-1)\)|pop\(\))/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "players", "short-name.ts"),
     ],
   },
   // Snap share (and the rest of the opportunity read: aDOT, drop rate,
@@ -682,6 +751,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       field: "lineup_call",
       derivedFrom: "loadCoachLineupCall(",
       note: "this week's lineup call is the same game-day read /home's lineup card and the Game Day email print (launch gate 2026-12-04)",
+    },
+    {
+      field: "injury_status",
+      derivedFrom: "findInjuredStarterClaims(",
+      note: "every priceable player carries Sleeper's tag, and the post-model check reads the same statused list (#563: Maye called a usable starter while Out)",
     },
     {
       field: "league_state",

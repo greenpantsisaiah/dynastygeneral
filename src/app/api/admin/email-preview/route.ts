@@ -22,6 +22,7 @@ import { loadPreviousEmailedTrades, loadPreviousGameDayCalls } from "@/lib/decis
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type BriefTier } from "@/lib/email/weekly-brief";
 import { flagOn } from "@/lib/flags/server";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
+import { siteOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,7 +79,7 @@ export async function GET(request: Request): Promise<Response> {
         lastGameDayCalls: userId ? await loadPreviousGameDayCalls(getAdminClient(), userId, new Date()) : [],
       })
     : { leagues: [], resultsWeek: nfl.week - 1 };
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const appUrl = siteOrigin();
   const address = resolveMailingAddress();
   const brief = composeWeeklyBrief({
     ownerName: briefOwnerName(displayName, username),

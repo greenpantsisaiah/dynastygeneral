@@ -43,7 +43,6 @@ const KNOWN_DEBT = new Set([
   "src/app/t/[code]/page.tsx",
   "src/components/decision/result-card.tsx",
   "src/components/league/league-spectrum.tsx",
-  "src/components/league/posture-banner.tsx",
 ]);
 
 const CONFIDENCE_RENDER = /%\s*confiden(ce|t)\b/i;

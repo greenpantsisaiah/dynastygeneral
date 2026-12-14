@@ -32,14 +32,13 @@ import {
 import { scoringValueByIds } from "@/lib/players/value-mode";
 import {
   buildFormatRulesFromRosterPositions,
+  buildPickPricing,
   enumerateAllLeaguePicks,
+  PRICING_SCALE_NOTE,
   type FormatRules,
   type TradePricing,
 } from "./llm-contract";
-import {
-  startupPickValue,
-  SUPERFLEX_PICK_MULTIPLIER,
-} from "@/lib/players/future-picks";
+import { SUPERFLEX_PICK_MULTIPLIER } from "@/lib/players/future-picks";
 import {
   resolveInflections,
   type InflectionContext,
@@ -280,10 +279,8 @@ export async function assembleContext(
   // 24h. The full pool covers any trade discussion: user's roster +
   // every potential counterparty's roster.
   //
-  // Note: assembleContext doesn't have draftState (that lives in the
-  // hub page route), so pick_values stays empty here. The
-  // SYSTEM_PROMPT rule "no pricing = describe ASK SHAPES" handles
-  // pick-involving trades safely until draftState is wired.
+  // Pick prices come from buildPickPricing below (current-draft slots
+  // only while that draft is ahead or live; future rookie picks always).
   const isPpr =
     scoringHighlights.some((s) => /\bPPR\b/i.test(s)) &&
     !scoringHighlights.some((s) => /half/i.test(s));
@@ -457,6 +454,17 @@ export async function assembleContext(
     rounds: draftRounds,
   });
 
+  const pickPricing = await buildPickPricing({
+    draftStatus: snapDraft?.status ?? null,
+    season: league.season,
+    leagueType: classifyFormat(league),
+    isSuperflex,
+    isPpr,
+    isHalfPpr,
+    scoredById: Object.fromEntries(Object.entries(playerValuesRecord).map(([id, v]) => [id, v.value])),
+    picksToPrice: enumerateAllLeaguePicks(totalRosters, 8),
+  });
+
   return {
     league: {
       id: league.league_id,
@@ -496,25 +504,17 @@ export async function assembleContext(
     league_profile: profile,
     traded_picks_summary: summarizeTradedPicks(tradedPicks, profile.teams),
     pricing: {
-      scale_note:
-        "Player values from FantasyCalc (KTC-equivalent), normalized 0-100. Pick values from the KTC-anchored startupPickValue scale, format-multiplied for SF. Both compose arithmetically. Receiving side of any trade must land in [0.85x, 1.15x] of sending side.",
+      scale_note: PRICING_SCALE_NOTE,
       fairness_band_pct: 15,
       player_values_present: playerValueMap.size > 0,
       player_value_count: playerValueMap.size,
       player_values: playerValuesRecord,
-      // Price every pick in rounds 1-8 across the league (12 teams x 8
-      // rounds = 96 picks for a 12-team). Without this, pick-involving
-      // trades force the LLM to bracket-and-guess values that don't
-      // map to its own picks (the counterparty's first-rounder, etc.).
-      // That hallucination class produced the 2026-05-05 bad-trade-
-      // analysis incident in the founder's "Final Countdown" league.
-      pick_values: enumerateAllLeaguePicks(totalRosters, 8).map((p) => ({
-        ...p,
-        ktc_value: Math.round(
-          startupPickValue(p.pick_no) *
-            (isSuperflex ? SUPERFLEX_PICK_MULTIPLIER : 1.0),
-        ),
-      })),
+      // Current-draft slots (only while that draft is ahead or live) and
+      // future rookie picks on the player scale, from the one pick pricer
+      // Coach reads too. 2026-05-05: without counterparty picks priced the
+      // LLM bracketed and guessed; 2026-12-10: in season it priced future
+      // picks off the startup curve, so in-season slots are not shipped.
+      ...pickPricing,
       sf_pick_multiplier: isSuperflex ? SUPERFLEX_PICK_MULTIPLIER : 1.0,
     },
     inflections,
@@ -646,6 +646,11 @@ export function renderContextForPrompt(ctx: DecisionContext): string {
     if (myRosterValues.length > 0) {
       lines.push(
         `  · Your roster anchors (KTC-equiv 0-100): ${myRosterValues.map((p) => `${p.name} ${p.value}`).join(", ")}`,
+      );
+    }
+    if (ctx.pricing.future_pick_values.length > 0) {
+      lines.push(
+        `  · Future rookie picks (same 0-100 scale, already priced for the year out): ${ctx.pricing.future_pick_values.map((p) => `${p.pick} ${p.value}`).join(", ")}`,
       );
     }
   } else {
