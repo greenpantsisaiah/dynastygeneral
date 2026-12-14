@@ -254,7 +254,7 @@ function CharacterizationCard({
             {LEAN_LABEL[item.lean]}
           </div>
           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-            {conf} · {Math.round(item.confidence * 100)}%
+            {conf}
           </div>
         </div>
       </div>
