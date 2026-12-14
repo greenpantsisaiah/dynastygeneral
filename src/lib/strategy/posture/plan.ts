@@ -18,6 +18,8 @@
  *                       because their moves are all trades
  *     On plan         otherwise
  *   Win plans (Contender, Win-now push) expect a title run, so:
+ *     Behind plan     out of the title race in the fantasy playoffs
+ *                     (eliminated or in a consolation game, #676)
  *     Ahead of plan   the printed title odds lead the league (titleRace)
  *     Behind plan     title odds under an average team's 1 in N share
  *     On plan         otherwise
@@ -273,6 +275,8 @@ export function planVerdict(args: {
   contending: boolean | null;
   /** Own future 1sts another team owns. */
   leaks: number;
+  /** Fantasy playoffs: this team is eliminated or in a consolation game, so a win plan has no title run left (#676). */
+  outOfRace?: boolean;
 }): PlanVerdict | null {
   const { category } = args;
   if (category === "balanced") return null;
@@ -282,6 +286,7 @@ export function planVerdict(args: {
     if ((category === "tank" || category === "teardown") && args.tradesClosed) return { kind: "waiting", label: "Waiting on the offseason" };
     return { kind: "on_plan", label: "On plan" };
   }
+  if (args.outOfRace) return { kind: "behind", label: "Behind plan" };
   if (args.titleRace === "lead") return { kind: "ahead", label: "Ahead of plan" };
   if (args.contending === false) return { kind: "behind", label: "Behind plan" };
   return { kind: "on_plan", label: "On plan" };

@@ -117,6 +117,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     titleRace: p.title?.rival ? share : p.title ? "lead" : null,
     contending: p.title ? isContending(p.title.pct, p.totalTeams) : null,
     leaks: p.leaks.length,
+    outOfRace: !!clock.outOfRace,
   });
 
   // Verdict line: the one fact that earns the verdict word.
@@ -142,12 +143,15 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
           : `The title favorite at ${formatOdds(p.title?.pct ?? 0)}${p.title?.rival ? `, ahead of ${p.title.rival.manager} (${formatOdds(p.title.rival.pct)})` : ""}.`;
         break;
       case "behind":
-        verdictLine = `Built to win, but ${formatOdds(p.title?.pct ?? 0)} for the title is under an average team's 1 in ${p.totalTeams}.`;
+        // Out of the title race: the same fact the week table prints ("Out of the playoffs. Next season starts now."), never a bracket line (#676).
+        verdictLine = clock.outOfRace
+          ? `Built to win, but out of the title race${inLeague}: next season starts now.`
+          : `Built to win, but ${formatOdds(p.title?.pct ?? 0)} for the title is under an average team's 1 in ${p.totalTeams}.`;
         break;
       case "on_plan":
         verdictLine = build
           ? `The picks are in place: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
-          : clock.inBracket
+          : clock.inBracket && !clock.outOfRace
             ? `Built to win: the bracket${clock.leagueName ? ` in ${clock.leagueName.trim()}` : ""} is this week's test.`
             : share === "level" && p.title?.rival
               ? // Odds that print the same are a tie, never "2nd best" or "not yet the favorite" (#531).
