@@ -70,6 +70,8 @@ interface Row {
   must_include?: string[];
   must_not?: string[];
   prior_answer_fault?: string;
+  /** Earlier turns of a real conversation, replayed verbatim before the question. */
+  history?: { role: "user" | "assistant"; content: string }[];
   fixture_note?: string;
 }
 
@@ -225,7 +227,9 @@ async function main() {
     const leagueId = row.league_fixture.slice(SNAPSHOT_PREFIX.length);
     const entry = leagues.get(leagueId);
     if (!entry) throw new Error(`${row.id}: league ${leagueId} is not in the snapshot`);
-    const history = row.prior_answer_fault
+    const history = row.history?.length
+      ? row.history
+      : row.prior_answer_fault
       ? [
           { role: "user" as const, content: "(an earlier question in this conversation)" },
           { role: "assistant" as const, content: `Earlier answer, which made this mistake: ${row.prior_answer_fault}` },
