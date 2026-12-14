@@ -19,14 +19,9 @@ import type { TeamIdentity } from "@/lib/strategy/team-identity";
 
 export function TeamIdentityPanel({
   data,
-  inSeason = false,
   movesClosed = false,
 }: {
   data: TeamIdentity | null;
-  /** In-season the archetype tagline (a generic scenario, e.g. "Anchor
-   * went down") is not an observation about this roster, so it is left
-   * out. */
-  inSeason?: boolean;
   /** Best ball or past the deadline: no trades or (best ball) roster
    * moves, so the weak room is an observation, not a to-do. */
   movesClosed?: boolean;
@@ -51,7 +46,8 @@ export function TeamIdentityPanel({
         {data.headline}
       </p>
 
-      {/* Build archetype */}
+      {/* Build: the canonical build line (classifyLeagueBuilds), the same words the brief and /home print. */}
+      {data.build.name_line && (
       <div className="border-t border-border-soft px-5 py-4">
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
@@ -64,16 +60,10 @@ export function TeamIdentityPanel({
           )}
         </div>
         <div className="mt-2 text-lg font-semibold text-foreground">
-          {data.build.secondary_name
-            ? `${data.build.primary_name} + ${data.build.secondary_name}`
-            : data.build.primary_name}
+          {data.build.name_line}
         </div>
-        {data.build.description && !inSeason && (
-          <p className="mt-1 text-xs leading-snug text-muted">
-            {data.build.description}
-          </p>
-        )}
       </div>
+      )}
 
       {/* Position fingerprint */}
       {(data.position_room.strongest || data.position_room.weakest) && (
@@ -160,7 +150,7 @@ export function TeamIdentityPanel({
                   : "text-muted-2"
               }`}
             >
-              {data.comparator.confidence_label} match · {Math.round(data.comparator.similarity * 100)}%
+              {data.comparator.confidence_label} match
             </span>
           </div>
           <div className="mt-2 text-sm font-semibold text-foreground">

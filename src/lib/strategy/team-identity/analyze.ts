@@ -43,8 +43,13 @@ export function analyzeTeamIdentity(args: {
   // team-narrative feature vector (young_skew, old_skew dimensions).
   // When omitted, comparator is null. Hub passes via playersMap.get(id)?.age.
   playerAges?: Map<string, number | null>;
+  // The canonical build line for the user's roster (classifyLeagueBuilds
+  // `nameLine`), or null when the roster has none. The panel and its
+  // headline print this, never the archetype names, so one team has one
+  // build name across the brief, /home and the league page.
+  buildLine: string | null;
 }): TeamIdentity | null {
-  const { snap, rankedArchetypes, inflections, playerValueMap, playerNameLookup, playerAges } = args;
+  const { snap, rankedArchetypes, inflections, playerValueMap, playerNameLookup, playerAges, buildLine } = args;
   const myRoster = snap.rosters.find((r) => r.is_me);
   if (!myRoster) return null;
 
@@ -118,6 +123,7 @@ export function analyzeTeamIdentity(args: {
       primary_confidence: 0,
       description: "Build pattern still forming. More picks needed for the engine to read your direction.",
       phase: null,
+      name_line: buildLine,
     };
   } else if (top.total_score < WELL_ROUNDED_CEILING) {
     build = {
@@ -127,6 +133,7 @@ export function analyzeTeamIdentity(args: {
       description:
         "Balanced across positions with no dominant lean. A flexible roster that can pivot win-now or future as the board breaks.",
       phase: top.phase ?? null,
+      name_line: buildLine,
     };
   } else {
     // Treat the secondary as a real hybrid only when its score is
@@ -143,6 +150,7 @@ export function analyzeTeamIdentity(args: {
       primary_confidence: top.total_score,
       description: top.archetype.tagline ?? "",
       phase: top.phase ?? null,
+      name_line: buildLine,
     };
   }
 
@@ -404,12 +412,9 @@ export function analyzeTeamIdentity(args: {
   // One-line composition. Includes archetype name + position
   // strength + risk + forward projection rank if useful.
   const headlineParts: string[] = [];
-  const buildLabel =
-    build.secondary_name != null
-      ? `${build.primary_name} + ${build.secondary_name}`
-      : build.primary_name;
-  if (build.primary_name !== "Forming") {
-    headlineParts.push(buildLabel);
+  // The canonical build line, never the archetype names (one team, one build name).
+  if (build.primary_name !== "Forming" && build.name_line) {
+    headlineParts.push(build.name_line);
   }
   if (forward.lineup_talent_rank > 0) {
     headlineParts.push(`lineup rank ${forward.lineup_talent_rank}/${forward.total_teams}`);

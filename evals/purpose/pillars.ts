@@ -457,6 +457,13 @@ export const PILLARS: Pillar[] = [
         status: "live",
         test: "evals/rookie-value-format.test.tsx",
       },
+      {
+        id: "league-page-one-build-name",
+        story: "Isaiah reads the brief's line for Europa (\"Prime, WR-led, stars, light at RB\"), then opens the Europa league page.",
+        passes_when: "The Team identity card's build and headline use that same line, name no archetype, and print no shape-match percent.",
+        status: "live",
+        test: "evals/team-identity-build-name.test.ts",
+      },
     ],
   },
   {

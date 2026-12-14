@@ -265,6 +265,8 @@ import type {
   RankedArchetype,
   Position,
 } from "@/lib/strategy/archetypes/schema";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import { myBuildLine } from "@/lib/strategy/build/classify";
 import { countNoun } from "@/lib/voice/count-noun";
 
 type PageProps = {
@@ -1602,7 +1604,24 @@ async function LeagueHub({
         const sp = playersMap.get(id);
         playerAges.set(id, typeof sp?.age === "number" ? sp.age : null);
       }
+      // The build line the brief and /home print (classifyLeagueBuilds over the scoring values), so the
+      // panel never names this team's build a second way.
+      const myBuild =
+        myBuildLine({
+          snap: leagueSnapshot,
+          valueOf: (id) => playerValuesByIdJson[id],
+          playerOf: (id) => {
+            const p = playersMap.get(id);
+            if (!p) return null;
+            return {
+              name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "),
+              position: playerPosition(p),
+              age: typeof p.age === "number" ? p.age : null,
+            };
+          },
+        });
       teamIdentity = analyzeTeamIdentity({
+        buildLine: myBuild,
         snap: leagueSnapshot,
         rankedArchetypes,
         inflections: inflectionItems,
@@ -3241,7 +3260,6 @@ async function LeagueHub({
                   {teamIdentity && (
                       <TeamIdentityPanel
                         data={teamIdentity}
-                        inSeason={inSeasonLayout}
                         movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
                       />
                     )}
@@ -3304,7 +3322,6 @@ async function LeagueHub({
                     {teamIdentity && (
                       <TeamIdentityPanel
                         data={teamIdentity}
-                        inSeason={inSeasonLayout}
                         movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
                       />
                     )}
