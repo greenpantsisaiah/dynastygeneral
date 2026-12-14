@@ -47,19 +47,27 @@ export function lineupReadLine(o: OfferValues): string | null {
   const opened = fits.find((s) => leaving.has(s.name));
   if (opened) return `${name} takes the ${SLOT_LABEL[opened.slot] ?? opened.slot} spot ${opened.name} leaves.`;
   const stay = fits.filter((s) => !leaving.has(s.name));
-  const weakest = [...stay].sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity))[0];
-  if (target.value != null && weakest && weakest.value != null && target.value > weakest.value) {
-    return `${name} would take the ${SLOT_LABEL[weakest.slot] ?? weakest.slot} spot from ${weakest.name} by trade value.`;
+  const weakest = [...stay].sort((x, y) => (x.value ?? Infinity) - (y.value ?? Infinity))[0];
+  if (!weakest) return `${name} plays a position your lineup does not start.`;
+  const slotWord = SLOT_LABEL[weakest.slot] ?? weakest.slot;
+  // A slot claim is a start/sit claim, so it rests on points, never on dynasty trade value
+  // (CANONICAL_SOURCES "Start/sit comparison"; #332). With recent points for both players the line
+  // prints the two averages and no lineup verb, so it cannot disagree with the lineup row.
+  if (target.perGame != null && weakest.perGame != null) {
+    return `${name} averaged ${target.perGame.toFixed(1)} points a game over his last ${target.recentWeeks} weeks; ${weakest.name} averaged ${weakest.perGame.toFixed(1)}, your weakest ${slotWord} starter.`;
   }
-  const names = stay.map((s) => s.name);
-  return `${name} would sit on your bench behind ${listNames(names)}.`;
+  if (target.value != null && weakest.value != null) {
+    const cmp = target.value > weakest.value ? "outvalues" : target.value < weakest.value ? "is valued below" : "is valued level with";
+    return `${name} ${cmp} ${weakest.name}, your weakest ${slotWord} starter, by trade value (${target.value} vs ${weakest.value}). There are no recent points to compare.`;
+  }
+  return `${name} has no trade value on file to set against ${weakest.name}, your weakest ${slotWord} starter.`;
 }
 
 /** The Gambler's one short read: the timing or experience fact the offer turns on. */
 export function gamblerLine(o: OfferValues): string {
   const facts: string[] = [];
   const rookie = o.receive.find((p) => p.kind === "player" && p.yearsExp != null);
-  if (rookie) facts.push(rookie.yearsExp! <= 0 ? `${baseName(rookie)} is a rookie with 0 NFL seasons played` : `${baseName(rookie)} has ${experienceFact(rookie.yearsExp!)}`);
+  if (rookie) facts.push(rookie.yearsExp! <= 0 ? `${baseName(rookie)} is in his rookie season` : `${baseName(rookie)} has ${experienceFact(rookie.yearsExp!)}`);
   const pick = [...o.send.map((p) => ({ p, own: true })), ...o.receive.map((p) => ({ p, own: false }))].find((x) => x.p.pick);
   if (pick?.p.pick) {
     facts.push(pick.p.pick.monthsAway === 0 ? `${pick.own ? "your" : "the"} ${pick.p.label} rookie draft is this month` : `${pick.own ? "your" : "the"} ${pick.p.label} is about ${countNoun(pick.p.pick.monthsAway, "month")} from its rookie draft`);

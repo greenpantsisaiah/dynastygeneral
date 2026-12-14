@@ -11,6 +11,8 @@ import { scoredFuturePickValues } from "@/lib/players/value-mode";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import type { DecisionContext } from "./context";
 import { loadCoachLineupCall } from "@/lib/coach/lineup-call";
+import { getMatchups } from "@/lib/sleeper";
+import { recentProductionReader, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { normalizeName, priceOffer, type LineupRead, type OfferValues, type PlayerRef } from "./offer-values";
 
 /**
@@ -19,7 +21,7 @@ import { normalizeName, priceOffer, type LineupRead, type OfferValues, type Play
  * roster's starters (a starter's slot is his position). Best effort: a
  * failed read logs a tag and the read is null.
  */
-async function loadLineupRead(ctx: DecisionContext, valueOfName: (name: string) => { pos: string | null; value: number | null }): Promise<LineupRead | null> {
+async function loadLineupRead(ctx: DecisionContext, valueOfName: (name: string) => { pos: string | null; value: number | null; perGame?: number | null; recentWeeks?: number | null }): Promise<LineupRead | null> {
   try {
     const nfl = ctx.nfl;
     if (ctx.me.username && nfl) {
@@ -66,10 +68,26 @@ export async function loadOfferValues(
     });
   }
 
+  // Recent points for every player in the league's finished weeks: the start/sit measure the Strategist reads.
+  let recentOf: ReturnType<typeof recentProductionReader> | undefined;
+  if (ctx.nfl && ctx.nfl.season_type === "regular" && ctx.nfl.week > 1) {
+    try {
+      const through = ctx.nfl.week - 1;
+      const weeks: number[] = [];
+      for (let w = through; w > through - RECENT_WEEKS && w >= 1; w--) weeks.push(w);
+      const rows = await Promise.all(weeks.map((w) => getMatchups(ctx.league.id, w).catch(() => [])));
+      const matchupsByWeek: Record<number, object[]> = {};
+      weeks.forEach((w, i) => (matchupsByWeek[w] = rows[i]));
+      recentOf = recentProductionReader({ matchupsByWeek, throughWeek: through });
+    } catch (err) {
+      console.error("[trade:recent-points]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
   const mine = new Map(ctx.me.roster.map((p) => [normalizeName(p.name), p]));
   const lineup = await loadLineupRead(ctx, (name) => {
     const p = mine.get(normalizeName(name));
-    return { pos: p?.position ?? null, value: p ? (values[p.id]?.value ?? null) : null };
+    const rp = p ? recentOf?.(p.id) ?? null : null;
+    return { pos: p?.position ?? null, value: p ? (values[p.id]?.value ?? null) : null, perGame: rp?.perGame ?? null, recentWeeks: rp?.perGame != null ? rp.known : null };
   });
 
   return priceOffer({
@@ -81,5 +99,6 @@ export async function loadOfferValues(
     bandPct: ctx.pricing.fairness_band_pct,
     offerer: offer.other_manager ?? null,
     lineup,
+    recentOf: recentOf ? (id) => recentOf!(id) : undefined,
   });
 }

@@ -117,7 +117,7 @@ async function main() {
   Object.assign(console, quiet);
   check("still three analysts, in order", fixed.analysts?.length === 3 && fixed.analysts.map((a) => a.voice).join() === "moneyball,strategist,gambler", fixed.analysts?.map((a) => a.voice).join());
   check("the two good voices are kept word for word", fixed.analysts?.[0].line === verdict.analysts?.[0].line && fixed.analysts?.[1].line === verdict.analysts?.[1].line);
-  check("the gambler is rebuilt, not invented", fixed.analysts?.[2].line !== verdict.analysts?.[2].line && !!fixed.analysts?.[2].line.includes("is a rookie with 0 NFL seasons played"), fixed.analysts?.[2].line);
+  check("the gambler is rebuilt, not invented", fixed.analysts?.[2].line !== verdict.analysts?.[2].line && !!fixed.analysts?.[2].line.includes("is in his rookie season"), fixed.analysts?.[2].line);
   check("the rebuilt voice passes the full check", tradeGroundingIssues(fixed, block, o, block).filter((i) => i.field.startsWith("analysts")).length === 0, JSON.stringify(tradeGroundingIssues(fixed, block, o, block).filter((i) => i.field.startsWith("analysts"))));
   check("the false bullet is dropped, two remain", fixed.reasoning.length === 2 && !fixed.reasoning.some((r) => /undervaluing/.test(r)));
   check("the opponent read becomes the no-read line", fixed.opponent_read === NO_OFFERER_READ);
@@ -173,18 +173,35 @@ async function main() {
   const slot = (slotName: string, name: string, pos: string, value: number) => ({ slot: slotName, name, pos, value });
   const lineup = { source: "lineup" as const, slots: [slot("WR", "Jayden Higgins", "WR", 30), slot("WR", "Sam Smith", "WR", 25), slot("FLEX", "Bo Jones", "RB", 8), slot("RB", "Ray Back", "RB", 40)] };
   const behind = { ...lose, lineup: { ...lineup, slots: lineup.slots.map((x) => ({ ...x, value: (x.value ?? 0) + 30 })) } };
-  check("Strategist: a player below every eligible starter sits behind them by name", lineupReadLine(behind)?.includes("would sit on your bench behind Jayden Higgins, Sam Smith and Bo Jones") === true, lineupReadLine(behind) ?? "null");
+  const bl = lineupReadLine(behind) ?? "null";
+  check("Strategist: no points data, a value comparison said plainly with the numbers", bl.includes("is valued below Bo Jones, your weakest FLEX starter, by trade value (11 vs 38)") && !/start over|take|bench|spot/i.test(bl), bl);
   const starts = { ...win, lineup };
-  check("Strategist: a player above the weakest eligible starter takes his spot", lineupReadLine(starts) === "Malachi Fields would take the FLEX spot from Bo Jones by trade value.", lineupReadLine(starts) ?? "null");
-  check("Strategist: no homework line", !/check the swap|before you sign/i.test(lineupReadLine(starts) ?? ""));
+  const sl = lineupReadLine(starts) ?? "null";
+  check("Strategist: no points data, higher value reads outvalues, never a lineup verb", sl.includes("outvalues Bo Jones, your weakest FLEX starter, by trade value (15 vs 8)") && !/take|start over|spot/i.test(sl), sl);
+  check("Strategist: no homework line", !/check the swap|before you sign/i.test(sl));
   const swap = priceOffer({ send: ["Sam Smith"], receive: ["Malachi Fields"], players: new Map([["malachi fields", [{ id: "1", name: "Malachi Fields", position: "WR", age: 23, yearsExp: 0 }]], ["sam smith", [{ id: "2", name: "Sam Smith", position: "WR", age: 25, yearsExp: 3 }]]]), playerValue: (id) => (id === "1" ? 20 : 25), pickValue: () => undefined, bandPct: 15, now: NOW, lineup });
   check("Strategist: a sent starter's slot is the one filled", lineupReadLine(swap) === "Malachi Fields takes the WR spot Sam Smith leaves.", lineupReadLine(swap) ?? "null");
   check("Strategist: no lineup loaded is said plainly", templateTake("strategist", win).line.startsWith("Your lineup is not loaded"));
   check("the rebuilt Strategist passes the full check", tradeGroundingIssues({ ...verdict, analysts: [templateTake("strategist", starts)] } as Out, renderOfferValues(starts), starts, renderOfferValues(starts)).filter((i) => i.field.startsWith("analysts")).length === 0);
 
+  // Trade value and points disagree: the line follows points and never names a slot taker (design-qa on #686, #332 class).
+  const disagree = { ...win, receive: win.receive.map((p) => ({ ...p, value: 40, perGame: 6, recentWeeks: 4 })), lineup: { ...lineup, slots: lineup.slots.map((x) => (x.name === "Bo Jones" ? { ...x, value: 8, perGame: 14, recentWeeks: 4 } : x)) } };
+  const dl = lineupReadLine(disagree) ?? "null";
+  check("Strategist: high value, low points prints both averages, no slot verb or value claim", dl === "Malachi Fields averaged 6.0 points a game over his last 4 weeks; Bo Jones averaged 14.0, your weakest FLEX starter." && !/outvalues|take|trade value/.test(dl), dl);
+  const { swapEdge, shrinkPpg } = await import("../src/lib/email/game-day/lineup");
+  const edge = swapEdge({ pos: "RB", ppg: shrinkPpg("RB", 4, 14) }, { pos: "WR", ppg: shrinkPpg("WR", 4, 6) });
+  check("the line agrees with the lineup canonical: the lower-scoring player does not clear the swap bar and the line names no swap", edge?.clears === false && !/start over|take/.test(dl), JSON.stringify(edge));
+  check("a higher-scoring incoming player: the line prints his higher average first, still no verb", (lineupReadLine({ ...disagree, receive: disagree.receive.map((p) => ({ ...p, value: 5, perGame: 24, recentWeeks: 4 })) }) ?? "").startsWith("Malachi Fields averaged 24.0 points a game"));
+  check("the points line passes the full check against the block", tradeGroundingIssues({ ...verdict, analysts: [templateTake("strategist", disagree)] } as Out, renderOfferValues(disagree), disagree, renderOfferValues(disagree)).filter((i) => i.field.startsWith("analysts")).length === 0, renderOfferValues(disagree).split("\n").slice(-6).join(" | "));
+  const live2 = lineupReadLine(live);
+  console.log(`    real 12 Man. Strategist line: ${live2}`);
+  check("real 12 Man.: Fields and the lineup carry points when the snapshot has matchups", live.receive[0].perGame == null || (live2 ?? "").includes("points a game"), live2 ?? "null");
+  check("real 12 Man.: the line never uses value for a slot claim", !/would take|would sit/.test(live2 ?? ""));
+
   // Gambler: one short read.
   const g = gamblerLine(o);
   check("Gambler: no colon-joined list, under 24 words", !g.includes(":") && g.split(/\s+/).length <= 24, `${g.split(/\s+/).length} words: ${g}`);
+  check("Gambler: a first-year player is in his rookie season, not 0 seasons played", gamblerLine({ ...o, send: [] }) === "Malachi Fields is in his rookie season." && !/0 NFL seasons/.test(gamblerLine(o)), gamblerLine(o));
   check("Gambler: one fact is under 12 words", gamblerLine({ ...o, send: [] }).split(/\s+/).length <= 12, gamblerLine({ ...o, send: [] }));
 
   console.log("\n5. Unpriced offer, no sender: the opponent read resets");

@@ -31,6 +31,10 @@ export interface PricedPiece {
   yearsExp?: number | null;
   /** Player facts (kind "player"): fantasy position, null when unknown. */
   pos?: string | null;
+  /** Player facts: points a game over his recent finished weeks (`recentProductionReader`), null when unknown. */
+  perGame?: number | null;
+  /** Finished weeks that average covers. */
+  recentWeeks?: number | null;
 }
 
 /** One starting slot of the user's lineup with who fills it and his trade value. */
@@ -40,6 +44,9 @@ export interface LineupSlot {
   name: string;
   pos: string | null;
   value: number | null;
+  /** Points a game over his recent finished weeks (same reader as the incoming player), null when unknown. */
+  perGame?: number | null;
+  recentWeeks?: number | null;
 }
 
 /** The user's starting lineup, read from the game-day lineup canonical (`startersAtSend`) or, offseason, the roster's starters. */
@@ -146,6 +153,8 @@ export function priceOffer(args: {
   now?: Date;
   /** The user's starters, for the Strategist's roster read. */
   lineup?: LineupRead | null;
+  /** Recent points for a Sleeper player id (recentProductionReader over this league's finished weeks). */
+  recentOf?: (id: string) => { perGame: number | null; known: number } | null;
 }): OfferValues {
   const now = args.now ?? new Date();
   const price = (input: string): PricedPiece => {
@@ -172,7 +181,8 @@ export function priceOffer(args: {
       const tags = [h.position, typeof h.age === "number" ? `age ${Math.round(h.age)}` : null].filter(Boolean);
       const label = `${h.name}${tags.length ? ` (${tags.join(", ")})` : ""}`;
       const yearsExp = typeof h.yearsExp === "number" ? h.yearsExp : null;
-      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v), yearsExp, pos: h.position } : { input: raw, kind: "unpriced", label, value: null };
+      const rp = args.recentOf?.(h.id) ?? null;
+      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v), yearsExp, pos: h.position, perGame: rp?.perGame ?? null, recentWeeks: rp?.perGame != null ? rp.known : null } : { input: raw, kind: "unpriced", label, value: null };
     }
     return { input: raw, kind: "unpriced", label: raw, value: null };
   };
@@ -233,6 +243,13 @@ export function renderOfferValues(o: OfferValues): string {
       ? `- Offer sent by: ${o.offerer}.`
       : `- Offer sent by: NOT GIVEN. You have no read on the other manager's motives, needs or beliefs; say so and do not guess them.`,
   );
+  const pts = (x: { perGame?: number | null; recentWeeks?: number | null }) => (x.perGame != null ? ` and ${x.perGame.toFixed(1)} points a game over his last ${x.recentWeeks} weeks` : "");
+  const incoming = o.receive.filter((p) => p.kind === "player" && p.perGame != null);
+  if (incoming.length > 0 || (o.lineup && o.lineup.slots.length > 0)) {
+    out.push(`- Lineup and recent points (finished weeks, this league's scoring):`);
+    for (const p of incoming) out.push(`  · ${p.label.replace(/\s*\(.*\)\s*$/, "")} (incoming): ${p.perGame!.toFixed(1)} points a game over his last ${p.recentWeeks} weeks`);
+    for (const s of o.lineup?.slots ?? []) out.push(`  · ${s.slot}: ${s.name}, trade value ${s.value ?? "none"}${pts(s)}`);
+  }
   if (!o.complete) out.push(`- Totals leave out the UNPRICED pieces. Say a piece is unpriced; never estimate its value.`);
   return out.join("\n");
 }
