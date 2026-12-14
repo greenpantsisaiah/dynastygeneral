@@ -51,7 +51,7 @@ export const OFFSEASON_ADS = [
     content: "sellers",
     headline: "Who in your league is selling?",
     primary:
-      "Type your Sleeper username: see every dynasty team's plan, and which rebuilding teams have a veteran for a room where you are thin.",
+      "Type your Sleeper username: see every dynasty team's plan, and which rebuilding teams have a veteran for a room where you are not deep.",
   },
 ] as const;
 

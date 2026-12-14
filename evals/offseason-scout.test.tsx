@@ -59,7 +59,7 @@ async function main() {
   check("short teams: lowest room rank first, sellers left out", short.map((t) => t.label).join(",") === "A,C", short.map((t) => t.label).join(","));
   check("a short line says room, rank and plan", short[0].text === "A: RB Light, 10th of 12, Win-now push", short[0].text);
   const read = offseasonRead({ kind: "dynasty", trade: { open: false, reopens: "Mon Jan 4" }, me, opponents: opps, drops: [{ name: "Vet Back", position: "RB", age: 29, value: 30, lost: 5.4 }], totalTeams: 12, minLost: 3 })!;
-  check("sell line gives the loss with its base", read.sells[0].line === "about 5 of his 30 value points gone by August", read.sells[0].line);
+  check("sell line gives the loss with its base", read.sells[0].line === "the age curve expects about 5 of his 30 value points gone by August", read.sells[0].line);
   check("when names the reopen date", read.when === "when trades reopen (about Mon Jan 4)");
   // Old Arm (QB, your Strong room) and Old End (TE, your Elite room) never show; most valuable first.
   check("buys come only from sellers, only for Middle or Light rooms", read.buys.map((b) => b.player).join(",") === "Old Back,Old Wide", read.buys.map((b) => b.player).join(","));
