@@ -19,7 +19,7 @@ import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { BuildMap } from "@/components/home/build-map";
 import { ScoutEmailAsk } from "@/components/scout/scout-email-ask";
-import { RoomGrid, ScoutOpponents, ScoutProblem, TeamScoutCard } from "@/components/scout/league-scout-view";
+import { OffseasonCard, RoomGrid, ScoutOpponents, ScoutProblem, TeamScoutCard } from "@/components/scout/league-scout-view";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { getNflState } from "@/lib/sleeper";
 import { loadLeagueScout, type LeagueScoutResult } from "@/lib/scout/league-scout";
@@ -144,6 +144,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
             Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
           </p>
           {me && <TeamScoutCard t={me} totalTeams={scout.totalTeams} thisSeason={scout.trade.open === false} />}
+          {scout.offseason && <OffseasonCard read={scout.offseason} />}
           <div className="grid items-start gap-4 lg:grid-cols-2">
           {scout.builds.some((b) => b.isMe) && (
             <BuildMap

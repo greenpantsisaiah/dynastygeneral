@@ -77,6 +77,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a surface that characterizes opponents or writes "how to beat them" copy from anything but these facts, prints trade moves as "now" after the deadline, or prints one plan sentence under every team on that plan (design-qa on #592, AI1).
 - **Bug class avoided**: 2026-12-10, the scout ad promised "my league, scouted" and landed on a page that asked for an email before showing anything (ad visitors started the form at 0.8% vs 1.9%). Locked by `evals/league-scout.test.tsx` (real-league snapshot: builds and your plan match the brief, every angle has its fact, no title-race team reads as a sell-off, no angle sentence repeats across cards, every plan line names a player).
 
+### Offseason read (top rookie picks, age watch, who is selling)
+
+- **Canonical**: `offseasonRead(args)`, `draftTop(args)`, `draftFirstLine(f)`, `shortAt(...)` in `src/lib/scout/offseason.ts`; computed once per league by `loadLeagueScout` as `LeagueScout.offseason`; rendered by `OffseasonCard` (`components/scout/league-scout-view.tsx`).
+- **Returns**: the next rookie draft's top 1sts by current standings with each holder (through `projectedDraftSlots` / `ownedPicksWithOrigin`), the veterans the age curve hits hardest by August (exactly the brief's `offseasonDrops`), the non-selling teams most short at each one's position, and seller-plan opponents' `sellerVeteran` in rooms where you are Middle or Light.
+- **Rule**: only dynasty and keeper leagues past the trade deadline (while trades are open the keep-or-sell call owns the move). Age loss is the registered hypothesis `offseason_value_decay@v1`: printed as "Age watch", never as a sell instruction. No line promises an offseason email (#264).
+- **Consumers**: `/my-league/[username]` (card after your team), the `/offseason` landing sample (`components/landing/sample-offseason.tsx`) and the offseason ad creatives.
+- **Anti-pattern**: sorting rosters by wins inline to say who holds the top picks, or a second offseason sell list.
+- **Bug class avoided**: 2026-12-14, the scout page had nothing to say to a team whose season was over. Locked by `evals/offseason-scout.test.tsx` (real-league snapshot).
+
 ### Site origin (www, never the apex)
 
 - **Canonical**: `SITE_ORIGIN`, `siteOrigin()`, `siteUrl(path)` and `normalizeOrigin(raw)` in `src/lib/site-url.ts`.
