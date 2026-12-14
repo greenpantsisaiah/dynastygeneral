@@ -96,7 +96,7 @@ export function PlanCardView({
             <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]}
           </>
         )}{" "}
-        {card.ranks} The job: {card.job.replace(/^./, (c) => c.toLowerCase())}
+        {card.ranks} {card.jobLine}
       </p>
       <p className="mt-1.5 text-sm text-muted">{card.lineupNote}</p>
       {card.verdict && (

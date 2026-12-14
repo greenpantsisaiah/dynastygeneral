@@ -323,7 +323,7 @@ async function main() {
     {
       const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now: sendDec15 });
       const text = `${c.job} ${c.lineupNote}`;
-      check(`#258 ${l.leagueName.trim()} (${l.plan!.name}, out of the race): job is build or sell, not choose a direction or spend picks`, /^(Sell|Build)\b|^(Grow|Collect)\b/.test(c.job) && !/choose a direction|spend picks|does not ask for a sale/i.test(text), text);
+      check(`#258 ${l.leagueName.trim()} (${l.plan!.name}, out of the race): job is build or sell, not choose a direction or spend picks`, /^(Sell|Build|Grow|Collect|This season is decided, so the job is to (sell|build))\b/.test(c.job) && !/choose a direction|spend picks|does not ask for a sale/i.test(text), text);
     }
   }
   // The snapshot's 12 Man. is 7-6; replay the live 0-13 Middle read on the same league (Middle out of the race, trades open and closed).
@@ -333,7 +333,7 @@ async function main() {
       const asMiddle = { ...twl.plan!, category: "balanced" as const, name: "Middle", outOfRace: "title" as const };
       const lg = { ...twl, tradeWindow: twl.tradeWindow ? { ...twl.tradeWindow, open } : twl.tradeWindow } as typeof twl;
       const c = planCardFor(lg, asMiddle, ns.season_start_date ?? null, null, true, { now: sendDec15 });
-      check(`#258 Middle out of the race (trades ${open ? "open" : "closed"}): build or sell job, no "choose a direction"`, /^(Sell|Build)\b/.test(c.job) && !/choose a direction|does not ask for a sale|while you choose/i.test(`${c.job} ${c.lineupNote}`) && c.name === "Middle", `${c.job} ${c.lineupNote}`);
+      check(`#258 Middle out of the race (trades ${open ? "open" : "closed"}): build or sell job, no "choose a direction"`, /^This season is decided, so the job is to (sell|build)/.test(c.job) && !/::/.test(c.jobLine) && (open || /Trades reopen about [A-Z][a-z]{2} [A-Z][a-z]{2} \d+\./.test(c.job) || !lg.tradeWindow) && !/choose a direction|does not ask for a sale|while you choose/i.test(`${c.job} ${c.lineupNote}`) && c.name === "Middle", `${c.job} ${c.lineupNote}`);
     }
     const { planJobFor } = await import("../src/lib/strategy/posture/plan");
     check("#258 Middle still in the race keeps 'Choose a direction'", /Choose a direction/.test(planJobFor("balanced", { outOfRace: false })));

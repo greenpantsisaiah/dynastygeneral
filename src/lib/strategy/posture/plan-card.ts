@@ -10,7 +10,7 @@
  */
 
 import type { PlanRead } from "./plan-read";
-import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planLineupNoteFor, planMeansFor, planName, planVerdict, type PlanVerdict } from "./plan";
+import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotLabel } from "@/lib/players/future-picks";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
@@ -70,6 +70,8 @@ export interface PlanCard {
   lineupNote: string;
   /** What the plan asks of this team now: the plan's job, or build or sell once the season is decided (planJobFor, #258). */
   job: string;
+  /** The job as printed: "The job: ...", or the job's own sentence when the season is decided. */
+  jobLine: string;
   verdict: PlanVerdict | null;
   verdictLine: string | null;
   statLine: string;
@@ -241,7 +243,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
       ? `${planName(category)} this season: ${p.seasonReason}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
       : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
     lineupNote: planLineupNoteFor(category, { outOfRace: outNow }),
-    job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed }),
+    job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
+    jobLine: planJobLine(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
     verdict,
     verdictLine,
     statLine: stat.join(" "),

@@ -103,18 +103,27 @@ export function planLineupNote(category: PostureCategory): string {
  * never told Middle's "choose a direction" or Win-now's "spend picks": its
  * job is to build or sell. Build plans already say so, so only the plans that
  * claim something about now (Contender, Win-now push, Middle) are overridden.
- * Trades open: sell what will not last. Trades closed: the picks are the
- * stake until they reopen.
+ * The sentence carries its own reason, so the reader never meets "Win-now
+ * push" beside "build for next season" unexplained. Trades open: sell what
+ * will not last. Trades closed: the date they reopen, from `tradeReopens`
+ * (the plan card's `reopenLabel`), never a literal.
  */
-export function planJobFor(category: PostureCategory, state: { outOfRace?: boolean; tradesClosed?: boolean } = {}): string {
+export function planJobFor(
+  category: PostureCategory,
+  state: { outOfRace?: boolean; tradesClosed?: boolean; reopenLabel?: string | null } = {},
+): string {
   if (!state.outOfRace || isBuildPlan(category)) return planJob(category);
-  return state.tradesClosed
-    ? "Build for next season: your picks are the stake until trades reopen."
-    : "Sell what will not last and build for next season.";
+  if (!state.tradesClosed) return "This season is decided, so the job is to sell what will not last and build for next season.";
+  return `This season is decided, so the job is to build for next season.${state.reopenLabel ? ` Trades reopen about ${state.reopenLabel}.` : " Trades are closed."}`;
+}
+/** The job as a card prints it: "The job: ..." normally, the job's own sentence once the season is decided. */
+export function planJobLine(category: PostureCategory, state: Parameters<typeof planJobFor>[1] = {}): string {
+  const job = planJobFor(category, state);
+  return state.outOfRace && !isBuildPlan(category) ? job : `The job: ${job.replace(/^./, (c) => c.toLowerCase())}`;
 }
 export function planLineupNoteFor(category: PostureCategory, state: { outOfRace?: boolean } = {}): string {
   if (!state.outOfRace || isBuildPlan(category)) return planLineupNote(category);
-  return `${planName(category)} is the long read; this season is decided. Keep playing your best lineup every week.`;
+  return `${planName(category)} describes how the roster is built. Keep playing your best lineup every week.`;
 }
 /** The six plans, strongest read first (the "All six plans" list order). */
 export const PLAN_ORDER: PostureCategory[] = ["contender", "win_now", "balanced", "rebuilder", "teardown", "tank"];
