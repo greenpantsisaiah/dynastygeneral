@@ -100,13 +100,15 @@ jobs:
           # Empty: the journey picks the username's own leagues (incident #433).
           JOURNEY_LEAGUES: ${{ inputs.leagues }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-          # Signed-in journeys (launch gate): production and dispatch runs
-          # sign in with HEALTH_TOKEN. A PR preview signs in with the
-          # protection bypass secret, which the preview's route accepts only
-          # when VERCEL_ENV is preview (#593), so /home and league pages get
-          # a real render before merge.
-          HEALTH_TOKEN: ${{ github.event_name != 'deployment_status' && secrets.HEALTH_TOKEN || '' }}
-          JOURNEY_SIGNIN_TOKEN: ${{ github.event_name == 'deployment_status' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
+          # Signed-in journeys (launch gate): nightly, dispatch and the
+          # production deployment of a main merge sign in with HEALTH_TOKEN.
+          # A PR preview signs in with the protection bypass secret, which
+          # the route accepts only when VERCEL_ENV is preview (#593). The
+          # choice keys on the deployment's environment, not the event name:
+          # deployment_status also fires for Production, and sending it the
+          # bypass secret failed every signed-in journey on every merge (#641).
+          HEALTH_TOKEN: ${{ (github.event_name != 'deployment_status' || github.event.deployment.environment == 'Production') && secrets.HEALTH_TOKEN || '' }}
+          JOURNEY_SIGNIN_TOKEN: ${{ github.event_name == 'deployment_status' && github.event.deployment.environment != 'Production' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
       - uses: actions/upload-artifact@v4
         if: always() && steps.site.outputs.skip != 'true'
         with:
