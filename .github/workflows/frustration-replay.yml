@@ -5,8 +5,9 @@ name: frustration-replay
 # grader on a different model from the builders. Scored as catch rate (target
 # 20 of 26) and false alarms on the fixed versions (3 or fewer). Weekly before
 # the Monday brief, on demand, and on a PR labelled `frustration-replay`.
-# Cost: about $1 a run on Sonnet. Without ANTHROPIC_API_KEY it builds the
-# prompts and passes.
+# CI holds no Anthropic key (evals/no-ci-api-key.test.ts, Isaiah 2026-12-11):
+# this job only builds the prompts and checks the case set. Scored runs go
+# through a Claude Code team run on the Max plan, not this workflow.
 
 on:
   schedule:
@@ -36,6 +37,4 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Replay
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/frustration-replay.ts --model ${{ matrix.model }}
