@@ -12,6 +12,7 @@
  * That is exactly what the ledger tests (baseline: no change).
  */
 
+import { pluralize } from "@/lib/voice/count-noun";
 import { ageRetention } from "@/lib/players/age-curve";
 
 /** Late November to the August keeper deadline, in years. */
@@ -75,5 +76,5 @@ export function offseasonValueDecay(args: {
 export function dropPointsWords(lost: number): string {
   const n = lost >= 10 ? Math.round(lost) : Math.round(lost * 10) / 10;
   if (n < 1) return "under 1 value point";
-  return `about ${n} value point${n === 1 ? "" : "s"}`;
+  return `about ${n} ${pluralize(n, "value point")}`;
 }
