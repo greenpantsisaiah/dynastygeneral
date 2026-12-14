@@ -156,7 +156,8 @@ check(
 );
 check("checkout enforces the seat cap", route.includes("founderProFull("));
 
-const webhook = readFileSync("src/app/api/stripe/webhook/route.ts", "utf8");
+// The webhook and the reconcile job share one write path (subscription-sync.ts).
+const webhook = readFileSync("src/lib/billing/subscription-sync.ts", "utf8");
 check("webhook checks Founder Pro prices by key and amount", webhook.includes("founderProPriceCheck(price)"));
 {
   const good = { lookup_key: "founder_pro_monthly_v1", unit_amount: FOUNDER_PRO.monthlyUsd * 100, currency: "usd", recurring: { interval: "month" } };

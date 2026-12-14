@@ -2,6 +2,7 @@
 
 import { sendGTMEvent } from "@next/third-parties/google";
 import type { SignupMethod } from "@/lib/growth/signup-event";
+import { metaPixelEvent } from "@/components/meta-pixel";
 
 type DGEvent =
   | { event: "brief_signup" }
@@ -54,4 +55,7 @@ export function track(payload: DGEvent) {
   } catch {
     // Analytics must never break the page (blocked GTM, no dataLayer).
   }
+  // A new account is the one conversion Meta learns from (public pages only,
+  // no parameters; rules in src/lib/ads/meta-pixel.ts).
+  if (payload.event === "sign_up") metaPixelEvent("CompleteRegistration");
 }

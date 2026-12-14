@@ -51,6 +51,7 @@ const DISCLOSED: Record<string, string> = {
   shared_trade_verdicts: "Trade verdicts you choose to share",
   feedback: "Feedback you send",
   funnel_events: "anonymous signup counts",
+  product_events: "usage records are kept for 400 days",
   leagues: "saved leagues",
 };
 

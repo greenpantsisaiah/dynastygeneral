@@ -20,6 +20,7 @@ export const runtime = "nodejs";
 const fingerprintSchema = z.object({
   v: z.literal(1),
   ts: z.string(),
+  roster_id: z.number().int().nonnegative(),
   total_picks_made: z.number().int().nonnegative(),
   standing_call_id: z.string().nullable(),
   ev_bank_total: z.number().nullable(),

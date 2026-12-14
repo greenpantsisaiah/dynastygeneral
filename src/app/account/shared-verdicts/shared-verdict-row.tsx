@@ -3,13 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ClientCopy } from "@/components/decision/client-copy";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 type Props = {
   shortCode: string;
   publicUrl: string;
   mode: "incoming" | "outbound";
   headline: string;
-  confidence: number | null;
   viewCount: number;
   createdAt: string;
   expiresAt: string;
@@ -40,7 +40,7 @@ export function SharedVerdictRow(props: Props) {
       setDeleted(true);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Couldn't delete. Try again.",
+        friendlyFetchError(err, { action: "the delete", retry: "try again." }),
       );
     } finally {
       setDeleting(false);
@@ -79,11 +79,6 @@ export function SharedVerdictRow(props: Props) {
           >
             {props.mode}
           </span>
-          {props.confidence != null && (
-            <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-              {props.confidence}% confidence
-            </span>
-          )}
         </div>
         <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
           {props.viewCount} {props.viewCount === 1 ? "view" : "views"}

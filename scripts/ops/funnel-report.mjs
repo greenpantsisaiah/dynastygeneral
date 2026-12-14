@@ -7,7 +7,15 @@
  * (weekly)"), creating the issue the first time. Agents read that issue;
  * nobody needs a database key. Contract: docs/team/FUNNEL.md.
  *
- * Env: PROD_URL, HEALTH_TOKEN, GH_TOKEN, GITHUB_REPOSITORY, WEEKS, DRY_RUN.
+ * Env: PROD_URL, HEALTH_TOKEN, GH_TOKEN, GITHUB_REPOSITORY, WEEKS, DRY_RUN,
+ * ONCE_PER_PERIOD.
+ *
+ * ONCE_PER_PERIOD=1 (scheduled runs): skip the comment when the issue
+ * already has one for the same week or day (same first line). GitHub
+ * delays and drops scheduled runs on this repo (Dec 7 2026: the Monday
+ * 21:00 UTC weekly run never fired; the hourly incident watch fired 6
+ * times in 72 hours), so each workflow lists catch-up crons and this
+ * check keeps them from posting twice (#505).
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -39,11 +47,11 @@ async function main() {
     process.exit(1);
   }
   if (DAILY) {
-    // Read-only for now: report Resend open/click tracking status. Switching
-    // it on (POST) waits for the privacy notice line and the tracking CNAME,
-    // and must not land during a send-day freeze (reviewer gate 15).
+    // Keep Resend open/click tracking on (idempotent) and log the tracking
+    // CNAME Resend still needs; the report names it until it verifies.
+    // Disclosed on /privacy ("When you get our emails").
     try {
-      const t = await fetch(`${PROD_URL}/api/ops/email-tracking`, { method: "GET", headers: { Authorization: `Bearer ${TOKEN}` } });
+      const t = await fetch(`${PROD_URL}/api/ops/email-tracking`, { method: "POST", headers: { Authorization: `Bearer ${TOKEN}` } });
       console.log(`[funnel-report] email-tracking ${t.status}: ${(await t.text()).slice(0, 400)}`);
     } catch (err) {
       console.error("[funnel-report] email-tracking", err instanceof Error ? err.message : String(err));
@@ -97,6 +105,15 @@ async function main() {
       gh(["issue", "pin", String(number), "-R", REPO]);
     } catch {
       // pinning is best-effort
+    }
+  }
+  if (process.env.ONCE_PER_PERIOD === "1") {
+    const heading = body.split("\n")[0].trim();
+    const existing = JSON.parse(gh(["issue", "view", String(number), "-R", REPO, "--json", "comments"])).comments ?? [];
+    if (heading && existing.some((c) => (c.body ?? "").split("\n")[0].trim() === heading)) {
+      console.log(`[funnel-report] #${number} already has "${heading}"; catch-up run skipped`);
+      summary(`Already posted: ${heading}. Catch-up run skipped.`);
+      return;
     }
   }
   gh(["issue", "comment", String(number), "-R", REPO, "--body-file", "-"], comment);

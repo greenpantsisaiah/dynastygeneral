@@ -43,6 +43,7 @@ import type {
   PathPosition,
   RosterContext,
 } from "./types";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const POSITIONS: PathPosition[] = ["QB", "RB", "WR", "TE"];
 
@@ -133,7 +134,7 @@ function buildRosterContext(args: {
     summaryParts.push("No picks made yet; projection starts from your first slot.");
   } else {
     summaryParts.push(
-      `${myPicks.length} pick${myPicks.length === 1 ? "" : "s"} made.`,
+      `${countNoun(myPicks.length, "pick")} made.`,
     );
     if (filled.length > 0) {
       summaryParts.push(`Starter quota met at ${filled.join(", ")}.`);

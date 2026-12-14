@@ -13,6 +13,7 @@
  */
 
 import { useState } from "react";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 type Status = "idle" | "confirming" | "wiping" | "done" | "error";
 
@@ -32,7 +33,7 @@ export function PrivacyPanel() {
       setStatus("done");
       setTimeout(() => setStatus("idle"), 4000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(friendlyFetchError(err, { action: "the request", retry: "try again." }));
       setStatus("error");
     }
   }

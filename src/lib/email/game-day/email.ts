@@ -6,8 +6,9 @@
  */
 
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
-import { BANNED, visibleText } from "@/lib/email/trade-desk/lint";
+import { bannedCopy, exemptNames, visibleText, withoutNames } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
+import { tagEmailLinks } from "@/lib/email/link-source";
 import { nothingToSet, type LineupPanel } from "./lineup";
 import { collectMoves, gameDaySubject, heroSubLine, panelHeadline, swingLeague, tidy } from "./panel";
 import { ifOutRows } from "./moves";
@@ -17,8 +18,9 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { lineupPageHref, lintLineupLinks } from "./links";
 import { lintCalendarLinks } from "./ics";
 import { renderForecastHtml, renderForecastText, renderRootHtml, renderRootText } from "./games";
+import { countNoun } from "@/lib/voice/count-noun";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-12-05.gameday15";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-12-13.gameday17s";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -61,7 +63,6 @@ function dateLabel(d: Date): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" }).format(d).replace(",", "");
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const ctClock = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(d);
 const sameCtDay = (a: Date, b: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(a) === new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(b);
 
@@ -81,7 +82,7 @@ export function heroHeadline(a: MovesArgs): string {
   const asOf = p.leagues[0]?.asOf ?? null;
   const when = at ? `${asOf && !sameCtDay(at, asOf) ? `${new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(at)} ` : ""}${ctClock(at)} CT` : "kickoff";
   const allSame = s.moves.every((m) => m.at === first.at);
-  const count = s.moves.length === 1 ? `1 lineup move by ${when}.` : allSame ? `${plural(s.moves.length, "lineup move")} by ${when}.` : `${plural(s.moves.length, "lineup move")}, the first by ${when}.`;
+  const count = s.moves.length === 1 ? `1 lineup move by ${when}.` : allSame ? `${countNoun(s.moves.length, "lineup move")} by ${when}.` : `${countNoun(s.moves.length, "lineup move")}, the first by ${when}.`;
   const top = swingLeague(p.leagues);
   return tidy(`${count}${top ? ` ${top.leagueName.trim()} is your playoff game.` : ""}`);
 }
@@ -90,8 +91,8 @@ export function heroHeadline(a: MovesArgs): string {
 export function heroSubline(a: MovesArgs): string {
   const s = movesSummary(a);
   const rows = ifOutRows(s.checks).length;
-  const check = rows ? `${s.moves.length ? "Then one" : "One"} ${s.checks[0].by} inactives check for ${plural(rows, "game-time call")}.` : "";
-  const open = [s.claims.length ? plural(s.claims.length, "waiver claim") : "", s.trades.length ? `${plural(s.trades.length, "trade")} worth sending` : ""].filter(Boolean);
+  const check = rows ? `${s.moves.length ? "Then one" : "One"} ${s.checks[0].by} inactives check for ${countNoun(rows, "game-time call")}.` : "";
+  const open = [s.claims.length ? countNoun(s.claims.length, "waiver claim") : "", s.trades.length ? `${countNoun(s.trades.length, "trade")} worth sending` : ""].filter(Boolean);
   const also = open.length ? `${check ? "Also open" : "Open"}: ${open.join(" and ")}.` : "";
   const line = [check, also].filter(Boolean).join(" ");
   return line || heroSubLine(a.panel);
@@ -170,6 +171,9 @@ ${hero}${panel}${ask}
     `Unsubscribe: ${args.unsubscribeUrl}`,
     `Dynasty General · ${args.mailingAddress}`,
   ].join("\n");
+  // Every link into our pages carries src=email_game_day (#365, tagEmailLinks).
+  html = tagEmailLinks(html, args.appUrl, "email_game_day", { html: true });
+  text = tagEmailLinks(text, args.appUrl, "email_game_day", { html: false });
 
   // The cron skips a nothing-to-set panel before composing (counted, no error tag); this only guards a direct call.
   const lint = p.leagues.length === 0 ? [nothingToSet(p) ? "no league has a lineup to set this week; the send skips this user" : "no lineup was read, so there is nothing true to send"] : [];
@@ -185,9 +189,9 @@ ${hero}${panel}${ask}
 
 export function lintGameDay(a: { html: string; text: string; subject: string; unsubscribeUrl: string; mailingAddress: string; userNames: string[] }): string[] {
   const out: string[] = [];
-  let ours = `${a.subject}\n${visibleText(a.html)}\n${a.text}`;
-  for (const n of [...a.userNames].filter(Boolean).sort((x, y) => y.length - x.length)) ours = ours.split(n).join(" ");
-  for (const [re, what] of BANNED) if (re.test(ours)) out.push(`contains ${what}`);
+  const all = `${a.subject}\n${visibleText(a.html)}\n${a.text}`;
+  const ours = withoutNames(all, exemptNames(a.userNames));
+  out.push(...bannedCopy([all], a.userNames));
   if (/\bundefined\b|\bnull\b|\bNaN\b/.test(ours)) out.push("a value failed to render (undefined, null or NaN)");
   if (/Roster \d+/.test(ours)) out.push("a manager shows as a roster number");
   if (!a.html.includes(esc(a.unsubscribeUrl)) || !a.text.includes(a.unsubscribeUrl)) out.push("missing unsubscribe link");

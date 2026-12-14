@@ -1,6 +1,6 @@
 /**
  * Email practice run (2026-12-02 send audit). Renders this week's weekly
- * brief for every recipient exactly as a broadcast would, whatever the Hold
+ * brief (or, with ?email=game-day, the game-day email) for every recipient exactly as a broadcast would, whatever the Hold
  * or preview state, and returns each one's content-check verdict:
  * would_send, would_send_flagged, held (with the reasons), already_sent or
  * deferred. It never sends and never writes a send row.
@@ -14,6 +14,7 @@
 
 import { NextResponse } from "next/server";
 import { GET as runWeeklyBrief } from "@/app/api/cron/weekly-brief/route";
+import { GET as runGameDay } from "@/app/api/cron/game-day/route";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,13 +28,13 @@ export async function GET(req: Request) {
   }
   const url = new URL(req.url);
   const email = url.searchParams.get("email") ?? "weekly-brief";
-  if (email !== "weekly-brief") return NextResponse.json({ ok: false, error: "unsupported_email", supported: ["weekly-brief"] }, { status: 400 });
+  if (email !== "weekly-brief" && email !== "game-day") return NextResponse.json({ ok: false, error: "unsupported_email", supported: ["weekly-brief", "game-day"] }, { status: 400 });
 
-  const cronUrl = new URL("/api/cron/weekly-brief?dry=1&audit=1", url.origin);
+  const cronUrl = new URL(`/api/cron/${email}?dry=1&audit=1`, url.origin);
   const headers: Record<string, string> = {};
   if (process.env.CRON_SECRET) headers.authorization = `Bearer ${process.env.CRON_SECRET}`;
   try {
-    const res = await runWeeklyBrief(new Request(cronUrl, { headers }));
+    const res = await (email === "game-day" ? runGameDay : runWeeklyBrief)(new Request(cronUrl, { headers }));
     const body = await res.json().catch(() => ({ ok: false, error: "unreadable_result" }));
     return NextResponse.json({ email, ...body }, { status: res.status, headers: { "Cache-Control": "no-store" } });
   } catch (err) {

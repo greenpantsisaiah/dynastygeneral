@@ -61,13 +61,13 @@ type Db = {
   };
 };
 
-export async function saveEmailedTrades(db: unknown, rows: EmailedRow[]): Promise<void> {
+export async function saveEmailedTrades(db: unknown, rows: EmailedRow[], tag = "[emailed-items:save]"): Promise<void> {
   if (rows.length === 0) return;
   try {
     const { error } = await (db as Db).from("emailed_decision_items").upsert(rows, { onConflict: "user_id,item_id" });
-    if (error) console.error("[emailed-items:save]", error.message, `${rows.length} row(s), first ${rows[0].item_id}`);
+    if (error) console.error(tag, error.message, `${rows.length} row(s), first ${rows[0].item_id}`);
   } catch (err) {
-    console.error("[emailed-items:save]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    console.error(tag, err instanceof Error ? `${err.message}\n${err.stack}` : err);
   }
 }
 

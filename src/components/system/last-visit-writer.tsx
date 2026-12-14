@@ -32,8 +32,11 @@ export function LastVisitWriter({
   const lastWrittenSig = useRef<string | null>(null);
 
   useEffect(() => {
+    // No viewed roster, no fingerprint: nothing to compare against later.
+    if (fingerprint.roster_id == null) return;
     const sig = JSON.stringify({
       leagueId,
+      rid: fingerprint.roster_id,
       total: fingerprint.total_picks_made,
       sc: fingerprint.standing_call_id,
       ev: fingerprint.ev_bank_total,

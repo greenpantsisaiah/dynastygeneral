@@ -12,6 +12,7 @@
  */
 
 import type { UpcomingDraftSummary } from "@/lib/strategy/pre-draft/upcoming-draft";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const SEASON_TONE = "text-accent";
 
@@ -54,7 +55,7 @@ export function DraftPositionBanner({
           </span>
         </div>
         <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          {my_owned.length} pick{my_owned.length === 1 ? "" : "s"} owned
+          {countNoun(my_owned.length, "pick")} owned
         </span>
       </div>
 
@@ -191,7 +192,7 @@ function SlotDeltaChip({ delta }: { delta: number }) {
       title="Net change in your round-1 slot after trades. Negative = moved back in R1 or lost it entirely."
     >
       {arrow}
-      {magnitude} slot{magnitude === 1 ? "" : "s"} in r1
+      {countNoun(magnitude, "slot")} in r1
     </span>
   );
 }

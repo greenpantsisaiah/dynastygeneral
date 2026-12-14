@@ -16,18 +16,19 @@
  */
 
 import type { FormatRules } from "@/lib/engine/llm-contract";
+import { nflWeekLastGameDay } from "@/lib/email/trade-desk/deadline";
 
 export type TradeWindowClosedReason = "best_ball" | "deadline_passed";
 
 export type TradeWindow =
   | { open: true; deadline_week: number | null }
-  | { open: false; reason: TradeWindowClosedReason; deadline_week: number | null; label: string };
+  | { open: false; reason: TradeWindowClosedReason; deadline_week: number | null; label: string; league_type?: FormatRules["league_type"] };
 
 /** Sleeper's "no trade deadline" sentinel is 99; anything past week 18 means none. */
 const LAST_REAL_WEEK = 18;
 
 export function tradeWindow(
-  rules: Pick<FormatRules, "best_ball" | "trade_deadline_week">,
+  rules: Pick<FormatRules, "best_ball" | "trade_deadline_week"> & Partial<Pick<FormatRules, "league_type">>,
   nflWeek: number | null | undefined,
 ): TradeWindow {
   const deadline =
@@ -47,8 +48,42 @@ export function tradeWindow(
       open: false,
       reason: "deadline_passed",
       deadline_week: deadline,
-      label: `Trade deadline passed after week ${deadline}, so there is nothing to buy or sell until the offseason.`,
+      league_type: rules.league_type,
+      // Redraft rosters reset, so there is no offseason trading to promise (#580). Unknown type keeps the old line.
+      label:
+        rules.league_type === "redraft"
+          ? `Trade deadline passed after week ${deadline}. Trades are done for this season.`
+          : `Trade deadline passed after week ${deadline}, so there is nothing to buy or sell until the offseason.`,
     };
   }
   return { open: true, deadline_week: deadline };
+}
+
+/**
+ * When a closed trade window reopens, as the league sees it: after the
+ * league's last game. The last fantasy week is `playoff_week_start` plus the
+ * rounds the bracket needs (`playoff_teams` teams, one round per halving; a
+ * bye still takes the calendar week), plus the extra weeks Sleeper's
+ * `playoff_round_type` adds when the championship (1) or every round (2) is a
+ * two-week matchup. The game day is that NFL week's
+ * Monday (Sunday in week 18).
+ *
+ * Open question (flagged in the PR): this reads "reopens after the league's
+ * last game" as the approved design states it; Sleeper does not document the
+ * reopen moment, so the date is the earliest honest one.
+ */
+export function tradeReopens(args: {
+  playoffWeekStart: number;
+  playoffTeams: number;
+  /** Sleeper settings.playoff_round_type: 0 one week a round, 1 two-week final, 2 two weeks a round. */
+  playoffRoundType?: number;
+  seasonStartDate: string | null | undefined;
+}): { week: number; label: string; day: Date } | null {
+  const teams = Math.max(2, args.playoffTeams);
+  const rounds = Math.ceil(Math.log2(teams));
+  const roundType = args.playoffRoundType ?? 0;
+  const weeks = roundType === 2 ? rounds * 2 : roundType === 1 ? rounds + 1 : rounds;
+  const week = args.playoffWeekStart + weeks - 1;
+  const last = nflWeekLastGameDay(week, args.seasonStartDate);
+  return last ? { week, label: last.label, day: last.day } : null;
 }

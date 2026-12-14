@@ -385,3 +385,17 @@ export function rookiePenalty(
   if (!entry) return strength === "heavy" ? 40 : 20;
   return entry[strength];
 }
+
+/**
+ * Where a player sits against his position's peak window, from the same
+ * AGE_SHAPES the retention curve reads. "early" = at or before the first
+ * peak year (a young core piece), "past" = beyond the last peak year (a
+ * sell-before-it-fades piece). QB/RB/WR/TE only; null for anything else or an
+ * unknown age.
+ */
+export function peakPosition(position: string, age: number | null): "early" | "peak" | "past" | null {
+  const shape = AGE_SHAPES[position as SkillPosition];
+  if (!shape || age == null) return null;
+  if (age <= shape.peakLow) return "early";
+  return age > shape.peakHigh ? "past" : "peak";
+}

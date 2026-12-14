@@ -49,7 +49,7 @@ Kill or pause criteria (the chief of staff raises any of these the moment it is 
 | Trade advisor | `trade-advisor` | Trade advice, rival-seller detection, drafted messages | Trade suggestions acted on; seller-prediction hit rate |
 | Stats steward | `stats-steward` | Prediction registry and ledger, scoring calls, keeping characterizations accurate | Calibration and accuracy of logged predictions |
 | Claims steward (veto) | `claims-steward` | Every public claim traced to evidence; growth may only say approved claims | Zero unsupported claims live |
-| Engineers | `engineer` | Daily lane runs pull one `ready` issue each; on-call fixes incidents; a second lane turns on at the week-3 gate in SCHEDULE.md | Shipped changes that pass review |
+| Engineers | `engineer` | Two lanes run every two hours through the day and pull `ready` issues until the backlog is empty; on-call fixes incidents | Shipped changes that pass review |
 | Design QA (block) | `design-qa` | Renders and scores every user-facing output against the quality bar before review | Zero outputs Isaiah later calls low quality |
 | Customer council | `customer-council` | Ten synthetic managers (winning, middle, losing × fun, analytical, money, plus Isaiah and a guest) review the live product by season phase; routes fixes | Council mean score per surface rising; fixes closed |
 | Marketing lead | `marketing-lead` | Public site true to the product, site quality against the best B2C pages, visit-to-signup funnel, one flagged landing-page experiment a week | Visit to connected-signup rate; zero site-to-product mismatches |
