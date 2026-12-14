@@ -42,7 +42,9 @@ const KNOWN_DEBT = new Set<string>([]);
 // Three shapes: "N% confidence", "conf {N}%" (a label then a number), and a percent printed straight
 // off a confidence field ("{Math.round(x.confidence * 100)}%", also primary_confidence). #687: the first
 // shape alone missed the league page.
-const CONFIDENCE_RENDERS = [/%\s*confiden(ce|t)\b/i, /\bconf\s+\{/i, /confidence\s*\*\s*100\s*\)?\s*\}?\s*%/i];
+// The shape-match percent on the team identity panel ("strong match . 94%", `similarity * 100`) is a fourth: a fit score
+// with no registered prediction type behind it.
+const CONFIDENCE_RENDERS = [/%\s*confiden(ce|t)\b/i, /\bconf\s+\{/i, /confidence\s*\*\s*100\s*\)?\s*\}?\s*%/i, /similarity\s*\*\s*100\s*\)?\s*\}?\s*%/i];
 const CONFIDENCE_RENDER = { test: (l: string) => CONFIDENCE_RENDERS.some((r) => r.test(l)) };
 
 function walk(dir: string, out: string[]) {
@@ -71,6 +73,7 @@ check("OR4 lint catches the shapes #687 found on the league page", [
   "{conf} · {Math.round(item.confidence * 100)}%",
   "{Math.round(data.build.primary_confidence * 100)}% match to this build",
   "87% confidence",
+  "{data.comparator.confidence_label} match · {Math.round(data.comparator.similarity * 100)}%",
 ].every((l) => CONFIDENCE_RENDER.test(l)) && !CONFIDENCE_RENDER.test("const pct = Math.min(1, w.confidence) * 100;"));
 const files: string[] = [];
 for (const d of SCAN) walk(join(ROOT, d), files);

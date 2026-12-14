@@ -5,7 +5,7 @@
  * canonicals, never a re-derivation:
  *   - posture (contender / rebuilder / title window): `classifyRosterPosture`
  *     with `rosterValueRank`, the same inputs the league page's banner uses;
- *   - strongest and weakest room: `analyzeTeamIdentity` position fingerprint;
+ *   - strongest and weakest room: the build's own rooms (`roomCalls`: the Elite lead, the worst light room);
  *   - top rival and how far behind: the contend-or-sell verdict's one
  *     simulator run (`league_odds`) plus Sleeper records.
  * The wording lives here (`characterLine`, `rivalLine`) so every surface
@@ -20,7 +20,7 @@ import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import type { ChampionHistory, PostureCategory, RosterPosture } from "@/lib/strategy/posture/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { planName } from "@/lib/strategy/posture/plan";
-import { analyzeTeamIdentity } from "@/lib/strategy/team-identity/analyze";
+import { roomCalls, type TeamBuild } from "@/lib/strategy/build/bands";
 import { fmtPct, printedPct } from "@/lib/email/trade-desk/league-week";
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
 import { managerLabel } from "@/lib/coach/league-identity";
@@ -58,6 +58,8 @@ export function buildLeagueCharacter(args: {
   bracketTitlePct?: number | null;
   /** The classifier's read when the caller already ran it (build-brief does, for the plan section). */
   posture?: RosterPosture | null;
+  /** This team's build (classifyLeagueBuilds): the rooms the build line is written from. Null prints no room call. */
+  build?: TeamBuild | null;
 }): LeagueCharacter | null {
   const { snap } = args;
   const mine = snap.rosters.find((r) => r.is_me);
@@ -79,14 +81,10 @@ export function buildLeagueCharacter(args: {
     posture = { category: p.category, headline: p.headline };
   }
 
-  const valueMap = new Map(Object.entries(args.valuesById).map(([id, value]) => [id, { value }]));
-  const identity = analyzeTeamIdentity({ snap, rankedArchetypes: args.ranked, inflections: [], playerValueMap: valueMap, playerNameLookup: args.nameOf });
-  const room = identity?.position_room;
-  const strongest = room?.strongest ? { position: room.strongest.position, rank: room.strongest.rank, total: room.strongest.total } : null;
-  const weakest =
-    room?.weakest && room.weakest.position !== room.strongest?.position
-      ? { position: room.weakest.position, rank: room.weakest.rank, total: room.weakest.total }
-      : null;
+  // The room calls come from the build's own rooms, so the tile, the brief and the league page never rank rooms two ways.
+  const calls = args.build ? roomCalls(args.build) : { strongest: null, weakest: null };
+  const strongest = calls.strongest ? { position: calls.strongest.pos, rank: calls.strongest.rank, total: calls.strongest.of } : null;
+  const weakest = calls.weakest ? { position: calls.weakest.pos, rank: calls.weakest.rank, total: calls.weakest.of } : null;
 
   const v = args.verdict;
   let me: LeagueCharacter["me"] = null;
@@ -224,9 +222,11 @@ export function characterSentence(c: LeagueCharacter): string | null {
     standing = standingPhrase(c.me, favorite);
     if (c.rival) standing += `, ${rivalPhrase(c.me, c.rival, favorite)}`;
   }
-  if (roomText && standing) return `${roomText}: ${standing}.`;
-  if (roomText) return `${roomText}.`;
-  if (standing) return `${standing.charAt(0).toUpperCase()}${standing.slice(1)}.`;
+  // Whatever phrase leads the sentence starts it with a capital ("Thin at RB", not "thin at RB").
+  const cap = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
+  if (roomText && standing) return `${cap(roomText)}: ${standing}.`;
+  if (roomText) return `${cap(roomText)}.`;
+  if (standing) return `${cap(standing)}.`;
   return null;
 }
 

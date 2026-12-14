@@ -298,6 +298,20 @@ export async function buildBriefLeagues(args: {
           note = line;
         }
       }
+      let builds: TeamBuild[] = [];
+      try {
+        builds = classifyLeagueBuilds({
+          snap: ctx.snapshot,
+          valueOf: (id) => ctx.pricedPool.playerValuesById[id],
+          playerOf: (id) => {
+            const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; age?: number } | undefined;
+            if (!p) return null;
+            return { name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "), position: playerPosition(p as Parameters<typeof playerPosition>[0]), age: typeof p.age === "number" ? p.age : null };
+          },
+        });
+      } catch (err) {
+        console.error(`[${args.logTag}:builds]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
       let character: LeagueCharacter | null = null;
       let plan: PlanRead | null = null;
       const planKind = base.kind === "dynasty" || base.kind === "keeper";
@@ -333,6 +347,7 @@ export async function buildBriefLeagues(args: {
             bracket: playoff?.status ?? null,
             bracketTitlePct: playoff?.odds?.title_pct ?? null,
             posture,
+            build: builds.find((b) => b.isMe) ?? null,
           });
           if (posture) {
             plan = buildPlanRead({
@@ -355,20 +370,6 @@ export async function buildBriefLeagues(args: {
         } catch (err) {
           console.error(`[${args.logTag}:character]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         }
-      }
-      let builds: TeamBuild[] = [];
-      try {
-        builds = classifyLeagueBuilds({
-          snap: ctx.snapshot,
-          valueOf: (id) => ctx.pricedPool.playerValuesById[id],
-          playerOf: (id) => {
-            const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; age?: number } | undefined;
-            if (!p) return null;
-            return { name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "), position: playerPosition(p as Parameters<typeof playerPosition>[0]), age: typeof p.age === "number" ? p.age : null };
-          },
-        });
-      } catch (err) {
-        console.error(`[${args.logTag}:builds]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
       const protectedIds = new Set(plan && isBuildPlan(plan.category) ? plan.keep.map((p) => p.id).filter((id): id is string => !!id) : []);
       const week = await weekFor(protectedIds);

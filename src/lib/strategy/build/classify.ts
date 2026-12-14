@@ -131,3 +131,17 @@ export function buildThirds(builds: Array<Pick<TeamBuild, "age" | "topShare">>):
   const n = a.length;
   return { age: [a[Math.floor(n / 3)], a[Math.floor((2 * n) / 3)]], stars: [s[Math.floor(n / 3)], s[Math.floor((2 * n) / 3)]] };
 }
+
+/**
+ * The reader's own build line ("Prime, WR-led, stars, light at RB"), or null when his roster has too few valued
+ * players to classify. The league page's team identity panel prints this, so the page, the brief and /home
+ * never name one team two ways (the panel used to print its own archetype names).
+ */
+export function myBuildLine(args: Parameters<typeof classifyLeagueBuilds>[0]): string | null {
+  return myBuild(args)?.nameLine ?? null;
+}
+
+/** The reader's own TeamBuild (line, rooms), or null when his roster has no build. */
+export function myBuild(args: Parameters<typeof classifyLeagueBuilds>[0]): TeamBuild | null {
+  return classifyLeagueBuilds(args).find((b) => b.isMe) ?? null;
+}

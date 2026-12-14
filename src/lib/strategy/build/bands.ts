@@ -109,3 +109,18 @@ export function mapLabelText(name: string, max: number): string {
   const t = name.replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu, "").replace(/\s+/g, " ").trim();
   return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}\u2026`;
 }
+
+/**
+ * The two room calls every card may print, read off the build's own rooms so no surface ranks rooms a second way:
+ * the strongest room is the build's lead (an Elite room) and nothing else; the room to address is the worst of the
+ * build's light rooms. A team with no Elite room has no strongest room, and a team with no light room has none to
+ * address.
+ */
+export function roomCalls(build: Pick<TeamBuild, "rooms" | "lead" | "light">): {
+  strongest: RoomRead | null;
+  weakest: RoomRead | null;
+} {
+  const strongest = build.lead ? build.rooms[build.lead] : null;
+  const weakest = [...build.light].map((p) => build.rooms[p]).sort((a, b) => b.rank - a.rank || a.index - b.index)[0] ?? null;
+  return { strongest, weakest };
+}
