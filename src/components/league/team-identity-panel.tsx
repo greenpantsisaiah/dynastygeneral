@@ -53,11 +53,6 @@ export function TeamIdentityPanel({
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
             Build
           </span>
-          {data.build.phase && (
-            <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-              {data.build.phase}
-            </span>
-          )}
         </div>
         <div className="mt-2 text-lg font-semibold text-foreground">
           {data.build.name_line}
@@ -71,7 +66,7 @@ export function TeamIdentityPanel({
           {data.position_room.strongest && (
             <div className="rounded-md border border-success/40 bg-success/5 px-3 py-2">
               <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-success">
-                Strongest room
+                Elite room
               </div>
               <div className="mt-1 text-sm font-semibold text-foreground">
                 {data.position_room.strongest.position} · rank{" "}
@@ -88,7 +83,7 @@ export function TeamIdentityPanel({
           {data.position_room.weakest && (
             <div className="rounded-md border border-warning/40 bg-warning/5 px-3 py-2">
               <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-warning">
-                {movesClosed ? "Weakest room" : "Address next"}
+                {movesClosed ? "Light room" : "Address next"}
               </div>
               <div className="mt-1 text-sm font-semibold text-foreground">
                 {data.position_room.weakest.position} · rank{" "}
@@ -157,7 +152,7 @@ export function TeamIdentityPanel({
             {data.comparator.team} {data.comparator.season}
           </div>
           <p className="mt-1 text-xs leading-snug text-muted">
-            {data.comparator.narrative}
+            How that team was built: {data.comparator.narrative}
           </p>
         </div>
       )}

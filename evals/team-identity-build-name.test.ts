@@ -42,7 +42,7 @@ async function main() {
   const { buildLeagueContext } = await import("../src/lib/engine/league-context");
   const { resolvePlayers } = await import("../src/lib/players/cache");
   const { playerPosition } = await import("../src/lib/strategy/archetypes/schema");
-  const { myBuildLine } = await import("../src/lib/strategy/build/classify");
+  const { myBuild } = await import("../src/lib/strategy/build/classify");
   const { analyzeTeamIdentity } = await import("../src/lib/strategy/team-identity/analyze");
   const { TeamIdentityPanel } = await import("../src/components/league/team-identity-panel");
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
@@ -68,7 +68,7 @@ async function main() {
       const p = players.get(id);
       return p ? p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id) : id;
     };
-    const line = myBuildLine({
+    const build = myBuild({
       snap: ctx.snapshot,
       valueOf: (id) => ctx.pricedPool.playerValuesById[id],
       playerOf: (id) => {
@@ -76,6 +76,7 @@ async function main() {
         return p ? { name: nameOf(id), position: playerPosition(p), age: typeof p.age === "number" ? p.age : null } : null;
       },
     });
+    const line = build?.nameLine ?? null;
     check(`${name}: the panel's line is the brief's line`, line === (briefLine.get(leagueId) ?? null), { panel: line, brief: briefLine.get(leagueId) });
     compared++;
     const valueMap = new Map<string, { value: number }>(Object.entries(ctx.pricedPool.playerValuesById).map(([id, value]) => [id, { value }]));
@@ -87,18 +88,30 @@ async function main() {
       playerValueMap: valueMap,
       playerNameLookup: (id) => ({ name: nameOf(id), position: players.get(id)?.position ?? null }),
       playerAges,
-      buildLine: line,
+      build,
     });
     if (!ident || ident.build.primary_name === "Forming") continue;
     const html = renderToStaticMarkup(React.createElement(TeamIdentityPanel, { data: ident }));
     const archetypes = [ident.build.primary_name, ident.build.secondary_name].filter((x): x is string => !!x && x !== "Well-Rounded");
     if (line) {
       check(`${name}: the panel prints the canonical line`, html.includes(line), line);
-      check(`${name}: the headline leads with the canonical line`, ident.headline.startsWith(line), ident.headline);
+      check(`${name}: the build line prints once (headline leaves it to the Build block)`, !ident.headline.includes(line) && html.split(line).length === 2, ident.headline);
+      check(`${name}: no phase chip beside the build line`, !/executing|acquisition/i.test(html), html.slice(0, 80));
     } else {
       check(`${name}: no build line, no Build block`, !html.includes(">Build<"), html.slice(0, 120));
     }
     check(`${name}: no archetype name prints as the build`, archetypes.every((a) => !html.includes(a) && !ident.headline.includes(a)), archetypes);
+    if (build) {
+      const calls = [ident.position_room.strongest, ident.position_room.weakest];
+      const strong = ident.position_room.strongest;
+      const weak = ident.position_room.weakest;
+      check(`${name}: "Strongest room" is the line's lead (Elite) room, or absent`, strong ? build.lead === strong.position && build.rooms[strong.position].level === "elite" && build.rooms[strong.position].rank === strong.rank : build.lead === null, { lead: build.lead, strong });
+      check(`${name}: no Elite room, no strongest card and no "league's best"`, build.lead !== null || (!strong && !/league's best/.test(ident.headline)), { lead: build.lead, headline: ident.headline });
+      check(`${name}: "league's best X" is the line's lead room`, !/league's best/.test(ident.headline) || (!!build.lead && ident.headline.includes(`league's best ${build.lead}`) && build.rooms[build.lead].rank === 1), ident.headline);
+      check(`${name}: "Address next" is one of the line's light rooms`, weak ? build.light.includes(weak.position as never) && build.rooms[weak.position as "QB"].rank === weak.rank : true, { light: build.light, weak });
+      check(`${name}: the line names a light room, the card names the worst of them`, build.light.length === 0 ? !weak : !!weak, { light: build.light, weak });
+      check(`${name}: the lead room never sits in the line's light rooms`, !strong || !build.light.includes(strong.position as never), calls);
+    }
     if (ident.comparator) {
       comparators++;
       const block = html.slice(html.indexOf("Shape comparator"));

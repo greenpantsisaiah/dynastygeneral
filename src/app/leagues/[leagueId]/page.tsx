@@ -266,7 +266,7 @@ import type {
   Position,
 } from "@/lib/strategy/archetypes/schema";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
-import { myBuildLine } from "@/lib/strategy/build/classify";
+import { myBuild as readMyBuild } from "@/lib/strategy/build/classify";
 import { countNoun } from "@/lib/voice/count-noun";
 
 type PageProps = {
@@ -1607,7 +1607,7 @@ async function LeagueHub({
       // The build line the brief and /home print (classifyLeagueBuilds over the scoring values), so the
       // panel never names this team's build a second way.
       const myBuild =
-        myBuildLine({
+        readMyBuild({
           snap: leagueSnapshot,
           valueOf: (id) => playerValuesByIdJson[id],
           playerOf: (id) => {
@@ -1621,7 +1621,7 @@ async function LeagueHub({
           },
         });
       teamIdentity = analyzeTeamIdentity({
-        buildLine: myBuild,
+        build: myBuild,
         snap: leagueSnapshot,
         rankedArchetypes,
         inflections: inflectionItems,

@@ -138,5 +138,10 @@ export function buildThirds(builds: Array<Pick<TeamBuild, "age" | "topShare">>):
  * never name one team two ways (the panel used to print its own archetype names).
  */
 export function myBuildLine(args: Parameters<typeof classifyLeagueBuilds>[0]): string | null {
-  return classifyLeagueBuilds(args).find((b) => b.isMe)?.nameLine ?? null;
+  return myBuild(args)?.nameLine ?? null;
+}
+
+/** The reader's own TeamBuild (line, rooms), or null when his roster has no build. */
+export function myBuild(args: Parameters<typeof classifyLeagueBuilds>[0]): TeamBuild | null {
+  return classifyLeagueBuilds(args).find((b) => b.isMe) ?? null;
 }

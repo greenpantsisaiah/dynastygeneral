@@ -22,7 +22,7 @@ async function main() {
   const { buildLeagueContext } = await import("../src/lib/engine/league-context");
   const { resolvePlayers } = await import("../src/lib/players/cache");
   const { playerPosition } = await import("../src/lib/strategy/archetypes/schema");
-  const { myBuildLine } = await import("../src/lib/strategy/build/classify");
+  const { myBuild } = await import("../src/lib/strategy/build/classify");
   const { analyzeTeamIdentity } = await import("../src/lib/strategy/team-identity/analyze");
   const { TeamIdentityPanel } = await import("../src/components/league/team-identity-panel");
   const parts: string[] = [];
@@ -36,7 +36,7 @@ async function main() {
     const ids = [...new Set(ctx.snapshot.rosters.flatMap((r) => r.player_ids ?? []))];
     const players = await resolvePlayers(ids);
     const nameOf = (id: string) => { const p = players.get(id); return p ? p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id) : id; };
-    const line = myBuildLine({
+    const build = myBuild({
       snap: ctx.snapshot,
       valueOf: (id) => ctx.pricedPool.playerValuesById[id],
       playerOf: (id) => { const p = players.get(id); return p ? { name: nameOf(id), position: playerPosition(p), age: typeof p.age === "number" ? p.age : null } : null; },
@@ -48,7 +48,7 @@ async function main() {
       playerValueMap: new Map(Object.entries(ctx.pricedPool.playerValuesById).map(([id, value]) => [id, { value }])),
       playerNameLookup: (id) => ({ name: nameOf(id), position: players.get(id)?.position ?? null }),
       playerAges: new Map(ids.map((id) => [id, typeof players.get(id)?.age === "number" ? (players.get(id)!.age as number) : null])),
-      buildLine: line,
+      build,
     });
     if (!ident) continue;
     parts.push(`<h2 class="mt-8 font-semibold">${name}</h2>${renderToStaticMarkup(<TeamIdentityPanel data={ident} />)}`);
