@@ -14,7 +14,7 @@ import { normalizeName, priceOffer, type OfferValues, type PlayerRef } from "./o
 
 export async function loadOfferValues(
   ctx: DecisionContext,
-  offer: { you_send: string[]; you_receive: string[] },
+  offer: { you_send: string[]; you_receive: string[]; other_manager?: string | null },
 ): Promise<OfferValues> {
   const values = ctx.pricing.player_values;
   const ids = Object.keys(values);
@@ -24,7 +24,7 @@ export async function loadOfferValues(
     const name = p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" ");
     if (!name) continue;
     const key = normalizeName(name);
-    const ref: PlayerRef = { id, name, position: playerPosition(p), age: p.age ?? null };
+    const ref: PlayerRef = { id, name, position: playerPosition(p), age: p.age ?? null, yearsExp: typeof p.years_exp === "number" ? p.years_exp : null };
     players.set(key, [...(players.get(key) ?? []), ref]);
   }
 
@@ -49,5 +49,6 @@ export async function loadOfferValues(
     playerValue: (id) => values[id]?.value,
     pickValue: (season, round, tier) => pickValues.get(futurePickKey(season, round, tier)),
     bandPct: ctx.pricing.fairness_band_pct,
+    offerer: offer.other_manager ?? null,
   });
 }

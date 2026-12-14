@@ -209,7 +209,7 @@ function AnalystTakes({ takes }: { takes: AnalystTake[] }) {
     .join(", ");
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-2">{counts.size === 1 ? `All three say ${TAKE_LABEL[takes[0].stance].toLowerCase()}.` : `They split: ${split}.`}</p>
+      <p className="text-xs text-muted-2">{counts.size === 1 ? `${takes.length === 3 ? "All three say" : takes.length === 2 ? "Both say" : "The one analyst says"} ${TAKE_LABEL[takes[0].stance].toLowerCase()}.` : `They split: ${split}.`}</p>
       <ul className="space-y-2">
         {takes.map((t) => {
           const a = ANALYST[t.voice];

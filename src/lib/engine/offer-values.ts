@@ -16,6 +16,8 @@
  */
 
 import type { PickTier } from "@/lib/players/values";
+import { countNoun } from "@/lib/voice/count-noun";
+import { offerFairness } from "@/lib/strategy/verdict/ask";
 
 export interface PricedPiece {
   /** What the user typed. */
@@ -24,6 +26,34 @@ export interface PricedPiece {
   /** "Jaylen Warren (RB, age 27)" / "2027 1st" / the input when unpriced. */
   label: string;
   value: number | null;
+  /** Pick facts (kind "pick"): the model may state these and nothing else about timing or slot. */
+  pick?: PickFacts;
+  /** Player facts (kind "player"): NFL seasons played (0 = rookie), null when Sleeper has none. */
+  yearsExp?: number | null;
+}
+
+/**
+ * What is known about a future pick (#269). The slot is unknown unless the
+ * user typed early / mid / late, and the pick is priced as the slot-unknown
+ * average round then. The rookie draft follows the NFL Draft at the end of
+ * April of the pick's season.
+ */
+export interface PickFacts {
+  season: number;
+  round: number;
+  slotKnown: boolean;
+  /** Whole months from today to the end of April of `season`, never below 0. */
+  monthsAway: number;
+}
+
+/** Month index (0-based) of the NFL Draft that opens a season's rookie drafts. */
+// FIXME: hardcoded, no canonical yet. Leagues set their own rookie-draft date; the NFL Draft is the earliest it can be.
+const ROOKIE_DRAFT_MONTH = 3;
+const ROOKIE_DRAFT_DAY = 30;
+
+export function monthsToRookieDraft(season: number, now: Date): number {
+  const draft = Date.UTC(season, ROOKIE_DRAFT_MONTH, ROOKIE_DRAFT_DAY);
+  return Math.max(0, Math.round((draft - now.getTime()) / (30.44 * 86_400_000)));
 }
 
 export interface OfferValues {
@@ -37,6 +67,8 @@ export interface OfferValues {
   band_pct: number;
   /** True when every piece is priced. Totals are partial otherwise. */
   complete: boolean;
+  /** The manager who sent the offer, null when the user left it blank. */
+  offerer: string | null;
 }
 
 export interface PlayerRef {
@@ -44,6 +76,8 @@ export interface PlayerRef {
   name: string;
   position: string | null;
   age?: number | null;
+  /** NFL seasons played (Sleeper years_exp); 0 is a rookie. */
+  yearsExp?: number | null;
 }
 
 /** Lowercase, no punctuation, no generational suffix: "D.J. Moore Jr." -> "dj moore". */
@@ -88,7 +122,12 @@ export function priceOffer(args: {
   /** Future pick price on the same scale; undefined when not priced (or redraft). */
   pickValue: (season: string, round: number, tier?: PickTier) => number | undefined;
   bandPct: number;
+  /** Who sent the offer; blank or missing reads "not given". */
+  offerer?: string | null;
+  /** Today, for the pick timing facts. */
+  now?: Date;
 }): OfferValues {
+  const now = args.now ?? new Date();
   const price = (input: string): PricedPiece => {
     const raw = input.trim();
     const pick = parsePickPiece(raw);
@@ -96,7 +135,15 @@ export function priceOffer(args: {
       const tiered = pick.tier ? args.pickValue(pick.season, pick.round, pick.tier) : undefined;
       const v = tiered ?? args.pickValue(pick.season, pick.round);
       const label = `${tiered != null && pick.tier ? `${pick.tier} ` : ""}${pick.season} ${ORD(pick.round)}`;
-      return typeof v === "number" ? { input: raw, kind: "pick", label, value: Math.round(v) } : { input: raw, kind: "unpriced", label: raw, value: null };
+      const pickFacts: PickFacts = {
+        season: Number(pick.season),
+        round: pick.round,
+        slotKnown: tiered != null && !!pick.tier,
+        monthsAway: monthsToRookieDraft(Number(pick.season), now),
+      };
+      return typeof v === "number"
+        ? { input: raw, kind: "pick", label, value: Math.round(v), pick: pickFacts }
+        : { input: raw, kind: "unpriced", label: raw, value: null };
     }
     const hits = args.players.get(normalizeName(raw)) ?? [];
     if (hits.length === 1) {
@@ -104,7 +151,8 @@ export function priceOffer(args: {
       const h = hits[0];
       const tags = [h.position, typeof h.age === "number" ? `age ${Math.round(h.age)}` : null].filter(Boolean);
       const label = `${h.name}${tags.length ? ` (${tags.join(", ")})` : ""}`;
-      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v) } : { input: raw, kind: "unpriced", label, value: null };
+      const yearsExp = typeof h.yearsExp === "number" ? h.yearsExp : null;
+      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v), yearsExp } : { input: raw, kind: "unpriced", label, value: null };
     }
     return { input: raw, kind: "unpriced", label: raw, value: null };
   };
@@ -121,12 +169,27 @@ export function priceOffer(args: {
     ratio: send_total > 0 && receive_total > 0 ? receive_total / send_total : null,
     band_pct: args.bandPct,
     complete: [...send, ...receive].every((p) => p.kind !== "unpriced"),
+    offerer: args.offerer?.trim() ? args.offerer.trim() : null,
   };
+}
+
+/** "rookie (0 NFL seasons played)" / "3 NFL seasons played". */
+export function experienceFact(yearsExp: number): string {
+  return yearsExp <= 0 ? "rookie, 0 NFL seasons played" : `${countNoun(yearsExp, "NFL season")} played`;
+}
+
+/** The facts the model may state about a pick's timing and slot, in one clause. */
+export function pickFactLine(p: PickFacts): string {
+  const slot = p.slotKnown ? "slot given by the user" : `slot unknown, priced as the average ${ORD(p.round)}`;
+  const when = p.monthsAway === 0 ? "the rookie draft is this month" : `its rookie draft is about ${countNoun(p.monthsAway, "month")} away (after the NFL Draft at the end of April ${p.season})`;
+  return `${slot}; ${when}`;
 }
 
 /** The prompt block. Every number the analysts may quote about this offer is here. */
 export function renderOfferValues(o: OfferValues): string {
-  const line = (p: PricedPiece) => (p.value == null ? `  · ${p.label}: UNPRICED (no value on file; do not put a number on it)` : `  · ${p.label}: ${p.value}`);
+  const facts = (p: PricedPiece) =>
+    p.pick ? `\n      ${pickFactLine(p.pick)}` : p.yearsExp != null ? `\n      ${experienceFact(p.yearsExp)}` : "";
+  const line = (p: PricedPiece) => (p.value == null ? `  · ${p.label}: UNPRICED (no value on file; do not put a number on it)` : `  · ${p.label}: ${p.value}${facts(p)}`);
   const out = [
     `## Offer values (0-100 trade scale; the ONLY prices to quote for these pieces)`,
     `- You send, total ${o.send_total}:`,
@@ -143,7 +206,13 @@ export function renderOfferValues(o: OfferValues): string {
     const lo = Math.round(o.send_total * (1 - o.band_pct / 100));
     const hi = Math.round(o.send_total * (1 + o.band_pct / 100));
     out.push(`- Fair band for what you receive: ${lo} to ${hi} points.`);
+    out.push(`- Trade desk wording (same engine): ${offerFairness(o.send_total, o.receive_total)}.`);
   }
+  out.push(
+    o.offerer
+      ? `- Offer sent by: ${o.offerer}.`
+      : `- Offer sent by: NOT GIVEN. You have no read on the other manager's motives, needs or beliefs; say so and do not guess them.`,
+  );
   if (!o.complete) out.push(`- Totals leave out the UNPRICED pieces. Say a piece is unpriced; never estimate its value.`);
   return out.join("\n");
 }

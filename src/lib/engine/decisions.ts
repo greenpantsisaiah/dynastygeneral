@@ -1,5 +1,7 @@
 import { runStructured, type RunResult } from "./anthropic";
 import { assembleContext, renderContextForPrompt } from "./context";
+import { repairAnalysts } from "./analyst-templates";
+import { checkOfferFacts } from "./offer-claims";
 import { checkGrounding, checkOfferClaims, groundingFeedback, mergeIssues, type GroundingIssue } from "./grounding";
 import { loadOfferValues } from "./offer-pricing";
 import { renderOfferValues, type OfferValues } from "./offer-values";
@@ -12,6 +14,7 @@ import {
   tradeIncomingOutputSchema,
   tradeOutboundOutputJsonSchema,
   tradeOutboundOutputSchema,
+  type AnalystTake,
   type PickOutput,
   type StrategyClarifyOutput,
   type StrategyState,
@@ -117,7 +120,7 @@ export async function runTradeIncoming(
   let offerBlock = "";
   let offer: OfferValues | null = null;
   try {
-    offer = await loadOfferValues(ctx, input.offer);
+    offer = await loadOfferValues(ctx, { ...input.offer, other_manager: input.offer.other_manager ?? null });
     offerBlock = renderOfferValues(offer);
   } catch (err) {
     console.error("[trade:offer-values]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -158,9 +161,10 @@ export async function runTradeIncoming(
       temperature: 0.35,
     });
 
-  // Grounding: every number cited must be in the message we sent. One retry
-  // naming the invented numbers; if the analysts still invent, their row is
-  // dropped (the rest of the verdict stays) and an incident opens.
+  // Grounding: every number cited must be in the message we sent, and claims
+  // about pick timing, slot, experience and motive must match the offer
+  // facts. One retry names what failed; whatever still fails is repaired per
+  // voice or bullet (repairVerdict), never by dropping the analysts row.
   let result = await run(userMessage);
   if (result.mode === "live") {
     let issues = tradeGroundingIssues(result.output, userMessage, offer, offerBlock);
@@ -171,14 +175,53 @@ export async function runTradeIncoming(
       result = { ...retry, latencyMs: result.latencyMs + retry.latencyMs };
       issues = tradeGroundingIssues(result.output, userMessage, offer, offerBlock);
     }
-    if (issues.some((i) => i.field.startsWith("analysts"))) {
-      console.error("[trade:analysts-ungrounded]", JSON.stringify(issues));
-      result = { ...result, output: { ...result.output, analysts: null } };
-    } else if (issues.length > 0) {
-      console.error("[trade:reasoning-ungrounded]", JSON.stringify(issues));
-    }
+    result = { ...result, output: repairVerdict(result.output, issues, offer) };
   }
   return { ...result, teamDisplay: ctx.me.team_name };
+}
+
+/** What the opponent read says when nobody was named as the sender. */
+export const NO_OFFERER_READ = "No manager was named as the sender, so there is no read on their side. Judge the offer on its prices and your roster.";
+
+/**
+ * After the retry, fix only what still fails (#268, #269): a failing analyst
+ * voice is rebuilt from the priced offer (the row never disappears), a
+ * bullet with a false claim is dropped while two remain, and an opponent read
+ * with an invented motive becomes the plain no-read line. Each repair logs a
+ * tagged line (an incident opens). Other failures ship with a log.
+ */
+export function repairVerdict(out: TradeIncomingOutput, issues: GroundingIssue[], offer: OfferValues | null): TradeIncomingOutput {
+  if (issues.length === 0) return out;
+  let next = out;
+  const failingVoices = new Set<AnalystTake["voice"]>();
+  for (const i of issues) {
+    const m = i.field.match(/^analysts\[\d+\] (\w+)$/);
+    if (m) failingVoices.add(m[1] as AnalystTake["voice"]);
+  }
+  if (failingVoices.size > 0) {
+    const rebuilt = repairAnalysts(out.analysts, failingVoices, offer, out.action);
+    for (const v of failingVoices) {
+      const issue = issues.find((i) => i.field.endsWith(` ${v}`));
+      console.error(offer ? "[trade:analyst-rebuilt]" : "[trade:analyst-dropped]", JSON.stringify({ voice: v, numbers: issue?.numbers, claims: issue?.claims }));
+    }
+    next = { ...next, analysts: rebuilt };
+  }
+  const badBullets = new Set(
+    issues.filter((i) => i.field.startsWith("reasoning[") && (i.claims?.length ?? 0) > 0).map((i) => Number(i.field.match(/\[(\d+)\]/)![1])),
+  );
+  if (badBullets.size > 0 && out.reasoning.length - badBullets.size >= 2) {
+    console.error("[trade:reasoning-claim-dropped]", JSON.stringify(issues.filter((i) => i.field.startsWith("reasoning["))));
+    next = { ...next, reasoning: out.reasoning.filter((_, idx) => !badBullets.has(idx)) };
+  }
+  if (issues.some((i) => i.field === "opponent_read" && (i.claims?.length ?? 0) > 0) && offer && !offer.offerer) {
+    console.error("[trade:opponent-read-reset]", JSON.stringify(issues.filter((i) => i.field === "opponent_read")));
+    next = { ...next, opponent_read: NO_OFFERER_READ };
+  }
+  const handled = (f: string) =>
+    f.startsWith("analysts") || f === "opponent_read" || (f.startsWith("reasoning[") && badBullets.size > 0 && next.reasoning !== out.reasoning);
+  const left = issues.filter((i) => !handled(i.field));
+  if (left.length > 0) console.error("[trade:reasoning-ungrounded]", JSON.stringify(left));
+  return next;
 }
 
 /** The fields of an incoming-trade verdict that may cite numbers. */
@@ -197,7 +240,12 @@ export function tradeGroundingIssues(
   ];
   const general = checkGrounding(fields, context);
   if (!offer || !offerBlock) return general;
-  return mergeIssues(general, checkOfferClaims(fields, [...offer.send, ...offer.receive], offerBlock));
+  // Claims about timing, slot, experience and motive also cover the opponent read.
+  const claimFields = [...fields, { field: "opponent_read", text: out.opponent_read }];
+  return mergeIssues(
+    mergeIssues(general, checkOfferClaims(fields, [...offer.send, ...offer.receive], offerBlock)),
+    checkOfferFacts(claimFields, offer),
+  );
 }
 
 // ── Trade: outbound ───────────────────────────────────────────────────────
