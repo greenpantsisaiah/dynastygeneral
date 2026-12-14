@@ -1102,6 +1102,13 @@ export interface CoachPromptArgs {
   companionBeat: ParsedCoachRequest["companionBeat"];
   /** Signed-in user id, or "anonymous-dev" (skips per-user storage reads). */
   userId: string;
+  /**
+   * The lineup clock. Omitted in the route (the real time). The Coach eval passes
+   * the snapshot's Saturday send clock so its lineup context does not depend on
+   * the day the eval runs (after kickoff every starter is locked and no held
+   * close call can show).
+   */
+  now?: Date;
 }
 
 export type CoachPrompt =
@@ -1225,6 +1232,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     season: coachNflState?.season ? String(coachNflState.season) : null,
     week: coachNflState?.week != null ? Number(coachNflState.week) : null,
     seasonType: coachNflState?.season_type ?? null,
+    now: args.now,
   });
   // This season's matchups, fetched once per turn: the contend-or-sell
   // loader and the drop list (recent production, roster-room.ts) both read
