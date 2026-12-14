@@ -379,21 +379,28 @@ export function allShifts(m: TradeDeskModel, limit = MAX_SHIFT_ROWS): ShiftRow[]
     // with "likely to pay for help" (2026-11-27).
     .filter((s) => s.role !== "buyer" || forYou(s, m) !== null);
   // One injured player who is the key injury on several rows (Jahmyr Gibbs on all eight, Dec 13) is said
-  // once in the headline. The rows drop the repeated clause, and a row with nothing else new is cut.
+  // once, inside the first shown row he explains (OR20: never a roll call in the headline). Later rows drop
+  // the repeated clause, and a repeated row with no move of its own is cut.
   const seen = new Map<string, number>();
   for (const s of all) if (s.injury) seen.set(s.injury.player, (seen.get(s.injury.player) ?? 0) + 1);
-  return all
+  const rows = all
     .map((s): ShiftRow & { carded: boolean } => {
       const n = s.injury ? seen.get(s.injury.player) ?? 0 : 0;
       if (!s.injury || n < 2) return s;
-      const clause = `${s.injury.player} is ${s.injury.status}`;
-      const why = s.why.split("; ").filter((x) => x !== clause).join("; ");
-      return { ...s, why, repeatedInjury: { player: s.injury.player, status: s.injury.status, count: n } };
+      return { ...s, repeatedInjury: { player: s.injury.player, status: s.injury.status, count: n } };
     })
     .filter((s) => !(s.repeatedInjury && !(s.from && s.to) && forYou(s, m) === null))
     // Outlook changes lead; a key injury with no change in outlook sits below them.
     .sort((a, b) => Number(!!(b.from && b.to)) - Number(!!(a.from && a.to)) || Number(b.carded) - Number(a.carded) || size(b) - size(a) || Number(!!b.injury) - Number(!!a.injury))
     .slice(0, limit);
+  // "X is Out" prints on the first shown row it explains and nowhere after it.
+  const said = new Set<string>();
+  return rows.map((s) => {
+    if (!s.repeatedInjury) return s;
+    if (!said.has(s.repeatedInjury.player)) { said.add(s.repeatedInjury.player); return s; }
+    const clause = `${s.repeatedInjury.player} is ${s.repeatedInjury.status}`;
+    return { ...s, why: s.why.split("; ").filter((x) => x !== clause).join("; ") };
+  });
 }
 /**
  * The concrete "for you" line (replaces the Buyer / Seller / Rival chips).
@@ -416,21 +423,6 @@ export function forYou(s: LeagueShift & { leagueId: string }, m: TradeDeskModel)
   }
   return s.role && s.action ? { text: s.action, role: s.role } : null;
 }
-/** "Key injuries: Colston Loveland in 3 of your leagues, Brock Purdy and Brock Bowers in 2 each, all Out." One sentence, each player once. */
-export function keyInjurySentence(rep: Array<{ player: string; status: string; count: number }>): string {
-  if (rep.length === 0) return "";
-  const list = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")}, and ${xs[xs.length - 1]}`);
-  const sorted = [...rep].sort((a, b) => b.count - a.count || a.player.localeCompare(b.player));
-  const allSame = sorted.every((r) => r.status === sorted[0].status);
-  const counts = [...new Set(sorted.map((r) => r.count))];
-  const parts = counts.map((n) => {
-    const grp = sorted.filter((r) => r.count === n);
-    const names = grp.map((r) => (allSame ? r.player : `${r.player} (${r.status})`));
-    return `${list(names)} in ${n}${grp.length > 1 ? " each" : " of your leagues"}`;
-  });
-  const body = parts.join(", ");
-  return `Key injuries: ${body}${allSame ? `, all ${sorted[0].status}` : ""}.`;
-}
 export function shiftsHeadline(rows: Array<LeagueShift & { leagueId: string; repeatedInjury?: ShiftRow["repeatedInjury"] }>, m: TradeDeskModel): string {
   const fy = rows.map((r) => forYou(r, m));
   const sell = fy.filter((x) => x?.role === "seller").length;
@@ -440,11 +432,8 @@ export function shiftsHeadline(rows: Array<LeagueShift & { leagueId: string; rep
     buy ? `${buy} could buy from you` : null,
   ].filter(Boolean);
   const head = `${plural(rows.length, "team")} changed ${rows.length === 1 ? "its" : "their"} season.`;
-  const rep = new Map<string, { player: string; status: string; count: number }>();
-  for (const r of rows as ShiftRow[]) if (r.repeatedInjury) rep.set(r.repeatedInjury.player, r.repeatedInjury);
-  const injuries = keyInjurySentence([...rep.values()]);
-  const base = m.tier === "pro" && parts.length ? `${head} ${parts.join(", ")}.` : head;
-  return injuries ? `${base} ${injuries}` : base;
+  // No injury list here (OR20): a player's status prints once, inside the first row it explains.
+  return m.tier === "pro" && parts.length ? `${head} ${parts.join(", ")}.` : head;
 }
 export const RANGES_LEGEND = "Ranges: Favorite 80%+ playoffs, In the hunt 50 to 80, Bubble 25 to 50, Long shot 2 to 25, No chance under 2%.";
 export function founderAsk(m: TradeDeskModel): string {

@@ -381,7 +381,10 @@ async function main() {
     const { allShifts, MAX_SHIFT_ROWS } = await import("../src/lib/email/trade-desk/render");
     const holdLines = [...(dm.claimHolds ?? []).map((h) => h.line)].filter((x) => /^No claim in .+ would gain/.test(x));
     check("#643: ranked-out lines never put a claim count after 'less than'", holdLines.every((x) => !/(less|smaller) than the (\d+ claims|claim) named/.test(x) && !/your leagues/.test(x)), holdLines.join(" | "));
-    check("#643: each ranked-out line compares a gain on both sides, with units", holdLines.every((x) => /would gain \d+ value points?.*(less than the (\d+|under 1)-point gain from claiming .+ in .+|and the brief names .+ in .+ first \(\d+ value points?\))\.$/.test(x) || /would gain under 1 value point/.test(x) || /gain from claiming .+ in /.test(x)), holdLines.join(" | "));
+    check("#643: each ranked-out line compares a gain on both sides, with units", holdLines.every((x) => /would gain \d+ value points?.*(less than the (\d+|under 1)-point gain from claiming .+ in .+|and the brief names a claim of the same size first, .+ in .+ \((\d+|under 1)-point gain\))\.$/.test(x) || /would gain under 1 value point/.test(x) || /gain from claiming .+ in /.test(x)), holdLines.join(" | "));
+    const { rankedOutLine } = await import("../src/lib/email/trade-desk/waivers");
+    const eqLine = rankedOutLine({ leagueName: "A", add: { name: "X Y", value: 10 } as never, drop: null, position: "WR", gain: 5 }, [{ leagueName: "12 Man.", add: { name: "Greg Dulcich" } as never, gain: 5 }]);
+    check("#643: an equal-gain ranked-out line reads as a gain", /same size first, Greg Dulcich in 12 Man\. \(5-point gain\)\.$/.test(eqLine) && !/first \(5 value points\)/.test(eqLine), eqLine);
     // #647: an injured player who is the key injury on several rows prints once, and outlook moves lead.
     const shiftRows = allShifts(dm, Number.POSITIVE_INFINITY);
     const injuryClauses = new Map<string, number>();
@@ -393,11 +396,29 @@ async function main() {
     const homeShift = homeItems.items.filter((i) => i.kind === "shift") as Array<{ cause: string }>;
     const hdr = homeItems.digest.shifts_summary ?? "";
     const repeated = new Set(shiftRows.flatMap((r) => (r.repeatedInjury ? [r.repeatedInjury.player] : [])));
-    check("#647: /home rows drop a repeated injury and the summary says it once", [...repeated].every((p) => homeShift.every((i) => !i.cause.includes(`${p} is `)) && hdr.split(p).length === 2), hdr);
+    check("#647: /home rows say a repeated injury once and the summary names no injured player", [...repeated].every((p) => homeShift.filter((i) => i.cause.includes(`${p} is `)).length <= 1 && !hdr.includes(p)), hdr);
     const { shiftsHeadline } = await import("../src/lib/email/trade-desk/render");
+    const { statusRecital } = await import("../src/lib/voice/tagline-rules");
     const headline = shiftsHeadline(shiftRows, dm);
-    check("#647: the headline says key injuries once, as one sentence", (headline.match(/Key injuries:/g) ?? []).length === (repeated.size ? 1 : 0) && !/is the key injury in/.test(headline), headline);
-    check("#647: the headline names each repeated key injury exactly once", [...repeated].every((p) => headline.split(p).length === 2), headline);
+    check("#647/OR20: the shifts headline lists no injury and names no injured player", !/Key injur/.test(headline) && ![...repeated].some((p) => headline.includes(p)) && !shiftRows.some((r) => r.injury && headline.includes(r.injury.player)) && statusRecital(headline) === null, headline);
+    const shown = allShifts(dm);
+    const firstSaid = new Map<string, number>();
+    shown.forEach((r, i) => { if (r.repeatedInjury && r.why.includes(`${r.repeatedInjury.player} is `)) firstSaid.set(r.repeatedInjury.player, (firstSaid.get(r.repeatedInjury.player) ?? 0) + 1); });
+    check("#647/OR20: a repeated injury prints once, inside a shown row", [...repeated].every((p) => (firstSaid.get(p) ?? 0) <= 1), JSON.stringify([...firstSaid]));
+
+    // Synthetic: one star (Gibbs) is the key injury on 8 rows. The headline stays a count; "is Out" prints once, in row 1.
+    const gibbsLeagues = Array.from({ length: 8 }, (_, i) => ({
+      ...dm.leagues[i % dm.leagues.length],
+      leagueId: `gibbs-${i}`,
+      leagueName: `Gibbs League ${i}`,
+      playoff: false,
+      week: { ...(dm.leagues[i % dm.leagues.length].week as object), shifts: [{ roster_id: i + 1, manager: `Manager ${i}`, from: "in_the_hunt", to: "bubble", injury: { player: "Jahmyr Gibbs", status: "Out" }, why: `Lost 90-100; Jahmyr Gibbs is Out; playoff chance 55% to 40%`, role: null, action: null, action_players: [] }] },
+    }));
+    const gm = { ...dm, leagues: gibbsLeagues, cards: [] } as typeof dm;
+    const gRows = allShifts(gm);
+    const gHead = shiftsHeadline(gRows, gm);
+    check("OR20 synthetic: Gibbs on 8 rows, headline names no injured player and has no roll call", gRows.length === 8 && !gHead.includes("Gibbs") && !/injur/i.test(gHead) && statusRecital(gHead) === null, gHead);
+    check("OR20 synthetic: 'Gibbs is Out' prints once, in the first row", gRows.filter((r) => r.why.includes("Jahmyr Gibbs is Out")).length === 1 && gRows[0].why.includes("Jahmyr Gibbs is Out"), gRows.map((r) => r.why).join(" | "));
     void MAX_SHIFT_ROWS;
 
     // Edge cases the matrix asked for: no leagues, best ball only, and a week with real game-day calls.
