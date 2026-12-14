@@ -21,10 +21,15 @@ here should depart from our hard-earned, MIT-grade statistics model."
 Every quantitative claim in product chrome carries:
 - A defensible source (FantasyCalc, Sleeper variant, KTC, our
   computed EV math, etc.)
-- A confidence band / margin of error visible inline by default
-  (not behind a toggle)
 - Provenance reachable on tap (variant name, sample size, model
   component, methodology link)
+
+- A range ONLY where a real model produces one (UPDATED 2026-12-14,
+  Isaiah): today that is the Value-vs-ADP noise envelope and the rubric
+  variance band. The range is labeled by its cause ("+3 to +14 if ADP
+  is off by 3 picks"), never "CI", and sits at layer 2 (Principle 10),
+  not in the headline. Survival %, odds and ranks carry no invented
+  range.
 
 Hand-wavy claims do not ship. If we can't cite the source, we don't
 publish the number. This is the floor; it sits above every other
@@ -68,28 +73,14 @@ Default surface is plainspoken. Numbers come with units. Color used
 sparingly. The user's first 1.5 seconds on any surface land them on
 the answer, not on a metric they have to interpret.
 
-### 6. Sloan-level always on (UPDATED 2026-05-08)
+### 6. Sloan-level always on (RETIRED 2026-12-14)
 
-UPDATED 2026-05-08 PM per founder direction: "Let's drop the sloan
-toggle and sloan it all for now, then decide to show it later or
-not."
-
-Sloan-level rigor is now the default state of the entire UI. CIs
-appear inline next to every number. Methodology citations sit one
-tap away. Signal scorecards are visible (not hidden behind a
-toggle). The toggle is dropped; we revisit later whether to add a
-"casual lite" mode that hides some of this for a less-rigorous
-reader.
-
-Voice A is still the default register (plainspoken, decisive); the
-density of the math is what changes when "Sloan-on" was previously
-toggled. That density is now permanent.
-
-Numbers always carry their CI in parentheses by default:
-- "+8.4 EV (+3 to +14)" not "+8.4 EV"
-- "21% survives (CI 14-29%)" not "21% survives"
-- "value 39 (range 35-43)" not "value 39"
-- "rank 1 of 12 (top 8% CI)" not "rank 1 of 12"
+RETIRED 2026-12-14 by Isaiah: inline confidence bands on every number
+are retired. The old examples ("21% survives (CI 14-29%)", "rank 1 of
+12 (top 8% CI)") described ranges no model produces. What survives:
+methodology and provenance stay one tap away (Principle 0), and a
+range appears only where a real model produces one, labeled by its
+cause, at layer 2. Do not reintroduce "CI" in chrome.
 
 ### 7. Knows the question emotionally + cognitively
 
@@ -99,6 +90,11 @@ underneath. "Should I trade for X?" carries the underlying "do I
 have enough now?" The product surfaces both.
 
 ### 8. The Value vs ADP row, second from the top (renamed 2026-05-26)
+
+DRAFT SEASON ONLY (scoped 2026-12-14). This row renders inside
+DraftProgressPanel during a draft; it is not an in-season rule and
+Box 3 is dropped until Forward Production exists (MODEL_LIVE_PLAN
+Phase D). The original lock:
 
 The 3-box row second-from-the-top of the hub is still locked. Its
 labels are updated to honest names. See `FORWARD_EV_PLAN.md` for the
@@ -119,15 +115,17 @@ full naming dictionary; the bare word "EV" is retired from chrome.
   bye-week effects). It is gated on the Stage 3 build in
   `FORWARD_EV_PLAN.md`; until then, Box 3 stays dark in-season.
 
-The range envelope (confidence band) renders for every number in
-every box.
+The Value-vs-ADP noise envelope renders at layer 2, labeled by its
+cause ("if ADP is off by 3 picks"), never as "CI" (2026-12-14).
 
 Founder vocabulary rule (locked 2026-05-26 after the "EV is fluff"
 epiphany): Box 1 and Box 2 use "Value vs ADP" or "vsADP" wherever
 their old "EV bank" / "EV banked" labels lived. New surfaces that
 project forward production label themselves "Forward Production."
 "Forward Value" remains reserved and data-gated. The bare word "EV"
-does not appear in chrome.
+does not appear in chrome. OPEN DECISION (2026-12-14): Isaiah says
+he never meant "EV" as a hard ban and wants examples before ruling.
+Until he rules, keep this rule.
 
 ### 9. Cool conversations + screenshots
 
@@ -161,6 +159,11 @@ Implementation pieces:
 - Within-surface delta marks (rendering MISSING)
 
 ### 12. Plays are the cornerstone strategic frame (NEW principle, locked 2026-05-20)
+
+SCOPE (2026-12-14): Plays render only inside The Call during a live
+draft today. The in-season Plays panel and morph catalog below are
+unbuilt intent, not shipped behavior. Treat this principle as
+draft-season only until a design note revives the in-season half.
 
 ADDED 2026-05-20. Per founder direction reviewing the "Your active
 plays" surface (commit d698d0d): "I think this surface finally nails
@@ -292,23 +295,23 @@ was a real shared call.
 Plainspoken, decisive, evidence-cited, sophisticated. Reader is a
 sharp adult who came for a verdict. The voice does not perform.
 
-### Voice B: Sloan-mode register
-Drier, more clinical, same data. Confidence intervals stated inline,
-model provenance cited explicitly. Used only when toggle is on.
+### Voice B: RETIRED 2026-12-14
+The Sloan toggle was removed 2026-05-12, so the register has no
+switch. Voice A is the only register.
 
 ### Voice C: REJECTED
 "Quiet part out loud," "here's the thing nobody says," buckle-up
 energy. AI-coded and dated. Do not write this voice anywhere, ever,
 even in marketing.
 
-### Hard rules (both registers)
+### Hard rules
 
 1. **No em dashes anywhere.** Enforced by PreToolUse hook + check:em-dashes script. Enforced in markdown, code, copy, every voice.
 2. **No hedging openers.** "It depends" / "There are several factors" / "Honestly" / "Look" / "Buckle up." When uncertain, name the specific uncertainty (a range, a probability, a missing fact).
 3. **Numbers always have units and reachable provenance.**
 4. **No second-person plural "we" for the model.** System is "the engine" / "Dynasty General." "We" is the user + founder. Scoped exception: the Companion register (Principle 13) may use "we" inside grounded beats; see BRAND_VOICE.md.
 5. **No exclamation points in product chrome.** Decisive, not enthusiastic.
-6. **Headlines lead with the number.** "+12.3 EV pts banked" before "You are doing well."
+6. **Headlines lead with the number.** "+12.3 value vs ADP banked" before "You are doing well."
 7. **Acknowledge the unknown by name.** Specific uncertainty beats generic "uncertain at this stage."
 
 See `BRAND_VOICE.md` for fuller microcopy + longform shape guidance.
@@ -327,6 +330,11 @@ keep their existing focused content for users who deep-link.
 
 ### Stage-adaptive section ordering
 
+STALE (2026-12-14): `selectSurfaceLayout` is not used outside
+`src/lib/stage-adaptation/`, so this table does not drive the hub.
+The in-season league page is decided by `leagueWeekMoves`
+(CANONICAL_SOURCES "The week's decisions"). Kept as draft-era intent.
+
 Section order and default open / collapsed varies by stage. The
 selection lives in the hub render and uses
 `selectSurfaceLayout` for the data primitive.
@@ -341,6 +349,10 @@ selection lives in the hub render and uses
 | Playoffs | Your team (ContenderOutlook) | Your team, The league |
 
 ### Section inventory (locked)
+
+STALE (2026-12-14): written for the draft-season hub. `PlaysFromHere`
+is imported but never rendered; Plays show only inside The Call.
+Do not cite this list as the current page.
 
 1. **Pre-draft prep** (pre-draft only)
    - Team Identity preview, Library articles for prep
@@ -1148,8 +1160,8 @@ When tempted to ship a structural change, run through these:
    EV bars, league EV bars with ranges, position diagnostic with
    color-coded cards, comparator narrative, inflection bifurcations,
    standing-call EV number, lane primary cards)?
-4. Does this render in the right register for the user's Sloan
-   toggle state?
+4. Does every range shown come from a real model, labeled by its
+   cause (Principle 0)?
 5. Does this honor stable shape + visible delta (principle 11)?
 6. If this kills a component, did we replace its value somewhere
    else? If we parked it, is the parking explicit and dated?

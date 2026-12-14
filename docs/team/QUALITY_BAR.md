@@ -9,7 +9,7 @@ Why it exists: the first weekly brief email (week 11, 2026-11-25) went to all 13
 1. **Rendered with real data.** The output is rendered from real league data, not only hand-made fixtures. Render against the committed real-league snapshot (see "The real-league snapshot" below), so cloud agents never have to wait on Isaiah's Mac. If the snapshot does not exist yet, is older than 8 days, or lacks a league type you need, that is a **blocker to report**, not a reason to ship unseen; ask for a snapshot refresh rather than rendering live on his Mac for each change.
 2. **Rendered across league types.** At minimum: dynasty, redraft, best ball, trade deadline passed, an account with no leagues, and an account with many leagues (7 or more). An output that is wrong for one league type is wrong.
 3. **Screenshots in the PR.** The PR body links or attaches a screenshot of each rendered case (desktop and phone width for pages and emails). No screenshots, no review.
-4. **Critiqued against the rubric below,** by someone other than the author: the `design-qa` agent, scored, with the score in the PR body.
+4. **Critiqued against the rubric below,** by someone other than the author: the `design-qa` agent, scored, with the score in the PR body. Part A (the rubric) is the floor; part B (the principles score, at the end of this file) is the ceiling, and a PR may not lower it.
 5. **Owner preview before first exposure.** The first time a new surface or a new version of an email reaches users, Isaiah has seen that exact rendered output first and said yes to it. Approving a mockup is approving a direction, not a send. For email this is enforced in code by the send guard (`src/lib/email/send-guard.ts`): users get only the template version Isaiah approved. Email changes batch into one version per email per week, and the preview goes to his inbox as the rendered email body, never as an attachment (`docs/team/email/APPROVAL_CADENCE.md`).
 
 If any of the five is missing, the reviewer blocks with `reviewer-blocked` and names the missing item.
@@ -121,3 +121,40 @@ Every item a user sees is a **move** (who, what, where, by when, why) or a **hol
 | AI8 confidence from the model, not the tone | "That is a live ticket; ride it." | "18% to win the league, against an average team's 8%." |
 
 Automated: `src/lib/copy/actionable.ts` (checks for AI1 to AI6), unit-tested on the lines above in `evals/actionable-intelligence.test.ts`. Run `npx tsx scripts/audit-actionable.ts <username> <rendered files>` over every render in a user-facing PR and paste the result in the PR; design-qa reads it before scoring.
+
+## Part B: the principles score (the ceiling)
+
+Part A asks "is this correct and clear enough to ship?" Part B asks "how close is this surface to great?" Isaiah (2026-12-03): no UI pitch had come from his principles in weeks, because every gate the team had was pass or fail on correctness, and each correctness fix added a true sentence until /home ran 9 phone screens and a league page 12.7. Part B gives the principles a number, an owner and a ratchet. The pitch that set it up: https://claude.ai/artifact/5wWGSpTyTao1jBU9urDJWk
+
+**The eight principles** (sources: REDESIGN_INTENTIONS principles 5, 9, 10, 11; the core principles of 2026-11-27; the /home brief of 2026-11-25):
+
+| # | Principle | 2 means (would impress) | 0 means |
+|---|---|---|---|
+| P1 | Scan, focus, consume | The first phone screen is the number and the verdict; a tap opens the chart and 2-3 sentences; provenance sits one layer deeper. | The answer is below the fold, or methodology sits in the hero. |
+| P2 | The information is the interface | The data itself (rows, bars, chips, scales) is what you read and tap. Every league is on screen. | Paragraphs stand in for a table; leagues hide behind "show more". |
+| P3 | Fresh most visits, visible delta | What changed since the last visit is findable in 1.5 seconds (marks on the numbers that moved). | Same page every visit, nothing marked. |
+| P4 | Smart and playful | A real-number hook: a rival race, a revenge game, how far behind first you are. | Reads like a log file. |
+| P5 | Characterize my teams | Words for each roster no other site gives, with a fact ("deep WR room, 3rd of 10"), then the first 1-2 decisions. | Record and odds only. |
+| P6 | Competing voices | Moneyballer, Strategist and Gambler shown on the same facts, disagreement visible. | One bare verdict. |
+| P7 | Casual user feels like a genius | Plain league-mate language; no Layer-1 paragraph over 30 words. | Chains of if-clauses; jargon. |
+| P8 | Built to be screenshotted | A call or rank crops into a clean image with the dynastygeneral.app mark; nothing floats over it. | Floating chrome over the content; no croppable unit. |
+
+**Scoring.** design-qa scores every user-facing PR on part B for each surface it changes, 0 to 2 per principle, with one quoted line of evidence per score (a score without a quote is a 0), and appends an entry to that surface's history in `docs/team/principles/scores.json`. Scores so far (first pass, 2026-12-03, to be re-scored blind by design-qa): /home 8, league page 4, weekly email 9, Coach 2, all of 16.
+
+**The ratchet.** A PR may not lower a surface's total. `evals/principles-score.test.ts` fails CI if a history entry totals less than the one before it, unless the entry carries `accepted_drop` naming who approved the drop and why (a drop that trades feel for a correctness fix Isaiah asked for, for example).
+
+**The measured half** fails CI on its own (`scripts/check-principles.tsx`, ceilings in `docs/team/principles/budgets.json`):
+
+- P1: the first 390x844 screen names a move and when, or says nothing needs doing.
+- P1: length in phone screens is at or under the ceiling (targets: /home 2, league page 2, email 3).
+- P2: every league in the account is named.
+- P7: no more paragraphs over 30 words than the ceiling (target 0).
+- P8: nothing fixed or sticky covers content (browser journeys, `scripts/journeys/run.cjs`, and `evals/floating-pills.test.ts`).
+
+Ceilings only go down. When a PR beats one, the check prints the new value and the PR lowers it. Today the email runs offline from the real-league snapshot; /home and the league page join through the browser journeys, with the same checks plus "the second visit marks what changed" (P3).
+
+**What happened without it (2026-12-14).** Between Dec 3 and Dec 14 nothing measured the email, and it got worse on both measured lines: 6.7 to 7.5 phone screens, 6 to 9 paragraphs over 30 words. Ceilings were reset to the Dec 14 values so it cannot grow again; the targets did not move.
+
+**The weekly judge.** Every Monday a scheduled run (on a different model from the builders) scores /home, the league page, the weekly email and Coach from real-league renders at 390px, appends the entries to `scores.json` in a docs PR, and posts the lowest line first. The one list of principles, with owners and exemplars, is `docs/team/PRINCIPLES.md`.
+
+**Who improves it.** Each week the product lead picks the lowest P-score on the most-used surface and ships one improvement, fed by the customer council's delight findings. The Monday report shows P-scores per surface next to the funnel. Once a month Isaiah blind-grades five screens; every disagreement with design-qa becomes a written rule here.
