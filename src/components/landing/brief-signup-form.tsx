@@ -284,18 +284,18 @@ export function BriefSignupForm({
       </p>
       <p className="mt-2 text-xs text-muted-2">
         By signing up you agree to the{" "}
-        <a href="/terms" className="text-accent hover:underline">
+        <a href="/terms" className="text-accent underline underline-offset-2">
           Terms
         </a>{" "}
         and{" "}
-        <a href="/privacy" className="text-accent hover:underline">
+        <a href="/privacy" className="text-accent underline underline-offset-2">
           Privacy Policy
         </a>
         .
         {!knownUsername && (
           <>
             {" "}No email?{" "}
-            <Link href="/connect" onClick={() => beacon("lookup_click")} className="text-accent hover:underline">
+            <Link href="/connect" onClick={() => beacon("lookup_click")} className="text-accent underline underline-offset-2">
               Look up your leagues without one
             </Link>
             .

@@ -23,6 +23,7 @@
     "coach:eval": "tsx --tsconfig tsconfig.json scripts/coach-eval.ts",
     "test:owner-rules": "tsx --tsconfig tsconfig.json evals/owner-rules.test.ts",
     "test:signup-source": "tsx --tsconfig tsconfig.json evals/signup-source.test.ts",
+    "test:subscriptions": "tsx --tsconfig tsconfig.json evals/subscriptions.test.tsx",
     "test:ad-funnel": "tsx --tsconfig tsconfig.json evals/ad-funnel.test.ts",
     "test:signup-form": "tsx --tsconfig tsconfig.json evals/signup-form.test.ts",
     "test:signup-event": "tsx --tsconfig tsconfig.json evals/signup-event.test.ts",
