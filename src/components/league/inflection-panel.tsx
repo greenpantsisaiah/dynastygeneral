@@ -103,41 +103,62 @@ export function InflectionPanel({
                 </span>
               </div>
 
-              {/* Bifurcation bar */}
-              <div className="mt-3 flex gap-1 text-[10px]">
-                <div
-                  className="flex h-7 items-center justify-center rounded-sm bg-success/20 font-mono uppercase tracking-[0.14em] text-success"
-                  style={{ flex: r.p_story_a }}
-                >
-                  {Math.round(r.p_story_a * 100)}% {r.story_a_label}
+              {r.in_season_read ? (
+                /* Regular season: lead with what the rookie has done. The
+                   preseason odds are provenance, not current odds (#650). */
+                <div className="mt-3 text-xs leading-snug text-foreground">
+                  <p>
+                    <strong>{r.in_season_read.line}</strong>
+                    {r.in_season_read.rank_line
+                      ? ` ${r.in_season_read.rank_line}.`
+                      : ""}
+                  </p>
+                  <details className="mt-2 text-[11px] text-muted-2">
+                    <summary className="cursor-pointer font-mono text-[9px] uppercase tracking-[0.16em]">
+                      Preseason read
+                    </summary>
+                    <p className="mt-1">{r.in_season_read.preseason_read}</p>
+                  </details>
                 </div>
-                <div
-                  className="flex h-7 items-center justify-center rounded-sm bg-danger/20 font-mono uppercase tracking-[0.14em] text-danger"
-                  style={{ flex: r.p_story_b }}
-                >
-                  {Math.round(r.p_story_b * 100)}% {r.story_b_label}
-                </div>
-              </div>
+              ) : (
+                <>
+                  {/* Bifurcation bar */}
+                  <div className="mt-3 flex gap-1 text-[10px]">
+                    <div
+                      className="flex h-7 items-center justify-center rounded-sm bg-success/20 font-mono uppercase tracking-[0.14em] text-success"
+                      style={{ flex: r.p_story_a }}
+                    >
+                      {Math.round(r.p_story_a * 100)}% {r.story_a_label}
+                    </div>
+                    <div
+                      className="flex h-7 items-center justify-center rounded-sm bg-danger/20 font-mono uppercase tracking-[0.14em] text-danger"
+                      style={{ flex: r.p_story_b }}
+                    >
+                      {Math.round(r.p_story_b * 100)}% {r.story_b_label}
+                    </div>
+                  </div>
 
-              <div className="mt-3 text-xs leading-snug text-foreground">
-                Model leans <strong>{leanLabel}</strong> ({leanPct}%). Story
-                you'd be betting against: {offLabel} ({offPct}%).
-              </div>
+                  <div className="mt-3 text-xs leading-snug text-foreground">
+                    Model leans <strong>{leanLabel}</strong> ({leanPct}%). Story
+                    you'd be betting against: {offLabel} ({offPct}%).
+                  </div>
 
-              {/* Honest framing: when the split rests on the prior more
+                  {/* Honest framing: when the split rests on the prior more
                   than on live signals, say so plainly so the percentages
                   don't read as evidence-backed. */}
-              {r.confidence_summary.calibration_note ? (
-                <div
-                  className={`mt-2 rounded-sm border px-2 py-1 text-[11px] leading-snug ${
-                    r.confidence_summary.evidence_basis === "prior_driven"
-                      ? "border-warning/40 bg-warning/10 text-warning"
-                      : "border-border-soft bg-surface-2 text-muted"
-                  }`}
-                >
-                  {r.confidence_summary.calibration_note}
-                </div>
-              ) : null}
+                  {r.confidence_summary.calibration_note ? (
+                    <div
+                      className={`mt-2 rounded-sm border px-2 py-1 text-[11px] leading-snug ${
+                        r.confidence_summary.evidence_basis === "prior_driven"
+                          ? "border-warning/40 bg-warning/10 text-warning"
+                          : "border-border-soft bg-surface-2 text-muted"
+                      }`}
+                    >
+                      {r.confidence_summary.calibration_note}
+                    </div>
+                  ) : null}
+                </>
+              )}
 
               {/* Scorecard */}
               <div className="mt-3">
@@ -145,103 +166,113 @@ export function InflectionPanel({
                   Signal scorecard
                 </div>
                 <ul className="mt-1 space-y-1">
-                  {r.signals.map((s, i) => {
-                    // A missing-data row has no verdict for THIS player, so
-                    // the badge IS the status. Showing the intrinsic trust
-                    // tier ([VALIDATED] / [PARTIAL]) next to "data missing"
-                    // reads as a self-contradiction; collapse to one
-                    // [data missing] badge and drop the redundant arrow.
-                    // Live rows keep their tier badge + direction arrow.
-                    const isMissing = s.direction === "data_missing";
-                    let arrow: string | null;
-                    let arrowColor = "";
-                    if (s.direction === "story_a") {
-                      arrow = "→ A";
-                      arrowColor = "text-success";
-                    } else if (s.direction === "story_b") {
-                      arrow = "→ B";
-                      arrowColor = "text-danger";
-                    } else if (s.direction === "neutral") {
-                      arrow = "neutral";
-                      arrowColor = "text-muted-2";
-                    } else {
-                      arrow = null;
-                    }
-                    const confidenceColor =
-                      s.confidence === "validated"
-                        ? "text-foreground"
-                        : s.confidence === "partial"
-                          ? "text-muted"
-                          : "text-muted-2";
-                    return (
-                      <li
-                        key={i}
-                        className={`text-xs leading-snug ${isMissing ? "opacity-70" : ""}`}
-                      >
-                        <span
-                          className={`font-mono text-[9px] uppercase tracking-[0.16em] ${
-                            isMissing ? "text-muted-2" : confidenceColor
-                          }`}
+                  {r.signals
+                    .filter(
+                      (sig) =>
+                        r.window !== "rookie_debut" ||
+                        sig.direction !== "data_missing",
+                    )
+                    .map((s, i) => {
+                      // A missing-data row has no verdict for THIS player, so
+                      // the badge IS the status. Showing the intrinsic trust
+                      // tier ([VALIDATED] / [PARTIAL]) next to "data missing"
+                      // reads as a self-contradiction; collapse to one
+                      // [data missing] badge and drop the redundant arrow.
+                      // Live rows keep their tier badge + direction arrow.
+                      const isMissing = s.direction === "data_missing";
+                      let arrow: string | null;
+                      let arrowColor = "";
+                      if (s.direction === "story_a") {
+                        arrow = "→ A";
+                        arrowColor = "text-success";
+                      } else if (s.direction === "story_b") {
+                        arrow = "→ B";
+                        arrowColor = "text-danger";
+                      } else if (s.direction === "neutral") {
+                        arrow = "neutral";
+                        arrowColor = "text-muted-2";
+                      } else {
+                        arrow = null;
+                      }
+                      const confidenceColor =
+                        s.confidence === "validated"
+                          ? "text-foreground"
+                          : s.confidence === "partial"
+                            ? "text-muted"
+                            : "text-muted-2";
+                      return (
+                        <li
+                          key={i}
+                          className={`text-xs leading-snug ${isMissing ? "opacity-70" : ""}`}
                         >
-                          [{isMissing ? "no data yet" : s.confidence}]
-                        </span>{" "}
-                        <span className="font-medium text-foreground">
-                          {s.name}
-                        </span>
-                        {arrow ? (
-                          <>
-                            {" "}
-                            <span
-                              className={`font-mono text-[9px] uppercase tracking-[0.16em] ${arrowColor}`}
-                            >
-                              {arrow}
+                          <span
+                            className={`font-mono text-[9px] uppercase tracking-[0.16em] ${
+                              isMissing ? "text-muted-2" : confidenceColor
+                            }`}
+                          >
+                            [{isMissing ? "no data yet" : s.confidence}]
+                          </span>{" "}
+                          <span className="font-medium text-foreground">
+                            {s.name}
+                          </span>
+                          {arrow ? (
+                            <>
+                              {" "}
+                              <span
+                                className={`font-mono text-[9px] uppercase tracking-[0.16em] ${arrowColor}`}
+                              >
+                                {arrow}
+                              </span>
+                            </>
+                          ) : null}
+                          {s.observation ? (
+                            <span className="text-muted">
+                              : {s.observation}
                             </span>
-                          </>
-                        ) : null}
-                        {s.observation ? (
-                          <span className="text-muted">: {s.observation}</span>
-                        ) : null}
-                      </li>
-                    );
-                  })}
+                          ) : null}
+                        </li>
+                      );
+                    })}
                 </ul>
               </div>
 
               {/* Comparators */}
-              <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-success">
-                    {r.story_a_label}
+              {aComps.length + bComps.length > 0 ? (
+                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-success">
+                      {r.story_a_label}
+                    </div>
+                    <ul className="mt-1 space-y-0.5 text-muted">
+                      {aComps.map((c, i) => (
+                        <li key={i}>
+                          <span className="text-foreground">
+                            {c.player}
+                            {c.year != null ? ` ${c.year}` : ""}
+                          </span>
+                          : {c.outcome_summary}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="mt-1 space-y-0.5 text-muted">
-                    {aComps.map((c, i) => (
-                      <li key={i}>
-                        <span className="text-foreground">
-                          {c.player}
-                          {c.year != null ? ` ${c.year}` : ""}
-                        </span>
-                        : {c.outcome_summary}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-danger">
-                    {r.story_b_label}
+                  <div>
+                    <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-danger">
+                      {r.story_b_label}
+                    </div>
+                    <ul className="mt-1 space-y-0.5 text-muted">
+                      {bComps.map((c, i) => (
+                        <li key={i}>
+                          <span className="text-foreground">
+                            {c.player}
+                            {c.year != null ? ` ${c.year}` : ""}
+                          </span>
+                          : {c.outcome_summary}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="mt-1 space-y-0.5 text-muted">
-                    {bComps.map((c, i) => (
-                      <li key={i}>
-                        <span className="text-foreground">
-                          {c.player}
-                          {c.year != null ? ` ${c.year}` : ""}
-                        </span>
-                        : {c.outcome_summary}
-                      </li>
-                    ))}
-                  </ul>
                 </div>
-              </div>
+              ) : null}
 
               {r.window === "rookie_debut" &&
               rubricByPlayerId[row.player_id] ? (

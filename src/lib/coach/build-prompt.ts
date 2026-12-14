@@ -1406,6 +1406,9 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     const draftPickByPlayerId = await getDraftPickMap().catch(
       () => new Map<string, number>(),
     );
+    const coachCurrentStats = await getSeasonStats(snapshot.season).catch(
+      () => new Map(),
+    );
     inflectionItems = await buildInflectionsFromSnapshot({
       snap: snapshot,
       playersMap,
@@ -1413,6 +1416,11 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       prevPrevSeasonStats,
       careerUsage,
       draftPickByPlayerId,
+      currentSeasonStats: coachCurrentStats,
+      seasonClock: {
+        seasonType: coachNflState?.season_type ?? null,
+        week: coachNflState?.week != null ? Number(coachNflState.week) : null,
+      },
     });
 
     // Value-vs-ADP (ev_bank) readout, mirroring the hub. Same canonical

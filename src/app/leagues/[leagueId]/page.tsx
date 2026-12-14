@@ -1176,6 +1176,11 @@ async function LeagueHub({
       const draftPickByPlayerId = await getDraftPickMap().catch(
         () => new Map<string, number>(),
       );
+      // This season to date, so a rookie card in the regular season leads
+      // with what he has done rather than the preseason odds (#650).
+      const inflCurrentStats = await getSeasonStats(leagueSnapshot.season).catch(
+        () => new Map(),
+      );
       inflectionItems = await buildInflectionsFromSnapshot({
         snap: leagueSnapshot,
         playersMap,
@@ -1183,6 +1188,11 @@ async function LeagueHub({
         prevPrevSeasonStats: inflPrevPrevStats,
         careerUsage,
         draftPickByPlayerId,
+        currentSeasonStats: inflCurrentStats,
+        seasonClock: {
+          seasonType: nflState?.season_type ?? null,
+          week: nflState?.week != null ? Number(nflState.week) : null,
+        },
       });
 
       // Rubric projection on rookie cards (Phase 3c). Run evaluate()

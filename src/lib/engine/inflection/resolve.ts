@@ -18,12 +18,29 @@
 
 import type { ActiveWindow } from "./detect";
 import { buildOpportunitySignal } from "./opportunity-signal";
+import {
+  AGING_QB_SOURCED,
+  AGING_RB_SOURCED,
+  AGING_TE_SOURCED,
+  AGING_WR_SOURCED,
+  POST_INJURY_SOURCED,
+  rookieComparatorsFor,
+  stripSource,
+} from "./comparators";
+import { draftCapitalRead } from "./draft-day";
 import type {
   InflectionInputs,
   InflectionResolution,
   InflectionSignal,
   InflectionComparator,
 } from "./types";
+
+// Hand-written comparators live in ./comparators.ts, each with its source.
+const AGING_RB_COMPARATORS = stripSource(AGING_RB_SOURCED);
+const AGING_WR_COMPARATORS = stripSource(AGING_WR_SOURCED);
+const AGING_TE_COMPARATORS = stripSource(AGING_TE_SOURCED);
+const AGING_QB_COMPARATORS = stripSource(AGING_QB_SOURCED);
+const POST_INJURY_COMPARATORS = stripSource(POST_INJURY_SOURCED);
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -150,56 +167,6 @@ function blendPrior(priorA: number, signals: InflectionSignal[], blend: number):
   const pB = 1 - pA;
   return { pA, pB };
 }
-
-const AGING_RB_COMPARATORS: InflectionComparator[] = [
-  { player: "Adrian Peterson", year: 2017, outcome_summary: "Rushing title at age 32 post-ACL.", story: "a" },
-  { player: "Frank Gore", year: 2016, outcome_summary: "1000+ rushing yards at age 33.", story: "a" },
-  { player: "Curtis Martin", year: 2004, outcome_summary: "Rushing title at age 31.", story: "a" },
-  { player: "Marshawn Lynch", year: 2015, outcome_summary: "Cliff at 29; brief retirement at 30.", story: "b" },
-  { player: "Chris Johnson", year: 2014, outcome_summary: "Cliff at 29 after high-mileage prime.", story: "b" },
-  { player: "Steven Jackson", year: 2013, outcome_summary: "Cliff at 30 with role share decline.", story: "b" },
-];
-
-const AGING_WR_COMPARATORS: InflectionComparator[] = [
-  { player: "Larry Fitzgerald", year: 2015, outcome_summary: "1200+ yards at 32 with elite QB-WR rapport.", story: "a" },
-  { player: "Antonio Brown", year: 2018, outcome_summary: "1300 yards at 30, then cliff next year.", story: "a" },
-  { player: "Steve Smith Sr.", year: 2014, outcome_summary: "1000+ yards at 35 with new team.", story: "a" },
-  { player: "Tyreek Hill", year: 2024, outcome_summary: "Cliff at 31 (FP 21, actual rank 59).", story: "b" },
-  { player: "Cooper Kupp", year: 2024, outcome_summary: "Cliff at 32 post-injury.", story: "b" },
-  { player: "Calvin Johnson", year: 2015, outcome_summary: "Retired at 30 after declining production.", story: "b" },
-];
-
-const AGING_TE_COMPARATORS: InflectionComparator[] = [
-  { player: "Travis Kelce", year: 2023, outcome_summary: "TE1 production continuing into mid-30s.", story: "a" },
-  { player: "Jason Witten", year: 2017, outcome_summary: "Productive TE2 into age 35.", story: "a" },
-  { player: "Mark Andrews", year: 2024, outcome_summary: "Cliff at 30 (FP 30, actual outside top 50).", story: "b" },
-  { player: "Greg Olsen", year: 2018, outcome_summary: "Injury-cliff at 33.", story: "b" },
-];
-
-const AGING_QB_COMPARATORS: InflectionComparator[] = [
-  { player: "Tom Brady", year: 2017, outcome_summary: "MVP at 40.", story: "a" },
-  { player: "Drew Brees", year: 2018, outcome_summary: "Productive at 39.", story: "a" },
-  { player: "Peyton Manning", year: 2015, outcome_summary: "Cliff at 39 mid-season.", story: "b" },
-  { player: "Aaron Rodgers", year: 2023, outcome_summary: "Achilles plus role uncertainty at 39.", story: "b" },
-];
-
-const ROOKIE_COMPARATORS: InflectionComparator[] = [
-  { player: "Justin Jefferson", year: 2020, outcome_summary: "Immediate elite Year-1 (top-3 WR finish).", story: "a" },
-  { player: "Drake London", year: 2022, outcome_summary: "Year-1 alpha target despite shaky QB room.", story: "a" },
-  { player: "Garrett Wilson", year: 2022, outcome_summary: "Immediate WR1 from Day-3 OZ pick.", story: "a" },
-  { player: "Treylon Burks", year: 2022, outcome_summary: "Year-1 bust; limited PT, fractured WR room.", story: "b" },
-  { player: "Quentin Johnston", year: 2023, outcome_summary: "Year-1 bust; target share never materialized.", story: "b" },
-  { player: "Anthony Richardson", year: 2023, outcome_summary: "Year-1 disappointment; raw QB development.", story: "b" },
-];
-
-const POST_INJURY_COMPARATORS: InflectionComparator[] = [
-  { player: "Saquon Barkley", year: 2024, outcome_summary: "RB1 production post-multi-year injury history.", story: "a" },
-  { player: "Adrian Peterson", year: 2012, outcome_summary: "MVP Year-1 post-ACL.", story: "a" },
-  { player: "Cooper Kupp", year: 2023, outcome_summary: "Strong return from high-ankle.", story: "a" },
-  { player: "Cam Akers", year: 2022, outcome_summary: "Diminished post-Achilles; never reclaimed lead role.", story: "b" },
-  { player: "JK Dobbins", year: 2022, outcome_summary: "Multiple returns, never sustained a full season.", story: "b" },
-  { player: "Brandon Aiyuk", year: 2024, outcome_summary: "ACL ended season; ranked 22 by ADP, finished 278.", story: "b" },
-];
 
 function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
   const signals: InflectionSignal[] = [];
@@ -575,23 +542,22 @@ function resolveAgingCliffQB(p: InflectionInputs): InflectionResolution {
   };
 }
 
+function rookieSeasonLine(
+  season: NonNullable<InflectionInputs["rookie_season"]>,
+): string {
+  if (season.games_played <= 0 || season.ppg == null) {
+    return "No games played this season yet.";
+  }
+  const base = `Averaging ${season.ppg.toFixed(1)} ${season.scoring_label} points a game over ${season.games_played} ${season.games_played === 1 ? "game" : "games"}`;
+  return season.role_line ? `${base}; ${season.role_line}.` : `${base}.`;
+}
+
 function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   const signals: InflectionSignal[] = [];
 
   const pick = p.draft_pick_overall;
   if (pick != null) {
-    let direction: InflectionSignal["direction"];
-    let observation: string;
-    if (pick <= 15) {
-      direction = "story_a";
-      observation = `Drafted at pick ${pick} (top-15; high hit-rate tier).`;
-    } else if (pick <= 50) {
-      direction = "neutral";
-      observation = `Drafted at pick ${pick} (top-50; moderate tier).`;
-    } else {
-      direction = "story_b";
-      observation = `Drafted at pick ${pick} (Day 3 tier; lower hit rate).`;
-    }
+    const { direction, observation } = draftCapitalRead(pick);
     signals.push({
       name: "Draft capital",
       description: "Where the player was drafted; hit rates step down by round.",
@@ -663,6 +629,33 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   });
 
   const { pA, pB } = blendPrior(0.35, signals, 0.5);
+  // Comparators are keyed by the rookie's own position; a position with none
+  // curated shows none (never the WR list).
+  const rookieComps = rookieComparatorsFor(p.position);
+  const season = p.rookie_season ?? null;
+  const inSeasonRead = season
+    ? {
+        games_played: season.games_played,
+        line: rookieSeasonLine(season),
+        rank_line: season.rank_line,
+        preseason_read: `Preseason read: ${Math.round(pA * 100)}% Year-1 breakout, ${Math.round(pB * 100)}% slow start / bust.`,
+      }
+    : undefined;
+  if (inSeasonRead) {
+    return {
+      window: "rookie_debut",
+      story_a_label: "Year-1 breakout",
+      story_b_label: "Slow start / bust",
+      p_story_a: round2(pA),
+      p_story_b: round2(pB),
+      confidence_summary: confidenceSummary(signals),
+      signals,
+      comparators: rookieComps,
+      in_season_read: inSeasonRead,
+      headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""} ${inSeasonRead.preseason_read}`,
+      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
+    };
+  }
   return {
     window: "rookie_debut",
     story_a_label: "Year-1 breakout",
@@ -671,9 +664,9 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(pB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: ROOKIE_COMPARATORS,
+    comparators: rookieComps,
     headline: composeHeadline(p.player_name, "Rookie debut window", pA, pB, "Year-1 breakout", "Slow start / bust"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Year-1 breakout", "Slow start / bust", ROOKIE_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Year-1 breakout", "Slow start / bust", rookieComps, signals),
   };
 }
 
