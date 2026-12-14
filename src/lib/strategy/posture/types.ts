@@ -89,6 +89,14 @@ export type RosterPosture = {
    */
   recommended_lens: RecommendedLens;
   /**
+   * Set when this season's title odds moved the plan off its ranks read
+   * (a title-race team that ranks as a build): the clause that says why,
+   * e.g. "25% to win the league, against an average team's 8%". Surfaces
+   * print it in place of the ranks definition, which the flipped plan's
+   * ranks contradict (#615). Null when the plan is the ranks read.
+   */
+  season_reason: string | null;
+  /**
    * Plain-English headline framing of the posture, e.g. "Your war is
    * in 2027." Used at the top of the PostureBanner so the user gets
    * the so-what in 1.5 seconds.

@@ -201,6 +201,8 @@ async function main() {
   const { DecisionHome, LineupDeskCard } = await import("../src/components/home/decision-feed");
   const { teamTile } = await import("../src/lib/decisions/character");
   const { titleRivalIds, isContending } = await import("../src/lib/strategy/verdict/title-race");
+  const { seasonContending, postureSeason } = await import("../src/lib/strategy/posture/season");
+  const teamsIn = (leagueId: string) => Number((base.leagues.find((e) => (e.league as { league_id: string }).league_id === leagueId)?.league as { total_rosters?: number } | undefined)?.total_rosters ?? 0);
   const { resolvePlayers } = await import("../src/lib/players/cache");
 
   const ns = base.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
@@ -776,9 +778,11 @@ async function main() {
           const cat = l.character?.posture?.category;
           if (!cat) continue;
           const v = l.verdict;
+          // One rule for both halves of the season (#615): in the bracket an
+          // alive team races only when its bracket title odds clear the same line.
           const racing = v
             ? isContending(v.odds.title_pct, Object.values(v.league_odds).length)
-            : !!l.playoff && ["alive", "bye", "champion"].includes(l.playoff.status.kind);
+            : !!l.playoff && seasonContending(postureSeason({ verdict: null, teams: teamsIn(l.leagueId), bracket: l.playoff.status, bracketTitlePct: l.playoff.odds?.title_pct ?? null }));
           if (!racing) continue;
           racingLabeled++;
           if (NOT_CONTENDING_LABELS.has(cat)) mislabeled.push(`${l.leagueName}: ${cat}`);
