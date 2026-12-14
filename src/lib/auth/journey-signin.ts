@@ -12,6 +12,8 @@
  * addresses below and never for an address taken from the request.
  */
 
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 export const JOURNEY_TEST_ACCOUNTS: readonly string[] = ["isaiah+dgtest@nextupleader.com"];
 
 export function journeyAccount(requested: string | null | undefined): string | null {
@@ -48,4 +50,41 @@ export function journeyAuth(
   if (bearerMatches(header, bypass)) return { ok: true, via: "preview_bypass" };
   const configured = Boolean(env.HEALTH_TOKEN?.trim() || bypass?.trim());
   return { ok: false, reason: configured ? "bad_bearer" : "no_secret_configured" };
+}
+
+/**
+ * Journey links are tagged so a spent one is not an incident (#653).
+ *
+ * Every journey run signs in as the same account, and minting a new link
+ * spends the last one. When runs overlap (several deployments after a merge),
+ * one run clicks a link another run spent, and /auth/confirm fails. That is
+ * test traffic, not a user who cannot sign in, so the route logs it as a
+ * warning; the runner retries with a fresh link and fails red itself if every
+ * retry does. A real user's failed link still logs `[auth:confirm]` and opens
+ * an incident.
+ *
+ * The tag is an HMAC of the token hash under the deployment's journey secret,
+ * so only the deployment that minted the link can mark it, and a tag copied
+ * onto another link does not verify.
+ */
+
+export function journeyLinkSecret(env: { HEALTH_TOKEN?: string; VERCEL_AUTOMATION_BYPASS_SECRET?: string }): string | null {
+  return env.HEALTH_TOKEN?.trim() || env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim() || null;
+}
+
+export function journeyLinkTag(tokenHash: string, secret: string | null | undefined): string | null {
+  if (!secret || !tokenHash) return null;
+  return createHmac("sha256", secret).update(`journey-link:${tokenHash}`).digest("base64url").slice(0, 32);
+}
+
+/** Who a failed /auth/confirm belongs to: the journey runner or a user. */
+export function confirmFailure(args: {
+  tokenHash: string;
+  tag: string | null | undefined;
+  secret: string | null | undefined;
+}): "journey" | "user" {
+  const want = journeyLinkTag(args.tokenHash, args.secret);
+  const got = args.tag ?? "";
+  if (!want || got.length !== want.length) return "user";
+  return timingSafeEqual(Buffer.from(got), Buffer.from(want)) ? "journey" : "user";
 }
