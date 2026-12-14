@@ -613,6 +613,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a new `emails.send(` to a user address without the check. `evals/email-recipient.test.ts` fails any file that calls `emails.send(` and is not classified as a user send (checked) or an admin send (exempt).
 - **Bug class avoided**: incident #445 (2026-12-06). An account signed up with an example.com address; Resend refused it with a validation_error, which logged as a failed game-day send and opened an incident on every broadcast.
 
+### Email list subscriptions (who gets which email)
+
+- **Canonical**: `LISTS`, `optOutKinds(list)`, `optedOutUsers(rows, list)`, `isSubscribed(kinds, list)`, `preferences(kinds)`, `sendAllowed(...)`, `setListPreference`, `recordOptOut` and `parseUnsubscribeLink` in `src/lib/email/subscriptions.ts`; links from `unsubscribeUrl(appUrl, userId, list)` in `src/lib/email/unsubscribe.ts`.
+- **Returns**: per list (`weekly_brief`, `game_day`, `welcome`; channel, legal class, default) whether a user gets it. Storage is `notifications` rows (league "*"): `optout_<list>` turns one list off; `weekly_brief_optout` (`STOP_ALL_KIND`, the pre-#371 kind) stops every marketing list, so earlier opt-outs carry over.
+- **Rule**: every sender reads its own list through this module and calls `sendAllowed` before the send (logs `[subscriptions:sent-to-opted-out]`, opens an incident). An unsubscribe link stops its own list (`v=2`); its confirm page also offers "Stop all emails"; a link sent before #371 (no `v`) stops everything, as it promised. /account toggles each list (`EmailLists`). Sign-in links never read list state. A new email or channel is a `LISTS` entry.
+- **Anti-pattern**: `OPT_OUT.kind(...)` read inline in a sender. Lint "no inline email opt-out kind" in `evals/anti-patterns.test.ts`.
+- **Bug class avoided**: issue #371 (Isaiah, 2026-12-03). One opt-out row stopped both the brief and Game Day, and no email had its own control. Locked by `evals/subscriptions.test.tsx`.
+
 ### Email audience (test account or customer, one copy per person)
 
 - **Canonical**: `audienceFor(email, cfg)`, `planAudience(rows, cfg)` and `markForAudience(email, audience)` in `src/lib/email/audience.ts`; `loadAudiencePlan(admin, profiles)` in `src/lib/email/audience-load.ts` loads every auth email once per run.
@@ -816,6 +824,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: the Coach route (`api/coach/[leagueId]/route.ts`, which keeps auth, caps, the model call and post-model checks) and the Coach eval harness (`scripts/coach-eval.ts`, CI `coach-eval.yml`).
 - **Anti-pattern**: building Coach context or prompt text inside the route, or a harness that re-creates the prompt. The scored prompt must be the shipped prompt. `evals/coach-prompt.test.ts` checks the route calls the builder, builds no payload of its own, and that the harness uses the route's model, sampling and tools.
 - **Bug class avoided**: 2026-12-01 Coach could not be scored: the route built the prompt inline, so nothing outside an HTTP request could produce it (PR #89 closed stale), and every Coach PR merged without a score.
+
+### Count nouns and joined lists (singular or plural, long lists capped)
+
+- **Canonical**: `countNoun(n, singular, plural?)` ("1 week", "2 weeks"), `pluralize(n, singular, plural?)` (the word alone) and `joinList(items, { max?, conjunction? })` in `src/lib/voice/count-noun.ts`.
+- **Returns**: the count with its noun in the right number; a joined list ("A, B and C"). `joinList` past `max` prints the first `max` and "and N more"; `conjunction: null` is commas only, for names that may themselves contain "and" (league names).
+- **Anti-pattern**: `n === 1 ? "" : "s"` on a count noun, or a league or player list joined by hand. Lint "no hand-rolled count plural (use countNoun / pluralize)" in `evals/anti-patterns.test.ts` fails any new file with the pattern; the allowlist there (draft-only surfaces and verb agreement) only shrinks.
+- **Plan footer**: `otherPlansRead` names every other league up to `OTHER_PLANS_INLINE_MAX` (6), because the named line is as short and says which league is which; past it, counts by plan, plan first ("Patient build 7, Contender 7"), never "7 Patient build". No link out: the "Each league" list holds every name. Game Day (`email.ts`, `moves.ts`, `panel.ts`) counts through `countNoun`; `panel.ts` `andList` keeps its semicolon rule for items with commas and otherwise delegates to `joinList`; league names there use `conjunction: null`.
+- **Bug class avoided**: issue #633 (2026-12-13): "1 regular-season weeks left" on every league page in week 14. Issue #572 (2026-12-09 to 14): 14 league names joined with "and" on the plan card. Locked by `evals/copy-class.test.tsx` (real-league snapshot at week 14 plus a 20-league fixture).
 
 ### Client fetch errors (no raw "Failed to fetch" on a screen)
 

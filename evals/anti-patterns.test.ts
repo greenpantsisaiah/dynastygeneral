@@ -271,6 +271,19 @@ const RULES: Rule[] = [
       join(SRC, "lib", "strategy", "verdict", "format-odds.ts"),
     ],
   },
+  // Email list state reads through @/lib/email/subscriptions (issue #371):
+  // a sender that builds an opt-out kind inline checks the wrong list.
+  {
+    name: "no inline email opt-out kind (use @/lib/email/subscriptions)",
+    why: "Every sender checks its own list through optOutKinds / optedOutUsers / isSubscribed in src/lib/email/subscriptions.ts. An inline OPT_OUT.kind(...) read is a second opt-out scheme that skips per-list and stop-everything rows. Per CANONICAL_SOURCES.md \"Email list subscriptions\".",
+    pattern: /OPT_OUT\.kind\(/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "email", "unsubscribe.ts"),
+      join(SRC, "lib", "email", "subscriptions.ts"),
+    ],
+  },
   // Plan names print through planName (strategy/posture/plan.ts): the six
   // postures have ONE vocabulary (Isaiah, 2026-12-05). A literal "Patient
   // build" or "Win-now push" in another file is a copy of it that drifts.
@@ -300,6 +313,34 @@ const RULES: Rule[] = [
     allowFilePrefixes: [
       EVALS,
       join(SRC, "lib", "strategy", "archetypes", "schema.ts"),
+    ],
+  },
+  // A printed count picks its singular or plural through countNoun / pluralize
+  // (src/lib/voice/count-noun.ts). Issue #633: "1 regular-season weeks left"
+  // on every league page in week 14. The files below still carry a hand-rolled
+  // plural (draft-only surfaces, verb agreement, the brief's local helpers);
+  // the list only shrinks. A new file with the pattern fails.
+  {
+    name: "no hand-rolled count plural (use countNoun / pluralize)",
+    why: "A count noun's plural goes through countNoun / pluralize (voice/count-noun.ts), so every in-season surface prints \"1 week\", never \"1 weeks\". Per CANONICAL_SOURCES.md.",
+    pattern: /(?:===|!==|==)\s*1\s*\?\s*(?:""\s*:\s*"s"|"s"\s*:\s*"")/,
+    scan: { dir: SRC, ext: [".ts", ".tsx"] },
+    allowFilePrefixes: [
+      EVALS,
+      join(SRC, "lib", "voice", "count-noun.ts"),
+      join(SRC, "components", "league", "dashboard", "ev-trajectory-chart.tsx"),,
+      join(SRC, "components", "league", "draft-journal.tsx"),,
+      join(SRC, "components", "league", "draft-path-projector.tsx"),,
+      join(SRC, "components", "league", "posture-banner.tsx"),,
+      join(SRC, "components", "league", "same-path-threats.tsx"),,
+      join(SRC, "components", "league", "the-call", "the-call.tsx"),,
+      join(SRC, "lib", "email", "game-day", "panel.ts"),,
+      join(SRC, "lib", "email", "trade-desk", "render.ts"),,
+      join(SRC, "lib", "email", "trade-desk", "waivers.ts"),,
+      join(SRC, "lib", "players", "sanity.ts"),,
+      join(SRC, "lib", "strategy", "decision-synthesis", "synthesize.ts"),,
+      join(SRC, "lib", "strategy", "draft-progress", "analyze.ts"),,
+      join(SRC, "lib", "strategy", "pick-approach", "predict.ts"),
     ],
   },
   // A player's short name (the surname on a second mention or a tight line)

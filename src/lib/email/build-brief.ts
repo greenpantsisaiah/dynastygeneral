@@ -14,6 +14,7 @@ import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
 import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
+import { bracketSeeds } from "@/lib/strategy/verdict/bracket-sim";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
@@ -259,7 +260,8 @@ export async function buildBriefLeagues(args: {
           const bracket = { playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers };
           const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
           const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
-          let line = playoffStatusLine(st, opp?.owner_name ?? null);
+          const oppLabel = opp ? managerLabel(opp) : null;
+          let line = playoffStatusLine(st, oppLabel);
           let eliminated: DeskPlayoff["eliminated"] = null;
           if (st.kind === "eliminated") {
             // Out of the bracket: next season's read, never "nothing to set" (#265).
@@ -288,7 +290,7 @@ export async function buildBriefLeagues(args: {
             winners,
           });
           const odds = teamPlayoffOdds(po, { rosterId: me.roster_id, aheadWeek: resultsWeek + 1 });
-          playoff = { status: st, line, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null, eliminated, odds };
+          playoff = { status: st, line, seed: bracketSeeds(rosters)[me.roster_id] ?? null, opponent: oppLabel, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null, eliminated, odds };
           note = line;
         }
       }

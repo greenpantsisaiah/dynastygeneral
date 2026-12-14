@@ -20,7 +20,7 @@ import { emailedTradeRows, overlayEmailedTrades } from "../src/lib/decisions/ema
 import type { TradeItem } from "../src/lib/decisions/items";
 import { decisionItemHref } from "../src/lib/decisions/ids";
 import { leagueHref } from "../src/lib/email/trade-desk/render";
-import { tradeBy } from "../src/lib/email/trade-desk/deadline";
+import { tradeBy, tradeByAt } from "../src/lib/email/trade-desk/deadline";
 import { resolveMailingAddress } from "../src/lib/email/mailing-address";
 import { lintDecisionItems, BANNED_SUBJECT_LEAD, withoutScorePairs } from "../src/lib/email/trade-desk/lint";
 import { inactiveRosterIds } from "../src/lib/sleeper/manager-activity";
@@ -262,18 +262,21 @@ check("template version bumped for the Trade Desk", WEEKLY_BRIEF_TEMPLATE_VERSIO
 
 
 console.log("\n── desk1 review fixes ──");
-check("trade-by: week 12 is Thanksgiving, 11:30 AM CT", tradeBy(12, "2026-09-09")?.label === "Thu Nov 26, 11:30 AM CT");
-check("trade-by: week 13 is a Thursday night", tradeBy(13, "2026-09-09")?.label === "Thu Dec 3, 7:15 PM CT");
+// #620: Sleeper's deadline week is the last week trades are allowed (a trade went through Fri Dec 11 in a
+// week-14 league), so the safe time is that week's last game day at noon CT, never its Thursday kickoff.
+check("trade-by: week 12 is its Monday, noon CT", tradeBy(12, "2026-09-09")?.label === "Mon Nov 30, 12:00 PM CT", tradeBy(12, "2026-09-09")?.label);
+check("trade-by: week 13 is its Monday, noon CT", tradeBy(13, "2026-09-09")?.label === "Mon Dec 7, 12:00 PM CT");
+check("trade-by: week 14 (Dynasty Disasters) is still ahead on Fri Dec 11 (#620)", tradeByAt(14, "2026-09-09", new Date("2026-12-11T21:00:00Z"))?.passed === false && tradeByAt(14, "2026-09-09", new Date("2026-12-14T19:00:00Z"))?.passed === true);
 check("trade-by: no deadline or no start date prints no day", tradeBy(null, "2026-09-09") === null && tradeBy(12, null) === null);
 const dated = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL" });
-check("hero names the trade-by day", dated.text.includes("1 trade worth trying before Thu Nov 26, 11:30 AM CT."), dated.text.split("\n")[3]);
-check("card chip names the trade-by day", dated.text.includes("Trade before Thu Nov 26, 11:30 AM CT"));
+check("hero names the trade-by day", dated.text.includes("1 trade worth trying before Mon Nov 30, 12:00 PM CT."), dated.text.split("\n")[3]);
+check("card chip names the trade-by day", dated.text.includes("Trade before Mon Nov 30, 12:00 PM CT"));
 check("dated brief is lint clean", dated.lint.length === 0, dated.lint.join(" | "));
-const late = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-26T20:23:00Z") });
-check("a send after the trade-by time drops that trade", !late.text.includes("before Thu Nov 26") && !late.text.includes("WORTH TRYING"), late.text.split("\n")[3]);
+const late = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-30T20:23:00Z") });
+check("a send after the trade-by time drops that trade", !late.text.includes("before Mon Nov 30") && !late.text.includes("WORTH TRYING"), late.text.split("\n")[3]);
 check("past-deadline brief is lint clean", late.lint.length === 0, late.lint.join(" | "));
 const early = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-24T13:00:00Z") });
-check("a send before the trade-by time keeps the trade", early.text.includes("1 trade worth trying before Thu Nov 26, 11:30 AM CT."));
+check("a send before the trade-by time keeps the trade", early.text.includes("1 trade worth trying before Mon Nov 30, 12:00 PM CT."));
 check("playoffs tile leads with the range label", /Playoffs: (Favorite|In the hunt|Bubble|Long shot|No chance) \(/.test(pro.text));
 check("one player per card: no other-piece line", !pro.text.includes("other piece worth moving"));
 const cardVoices = pro.text.split("\n").filter((l) => /^  (Strategist|Moneyballer|Gambler) · /.test(l));

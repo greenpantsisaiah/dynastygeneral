@@ -25,7 +25,7 @@ import type { Panel, Stance, VoiceName } from "@/lib/strategy/verdict/voices";
 import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
-import { tradeBy, type TradeBy } from "./deadline";
+import { tradeByAt, tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
 import { rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
@@ -93,6 +93,10 @@ export interface DeskPlayoff {
   status: PlayoffStatus;
   /** playoffStatusLine for the week ahead. */
   line: string;
+  /** Regular-season seed (1 = top, bracketSeeds, Sleeper's order), the one the bye and the path read. */
+  seed?: number | null;
+  /** This week's opponent as managerLabel prints it; null on a bye, an open reseed slot or no game. */
+  opponent?: string | null;
   /** The playoff game played in the results week, when there was one. */
   result: PlayoffResult | null;
   /**
@@ -260,8 +264,10 @@ export function buildTradeDeskModel(args: {
   // (issue #326): "Send it before Thu Dec 10, 7:15 PM CT, the week 14 deadline."
   const leagues = args.leagues.map((l0) => {
     const l = withReopenDate(l0, args.seasonStartDate);
-    const by = l.verdict?.trade_window.open ? tradeBy(l.verdict.trade_window.deadline_week, args.seasonStartDate) : null;
+    const by = l.verdict?.trade_window.open ? tradeByAt(l.verdict.trade_window.deadline_week, args.seasonStartDate, args.now) : null;
     if (!by || !l.week?.shifts.some((s) => s.role === "seller" && s.action)) return l;
+    // Past the safe trade-by: the cards already stand down, so the seller lines carry no offer either.
+    if (by.passed) return { ...l, week: { ...l.week, shifts: l.week.shifts.map((s) => (s.role === "seller" && s.action ? { ...s, action: null, action_players: [] } : s)) } };
     // Once per league, on the first seller line: two seller lines in one
     // league each carrying it rendered the same sentence twice and blocked the
     // brief (2026-12-02 Send now).
@@ -278,7 +284,7 @@ export function buildTradeDeskModel(args: {
     ? args.leagues.flatMap((l) => {
         const best = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
         return best
-          ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims.length) }]
+          ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims) }]
           : [];
       })
     : [];

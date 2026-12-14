@@ -153,7 +153,7 @@ import {
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
 import { PlanCardView } from "@/components/league/plan-card";
-import { planCardFor, planDots } from "@/lib/email/trade-desk/plans";
+import { otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
@@ -265,6 +265,7 @@ import type {
   RankedArchetype,
   Position,
 } from "@/lib/strategy/archetypes/schema";
+import { countNoun } from "@/lib/voice/count-noun";
 
 type PageProps = {
   params: Promise<{ leagueId: string }>;
@@ -2299,16 +2300,10 @@ async function LeagueHub({
   // The keep-or-sell card reads the same call the plan card's sale test reads,
   // so the two cards never disagree on hold or sell (issue #564).
   const keepOrSell = contendOrSell
-    ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null })
+    ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null, now: new Date() })
     : null;
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
-  const planOthers = (() => {
-    const others = (weekInputs?.leagues ?? []).filter((l) => l.leagueId !== leagueId && l.plan && l.plan.category !== "balanced");
-    if (!others.length || !planRead) return null;
-    const byPlan = new Map<string, string[]>();
-    for (const l of others) byPlan.set(l.plan!.name, [...(byPlan.get(l.plan!.name) ?? []), l.leagueName]);
-    return `Your other plans: ${[...byPlan].map(([name, names]) => `${names.join(" and ")} (${name})`).join(", ")}.`;
-  })();
+  const planOthers = planRead ? otherPlansForLeague(weekInputs?.leagues ?? [], leagueId) : null;
   const ownerNameByRoster = new Map(
     (leagueSnapshot?.rosters ?? []).map((r) => [r.roster_id, managerLabel(r)] as const),
   );
@@ -2345,7 +2340,7 @@ async function LeagueHub({
                     const parts: string[] = [];
                     if (lastVisitPicksMadeTotal > 0) {
                       parts.push(
-                        `${lastVisitPicksMadeTotal} new pick${lastVisitPicksMadeTotal === 1 ? "" : "s"}`,
+                        `${countNoun(lastVisitPicksMadeTotal, "new pick")}`,
                       );
                     }
                     if (
@@ -2636,6 +2631,7 @@ async function LeagueHub({
               standing={standing}
               totalTeams={totalRosters}
               verdict={contendOrSell}
+              playoff={weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null}
               call={
                 weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
@@ -2698,7 +2694,7 @@ async function LeagueHub({
           {diagnose && issues && (
             <div className="mt-4 rounded-lg border border-danger/60 bg-danger/5 p-4">
               <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-danger">
-                Diagnose · {issues.length} issue{issues.length === 1 ? "" : "s"} captured
+                Diagnose · {countNoun(issues.length, "issue")} captured
               </div>
               {issues.length === 0 ? (
                 <p className="mt-2 text-xs text-muted">
@@ -2764,7 +2760,7 @@ async function LeagueHub({
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-danger">
                 Engine integrity issue · {bannerSevere.length} severe
                 {integrityReport.warning_count > 0
-                  ? ` + ${integrityReport.warning_count} warning${integrityReport.warning_count === 1 ? "" : "s"}`
+                  ? ` + ${countNoun(integrityReport.warning_count, "warning")}`
                   : ""}
               </div>
               <ul className="mt-2 space-y-1 text-xs text-muted">
@@ -3288,7 +3284,7 @@ async function LeagueHub({
                     hasChanges={lastVisitPicksMadeByUser > 0}
                     changeHint={
                       lastVisitPicksMadeByUser > 0
-                        ? `${lastVisitPicksMadeByUser} pick${lastVisitPicksMadeByUser === 1 ? "" : "s"} added since you were last here`
+                        ? `${countNoun(lastVisitPicksMadeByUser, "pick")} added since you were last here`
                         : undefined
                     }
                   >
@@ -3572,6 +3568,7 @@ async function LeagueHub({
                         ? seasonQuickPrompts({
                             kind: leagueKind(league),
                             tradeOpen: contendOrSell?.trade_window.open ?? true,
+                            bracket: weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff?.status.kind ?? null,
                           })
                         : null
                     }

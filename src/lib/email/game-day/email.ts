@@ -17,6 +17,7 @@ import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import type { TradeItem } from "@/lib/decisions/items";
 import { lineupPageHref, lintLineupLinks } from "./links";
 import { renderForecastHtml, renderForecastText, renderRootHtml, renderRootText } from "./games";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export const GAME_DAY_TEMPLATE_VERSION = "2026-12-13.gameday17s";
 
@@ -61,7 +62,6 @@ function dateLabel(d: Date): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" }).format(d).replace(",", "");
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const ctClock = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(d);
 const sameCtDay = (a: Date, b: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(a) === new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(b);
 
@@ -81,7 +81,7 @@ export function heroHeadline(a: MovesArgs): string {
   const asOf = p.leagues[0]?.asOf ?? null;
   const when = at ? `${asOf && !sameCtDay(at, asOf) ? `${new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(at)} ` : ""}${ctClock(at)} CT` : "kickoff";
   const allSame = s.moves.every((m) => m.at === first.at);
-  const count = s.moves.length === 1 ? `1 lineup move by ${when}.` : allSame ? `${plural(s.moves.length, "lineup move")} by ${when}.` : `${plural(s.moves.length, "lineup move")}, the first by ${when}.`;
+  const count = s.moves.length === 1 ? `1 lineup move by ${when}.` : allSame ? `${countNoun(s.moves.length, "lineup move")} by ${when}.` : `${countNoun(s.moves.length, "lineup move")}, the first by ${when}.`;
   const top = swingLeague(p.leagues);
   return tidy(`${count}${top ? ` ${top.leagueName.trim()} is your playoff game.` : ""}`);
 }
@@ -90,8 +90,8 @@ export function heroHeadline(a: MovesArgs): string {
 export function heroSubline(a: MovesArgs): string {
   const s = movesSummary(a);
   const rows = ifOutRows(s.checks).length;
-  const check = rows ? `${s.moves.length ? "Then one" : "One"} ${s.checks[0].by} inactives check for ${plural(rows, "game-time call")}.` : "";
-  const open = [s.claims.length ? plural(s.claims.length, "waiver claim") : "", s.trades.length ? `${plural(s.trades.length, "trade")} worth sending` : ""].filter(Boolean);
+  const check = rows ? `${s.moves.length ? "Then one" : "One"} ${s.checks[0].by} inactives check for ${countNoun(rows, "game-time call")}.` : "";
+  const open = [s.claims.length ? countNoun(s.claims.length, "waiver claim") : "", s.trades.length ? `${countNoun(s.trades.length, "trade")} worth sending` : ""].filter(Boolean);
   const also = open.length ? `${check ? "Also open" : "Open"}: ${open.join(" and ")}.` : "";
   const line = [check, also].filter(Boolean).join(" ");
   return line || heroSubLine(a.panel);
