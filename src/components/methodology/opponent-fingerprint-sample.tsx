@@ -132,7 +132,8 @@ export function OpponentFingerprintSample() {
                 <text
                   x={x}
                   y={H - 6}
-                  fontSize={8}
+                  fontSize={10}
+                  className="text-[18px] sm:text-[10px]"
                   textAnchor="middle"
                   fill="var(--muted-2)"
                   fontFamily="ui-monospace, monospace"
@@ -145,7 +146,8 @@ export function OpponentFingerprintSample() {
           <text
             x={4}
             y={PAD_Y_TOP + 4}
-            fontSize={8}
+            fontSize={10}
+                  className="hidden sm:inline sm:text-[10px]"
             fill="var(--warning)"
             fontFamily="ui-monospace, monospace"
             style={{ letterSpacing: "0.14em", textTransform: "uppercase" }}
@@ -155,7 +157,8 @@ export function OpponentFingerprintSample() {
           <text
             x={4}
             y={H - PAD_Y_BOTTOM + 4}
-            fontSize={8}
+            fontSize={10}
+                  className="hidden sm:inline sm:text-[10px]"
             fill="var(--success)"
             fontFamily="ui-monospace, monospace"
             style={{ letterSpacing: "0.14em", textTransform: "uppercase" }}

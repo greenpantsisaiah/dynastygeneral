@@ -411,9 +411,9 @@ question: should I trade for Bijan Robinson?`}
               </li>
               <li>
                 <span className="font-semibold">OL transitions and OC tenure not fully ingested.</span>{" "}
-                The team_signals table that powers Coaching Continuity
+                The team data that powers Coaching Continuity
                 is mid-calibration. The dial reads as neutral until
-                the table is complete.
+                that data is complete.
               </li>
               <li>
                 <span className="font-semibold">FantasyPros wins us on 3-year.</span>{" "}

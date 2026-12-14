@@ -153,7 +153,7 @@ export default function HowItWorksPage() {
             >
               <p>
                 Every chat turn includes a fresh context block (your roster,
-                the system_decision the card just produced, the window
+                the call the card just made, the window
                 frame, your pick schedule). The coach IS the system. No
                 "the system recommended X but I think Y" splits.
               </p>

@@ -284,6 +284,22 @@ async function signIn(page) {
     await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
     return;
   }
+  // A one-time sign-in link can expire or be used before the click lands
+  // (2026-12-14, PR #655: "That sign-in link expired"). That is the test's
+  // setup failing, not the product: ask for a fresh link, up to 3 times.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await signInOnce(page);
+      return;
+    } catch (err) {
+      const expired = /\/login\?error=/.test(page.url());
+      if (!expired || attempt >= 3) throw err;
+      console.log(`  sign-in link expired (attempt ${attempt}), requesting a new one`);
+    }
+  }
+}
+
+async function signInOnce(page) {
   const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
     headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
   });
@@ -440,7 +456,93 @@ async function lineupPageJourney(page, width, id, nameRe) {
   return problems;
 }
 
+/**
+ * Visual sweep (Isaiah, 2026-12-14: "Shouldn't we be automatically visually
+ * checking on both mobile and desktop every time we ship something?"). Every
+ * page a user can reach gets the layout check, the sideways-scroll check and
+ * the error-boundary check, at phone and desktop, on every PR preview and
+ * nightly on production. A new user-facing page goes in one of these lists;
+ * evals/journey-sweep.test.ts fails when a page route is in neither list nor
+ * SWEEP_SKIP.
+ */
+const SWEEP_PUBLIC = [
+  "/", "/pricing", "/how-it-works", "/built-by", "/changelog", "/methodology",
+  "/library", "/library/:first", "/scoreboard", "/scoreboard/methodology",
+  "/vs-fantasypros", "/privacy", "/terms", "/login", "/connect", "/scout",
+  "/scout/:user", "/my-league", "/my-league/:user", "/share/ev-bank",
+];
+const SWEEP_SIGNED_IN = [
+  "/home", "/account", "/account/shared-verdicts", "/leagues", "/rankings",
+  "/soundboard", "/leagues/:league", "/leagues/:league/coach",
+  "/leagues/:league/aar", "/leagues/:league/pick", "/leagues/:league/trade",
+  "/leagues/:league/strategy", "/lineup/:league",
+];
+/** Routes the sweep leaves out on purpose, with the reason. */
+const SWEEP_SKIP = {
+  "/admin/email": "team-only admin page",
+  "/admin/evaluate": "team-only admin page",
+  "/admin/feedback": "team-only admin page",
+  "/admin/growth": "team-only admin page",
+  "/admin/signals/players": "team-only admin page",
+  "/admin/signals/teams": "team-only admin page",
+  "/soundboard/admin": "team-only admin page",
+  "/t/[code]": "tracking redirect, renders nothing",
+};
+
+async function sweepPath(page, path) {
+  if (path === "/library/:first") {
+    await open(page, "/library", { waitUntil: "networkidle", timeout: 60_000 });
+    const href = await page.locator("a[href^='/library/']").first().getAttribute("href").catch(() => null);
+    if (!href) return [];
+    return [href];
+  }
+  return [path.replace(":user", USER).replace(":league", LEAGUES[0] || "")];
+}
+
+async function sweep(page, paths) {
+  const problems = [];
+  for (const raw of paths) {
+    for (const path of await sweepPath(page, raw)) {
+      try {
+        await open(page, path, { waitUntil: "networkidle", timeout: 90_000 });
+      } catch (err) {
+        problems.push(`${path}: did not load (${err.message.split("\n")[0]})`);
+        continue;
+      }
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(`${path}: ${p}`);
+      }
+      const layout = await page.evaluate(layoutLint, {}).catch((e) => [`layout check crashed: ${e.message}`]);
+      for (const l of layout) problems.push(`${path}: layout ${l}`);
+      const slug = path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "root";
+      await page.screenshot({ path: join(OUT, `sweep-${slug}-${page.viewportSize().width}.png`), fullPage: true }).catch(() => {});
+    }
+  }
+  return problems;
+}
+
 const JOURNEYS = [
+  {
+    id: "sweep-public-pages",
+    pillar: "marketing-site",
+    sweep: true,
+    story: "Every page a signed-out visitor can reach reads clean on a phone and a laptop: no text over text, nothing cut off, no code in the copy.",
+    async run(page) {
+      return sweep(page, SWEEP_PUBLIC);
+    },
+  },
+  {
+    id: "sweep-signed-in-pages",
+    pillar: "home",
+    signedIn: true,
+    sweep: true,
+    story: "Every page a signed-in manager can reach reads clean on a phone and a laptop.",
+    async run(page) {
+      await signIn(page);
+      return sweep(page, SWEEP_SIGNED_IN);
+    },
+  },
   {
     id: "signed-in-home",
     pillar: "home",
@@ -832,8 +934,10 @@ const JOURNEYS = [
       // text cut off or off the screen, unreadable sizes, code leaking into
       // copy, broken images (scripts/lib/layout-lint.cjs). Isaiah 2026-12-14:
       // "visual checking of the UI to make sure text isn't overlapping/breaking".
-      const layout = await page.evaluate(layoutLint, {}).catch((e) => [`layout check crashed: ${e.message}`]);
-      for (const l of layout) problems.push(`layout ${l}`);
+      if (!j.sweep) {
+        const layout = await page.evaluate(layoutLint, {}).catch((e) => [`layout check crashed: ${e.message}`]);
+        for (const l of layout) problems.push(`layout ${l}`);
+      }
       const shot = join(OUT, `${j.id}-${w.name}.png`);
       await page.screenshot({ path: shot, fullPage: false }).catch(() => {});
       await ctx.close();

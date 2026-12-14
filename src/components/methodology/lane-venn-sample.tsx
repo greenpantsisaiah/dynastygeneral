@@ -99,6 +99,7 @@ export function LaneVennSample() {
                   x={c.labelX}
                   y={c.labelY}
                   fontSize={11}
+                  className="text-[15px] sm:text-[11px]"
                   fill={c.stroke}
                   fontFamily="ui-monospace, monospace"
                   textAnchor="middle"
@@ -121,6 +122,7 @@ export function LaneVennSample() {
               x={INTERSECTION_LABEL.x}
               y={INTERSECTION_LABEL.y - 8}
               fontSize={10}
+              className="text-[15px] sm:text-[10px]"
               fill="var(--foreground)"
               fontFamily="ui-monospace, monospace"
               textAnchor="middle"

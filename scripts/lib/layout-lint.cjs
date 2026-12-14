@@ -149,9 +149,14 @@ function layoutLint(opts) {
 
   // tiny: text a phone reader cannot read.
   for (const host of textHosts) {
-    const px = parseFloat(getComputedStyle(host).fontSize);
+    let px = parseFloat(getComputedStyle(host).fontSize);
+    // SVG text scales with its viewBox: measure what the reader sees.
+    const svg = host.closest && host.closest("svg");
+    if (svg && svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width) {
+      px *= svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+    }
     if (px && px < o.minFontPx) {
-      push("tiny", `"${short(host.innerText)}" is ${px}px`);
+      push("tiny", `"${short(host.innerText || host.textContent || "")}" is ${Math.round(px * 10) / 10}px`);
       break;
     }
   }
@@ -178,16 +183,16 @@ function layoutLint(opts) {
     while (el.parentElement && el !== document.body && /^(inline|contents)$/.test(getComputedStyle(el).display)) el = el.parentElement;
     blocks.add(el);
   }
-  const fullText = Array.from(blocks).map((el) => el.innerText || "");
   const brokenSeen = new Set();
-  for (const t of fullText) {
+  for (const el of blocks) {
+    const t = el.closest("pre, code, kbd, samp") ? "" : el.innerText || "";
     for (const [re, label] of BROKEN) {
       const m = t.match(re);
       if (!m || brokenSeen.has(label)) continue;
       // Email addresses and URLs legitimately carry underscores.
       if (label === "snake_case id" && /[@/]|\.(com|app|org)/.test(t)) continue;
       brokenSeen.add(label);
-      push("broken-text", `${label} in "${short(t)}"`);
+      push("broken-text", `${label} "${m[0].trim()}" in "${short(t.slice(Math.max(0, (m.index || 0) - 20)))}"`);
     }
   }
 
