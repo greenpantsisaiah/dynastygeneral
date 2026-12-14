@@ -22,6 +22,6 @@ Month-to-date: $0 spent, $200 committed, of the $500 hard ceiling.
 | 2026-12-10 | growth-paid | EXP-M2 msg-test-1 (bet 1, $60 a week cap, plan approved 2026-12-08). Week stop hit 2026-12-11 07:09 CT and the ad set was paused | Meta (own account) | 17.67 | Isaiah, plan approval 2026-12-08 | 173.72 |
 | 2026-12-11 | growth-paid | Committed, not spent: Dec 14 to 20 at $60 (about $30 headline test, about $30 scout ad to /my-league) | Meta (own account) | 0 (60 committed) | Isaiah, decision card 2026-12-10 9:23 PM CT | 173.72 |
 
-Month-to-date (2026-12-11): $173.72 charged ($131.53 delivered plus $42.49 Mako balance awaiting refund), $60 committed for Dec 14 to 20, of the $500 hard ceiling. Signups that connected a league from paid traffic: 0.
+Month-to-date (2026-12-11): $173.72 charged ($131.23 delivered plus $42.49 Mako balance awaiting refund; delivered = Mako $71.37 (113.86 - 42.49) + own account $42.19 + $17.67 this week), $60 committed for Dec 14 to 20, of the $500 hard ceiling. Signups that connected a league from paid traffic: 0.
 
 Known recurring costs not yet measured: Anthropic API for Coach and briefings (estimate about $12 per Pro user per month, see `src/lib/budget.ts` counters), Vercel, Supabase, Upstash. The chief of staff replaces these estimates with billed numbers once Isaiah connects billing exports.
