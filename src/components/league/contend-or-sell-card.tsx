@@ -15,6 +15,7 @@ import { titleRankWords } from "@/lib/strategy/verdict/title-race";
 import { formatShare } from "@/lib/strategy/verdict/format-odds";
 import { STANCE_SCORE, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { keepOrSellView, type KeepOrSellView } from "@/lib/decisions/keep-or-sell-view";
+import { countNoun } from "@/lib/voice/count-noun";
 import { provenanceLines } from "@/lib/strategy/verdict/provenance";
 
 const VOICE: Record<VoiceName, { label: string; dot: string; text: string }> = {
@@ -34,7 +35,7 @@ const MIN_VALUE_SAVED = 2;
  */
 const avgTeam = (v: ContendOrSellVerdict) => `an average team has ${formatShare(v.league.fair_title_share)}`;
 const pp = (d: number) => `${Math.abs(d * 100).toFixed(1)} pts`;
-const valuePts = (n: number) => `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`;
+const valuePts = (n: number) => countNoun(Math.round(n), "value point");
 
 /**
  * `view` is the week's one call read onto this card (`keepOrSellView`, issue
@@ -178,7 +179,7 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
           {v.provenance.sims.toLocaleString()}{" "}simulated seasons from this season&apos;s weekly scores. Each team&apos;s
           weekly mean is shrunk {v.provenance.shrink_games} games toward the league average of{" "}
           {v.provenance.league_mean.toFixed(1)} pts; weekly luck sd {v.provenance.weekly_sd.toFixed(1)} pts;{" "}
-          {v.provenance.weeks_remaining} regular-season weeks left; {v.provenance.playoff_teams}-team bracket.{" "}
+          {countNoun(v.provenance.weeks_remaining, "regular-season week")} left; {v.provenance.playoff_teams}-team bracket.{" "}
           {v.horizon === "this_season"
             ? "Redraft rosters reset after the season, so the call reads only this season's odds; no offseason value is counted."
             : "Value decay reads the position age curve."}{" "}

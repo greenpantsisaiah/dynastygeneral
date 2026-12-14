@@ -51,6 +51,7 @@ import type {
 } from "./types";
 import { NEUTRAL_SYNTHESIS_DIALS } from "./types";
 import { detectPlaysEnabledBy } from "../plays/detect";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const POSITION_LABEL: Record<Position, string> = {
   QB: "QB",
@@ -1187,15 +1188,15 @@ function buildCandidates(
       const pctText = survivalPct != null ? ` (${survivalPct}% survives)` : "";
       if (availability === "likely_here") {
         if (gapToNext >= 0) {
-          return `ADP ${adpRounded} puts him ${gapToNext} pick${gapToNext === 1 ? "" : "s"} past your next slot (${nextUserPickNo}). Gap opponents do not need this position; should still be there${pctText}.`;
+          return `ADP ${adpRounded} puts him ${countNoun(gapToNext, "pick")} past your next slot (${nextUserPickNo}). Gap opponents do not need this position; should still be there${pctText}.`;
         }
-        return `ADP ${adpRounded} is ${pastConsensus} pick${pastConsensus === 1 ? "" : "s"} past consensus and gap opponents do not target his position; survival likely${pctText}.`;
+        return `ADP ${adpRounded} is ${countNoun(pastConsensus, "pick")} past consensus and gap opponents do not target his position; survival likely${pctText}.`;
       }
       if (availability === "coin_flip") {
         if (gapToNext >= 0) {
           return `ADP ${adpRounded} is at or near your next slot (${nextUserPickNo}). Coin flip whether he survives the gap${pctText}; not safe to skip without a backup.`;
         }
-        return `ADP ${adpRounded} is ${pastConsensus} pick${pastConsensus === 1 ? "" : "s"} past consensus, but gap opponents target this position. Coin flip whether he survives${pctText}.`;
+        return `ADP ${adpRounded} is ${countNoun(pastConsensus, "pick")} past consensus, but gap opponents target this position. Coin flip whether he survives${pctText}.`;
       }
       // probably_gone
       return `ADP ${adpRounded} is at-or-before your slot AND gap opponents target his position. Fragile-to-gone${pctText}.`;
@@ -1900,7 +1901,7 @@ function buildEmergencyTradeUp(
   const slotsRounded = Math.max(1, Math.round(slotsAhead));
   const slotWord = slotsRounded === 1 ? "1 slot" : `${slotsRounded} slots`;
   return {
-    reasoning: `${winner.player.name} (ADP ${Math.round(winner.player.adp)}) goes ~${slotsRounded} pick${slotsRounded === 1 ? "" : "s"} before your ${current.pick_label}. Real risk he's gone; trading up ${slotWord} locks him.`,
+    reasoning: `${winner.player.name} (ADP ${Math.round(winner.player.adp)}) goes ~${countNoun(slotsRounded, "pick")} before your ${current.pick_label}. Real risk he's gone; trading up ${slotWord} locks him.`,
     target_picks: [],
   };
 }
@@ -2060,7 +2061,7 @@ export function synthesizeDecision(args: {
       framingParts.push(`${c.player.name} would be your top call by value`);
       if (gapPicks != null && gapPicks > 0) {
         framingParts.push(
-          `(${c.position}, ADP ${Math.round(adp as number)}, ${gapPicks} pick${gapPicks === 1 ? "" : "s"} past consensus)`,
+          `(${c.position}, ADP ${Math.round(adp as number)}, ${countNoun(gapPicks, "pick")} past consensus)`,
         );
       } else {
         framingParts.push(`(${c.position}, ADP ${adp != null ? Math.round(adp) : "?"})`);
@@ -2165,7 +2166,7 @@ export function synthesizeDecision(args: {
     // options. Names both.
     why.push(
       gap != null
-        ? `Cluster: ${nextUserPick.pick_label} is ${gap} pick${gap === 1 ? "" : "s"} away. You can lock the more fragile asset now and fill the other hole at ${nextUserPick.pick_label}, OR take the safer earned-value play and fill positions at ${nextUserPick.pick_label}.`
+        ? `Cluster: ${nextUserPick.pick_label} is ${countNoun(gap, "pick")} away. You can lock the more fragile asset now and fill the other hole at ${nextUserPick.pick_label}, OR take the safer earned-value play and fill positions at ${nextUserPick.pick_label}.`
         : `Cluster: refill window opens at ${nextUserPick.pick_label}. You can lock the more fragile asset now and fill the other hole at ${nextUserPick.pick_label}, OR take the safer earned-value play and fill positions at ${nextUserPick.pick_label}.`,
     );
     // Cluster sequencing bullet. Fires when the lean and the next

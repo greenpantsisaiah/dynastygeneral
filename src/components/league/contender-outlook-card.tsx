@@ -13,6 +13,7 @@ import {
   tierLabel,
   tierLabelFuzzy,
 } from "@/lib/strategy/contender-outlook/types";
+import { countNoun } from "@/lib/voice/count-noun";
 
 // Stage-conditional copy. The auditor framework flags conclusive tier
 // labels as false precision below pick 5; per-year tier chips and the
@@ -92,7 +93,7 @@ export function ContenderOutlookCard({
   // false precision; the math is right but the framing earned no tier.
   const header =
     stage === "forming"
-      ? `${STAGE_HEADER.forming} · ${outlook.anchor_count} anchor${outlook.anchor_count === 1 ? "" : "s"}`
+      ? `${STAGE_HEADER.forming} · ${countNoun(outlook.anchor_count, "anchor")}`
       : stage === "trending"
         ? `${STAGE_HEADER.trending} · trending ${tierLabel(peak.tier).toLowerCase()} by ${peak.season}`
         : `Peak ${peak.season} · ${tierLabelFuzzy(peak.tier, peak.score)} (${peak.score}/100)`;

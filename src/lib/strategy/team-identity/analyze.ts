@@ -23,6 +23,7 @@ import type {
   RiskFingerprint,
   TeamIdentity,
 } from "./types";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const SCORING_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 
@@ -287,9 +288,9 @@ export function analyzeTeamIdentity(args: {
   else if (total_inflection_windows <= 3) riskTier = "moderate";
   else riskTier = "high";
   const riskParts: string[] = [];
-  if (aging_cliff_count > 0) riskParts.push(`${aging_cliff_count} aging cliff${aging_cliff_count === 1 ? "" : "s"}`);
-  if (post_injury_count > 0) riskParts.push(`${post_injury_count} post-injury return${post_injury_count === 1 ? "" : "s"}`);
-  if (rookie_debut_count > 0) riskParts.push(`${rookie_debut_count} rookie debut${rookie_debut_count === 1 ? "" : "s"}`);
+  if (aging_cliff_count > 0) riskParts.push(`${countNoun(aging_cliff_count, "aging cliff")}`);
+  if (post_injury_count > 0) riskParts.push(`${countNoun(post_injury_count, "post-injury return")}`);
+  if (rookie_debut_count > 0) riskParts.push(`${countNoun(rookie_debut_count, "rookie debut")}`);
   const risk: RiskFingerprint = {
     aging_cliff_count,
     post_injury_count,
