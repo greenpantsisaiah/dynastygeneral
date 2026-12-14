@@ -359,6 +359,7 @@ export function WeekTable({
   rows,
   summary,
   week,
+  weekLabel,
   leagueHref,
   recHref,
   calls,
@@ -370,6 +371,8 @@ export function WeekTable({
   allLeaguesHref: string;
   summary: string | null;
   week: number;
+  /** "Week 12 final" when the clock is past that week's games; defaults to "Week {week}". */
+  weekLabel?: string;
   leagueHref: (leagueId: string) => string;
   /** Anchor of this league's first card on the home, or the league page. */
   recHref: (leagueId: string) => string;
@@ -378,7 +381,7 @@ export function WeekTable({
     <section className="rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
-          Week {week} across your {rows.length} league{rows.length === 1 ? "" : "s"}
+          {weekLabel ?? `Week ${week}`} across your {rows.length} league{rows.length === 1 ? "" : "s"}
         </h2>
         <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
           All my leagues →
@@ -1004,6 +1007,7 @@ export function DecisionHome({
             rows={rows}
             summary={digest.week_summary}
             week={rows[0].week}
+            weekLabel={digest.results_week_label}
             leagueHref={hrefs.league}
             calls={calls}
             allLeaguesHref={hrefs.allLeagues}

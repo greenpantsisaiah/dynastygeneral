@@ -72,7 +72,7 @@ check("no short buyer names the position", !!sb?.reason.startsWith("No team is s
 const sv = call(league("sell", ["sell", "sell", "push"], [cand({ stances: ["sell", "sell", "push"], value_now: 0.3 })]));
 check("value_now under 1 says the player is worth too little", !!sv?.reason.includes("worth under 1 value point"), sv?.reason);
 const sl = call(league("sell", ["sell", "sell", "push"], [cand({ stances: ["sell", "sell", "push"], value_lost: 1 })]));
-check("small offseason drop names the floor", !!sl?.reason.includes("avoids under 3 value points"), sl?.reason);
+check("small offseason drop names the floor", !!sl?.reason.includes("avoids about 1 value point of offseason drop, under the 3 it takes"), sl?.reason);
 const na = call(league("sell", ["sell", "sell", "push"], [cand({ stances: ["sell", "sell", "push"], buyers: [shortNoAsk] })]));
 check("short buyer with no fair return says there is nothing concrete to ask for", !!na?.reason.includes("nothing concrete to ask for"), na?.reason);
 // Past the trade-by time cardFor drops the card first; the reason must say

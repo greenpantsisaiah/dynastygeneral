@@ -51,6 +51,9 @@ export function computeLastVisitDelta(args: {
     my_roster_size: number;
     my_position_counts?: Partial<Record<string, number>>;
     my_league_rank?: number | null;
+    // True once the league's draft is complete. Value vs ADP is a
+    // draft-time metric and never prints after it (issue #216).
+    draft_complete?: boolean;
   };
 }): LastVisitDelta {
   const { prior, now } = args;
@@ -84,7 +87,9 @@ export function computeLastVisitDelta(args: {
     now.standing_call_id != null &&
     prior.standing_call_id !== now.standing_call_id;
   const ev_bank_delta =
-    prior.ev_bank_total != null && now.ev_bank_total != null
+    !now.draft_complete &&
+    prior.ev_bank_total != null &&
+    now.ev_bank_total != null
       ? round2(now.ev_bank_total - prior.ev_bank_total)
       : null;
   const position_count_deltas: Partial<Record<string, number>> = {};

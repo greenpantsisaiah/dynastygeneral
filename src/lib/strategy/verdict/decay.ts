@@ -62,3 +62,15 @@ export function offseasonValueDecay(args: {
     value_later: valueLater,
   };
 }
+
+/**
+ * The one way a drop in value points is worded: "about 2 value points",
+ * "about 1 value point", "under 1 value point". Rounded from the same
+ * `value_lost` every surface reads, so one player's drop prints one number
+ * (issue #570: "under 3", "about 2" and "about 1" for one loss).
+ */
+export function dropPointsWords(lost: number): string {
+  const n = Math.round(lost);
+  if (n < 1) return "under 1 value point";
+  return `about ${n} value point${n === 1 ? "" : "s"}`;
+}
