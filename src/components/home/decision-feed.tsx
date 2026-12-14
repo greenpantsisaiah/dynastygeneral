@@ -392,7 +392,7 @@ export function WeekTable({
           return (
             <li key={r.id} id={r.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5">
               <a href={leagueHref(r.league_id ?? "")} className="group min-w-0 text-foreground">
-                <span className="block truncate text-sm font-semibold group-hover:underline">
+                <span className="block text-sm leading-tight [overflow-wrap:anywhere] font-semibold group-hover:underline">
                   {r.league_name} <span className="text-muted-2">›</span>
                 </span>
                 <span className="text-[11px] text-muted-2">
