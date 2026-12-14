@@ -232,7 +232,7 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   const after = waiverClaims({ ...args, projectedOf: proj, onHold: (h) => holds.push(h) }).find((x) => x.add.id === MAC);
   check("with projections: no 'add Mac Jones, drop Jalen McMillan'", !after || after.drop?.id !== "11618", after ? `${after.add.name} / ${after.drop?.name}` : "no claim");
   check("every drop candidate is projected to score, so the stash is not made", !after, after ? `${after.add.name} / ${after.drop?.name}` : "");
-  check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan.", holds[0]?.line);
+  check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan, projected for 3.2 points a week.", holds[0]?.line);
   check("app hold prefill states the call without citing a brief", holds.length === 1 && holdAsk(holds[0], { from: "app" }).startsWith("No claim in Europa, keep Jalen McMillan.") && holdAsk(holds[0]).startsWith("The brief says no claim"), holds[0] ? holdAsk(holds[0], { from: "app" }) : "");
   // Two stashes withdrawn in one league print one line (live Dec 4: Europa showed Mac Jones and Pat Freiermuth as two cards).
   const FREI = "7600";
