@@ -19,6 +19,7 @@
 
 import type { LastVisitFingerprint } from "./cookie";
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type PlanSnipe = {
   player_id: string;
@@ -145,7 +146,7 @@ function composeAcknowledgment(
     const picksBefore = picksBeforeYou(s.pick_no, snap);
     const beforePart =
       picksBefore != null && picksBefore > 0
-        ? `, ${picksBefore} pick${picksBefore === 1 ? "" : "s"} before yours`
+        ? `, ${countNoun(picksBefore, "pick")} before yours`
         : "";
     if (s.drafted_by_owner) {
       return `${s.drafted_by_owner} took ${s.player_name}${beforePart}. The call below already accounts for it.`;

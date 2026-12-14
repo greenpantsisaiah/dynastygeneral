@@ -27,6 +27,7 @@
 
 import type { PostureCategory } from "./types";
 import { postureFromRanks } from "./rules";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export const PLAN_NAME: Record<PostureCategory, string> = {
   contender: "Contender",
@@ -162,7 +163,7 @@ export function distanceToNextPlan(args: {
 /** "6th in roster value reads Middle, 2 spots up" */
 export function distanceLine(step: PlanStep): string {
   const axis = step.axis === "value" ? "roster value" : "picks";
-  return `${ordinal(step.toRank)} in ${axis} reads ${planName(step.plan)}, ${step.spots} spot${step.spots === 1 ? "" : "s"} up`;
+  return `${ordinal(step.toRank)} in ${axis} reads ${planName(step.plan)}, ${countNoun(step.spots, "spot")} up`;
 }
 
 /**

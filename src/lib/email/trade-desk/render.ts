@@ -34,6 +34,7 @@ import { PLANS_KICKER, type PlansEntry, type PlansSection } from "./plans";
 import { BUILDS_KICKER, MAP_TAP_SENTENCE } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
 import { planName } from "@/lib/strategy/posture/plan";
+import { countNoun } from "@/lib/voice/count-noun";
 
 /** A league page link that identifies the reader's roster even when signed out. */
 export function leagueHref(appUrl: string, m: TradeDeskModel, leagueId: string, sub = ""): string {
@@ -103,7 +104,7 @@ export function esc(s: string): string {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const fmtInt = (n: number) => Math.round(n).toLocaleString("en-US");
 /** A value that rounds to 0 reads "under 1 value point": "0 value points" looks like a missing number (lint, 2026-12-02 Send now). */
-const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : `${Math.round(n)} value point${Math.round(n) === 1 ? "" : "s"}`);
+const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : countNoun(Math.round(n), "value point"));
 export function ordinal(n: number): string {
   const s = ["th", "st", "nd", "rd"], v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;

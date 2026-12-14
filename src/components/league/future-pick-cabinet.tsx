@@ -16,6 +16,7 @@ import {
   CLASS_STRENGTH_AS_OF,
   CLASS_STRENGTH_MULTIPLIER,
 } from "@/lib/players/future-picks";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const SEASON_TONE = [
   "text-success",
@@ -112,7 +113,7 @@ function SeasonCard({
           {season}
         </div>
         <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-          {total} pick{total === 1 ? "" : "s"}
+          {countNoun(total, "pick")}
         </div>
       </div>
       <div className="mt-2 grid grid-cols-4 gap-1 text-center">

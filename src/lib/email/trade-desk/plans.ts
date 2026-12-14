@@ -7,7 +7,7 @@
  */
 
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
-import { buildPlanCard, planLine, ranksLine, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
+import { buildPlanCard, otherPlansRead, planLine, ranksLine, type OtherPlansRead, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
 import { PLAN_NAME, PLAN_ORDER, isBuildPlan, mapPlacement, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
@@ -15,6 +15,7 @@ import { nextBriefDayLabel, nextBriefSend } from "@/lib/email/brief-schedule";
 import { tradeBy } from "./deadline";
 import type { DeskLeague, LeagueKind, TradeCard } from "./model";
 import type { WaiverClaim } from "./waivers";
+import { countNoun, joinList } from "@/lib/voice/count-noun";
 
 /** League dot colors in the map and on each plan card, by order of appearance. */
 /** One palette for the plan and build sections, so a league keeps its color (geometry.ts). */
@@ -51,7 +52,7 @@ export interface PlansSection {
 
 export const PLANS_KICKER = "Your dynasty plans";
 
-const list = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+const list = (xs: string[]): string => joinList(xs);
 const isPlanLeague = (l: DeskLeague): l is DeskLeague & { plan: PlanRead } => (l.kind === "dynasty" || l.kind === "keeper") && !!l.plan;
 
 /**
@@ -69,11 +70,11 @@ export function plansHeadline(plans: PlanRead[]): string {
   const win = plans.filter((p) => p.category === "contender" || p.category === "win_now").length;
   const lead = build > win ? "You're building" : win > build ? "You're winning now" : "Your plans split";
   const counts = PLAN_ORDER.map((c) => ({ c, n: plans.filter((p) => p.category === c).length })).filter((x) => x.n > 0);
-  const reads = counts.map((x, i) => (i === 0 ? `${x.n} read${x.n === 1 ? "s" : ""} ${planName(x.c)}` : `${x.n} ${planName(x.c)}`));
+  const reads = counts.map((x, i) => (i === 0 ? `${x.n} ${x.n === 1 ? "reads" : "read"} ${planName(x.c)}` : `${x.n} ${planName(x.c)}`));
   const firsts = plans.reduce((n, p) => n + p.firsts, 0);
   const through = plans.map((p) => p.firstsThrough).filter((s): s is string => !!s).sort().at(-1);
   const noun = plans.length === 1 ? "dynasty or keeper team" : "dynasty and keeper teams";
-  return `${lead}: of your ${plans.length} ${noun}, ${list(reads)}. They hold ${firsts} future 1st${firsts === 1 ? "" : "s"}${through ? ` through ${through}` : ""}.`;
+  return `${lead}: of your ${plans.length} ${noun}, ${list(reads)}. They hold ${countNoun(firsts, "future 1st")}${through ? ` through ${through}` : ""}.`;
 }
 
 
@@ -182,3 +183,13 @@ export function buildPlansSection(args: {
 }
 
 export { planLine, ranksLine };
+
+/**
+ * The "Your other plans" footer for one league's page (issue #572): every other
+ * league of the reader's that has a plan other than Middle, as `otherPlansRead`
+ * words it. The page and the tests read this one function.
+ */
+export function otherPlansForLeague(leagues: DeskLeague[], leagueId: string): OtherPlansRead | null {
+  const others = leagues.filter((l) => l.leagueId !== leagueId && l.plan && l.plan.category !== "balanced");
+  return otherPlansRead(others.map((l) => ({ leagueName: l.leagueName, planName: l.plan!.name })));
+}
