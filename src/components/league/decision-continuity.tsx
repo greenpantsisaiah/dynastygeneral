@@ -27,6 +27,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { countNoun } from "@/lib/voice/count-noun";
 
 type RecentPick = {
   pick_no: number;
@@ -246,7 +247,7 @@ export function DecisionContinuity({
       <span className="text-foreground">
         Same call across{" "}
         <span className="font-semibold">
-          {chip.watchedPicks} pick window{chip.watchedPicks === 1 ? "" : "s"}
+          {countNoun(chip.watchedPicks, "pick window")}
         </span>
         . Still on the board.
       </span>

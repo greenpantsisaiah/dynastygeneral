@@ -15,6 +15,7 @@ import {
 import { getUserByUsername } from "@/lib/sleeper";
 import { formatPlayerShort, type HumanPlayer } from "@/lib/players/cache";
 import { PickForm } from "./pick-form";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export const dynamic = "force-dynamic";
 
@@ -142,7 +143,7 @@ function DraftStatePanel({ state }: { state: DraftState }) {
           Your next pick:{" "}
           <span className="text-foreground">{state.my_next_pick_label}</span>
           {" · "}
-          {state.picks_until_me} pick{state.picks_until_me === 1 ? "" : "s"} away
+          {countNoun(state.picks_until_me, "pick")} away
         </div>,
       );
     }

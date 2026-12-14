@@ -40,6 +40,7 @@ import {
   type ArmReadout,
 } from "../landing/message-test";
 import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, dollarsOf, PAYING_STATUSES, TRIAL_STATUSES, type PaidRow, type PaidSummary } from "./paid";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const DAY_MS = 86_400_000;
 /** A Resend row belongs to the notifications row for the same person sent within this window. */
@@ -382,7 +383,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   ] as const) {
     if (!w) continue;
     const k = internalSends.filter((s) => inWin(Date.parse(s.sent_at), w)).length;
-    if (k) notes.push(`${k} email${k === 1 ? "" : "s"} to team or test accounts ${label}, not counted.`);
+    if (k) notes.push(`${countNoun(k, "email")} to team or test accounts ${label}, not counted.`);
   }
   if (!input.offerOpen) notes.push("Founder Pro checkout is closed (flag off), so no conversions are possible.");
 

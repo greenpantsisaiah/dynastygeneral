@@ -16,6 +16,13 @@
  */
 
 import type { PickTier } from "@/lib/players/values";
+import { countNoun } from "@/lib/voice/count-noun";
+
+/** A player's own window for a per-game average: "over his last 4 games" / "in 1 game". Counts games played, not weeks read. */
+export function gamesWindow(games: number | null | undefined): string {
+  const n = games ?? 0;
+  return n === 1 ? "in 1 game" : `over his last ${n} games`;
+}
 
 export interface PricedPiece {
   /** What the user typed. */
@@ -24,6 +31,58 @@ export interface PricedPiece {
   /** "Jaylen Warren (RB, age 27)" / "2027 1st" / the input when unpriced. */
   label: string;
   value: number | null;
+  /** Pick facts (kind "pick"): the model may state these and nothing else about timing or slot. */
+  pick?: PickFacts;
+  /** Player facts (kind "player"): NFL seasons played (0 = rookie), null when Sleeper has none. */
+  yearsExp?: number | null;
+  /** Player facts (kind "player"): fantasy position, null when unknown. */
+  pos?: string | null;
+  /** Player facts: points a game over his recent finished weeks (`recentProductionReader`), null when unknown. */
+  perGame?: number | null;
+  /** Games that average covers (his own window: a recent pickup has fewer than 4). */
+  recentWeeks?: number | null;
+}
+
+/** One starting slot of the user's lineup with who fills it and his trade value. */
+export interface LineupSlot {
+  /** Sleeper slot: QB, RB, WR, TE, FLEX, SUPER_FLEX, ... */
+  slot: string;
+  name: string;
+  pos: string | null;
+  value: number | null;
+  /** Points a game over his recent finished weeks (same reader as the incoming player), null when unknown. */
+  perGame?: number | null;
+  recentWeeks?: number | null;
+}
+
+/** The user's starting lineup, read from the game-day lineup canonical (`startersAtSend`) or, offseason, the roster's starters. */
+export interface LineupRead {
+  source: "lineup" | "starters";
+  slots: LineupSlot[];
+}
+
+/**
+ * What is known about a future pick (#269). The slot is unknown unless the
+ * user typed early / mid / late, and the pick is priced as the slot-unknown
+ * average round then. The rookie draft follows the NFL Draft at the end of
+ * April of the pick's season.
+ */
+export interface PickFacts {
+  season: number;
+  round: number;
+  slotKnown: boolean;
+  /** Whole months from today to the end of April of `season`, never below 0. */
+  monthsAway: number;
+}
+
+/** Month index (0-based) of the NFL Draft that opens a season's rookie drafts. */
+// FIXME: hardcoded, no canonical yet. Leagues set their own rookie-draft date; the NFL Draft is the earliest it can be.
+const ROOKIE_DRAFT_MONTH = 3;
+const ROOKIE_DRAFT_DAY = 30;
+
+export function monthsToRookieDraft(season: number, now: Date): number {
+  const draft = Date.UTC(season, ROOKIE_DRAFT_MONTH, ROOKIE_DRAFT_DAY);
+  return Math.max(0, Math.round((draft - now.getTime()) / (30.44 * 86_400_000)));
 }
 
 export interface OfferValues {
@@ -37,6 +96,10 @@ export interface OfferValues {
   band_pct: number;
   /** True when every piece is priced. Totals are partial otherwise. */
   complete: boolean;
+  /** The manager who sent the offer, null when the user left it blank. */
+  offerer: string | null;
+  /** The user's starters, for the Strategist's roster read. Absent when not loaded. */
+  lineup?: LineupRead | null;
 }
 
 export interface PlayerRef {
@@ -44,6 +107,8 @@ export interface PlayerRef {
   name: string;
   position: string | null;
   age?: number | null;
+  /** NFL seasons played (Sleeper years_exp); 0 is a rookie. */
+  yearsExp?: number | null;
 }
 
 /** Lowercase, no punctuation, no generational suffix: "D.J. Moore Jr." -> "dj moore". */
@@ -88,7 +153,16 @@ export function priceOffer(args: {
   /** Future pick price on the same scale; undefined when not priced (or redraft). */
   pickValue: (season: string, round: number, tier?: PickTier) => number | undefined;
   bandPct: number;
+  /** Who sent the offer; blank or missing reads "not given". */
+  offerer?: string | null;
+  /** Today, for the pick timing facts. */
+  now?: Date;
+  /** The user's starters, for the Strategist's roster read. */
+  lineup?: LineupRead | null;
+  /** Recent points for a Sleeper player id (recentProductionReader over this league's finished weeks). */
+  recentOf?: (id: string) => { perGame: number | null; games: number } | null;
 }): OfferValues {
+  const now = args.now ?? new Date();
   const price = (input: string): PricedPiece => {
     const raw = input.trim();
     const pick = parsePickPiece(raw);
@@ -96,7 +170,15 @@ export function priceOffer(args: {
       const tiered = pick.tier ? args.pickValue(pick.season, pick.round, pick.tier) : undefined;
       const v = tiered ?? args.pickValue(pick.season, pick.round);
       const label = `${tiered != null && pick.tier ? `${pick.tier} ` : ""}${pick.season} ${ORD(pick.round)}`;
-      return typeof v === "number" ? { input: raw, kind: "pick", label, value: Math.round(v) } : { input: raw, kind: "unpriced", label: raw, value: null };
+      const pickFacts: PickFacts = {
+        season: Number(pick.season),
+        round: pick.round,
+        slotKnown: tiered != null && !!pick.tier,
+        monthsAway: monthsToRookieDraft(Number(pick.season), now),
+      };
+      return typeof v === "number"
+        ? { input: raw, kind: "pick", label, value: Math.round(v), pick: pickFacts }
+        : { input: raw, kind: "unpriced", label: raw, value: null };
     }
     const hits = args.players.get(normalizeName(raw)) ?? [];
     if (hits.length === 1) {
@@ -104,7 +186,9 @@ export function priceOffer(args: {
       const h = hits[0];
       const tags = [h.position, typeof h.age === "number" ? `age ${Math.round(h.age)}` : null].filter(Boolean);
       const label = `${h.name}${tags.length ? ` (${tags.join(", ")})` : ""}`;
-      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v) } : { input: raw, kind: "unpriced", label, value: null };
+      const yearsExp = typeof h.yearsExp === "number" ? h.yearsExp : null;
+      const rp = args.recentOf?.(h.id) ?? null;
+      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v), yearsExp, pos: h.position, perGame: rp?.perGame ?? null, recentWeeks: rp?.perGame != null ? rp.games : null } : { input: raw, kind: "unpriced", label, value: null };
     }
     return { input: raw, kind: "unpriced", label: raw, value: null };
   };
@@ -121,12 +205,28 @@ export function priceOffer(args: {
     ratio: send_total > 0 && receive_total > 0 ? receive_total / send_total : null,
     band_pct: args.bandPct,
     complete: [...send, ...receive].every((p) => p.kind !== "unpriced"),
+    offerer: args.offerer?.trim() ? args.offerer.trim() : null,
+    lineup: args.lineup ?? null,
   };
+}
+
+/** "rookie (0 NFL seasons played)" / "3 NFL seasons played". */
+export function experienceFact(yearsExp: number): string {
+  return yearsExp <= 0 ? "rookie, 0 NFL seasons played" : `${countNoun(yearsExp, "NFL season")} played`;
+}
+
+/** The facts the model may state about a pick's timing and slot, in one clause. */
+export function pickFactLine(p: PickFacts): string {
+  const slot = p.slotKnown ? "slot given by the user" : `slot unknown, priced as the average ${ORD(p.round)}`;
+  const when = p.monthsAway === 0 ? "the rookie draft is this month" : `its rookie draft is about ${countNoun(p.monthsAway, "month")} away (after the NFL Draft at the end of April ${p.season})`;
+  return `${slot}; ${when}`;
 }
 
 /** The prompt block. Every number the analysts may quote about this offer is here. */
 export function renderOfferValues(o: OfferValues): string {
-  const line = (p: PricedPiece) => (p.value == null ? `  · ${p.label}: UNPRICED (no value on file; do not put a number on it)` : `  · ${p.label}: ${p.value}`);
+  const facts = (p: PricedPiece) =>
+    p.pick ? `\n      ${pickFactLine(p.pick)}` : p.yearsExp != null ? `\n      ${experienceFact(p.yearsExp)}` : "";
+  const line = (p: PricedPiece) => (p.value == null ? `  · ${p.label}: UNPRICED (no value on file; do not put a number on it)` : `  · ${p.label}: ${p.value}${facts(p)}`);
   const out = [
     `## Offer values (0-100 trade scale; the ONLY prices to quote for these pieces)`,
     `- You send, total ${o.send_total}:`,
@@ -143,6 +243,18 @@ export function renderOfferValues(o: OfferValues): string {
     const lo = Math.round(o.send_total * (1 - o.band_pct / 100));
     const hi = Math.round(o.send_total * (1 + o.band_pct / 100));
     out.push(`- Fair band for what you receive: ${lo} to ${hi} points.`);
+  }
+  out.push(
+    o.offerer
+      ? `- Offer sent by: ${o.offerer}.`
+      : `- Offer sent by: NOT GIVEN. You have no read on the other manager's motives, needs or beliefs; say so and do not guess them.`,
+  );
+  const pts = (x: { perGame?: number | null; recentWeeks?: number | null }) => (x.perGame != null ? ` and ${x.perGame.toFixed(1)} points a game ${gamesWindow(x.recentWeeks)}` : "");
+  const incoming = o.receive.filter((p) => p.kind === "player" && p.perGame != null);
+  if (incoming.length > 0 || (o.lineup && o.lineup.slots.length > 0)) {
+    out.push(`- Lineup and recent points (finished weeks, this league's scoring):`);
+    for (const p of incoming) out.push(`  · ${p.label.replace(/\s*\(.*\)\s*$/, "")} (incoming): ${p.perGame!.toFixed(1)} points a game ${gamesWindow(p.recentWeeks)}`);
+    for (const s of o.lineup?.slots ?? []) out.push(`  · ${s.slot}: ${s.name}, trade value ${s.value ?? "none"}${pts(s)}`);
   }
   if (!o.complete) out.push(`- Totals leave out the UNPRICED pieces. Say a piece is unpriced; never estimate its value.`);
   return out.join("\n");

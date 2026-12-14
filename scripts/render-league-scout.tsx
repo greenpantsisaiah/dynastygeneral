@@ -27,7 +27,7 @@ async function main() {
   console.warn = () => {};
   console.error = () => {};
   const { loadLeagueScout } = await import("../src/lib/scout/league-scout");
-  const { RoomGrid, ScoutOpponents, TeamScoutCard } = await import("../src/components/scout/league-scout-view");
+  const { OffseasonCard, RoomGrid, ScoutOpponents, TeamScoutCard } = await import("../src/components/scout/league-scout-view");
   const { BuildMap } = await import("../src/components/home/build-map");
   const { ScoutEmailAsk } = await import("../src/components/scout/scout-email-ask");
   const { Ticker } = await import("../src/components/ui/ticker");
@@ -78,6 +78,7 @@ async function main() {
           Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
         </p>
         <TeamScoutCard t={me} totalTeams={s.totalTeams} thisSeason={s.trade.open === false} />
+        {s.offseason && <OffseasonCard read={s.offseason} />}
         <div className="grid items-start gap-4 lg:grid-cols-2">
         <BuildMap
           teamAnchors
@@ -96,6 +97,7 @@ async function main() {
   const html = `<!doctype html><html class="${htmlClass}"><head>${base ? `<base href="${base}">` : ""}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground">${body}</body></html>`;
   writeFileSync(outFile, html);
   console.log(`${s.leagueName}: ${s.teams.length} teams, trade ${JSON.stringify(s.trade)}`);
+  if (s.offseason) console.log(`offseason: ${JSON.stringify(s.offseason)}`);
   for (const t of s.teams) console.log(`  ${t.isMe ? "*" : " "} ${t.label} | ${t.plan ?? "-"} | ${t.build?.nameLine ?? "-"} | ${t.angles.map((a) => a.text).join(" / ")}`);
 }
 

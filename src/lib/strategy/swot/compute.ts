@@ -26,6 +26,7 @@ import type {
 } from "../league-outlook/compute";
 import type { Position } from "../archetypes/schema";
 import { getUpperBoundStarterMax } from "@/lib/engine/roster-fit";
+import { countNoun } from "@/lib/voice/count-noun";
 
 // SWOT room-health framing uses upper-bound starter counts: "how many
 // slots COULD this position fill in any given week" (hard slots + all
@@ -194,7 +195,7 @@ export function computeSwot(
     if (eligibleSlots >= 1 && myCount >= eligibleSlots + 2) {
       strengths.push({
         voice: "coach",
-        headline: `${POSITION_LABEL[pos]} bench depth locked (${myCount} bodies, ${eligibleSlots} slot${eligibleSlots === 1 ? "" : "s"} eligible)`,
+        headline: `${POSITION_LABEL[pos]} bench depth locked (${myCount} bodies, ${countNoun(eligibleSlots, "slot")} eligible)`,
         evidence: `You can absorb a ${POSITION_LABEL[pos]} injury without losing lineup capacity. Most teams can't.`,
         play: `When the league hits its first ${POSITION_LABEL[pos]} injury wave, you're the leverage point. Don't preempt; let urgency build.`,
         weight: 65 + (myCount - eligibleSlots) * 4,
@@ -275,7 +276,7 @@ export function computeSwot(
     if (eligibleSlots >= 1 && myCount <= eligibleSlots) {
       weaknesses.push({
         voice: "coach",
-        headline: `${POSITION_LABEL[pos]} bench depth thin (${myCount} bodies, ${eligibleSlots} slot${eligibleSlots === 1 ? "" : "s"} eligible)`,
+        headline: `${POSITION_LABEL[pos]} bench depth thin (${myCount} bodies, ${countNoun(eligibleSlots, "slot")} eligible)`,
         evidence: `One injury at ${POSITION_LABEL[pos]} forces a flex / waiver scramble. League median ${posMed[pos].toFixed(1)}; ${posMax[pos]} max.`,
         play: `Build ${POSITION_LABEL[pos]} insurance into your next 2-3 picks. Bench depth is starter capacity in disguise.`,
         weight: 75 + (eligibleSlots + 2 - myCount) * 5,
@@ -325,9 +326,9 @@ export function computeSwot(
       pos === "TE" && isTePremium ? " in TE-premium scoring" : "";
     opportunities.push({
       voice: "statistician",
-      headline: `${thinTeams.length} team${thinTeams.length === 1 ? "" : "s"} thin at startable ${POSITION_LABEL[pos]}${tePremiumNote}`,
+      headline: `${countNoun(thinTeams.length, "team")} thin at startable ${POSITION_LABEL[pos]}${tePremiumNote}`,
       evidence: `${names}${thinTeams.length > 3 ? ` (+${thinTeams.length - 3} more)` : ""} have 0-1 startable ${POSITION_LABEL[pos]}s; you have ${myCount}.`,
-      play: `Trade your ${POSITION_LABEL[pos]} surplus for what you lack. ${thinTeams.length} potential partner${thinTeams.length === 1 ? "" : "s"}; their urgency drops every week. Move early.`,
+      play: `Trade your ${POSITION_LABEL[pos]} surplus for what you lack. ${countNoun(thinTeams.length, "potential partner")}; their urgency drops every week. Move early.`,
       weight: 70 + thinTeams.length * 5 + (myCount - posMed[pos]) * 4,
     });
   }
@@ -543,7 +544,7 @@ export function computeSwot(
         .join(", ");
       opportunities.push({
         voice: "statistician",
-        headline: `Soft trade lane at ${POSITION_LABEL[pos]} (${thinTeams.length} thinner team${thinTeams.length === 1 ? "" : "s"})`,
+        headline: `Soft trade lane at ${POSITION_LABEL[pos]} (${countNoun(thinTeams.length, "thinner team")})`,
         evidence: `${names} have fewer ${POSITION_LABEL[pos]}s than you. Smaller asymmetry, but still in your favor.`,
         play: `Watch for in-season catalyst (injury, breakout) that flips a soft lane into a real trade window.`,
         weight: 30 + thinTeams.length * 3,

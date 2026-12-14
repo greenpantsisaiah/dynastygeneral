@@ -72,7 +72,7 @@ import { dialsForSynthesisFrom } from "@/lib/strategy/decision-synthesis/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { loadPostureSeason } from "@/lib/strategy/posture/season";
 import { hasRecentTitle } from "@/lib/strategy/posture/rules";
-import { distanceLine, distanceToNextPlan, planMeansFor, planName } from "@/lib/strategy/posture/plan";
+import { distanceLine, distanceToNextPlan, planJobFor, planMeansFor, planName } from "@/lib/strategy/posture/plan";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import {
   getSeasonStats,
@@ -1050,6 +1050,10 @@ what counts as a good waiver claim. Specifically:
   that ship future picks for speculation (rookies, year-2 ascending
   assets) unless the deal beats market by 20%+ on dynasty value.
   Defend the current-year contender capital.
+- **Out of the race**: \`posture.plan_job\` is the plan's job. When
+  \`posture.out_of_race\` is set, this season is decided: state
+  \`plan_job\` (build or sell), never "choose a direction" or "spend
+  picks", whatever the plan name.
 - **balanced**: Surface both lenses when answering. Name the
   ambiguity explicitly ("you can play this either way") and ask the
   user which direction they want to lean. Don't pretend to know
@@ -1414,6 +1418,9 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     const draftPickByPlayerId = await getDraftPickMap().catch(
       () => new Map<string, number>(),
     );
+    const coachCurrentStats = await getSeasonStats(snapshot.season).catch(
+      () => new Map(),
+    );
     inflectionItems = await buildInflectionsFromSnapshot({
       snap: snapshot,
       playersMap,
@@ -1421,6 +1428,11 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       prevPrevSeasonStats,
       careerUsage,
       draftPickByPlayerId,
+      currentSeasonStats: coachCurrentStats,
+      seasonClock: {
+        seasonType: coachNflState?.season_type ?? null,
+        week: coachNflState?.week != null ? Number(coachNflState.week) : null,
+      },
     });
 
     // Value-vs-ADP (ev_bank) readout, mirroring the hub. Same canonical
@@ -1782,7 +1794,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // The posture as Coach states it: the plan NAME the reader sees (plan.ts is
   // the one vocabulary), its definition, and how far the next plan is. The
   // classifier's confidence stays out: users are never shown a posture percent.
-  let coachPostureContext: (Omit<ReturnType<typeof classifyRosterPosture>, "confidence"> & { plan: string; plan_means: string; next_plan: string[] }) | null = null;
+  let coachPostureContext: (Omit<ReturnType<typeof classifyRosterPosture>, "confidence"> & { plan: string; plan_means: string; plan_job: string; next_plan: string[] }) | null = null;
   if (me) {
     const valueRank = rosterValueRank({
       snap: snapshot,
@@ -1840,6 +1852,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         ...postureRead,
         plan: planName(coachPosture.category),
         plan_means: planMeansFor(coachPosture),
+        plan_job: planJobFor(coachPosture.category, { outOfRace: !!coachPosture.out_of_race, tradesClosed: leagueState.trade_window.open === false }),
         next_plan: [dist.value, dist.picks].filter((x): x is NonNullable<typeof x> => x != null).map(distanceLine),
       };
     }

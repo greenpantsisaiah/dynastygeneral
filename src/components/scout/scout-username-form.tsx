@@ -11,7 +11,8 @@
 import { useEffect, useRef, useState } from "react";
 import { beacon, watchEngagement } from "@/components/landing/brief-signup-form";
 
-export function ScoutUsernameForm({ submitLabel }: { submitLabel: string }) {
+/** `hash`: the section of the result page to open at (the /offseason landing opens "#offseason"). */
+export function ScoutUsernameForm({ submitLabel, hash }: { submitLabel: string; hash?: string }) {
   const started = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [going, setGoing] = useState(false);
@@ -37,7 +38,7 @@ export function ScoutUsernameForm({ submitLabel }: { submitLabel: string }) {
     }
     setGoing(true);
     const qs = window.location.search;
-    window.location.assign(`/my-league/${encodeURIComponent(raw)}${qs}`);
+    window.location.assign(`/my-league/${encodeURIComponent(raw)}${qs}${hash ? `#${hash}` : ""}`);
   }
 
   return (

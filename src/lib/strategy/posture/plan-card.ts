@@ -10,10 +10,11 @@
  */
 
 import type { PlanRead } from "./plan-read";
-import { isBuildPlan, ordinal, planDefinition, planJob, planLineupNote, planMeansFor, planName, planVerdict, type PlanVerdict } from "./plan";
+import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotLabel } from "@/lib/players/future-picks";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
+import { countNoun, joinList, pluralize } from "@/lib/voice/count-noun";
 
 /** What the week's league state says about trading, read from the contend-or-sell verdict and the schedule. */
 export interface PlanClock {
@@ -32,6 +33,8 @@ export interface PlanClock {
    * number prints), so the plan prints none either.
    */
   inBracket?: boolean;
+  /** A team still in the title race: its path (playoffPath(...).line), printed in the hold in place of "Playoffs start". */
+  pathLine?: string | null;
   /** The league's trade rules did not load this week, so whether trades are open is unknown: the move says so. */
   noRead?: boolean;
   /**
@@ -45,8 +48,8 @@ export interface PlanClock {
   playoffPct: number | null;
   /** A trade this week's card or call names: a sale the user can make now. */
   sale: { player: string; buyer: string } | null;
-  /** When trades lock (the safe trade-by: the deadline week's first kickoff), while they are open. */
-  tradeBy?: { label: string; iso: string } | null;
+  /** When trades lock (the safe trade-by: the deadline week's last game day at noon CT), while they are open; `passed` once that time is behind the render (tradeByAt). */
+  tradeBy?: { label: string; iso: string; passed?: boolean } | null;
   /** The next weekly brief ("Tue Dec 15"), the plan's next check. */
   nextBrief?: { label: string; iso: string } | null;
   /** This week's waiver claim in this league (the add's name), so a hold never reads as "nothing to do" beside it (OR16). */
@@ -65,6 +68,10 @@ export interface PlanCard {
   definitionLine: string;
   /** "Tank does not mean losing on purpose. Keep playing your best lineup every week." */
   lineupNote: string;
+  /** What the plan asks of this team now: the plan's job, or build or sell once the season is decided (planJobFor, #258). */
+  job: string;
+  /** The job as printed: "The job: ...", or the job's own sentence when the season is decided. */
+  jobLine: string;
   verdict: PlanVerdict | null;
   verdictLine: string | null;
   statLine: string;
@@ -76,8 +83,8 @@ export interface PlanCard {
   pickSlots: string | null;
 }
 
-const list = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const list = (xs: string[]): string => joinList(xs);
+const plural = countNoun;
 const person = (p: { name: string; age: number | null }) => (p.age != null ? `${p.name} (${p.age})` : p.name);
 const nth = (n: number, total: number) => `${ordinal(n)} of ${total}`;
 
@@ -117,6 +124,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     titleRace: p.title?.rival ? share : p.title ? "lead" : null,
     contending: p.title ? isContending(p.title.pct, p.totalTeams) : null,
     leaks: p.leaks.length,
+    outOfRace: !!clock.outOfRace,
   });
 
   // Verdict line: the one fact that earns the verdict word.
@@ -142,12 +150,15 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
           : `The title favorite at ${formatOdds(p.title?.pct ?? 0)}${p.title?.rival ? `, ahead of ${p.title.rival.manager} (${formatOdds(p.title.rival.pct)})` : ""}.`;
         break;
       case "behind":
-        verdictLine = `Built to win, but ${formatOdds(p.title?.pct ?? 0)} for the title is under an average team's 1 in ${p.totalTeams}.`;
+        // Out of the title race: the same fact the week table prints ("Out of the playoffs. Next season starts now."), never a bracket line (#676).
+        verdictLine = clock.outOfRace
+          ? `Built to win, but out of the title race${inLeague}: next season starts now.`
+          : `Built to win, but ${formatOdds(p.title?.pct ?? 0)} for the title is under an average team's 1 in ${p.totalTeams}.`;
         break;
       case "on_plan":
         verdictLine = build
           ? `The picks are in place: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
-          : clock.inBracket
+          : clock.inBracket && !clock.outOfRace
             ? `Built to win: the bracket${clock.leagueName ? ` in ${clock.leagueName.trim()}` : ""} is this week's test.`
             : share === "level" && p.title?.rival
               ? // Odds that print the same are a tie, never "2nd best" or "not yet the favorite" (#531).
@@ -180,7 +191,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   const lg = clock.leagueName ? `in ${clock.leagueName.trim()}, ` : "";
   if (clock.noRead) {
     move = { kind: "hold", text: `Hold: ${lg}Sleeper settings did not load this week, so trades could not be checked.` };
-  } else if (clock.sale && !clock.tradesClosed) {
+  } else if (clock.sale && !clock.tradesClosed && !clock.tradeBy?.passed) {
     move = { kind: "move", text: `Move: sell ${clock.sale.player} to ${clock.sale.buyer}. The offer is in this week's moves.` };
   } else if (clock.tradesClosed) {
     const closed = clock.deadlineWeek != null ? `${lg}trades closed after week ${clock.deadlineWeek}` : `${lg}trades are closed`;
@@ -195,6 +206,9 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02) || !!clock.outOfRace;
     pickSlots = picksMatter ? pickSlotsLine(p, clock.leagueName) : null;
     move = { kind: "hold", text: `Hold: ${closed}${reopen}.${lever}${sellTail}` };
+  } else if (clock.tradeBy?.passed) {
+    // The safe trade-by is behind us while Sleeper's week still reads the deadline week (#623): past tense, no "next check".
+    move = { kind: "hold", text: `Hold: ${lg}the safe time to trade, ${clock.tradeBy.label}, has passed, so this season's trade checks are done${clock.reopenLabel ? `; trades reopen about ${clock.reopenLabel}` : ""}.` };
   } else if (clock.noSaleRead) {
     // Trades open but nothing was priced (a league with no deadline, in the playoffs): never "no sale clears the bar".
     const why = clock.inBracket ? ", because sale reads pause during the fantasy playoffs" : "";
@@ -206,10 +220,19 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     move = { kind: "hold", text: `Hold: ${lg}no sale clears the bar this week, and the next check is ${clock.nextBrief ? `the brief on ${clock.nextBrief.label}` : "the next brief"}.` };
   }
 
+  // A bracket team's hold names its path: seed or bye, opponent, game and title chances (#644).
+  if (clock.pathLine && move.kind === "hold") {
+    const lever = " This week's lever is the lineup.";
+    const had = move.text.includes(lever);
+    move = { ...move, text: `${move.text.replace(lever, "")} Your path: ${clock.pathLine}${had ? lever : ""}` };
+  }
+
   const rootLine = p.rootAgainst.length
-    ? `This week: root for ${list(p.rootAgainst)} to lose. You hold their ${p.heldFirsts.find((h) => p.rootAgainst.includes(h.from))?.season ?? ""} 1st${p.rootAgainst.length === 1 ? "" : "s"}.`
+    ? `This week: root for ${list(p.rootAgainst)} to lose. You hold their ${p.heldFirsts.find((h) => p.rootAgainst.includes(h.from))?.season ?? ""} ${pluralize(p.rootAgainst.length, "1st")}.`
     : null;
 
+  // Out of the title race (bracket elimination, or under 2% to make the playoffs): one flag for every surface (#258).
+  const outNow = !!clock.outOfRace || !!source.outOfRace;
   return {
     name: planName(category),
     chip: p.windowYear ? `${planName(category)} · window ${p.windowYear}` : planName(category),
@@ -219,7 +242,9 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     definitionLine: p.seasonReason
       ? `${planName(category)} this season: ${p.seasonReason}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
       : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
-    lineupNote: planLineupNote(category),
+    lineupNote: planLineupNoteFor(category, { outOfRace: outNow }),
+    job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
+    jobLine: planJobLine(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
     verdict,
     verdictLine,
     statLine: stat.join(" "),
@@ -232,4 +257,42 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
 /** The "All six plans" line: "Tank: bottom third in both roster value and future picks (or bottom 3 in value). Collect picks and young players." */
 export function planLine(category: Parameters<typeof planName>[0]): string {
   return `${planName(category)}: ${planDefinition(category)}. ${planJob(category)}`;
+}
+
+/** How many other leagues one sentence can name before the footer counts by plan instead. */
+export const OTHER_PLANS_INLINE_MAX = 6;
+
+export interface OtherPlansRead {
+  /** The one footer sentence: names for a few leagues, counts by plan for many. */
+  line: string;
+  /** Past the inline max: one entry per plan (counts line order), league names under it for a list. */
+  groups: Array<{ plan: string; leagues: string[] }>;
+}
+
+/**
+ * "Your other plans" for a manager with several leagues (issue #572). Up to
+ * `OTHER_PLANS_INLINE_MAX` other leagues: "A (Win-now push), B (Contender)".
+ * Past it: counts by plan through `planName` (plan first, then the count,
+ * never "7 Plan name"), the names go in `groups` for a list under the line. League
+ * names are joined with commas only (they may contain "and"). Null when there
+ * are no other plan leagues. The brief's map reads the same counts through
+ * `plansHeadline`.
+ */
+export function otherPlansRead(others: Array<{ leagueName: string; planName: string }>): OtherPlansRead | null {
+  if (others.length === 0) return null;
+  const byPlan = new Map<string, string[]>();
+  for (const o of others) byPlan.set(o.planName, [...(byPlan.get(o.planName) ?? []), o.leagueName]);
+  const groups = [...byPlan]
+    .map(([plan, leagues]) => ({ plan, leagues }))
+    .sort((a, b) => b.leagues.length - a.leagues.length);
+  // Counting by plan only earns its place when it is shorter than the names; up to the inline max the named line is
+  // about as short and says which league is which (Isaiah's 4 other leagues read by name).
+  if (others.length <= OTHER_PLANS_INLINE_MAX) {
+    // One plan in brackets per league: a shared bracket ("12 Man., Dynasty Disasters (Patient build)") read as if the
+    // first league had no plan (design-qa on #668).
+    const parts = others.map((o) => `${o.leagueName} (${o.planName})`);
+    return { line: `Your other plans: ${parts.join(", ")}.`, groups: [] };
+  }
+  const counts = groups.map((g) => `${g.plan} ${g.leagues.length}`).join(", ");
+  return { line: `Your other plans, ${others.length} leagues: ${counts}.`, groups };
 }

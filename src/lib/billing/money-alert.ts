@@ -14,6 +14,7 @@
  * uses. Never throws; a failed send logs [stripe:money-alert] (opens an
  * incident).
  */
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type MoneyKind = "new_paid" | "day_pass" | "cancel_scheduled" | "cancel_undone" | "payment_failed" | "ended";
 
@@ -136,7 +137,7 @@ export function renderMoneyAlert(ev: MoneyEvent, ctx: MoneyContext, appUrl: stri
     ev.kind === "cancel_scheduled" && ev.ends_ms != null ? `Paid access ends: ${day(ev.ends_ms)}` : null,
     ctx.account_since ? `Account since: ${day(Date.parse(ctx.account_since))}` : null,
     ctx.feedback.count
-      ? `Feedback in the app: ${ctx.feedback.count} note${ctx.feedback.count === 1 ? "" : "s"}. Latest: "${ctx.feedback.latest ?? ""}"`
+      ? `Feedback in the app: ${countNoun(ctx.feedback.count, "note")}. Latest: "${ctx.feedback.latest ?? ""}"`
       : "Feedback in the app: none yet. Stripe checkout has no comment box, so a reply to our emails is the other place a note would land.",
     "",
     `Everyone paying: ${appUrl}/admin/growth (Paying customers).`,

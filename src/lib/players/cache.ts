@@ -129,6 +129,24 @@ export async function resolvePlayers(
   return out;
 }
 
+/**
+ * Each NFL team's depth-chart starter (depth_chart_order 1) by "TEAM:POS",
+ * built once per players blob. The free-agent pool reads it so a backup whose
+ * starter is ruled out carries that starter (free-agent-pick.ts `startsFor`).
+ */
+let depthIndex: { at: number; map: Map<string, SleeperPlayer> } | null = null;
+export async function depthStarters(): Promise<Map<string, SleeperPlayer>> {
+  const entry = await getCache();
+  if (depthIndex && depthIndex.at === entry.fetchedAt) return depthIndex.map;
+  const map = new Map<string, SleeperPlayer>();
+  for (const p of entry.players.values()) {
+    const r = p as SleeperPlayer & { depth_chart_order?: number | null; position?: string | null };
+    if (r.depth_chart_order === 1 && r.team && r.position) map.set(`${r.team}:${String(r.position).toUpperCase()}`, p);
+  }
+  depthIndex = { at: entry.fetchedAt, map };
+  return map;
+}
+
 export async function resolvePlayer(
   id: string,
 ): Promise<SleeperPlayer | null> {

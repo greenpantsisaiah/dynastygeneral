@@ -49,14 +49,14 @@ export async function generateMetadata(
     alternates: { canonical: url },
     openGraph: {
       title: `${headline} · Dynasty General`,
-      description: `${Math.round((record.confidence ?? 50))}% confidence · Engine v0 backtest at dynastygeneral.app/scoreboard`,
+      description: "Engine v0 backtest and methodology at dynastygeneral.app/scoreboard",
       url,
       type: "article",
     },
     twitter: {
       card: "summary_large_image",
       title: `${headline} · Dynasty General`,
-      description: `${Math.round((record.confidence ?? 50))}% confidence · Engine v0 backtest at dynastygeneral.app/scoreboard`,
+      description: "Engine v0 backtest and methodology at dynastygeneral.app/scoreboard",
     },
     robots: { index: false, follow: true },
   };
