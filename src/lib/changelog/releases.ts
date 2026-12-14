@@ -39,7 +39,7 @@ export const RELEASES: Release[] = [
     version: "2026-12-11",
     title: "Scout a league from a username, and Coach on the product's own numbers",
     summary:
-      "Type a Sleeper username to see how every team in your league is built. Coach now quotes the same pick prices, standings and injury news as the rest of Dynasty General.",
+      "Type a Sleeper username to see how every team in your league is built. Coach now works from the same pick prices, standings and injury reports as the rest of Dynasty General.",
     changes: [
       {
         tag: "LEAGUE SCOUT",
@@ -47,11 +47,11 @@ export const RELEASES: Release[] = [
       },
       {
         tag: "COACH TRADES",
-        text: "Coach prices future picks with the values the Tuesday brief uses, reads every team's record from the standings, and says when a player's job opened because the starter ahead of him is on IR.",
+        text: "Coach prices future picks with the values the Tuesday brief uses, reads every team's record from the standings, and knows when a player's job opened because the starter ahead of him is on IR.",
       },
       {
         tag: "INJURIES",
-        text: "When a Coach answer calls a player who is Out or on IR a starter this week, the answer ends with a correction from Sleeper's injury report.",
+        text: "Coach answers are checked against Sleeper's injury report. An answer that calls a player who is Out or on IR a starter this week, without saying so, ends with a correction.",
       },
       {
         tag: "CONNECTION",
