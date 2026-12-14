@@ -416,6 +416,21 @@ export function forYou(s: LeagueShift & { leagueId: string }, m: TradeDeskModel)
   }
   return s.role && s.action ? { text: s.action, role: s.role } : null;
 }
+/** "Key injuries: Colston Loveland in 3 of your leagues, Brock Purdy and Brock Bowers in 2 each, all Out." One sentence, each player once. */
+export function keyInjurySentence(rep: Array<{ player: string; status: string; count: number }>): string {
+  if (rep.length === 0) return "";
+  const list = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")}, and ${xs[xs.length - 1]}`);
+  const sorted = [...rep].sort((a, b) => b.count - a.count || a.player.localeCompare(b.player));
+  const allSame = sorted.every((r) => r.status === sorted[0].status);
+  const counts = [...new Set(sorted.map((r) => r.count))];
+  const parts = counts.map((n) => {
+    const grp = sorted.filter((r) => r.count === n);
+    const names = grp.map((r) => (allSame ? r.player : `${r.player} (${r.status})`));
+    return `${list(names)} in ${n}${grp.length > 1 ? " each" : " of your leagues"}`;
+  });
+  const body = parts.join(", ");
+  return `Key injuries: ${body}${allSame ? `, all ${sorted[0].status}` : ""}.`;
+}
 export function shiftsHeadline(rows: Array<LeagueShift & { leagueId: string; repeatedInjury?: ShiftRow["repeatedInjury"] }>, m: TradeDeskModel): string {
   const fy = rows.map((r) => forYou(r, m));
   const sell = fy.filter((x) => x?.role === "seller").length;
@@ -427,7 +442,7 @@ export function shiftsHeadline(rows: Array<LeagueShift & { leagueId: string; rep
   const head = `${plural(rows.length, "team")} changed ${rows.length === 1 ? "its" : "their"} season.`;
   const rep = new Map<string, { player: string; status: string; count: number }>();
   for (const r of rows as ShiftRow[]) if (r.repeatedInjury) rep.set(r.repeatedInjury.player, r.repeatedInjury);
-  const injuries = [...rep.values()].map((r) => `${r.player} (${r.status}) is the key injury in ${r.count} of your leagues.`).join(" ");
+  const injuries = keyInjurySentence([...rep.values()]);
   const base = m.tier === "pro" && parts.length ? `${head} ${parts.join(", ")}.` : head;
   return injuries ? `${base} ${injuries}` : base;
 }

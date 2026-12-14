@@ -381,7 +381,7 @@ async function main() {
     const { allShifts, MAX_SHIFT_ROWS } = await import("../src/lib/email/trade-desk/render");
     const holdLines = [...(dm.claimHolds ?? []).map((h) => h.line)].filter((x) => /^No claim in .+ would gain/.test(x));
     check("#643: ranked-out lines never put a claim count after 'less than'", holdLines.every((x) => !/(less|smaller) than the (\d+ claims|claim) named/.test(x) && !/your leagues/.test(x)), holdLines.join(" | "));
-    check("#643: each ranked-out line compares a gain on both sides, with units", holdLines.every((x) => /would gain \d+ value points?.*(less than the \d+ value points? gain of .+ in .+|and the brief names .+ in .+ first \(\d+ value points?\))\.$/.test(x) || /would gain under 1 value point/.test(x) || /gain of .+ in /.test(x)), holdLines.join(" | "));
+    check("#643: each ranked-out line compares a gain on both sides, with units", holdLines.every((x) => /would gain \d+ value points?.*(less than the (\d+|under 1)-point gain from claiming .+ in .+|and the brief names .+ in .+ first \(\d+ value points?\))\.$/.test(x) || /would gain under 1 value point/.test(x) || /gain from claiming .+ in /.test(x)), holdLines.join(" | "));
     // #647: an injured player who is the key injury on several rows prints once, and outlook moves lead.
     const shiftRows = allShifts(dm, Number.POSITIVE_INFINITY);
     const injuryClauses = new Map<string, number>();
@@ -394,6 +394,10 @@ async function main() {
     const hdr = homeItems.digest.shifts_summary ?? "";
     const repeated = new Set(shiftRows.flatMap((r) => (r.repeatedInjury ? [r.repeatedInjury.player] : [])));
     check("#647: /home rows drop a repeated injury and the summary says it once", [...repeated].every((p) => homeShift.every((i) => !i.cause.includes(`${p} is `)) && hdr.split(p).length === 2), hdr);
+    const { shiftsHeadline } = await import("../src/lib/email/trade-desk/render");
+    const headline = shiftsHeadline(shiftRows, dm);
+    check("#647: the headline says key injuries once, as one sentence", (headline.match(/Key injuries:/g) ?? []).length === (repeated.size ? 1 : 0) && !/is the key injury in/.test(headline), headline);
+    check("#647: the headline names each repeated key injury exactly once", [...repeated].every((p) => headline.split(p).length === 2), headline);
     void MAX_SHIFT_ROWS;
 
     // Edge cases the matrix asked for: no leagues, best ball only, and a week with real game-day calls.

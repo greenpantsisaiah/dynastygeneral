@@ -449,7 +449,7 @@ export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop"
   const why = !bar
     ? ""
     : Math.round(bar.gain) > Math.round(c.gain)
-      ? `, less than the ${valuePts(bar.gain)} gain of ${bar.add.name} in ${bar.leagueName.trim()}`
+      ? `, less than the ${Math.round(bar.gain) < 1 ? "under 1-point" : `${Math.round(bar.gain)}-point`} gain from claiming ${bar.add.name} in ${bar.leagueName.trim()}`
       : `, and the brief names ${bar.add.name} in ${bar.leagueName.trim()} first (${valuePts(bar.gain)})`;
   return `No claim in ${c.leagueName.trim()} this week: ${c.add.name} (${c.position}, ${valuePts(c.add.value)}) would gain ${valuePts(c.gain)}${over}${why}`.replace(/\.?$/, ".");
 }
