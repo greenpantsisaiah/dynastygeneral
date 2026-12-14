@@ -130,6 +130,8 @@ export async function buildInflectionsFromSnapshot(args: {
       if (rookieReadsInSeason(seasonClock, stats?.games_played ?? 0)) {
         inputs = {
           ...inputs,
+          injury_status:
+            (playersMap.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null,
           rookie_season: buildRookieSeason({
             playerId: id,
             position: inputs.position,

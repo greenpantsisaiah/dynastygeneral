@@ -201,4 +201,7 @@ export type InflectionInputs = {
   // as a partial proxy for "new role uncertainty." More-developed
   // injury-history signal is queued for v2.
   compounding_news_count: number | null;
+  // Sleeper injury_status (Out, IR, PUP, ...) for the rookie card's
+  // no-games line. Null or absent when healthy.
+  injury_status?: string | null;
 };

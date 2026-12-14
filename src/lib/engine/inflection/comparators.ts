@@ -11,8 +11,10 @@
  *
  * Adding a row: cite a page that states the year and the outcome, keep the
  * outcome to facts that page states, and add `born` when the line names an
- * age. Source pages are the player's public pages on Wikipedia, whose
- * season tables and honors lists carry every number below.
+ * age. Source pages are the player's public pages on Wikipedia. design-qa
+ * (#679) checked the rookie and Peterson lines against nflverse
+ * draft_picks.csv and player_stats_season; nflverse is the source of record
+ * for draft slots and season totals. No CI check compares every row to it yet.
  */
 
 import type { Position } from "../../strategy/archetypes/schema";

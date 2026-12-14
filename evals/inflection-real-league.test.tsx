@@ -143,6 +143,18 @@ async function run() {
           `${visible} visible`,
         );
       }
+      // One comparator block per position: no comparator line prints twice on the panel.
+      for (const comp of Object.values(ROOKIE_SOURCED).flatMap((r) => r ?? [])) {
+        const n = html.split(`${comp.player} ${comp.year}</span>`).length - 1;
+        check(`${label}: comparator ${comp.player} ${comp.year} prints at most once`, n <= 1, String(n));
+      }
+      const byPos = new Map<string, number>();
+      for (const c of rookies) byPos.set(c.position, (byPos.get(c.position) ?? 0) + 1);
+      for (const [pos, n] of byPos) {
+        if (n < 2) continue;
+        const pointers = html.split(`Comparators for rookie ${pos}s: see `).length - 1;
+        check(`${label}: ${n} rookie ${pos}s share one block and ${n - 1} point to it`, pointers === n - 1, String(pointers));
+      }
       check(`${label}: week-14 rookie cards print no preseason odds bar`, !/Model leans|% Year-1 breakout<|% Slow start/.test(html.replace(/<details.*?<\/details>/gs, "")));
       check(`${label}: no "no data yet" or "queued for" on a rookie card`, !/no data yet|queued for|V1 PROTOTYPE|[a-z]+_[a-z_]+rate/i.test(html.replace(/<details.*?<\/details>/gs, "")));
       check(`${label}: no Justin Jefferson comparator on a non-WR card`, rookies.every((c) => c.position === "WR" || !/Justin Jefferson/.test(JSON.stringify(c.resolutions))));
@@ -181,7 +193,9 @@ async function run() {
         });
         const c = irCards.find((x) => x.player_id === irId);
         const r = c?.resolutions.find((x) => x.window === "rookie_debut");
-        check(`${label}: IR rookie with no games reads "No games played"`, r?.in_season_read?.line === "No games played this season yet.", r?.in_season_read?.line);
+        check(`${label}: IR rookie with no games says he is on IR`, r?.in_season_read?.line === "On IR, no games played this season.", r?.in_season_read?.line);
+        const irHtml = renderToStaticMarkup(<InflectionPanel items={c ? [c] : []} />);
+        check(`${label}: IR rookie card prints "On IR"`, irHtml.includes("On IR, no games played this season."));
       }
     }
   }

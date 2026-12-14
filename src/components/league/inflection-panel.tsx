@@ -51,6 +51,11 @@ export function InflectionPanel({
     })),
   );
 
+  // One comparator block per position and window: a second card of the same
+  // position points back to the first instead of reprinting the same facts
+  // (design-qa on #679: the same block under all four WR cards).
+  const comparatorOwner = new Map<string, string>();
+
   return (
     <section
       className="mt-6 overflow-hidden rounded-lg border border-border-soft bg-surface"
@@ -86,6 +91,12 @@ export function InflectionPanel({
           const bComps = r.comparators
             .filter((c) => c.story === "b")
             .slice(0, 2);
+          const compKey = `${row.position}:${r.window}`;
+          const compOwner = comparatorOwner.get(compKey);
+          const showComps = r.window !== "rookie_debut" || compOwner == null;
+          if (r.window === "rookie_debut" && compOwner == null && r.comparators.length > 0) {
+            comparatorOwner.set(compKey, row.player_name);
+          }
           return (
             <li
               key={`${row.player_id}-${r.window}-${idx}`}
@@ -127,14 +138,14 @@ export function InflectionPanel({
                   {/* Bifurcation bar */}
                   <div className="mt-3 flex gap-1 text-[10px]">
                     <div
-                      className="flex h-7 items-center justify-center rounded-sm bg-success/20 font-mono uppercase tracking-[0.14em] text-success"
-                      style={{ flex: r.p_story_a }}
+                      className="flex min-h-7 min-w-0 items-center justify-center rounded-sm bg-success/20 px-1 text-center font-mono uppercase leading-tight tracking-[0.06em] text-success"
+                      style={{ flex: r.p_story_a, minWidth: "34%" }}
                     >
                       {pcts.a}% {r.story_a_label}
                     </div>
                     <div
-                      className="flex h-7 items-center justify-center rounded-sm bg-danger/20 font-mono uppercase tracking-[0.14em] text-danger"
-                      style={{ flex: r.p_story_b }}
+                      className="flex min-h-7 min-w-0 items-center justify-center rounded-sm bg-danger/20 px-1 text-center font-mono uppercase leading-tight tracking-[0.06em] text-danger"
+                      style={{ flex: r.p_story_b, minWidth: "34%" }}
                     >
                       {pcts.b}% {r.story_b_label}
                     </div>
@@ -239,7 +250,12 @@ export function InflectionPanel({
               </div>
 
               {/* Comparators */}
-              {aComps.length + bComps.length > 0 ? (
+              {!showComps && r.comparators.length > 0 ? (
+                <p className="mt-3 text-xs text-muted">
+                  {`Comparators for rookie ${row.position}s: see ${compOwner} above.`}
+                </p>
+              ) : null}
+              {showComps && aComps.length + bComps.length > 0 ? (
                 <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
                   <div>
                     <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-success">

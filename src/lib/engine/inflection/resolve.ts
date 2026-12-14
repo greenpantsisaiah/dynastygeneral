@@ -27,6 +27,7 @@ import {
   rookieComparatorsFor,
   stripSource,
 } from "./comparators";
+import { UNAVAILABLE_STATUSES } from "../../strategy/verdict/ask";
 import { draftCapitalRead } from "./draft-day";
 import type {
   InflectionInputs,
@@ -557,11 +558,21 @@ function resolveAgingCliffQB(p: InflectionInputs): InflectionResolution {
   };
 }
 
+/** "On IR", "Out", "Suspended": the reason a rookie has no games, from Sleeper's status. */
+function statusPhrase(status: string): string {
+  if (status === "IR" || status === "PUP" || status === "NA") return `On ${status}`;
+  if (status === "COV") return "On the COVID list";
+  return status;
+}
+
 function rookieSeasonLine(
   season: NonNullable<InflectionInputs["rookie_season"]>,
+  injuryStatus?: string | null,
 ): string {
   if (season.games_played <= 0 || season.ppg == null) {
-    return "No games played this season yet.";
+    return injuryStatus && UNAVAILABLE_STATUSES.has(injuryStatus)
+      ? `${statusPhrase(injuryStatus)}, no games played this season.`
+      : "No games played this season yet.";
   }
   const base = `Averaging ${season.ppg.toFixed(1)} ${season.scoring_label} points a game over ${season.games_played} ${season.games_played === 1 ? "game" : "games"}`;
   return season.role_line ? `${base}; ${season.role_line}.` : `${base}.`;
@@ -651,7 +662,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   const inSeasonRead = season
     ? {
         games_played: season.games_played,
-        line: rookieSeasonLine(season),
+        line: rookieSeasonLine(season, p.injury_status),
         rank_line: season.rank_line,
         preseason_read: `Preseason read: ${splitPcts(pA, pB).a}% Year-1 breakout, ${splitPcts(pA, pB).b}% slow start / bust.`,
       }
