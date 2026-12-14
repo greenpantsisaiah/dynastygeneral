@@ -19,6 +19,7 @@
  *      filling a real starter hole).
  */
 
+import { endSentence } from "@/lib/voice/end-sentence";
 import type { LeagueSnapshot, PickScheduleEntry } from "../league-state/snapshot";
 import type {
   RankedArchetype,
@@ -1857,7 +1858,7 @@ function buildScarcityCallout(
   }
   const atPos = topAtPos(available, winner.position, 3);
   if (atPos.length <= 1) {
-    return `${POSITION_LABEL[winner.position]} tier is empty after ${winner.player.name}. No viable alternative before your next pick.`;
+    return `${POSITION_LABEL[winner.position]} tier is empty after ${endSentence(winner.player.name)} No viable alternative before your next pick.`;
   }
   const nextViable = atPos[1];
   if (nextViable.adp == null) return null;
