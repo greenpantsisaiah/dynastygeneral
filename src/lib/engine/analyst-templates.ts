@@ -10,7 +10,7 @@ import type { AnalystTake, TradeAction } from "./schemas";
 import { countNoun } from "@/lib/voice/count-noun";
 import { SLOT_ELIGIBLE, SLOT_LABEL } from "@/lib/email/game-day/lineup";
 import type { Position } from "@/lib/strategy/archetypes/schema";
-import { experienceFact, type OfferValues, type PricedPiece } from "./offer-values";
+import { experienceFact, gamesWindow, type OfferValues, type PricedPiece } from "./offer-values";
 
 export const VOICE_ORDER: AnalystTake["voice"][] = ["moneyball", "strategist", "gambler"];
 
@@ -54,7 +54,7 @@ export function lineupReadLine(o: OfferValues): string | null {
   // (CANONICAL_SOURCES "Start/sit comparison"; #332). With recent points for both players the line
   // prints the two averages and no lineup verb, so it cannot disagree with the lineup row.
   if (target.perGame != null && weakest.perGame != null) {
-    return `${name} averaged ${target.perGame.toFixed(1)} points a game over his last ${target.recentWeeks} weeks; ${weakest.name} averaged ${weakest.perGame.toFixed(1)}, your weakest ${slotWord} starter.`;
+    return `${name} averaged ${target.perGame.toFixed(1)} points a game ${gamesWindow(target.recentWeeks)}; ${weakest.name} averaged ${weakest.perGame.toFixed(1)} ${gamesWindow(weakest.recentWeeks).replace("over his last", "over")}, your weakest ${slotWord} starter.`;
   }
   if (target.value != null && weakest.value != null) {
     const cmp = target.value > weakest.value ? "outvalues" : target.value < weakest.value ? "is valued below" : "is valued level with";

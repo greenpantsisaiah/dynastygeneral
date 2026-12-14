@@ -33,7 +33,7 @@ async function main() {
   process.env.NEXT_PUBLIC_SUPABASE_URL ??= "http://127.0.0.1:9";
   process.env.SUPABASE_SERVICE_ROLE_KEY ??= "replay";
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
-  installSnapshotFetch(snap);
+  installSnapshotFetch(snap, { sleeperWeeks: "stats-only" });
   const quiet = { warn: console.warn, error: console.error };
   console.warn = () => {};
   console.error = () => {};
@@ -187,7 +187,7 @@ async function main() {
   // Trade value and points disagree: the line follows points and never names a slot taker (design-qa on #686, #332 class).
   const disagree = { ...win, receive: win.receive.map((p) => ({ ...p, value: 40, perGame: 6, recentWeeks: 4 })), lineup: { ...lineup, slots: lineup.slots.map((x) => (x.name === "Bo Jones" ? { ...x, value: 8, perGame: 14, recentWeeks: 4 } : x)) } };
   const dl = lineupReadLine(disagree) ?? "null";
-  check("Strategist: high value, low points prints both averages, no slot verb or value claim", dl === "Malachi Fields averaged 6.0 points a game over his last 4 weeks; Bo Jones averaged 14.0, your weakest FLEX starter." && !/outvalues|take|trade value/.test(dl), dl);
+  check("Strategist: high value, low points prints both averages, no slot verb or value claim", dl === "Malachi Fields averaged 6.0 points a game over his last 4 games; Bo Jones averaged 14.0 over 4 games, your weakest FLEX starter." && !/outvalues|take|trade value/.test(dl), dl);
   const { swapEdge, shrinkPpg } = await import("../src/lib/email/game-day/lineup");
   const edge = swapEdge({ pos: "RB", ppg: shrinkPpg("RB", 4, 14) }, { pos: "WR", ppg: shrinkPpg("WR", 4, 6) });
   check("the line agrees with the lineup canonical: the lower-scoring player does not clear the swap bar and the line names no swap", edge?.clears === false && !/start over|take/.test(dl), JSON.stringify(edge));
@@ -195,7 +195,15 @@ async function main() {
   check("the points line passes the full check against the block", tradeGroundingIssues({ ...verdict, analysts: [templateTake("strategist", disagree)] } as Out, renderOfferValues(disagree), disagree, renderOfferValues(disagree)).filter((i) => i.field.startsWith("analysts")).length === 0, renderOfferValues(disagree).split("\n").slice(-6).join(" | "));
   const live2 = lineupReadLine(live);
   console.log(`    real 12 Man. Strategist line: ${live2}`);
-  check("real 12 Man.: Fields and the lineup carry points when the snapshot has matchups", live.receive[0].perGame == null || (live2 ?? "").includes("points a game"), live2 ?? "null");
+  console.log(`    Fields: ${fields.perGame} over ${fields.recentWeeks} games; slots: ${JSON.stringify(live.lineup?.slots.map((x) => [x.name, x.perGame, x.recentWeeks]))}`);
+  const hill = live.lineup?.slots.find((x) => x.name === "Justice Hill");
+  check("real 12 Man.: Fields has 10.5 points a game over 4 games (league rows plus Sleeper weekly stats)", fields.perGame != null && Math.abs(fields.perGame - 10.5) < 0.1 && fields.recentWeeks === 4, JSON.stringify(fields));
+  check("real 12 Man.: Hill carries his own game count (3 games, not the 4 weeks read), 13.6 a game", !!hill && hill.recentWeeks === 3 && hill.perGame != null && Math.abs(hill.perGame - 13.6) < 0.1, JSON.stringify(hill));
+  check("real 12 Man.: the line prints each player's own window", (live2 ?? "").startsWith("Malachi Fields averaged 10.5 points a game over his last 4 games; Justice Hill averaged 13.6 over 3 games"), live2 ?? "null");
+  const { gamesWindow } = await import("../src/lib/engine/offer-values");
+  check("a one-game sample is said as one game", gamesWindow(1) === "in 1 game" && gamesWindow(4) === "over his last 4 games");
+  const oneGame = { ...live, lineup: { ...live.lineup!, slots: live.lineup!.slots.map((x) => (x.name === "Justice Hill" ? { ...x, perGame: 14.5, recentWeeks: 1 } : x)) } };
+  check("a one-game lineup player reads 'in 1 game'", (lineupReadLine(oneGame) ?? "").includes("Justice Hill averaged 14.5 in 1 game"), lineupReadLine(oneGame) ?? "null");
   check("real 12 Man.: the line never uses value for a slot claim", !/would take|would sit/.test(live2 ?? ""));
 
   // Gambler: one short read.

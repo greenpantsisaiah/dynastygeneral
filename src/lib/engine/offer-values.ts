@@ -18,6 +18,12 @@
 import type { PickTier } from "@/lib/players/values";
 import { countNoun } from "@/lib/voice/count-noun";
 
+/** A player's own window for a per-game average: "over his last 4 games" / "in 1 game". Counts games played, not weeks read. */
+export function gamesWindow(games: number | null | undefined): string {
+  const n = games ?? 0;
+  return n === 1 ? "in 1 game" : `over his last ${n} games`;
+}
+
 export interface PricedPiece {
   /** What the user typed. */
   input: string;
@@ -33,7 +39,7 @@ export interface PricedPiece {
   pos?: string | null;
   /** Player facts: points a game over his recent finished weeks (`recentProductionReader`), null when unknown. */
   perGame?: number | null;
-  /** Finished weeks that average covers. */
+  /** Games that average covers (his own window: a recent pickup has fewer than 4). */
   recentWeeks?: number | null;
 }
 
@@ -154,7 +160,7 @@ export function priceOffer(args: {
   /** The user's starters, for the Strategist's roster read. */
   lineup?: LineupRead | null;
   /** Recent points for a Sleeper player id (recentProductionReader over this league's finished weeks). */
-  recentOf?: (id: string) => { perGame: number | null; known: number } | null;
+  recentOf?: (id: string) => { perGame: number | null; games: number } | null;
 }): OfferValues {
   const now = args.now ?? new Date();
   const price = (input: string): PricedPiece => {
@@ -182,7 +188,7 @@ export function priceOffer(args: {
       const label = `${h.name}${tags.length ? ` (${tags.join(", ")})` : ""}`;
       const yearsExp = typeof h.yearsExp === "number" ? h.yearsExp : null;
       const rp = args.recentOf?.(h.id) ?? null;
-      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v), yearsExp, pos: h.position, perGame: rp?.perGame ?? null, recentWeeks: rp?.perGame != null ? rp.known : null } : { input: raw, kind: "unpriced", label, value: null };
+      return typeof v === "number" ? { input: raw, kind: "player", label, value: Math.round(v), yearsExp, pos: h.position, perGame: rp?.perGame ?? null, recentWeeks: rp?.perGame != null ? rp.games : null } : { input: raw, kind: "unpriced", label, value: null };
     }
     return { input: raw, kind: "unpriced", label: raw, value: null };
   };
@@ -243,11 +249,11 @@ export function renderOfferValues(o: OfferValues): string {
       ? `- Offer sent by: ${o.offerer}.`
       : `- Offer sent by: NOT GIVEN. You have no read on the other manager's motives, needs or beliefs; say so and do not guess them.`,
   );
-  const pts = (x: { perGame?: number | null; recentWeeks?: number | null }) => (x.perGame != null ? ` and ${x.perGame.toFixed(1)} points a game over his last ${x.recentWeeks} weeks` : "");
+  const pts = (x: { perGame?: number | null; recentWeeks?: number | null }) => (x.perGame != null ? ` and ${x.perGame.toFixed(1)} points a game ${gamesWindow(x.recentWeeks)}` : "");
   const incoming = o.receive.filter((p) => p.kind === "player" && p.perGame != null);
   if (incoming.length > 0 || (o.lineup && o.lineup.slots.length > 0)) {
     out.push(`- Lineup and recent points (finished weeks, this league's scoring):`);
-    for (const p of incoming) out.push(`  · ${p.label.replace(/\s*\(.*\)\s*$/, "")} (incoming): ${p.perGame!.toFixed(1)} points a game over his last ${p.recentWeeks} weeks`);
+    for (const p of incoming) out.push(`  · ${p.label.replace(/\s*\(.*\)\s*$/, "")} (incoming): ${p.perGame!.toFixed(1)} points a game ${gamesWindow(p.recentWeeks)}`);
     for (const s of o.lineup?.slots ?? []) out.push(`  · ${s.slot}: ${s.name}, trade value ${s.value ?? "none"}${pts(s)}`);
   }
   if (!o.complete) out.push(`- Totals leave out the UNPRICED pieces. Say a piece is unpriced; never estimate its value.`);

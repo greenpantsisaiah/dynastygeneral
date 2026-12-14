@@ -12,7 +12,7 @@ import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import type { DecisionContext } from "./context";
 import { loadCoachLineupCall } from "@/lib/coach/lineup-call";
 import { getMatchups } from "@/lib/sleeper";
-import { recentProductionReader, RECENT_WEEKS } from "@/lib/players/recent-production";
+import { recentProductionReader, fetchWeekPoints, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { normalizeName, priceOffer, type LineupRead, type OfferValues, type PlayerRef } from "./offer-values";
 
 /**
@@ -41,6 +41,7 @@ async function loadLineupRead(ctx: DecisionContext, valueOfName: (name: string) 
 export async function loadOfferValues(
   ctx: DecisionContext,
   offer: { you_send: string[]; you_receive: string[]; other_manager?: string | null },
+  deps: { fetchWeekPoints?: typeof fetchWeekPoints } = {},
 ): Promise<OfferValues> {
   const values = ctx.pricing.player_values;
   const ids = Object.keys(values);
@@ -78,7 +79,15 @@ export async function loadOfferValues(
       const rows = await Promise.all(weeks.map((w) => getMatchups(ctx.league.id, w).catch(() => [])));
       const matchupsByWeek: Record<number, object[]> = {};
       weeks.forEach((w, i) => (matchupsByWeek[w] = rows[i]));
-      recentOf = recentProductionReader({ matchupsByWeek, throughWeek: through });
+      // Sleeper weekly stats (the league's reception scoring) give a recent pickup his real NFL weeks, as Game Day does;
+      // a week the league rows lack is unknown, never zero. A failed fetch logs [week-stats] and reads as unknown.
+      const hl = ctx.league.scoring_highlights;
+      const rec = hl.some((s) => /half.?PPR/i.test(s)) ? 0.5 : hl.some((s) => /\bPPR\b/i.test(s)) ? 1 : 0;
+      const fetchPts = deps.fetchWeekPoints ?? fetchWeekPoints;
+      const statsByWeek = new Map<number, Map<string, number>>();
+      const stats = await Promise.all(weeks.map((w) => fetchPts(ctx.nfl!.season, w, rec).catch(() => new Map<string, number>())));
+      weeks.forEach((w, i) => statsByWeek.set(w, stats[i]));
+      recentOf = recentProductionReader({ matchupsByWeek, throughWeek: through, statsByWeek });
     } catch (err) {
       console.error("[trade:recent-points]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
     }
@@ -87,7 +96,7 @@ export async function loadOfferValues(
   const lineup = await loadLineupRead(ctx, (name) => {
     const p = mine.get(normalizeName(name));
     const rp = p ? recentOf?.(p.id) ?? null : null;
-    return { pos: p?.position ?? null, value: p ? (values[p.id]?.value ?? null) : null, perGame: rp?.perGame ?? null, recentWeeks: rp?.perGame != null ? rp.known : null };
+    return { pos: p?.position ?? null, value: p ? (values[p.id]?.value ?? null) : null, perGame: rp?.perGame ?? null, recentWeeks: rp?.perGame != null ? rp.games : null };
   });
 
   return priceOffer({
