@@ -1,0 +1,9 @@
+# Design note: sample scouted league on /my-league
+
+- **Pillar and purpose.** marketing-site and signup-onboarding: turn a visit into a connected signup by showing the product's answer before asking for anything. Parent: help dynasty managers win the decision in front of them, then make money.
+- **The user problem.** The "Scout every team" ad lands on /my-league, which asks for a Sleeper username before it shows anything. Dec 15 daily report, scout-test-1: 105 visits, 9 engaged, 1 form start, 0 submits. The in-app browser check found the page fast and the form above the fold; the leak is the ask before the value.
+- **Designed from the purpose.** Show what a scouted league looks like right under the form, the same pattern /offseason uses (`SampleOffseason`). Keep the form first; add a labeled sample below it: every room's rank and two opponents with how to beat each.
+- **One source of truth.** The sample renders through the result page's own components (`RoomGrid`, `TeamScoutCard`) and every "how to beat them" line comes from the real `scoutAngles` (`src/lib/scout/angles.ts`) against a made-up roster. Room ranks and builds are stated sample inputs. No odds are shown (`titlePct: null`), so no number is invented.
+- **Failure modes.** A reader could take the sample for their league: it is labeled "Sample · made-up league" with a made-up league name. Names could collide with other samples or real players: the test checks names against every other sample. Phone width: checked at 390px, no horizontal scroll; long team names were shortened so the grid does not truncate.
+- **What breaks at scale.** Nothing: static, no fetch, no Sleeper call.
+- **How we will know it works.** `evals/league-scout.test.tsx` (labeled, unique names, angles name a player, placed after the form, C-065 matches). The funnel: form starts per scout-ad visit before vs after (funnel_events, utm_campaign scout-test-1).
