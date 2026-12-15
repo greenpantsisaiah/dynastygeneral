@@ -78,7 +78,7 @@ async function main() {
       "the league says why there is no claim (Baker would not start, or no spot is empty, hurt or thin, or the closest free agent's projection)",
       bakerHold
         ? /under your starting QB .* so he would not start for you/.test(bakerHold.line)
-        : holds.some((h) => (/is no lineup fix/.test(h.line) && /no starting spot is empty, hurt or thin/.test(h.line)) || /against this week's projections; the closest to your lineup, .* projects \d+\.\d this week, .* your starting \w+ .* \(\d+\.\d\)/.test(h.line)),
+        : holds.some((h) => (/is no lineup fix/.test(h.line) && /no starting spot is empty, hurt or thin/.test(h.line)) || /against this week's projections; the closest to your lineup, .* projects \d+\.\d Sleeper points this week, .* your starting \w+ .* \(\d+\.\d\)/.test(h.line)),
       holds.map((h) => h.line),
     );
 

@@ -174,7 +174,7 @@ function runDraftedPresenceCheck(args: {
       kind: "drafted_in_available",
       severity: "severe",
       headline: `${player.name} (${player.position ?? "?"}) is in the available pool but already taken`,
-      detail: `player_id appears in both snap.draft.picks_made and the available pool. The engine could recommend a player who is no longer on the board.`,
+      detail: `player_id is taken (in the pick log while the draft is live, on a roster after it) and also in the available pool. The engine could recommend a player who is no longer available.`,
       evidence: `player_id ${player.id}, position ${player.position ?? "?"}, team ${player.team ?? "?"}`,
     });
     // Cap reporting at first 5 to keep banner readable. The

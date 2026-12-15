@@ -76,14 +76,24 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
 
 // "Keep X, projected for 7.2 points a week": the same number the card that cuts him for an empty spot prints.
 // `start` is what this week's projections say (startWords); without it the line says only that he is a stash.
-const holdLine = (leagueName: string, adds: { name: string; value: number; start?: string | null }[], reason: string, keep: string | null, keepProjected?: string | null) => {
-  const said = adds.every((a) => a.start)
-    ? adds.length === 1
-      ? `${adds[0].name} (${valuePts(adds[0].value)}) ${adds[0].start}`
-      : adds.map((a) => `${a.name} (${valuePts(a.value)}) ${a.start}`).join("; ")
+type HoldAdd = { name: string; value: number; start?: { e: StartEdge; pos: string } | null };
+const holdLine = (leagueName: string, adds: HoldAdd[], reason: string, keep: string | null, keepProjected?: string | null, keepWeeks?: number) => {
+  const L = leagueName.trim();
+  // keepProjected is a two-week average; once the line prints this week's numbers it says so (design-qa: one window per line).
+  const keepTail = (window: boolean) => (keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}${window && keepWeeks ? ` over the next ${countNoun(keepWeeks, "week")}` : ""}` : ""}` : "");
+  const starts = adds.every((a) => a.start);
+  if (starts && adds.length > 1) {
+    // Several adds: one short item each, the shared clause once (design-qa: a 92-word Europa line on a phone).
+    const none = adds.every((a) => a.start!.e.addPts == null || a.start!.e.gap < SWAP_GAP_PTS);
+    const items = adds.map((a) => startItem(a.name, a.start!.e, a.start!.pos)).join("; ");
+    const head = none ? "none of them would change your lineup this week, in Sleeper's projected points" : "this week's Sleeper projections against your starters";
+    return endSentence(`No claim in ${L}: ${head}: ${items}. ${reason.charAt(0).toUpperCase()}${reason.slice(1)}${keepTail(true)}`);
+  }
+  const said = starts
+    ? `${adds[0].name} (${valuePts(adds[0].value)}) ${startWords(adds[0].start!.e, adds[0].start!.pos)}`
     : `${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} ${adds.length > 1 ? "are stashes" : "is a stash"}, not ${adds.length > 1 ? "lineup fixes" : "a lineup fix"}`;
   // endSentence: "Keep Gregory Desrosiers Jr." ends on the name's own period, never "Jr.." (#695 class).
-  return endSentence(`No claim in ${leagueName.trim()}: ${said}, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}`);
+  return endSentence(`No claim in ${L}: ${said}, and ${reason}${keepTail(starts)}`);
 };
 
 /** One decimal, as Sleeper prints projections. */
@@ -95,12 +105,22 @@ const pts1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
  * projections are unknown. "Would not start" is only ever printed from this comparison (QA on #739:
  * the brief said no free agent would start while Geno Smith projected 20.1 over Kirk Cousins's 18.3).
  */
-export type StartEdge = { addPts: number; vs: { id: string; name: string; pts: number }; gap: number };
+export type StartEdge = { addPts: number | null; vs: { id: string; name: string; pts: number }; gap: number };
+/** "projects 8.6 Sleeper points this week, under your starting TE Chig Okonkwo (9.3), so he would not start for you". */
 export function startWords(e: StartEdge, pos: string): string {
-  if (e.gap <= 0) return `projects ${pts1(e.addPts)} this week, under your starting ${pos} ${e.vs.name} (${pts1(e.vs.pts)}), so he would not start for you`;
-  if (e.gap < SWAP_GAP_PTS) return `projects ${pts1(e.addPts)} this week, ${pts1(e.gap)} points over your starting ${pos} ${e.vs.name} (${pts1(e.vs.pts)}), under the ${SWAP_GAP_PTS}-point gap a lineup change needs`;
-  return `projects ${pts1(e.addPts)} this week, ${pts1(e.gap)} points over your starting ${pos} ${e.vs.name} (${pts1(e.vs.pts)})`;
+  const vs = `your starting ${pos} ${e.vs.name} (${pts1(e.vs.pts)})`;
+  if (e.addPts == null) return `has no Sleeper projection this week, against ${vs}, so he would not start for you`;
+  const proj = `projects ${pts1(e.addPts)} Sleeper points this week`;
+  if (e.gap <= 0) return `${proj}, under ${vs}, so he would not start for you`;
+  if (e.gap < SWAP_GAP_PTS) return `${proj}, ${pts1(e.gap)} over ${vs}, under the ${SWAP_GAP_PTS}-point edge a lineup change needs`;
+  return `${proj}, ${pts1(e.gap)} over ${vs}`;
 }
+/** The short form for a line naming several adds: "Pat Freiermuth (TE) 8.6 vs your Chig Okonkwo 9.3". */
+export function startItem(name: string, e: StartEdge, pos: string): string {
+  return `${name} (${pos}) ${e.addPts == null ? "no projection" : pts1(e.addPts)} vs your ${e.vs.name} ${pts1(e.vs.pts)}`;
+}
+/** The gap a reader computes from the two printed numbers, never from unrounded ones (design-qa: 19.4 - 17.8 printed as 1.5). */
+export const printedGap = (add: number, vs: number) => Math.round((Number(pts1(add)) - Number(pts1(vs))) * 10) / 10;
 
 /**
  * A claim the engine checked and withdrew: the add would only be a stash and
@@ -193,6 +213,12 @@ export function waiverClaims(args: {
   onHold?: (h: ClaimHold) => void;
   /** Sleeper's current starting lineup (snapshot `starter_player_ids`): the drop analysts never argue to cut one (OR35). */
   lineupIds?: readonly string[];
+  /**
+   * False when this team's game this week does not count toward a title (a bracket bye, out of the
+   * bracket, a consolation or placement game). No "starts for you this week" claim and no
+   * this-week comparison then (design-qa: The Final Countdown was compared on its bye week).
+   */
+  thisWeekCounts?: boolean;
 }): WaiverClaim[] {
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
@@ -228,21 +254,27 @@ export function waiverClaims(args: {
   // This week's projection read answered (projectedReader.next): the hole picker ranks on it.
   const weekProjKnown = !!args.projectedOf && args.available.some((p) => args.projectedOf!(p.id)?.next != null);
   const projNext = (id: string) => args.projectedOf?.(id)?.next ?? 0;
+  // No row in this week's projections is "no projection", never 0.0 (design-qa: Mac Jones printed as projecting 0.0).
+  const projListed = (id: string) => {
+    const pj = args.projectedOf?.(id);
+    return !!pj && pj.next != null && (pj.listed ?? true);
+  };
   // The lineup an add would join: the best healthy players at his position by this week's projection.
   const startEdge = (addId: string, pos: Position): StartEdge | null => {
-    if (!weekProjKnown) return null;
+    if (!weekProjKnown || args.thisWeekCounts === false) return null;
     const need = args.starterReqs[pos] ?? 0;
     const lineup = all.filter((p) => p.f?.position === pos && healthy(p)).sort((a, b) => projNext(b.id) - projNext(a.id)).slice(0, need);
     const low = lineup[lineup.length - 1];
     if (!low || lineup.length < need) return null;
-    const addPts = projNext(addId);
-    return { addPts, vs: { id: low.id, name: low.f?.name ?? low.id, pts: projNext(low.id) }, gap: Math.round((addPts - projNext(low.id)) * 10) / 10 };
+    const addPts = projListed(addId) ? projNext(addId) : null;
+    const vsPts = projNext(low.id);
+    return { addPts, vs: { id: low.id, name: low.f?.name ?? low.id, pts: vsPts }, gap: addPts == null ? -Infinity : printedGap(addPts, vsPts) };
   };
   const holdStart = (id: string, pos: Position) => {
     const e = startEdge(id, pos);
-    return e ? startWords(e, pos) : null;
+    return e ? { e, pos } : null;
   };
-  const holdStarts: (string | null)[] = [];
+  const holdStarts: ({ e: StartEdge; pos: string } | null)[] = [];
   const healthyFa = (p: WaiverPlayerFact) => !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active");
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
@@ -315,7 +347,7 @@ export function waiverClaims(args: {
           position: pos,
           add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
           keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
-          line: holdLine(args.leagueName, [{ name: add.name, value: addV, start: holdStart(add.id, pos) }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null, keep ? projectedPtsLine(keep.projected) : null),
+          line: holdLine(args.leagueName, [{ name: add.name, value: addV, start: holdStart(add.id, pos) }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null, keep ? projectedPtsLine(keep.projected) : null, keep?.projected?.of),
         });
         holdKeeps.push(keep);
         holdStarts.push(holdStart(add.id, pos));
@@ -407,7 +439,7 @@ export function waiverClaims(args: {
       args.onHold?.({
         ...first,
         alsoAdds: rest.map((h) => h.add),
-        line: holdLine(args.leagueName, holds.map((h, i) => ({ name: h.add.name, value: h.add.value, start: holdStarts[i] })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null, holdKeeps[0] ? projectedPtsLine(holdKeeps[0].projected) : null),
+        line: holdLine(args.leagueName, holds.map((h, i) => ({ name: h.add.name, value: h.add.value, start: holdStarts[i] })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null, holdKeeps[0] ? projectedPtsLine(holdKeeps[0].projected) : null, holdKeeps[0]?.projected?.of),
       });
     } else {
       holds.forEach((h) => args.onHold?.(h));
@@ -438,7 +470,7 @@ export function waiverClaims(args: {
     // numbers: "would not start" is said only from that comparison (QA on #739, Geno Smith 20.1).
     const closest = eligible
       .map((p) => ({ p, e: startEdge(p.id, p.position!) }))
-      .filter((x): x is { p: WaiverPlayerFact; e: StartEdge } => !!x.e && x.e.addPts > 0)
+      .filter((x): x is { p: WaiverPlayerFact; e: StartEdge } => !!x.e && x.e.addPts != null && x.e.addPts > 0)
       .sort((a, b) => b.e.gap - a.e.gap)[0];
     const best = closest?.p ?? [...eligible].sort((a, b) => (args.valueOf(b.id) ?? 0) - (args.valueOf(a.id) ?? 0))[0];
     const weakest = droppable[0];
@@ -446,7 +478,7 @@ export function waiverClaims(args: {
       const bv = args.valueOf(best.id) ?? 0;
       const wName = weakest ? weakest.f?.name ?? weakest.id : null;
       const line = closest
-        ? `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players against this week's projections; the closest to your lineup, ${best.name} (${best.position}), ${startWords(closest.e, best.position!)}`
+        ? `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players against this week's projections; the closest to your lineup, ${best.name} (${best.position}), ${startWords(closest.e, best.position!)}.`
         : `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${
             weakest && bv <= weakest.v
               ? `is worth ${Math.round(weakest.v - bv) < 1 ? "no more than" : `${valuePts(weakest.v - bv)} less than`} your weakest bench player, ${wName} (${valuePts(weakest.v)})`

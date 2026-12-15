@@ -196,6 +196,8 @@ export interface ProjectedWeeks {
   perWeek: number;
   /** Projected points for the first coming week (0 when he has no row); null when that week's read failed. */
   next?: number | null;
+  /** He has a row in the first coming week's projections (false: Sleeper projects nothing for him, not 0.0). */
+  listed?: boolean;
 }
 
 /**
@@ -210,7 +212,8 @@ export function projectedReader(byWeek: readonly WeekPoints[]): (id: string) => 
   return (id) => {
     const pts = weeks.map((w) => w.get(id) ?? 0);
     const next = byWeek[0] && byWeek[0].size > 0 ? (byWeek[0].get(id) ?? 0) : null;
-    return { of: weeks.length, weeks: pts.filter((p) => p >= PROJECTED_PLAYS_PTS).length, perWeek: pts.reduce((s, p) => s + p, 0) / weeks.length, next };
+    const listed = !!byWeek[0] && byWeek[0].size > 0 && byWeek[0].has(id);
+    return { of: weeks.length, weeks: pts.filter((p) => p >= PROJECTED_PLAYS_PTS).length, perWeek: pts.reduce((s, p) => s + p, 0) / weeks.length, next, listed };
   };
 }
 
