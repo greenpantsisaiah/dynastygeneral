@@ -195,6 +195,9 @@ async function main() {
   const mk = (n: string, kind: WaiverClaim["reasonKind"], gain: number) => ({ add: { name: n }, reasonKind: kind, gain }) as WaiverClaim;
   const top = topClaims([mk("a", "thin", 30), mk("b", "stash", 5), mk("c", "stash", 9)]);
   check("email shows at most 2 claims, injured starters first", top.map((c) => c.add.name).join() === "c,b");
+  // #739: a starting-room fix for a team still in the title race beats a stash (Imaginary Football's Mayfield over Europa's Freiermuth).
+  const race = topClaims([{ ...mk("mayfield", "thin", 5), inTitleRace: true }, mk("freiermuth", "stash", 4), mk("other", "stash", 3)]);
+  check("a title-race lineup fix outranks a stash", race.map((c) => c.add.name).join() === "mayfield,freiermuth", race.map((c) => c.add.name).join());
 
   // Isaiah, 2026-12-01: in 12 Man. both TEs were Out and the email said nothing about TE.
   const tf = new Map([F("t1", "Brock Bowers", "TE", "Out"), F("t2", "Backup TE", "TE", "IR"), F("r1", "RB1", "RB"), F("r2", "Bench RB", "RB"), F("r3", "Deep RB", "RB"), F("w2", "WR2", "WR"), F("fte", "Waiver TE", "TE")].map((f) => [f.id, f]));
@@ -361,7 +364,9 @@ async function main() {
     const dm = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: first.resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
     const stripped = brief.html.replace(new RegExp(`Week ${wk}, checked`, "gi"), "").replace(/Worth claiming/gi, "");
     check("QA fails a preview that drops an approved section", approvedSections(dm, brief.html).length === 0 && approvedSections(dm, stripped).length > 0, approvedSections(dm, stripped).join(" | "));
-    const claims = (leagues.flatMap((l) => l.waivers ?? []));
+    const { rankableClaims } = await import("../src/lib/email/trade-desk/model");
+    // The model ranks claims with each team's title-race state (claimRank), so the test does too.
+    const claims = rankableClaims(leagues);
     if (claims.length) check("waiver claims render as 'Worth claiming' with add and drop", brief.html.includes("Worth claiming") && topClaims(claims).every((c) => brief.text.includes(`Add ${c.add.name}`)));
 
     // design-qa round 2 on #317.

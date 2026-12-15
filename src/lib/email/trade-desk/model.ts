@@ -286,7 +286,7 @@ export function buildTradeDeskModel(args: {
     );
     return { ...l, week: { ...l.week, shifts } };
   });
-  const claims = topClaims(args.leagues.flatMap((l) => l.waivers ?? []));
+  const claims = topClaims(rankableClaims(args.leagues));
   const rankedOut = rankedOutHolds(args.leagues, claims);
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
@@ -388,13 +388,30 @@ export const STANCE_LABEL: Record<Stance, string> = {
  * and the league page all read this one list (design-qa round 2 on #739: the plan card said "no fix on
  * waivers" for Imaginary Football while the engine had Baker Mayfield for its QB room).
  */
-export function rankedOutHolds(leagues: Pick<DeskLeague, "leagueId" | "waivers">[], claims = topClaims(leagues.flatMap((l) => l.waivers ?? []))): ClaimHold[] {
+export function rankedOutHolds(leagues: RankLeague[], claims = topClaims(rankableClaims(leagues))): ClaimHold[] {
   if (!claims.length) return [];
   const withClaim = new Set(claims.map((c) => c.leagueId));
   return leagues.flatMap((l) => {
-    const best = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
+    const raw = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
+    const best = raw ? { ...raw, inTitleRace: inTitleRace(l) } : undefined;
     return best
       ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims) }]
       : [];
   });
+}
+
+type RankLeague = Pick<DeskLeague, "leagueId" | "waivers" | "playoff" | "verdict">;
+
+/** Still playing for this season's title: alive in the bracket (or a bye), or before the bracket with a printed title chance. */
+export function inTitleRace(l: Pick<DeskLeague, "playoff" | "verdict">): boolean {
+  const st = l.playoff?.status.kind;
+  if (st === "alive" || st === "bye") return true;
+  if (st === "eliminated" || st === "consolation" || st === "champion") return false;
+  if (st === "unknown") return l.playoff!.odds?.alive !== false;
+  return l.verdict ? printedPct(l.verdict.odds.title_pct) >= 0.05 : false;
+}
+
+/** Every league's claims, each marked with its team's title-race state, for the email cap (topClaims, claimRank). */
+export function rankableClaims(leagues: RankLeague[]): WaiverClaim[] {
+  return leagues.flatMap((l) => (l.waivers ?? []).map((c) => ({ ...c, inTitleRace: inTitleRace(l) })));
 }

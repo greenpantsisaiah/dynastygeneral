@@ -121,6 +121,8 @@ export interface WaiverClaim {
   pickReason?: string | null;
   /** empty_slot: nobody healthy to start. stash: a starter is out but healthy players cover the spot, so the add is a value upgrade. thin: no starter-tier depth. */
   reasonKind: "empty_slot" | "stash" | "thin";
+  /** The league's team is still in this season's title race (set by the model, rankableClaims). A thin-room fix for such a team ranks above a stash. */
+  inTitleRace?: boolean;
   /** Value the add has over the drop (0-100 scale). */
   gain: number;
   /** "Waivers run Wed" style label, or null when the league does not say. */
@@ -479,7 +481,7 @@ export function tooCloseLine(a: { leagueName: string; addName: string; position:
  * Football and Finders Keepers each had a claim, neither in the top MAX_EMAIL_CLAIMS, and no checked line).
  * It names the add, the drop and the gain, and why it is not this week's call.
  */
-export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"] }, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"] }>): string {
+export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"]; inTitleRace?: boolean }, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"]; inTitleRace?: boolean }>): string {
   const over = c.drop ? ` over ${c.drop.name} (${valuePts(c.drop.value)})` : "";
   // Compare like with like (#643): this gain against the weakest claim the brief names, by league and
   // number. A count of claims after "less than" is not a comparison and never prints.
@@ -487,11 +489,13 @@ export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop"
   const gainWords = (g: number) => (Math.round(g) < 1 ? "under 1-point" : `${Math.round(g)}-point`);
   // A claim the brief ranks first by kind (topClaims RANK: an empty spot, then a stash, then a room upgrade)
   // says so, never "the same size" while the gains differ (design-qa round 3 on #739: 5 points "same size" as 4).
-  const outranks = bar && bar.reasonKind && c.reasonKind && RANK[bar.reasonKind] > RANK[c.reasonKind] && Math.round(c.gain) > Math.round(bar.gain);
+  const outranks = bar && bar.reasonKind && c.reasonKind && claimRank({ reasonKind: bar.reasonKind, inTitleRace: bar.inTitleRace }) > claimRank({ reasonKind: c.reasonKind, inTitleRace: c.inTitleRace }) && Math.round(c.gain) > Math.round(bar.gain);
+  const first = !bar?.reasonKind ? "" : bar.reasonKind === "empty_slot" ? "an empty starting spot" : bar.reasonKind === "thin" ? "a lineup fix for a team in the title race" : "a stash for a hurt starter";
+  const behind = c.reasonKind === "stash" ? "a stash" : "a room upgrade";
   const why = !bar
     ? ""
     : outranks
-      ? `, more than the ${gainWords(bar.gain)} gain from ${bar.add.name} in ${bar.leagueName.trim()}, but the brief caps its claims and puts ${bar.reasonKind === "empty_slot" ? "an empty starting spot" : "a stash for a hurt starter"} ahead of a room upgrade`
+      ? `, more than the ${gainWords(bar.gain)} gain from ${bar.add.name} in ${bar.leagueName.trim()}, but the brief caps its claims and puts ${first} ahead of ${behind}`
       : Math.round(bar.gain) > Math.round(c.gain)
       ? `, less than the ${Math.round(bar.gain) < 1 ? "under 1-point" : `${Math.round(bar.gain)}-point`} gain from claiming ${bar.add.name} in ${bar.leagueName.trim()}`
       : `, and the brief names a claim of the same size first, ${bar.add.name} in ${bar.leagueName.trim()} (${Math.round(bar.gain) < 1 ? "under 1-point" : `${Math.round(bar.gain)}-point`} gain)`;
@@ -505,9 +509,19 @@ const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : cou
 export const MAX_EMAIL_CLAIMS = 2;
 /** A starting slot with nobody healthy to fill it always makes the email, past the cap (Isaiah, 2026-12-01: both 12 Man. TEs Out). */
 export const MAX_EMPTY_SLOT_CLAIMS = 4;
-const RANK: Record<WaiverClaim["reasonKind"], number> = { empty_slot: 2, stash: 1, thin: 0 };
+/**
+ * Claim order for the email cap: an empty starting spot, then a starting-room fix for a team still in the
+ * title race, then a stash for a hurt starter, then any other room upgrade. A playoff team wins this week's
+ * decision; a stash can wait (design-qa on #739: Imaginary Football, seed 1, lost a +5 QB fix to a +4
+ * Europa stash).
+ */
+export function claimRank(c: Pick<WaiverClaim, "reasonKind" | "inTitleRace">): number {
+  if (c.reasonKind === "empty_slot") return 3;
+  if (c.reasonKind === "thin" && c.inTitleRace) return 2;
+  return c.reasonKind === "stash" ? 1 : 0;
+}
 export function topClaims(all: WaiverClaim[]): WaiverClaim[] {
-  const sorted = [...all].sort((a, b) => RANK[b.reasonKind] - RANK[a.reasonKind] || b.gain - a.gain);
+  const sorted = [...all].sort((a, b) => claimRank(b) - claimRank(a) || b.gain - a.gain);
   const empty = sorted.filter((c) => c.reasonKind === "empty_slot").slice(0, MAX_EMPTY_SLOT_CLAIMS);
   const rest = sorted.filter((c) => c.reasonKind !== "empty_slot").slice(0, Math.max(0, MAX_EMAIL_CLAIMS - empty.length));
   return [...empty, ...rest];
