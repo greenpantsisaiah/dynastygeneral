@@ -56,13 +56,16 @@ async function main() {
     let outTeams = 0;
     let consolation = 0;
     let bestBallOut = 0;
+    // The page's path: loadWeekInputs then composeWeekDecisions. `onlyLeagueId` narrows only the
+    // lineup panel (the brief leagues are always all of them), so one build covers every league page.
+    console.log = () => {};
+    const firstId = snap.leagues[0].league.league_id;
+    const inputs = await loadWeekInputs({ username: "izzydabomb", season: ns.season, week: ns.week, seasonType: ns.season_type, now, logTag: "eval:page", onlyLeagueId: firstId });
+    const composed = composeWeekDecisions({ inputs, ownerName: "", tier: "pro", season: ns.season, seasonStartDate: ns.season_start_date ?? null, now, emailedClaims: null, emailedTrades: [], lineups: inputs.lineups });
+    console.log = log;
     for (const entry of snap.leagues) {
       const leagueId = entry.league.league_id;
       const name = entry.league.name.trim();
-      console.log = () => {};
-      const inputs = await loadWeekInputs({ username: "izzydabomb", season: ns.season, week: ns.week, seasonType: ns.season_type, now, logTag: "eval:page", onlyLeagueId: leagueId });
-      const composed = composeWeekDecisions({ inputs, ownerName: "", tier: "pro", season: ns.season, seasonStartDate: ns.season_start_date ?? null, now, emailedClaims: null, emailedTrades: [], lineups: inputs.lineups });
-      console.log = log;
       const p = composed.playoffs[leagueId] ?? null;
       if (!p) continue;
       const kind = p.status.kind;
