@@ -879,7 +879,7 @@ function callsCardHtml(m: TradeDeskModel): string {
   const rows = cs
     .map((c) => {
       const g = GRADE[c.grade];
-      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div>${c.why ? `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div>` : ""}</td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}${subOf(c) ? `<div style="margin-top:6px;font:11px ${SANS};color:${C.mute};white-space:nowrap;">${esc(subOf(c))}</div>` : ""}</td></tr>`;
+      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div>${c.why ? `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div>` : ""}</td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}${subOf(c) ? `<div style="margin-top:6px;font:11px/1.35 ${SANS};color:${C.mute};">${esc(subOf(c))}</div>` : ""}</td></tr>`;
     })
     .join("");
   return card(`${kicker(`Week ${m.resultsWeek}, checked · the calls that could have changed something`)}
