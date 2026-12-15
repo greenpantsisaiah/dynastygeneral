@@ -153,6 +153,9 @@ import {
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
 import { PlanCardView } from "@/components/league/plan-card";
+import { SeasonPlanCardView } from "@/components/league/season-plan-card";
+import { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } from "@/lib/strategy/posture/season-plan";
+import { rankedOutHolds } from "@/lib/email/trade-desk/model";
 import { otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
@@ -2337,6 +2340,11 @@ async function LeagueHub({
   const keepOrSell = contendOrSell
     ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null, now: new Date() })
     : null;
+  // "Your season plan": a redraft or best ball team's plan, the brief's (plans.ts buildSeasonPlan), with this league's claim or checked-waivers line.
+  const seasonLeague = inSeasonLayout ? (weekInputs?.leagues.find((l) => l.leagueId === leagueId && isOneSeasonKind(l.kind)) ?? null) : null;
+  const seasonPlan = seasonLeague
+    ? buildSeasonPlan(seasonLeague, { claim: weekMoves?.claims[0]?.claim ?? null, hold: seasonPlanHold(seasonLeague), rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null })
+    : null;
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = planRead ? otherPlansForLeague(weekInputs?.leagues ?? [], leagueId) : null;
   const ownerNameByRoster = new Map(
@@ -2929,6 +2937,14 @@ async function LeagueHub({
                   dot={planDot}
                   coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: `Walk me through my ${planCard.name.toLowerCase()} plan` })}`}
                   otherPlans={planOthers}
+                />
+              )}
+
+              {seasonPlan && seasonLeague && (
+                <SeasonPlanCardView
+                  card={seasonPlan}
+                  leagueName={league.name.trim()}
+                  kind={seasonLeague.kind === "best_ball" ? "best_ball" : "redraft"}
                 />
               )}
 
