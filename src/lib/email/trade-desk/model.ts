@@ -65,6 +65,15 @@ export interface DeskLeague {
   rosteredIds?: string[];
   /** The user's own player ids in this league (taxi and reserve included). */
   myPlayerIds?: string[];
+  /**
+   * True when this week's waiver check ran to the end for this league (it also
+   * counts a league the check skips on purpose: best ball, a finished season).
+   * /home re-checks an emailed claim against `waivers` only then; a failed check
+   * keeps the email's claim (emailed-claims.ts).
+   */
+  waiversChecked?: boolean;
+  /** Every roster's players (taxi and reserve included) by its managerLabel, so /home can re-check an emailed trade's buyer side (emailed.ts). */
+  playersByManager?: Record<string, string[]>;
   /** Dynasty and keeper only: the facts behind this team's plan (plan-read.ts). */
   plan?: PlanRead | null;
   /** How every roster in the league is built (classifyLeagueBuilds); the brief's map and /home read the same list. */

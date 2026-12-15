@@ -66,8 +66,18 @@ async function main() {
     const imag = leagues.find((l) => l.leagueName.startsWith("Imaginary"))!;
     check("no claim adds Baker Mayfield", !(imag.waivers ?? []).some((c) => c.add.name === "Baker Mayfield"), (imag.waivers ?? []).map((c) => c.add.name));
     check("no claim drops Raheim Sanders", !(imag.waivers ?? []).some((c) => c.drop?.name === "Raheim Sanders"));
-    const hold = (imag.waiverHolds ?? []).find((h) => h.add.name === "Baker Mayfield");
-    check("a hold names Baker Mayfield as not starting", !!hold && /would not start for you/.test(hold.line), hold?.line);
+    // Production's rubric values (#742) put Bryce Young among the league's
+    // startable QBs, so the QB spot is no longer thin and Baker is not the
+    // best unrostered player at all. Either way the league says what it checked:
+    // a hold that names Baker says he would not start, and otherwise the
+    // league's own line says no starting spot is empty, hurt or thin.
+    const holds = imag.waiverHolds ?? [];
+    const bakerHold = holds.find((h) => h.add.name === "Baker Mayfield");
+    check(
+      "the league says why there is no claim (Baker would not start, or no spot is empty, hurt or thin)",
+      bakerHold ? /would not start for you/.test(bakerHold.line) : holds.some((h) => /would not start for you/.test(h.line) && /no starting spot is empty, hurt or thin/.test(h.line)),
+      holds.map((h) => h.line),
+    );
 
     console.log("\n3. Hold lines end on one period (a name ending in Jr. keeps its own)");
     const lines = leagues.flatMap((l) => (l.waiverHolds ?? []).map((h) => h.line));

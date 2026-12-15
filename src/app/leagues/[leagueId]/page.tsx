@@ -2200,7 +2200,7 @@ async function LeagueHub({
         emailedTrades: authUser && db ? await loadEmailedTrades(db, authUser.id, now) : [],
         lineups: weekInputs.lineups,
       });
-      weekMoves = leagueWeekMoves({ items: composed.items, holds: composed.holds, lineups: weekInputs.lineups, leagueId });
+      weekMoves = leagueWeekMoves({ items: composed.items, holds: composed.holds, tradeNotes: composed.tradeNotes, lineups: weekInputs.lineups, leagueId });
     } catch (err) {
       captureError(issues, "hub:week", err);
     }
@@ -2879,6 +2879,16 @@ async function LeagueHub({
                       line={h.line}
                       changedFrom={h.changedFrom ?? null}
                       coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: holdAsk(h, { from: "app" }) })}`}
+                    />
+                  ))}
+                  {weekMoves.tradeNotes.map((n, i) => (
+                    <HoldCard
+                      key={`trade-note-${i}`}
+                      kicker="Emailed trade"
+                      leagueName={n.leagueName}
+                      line={n.line}
+                      changedFrom={n.changedFrom}
+                      coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: n.coachAsk })}`}
                     />
                   ))}
                   {weekCall?.kind === "trade" && (
