@@ -41,7 +41,7 @@ const ordinal = (n: number) => {
 /** One cast everywhere: same names and colors as the email (off the red/green axis). */
 import { ANALYST } from "@/lib/decisions/analysts";
 import { lineupLeadHeadline } from "@/lib/decisions/home-headline";
-import { countNoun } from "@/lib/voice/count-noun";
+import { countNoun, acrossLeagues } from "@/lib/voice/count-noun";
 
 export { ANALYST };
 
@@ -356,6 +356,15 @@ export function LeagueCallCard({
   );
 }
 
+/** What the week table's number column holds: bracket title chance in the playoffs, else the season sim's playoff chance. */
+export function weekTableFooter(rows: Pick<WeekRowItem, "title_pct" | "playoffs">[]): string {
+  const title = rows.some((r) => r.title_pct != null);
+  const playoff = rows.some((r) => r.title_pct == null && r.playoffs != null);
+  if (title && playoff) return "Title chance for teams in a playoff bracket; playoff chance, with the change since last week, for the rest.";
+  if (title) return "Title chance for teams still in the playoff bracket.";
+  return "Playoff chance, with the change since last week.";
+}
+
 export function WeekTable({
   rows,
   summary,
@@ -382,7 +391,7 @@ export function WeekTable({
     <section className="rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
-          {weekLabel ?? `Week ${week}`} across your {countNoun(rows.length, "league")}
+          {weekLabel ?? `Week ${week}`} {acrossLeagues(rows.map((r) => r.league_name ?? r.title))}
         </h2>
         <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
           All my leagues →
@@ -405,7 +414,12 @@ export function WeekTable({
                 </span>
               </a>
               <span className="text-right font-mono text-xs">
-                {r.refused_reason ? (
+                {r.title_pct != null ? (
+                  <>
+                    {pct(r.title_pct)}
+                    <span className="block text-[11px] text-muted-2">title</span>
+                  </>
+                ) : r.refused_reason ? (
                   <span className="text-muted-2">No read</span>
                 ) : r.playoffs != null ? (
                   <>
@@ -429,12 +443,14 @@ export function WeekTable({
               ) : (
                 <span className="min-w-14" aria-hidden />
               )}
-              {r.refused_reason && <p className="col-span-3 text-xs text-muted">{r.refused_reason}</p>}
+              {(r.note ?? r.refused_reason) && <p className="col-span-3 text-xs text-muted">{r.note ?? r.refused_reason}</p>}
             </li>
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-muted-2">Playoff chance, with the change since last week. Tap a league to open it.</p>
+      <p className="mt-2 text-xs text-muted-2">
+        {weekTableFooter(rows)} Tap a league to open it.
+      </p>
     </section>
   );
 }
@@ -604,10 +620,10 @@ export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupH
 }
 
 /** A claim the engine checked and did not make this week (OR16), one card on /home and the league page. */
-export function HoldCard({ leagueName, line, changedFrom, coachHref }: { leagueName: string; line: string; changedFrom: string | null; coachHref: string }) {
+export function HoldCard({ leagueName, line, changedFrom, coachHref, kicker = "Checked waivers" }: { leagueName: string; line: string; changedFrom: string | null; coachHref: string; kicker?: string }) {
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
-      <Kicker>{`Checked waivers · ${leagueName.trim()}`}</Kicker>
+      <Kicker>{`${kicker} · ${leagueName.trim()}`}</Kicker>
       {changedFrom && <p className="text-sm text-muted">{`Updated since the brief, which said ${changedFrom}.`}</p>}
       <p className="text-base text-foreground">{line}</p>
       <div className="mt-2">
@@ -867,7 +883,7 @@ export function DecisionHome({
   /** The build map (classifyLeagueBuilds per league), shown under the team tiles. */
   builds?: Omit<BuildMapLeague, "href">[];
   /** "Checked waivers": stash claims the engine withdrew (every drop projected to score), one line each (OR16). */
-  holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string }[];
+  holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string; kicker?: string }[];
   digest: DecisionDigest;
   items: DecisionItem[];
   focusId: string | null;
@@ -972,8 +988,8 @@ export function DecisionHome({
           <ClaimCard key={c.id} item={c} focused={c.id === focusId} coachHref={hrefs.coach(c)} />
         ))}
 
-        {holds.map((h) => (
-          <HoldCard key={`hold-${h.leagueId}`} leagueName={h.leagueName} line={h.line} changedFrom={h.changedFrom ?? null} coachHref={h.coachHref} />
+        {holds.map((h, i) => (
+          <HoldCard key={`hold-${h.leagueId}-${i}`} leagueName={h.leagueName} line={h.line} changedFrom={h.changedFrom ?? null} coachHref={h.coachHref} kicker={h.kicker} />
         ))}
 
         {!lineupsLead && lineupCard}

@@ -170,7 +170,8 @@ async function wholeEmail() {
 
   const one = await render(frame((n) => n.startsWith("The Final"), () => false));
   check("one league: never 'in all 1'", !/in all 1 /.test(one.text), one.text.split("\n").find((l) => /in all 1 /.test(l)));
-  check("one league: reads 'in your league'", /Title still in reach in your league\./.test(one.text), one.text.split("\n").slice(6, 10).join(" / "));
+  // One league is named, never "your 1 league" (Isaiah, 2026-12-15).
+  check("one league: names the league", /Title still in reach in The Final Countdown\./.test(one.text) && !/your 1 league|in 1 league|across your 1\b/i.test(one.text), one.text.split("\n").slice(6, 10).join(" / "));
   check("one league: the caveat is stated once", count(one.text, "no graded track record") === 1);
 }
 

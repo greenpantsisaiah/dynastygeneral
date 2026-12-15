@@ -26,6 +26,7 @@ import {
   AGING_WR_SOURCED,
   POST_INJURY_SOURCED,
   rookieComparatorsFor,
+  rookieGroupLabel,
   stripSource,
 } from "./comparators";
 import { UNAVAILABLE_STATUSES } from "../../strategy/verdict/ask";
@@ -45,6 +46,7 @@ const AGING_QB_COMPARATORS = stripSource(AGING_QB_SOURCED);
 const POST_INJURY_COMPARATORS = stripSource(POST_INJURY_SOURCED);
 
 import { splitPcts } from "./split-pct";
+import { ordinal as ordinalOf, productionSplit, ROLE_SNAP_SHARE, SMALL_ROLE_SNAP_SHARE } from "./rookie-season";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -173,15 +175,109 @@ function weightSignals(signals: InflectionSignal[]): {
   return { aWeight, bWeight };
 }
 
+/**
+ * The card's split: the window's prior moved toward the signals that point a
+ * way, by at most `blend`, and only as far as the evidence covers the card.
+ * Signals with no data shrink the move (a card with 1 live signal of 4 moves a
+ * quarter as far as one with all 4), and a card whose live signals are all
+ * neutral keeps the prior. Before 2026-12-15 a card with no directional
+ * evidence read 18% (the prior halved toward 0) and one "clear path" room
+ * count carried a rookie from 18% to 68% with 3 of 4 signals missing.
+ */
 function blendPrior(priorA: number, signals: InflectionSignal[], blend: number): {
   pA: number;
   pB: number;
 } {
   const { aWeight, bWeight } = weightSignals(signals);
-  const totalWeight = Math.max(aWeight + bWeight, 0.1);
-  const pA = priorA * (1 - blend) + (aWeight / totalWeight) * blend;
-  const pB = 1 - pA;
-  return { pA, pB };
+  const directional = aWeight + bWeight;
+  if (directional === 0) return { pA: priorA, pB: 1 - priorA };
+  const live = signals.filter((s) => s.direction !== "data_missing").length;
+  const coverage = signals.length > 0 ? live / signals.length : 0;
+  const move = blend * coverage;
+  const pA = priorA * (1 - move) + (aWeight / directional) * move;
+  return { pA, pB: 1 - pA };
+}
+
+/**
+ * The rookie's room, in the words that fit his position. One starting QB
+ * plays: a rookie QB behind an established one is a backup with no Year-1
+ * role, never a "secondary role" (2026-12-15: Jalon Daniels and Cade
+ * Klubnik read "clear secondary role"). Skill rooms share snaps, so one
+ * player ahead still leaves a role.
+ */
+export function roomRead(
+  position: string,
+  ahead: number,
+): { direction: InflectionSignal["direction"]; observation: string } {
+  if (position === "QB") {
+    if (ahead === 0) return { direction: "story_a", observation: "No established QB ahead; the starting job is open." };
+    return {
+      direction: "story_b",
+      observation: `${ahead} established ${ahead === 1 ? "QB" : "QBs"} ahead; a backup until he wins the job.`,
+    };
+  }
+  const pos = position === "TE" ? "TE" : position === "RB" ? "RB" : "WR";
+  if (ahead === 0) return { direction: "story_a", observation: `No established ${pos} ahead; clear path to volume.` };
+  if (ahead === 1) return { direction: "neutral", observation: `1 established ${pos} ahead; room for a second role.` };
+  if (ahead === 2) return { direction: "neutral", observation: `2 established ${pos}s ahead; competing for snaps.` };
+  return { direction: "story_b", observation: `${ahead} established ${pos}s ahead; crowded room limits Year-1 ceiling.` };
+}
+
+const fmt1 = (n: number): string => n.toFixed(1);
+
+/**
+ * The room once he has played: his snap share in his games says whether the
+ * room is holding him back, not the head count (design-qa on #743: Carnell
+ * Tate, 83% of snaps and 1st of 23 rookie WRs, read "crowded room limits
+ * Year-1 ceiling"). Null before he has a snap share.
+ */
+export function roomReadInSeason(
+  position: string,
+  ahead: number,
+  snapShare: number | null | undefined,
+): { direction: InflectionSignal["direction"]; observation: string } | null {
+  if (snapShare == null) return null;
+  const pct = `${Math.round(snapShare * 100)}%`;
+  const pos = position === "QB" ? "QB" : position === "TE" ? "TE" : position === "RB" ? "RB" : "WR";
+  const room =
+    ahead === 0 ? `no established ${pos} ahead` : `${ahead} established ${ahead === 1 ? pos : `${pos}s`} on the team`;
+  if (snapShare >= ROLE_SNAP_SHARE) {
+    return {
+      direction: "story_a",
+      observation:
+        ahead === 0
+          ? `Plays ${pct} of snaps in his games with ${room}; the job is his.`
+          : `Plays ${pct} of snaps in his games despite ${room}; the room has not held him back.`,
+    };
+  }
+  if (snapShare < SMALL_ROLE_SNAP_SHARE) {
+    return {
+      direction: "story_b",
+      observation:
+        ahead === 0
+          ? `Plays ${pct} of snaps in his games with ${room}; he has not won the job.`
+          : `Plays ${pct} of snaps in his games behind ${room}; the room is holding him back.`,
+    };
+  }
+  return {
+    direction: "neutral",
+    observation:
+      pos === "QB"
+        ? `Plays ${pct} of snaps in his games with ${room}; not yet the full-time starter.`
+        : `Plays ${pct} of snaps in his games with ${room}; a part-time role so far.`,
+  };
+}
+
+/**
+ * The examples a card shows: the side it leans first, then the other side.
+ * A lean with no curated example of its own shows none, so a card that leans
+ * "Keeps his role" never shows only cliffs (2026-12-15 Coach card check).
+ */
+function compsForLean(comps: InflectionComparator[], pA: number, pB: number): InflectionComparator[] {
+  const lean: "a" | "b" = pA >= pB ? "a" : "b";
+  const own = comps.filter((c) => c.story === lean);
+  if (own.length === 0) return [];
+  return [...own, ...comps.filter((c) => c.story !== lean)];
 }
 
 // Year-over-year volume trend (carries or targets) on RELATIVE change, so a
@@ -356,10 +452,13 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       : "Keeps his role";
   // The "continued lead role" comparators are lead-back seasons; a back
   // without a lead role keeps only the cliff side.
-  const rbComps =
+  const rbComps = compsForLean(
     storyA === "Continued lead role"
       ? AGING_RB_COMPARATORS
-      : AGING_RB_COMPARATORS.filter((c) => c.story === "b");
+      : AGING_RB_COMPARATORS.filter((c) => c.story === "b"),
+    pA,
+    pB,
+  );
   return {
     window: "aging_cliff_rb",
     story_a_label: storyA,
@@ -487,9 +586,11 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
   const storyA = wr1 ? "Continued WR1 production" : "Keeps his role";
   // The WR1 comparators are WR1 seasons; a receiver without one
   // keeps only the cliff side.
-  const wrComps = wr1
-    ? AGING_WR_COMPARATORS
-    : AGING_WR_COMPARATORS.filter((c) => c.story === "b");
+  const wrComps = compsForLean(
+    wr1 ? AGING_WR_COMPARATORS : AGING_WR_COMPARATORS.filter((c) => c.story === "b"),
+    pA,
+    pB,
+  );
   return {
     window: "aging_cliff_wr",
     story_a_label: storyA,
@@ -570,9 +671,9 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(pB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_TE_COMPARATORS,
+    comparators: compsForLean(AGING_TE_COMPARATORS, pA, pB),
     headline: composeHeadline(p.player_name, "TE end-of-career risk window", pA, pB, "Continued TE1", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued TE1 production", "Cliff", AGING_TE_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued TE1 production", "Cliff", compsForLean(AGING_TE_COMPARATORS, pA, pB), signals),
   };
 }
 
@@ -610,9 +711,9 @@ function resolveAgingCliffQB(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(priorB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_QB_COMPARATORS,
+    comparators: compsForLean(AGING_QB_COMPARATORS, priorA, priorB),
     headline: composeHeadline(p.player_name, "QB end-of-career window", priorA, priorB, "Continued production", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Continued production", "Cliff", AGING_QB_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Continued production", "Cliff", compsForLean(AGING_QB_COMPARATORS, priorA, priorB), signals),
   };
 }
 
@@ -632,7 +733,11 @@ function rookieSeasonLine(
       ? `${statusPhrase(injuryStatus)}, no games played this season.`
       : "No games played this season yet.";
   }
-  const base = `Averaging ${season.ppg.toFixed(1)} ${season.scoring_label} points a game over ${season.games_played} ${season.games_played === 1 ? "game" : "games"}`;
+  // "this season" names the window: every NFL game he played, on any
+  // roster. Coach's lineup rate (lineup_call ppg_basis) counts only his
+  // weeks for the user's roster, a different number (Malachi Fields, 7.4
+  // here vs 4.4 there, 2026-12-15).
+  const base = `Averaging ${season.ppg.toFixed(1)} ${season.scoring_label} points a game over ${season.games_played} ${season.games_played === 1 ? "game" : "games"} this season`;
   return season.role_line ? `${base}; ${season.role_line}.` : `${base}.`;
 }
 
@@ -666,21 +771,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       other.years_exp != null &&
       other.years_exp >= 1,
   );
-  let direction: InflectionSignal["direction"];
-  let observation: string;
-  if (established.length === 0) {
-    direction = "story_a";
-    observation = "No established players ahead at position; clear path to volume.";
-  } else if (established.length === 1) {
-    direction = "neutral";
-    observation = "1 established player ahead; clear secondary role.";
-  } else if (established.length === 2) {
-    direction = "neutral";
-    observation = "2 established players ahead; competitive secondary.";
-  } else {
-    direction = "story_b";
-    observation = `${established.length} established players ahead; crowded room limits Year-1 ceiling.`;
-  }
+  const { direction, observation } = roomRead(p.position, established.length);
   signals.push({
     name: "Position-room saturation",
     description: "Count of established players ahead at the same position on the team.",
@@ -691,17 +782,21 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   });
 
   signals.push({
-    name: p.position === "RB" ? "OL run-block grade" : "QB tier",
+    name: p.position === "RB" ? "OL run-block grade" : p.position === "QB" ? "Supporting cast" : "QB tier",
     description:
       p.position === "RB"
         ? "OL grade strongly correlates with rookie RB Year-1 output."
-        : "QB quality strongly correlates with rookie WR/TE Year-1 output.",
+        : p.position === "QB"
+          ? "Supporting cast and line quality shape a rookie QB's Year-1 output."
+          : "QB quality strongly correlates with rookie WR/TE Year-1 output.",
     confidence: "validated",
     direction: "data_missing",
     observation:
       p.position === "RB"
         ? "PFF OL run-block grade queued for v2 ingestion."
-        : "QB tier classification queued for v2.",
+        : p.position === "QB"
+          ? "Supporting cast classification queued for v2."
+          : "QB tier classification queued for v2.",
   });
 
   signals.push({
@@ -712,17 +807,61 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     observation: "Scheme tag for receiving / rushing scheme queued for v2.",
   });
 
-  const { pA, pB } = blendPrior(0.35, signals, 0.5);
-  // Comparators are keyed by the rookie's own position; a position with none
-  // curated shows none (never the WR list).
-  const rookieComps = rookieComparatorsFor(p.position);
+  const pre = blendPrior(0.35, signals, 0.5);
   const season = p.rookie_season ?? null;
+  // In season his own production moves the split (productionSplit); the
+  // preseason split stays as provenance.
+  const prod = season ? productionSplit(season, p.position, pre.pA) : null;
+  if (season) {
+    // The preseason split above read the room by head count; once he has
+    // played, the card says what the room has done to his snaps.
+    const now = roomReadInSeason(p.position, established.length, season.snap_share_in_games);
+    const i = signals.findIndex((s) => s.name === "Position-room saturation");
+    if (now && i >= 0) {
+      signals[i] = {
+        ...signals[i],
+        description: "Established players at his position on the team, against his snap share this season.",
+        direction: now.direction,
+        observation: now.observation,
+      };
+    }
+  }
+  if (prod && season) {
+    const lineText =
+      season.line_ppg != null && season.line_slots != null && season.ppg != null
+        ? `; ${fmt1(season.ppg)} against a startable line of ${fmt1(season.line_ppg)} (the ${ordinalOf(season.line_slots)} best rostered ${p.position})`
+        : "";
+    signals.push({
+      name: "This season's production",
+      description: "Points a game against this league's startable line at his position, and his place among its rostered rookies.",
+      confidence: "partial",
+      direction: prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
+      observation:
+        season.games_played <= 0 || season.ppg == null
+          ? (season.games_left ?? 0) >= 3
+            ? "No games played yet this season."
+            : `No games played this season, so his season cannot reach the 3 games a breakout needs${season.line_ppg != null && season.line_slots != null ? ` (startable line ${fmt1(season.line_ppg)}, the ${ordinalOf(season.line_slots)} best rostered ${p.position})` : ""}.`
+          : season.rank_line
+            ? `${season.rank_line}${lineText}.`
+            : `${fmt1(season.ppg)} ${season.scoring_label} points a game${lineText.replace(/^; [\d.]+/, "")}.`,
+    });
+  }
+  const pA = prod ? prod.pA : pre.pA;
+  const pB = 1 - pA;
+  // Comparators are keyed by the rookie's own position and draft tier; a
+  // position or tier with none curated shows none (never the WR list).
+  const rookieComps = compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
+  const preSplit = splitPcts(pre.pA, pre.pB);
+  const nowSplit = splitPcts(pA, pB);
   const inSeasonRead = season
     ? {
         games_played: season.games_played,
         line: rookieSeasonLine(season, p.injury_status),
         rank_line: season.rank_line,
-        preseason_read: `Preseason read: ${splitPcts(pA, pB).a}% Year-1 breakout, ${splitPcts(pA, pB).b}% slow start / bust.`,
+        preseason_read: `Preseason read: ${preSplit.a}% Year-1 breakout, ${preSplit.b}% slow start / bust.`,
+        current_read: prod
+          ? `Read now, counting his season: ${nowSplit.a}% Year-1 breakout, ${nowSplit.b}% slow start / bust.`
+          : null,
       }
     : undefined;
   if (inSeasonRead) {
@@ -735,9 +874,10 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       confidence_summary: confidenceSummary(signals, { hideMissing: true }),
       signals,
       comparators: rookieComps,
+      comparator_group: rookieGroupLabel(p.position, p.draft_pick_overall),
       in_season_read: inSeasonRead,
-      headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""} ${inSeasonRead.preseason_read}`,
-      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
+      headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read}`,
+      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
     };
   }
   return {
@@ -749,6 +889,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     confidence_summary: confidenceSummary(signals, { hideMissing: true }),
     signals,
     comparators: rookieComps,
+    comparator_group: rookieGroupLabel(p.position, p.draft_pick_overall),
     headline: composeHeadline(p.player_name, "Rookie debut window", pA, pB, "Year-1 breakout", "Slow start / bust"),
     league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Year-1 breakout", "Slow start / bust", rookieComps, signals),
   };
@@ -810,9 +951,9 @@ function resolvePostInjury(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(priorB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: POST_INJURY_COMPARATORS,
+    comparators: compsForLean(POST_INJURY_COMPARATORS, priorA, priorB),
     headline: composeHeadline(p.player_name, "Post-major-injury return window", priorA, priorB, "Full return", "Diminished return"),
-    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Full return", "Diminished return", POST_INJURY_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Full return", "Diminished return", compsForLean(POST_INJURY_COMPARATORS, priorA, priorB), signals),
   };
 }
 

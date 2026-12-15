@@ -162,7 +162,7 @@ export default async function HomePage({
   // One build for /home and the league page (week-decisions.ts): the trade
   // desk model, the email's claims pinned until the next brief, and a trade
   // the email sent kept as emailed until its trade-by time.
-  const { items, digest, holds } = composeWeekDecisions({
+  const { items, digest, holds, tradeNotes } = composeWeekDecisions({
     inputs,
     ownerName: briefOwnerName(displayName, username),
     tier: user?.tier ?? "free",
@@ -205,7 +205,16 @@ export default async function HomePage({
             line: h.line,
             changedFrom: h.changedFrom ?? null,
             coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h, { from: "app" }))}`,
-          }))}
+          })).concat(
+            tradeNotes.map((n) => ({
+              leagueId: n.leagueId,
+              leagueName: n.leagueName,
+              line: n.line,
+              changedFrom: n.changedFrom,
+              coachHref: `/leagues/${n.leagueId}/coach?${q}&ask=${encodeURIComponent(n.coachAsk)}`,
+              kicker: "Emailed trade",
+            })),
+          )}
           lineups={lineups}
           builds={((dots) => leagues.filter((l) => l.builds?.length).map((l) => ({ leagueId: l.leagueId, leagueName: l.leagueName.trim(), oneSeason: l.kind === "redraft" || l.kind === "best_ball", dot: dots.get(l.leagueId) ?? "#6B7280", builds: l.builds ?? [] })))(buildDots(leagues))}
           teams={leagues.flatMap((l) => {
@@ -221,7 +230,7 @@ export default async function HomePage({
             allLeagues: "/leagues",
           }}
         />
-        {showFounderPro && !founderProSoldOutNow ? <FounderProStrip /> : null}
+        {showFounderPro && !founderProSoldOutNow ? <FounderProStrip leagueCount={leagues.length} /> : null}
       </main>
     </>
   );

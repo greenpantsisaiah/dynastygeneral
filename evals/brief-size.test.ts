@@ -84,7 +84,7 @@ async function main() {
       check("a leak verdict names the pick and who has it", !/one leak|\d leaks/.test(b.text) || /On plan, (one leak|\d leaks)\. [^\n]*has it\)/.test(b.text));
     }
     if (b.compacted.length >= 2) {
-      const sec = b.text.slice(b.text.indexOf("YOUR DYNASTY PLANS"));
+      const sec = b.text.slice(b.text.search(/YOUR (DYNASTY )?PLANS/)).split("\n").filter((l) => !/ \((redraft|best ball)\): /.test(l)).join("\n");
       const more = Number(/(\d+) more plans, each on its league page:/.exec(sec)?.[1] ?? NaN);
       const linked = sec.split("\n").filter((l) => l.endsWith("#plan")).length;
       check(`${COMPACT_PLAN_ROWS} plans as lines, the rest named, each with its league page`, /more plans, each on its league page:/.test(b.html) && Number.isFinite(more) && linked === COMPACT_PLAN_ROWS + more, `${linked} linked, ${more} more`);
