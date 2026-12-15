@@ -29,6 +29,7 @@ import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 import { evenGap } from "@/lib/strategy/verdict/ask";
 import { countNoun } from "@/lib/voice/count-noun";
 import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
+import { SWAP_GAP_PTS } from "@/lib/email/game-day/lineup";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -74,9 +75,32 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
 }
 
 // "Keep X, projected for 7.2 points a week": the same number the card that cuts him for an empty spot prints.
-const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null, keepProjected?: string | null) =>
+// `start` is what this week's projections say (startWords); without it the line says only that he is a stash.
+const holdLine = (leagueName: string, adds: { name: string; value: number; start?: string | null }[], reason: string, keep: string | null, keepProjected?: string | null) => {
+  const said = adds.every((a) => a.start)
+    ? adds.length === 1
+      ? `${adds[0].name} (${valuePts(adds[0].value)}) ${adds[0].start}`
+      : adds.map((a) => `${a.name} (${valuePts(a.value)}) ${a.start}`).join("; ")
+    : `${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} ${adds.length > 1 ? "are stashes" : "is a stash"}, not ${adds.length > 1 ? "lineup fixes" : "a lineup fix"}`;
   // endSentence: "Keep Gregory Desrosiers Jr." ends on the name's own period, never "Jr.." (#695 class).
-  endSentence(`No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}`);
+  return endSentence(`No claim in ${leagueName.trim()}: ${said}, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}`);
+};
+
+/** One decimal, as Sleeper prints projections. */
+const pts1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+
+/**
+ * What this week's projections say about an add against the lineup he would join: the weakest of
+ * the best healthy players at his position (the starters Sleeper's projections would set). Null when
+ * projections are unknown. "Would not start" is only ever printed from this comparison (QA on #739:
+ * the brief said no free agent would start while Geno Smith projected 20.1 over Kirk Cousins's 18.3).
+ */
+export type StartEdge = { addPts: number; vs: { id: string; name: string; pts: number }; gap: number };
+export function startWords(e: StartEdge, pos: string): string {
+  if (e.gap <= 0) return `projects ${pts1(e.addPts)} this week, under your starting ${pos} ${e.vs.name} (${pts1(e.vs.pts)}), so he would not start for you`;
+  if (e.gap < SWAP_GAP_PTS) return `projects ${pts1(e.addPts)} this week, ${pts1(e.gap)} points over your starting ${pos} ${e.vs.name} (${pts1(e.vs.pts)}), under the ${SWAP_GAP_PTS}-point gap a lineup change needs`;
+  return `projects ${pts1(e.addPts)} this week, ${pts1(e.gap)} points over your starting ${pos} ${e.vs.name} (${pts1(e.vs.pts)})`;
+}
 
 /**
  * A claim the engine checked and withdrew: the add would only be a stash and
@@ -196,13 +220,30 @@ export function waiverClaims(args: {
   // claim that is dropped never spends the slack or a bench player.
   const startSlack = args.rosterSpots != null ? args.rosterSpots - active : 0;
   type P = (typeof all)[number];
-  const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean }[] = [];
+  const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean; proj?: boolean }[] = [];
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
   const holdPools: P[][] = [];
   const holdKeeps: (P | undefined)[] = [];
   // This week's projection read answered (projectedReader.next): the hole picker ranks on it.
   const weekProjKnown = !!args.projectedOf && args.available.some((p) => args.projectedOf!(p.id)?.next != null);
+  const projNext = (id: string) => args.projectedOf?.(id)?.next ?? 0;
+  // The lineup an add would join: the best healthy players at his position by this week's projection.
+  const startEdge = (addId: string, pos: Position): StartEdge | null => {
+    if (!weekProjKnown) return null;
+    const need = args.starterReqs[pos] ?? 0;
+    const lineup = all.filter((p) => p.f?.position === pos && healthy(p)).sort((a, b) => projNext(b.id) - projNext(a.id)).slice(0, need);
+    const low = lineup[lineup.length - 1];
+    if (!low || lineup.length < need) return null;
+    const addPts = projNext(addId);
+    return { addPts, vs: { id: low.id, name: low.f?.name ?? low.id, pts: projNext(low.id) }, gap: Math.round((addPts - projNext(low.id)) * 10) / 10 };
+  };
+  const holdStart = (id: string, pos: Position) => {
+    const e = startEdge(id, pos);
+    return e ? startWords(e, pos) : null;
+  };
+  const holdStarts: (string | null)[] = [];
+  const healthyFa = (p: WaiverPlayerFact) => !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active");
   for (const pos of WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
@@ -213,7 +254,16 @@ export function waiverClaims(args: {
     const hurt = starters.find((p) => isOut(p.f?.injury) || reserve.has(p.id));
     const startable = args.startable?.[pos];
     const thin = startable != null && startable < need;
-    if (!empty && !hurt && !thin) continue;
+    // A free agent Sleeper projects at least SWAP_GAP_PTS over a lineup starter here is a lineup
+    // upgrade this week, whatever his trade value (QA on #739: "would not start" was never checked).
+    const projUp = !empty && !hurt && !thin && weekProjKnown
+      ? args.available
+          .filter((p) => p.position === pos && healthyFa(p) && !usedAdds.has(p.id))
+          .map((p) => ({ p, e: startEdge(p.id, pos) }))
+          .filter((x): x is { p: WaiverPlayerFact; e: StartEdge } => !!x.e && x.e.gap >= SWAP_GAP_PTS)
+          .sort((a, b) => b.e.gap - a.e.gap)[0] ?? null
+      : null;
+    if (!empty && !hurt && !thin && !projUp) continue;
     const candidates = droppable.filter((p) => p.f?.position !== pos);
     // An upgrade takes a lineup spot at its own position, so the weakest player there may go.
     const sameSpot = (empty ? droppable : mine.filter((p) => !reserve.has(p.id) && !taxi.has(p.id))).filter((p) => p.f?.position === pos);
@@ -233,12 +283,13 @@ export function waiverClaims(args: {
       : null;
     const add =
       hole?.c ??
+      projUp?.p ??
       args.available.find(
         (p) => p.position === pos && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active") && !usedAdds.has(p.id) && (args.valueOf(p.id) ?? 0) > floor,
       );
     if (!add) continue;
     const addV = args.valueOf(add.id) ?? 0;
-    if (!empty && addV < 1) continue;
+    if (!empty && !projUp && addV < 1) continue;
     // A value stash never costs a player who will score (Isaiah, Dec 3: "add Mac
     // Jones, drop Jalen McMillan" cut a WR projected back this week for a QB who
     // would not start). With projections known and no open spot, the drop must
@@ -264,9 +315,10 @@ export function waiverClaims(args: {
           position: pos,
           add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
           keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
-          line: holdLine(args.leagueName, [{ name: add.name, value: addV }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null, keep ? projectedPtsLine(keep.projected) : null),
+          line: holdLine(args.leagueName, [{ name: add.name, value: addV, start: holdStart(add.id, pos) }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null, keep ? projectedPtsLine(keep.projected) : null),
         });
         holdKeeps.push(keep);
+        holdStarts.push(holdStart(add.id, pos));
         holdPools.push([...pool]);
         continue;
       }
@@ -296,7 +348,9 @@ export function waiverClaims(args: {
           // Dynasty Disasters Game Day Dec 12: "Marks and Washington Jr. start either way" while
           // the same email benched both).
           `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but you still have ${countNoun(fit.length, "healthy " + pos)} for ${countNoun(need, "starting spot")}, so ${add.name} is a value stash, not a lineup fix.`
-        : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
+        : projUp
+          ? `${add.name} ${startWords(projUp.e, pos)}, so he starts for you this week.`
+          : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
     drafts.push({
       claim: {
         leagueId: args.leagueId,
@@ -312,6 +366,7 @@ export function waiverClaims(args: {
       pool,
       addV,
       empty: empty > 0,
+      proj: !!projUp,
     });
   }
   // Every empty starting slot gets its claim; otherwise the league's best upgrade.
@@ -330,7 +385,8 @@ export function waiverClaims(args: {
   // Minimum gain (#321): an upgrade that costs a bench player must clear the
   // claim floor; an open roster spot or an empty starting slot (OR13) always clears.
   const costsADrop = (d: (typeof drafts)[number]) => !d.empty && startSlack < 1;
-  const clears = (d: (typeof drafts)[number]) => !costsADrop(d) || gainOf(d) >= minClaimGain(d.addV);
+  // A projection upgrade clears on this week's points (SWAP_GAP_PTS), not on trade value.
+  const clears = (d: (typeof drafts)[number]) => !!d.proj || !costsADrop(d) || gainOf(d) >= minClaimGain(d.addV);
   const upgrades = [...drafts].sort((a, b) => gainOf(b) - gainOf(a));
   const picked = emptyDrafts.length ? emptyDrafts : upgrades.filter(clears).slice(0, 1);
   const tooClose = picked.length ? undefined : upgrades.find((d) => !clears(d));
@@ -351,7 +407,7 @@ export function waiverClaims(args: {
       args.onHold?.({
         ...first,
         alsoAdds: rest.map((h) => h.add),
-        line: holdLine(args.leagueName, holds.map((h) => ({ name: h.add.name, value: h.add.value })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null, holdKeeps[0] ? projectedPtsLine(holdKeeps[0].projected) : null),
+        line: holdLine(args.leagueName, holds.map((h, i) => ({ name: h.add.name, value: h.add.value, start: holdStarts[i] })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null, holdKeeps[0] ? projectedPtsLine(holdKeeps[0].projected) : null),
       });
     } else {
       holds.forEach((h) => args.onHold?.(h));
@@ -378,14 +434,24 @@ export function waiverClaims(args: {
     const eligible = args.available.filter(
       (p) => p.position != null && WAIVER_POSITIONS.includes(p.position) && (args.starterReqs[p.position] ?? 0) > 0 && !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active"),
     );
-    const best = [...eligible].sort((a, b) => (args.valueOf(b.id) ?? 0) - (args.valueOf(a.id) ?? 0))[0];
+    // With this week's projections, the free agent closest to the lineup is the one named, with both
+    // numbers: "would not start" is said only from that comparison (QA on #739, Geno Smith 20.1).
+    const closest = eligible
+      .map((p) => ({ p, e: startEdge(p.id, p.position!) }))
+      .filter((x): x is { p: WaiverPlayerFact; e: StartEdge } => !!x.e && x.e.addPts > 0)
+      .sort((a, b) => b.e.gap - a.e.gap)[0];
+    const best = closest?.p ?? [...eligible].sort((a, b) => (args.valueOf(b.id) ?? 0) - (args.valueOf(a.id) ?? 0))[0];
     const weakest = droppable[0];
     if (best) {
       const bv = args.valueOf(best.id) ?? 0;
       const wName = weakest ? weakest.f?.name ?? weakest.id : null;
-      const tail = weakest && bv <= weakest.v
-        ? `is worth ${Math.round(weakest.v - bv) < 1 ? "no more than" : `${valuePts(weakest.v - bv)} less than`} your weakest bench player, ${wName} (${valuePts(weakest.v)})`
-        : "would not start for you, and no starting spot is empty, hurt or thin";
+      const line = closest
+        ? `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players against this week's projections; the closest to your lineup, ${best.name} (${best.position}), ${startWords(closest.e, best.position!)}`
+        : `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${
+            weakest && bv <= weakest.v
+              ? `is worth ${Math.round(weakest.v - bv) < 1 ? "no more than" : `${valuePts(weakest.v - bv)} less than`} your weakest bench player, ${wName} (${valuePts(weakest.v)})`
+              : "is no lineup fix: no starting spot is empty, hurt or thin"
+          }`;
       args.onHold({
         leagueId: args.leagueId,
         leagueName: args.leagueName,
@@ -393,7 +459,7 @@ export function waiverClaims(args: {
         add: { id: best.id, name: best.name, team: best.team, value: Math.round(bv) },
         keep: weakest ? { id: weakest.id, name: wName! } : null,
         kind: "checked",
-        line: `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${tail}.`,
+        line: endSentence(line),
       });
     }
   }
@@ -454,7 +520,7 @@ export function waiverClaims(args: {
               { lineup: new Set(args.lineupIds ?? []) },
             )
           : null,
-      gain: Math.round(d.addV - Math.max(0, floor)),
+      gain: d.proj ? Math.max(0, Math.round(d.addV - Math.max(0, floor))) : Math.round(d.addV - Math.max(0, floor)),
     };
   });
 }
