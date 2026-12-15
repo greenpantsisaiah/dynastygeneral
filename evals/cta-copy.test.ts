@@ -12,6 +12,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/cta-copy.test.ts
  */
+import { endSentence } from "../src/lib/voice/end-sentence";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
@@ -32,7 +33,7 @@ function check(name: string, ok: boolean, detail?: string) {
 /** A decision ask: ends with a one-word reply instruction, carries no soft phrase. */
 function isDecisionAsk(a: string): boolean {
   const lower = a.toLowerCase();
-  return /Reply (yes or no|sell or hold|fix or ride|with its name)\.$/.test(a) && !SOFT_ASK_BANNED.some((b) => lower.includes(b));
+  return /Reply (yes or no|sell or hold|fix or ride|with its name|with the player)\.$/.test(a) && !SOFT_ASK_BANNED.some((b) => lower.includes(b));
 }
 
 async function main() {
@@ -47,12 +48,24 @@ async function main() {
     offseason: replyAsk({ leagueCount: 3, offseason: [{ leagueName: "A", name: "Old Vet", lost: 2 }, { leagueName: "B", name: "Older Vet", lost: 6 }] }),
     room: replyAsk({ leagueCount: 3, thinnest: room }),
     strongRoom: replyAsk({ leagueCount: 3, thinnest: { ...room, rank: 3 } }),
+    lastOne: replyAsk({ leagueCount: 1, leagueNames: ["777."] }),
+    lastMany: replyAsk({ leagueCount: 3, leagueNames: ["A", "B", "C"] }),
   };
   for (const [k, a] of Object.entries(asks)) check(`${k}: "${a}"`, isDecisionAsk(a), a);
   check("trade beats a claim", replyAsk({ leagueCount: 1, trades: 1, claim: { leagueName: "x", add: "y" } }).startsWith("Will you make this trade"));
   check("the offseason ask names the biggest drop", asks.offseason.includes("Older Vet in B"));
   check("the room ask names the league, the room and its rank, one period after a name ending in one", asks.room === "Your TE room is 11th of 12 in 12 Man. Fixing it or riding it out? Reply fix or ride.", asks.room);
   check("a room in the top half is not called a hole", !asks.strongRoom.includes("room"));
+  check("last resort is a decision, never a survey (design-qa on #749)", asks.lastOne === "What's one call in 777. you're stuck on? Reply with the player." && !/worth reading/i.test(asks.lastMany), asks.lastOne);
+  const { roomsActionable } = await import("../src/lib/decisions/character");
+  const base = { posture: null, strongest: null, weakest: { position: "TE", rank: 11, total: 12 }, rival: null };
+  const me = (title_pct: number) => ({ wins: 5, losses: 9, ties: 0, title_pct, playoff_pct: 0.1 });
+  const br = (kind: "alive" | "eliminated" | "consolation") => ({ kind, wins: 6, losses: 8, ties: 0, round: 1, title_pct: null });
+  check("rooms: dynasty can always act", roomsActionable({ ...base, kind: "dynasty", me: null, bracket: br("eliminated") } as never));
+  check("rooms: eliminated best ball cannot", !roomsActionable({ ...base, kind: "best_ball", me: null, bracket: br("eliminated") } as never));
+  check("rooms: redraft alive in the bracket can", roomsActionable({ ...base, kind: "redraft", me: null, bracket: br("alive") } as never));
+  check("rooms: redraft long shot (2% title) cannot", !roomsActionable({ ...base, kind: "redraft", me: me(0.02) } as never));
+  check("rooms: redraft contender (20% title of 12) can", roomsActionable({ ...base, kind: "redraft", me: me(0.2) } as never));
   check("thinnestRoom picks the deepest hole by rank share", thinnestRoom([{ ...room, rank: 6, total: 12 }, { ...room, leagueName: "B", rank: 9, total: 10 }, null])?.leagueName === "B");
   check("the reply instruction is one line, no feelings", REPLY_HOW === "Hit reply. One word is fine. I read every reply.");
 
@@ -110,12 +123,25 @@ async function main() {
       unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues: built.leagues,
       resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now,
     });
-    const wAsk = welcome.text.split("\n").find((l) => /^(Will you|Your \w+ room|Putting in|Shopping|Which Sleeper|Worth reading)/.test(l)) ?? "";
+    const wAsk = welcome.text.split("\n").find((l) => /^(Will you|Your \w+ room|Putting in|Shopping|Which Sleeper|Which league|What's one call)/.test(l)) ?? "";
     check(`${label} welcome: closes on a decision ("${wAsk}")`, isDecisionAsk(wAsk), welcome.text.slice(-900));
     check(`${label} welcome: the old feelings ask is gone`, !/care about most/i.test(welcome.text) && !SOFT_ASK_BANNED.some((b) => welcome.text.toLowerCase().includes(b)));
     if (/room is \d+\w\w of \d+ in /.test(wAsk)) {
-      const league = wAsk.split(" in ")[1].split(". Fixing")[0];
-      check(`${label} welcome: the room ask names a league the email shows`, welcome.text.includes(`\n${league}`) || welcome.tiles.some((t) => t.leagueName.trim() === league), league);
+      const league = wAsk.split(" in ")[1].split(" Fixing")[0].replace(/\.$/, "");
+      const tile = welcome.tiles.find((t) => endSentence(t.leagueName.trim()).replace(/\.$/, "") === league);
+      check(`${label} welcome: the room ask names a league the email shows`, !!tile, league);
+      check(`${label} welcome: the room ask names a team that can still act on it`, !!tile?.roomsActionable, league);
+    }
+    // Every league as a one-league reader: never a room ask for a team that is out (design-qa on #749).
+    for (const l of built.leagues) {
+      const one = composeWelcomeFromLeagues({
+        username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://dynastygeneral.app",
+        unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues: [l],
+        resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now,
+      });
+      const a1 = one.text.split("\n").find((x) => /^(Will you|Your \w+ room|Putting in|Shopping|Which Sleeper|Which league|What's one call)/.test(x)) ?? "";
+      const out = one.tiles.some((t) => !t.roomsActionable);
+      check(`${label} ${l.leagueName.trim()} alone: decision ask${out && /room is/.test(a1) ? " (BAD: room ask for a team that is out)" : ""}`, isDecisionAsk(a1) && !(out && /room is/.test(a1)), a1);
     }
     if (founderProOpen()) {
       const pitch = founderProPitch(built.leagues.length);

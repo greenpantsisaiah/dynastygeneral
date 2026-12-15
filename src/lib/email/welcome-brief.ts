@@ -31,7 +31,7 @@ import { tagEmailLinks } from "@/lib/email/link-source";
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-15.welcome8${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-15.welcome9${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -277,7 +277,8 @@ const founderLine = (n: number, shown: TeamTile[], firstCall: FirstCall | null) 
     leagueCount: n,
     trades: firstCall?.kind === "trade" ? 1 : 0,
     call: !!firstCall && firstCall.kind === "league_call" && firstCall.actionable,
-    thinnest: thinnestRoom(shown.map((t) => (t.thinnest ? { leagueName: t.leagueName, ...t.thinnest } : null))),
+    thinnest: thinnestRoom(shown.map((t) => (t.thinnest && t.roomsActionable ? { leagueName: t.leagueName, ...t.thinnest } : null))),
+    leagueNames: shown.map((t) => t.leagueName),
   });
 
 export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {

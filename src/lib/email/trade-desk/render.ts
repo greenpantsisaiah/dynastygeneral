@@ -6,6 +6,7 @@
  */
 
 import { REPLY_HOW, replyAsk, thinnestRoom } from "@/lib/voice/reply-ask";
+import { roomsActionable } from "@/lib/decisions/character";
 import { endSentence } from "@/lib/voice/end-sentence";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { titleRankOf } from "@/lib/strategy/verdict/title-race";
@@ -462,7 +463,8 @@ export function founderAsk(m: TradeDeskModel): string {
     trades: m.cards.length,
     claim: claim ? { leagueName: claim.leagueName, add: claim.add.name } : null,
     offseason,
-    thinnest: thinnestRoom(m.leagues.map((l) => (l.character?.weakest ? { leagueName: l.leagueName, ...l.character.weakest } : null))),
+    thinnest: thinnestRoom(m.leagues.map((l) => (l.character?.weakest && roomsActionable(l.character) ? { leagueName: l.leagueName, ...l.character.weakest } : null))),
+    leagueNames: m.leagues.map((l) => l.leagueName),
   });
 }
 /**

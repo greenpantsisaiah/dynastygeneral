@@ -27,6 +27,7 @@ export const SOFT_ASK_BANNED = [
   "tell me about",
   "love to hear",
   "how are you feeling",
+  "worth reading",
 ] as const;
 
 export interface AskRoom {
@@ -54,8 +55,10 @@ export interface ReplyAskFacts {
   claim?: { leagueName: string; add: string } | null;
   /** Dynasty / keeper veterans the email told the reader to shop, out of the race. */
   offseason?: AskOffseasonDrop[];
-  /** The worst-ranked room the email printed (thinnest room). */
+  /** The worst-ranked room the email printed, among teams that can still act on it (`roomsActionable`). */
   thinnest?: AskRoom | null;
+  /** The leagues the email read, for the last-resort ask. */
+  leagueNames?: string[];
 }
 
 
@@ -73,7 +76,10 @@ export function replyAsk(f: ReplyAskFacts): string {
   if (t && t.total > 1 && t.rank > t.total / 2) {
     return `Your ${t.position} room is ${ordinal(t.rank)} of ${t.total} in ${endSentence(t.leagueName.trim())} Fixing it or riding it out? Reply fix or ride.`;
   }
-  return "Worth reading next week? Reply yes or no.";
+  // Last resort: still a decision, the one he is stuck on (Game Day's ask, Isaiah's wording 12-05).
+  const names = (f.leagueNames ?? []).map((n) => n.trim()).filter(Boolean);
+  if (names.length === 1) return `What's one call in ${names[0]} you're stuck on? Reply with the player.`;
+  return "Which league has a call you're stuck on? Reply with its name.";
 }
 
 /** The worst-ranked room among the rooms an email printed (rank share, deepest hole first). */

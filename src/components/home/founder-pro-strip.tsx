@@ -9,8 +9,8 @@ import { founderProPitch } from "@/lib/billing/founder-pro-pitch";
  * /account carry the sold-out line); the parent decides. Copy is the shared
  * pitch (`founderProPitch`, the same one the welcome email closes with):
  * a straight question tied to the reader's own leagues, then the approved
- * claim rows (C-029, C-066, C-028's lock and cap). The buttons go straight to Stripe (one
- * tap); the link under them is for the full plan page.
+ * claim rows (C-029, C-066, C-028's lock and cap). One button, the monthly trial the headline asks
+ * about, straight to Stripe; the plan page link carries the annual price.
  */
 export function FounderProStrip({ leagueCount }: { leagueCount: number }) {
   const pitch = founderProPitch(leagueCount);
@@ -21,7 +21,7 @@ export function FounderProStrip({ leagueCount }: { leagueCount: number }) {
         <p className="mt-2 text-base font-semibold leading-snug text-foreground">{pitch.head}</p>
         <p className="mt-2 text-sm leading-relaxed text-foreground">{pitch.lines.join(" ")}</p>
         <div className="mt-4">
-          <FounderProCheckout where="elsewhere" />
+          <FounderProCheckout where="elsewhere" single={{ plan: pitch.plan, label: pitch.cta }} />
         </div>
         <Link
           href="/pricing"

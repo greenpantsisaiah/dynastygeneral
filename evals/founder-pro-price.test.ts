@@ -257,7 +257,7 @@ console.log("One tap to Stripe, the price once per page (design-qa on #394, 2026
   check("checkout buttons post both Founder Pro plans", /name="plan" value="pro_annual"/.test(btns) && /name="plan" value="pro_monthly"/.test(btns) && btns.includes('action="/api/checkout"'));
   check("checkout buttons print the renewal terms", btns.includes("founderProRenewalTerms(where)"));
   check("/pricing carries the checkout buttons", body.includes('<FounderProCheckout where="elsewhere" />') && body.includes('<FounderProCheckout where="elsewhere" soldOut />'));
-  check("/home strip carries the checkout buttons (one tap to Stripe)", strip.includes('<FounderProCheckout where="elsewhere" />'));
+  check("/home strip carries one checkout button, the monthly trial its headline asks about (one tap to Stripe, design-qa on #749)", strip.includes('<FounderProCheckout where="elsewhere" single={{ plan: pitch.plan, label: pitch.cta }} />') && btns.includes("value={single.plan}"));
   check("renewal terms off /account do not say 'this page'", founderProRenewalTerms("elsewhere").endsWith("on your account page.") && founderProRenewalTerms("account").endsWith("on this page."));
   check("/pricing card says what Founder Pro adds", body.includes("FOUNDER_PRO_ADDS"));
   check("/pricing says free stays free once (C-029 only)", !body.includes("FOUNDER_PRO_ACCOUNT_NOTE"));
