@@ -181,6 +181,8 @@ async function main() {
   const html = renderToStaticMarkup(React.createElement(PlanCardView, { card, plan: eu.plan!, leagueId: eu.leagueId, leagueName: eu.leagueName, kind: eu.kind, dot: "#B91C1C", coachHref: "/c", otherPlans: null }));
   check("the league card has id plan and the Tank name", html.includes('id="plan"') && html.includes(">Tank<") && /Walk me through my tank plan/.test(html));
   check("the league card says tank is not losing on purpose", html.includes("Tank does not mean losing on purpose. Keep playing your best lineup every week."));
+  // QA 2026-12-15: Europa's sell list leads with an RB (Jaylen Warren), so the WR room line must not say "that is what you sell".
+  check("the strongest-room line is trade capital, never 'that is what you sell' beside a cross-room sell list", !/that is what you sell/.test(`${card.statLine} ${card.move.text}`) && (!eu.plan!.strongest || card.statLine.includes("your best trade capital")), card.statLine);
   check("the league card shows the verdict and the hold date", html.includes("Waiting on the offseason") && /Hold\./.test(html) && html.includes("Mon Jan 4"), card.move.text);
   check("the league card has the three folded parts", html.includes("How you&#x27;ll move up") && html.includes("All six plans") && html.includes("Wrong read? Say why"));
   check("the card's distance lines match detect.ts", html.includes("6th in roster value reads Middle, 2 spots up") || !eu.plan!.distance.value || html.includes(distanceLine(eu.plan!.distance.value)));
