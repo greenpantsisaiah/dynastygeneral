@@ -731,17 +731,21 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   });
 
   signals.push({
-    name: p.position === "RB" ? "OL run-block grade" : "QB tier",
+    name: p.position === "RB" ? "OL run-block grade" : p.position === "QB" ? "Supporting cast" : "QB tier",
     description:
       p.position === "RB"
         ? "OL grade strongly correlates with rookie RB Year-1 output."
-        : "QB quality strongly correlates with rookie WR/TE Year-1 output.",
+        : p.position === "QB"
+          ? "Supporting cast and line quality shape a rookie QB's Year-1 output."
+          : "QB quality strongly correlates with rookie WR/TE Year-1 output.",
     confidence: "validated",
     direction: "data_missing",
     observation:
       p.position === "RB"
         ? "PFF OL run-block grade queued for v2 ingestion."
-        : "QB tier classification queued for v2.",
+        : p.position === "QB"
+          ? "Supporting cast classification queued for v2."
+          : "QB tier classification queued for v2.",
   });
 
   signals.push({

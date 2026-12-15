@@ -91,6 +91,8 @@ async function main() {
   for (const x of qbRookies) {
     const room = x.r.signals.find((s) => s.name === "Position-room saturation");
     check(`${x.card.player_name} (${x.league}): the QB room never reads as a secondary role`, !!room && !/secondary|second role/.test(room.observation), room?.observation);
+    const wrongCast = x.r.signals.find((s) => s.name === "QB tier" || /WR\/TE/.test((s as { description?: string }).description ?? ""));
+    check(`${x.card.player_name} (${x.league}): a QB card has no receiver "QB tier" row`, !wrongCast, wrongCast?.name);
   }
 
   let leanA = 0;
