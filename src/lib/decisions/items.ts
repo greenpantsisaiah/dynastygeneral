@@ -17,11 +17,13 @@
  * writes every sentence once, with the same copy functions the email uses,
  * so the email and /home cannot word a decision two ways.
  */
+import { endSentence } from "@/lib/voice/end-sentence";
 import type { AskLadder } from "@/lib/strategy/verdict/ask";
 import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { decisionItemId, tradeItemId } from "./ids";
 
 import { holdDissentLine, type Stance, type VoiceName } from "@/lib/strategy/verdict/voices";
+import { dropPointsWords } from "@/lib/strategy/verdict/decay";
 import { MIN_CARD_VALUE_KEPT, STANCE_LABEL, hasNamedAsk, isShortAt, playoffDelta, sellLeaningCount, type DeskLeague, type TradeCard, type TradeDeskModel } from "@/lib/email/trade-desk/model";
 import { fmtPct, fmtScore, playoffRange as rangeOf, RANGE_LABEL } from "@/lib/email/trade-desk/league-week";
 import {
@@ -49,6 +51,7 @@ import {
   CLAIM_NOTE,
 } from "@/lib/email/trade-desk/render";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type DecisionKind =
   /** A trade worth trying before the league's trade deadline. */
@@ -265,6 +268,8 @@ export { decisionItemId, decisionItemHref, tradeItemId } from "./ids";
 export interface DecisionDigest {
   /** "izzydabomb · Week 11 is in · Week 12 ahead" */
   kicker: string;
+  /** The week table's title when the clock says the results week is final ("Week 12 final"); absent = "Week 12". */
+  results_week_label?: string;
   headline: string;
   subline: string;
   /** "3-4 last week. Your playoff chances ..." or null when no league has a result. */
@@ -284,7 +289,7 @@ function packageNote(v: TradeCard["verdict"]): string | null {
   if (v.candidates.length < 2) return null;
   const names = v.candidates.map((x) => x.player.name).join(" and ");
   const kept = Math.round(v.package.value_kept_by_selling);
-  const keptText = kept < 1 ? "under 1 value point" : `about ${kept} value point${kept === 1 ? "" : "s"}`;
+  const keptText = kept < 1 ? "under 1 value point" : `about ${countNoun(kept, "value point")}`;
   const before = fmtPct(v.odds.title_pct);
   const after = fmtPct(v.package.title_pct_if_sold);
   const near = (x: string) => (x.startsWith("<") ? `under ${x.slice(1)}` : x.startsWith(">") ? `over ${x.slice(1)}` : `near ${x}`);
@@ -453,7 +458,7 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       flip = "It becomes a move when a team runs short at a position you can sell into.";
     } else if (n < 2) {
       reason = `${n === 0 ? "None" : "Only one"} of the three analysts would sell ${c.player.name} on his own.`;
-      flip = `It becomes a move when two of the three would sell ${c.player.name}.`;
+      flip = `It becomes a move when two of the three would sell ${endSentence(c.player.name)}`;
     } else if (c.buyers.filter(isShortAt).length === 0) {
       reason = `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
       flip = `It becomes a move when a team runs short at ${c.player.position}, after an injury or a trade.`;
@@ -464,7 +469,7 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       reason = `${c.player.name} is worth under 1 value point on the engine's 0 to 100 scale, too little to trade.`;
       flip = `It becomes a move if his value climbs to 1 point or more.`;
     } else {
-      reason = `Selling ${c.player.name} this week avoids under ${MIN_CARD_VALUE_KEPT} value points of offseason drop, too little to force a deal.`;
+      reason = `Selling ${c.player.name} this week avoids ${dropPointsWords(c.decay.value_lost)} of offseason drop, under the ${MIN_CARD_VALUE_KEPT} it takes to force a deal.`;
       flip = `It becomes a move when selling him saves ${MIN_CARD_VALUE_KEPT} or more value points.`;
     }
     reason = `${reason} ${flip}`;

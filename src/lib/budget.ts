@@ -15,7 +15,6 @@
  */
 
 import { Redis } from "@upstash/redis";
-import { alertOps } from "@/lib/ops/alert";
 
 // claude-sonnet-4-6 pricing as of 2026. Update when pricing changes.
 // Dollars per 1M tokens.
@@ -76,6 +75,62 @@ function todayUtcKey(): string {
   return `dg:budget:${y}-${m}-${d}`;
 }
 
+// Last time this instance logged the cap. The tagged log line becomes ONE
+// incident (deduped by fingerprint in the incident log) that the hourly
+// incident watch files for the on-call engineer. It does not email the
+// owner: on 2026-12-15 the per-instance email dedupe sent Isaiah three
+// "budget_cap_reached" emails in ten minutes, one per warm server.
+let capLoggedAt = 0;
+const CAP_LOG_EVERY_MS = 10 * 60 * 1000;
+
+function logCapReached(spent: number, cap: number, nowMs: number = Date.now()): void {
+  if (nowMs - capLoggedAt < CAP_LOG_EVERY_MS) return;
+  capLoggedAt = nowMs;
+  console.error(
+    "[budget:cap-reached]",
+    `Daily Anthropic budget cap reached: $${spent.toFixed(2)} of $${cap.toFixed(2)}. Coach, scout and analysis are paused until ${budgetReopensLabel(new Date(nowMs))}.`,
+  );
+}
+
+/** The next UTC midnight, when the daily budget key rolls over. */
+export function budgetReopensAt(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+/** "6:00 PM CT": the budget reset in the owner's and the reader's time zone. */
+export function budgetReopensLabel(now: Date = new Date()): string {
+  const t = budgetReopensAt(now).toLocaleTimeString("en-US", {
+    timeZone: "America/Chicago",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${t} CT`;
+}
+
+/**
+ * The one sentence a person sees when the daily budget pauses an LLM
+ * feature. Names the feature and when it comes back; never an error code.
+ */
+export function budgetPausedMessage(feature: string, now: Date = new Date()): string {
+  return `${feature} is paused until ${budgetReopensLabel(now)}. Today's analysis budget is used up.`;
+}
+
+/**
+ * JSON body for an LLM route the budget paused (HTTP 503). `error` is the
+ * readable sentence because every client prints `error`; `code` is the
+ * machine reason.
+ */
+export function budgetPausedBody(feature: string, now: Date = new Date()) {
+  const message = budgetPausedMessage(feature, now);
+  return {
+    ok: false as const,
+    error: message,
+    message,
+    code: "budget_exceeded" as const,
+    reopens_at: budgetReopensAt(now).toISOString(),
+  };
+}
+
 /**
  * Check whether we're under the daily USD cap. Call BEFORE making an
  * LLM request. Returns `{ allowed, ... }`. When Upstash isn't configured
@@ -102,18 +157,7 @@ export async function checkBudget(): Promise<{
           ? Number.parseFloat(raw) || 0
           : 0;
     const allowed = spent < cap;
-    if (!allowed) {
-      // The day's LLM features are paused until UTC midnight. Could be
-      // organic load or an attack saturating the rate limits; either way
-      // the founder wants to know now, not from a confused user report.
-      // alertOps dedupes per kind, so the per-request re-check while over
-      // cap does not spam the inbox.
-      alertOps({
-        kind: "budget_cap_reached",
-        summary: `Daily Anthropic budget cap reached: $${spent.toFixed(2)} of $${cap.toFixed(2)}. LLM features are paused until UTC midnight.`,
-        values: { spent_usd: Number(spent.toFixed(2)), cap_usd: cap },
-      });
-    }
+    if (!allowed) logCapReached(spent, cap);
     return {
       allowed,
       spent_usd: spent,

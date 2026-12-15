@@ -32,6 +32,7 @@ import type {
   RecommendedLens,
   RosterPosture,
 } from "./types";
+import { countNoun } from "@/lib/voice/count-noun";
 
 /**
  * Build a per-season-per-round breakdown of the user's owned picks.
@@ -142,7 +143,7 @@ export function headlineFor(
     const later = rankBand(f, n);
     return `${value}, ${future}: out of the ${facts.outOfRace} race now${later === "unranked" ? "" : `, ${later} in picks`}.`;
   }
-  const firsts = `${r1} future first${r1 === 1 ? "" : "s"}${facts.throughSeason ? ` through ${facts.throughSeason}` : ""}`;
+  const firsts = `${countNoun(r1, "future first")}${facts.throughSeason ? ` through ${facts.throughSeason}` : ""}`;
   const year = window.peak_year;
   switch (category) {
     case "contender":
@@ -373,6 +374,7 @@ export function classifyRosterPosture(args: {
     signals,
     recommended_lens: lensFor(category),
     season_reason: seasonDriven,
+    out_of_race: outOfRace,
     headline: headlineFor(category, window, {
       valueRank: myCurrentValueRank,
       futureRank: myFutureRank,

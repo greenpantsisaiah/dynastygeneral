@@ -12,6 +12,8 @@
 
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
+import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
 import { formatShare } from "@/lib/strategy/verdict/format-odds";
 
 const ordinal = (n: number) => {
@@ -28,9 +30,11 @@ export interface SeasonStripProps {
   /** This week's call as one line (the league_call decision item /home
    * shows), when no trade card carries it. */
   call?: { title: string; label: string | null } | null;
+  /** Fantasy playoff weeks: the bracket state the verdict stands down for (the brief's DeskPlayoff, one loader). */
+  playoff?: DeskPlayoff | null;
 }
 
-export function SeasonStrip({ week, standing, totalTeams, verdict, call }: SeasonStripProps) {
+export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff }: SeasonStripProps) {
   const odds = verdict?.odds ?? null;
   const tw = verdict?.trade_window ?? null;
 
@@ -66,6 +70,12 @@ export function SeasonStrip({ week, standing, totalTeams, verdict, call }: Seaso
       value: fmtPct(odds.title_pct),
       note: verdict ? `an average team has ${formatShare(verdict.league.fair_title_share)}` : undefined,
     });
+  }
+  const path = playoffPath(playoff);
+  if (path) {
+    cells.push({ label: path.bye ? "Bracket" : "This round", value: path.seed ?? (path.bye ? "Bye" : "In"), note: path.game });
+    if (path.gamePct) cells.push({ label: "This game", value: path.gamePct.replace(" to win this game", ""), note: "to win" });
+    if (path.titlePct) cells.push({ label: "Win the league", value: path.titlePct.replace(" to win the title", ""), note: "through the bracket" });
   }
   if (tradeLine) cells.push({ label: "Trades", value: tw?.open ? "Open" : "Closed", note: tradeLine });
 

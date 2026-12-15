@@ -19,7 +19,7 @@
  * The team-name case adds "!" to every other manager's Sleeper name.
  */
 
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -45,7 +45,7 @@ async function main() {
   check("repeatedSentences keeps the fact, still reports the filler", JSON.stringify(repeatedSentences(visibleText(body), facts)) === JSON.stringify(["Keep playing your best lineup every week, no matter what."]));
   check("without league facts both still report (old callers unchanged)", repeatedSentences(visibleText(body)).length === 2);
 
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   const now = new Date(snap.captured_at);
   const quiet = { warn: console.warn, error: console.error };

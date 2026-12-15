@@ -74,7 +74,6 @@ export default async function SharedVerdictsPage() {
                     publicUrl={publicVerdictUrl(s.short_code)}
                     mode={s.mode}
                     headline={s.headline}
-                    confidence={s.confidence}
                     viewCount={s.view_count}
                     createdAt={s.created_at}
                     expiresAt={s.expires_at}

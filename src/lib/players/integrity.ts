@@ -27,11 +27,13 @@
 
 import type { LeagueSnapshot } from "../strategy/league-state/snapshot";
 import type { AvailablePlayer } from "./available";
+import { isLiveDraft } from "../sleeper/roster-ownership";
 import type { PlayerValue } from "./values";
 import type { Decision } from "../strategy/decision-synthesis/types";
 import { effectiveStarterReqs } from "../strategy/decision-synthesis/synthesize";
 import { buildFormatRulesFromSnapshot } from "../engine/llm-contract";
 import { runCompletenessSanityChecks, COMPLETENESS_LIMIT } from "./sanity";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type IntegrityKind =
   | "pool_missing_player"
@@ -154,9 +156,16 @@ function runDraftedPresenceCheck(args: {
   snap: LeagueSnapshot;
   available: AvailablePlayer[];
 }): IntegrityIssue[] {
+  // Taken means what the pool excludes: the pick log while the draft is live, the rosters once it is
+  // done (ownedPlayerIds rule). After completion a drafted-then-dropped player is a free agent, not
+  // a taken player (Jayden Daniels in Imaginary Football, Dec 15).
   const draftedIds = new Set<string>();
-  for (const p of args.snap.draft.picks_made) {
-    if (p.player_id) draftedIds.add(p.player_id);
+  if (isLiveDraft(args.snap.draft.status)) {
+    for (const p of args.snap.draft.picks_made) {
+      if (p.player_id) draftedIds.add(p.player_id);
+    }
+  } else {
+    for (const r of args.snap.rosters) for (const id of r.player_ids) draftedIds.add(id);
   }
   const issues: IntegrityIssue[] = [];
   for (const player of args.available) {
@@ -164,8 +173,8 @@ function runDraftedPresenceCheck(args: {
     issues.push({
       kind: "drafted_in_available",
       severity: "severe",
-      headline: `${player.name} (${player.position ?? "?"}) is in the available pool but already drafted`,
-      detail: `player_id appears in both snap.draft.picks_made and the available pool. The engine could recommend a player who is no longer on the board.`,
+      headline: `${player.name} (${player.position ?? "?"}) is in the available pool but already taken`,
+      detail: `player_id is taken (in the pick log while the draft is live, on a roster after it) and also in the available pool. The engine could recommend a player who is no longer available.`,
       evidence: `player_id ${player.id}, position ${player.position ?? "?"}, team ${player.team ?? "?"}`,
     });
     // Cap reporting at first 5 to keep banner readable. The
@@ -308,7 +317,7 @@ function runPositionNormalizationCheck(args: {
       // resolve through `playerPosition`; what is left here is IDP or a
       // record with no fantasy position, which no skill-position math reads.
       severity: "warning",
-      headline: `${unknown} player${unknown === 1 ? "" : "s"} on your roster ${unknown === 1 ? "has" : "have"} unrecognized position`,
+      headline: `${countNoun(unknown, "player")} on your roster ${unknown === 1 ? "has" : "have"} unrecognized position`,
       detail: `These players don't count toward starter-requirement math. The engine may report wrong holes (e.g., "fill RB hole" when you actually have an RB the system can't categorize). Likely causes: Sleeper schema change, new position code, or stale player record without a position field.`,
       evidence: `player_ids on roster: ${expected}, counted by position: ${counted}, unaccounted: ${unknown}`,
     },
@@ -617,5 +626,5 @@ export function userFacingIntegrityNotes(issues: IntegrityIssue[], max = 3): str
   );
   if (lines.length <= max) return lines;
   const hidden = lines.length - max;
-  return [...lines.slice(0, max), `${hidden} more data issue${hidden === 1 ? "" : "s"} logged for a fix.`];
+  return [...lines.slice(0, max), `${countNoun(hidden, "more data issue")} logged for a fix.`];
 }

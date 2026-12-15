@@ -1,0 +1,9 @@
+# Design note: inflection trend labels (#718)
+
+- **Pillar and purpose.** decision-engine: win the decision in front of you. An aging-cliff card helps a manager decide whether to hold or sell a veteran; a wrong trend label pushes the wrong call.
+- **The user problem.** Customer seats, Dec 15: Justice Hill's card said "Stable workload (47 to 18 carries)" and offered him a "Continued lead role"; Jakobi Meyers's raw targets printed as "target share". A smart RB manager stops trusting the page.
+- **Designed from the purpose.** A trend is judged on relative change, decided on the percent the card prints, and the line names what was measured ("Carries 47 to 18, down 62%."). The upside story names a role the player had: "Continued lead role" only when role data shows a lead back, else "Keeps his role" with only the cliff-side comparators. Successor lines say what was checked (backs rostered in this league), not a depth-chart claim.
+- **One source of truth.** The lead-role test is `hadLeadRole` in the canonical opportunity read (`src/lib/players/opportunity-read.ts`, CANONICAL_SOURCES "Opportunity role read"). The trend helper `volumeTrend` serves the RB, WR and TE resolvers in `resolve.ts`, replacing three sets of count cutoffs. Its 10% band is a FIXME for stats-steward to measure.
+- **Failure modes.** No prior-season role data: no lead role is claimed. A season from zero: "up from none". A small base (47 carries) still reads as a trend; a minimum-volume floor is with stats-steward. WR "Continued WR1 production" has the same gap: #722.
+- **What breaks at scale.** Nothing new: pure functions over data the builder already fetches.
+- **How we will know it works.** `evals/inflection-real-league.test.tsx` (real-league snapshot, Hill and Meyers on their rosters) and the band grid in `evals/inflection.test.ts`.

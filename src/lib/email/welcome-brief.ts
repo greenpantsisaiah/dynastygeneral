@@ -23,14 +23,15 @@ import { esc, ordinal } from "@/lib/email/trade-desk/render";
 import { bannedCopy, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
-import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
+import { founderProCheckoutHref, founderProPitch } from "@/lib/billing/founder-pro-pitch";
+import { REPLY_HOW, replyAsk, thinnestRoom } from "@/lib/voice/reply-ask";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { tagEmailLinks } from "@/lib/email/link-source";
 
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-11-29.welcome6${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-15.welcome9${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -187,6 +188,20 @@ function meter(label: string, o: { pct: number; label: string } | null, color: s
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;"><tr><td style="background-color:${C.track};border-radius:3px;font-size:0;line-height:0;"><div style="width:${w}%;height:6px;border-radius:3px;background-color:${color};font-size:0;line-height:0;">&nbsp;</div></td></tr></table>`;
 }
 
+/**
+ * The odds row. In a playoff week the tile is a bracket read (#324): playoff
+ * odds are gone and title odds exist only on the title path, so the row shows
+ * the title meter alone, or nothing, and the sentence and game line say
+ * where the team sits. Otherwise both meters, as on /home.
+ */
+function metersHtml(t: TeamTile): string {
+  if (t.inBracket) {
+    if (!t.title) return "";
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;table-layout:fixed;"><tr><td width="50%" valign="top" style="padding-right:10px;">${meter("Win the league", t.title, C.gold)}</td><td width="50%"></td></tr></table>`;
+  }
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;table-layout:fixed;"><tr><td width="50%" valign="top" style="padding-right:10px;">${meter("Playoffs", t.playoff, C.green)}</td><td width="50%" valign="top" style="padding-left:10px;">${meter("Win the league", t.title, C.gold)}</td></tr></table>`;
+}
+
 function tileHtml(t: TeamTile, first: boolean): string {
   const rooms = [t.best ? `<b style="color:${C.ink};">Strongest</b> ${esc(room(t.best))}` : null, t.thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(t.thinnest))}` : null]
     .filter(Boolean)
@@ -195,7 +210,7 @@ function tileHtml(t: TeamTile, first: boolean): string {
   return `<tr><td style="padding:${first ? 4 : 16}px 0 16px;${first ? "" : `border-top:1px solid ${C.rule};`}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" style="font:600 15px/1.3 ${SANS};color:${C.ink};">${esc(t.leagueName)}</td><td valign="top" align="right">${t.chip ? chip(t.chip) : ""}</td></tr></table>
 ${t.note ? p(esc(t.note), 13, C.ink2, 4) : ""}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;table-layout:fixed;"><tr><td width="50%" valign="top" style="padding-right:10px;">${meter("Playoffs", t.playoff, C.green)}</td><td width="50%" valign="top" style="padding-left:10px;">${meter("Win the league", t.title, C.gold)}</td></tr></table>
+${t.game ? p(esc(t.game), 13, C.ink, 8) : ""}${metersHtml(t)}
 ${rooms ? p(rooms, 13, C.ink2, 10) : ""}${rival ? p(esc(rival), 13, C.ink2, 6) : ""}
 </td></tr>`;
 }
@@ -222,36 +237,62 @@ ${verdict}
 }
 
 const METHOD =
-  "Playoff and league-winning chances come from simulated seasons of each league built from this season's scores. They are model estimates with no graded track record yet. Rooms rank the total player value you hold at each position against every team in the league.";
+  "Playoff and league-winning chances come from simulated seasons of each league built from this season's scores. They are model estimates with no graded track record yet. Rooms rank each position's starters plus one backup by player value against every team in the league.";
 const WHY = "You get this because you signed up for the Dynasty General weekly brief at dynastygeneral.app.";
-const founderLine = (n: number) =>
-  n === 0
-    ? "Once your league is connected, hit reply and tell me which team you care about most. I read every reply myself."
-    : n === 1
-    ? "What do you want to know about this team? Hit reply and tell me. I read every reply myself."
-    : "Which of these teams do you care about most? Hit reply and tell me. I read every reply myself.";
+/**
+ * The hero's promise, built from what the email holds: rooms, a rival or a
+ * playoff game are named only when a shown tile has one, and the first call
+ * only when there is one (design-qa on #734: a playoff-week signup was
+ * promised rooms, a rival and a first call that never came).
+ */
+function introLine(n: number, shown: TeamTile[], hasCall: boolean): string {
+  const one = n === 1;
+  const parts = [`Where ${one ? "your team stands" : "each team stands"} right now`];
+  const best = shown.some((t) => t.best);
+  const thin = shown.some((t) => t.thinnest);
+  if (best || thin) parts.push(best && thin ? "its best and thinnest rooms" : best ? "its best room" : "its thinnest room");
+  if (shown.some((t) => rivalSentence(t))) parts.push("the rival to watch");
+  if (shown.some((t) => t.game)) parts.push(`this week's playoff ${shown.filter((t) => t.game).length === 1 ? "game" : "games"}`);
+  const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}` : parts.join(" and ");
+  return [`${list}.`, hasCall ? "Then the first call worth making." : null, one ? "The full read, with the three analysts, is on your home page." : "The full read, with every league and the three analysts, is on your home page."]
+    .filter(Boolean)
+    .join(" ");
+}
 
-/** C-028 + C-029 word for word (src/lib/landing/pricing-includes.ts). */
-const founderProLine = () => FOUNDER_PRO_LINES.map((l) => l.text).join(" ");
+/** In a playoff week trades are closed, so the brief's promise is the next move, not a trade (design-qa on #734). */
+const briefLine = (shown: TeamTile[]) =>
+  shown.length > 0 && shown.every((t) => t.inBracket)
+    ? shown.some((t) => t.game)
+      ? "The weekly brief arrives every Tuesday with your playoff games and what to do next in each league."
+      : "The weekly brief arrives every Tuesday with what to do next in each league."
+    : "The weekly brief arrives every Tuesday during the season with the trades worth trying.";
+
+/**
+ * The founder's close: a decision this reader faces, from a fact the email
+ * printed (shared rule, `replyAsk` in src/lib/voice/reply-ask.ts). Isaiah
+ * 2026-12-15 on the old "which team matters most" ask: "That CTA is weak."
+ */
+const founderLine = (n: number, shown: TeamTile[], firstCall: FirstCall | null) =>
+  replyAsk({
+    leagueCount: n,
+    trades: firstCall?.kind === "trade" ? 1 : 0,
+    call: !!firstCall && firstCall.kind === "league_call" && firstCall.actionable,
+    thinnest: thinnestRoom(shown.map((t) => (t.thinnest && t.roomsActionable ? { leagueName: t.leagueName, ...t.thinnest } : null))),
+    leagueNames: shown.map((t) => t.leagueName),
+  });
 
 export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const tiles = welcomeTiles(a.leagues);
   const firstCall = pickFirstCall(a.items);
   const subject = welcomeSubject(tiles, firstCall, a.leagues.length);
   const home = `${a.appUrl.replace(/\/$/, "")}/home`;
-  const pricingUrl = `${a.appUrl.replace(/\/$/, "")}/pricing`;
   const shown = tiles.slice(0, WELCOME_TEAMS_SHOWN);
   const more = tiles.length - shown.length;
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
 
   const headline = n === 0 ? "No Sleeper leagues found yet" : whereYourTeamsStand(n);
-  const sub =
-    n === 0
-      ? "Join or connect a Sleeper league and the first read lands on your home page."
-      : n === 1
-        ? "Where your team stands right now, its best and thinnest rooms, and the rival to watch. Then the first call worth making. The full read, with the three analysts, is on your home page."
-        : "Where each team stands right now, its best and thinnest rooms, and the rival to watch. Then the first call worth making. The full read, with every league and the three analysts, is on your home page.";
+  const sub = n === 0 ? "Join or connect a Sleeper league and the first read lands on your home page." : introLine(n, shown, !!firstCall);
 
   // ---------- HTML ----------
   const hero = card(`${kicker([a.ownerName, "Welcome"].filter(Boolean).map(esc).join(" · "))}
@@ -264,7 +305,13 @@ ${p(esc(sub), 15)}
 ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(tiles.slice(WELCOME_TEAMS_SHOWN).map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
     : "";
   const call = firstCall ? callHtml(firstCall, a.appUrl) : "";
-  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderLine(n))}</b>`, 15, C.ink2, 0)}${p("The weekly brief arrives every Tuesday during the season with the trades worth trying.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>${a.founderPro ? p(`${esc(founderProLine())} <a href="${esc(pricingUrl)}" style="color:${C.amber};font-weight:600;text-decoration:none;">See Founder Pro</a>`, 13, C.ink2, 12) : ""}`);
+  const ask = founderLine(n, shown, firstCall);
+  const pitch = founderProPitch(n);
+  const checkout = founderProCheckoutHref(a.appUrl, pitch.plan);
+  const proHtml = a.founderPro
+    ? `<div style="margin-top:16px;padding-top:14px;border-top:1px solid ${C.rule};">${kicker("Founder Pro", C.amber)}${p(`<b style="color:${C.ink};">${esc(pitch.head)}</b>`, 15, C.ink2, 6)}${p(esc(pitch.lines.join(" ")), 13, C.ink2, 6)}<div style="margin-top:12px;">${button(pitch.cta, checkout)}</div>${p(esc(pitch.terms), 11, C.mute, 8)}</div>`
+    : "";
+  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(ask)}</b>`, 15, C.ink2, 0)}${p(esc(REPLY_HOW), 13)}${p(esc(briefLine(shown)), 13, C.ink2, 6)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>${proHtml}`);
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Welcome to Dynasty General</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(subject)}</div>
@@ -283,7 +330,9 @@ ${hero}${teams}${call}${founder}
     for (const t of shown) {
       out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
       if (t.note) out.push(`  ${t.note}`);
-      out.push(`  Playoffs ${t.playoff?.label ?? "no odds yet"}. Win the league ${t.title?.label ?? "no odds yet"}.`);
+      if (!t.inBracket) out.push(`  Playoffs ${t.playoff?.label ?? "no odds yet"}. Win the league ${t.title?.label ?? "no odds yet"}.`);
+      else if (t.title) out.push(`  Win the league: ${t.title.label}.`);
+      if (t.game) out.push(`  ${t.game}`);
       const rooms = [t.best ? `Strongest ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
       if (rooms) out.push(`  ${rooms}.`);
       const rival = rivalSentence(t);
@@ -304,8 +353,8 @@ ${hero}${teams}${call}${founder}
     if (firstCall.kind === "trade") out.push(firstCall.verdict);
     out.push(`Open it on your home: ${decisionItemHref(a.appUrl, firstCall.id)}`, "");
   }
-  out.push(founderLine(n), "The weekly brief arrives every Tuesday during the season with the trades worth trying.", "Isaiah, founder", "");
-  if (a.founderPro) out.push(`${founderProLine()} See Founder Pro: ${pricingUrl}`, "");
+  out.push(ask, REPLY_HOW, briefLine(shown), "Isaiah, founder", "");
+  if (a.founderPro) out.push("FOUNDER PRO", pitch.head, pitch.lines.join(" "), `${pitch.cta}: ${checkout}`, pitch.terms, "");
   out.push(METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
   // Every link into our pages carries src=email_welcome (#365, tagEmailLinks).

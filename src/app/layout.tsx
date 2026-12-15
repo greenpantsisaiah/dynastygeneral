@@ -7,6 +7,8 @@ import { Footer } from "@/components/landing/footer";
 import { getOptionalUser } from "@/lib/auth/session";
 import { GoogleTagManager } from "@next/third-parties/google";
 import { siteOrigin } from "@/lib/site-url";
+import { MetaPixel } from "@/components/meta-pixel";
+import { flagOn } from "@/lib/flags/server";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -80,6 +82,8 @@ export default async function RootLayout({
         <Footer />
         {cookieBannerOn && <CookieBanner />}
         <SignupTracker />
+        {/* Public pages only; opt-out and GPC honored (src/lib/ads/meta-pixel.ts). */}
+        <MetaPixel enabled={flagOn("meta_pixel", "site")} />
       </body>
       <GoogleTagManager gtmId="GTM-5G2SWSNS" />
     </html>

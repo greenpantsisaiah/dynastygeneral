@@ -13,7 +13,7 @@ export const BUILD_TOP_N = 15;
 /** A roster with fewer valued players than this gets no build (a missing value must never read as 0). */
 export const BUILD_MIN_VALUED = 8;
 /** Value-weighted age: at or under [0] is Young, over [1] is Veteran, else Prime. */
-export const BUILD_AGE_BANDS: readonly [number, number] = [25.5, 26.3];
+export const BUILD_AGE_BANDS: readonly [number, number] = [25.3, 26.2];
 /** Top-3 share of top-15 value: at or under [0] is Deep, over [1] is Stars, else Even. */
 export const BUILD_STAR_BANDS: readonly [number, number] = [0.38, 0.43];
 /** A room leads the build when it ranks top 3 in the league AND holds this many times the league's mean share. */
@@ -108,4 +108,19 @@ export function buildNameLine(b: Pick<TeamBuild, "ageBand" | "starBand" | "lead"
 export function mapLabelText(name: string, max: number): string {
   const t = name.replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu, "").replace(/\s+/g, " ").trim();
   return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}\u2026`;
+}
+
+/**
+ * The two room calls every card may print, read off the build's own rooms so no surface ranks rooms a second way:
+ * the strongest room is the build's lead (an Elite room) and nothing else; the room to address is the worst of the
+ * build's light rooms. A team with no Elite room has no strongest room, and a team with no light room has none to
+ * address.
+ */
+export function roomCalls(build: Pick<TeamBuild, "rooms" | "lead" | "light">): {
+  strongest: RoomRead | null;
+  weakest: RoomRead | null;
+} {
+  const strongest = build.lead ? build.rooms[build.lead] : null;
+  const weakest = [...build.light].map((p) => build.rooms[p]).sort((a, b) => b.rank - a.rank || a.index - b.index)[0] ?? null;
+  return { strongest, weakest };
 }

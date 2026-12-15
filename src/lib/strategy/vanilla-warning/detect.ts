@@ -23,6 +23,7 @@ import {
   pickQuote,
   type Quote,
 } from "./quotes";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const VANILLA_DRIFT_THRESHOLD = 0.35;
 const MIN_PICKS_BEFORE_WARNING = 3;
@@ -67,7 +68,7 @@ export function detectVanillaWarning(
       body: "Early picks are the right time to keep doors open. The warning fires if you're still drifting balanced past Pick 3.",
       quote: pickQuote(BALANCED_DEFENSE_QUOTES, myPicksCount),
       diagnostic: [
-        `${myPicksCount} pick${myPicksCount === 1 ? "" : "s"} in. too early to demand commitment`,
+        `${countNoun(myPicksCount, "pick")} in. too early to demand commitment`,
       ],
       show_pivot_cta: false,
     };
