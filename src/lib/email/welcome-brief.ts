@@ -209,7 +209,7 @@ function tileHtml(t: TeamTile, first: boolean): string {
   return `<tr><td style="padding:${first ? 4 : 16}px 0 16px;${first ? "" : `border-top:1px solid ${C.rule};`}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" style="font:600 15px/1.3 ${SANS};color:${C.ink};">${esc(t.leagueName)}</td><td valign="top" align="right">${t.chip ? chip(t.chip) : ""}</td></tr></table>
 ${t.note ? p(esc(t.note), 13, C.ink2, 4) : ""}
-${metersHtml(t)}${t.game ? p(esc(t.game), 13, C.ink, 8) : ""}
+${t.game ? p(esc(t.game), 13, C.ink, 8) : ""}${metersHtml(t)}
 ${rooms ? p(rooms, 13, C.ink2, 10) : ""}${rival ? p(esc(rival), 13, C.ink2, 6) : ""}
 </td></tr>`;
 }
@@ -247,7 +247,9 @@ const WHY = "You get this because you signed up for the Dynasty General weekly b
 function introLine(n: number, shown: TeamTile[], hasCall: boolean): string {
   const one = n === 1;
   const parts = [`Where ${one ? "your team stands" : "each team stands"} right now`];
-  if (shown.some((t) => t.best || t.thinnest)) parts.push("its best and thinnest rooms");
+  const best = shown.some((t) => t.best);
+  const thin = shown.some((t) => t.thinnest);
+  if (best || thin) parts.push(best && thin ? "its best and thinnest rooms" : best ? "its best room" : "its thinnest room");
   if (shown.some((t) => rivalSentence(t))) parts.push("the rival to watch");
   if (shown.some((t) => t.game)) parts.push(`this week's playoff ${shown.filter((t) => t.game).length === 1 ? "game" : "games"}`);
   const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}` : parts.join(" and ");
@@ -259,7 +261,9 @@ function introLine(n: number, shown: TeamTile[], hasCall: boolean): string {
 /** In a playoff week trades are closed, so the brief's promise is the next move, not a trade (design-qa on #734). */
 const briefLine = (shown: TeamTile[]) =>
   shown.length > 0 && shown.every((t) => t.inBracket)
-    ? "The weekly brief arrives every Tuesday with your playoff games and what to do next in each league."
+    ? shown.some((t) => t.game)
+      ? "The weekly brief arrives every Tuesday with your playoff games and what to do next in each league."
+      : "The weekly brief arrives every Tuesday with what to do next in each league."
     : "The weekly brief arrives every Tuesday during the season with the trades worth trying.";
 
 const founderLine = (n: number) =>

@@ -216,7 +216,7 @@ async function main() {
         const plays = k === "alive" || k === "bye" || k === "consolation";
         check(`${tag}: this week's game ${plays ? "is named" : "is absent (no game)"}`, plays ? !!t?.game && t.game.startsWith(one.playoff!.game!.line) : !t?.game, t?.game ?? "none");
         const gw = one.playoff?.odds?.game_win_pct ?? null;
-        if (k === "alive" && gw != null) check(`${tag}: the game carries its printed win chance`, !!t?.game?.includes(`${fmtPct(gw)} to win it`), t?.game ?? "none");
+        if (k === "alive" && gw != null) check(`${tag}: the game carries its printed win chance`, !!t?.game?.includes(`${fmtPct(gw)} to win this game`), t?.game ?? "none");
         if (k === "bye") check(`${tag}: "first-round" only in round 1`, (one.playoff!.status.round <= 1) === /first-round/i.test(t?.game ?? ""), t?.game ?? "none");
         check(`${tag}: the bye is said once`, (([t?.note ?? "", t?.game ?? ""].join(" ").match(/\bbye\b/gi)) ?? []).length <= 1, `${t?.note} / ${t?.game}`);
         const tiles = [t?.note ?? "", t?.game ?? ""].join(" ").toLowerCase();

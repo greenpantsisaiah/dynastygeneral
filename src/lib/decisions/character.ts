@@ -335,7 +335,7 @@ export interface TeamTile {
    * sentence carries the record and where the team sits (#324).
    */
   inBracket?: boolean;
-  /** This week's bracket game, with the chance to win it when known ("Playoffs, round 1 vs X: win and you advance. 80% to win it."). */
+  /** This week's bracket game, with the chance to win it when known ("Playoffs, round 1 vs X: win and you advance. 80% to win this game."). */
   game?: string | null;
   title: { pct: number; label: string } | null;
   best: RoomRead | null;
@@ -361,9 +361,9 @@ export interface TeamTile {
 
 const KIND_CHIP: Record<LeagueKind, string> = { dynasty: "Dynasty", keeper: "Keeper", redraft: "Redraft", best_ball: "Best ball" };
 
-/** "Playoffs, round 1 vs X: win and you advance. 80% to win it." The game line is `playoffStatusLine`'s; the chance prints through `fmtPct`. */
+/** "Playoffs, round 1 vs X: win and you advance. 80% to win this game." The game line is `playoffStatusLine`'s; the chance prints through `fmtPct`. */
 function gameLine(g: { line: string; win_pct: number | null }): string {
-  return g.win_pct != null ? `${g.line} ${fmtPct(g.win_pct)} to win it.` : g.line;
+  return g.win_pct != null ? `${g.line} ${fmtPct(g.win_pct)} to win this game.` : g.line;
 }
 
 export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacter): TeamTile | null {
