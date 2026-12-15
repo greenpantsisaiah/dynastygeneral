@@ -157,7 +157,7 @@ async function main() {
       const p = join(dir, f);
       return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) ? [p] : [];
     });
-  const soft = walk("src").filter((f) => !f.endsWith("reply-ask.ts") && /care about most|See Founder Pro<|What would you want this email/.test(readFileSync(f, "utf8")));
+  const soft = walk("src").filter((f) => !f.endsWith("reply-ask.ts") && /care about most|See Founder Pro<|What would you want this email|See Pro tier features/.test(readFileSync(f, "utf8")));
   check("no source file carries the retired soft asks", soft.length === 0, soft.join(", "));
 
   console.log(`\n${passed} passed, ${failed} failed`);
