@@ -8,8 +8,9 @@
 import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import { playoffStatus } from "@/lib/sleeper/playoff-status";
+import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
-import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupPanel } from "./lineup";
+import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupPanel, type PlayoffTeamOdds } from "./lineup";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
@@ -80,6 +81,7 @@ export async function loadLineupPanel(args: {
       const ps = playoffSettings(lg);
       // Fantasy playoff weeks: who is still playing comes from the bracket.
       let playoff = null;
+      let playoffOdds: PlayoffTeamOdds | null = null;
       if (args.week >= ps.playoffWeekStart) {
         const mine = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
         const [winners, losers, weekRows] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id), getMatchups(lg.league_id, args.week)]);
@@ -95,6 +97,11 @@ export async function loadLineupPanel(args: {
               losers,
             })
           : null;
+        // Title and game odds off the live bracket: the brief's loader and inputs (#324), so the two print the same numbers.
+        if (mine && (playoff?.kind === "alive" || playoff?.kind === "bye")) {
+          const po = await loadPlayoffOdds({ league: lg, rosters, firstUnplayedWeek: args.week, track: mine.roster_id, matchupsByWeek, playersMap: players, winners });
+          playoffOdds = teamPlayoffOdds(po, { rosterId: mine.roster_id, aheadWeek: args.week });
+        }
       }
       // The free agent a hole with no bench fit names: the brief's waiver
       // pool, so the email and the lineup page agree on the pickup. A failed
@@ -123,6 +130,7 @@ export async function loadLineupPanel(args: {
         statsByWeek,
         projections,
         playoff,
+        playoffOdds,
         input: { league: lg, rosters, users, matchupsByWeek },
         sleeperUserId: su.user_id,
         week: args.week,

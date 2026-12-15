@@ -25,6 +25,10 @@ import { simulateSeason } from "@/lib/strategy/verdict/season-sim";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
 import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
+import { playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
+
+/** One team's playoff odds as teamPlayoffOdds returns them. */
+export type PlayoffTeamOdds = { title_pct: number; alive: boolean; game_win_pct: number | null };
 import type { Kickoff, WeekSchedule } from "./schedule";
 import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead } from "./matchup";
 import { managerLabel } from "@/lib/coach/league-identity";
@@ -370,7 +374,14 @@ export interface WeekGame {
   /** Earlier meetings this season (weeks before this one), oldest first. */
   h2h: Array<{ week: number; mine: number; theirs: number }>;
   /** Fantasy playoff game (bracket state), when this week is a playoff week. */
-  playoff?: { kind: "alive" | "consolation"; round: number; final: boolean; placement?: number | null } | null;
+  playoff?: {
+    kind: "alive" | "consolation";
+    round: number;
+    final: boolean;
+    placement?: number | null;
+    /** Title odds off the live bracket (loadPlayoffOdds, title_odds@v3), title-path games only; null when the sim declined. */
+    odds?: PlayoffTeamOdds | null;
+  } | null;
   /** Unplayed starters on each side. */
   mine: RootPlayer[];
   theirs: RootPlayer[];
@@ -752,6 +763,12 @@ export function buildLeagueLineup(args: {
    * bracket, never from the regular-season matchup ids.
    */
   playoff?: PlayoffStatus | null;
+  /**
+   * This roster's odds off the live bracket (teamPlayoffOdds over
+   * loadPlayoffOdds, the brief's read): title chance and this week's
+   * title-path game chance. Null or absent: no odds are printed.
+   */
+  playoffOdds?: PlayoffTeamOdds | null;
   /** This league's unrostered pool, best first (loadWaiverPool). Absent: no free agent is named. */
   freeAgents?: FreeAgentCandidate[];
   /** Sleeper weekly stats for finished weeks, scored for this league (fetchWeekPoints): free agents' recent production. */
@@ -779,7 +796,9 @@ export function buildLeagueLineup(args: {
     if (k === "champion") return { skip: "season won", settled: true };
     if (k === "bye") {
       const nx = args.playoff?.next;
-      return { skip: nx ? `playoff bye; your ${nx.final ? "title game" : `round ${nx.round} game`} is week ${nx.week}` : "playoff bye this week", settled: true };
+      const title = playoffOddsSentence(args.playoffOdds ? { ...args.playoffOdds, game_win_pct: null } : null);
+      const odds = title ? `; ${title.charAt(0).toLowerCase()}${title.slice(1, -1)}` : "";
+      return { skip: `${nx ? `playoff bye; your ${nx.final ? "title game" : `round ${nx.round} game`} is week ${nx.week}` : "playoff bye this week"}${odds}`, settled: true };
     }
   }
   const row = (matchupsByWeek[args.week] ?? []).find((r) => r.roster_id === mine.roster_id);
@@ -1126,7 +1145,13 @@ export function buildLeagueLineup(args: {
       oppPpg: teamPpg(matchupsByWeek, oppRoster.roster_id, args.week),
       medianGame: inPlayoffs ? false : args.medianGame,
       playoff: inPlayoffs && (args.playoff?.kind === "alive" || args.playoff?.kind === "consolation")
-        ? { kind: args.playoff.kind, round: args.playoff.round, final: args.playoff.final, placement: args.playoff.placement ?? null }
+        ? {
+            kind: args.playoff.kind,
+            round: args.playoff.round,
+            final: args.playoff.final,
+            placement: args.playoff.placement ?? null,
+            odds: args.playoff.kind === "alive" ? args.playoffOdds ?? null : null,
+          }
         : null,
       h2h: Object.entries(matchupsByWeek)
         .map(([wk, rows]) => ({ week: Number(wk), rows }))
