@@ -241,6 +241,7 @@ export async function buildBriefLeagues(args: {
               rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
             }),
             onHold: (h) => waiverHolds.push(h),
+            lineupIds: me.starter_player_ids ?? [],
           });
         }
       } catch (err) {
@@ -294,7 +295,8 @@ export async function buildBriefLeagues(args: {
             winners,
           });
           const odds = teamPlayoffOdds(po, { rosterId: me.roster_id, aheadWeek: resultsWeek + 1 });
-          playoff = { status: st, line, seed: bracketSeeds(rosters)[me.roster_id] ?? null, opponent: oppLabel, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null, eliminated, odds };
+          const game = st.kind === "alive" || st.kind === "bye" || st.kind === "consolation" ? { line: playoffStatusLine(st, oppLabel), win_pct: odds?.game_win_pct ?? null } : null;
+          playoff = { status: st, line, game, seed: bracketSeeds(rosters)[me.roster_id] ?? null, opponent: oppLabel, result: played ? playoffResult({ ...bracket, week: resultsWeek, rows }) : null, eliminated, odds };
           note = line;
         }
       }
@@ -346,6 +348,7 @@ export async function buildBriefLeagues(args: {
             championHistory,
             bracket: playoff?.status ?? null,
             bracketTitlePct: playoff?.odds?.title_pct ?? null,
+            bracketGame: playoff ? playoff.game : null,
             posture,
             build: builds.find((b) => b.isMe) ?? null,
           });

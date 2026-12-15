@@ -13,7 +13,7 @@ export const BUILD_TOP_N = 15;
 /** A roster with fewer valued players than this gets no build (a missing value must never read as 0). */
 export const BUILD_MIN_VALUED = 8;
 /** Value-weighted age: at or under [0] is Young, over [1] is Veteran, else Prime. */
-export const BUILD_AGE_BANDS: readonly [number, number] = [25.5, 26.3];
+export const BUILD_AGE_BANDS: readonly [number, number] = [25.3, 26.2];
 /** Top-3 share of top-15 value: at or under [0] is Deep, over [1] is Stars, else Even. */
 export const BUILD_STAR_BANDS: readonly [number, number] = [0.38, 0.43];
 /** A room leads the build when it ranks top 3 in the league AND holds this many times the league's mean share. */

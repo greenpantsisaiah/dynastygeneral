@@ -14,7 +14,7 @@ import { shortNamer } from "@/lib/players/short-name";
 import { firstOffseasonMove } from "./eliminated";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
-import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { formatShare, playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -544,13 +544,11 @@ function playoffRowLine(l: DeskLeague): string {
 /** "60% to win this game, 25% to win the title." for a team still in the title race (title_odds@v3, #324). */
 export function playoffOddsText(l: DeskLeague): string | null {
   const o = l.playoff?.odds;
-  if (!o || !o.alive || !inTitleRace(l)) return null;
-  const title = `${fmtPct(o.title_pct)} to win the title`;
-  return o.game_win_pct != null ? `${fmtPct(o.game_win_pct)} to win this game, ${title}.` : `${cap1(title)}.`;
+  if (!o || !inTitleRace(l)) return null;
+  return playoffOddsSentence(o, { style: "symbol" });
 }
 /** "in all 3 leagues", or "in your league" for one ("in all 1 league" read as a bug). */
 const inAll = (n: number, noun: string) => (n === 1 ? `in your ${noun}` : `in all ${plural(n, noun)}`);
-const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** The result outcome without a next-game clause the Week-ahead column already states. */
 function outcomeText(l: DeskLeague): string {
   const r = l.playoff?.result;
@@ -879,7 +877,7 @@ function callsCardHtml(m: TradeDeskModel): string {
   const rows = cs
     .map((c) => {
       const g = GRADE[c.grade];
-      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div>${c.why ? `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div>` : ""}</td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}${subOf(c) ? `<div style="margin-top:6px;font:11px ${SANS};color:${C.mute};white-space:nowrap;">${esc(subOf(c))}</div>` : ""}</td></tr>`;
+      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div>${c.why ? `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div>` : ""}</td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}${subOf(c) ? `<div style="margin-top:6px;font:11px/1.35 ${SANS};color:${C.mute};">${esc(subOf(c))}</div>` : ""}</td></tr>`;
     })
     .join("");
   return card(`${kicker(`Week ${m.resultsWeek}, checked · the calls that could have changed something`)}

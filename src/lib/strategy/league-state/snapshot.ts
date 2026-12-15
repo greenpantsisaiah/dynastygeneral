@@ -119,6 +119,12 @@ export type RosterSnapshot = {
    * Optional for the same reason as taxi_player_ids.
    */
   reserve_player_ids?: string[];
+  /**
+   * Sleeper's current starting lineup (`roster.starters`, empty slots "0"
+   * dropped). The drop analysts never argue to cut a player in it (OR35,
+   * design-qa on #694). Optional for the same reason as taxi_player_ids.
+   */
+  starter_player_ids?: string[];
 };
 
 export type DraftPickRecord = {
@@ -767,6 +773,7 @@ export async function buildLeagueSnapshot(args: {
       ties: asNumber(settings.ties),
       taxi_player_ids: [...(r.taxi ?? [])],
       reserve_player_ids: [...(r.reserve ?? [])],
+      starter_player_ids: (Array.isArray((r as { starters?: unknown }).starters) ? ((r as { starters: unknown[] }).starters) : []).map(String).filter((id) => id && id !== "0"),
     };
   });
 

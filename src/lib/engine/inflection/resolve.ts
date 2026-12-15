@@ -18,6 +18,7 @@
 
 import type { ActiveWindow } from "./detect";
 import { buildOpportunitySignal } from "./opportunity-signal";
+import { hadLeadRole, hadWr1Season, WR1_FINISH } from "../../players/opportunity-read";
 import {
   AGING_QB_SOURCED,
   AGING_RB_SOURCED,
@@ -133,29 +134,28 @@ function composeChatFraming(
   comparators: InflectionComparator[],
   signals: InflectionSignal[],
 ): string {
-  const aComps = comparators.filter((c) => c.story === "a").slice(0, 2);
-  const bComps = comparators.filter((c) => c.story === "b").slice(0, 2);
-  const aText =
-    aComps.length > 0
-      ? aComps
-          .map((c) => `${c.player} (${c.year ?? ""}, ${c.outcome_summary.toLowerCase()})`)
-          .join("; ")
-      : "TBD";
-  const bText =
-    bComps.length > 0
-      ? bComps
-          .map((c) => `${c.player} (${c.year ?? ""}, ${c.outcome_summary.toLowerCase()})`)
-          .join("; ")
-      : "TBD";
+  const compText = (story: "a" | "b") =>
+    comparators
+      .filter((c) => c.story === story)
+      .slice(0, 2)
+      .map((c) => `${c.player} (${c.year ?? ""}, ${c.outcome_summary.charAt(0).toLowerCase()}${c.outcome_summary.slice(1).replace(/\.$/, "")})`)
+      .join("; ");
+  const aText = compText("a");
+  const bText = compText("b");
+  // A story with no comparators that fit it prints no comparison (issue
+  // #718: a backup's "Keeps his role" side must not borrow lead-back seasons).
+  const tree = [aText && `${storyA} like ${aText}`, bText && `${storyB} like ${bText}`]
+    .filter(Boolean)
+    .join("; ");
   const flippers = signals
     .filter((s) => s.direction !== "data_missing" && s.confidence !== "weak")
     .slice(0, 3)
-    .map((s) => `${s.name.toLowerCase()}: ${s.observation ?? "(see scorecard)"}`)
+    .map((s) => `${s.name.toLowerCase()}: ${(s.observation ?? "(see scorecard)").replace(/\.$/, "")}`)
     .join(" | ");
   const lean = pA >= pB ? storyA : storyB;
   const pct = splitPcts(pA, pB);
   const leanPct = pA >= pB ? pct.a : pct.b;
-  return `${player}: model leans ${lean} (${leanPct}%). Comp tree: ${storyA} like ${aText}; ${storyB} like ${bText}. Things I would ask the league chat about: ${flippers || "what signals you would add"}.`;
+  return `${player}: model leans ${lean} (${leanPct}%).${tree ? ` Comp tree: ${tree}.` : ""} Things I would ask the league chat about: ${flippers || "what signals you would add"}.`;
 }
 
 function weightSignals(signals: InflectionSignal[]): {
@@ -184,25 +184,54 @@ function blendPrior(priorA: number, signals: InflectionSignal[], blend: number):
   return { pA, pB };
 }
 
+// Year-over-year volume trend (carries or targets) on RELATIVE change, so a
+// backup's 47 to 18 carries (down 62%) and a bellcow's 260 to 242 (down 7%)
+// are not read alike (issue #718: both used to be "Stable workload" under
+// fixed count cutoffs). Inside the band is noise; past it the label says
+// what was measured and by how much. FIXME: the band is a judgment call
+// (no canonical yet); stats-steward to measure season-to-season volume
+// noise by position.
+const VOLUME_STABLE_BAND = 0.1;
+
+function rostered(n: number, adj: string, team: string | null, pos: string): string {
+  return `${n} ${adj} ${team ?? "NFL"} ${pos}${n === 1 ? " is" : "s are"} rostered in this league`;
+}
+
+function volumeTrend(
+  prevPrev: number,
+  prev: number,
+  unit: "Carries" | "Targets",
+): { direction: InflectionSignal["direction"]; observation: string } {
+  const base = `${unit} ${prevPrev} to ${prev}`;
+  if (prevPrev <= 0) {
+    return prev > 0
+      ? { direction: "story_a", observation: `${base}, up from none.` }
+      : { direction: "neutral", observation: `${base}.` };
+  }
+  // Judge on the whole percent the card prints, so "up 10%" is never
+  // called "within 10%" (design-qa on #721: 280 to 307 is +9.6%).
+  const change = (prev - prevPrev) / prevPrev;
+  const printed = Math.round(Math.abs(change) * 100);
+  const band = Math.round(VOLUME_STABLE_BAND * 100);
+  const pctText = `${printed}%`;
+  if (printed >= band) {
+    return change < 0
+      ? { direction: "story_b", observation: `${base}, down ${pctText}.` }
+      : { direction: "story_a", observation: `${base}, up ${pctText}.` };
+  }
+  return {
+    direction: "neutral",
+    observation: printed === 0 ? `${base}, unchanged.` : `${base}, ${change < 0 ? "down" : "up"} ${pctText} (under ${band}%).`,
+  };
+}
+
 function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
   const signals: InflectionSignal[] = [];
 
   const prev = p.prev_season_carries;
   const prevPrev = p.prev_prev_season_carries;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    let direction: InflectionSignal["direction"];
-    let observation: string;
-    if (delta <= -50) {
-      direction = "story_b";
-      observation = `Carries dropped ${Math.abs(delta)} year over year (${prevPrev} to ${prev}).`;
-    } else if (delta >= 30) {
-      direction = "story_a";
-      observation = `Carries up ${delta} year over year (${prevPrev} to ${prev}).`;
-    } else {
-      direction = "neutral";
-      observation = `Stable workload (${prevPrev} to ${prev} carries).`;
-    }
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Carries");
     signals.push({
       name: "Workload trend",
       description: "Year-over-year change in rushing carries (touches).",
@@ -272,7 +301,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team drafted or signed a younger RB at same position.",
       confidence: "validated",
       direction: "story_b",
-      observation: `${drafted.length} rookie RB(s) on roster behind this player.`,
+      observation: `${rostered(drafted.length, "rookie", p.team, "RB")}.`,
       citation: "Depth-chart math; succession signal in dynasty studies",
     });
   } else if (youngerRBs.length >= 1) {
@@ -281,7 +310,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger RB at same position.",
       confidence: "validated",
       direction: "neutral",
-      observation: `${youngerRBs.length} younger RB(s) on roster but none rookie.`,
+      observation: `${rostered(youngerRBs.length, "younger", p.team, "RB")}, none a rookie.`,
     });
   } else {
     signals.push({
@@ -289,7 +318,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger RB at same position.",
       confidence: "validated",
       direction: "story_a",
-      observation: "No younger RB on the roster; veteran retains the lead role.",
+      observation: `No younger ${p.team ?? "NFL"} RB is rostered in this league.`,
     });
   }
 
@@ -318,17 +347,30 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
   });
 
   const { pA, pB } = blendPrior(0.4, signals, 0.4);
+  // Only a back the role data shows as a lead back gets "continued lead
+  // role" as his upside story; a committee back or a backup (or a back with
+  // no role data) keeps the role he has (issue #718).
+  const storyA =
+    hadLeadRole([p.prev_season_opportunity, p.prev_prev_season_opportunity]) === true
+      ? "Continued lead role"
+      : "Keeps his role";
+  // The "continued lead role" comparators are lead-back seasons; a back
+  // without a lead role keeps only the cliff side.
+  const rbComps =
+    storyA === "Continued lead role"
+      ? AGING_RB_COMPARATORS
+      : AGING_RB_COMPARATORS.filter((c) => c.story === "b");
   return {
     window: "aging_cliff_rb",
-    story_a_label: "Continued lead role",
+    story_a_label: storyA,
     story_b_label: "Cliff",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_RB_COMPARATORS,
-    headline: composeHeadline(p.player_name, "RB end-of-career risk window", pA, pB, "Continued lead role", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued lead role", "Cliff", AGING_RB_COMPARATORS, signals),
+    comparators: rbComps,
+    headline: composeHeadline(p.player_name, "RB end-of-career risk window", pA, pB, storyA, "Cliff"),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, storyA, "Cliff", rbComps, signals),
   };
 }
 
@@ -338,19 +380,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
   const prev = p.prev_season_targets;
   const prevPrev = p.prev_prev_season_targets;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    let direction: InflectionSignal["direction"];
-    let observation: string;
-    if (delta <= -20) {
-      direction = "story_b";
-      observation = `Targets dropped ${Math.abs(delta)} year over year (${prevPrev} to ${prev}).`;
-    } else if (delta >= 15) {
-      direction = "story_a";
-      observation = `Targets up ${delta} year over year (${prevPrev} to ${prev}).`;
-    } else {
-      direction = "neutral";
-      observation = `Stable target share (${prevPrev} to ${prev}).`;
-    }
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Targets");
     signals.push({
       name: "Target trend",
       description: "Year-over-year change in receiving targets.",
@@ -385,7 +415,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team drafted a WR who could displace target share.",
       confidence: "validated",
       direction: "story_b",
-      observation: `${drafted.length} rookie WR(s) on roster.`,
+      observation: `${rostered(drafted.length, "rookie", p.team, "WR")}.`,
     });
   } else if (youngerWRs.length >= 1) {
     signals.push({
@@ -393,7 +423,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger WR.",
       confidence: "validated",
       direction: "neutral",
-      observation: `${youngerWRs.length} younger WR(s) on roster but none rookie.`,
+      observation: `${rostered(youngerWRs.length, "younger", p.team, "WR")}, none a rookie.`,
     });
   } else {
     signals.push({
@@ -401,7 +431,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger WR at same position.",
       confidence: "validated",
       direction: "story_a",
-      observation: "No clear successor; veteran remains alpha.",
+      observation: `No younger ${p.team ?? "NFL"} WR is rostered in this league.`,
     });
   }
 
@@ -429,18 +459,48 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
     observation: "QB tier classification queued for v2.",
   });
 
-  const { pA, pB } = blendPrior(0.35, signals, 0.4);
+  // The finish that decides the upside story, shown so the label is
+  // checkable. It names the role, not evidence for either story: it moves
+  // neither the odds nor the evidence tally (design-qa on #741).
+  const evidence = [...signals];
+  const finishes = [
+    p.prev_season_wr_finish != null ? `WR${p.prev_season_wr_finish} last season` : null,
+    p.prev_prev_season_wr_finish != null ? `WR${p.prev_prev_season_wr_finish} the season before` : null,
+  ].filter((x): x is string => x != null);
+  if (finishes.length > 0) {
+    signals.push({
+      name: "Recent WR finish",
+      description: `Finish among NFL wide receivers in PPR points. A top-${WR1_FINISH} finish is a WR1 season.`,
+      confidence: "validated",
+      direction: "neutral",
+      observation: `${finishes.join(", ")} (PPR points).`,
+    });
+  }
+
+  const { pA, pB } = blendPrior(0.35, evidence, 0.4);
+  // Only a receiver with a WR1 season (a top-12 WR finish in PPR points)
+  // in one of the last two seasons gets "continued WR1 production" as his
+  // upside story; anyone else, or a receiver with no finish data, keeps
+  // the role he has (issue #722, the WR twin of #718).
+  const wr1 =
+    hadWr1Season([p.prev_season_wr_finish, p.prev_prev_season_wr_finish]) === true;
+  const storyA = wr1 ? "Continued WR1 production" : "Keeps his role";
+  // The WR1 comparators are WR1 seasons; a receiver without one
+  // keeps only the cliff side.
+  const wrComps = wr1
+    ? AGING_WR_COMPARATORS
+    : AGING_WR_COMPARATORS.filter((c) => c.story === "b");
   return {
     window: "aging_cliff_wr",
-    story_a_label: "Continued WR1 production",
+    story_a_label: storyA,
     story_b_label: "Cliff",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
-    confidence_summary: confidenceSummary(signals),
+    confidence_summary: confidenceSummary(evidence),
     signals,
-    comparators: AGING_WR_COMPARATORS,
-    headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, "Continued WR1", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued WR1 production", "Cliff", AGING_WR_COMPARATORS, signals),
+    comparators: wrComps,
+    headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, wr1 ? "Continued WR1" : storyA, "Cliff"),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, storyA, "Cliff", wrComps, signals),
   };
 }
 
@@ -449,15 +509,13 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
   const prev = p.prev_season_targets;
   const prevPrev = p.prev_prev_season_targets;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    const direction: InflectionSignal["direction"] =
-      delta <= -15 ? "story_b" : delta >= 10 ? "story_a" : "neutral";
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Targets");
     signals.push({
       name: "Target trend",
       description: "Year-over-year target change.",
       confidence: "validated",
       direction,
-      observation: `Targets ${prevPrev} to ${prev} (delta ${delta}).`,
+      observation,
     });
   } else {
     signals.push({
@@ -478,8 +536,8 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
     direction: drafted.length > 0 ? "story_b" : "story_a",
     observation:
       drafted.length > 0
-        ? `${drafted.length} rookie TE(s) drafted to displace.`
-        : "No clear successor.",
+        ? `${rostered(drafted.length, "rookie", p.team, "TE")}.`
+        : `No rookie ${p.team ?? "NFL"} TE is rostered in this league.`,
   });
   signals.push(
     buildOpportunitySignal({

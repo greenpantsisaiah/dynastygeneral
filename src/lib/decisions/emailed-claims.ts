@@ -143,3 +143,35 @@ export function pinEmailedClaims(args: {
   };
   return { ...args.model, claims, claimHolds: holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; }) };
 }
+
+/**
+ * The last brief's claim adds for a Sleeper username, by league (service role;
+ * every account on that username). The lineup's hole picker takes one of
+ * these first when he still qualifies, so the Game Day fix, /home, /lineup and
+ * Coach name the add the brief named (pickHoleFreeAgent `prefer`). Best
+ * effort: no database (offline renders, tests) or any error reads as none.
+ */
+export async function loadClaimAddsForUsername(username: string, now: Date): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return out;
+  try {
+    const { getAdminClient } = await import("@/lib/supabase/admin");
+    const db = getAdminClient();
+    const { data, error } = await db.from("profiles").select("id").ilike("sleeper_username", username.trim());
+    if (error) {
+      console.error("[emailed-claims:by-username]", error.message);
+      return out;
+    }
+    for (const row of (data ?? []) as Array<{ id: string }>) {
+      const e = await loadEmailedClaims(db, row.id, now);
+      for (const c of e?.claims ?? []) {
+        const ids = out.get(c.leagueId) ?? [];
+        if (!ids.includes(c.add.id)) ids.push(c.add.id);
+        out.set(c.leagueId, ids);
+      }
+    }
+  } catch (err) {
+    console.error("[emailed-claims:by-username]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+  }
+  return out;
+}

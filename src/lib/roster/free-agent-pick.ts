@@ -23,6 +23,9 @@
  * backup scores what the starter was projected to. The number is never printed
  * as the backup's: `pointsFrom` names the starter and copy says Sleeper still
  * projects him and has no projection for the backup.
+ *
+ * A preferred id (the brief's pinned claim) that qualifies is taken first, so
+ * /home and Game Day name the add the email named.
  */
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
@@ -60,7 +63,7 @@ export interface HolePick<C extends HoleCandidate = HoleCandidate> {
   kickoff: Date | null;
   /** Why him, in a few words: "Jayden Daniels's backup", "projected 11.6 points this week", "21.8 last week". */
   reason: string;
-  basis: "backup" | "projection" | "role" | "depth";
+  basis: "preferred" | "backup" | "projection" | "role" | "depth";
   /** The projection he was ranked on (his own, or the Out starter's he steps in for); null when none is known. */
   points: number | null;
   /** `points` is the ruled-out starter's projection (Sleeper has none for him): name that starter, never print it as his. */
@@ -88,6 +91,8 @@ export function rankHoleFreeAgents<C extends HoleCandidate>(
     /** The week being set: "21.8 last week" only when his last score was the week before. */
     week?: number;
     used?: ReadonlySet<string>;
+    /** Ids to take first when they qualify (the brief's pinned claim adds). */
+    prefer?: readonly string[];
   },
 ): HolePick<C>[] {
   const projKnown = !!ctx.projectionOf;
@@ -128,10 +133,37 @@ export function rankHoleFreeAgents<C extends HoleCandidate>(
     out.push({ c, kickoff, reason, basis, backup, pts, avg: r?.avg ?? -1, points: projKnown && pts > 0 ? pts : null, pointsFrom: projKnown && own <= 0 && inherited > 0 ? c.startsFor!.name : null });
   }
   out.sort((a, b) => Number(b.backup) - Number(a.backup) || b.pts - a.pts || b.avg - a.avg);
-  return out.map(({ c, kickoff, reason, basis, points, pointsFrom }) => ({ c, kickoff, reason, basis, points, pointsFrom }));
+  const prefer = ctx.prefer ?? [];
+  const firstPref = prefer.map((id) => out.find((o) => o.c.id === id)).find((o) => !!o);
+  const ranked = firstPref ? [firstPref, ...out.filter((o) => o !== firstPref)] : out;
+  return ranked.map(({ c, kickoff, reason, basis, points, pointsFrom }, i) => ({ c, kickoff, reason, basis: i === 0 && firstPref ? "preferred" : basis, points, pointsFrom }));
 }
 
 /** The one free agent for a hole, or null when nobody qualifies. */
 export function pickHoleFreeAgent<C extends HoleCandidate>(candidates: readonly C[], ctx: Parameters<typeof rankHoleFreeAgents<C>>[1]): HolePick<C> | null {
   return rankHoleFreeAgents(candidates, ctx)[0] ?? null;
+}
+
+/**
+ * Why a preferred add (the brief's claim) is not this hole's pick, in words:
+ * "is listed Out", "has no game this week". Null when he would qualify or does
+ * not play a position the hole takes. `c` undefined: he is not in the free
+ * agent read any more (rostered or released).
+ */
+export function whyNotHolePick(
+  c: HoleCandidate | undefined,
+  position: Position | null,
+  ctx: Pick<Parameters<typeof rankHoleFreeAgents>[1], "positions" | "after" | "kickoffOf" | "recentOf" | "projectionOf" | "starter" | "used">,
+): string | null {
+  if (!position || !ctx.positions.includes(position)) return null;
+  if (!c) return "is no longer a free agent";
+  if (ctx.used?.has(c.id)) return "is the pickup for another hole";
+  if (c.injury) return `is listed ${c.injury}`;
+  if (!c.team || (c.status != null && c.status !== "Active")) return "is not on an active NFL roster";
+  if (ctx.kickoffOf) {
+    const k = ctx.kickoffOf(c.team);
+    if (!k) return "has no game this week";
+    if (ctx.after && k.getTime() <= ctx.after.getTime()) return "plays before this spot locks";
+  }
+  return rankHoleFreeAgents([c], ctx).length ? null : "has no role this week";
 }
