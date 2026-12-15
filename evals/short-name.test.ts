@@ -21,7 +21,7 @@
  *   - a unique surname still shortens (OR7: no word-count regression).
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { bareSurname, INITIAL_GAP, shortNamer, surnameKey } from "../src/lib/players/short-name";
 /** Test literals read "L. Allen Jr."; the namer joins the initial with a no-break space. */
@@ -74,7 +74,7 @@ async function main() {
   check("Dynasty Disasters: LeQuint Allen Jr. beside Josh Allen is L. Allen Jr.", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.") === ini("L. Allen Jr."));
   check("the initial never wraps apart from the surname (no-break space)", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.").includes(`L.${INITIAL_GAP}Allen`));
 
-  const base = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const base = loadRegularSeasonSnapshot();
   const ns = base.nfl_state as { season: string; week: number };
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const schedule = parseNflSchedule(readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8"), ns.season, ns.week);

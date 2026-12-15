@@ -18,7 +18,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/one-free-agent-pick.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -45,6 +45,10 @@ async function main() {
   const r1 = rankHoleFreeAgents(pool, { positions: ["QB"], starter, recentOf: recent, projectionOf: proj, week: 13 });
   check("backup first, then projection, then role; no value-only or hurt player", JSON.stringify(r1.map((x) => x.c.id)) === JSON.stringify(["backup", "projected", "role-only"]), r1.map((x) => x.c.id));
   check("the backup's reason names the starter", r1[0].reason === "Jayden Daniels's backup", r1[0].reason);
+  const r3 = rankHoleFreeAgents(pool, { positions: ["QB"], starter, recentOf: recent, projectionOf: proj, prefer: ["role-only"] });
+  check("a preferred add (the brief's pinned claim) that qualifies goes first", r3[0]?.c.id === "role-only" && r3[0].basis === "preferred", r3.map((x) => x.c.id));
+  const r4 = rankHoleFreeAgents(pool, { positions: ["QB"], starter, recentOf: recent, projectionOf: proj, prefer: ["hurt", "valuable-no-role"] });
+  check("a preferred add who no longer qualifies is passed over", r4[0]?.c.id === "backup", r4.map((x) => x.c.id));
   const r2 = rankHoleFreeAgents(pool, { positions: ["QB"], recentOf: recent, projectionOf: null, week: 13 });
   check("no projection read: role ranks ahead of a depth starter with no points", r2[0]?.c.id === "role-only", r2.map((x) => x.c.id));
   const kick = new Map([["PIT", new Date("2026-12-06T18:00:00Z")], ["WAS", new Date("2026-12-06T21:25:00Z")], ["CLE", new Date("2026-12-07T01:20:00Z")]]);
@@ -60,7 +64,7 @@ async function main() {
   check("a player with his own row keeps his own number and no pointsFrom", r6[1]?.pointsFrom === null && r6[1].points === 11.6, r6[1]);
 
   console.log("\n2. Real-league snapshot: the brief's claim and the lineup fix name one player");
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {

@@ -1429,19 +1429,26 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     const coachCurrentStats = await getSeasonStats(snapshot.season).catch(
       () => new Map(),
     );
-    inflectionItems = await buildInflectionsFromSnapshot({
-      snap: snapshot,
-      playersMap,
-      prevSeasonStats,
-      prevPrevSeasonStats,
-      careerUsage,
-      draftPickByPlayerId,
-      currentSeasonStats: coachCurrentStats,
-      seasonClock: {
-        seasonType: coachNflState?.season_type ?? null,
-        week: coachNflState?.week != null ? Number(coachNflState.week) : null,
-      },
-    });
+    // Own try: an inflection failure must not take ev_bank (below) with
+    // it. 2026-12-15 every Coach eval request shipped inflections [] and
+    // ev_bank null because one signal-table read threw in here.
+    try {
+      inflectionItems = await buildInflectionsFromSnapshot({
+        snap: snapshot,
+        playersMap,
+        prevSeasonStats,
+        prevPrevSeasonStats,
+        careerUsage,
+        draftPickByPlayerId,
+        currentSeasonStats: coachCurrentStats,
+        seasonClock: {
+          seasonType: coachNflState?.season_type ?? null,
+          week: coachNflState?.week != null ? Number(coachNflState.week) : null,
+        },
+      });
+    } catch (err) {
+      console.error("[coach:inflections]", err);
+    }
 
     // Value-vs-ADP (ev_bank) readout, mirroring the hub. Same canonical
     // (analyzeLeagueEvBank) fed by the same inputs the hub passes: the
@@ -1783,6 +1790,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           return { ...c, age: p?.age ?? null, injury: p?.injury_status ?? null };
         }),
         coachRosterRoom.drops_for_one_add,
+        { lineup: new Set(me.starter_player_ids ?? []) },
       );
     } catch (err) {
       console.error("[coach:roster-room]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -1927,7 +1935,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           })),
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.
-          drop_voices: coachDropVoices,
+          // The per-voice cut order is for the /home re-read (lineupVoices), not for Coach.
+          drop_voices: coachDropVoices ? { ...coachDropVoices, voices: coachDropVoices.voices.map(({ order: _order, ...v }) => v) } : coachDropVoices,
           // This week's lineup call, the same read /home's lineup card and
           // the Game Day email print (loadCoachLineupCall over the game-day
           // canonicals). See the "This week's lineup" system-prompt rule.

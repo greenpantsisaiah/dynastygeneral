@@ -15,7 +15,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import * as React from "react";
 (globalThis as { React?: unknown }).React = React;
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { postureFromRanks } from "../src/lib/strategy/posture/rules";
 import {
@@ -126,7 +126,7 @@ async function main() {
   check("no season start date, no date", tradeReopens({ playoffWeekStart: 15, playoffTeams: 6, seasonStartDate: null }) === null);
 
   console.log("6. The real-league snapshot (izzydabomb)");
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadRegularSeasonSnapshot();
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error, log: console.log };
   console.warn = () => {};
@@ -148,7 +148,7 @@ async function main() {
 
   const byName = (n: string) => leagues.find((l) => l.leagueName.startsWith(n));
   // Pinned to the committed snapshot (refreshed 2026-12-12: Finders Keepers is 3rd in roster value, so it reads
-  // Win-now push off the ranks, whatever its 3-10 record). Update on each refresh.
+  // Win-now push off the ranks, whatever its 3-10 record). Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
   const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]];
   for (const [name, plan] of want) {
     const l = byName(name);
@@ -167,7 +167,7 @@ async function main() {
   check("the brief maps one-season leagues out", /one-season leagues, so there is no plan to track/.test(brief.text));
   check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb&amp;src=email_brief#plan`)));
   check("every map and card cell with a background carries bgcolor", (sec.match(/<td[^>]*background-color/g) ?? []).every((t) => /bgcolor=/.test(t)) || !(sec.match(/<td[^>]*background-color/g) ?? []).length);
-  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-13.desk-playoff-odds-eliminated-stash-count-bracket-contending");
+  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-15.desk-lookback-ignored");
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));
   check("no posture percent reaches the brief", !/confidence/i.test(sec));
 

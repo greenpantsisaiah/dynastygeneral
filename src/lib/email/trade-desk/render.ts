@@ -14,7 +14,7 @@ import { shortNamer } from "@/lib/players/short-name";
 import { firstOffseasonMove } from "./eliminated";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
-import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { formatShare, playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -32,7 +32,7 @@ import {
 import type { CallGrade, CallReceipt, CheckedCall, LineupSwap } from "./look-back";
 import type { ClaimHold, WaiverClaim } from "./waivers";
 import { PLANS_KICKER, type PlansEntry, type PlansSection } from "./plans";
-import { BUILDS_KICKER, MAP_TAP_SENTENCE } from "./builds";
+import { BUILDS_KICKER } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
 import { planName } from "@/lib/strategy/posture/plan";
 import { countNoun } from "@/lib/voice/count-noun";
@@ -64,12 +64,18 @@ export interface DeskRenderArgs {
    * MAX_HTML_BYTES (a 24-league reader hit 132 KB on 2026-12-08).
    * Past the plans: 3 lists quiet leagues (nothing to do, odds moved under
    * BIG_MOVE_PTS) on one line under the week table; 4 leaves out the map
-   * picture (the "Open the map" link keeps its payload, so a signed-out reader
-   * still lands on the map); 5, the last resort, drops the payload from that
-   * link (incident #529: the same reader was still 98 KB, because the signed
-   * map payload prints three times and the week table has a row per league).
+   * picture (the "See the map" link keeps its payload, so a signed-out reader
+   * still lands on the map) and the sentence that describes it; 5, the last
+   * resort, swaps that payload for a short stored token (incident #529: the same
+   * reader was still 98 KB, because the signed map payload prints three times
+   * and the week table has a row per league; #534).
    */
   compact?: CompactLevel;
+  /**
+   * Step 5's short map token (map-image.ts `mapToken`; the cron saves the payload under it before the send).
+   * Null or absent at step 5: the link carries no payload and a signed-out reader lands on sign-in.
+   */
+  mapToken?: string | null;
 }
 
 /** Plans listed in the email at compact level 2; the rest are one tap away. */
@@ -81,7 +87,7 @@ export const COMPACT_STEPS: ReadonlyArray<{ level: Exclude<CompactLevel, 0>; rea
   { level: 2, reason: `the first ${COMPACT_PLAN_ROWS} plans printed as one line, the rest named with a link` },
   { level: 3, reason: "quiet leagues listed on one line under the week table" },
   { level: 4, reason: "map picture left out, the map link stays" },
-  { level: 5, reason: "map link opens the map on your home page" },
+  { level: 5, reason: "map link carries a short token, not the map" },
 ];
 /** Said where the week table lists its quiet leagues on one line. */
 export const QUIET_LEAGUES_LABEL = (n: number) => `${n} quiet ${n === 1 ? "league" : "leagues"}, nothing to act on and odds moved under ${BIG_MOVE_PTS} pts:`;
@@ -538,13 +544,11 @@ function playoffRowLine(l: DeskLeague): string {
 /** "60% to win this game, 25% to win the title." for a team still in the title race (title_odds@v3, #324). */
 export function playoffOddsText(l: DeskLeague): string | null {
   const o = l.playoff?.odds;
-  if (!o || !o.alive || !inTitleRace(l)) return null;
-  const title = `${fmtPct(o.title_pct)} to win the title`;
-  return o.game_win_pct != null ? `${fmtPct(o.game_win_pct)} to win this game, ${title}.` : `${cap1(title)}.`;
+  if (!o || !inTitleRace(l)) return null;
+  return playoffOddsSentence(o, { style: "symbol" });
 }
 /** "in all 3 leagues", or "in your league" for one ("in all 1 league" read as a bug). */
 const inAll = (n: number, noun: string) => (n === 1 ? `in your ${noun}` : `in all ${plural(n, noun)}`);
-const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** The result outcome without a next-game clause the Week-ahead column already states. */
 function outcomeText(l: DeskLeague): string {
   const r = l.playoff?.result;
@@ -873,7 +877,7 @@ function callsCardHtml(m: TradeDeskModel): string {
   const rows = cs
     .map((c) => {
       const g = GRADE[c.grade];
-      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div>${c.why ? `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div>` : ""}</td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}${subOf(c) ? `<div style="margin-top:6px;font:11px ${SANS};color:${C.mute};white-space:nowrap;">${esc(subOf(c))}</div>` : ""}</td></tr>`;
+      return `<tr><td valign="top" style="padding:12px 10px 12px 0;border-top:1px solid ${C.rule};">${kicker(`${esc(c.leagueName)} · ${esc(c.source)}`)}<div style="margin-top:4px;font:700 14px/1.35 ${SANS};color:${C.ink};">"${esc(c.quote)}"</div><div style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.did)}</div>${c.why ? `<div style="margin-top:6px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why)}</div>` : ""}</td><td valign="top" align="right" width="92" style="padding:12px 0;border-top:1px solid ${C.rule};">${chip(g.label, g.tone)}${subOf(c) ? `<div style="margin-top:6px;font:11px/1.35 ${SANS};color:${C.mute};">${esc(subOf(c))}</div>` : ""}</td></tr>`;
     })
     .join("");
   return card(`${kicker(`Week ${m.resultsWeek}, checked · the calls that could have changed something`)}
@@ -1095,17 +1099,25 @@ function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): str
 const BUILD_INK = "#0E7490";
 /** The per-team room chips live on the map page, not in the email: the plans section above already reads each league (Isaiah, 2026-12-07). */
 const BUILDS_CTA = "Open the map and tap a team to see its rooms";
+/** With no picture in the email (step 4+) the link says what it is, and nothing describes dots (#534). */
+const BUILDS_CTA_NO_MAP = "See the map";
+const buildsCta = (level: CompactLevel) => (level >= 4 ? BUILDS_CTA_NO_MAP : BUILDS_CTA);
 /**
  * The live map on /home. It carries the same signed payload as the image, so a
  * signed-out reader (most taps from a phone's mail app) lands on a view-only
  * map instead of a login wall (design-qa #441); signed in, /home scrolls to it.
  */
-function buildsHref(appUrl: string, q: string | null): string {
-  return `${appUrl.replace(/\/$/, "")}/home?item=builds${q ? `&${q}` : ""}#builds`;
+function buildsHref(appUrl: string, q: string | null, token: string | null = null): string {
+  const base = `${appUrl.replace(/\/$/, "")}/home?item=builds`;
+  // Step 5: the short token names a stored copy of the payload (map-image.ts mapToken); the URL stays small and a signed-out reader still lands on the map.
+  return `${base}${q ? `&${q}` : token ? `&m=${token}` : ""}#builds`;
 }
-/** With the picture left out (step 4+), the sub no longer says to tap it. */
-const buildsSub = (sub: string, level: CompactLevel) => (level >= 4 ? sub.replace(` ${MAP_TAP_SENTENCE}`, "") : sub);
-function buildsHtml(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0): string {
+/**
+ * With the picture left out (step 4+), the sub is left out too: it describes dots that are not there. The
+ * section leads with its headline fact and the "See the map" link (#534).
+ */
+const buildsSub = (sub: string, level: CompactLevel): string => (level >= 4 ? "" : sub);
+function buildsHtml(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0, token: string | null = null): string {
   const s = m.builds;
   if (!s) return "";
   const q = signedMapQuery(s.map);
@@ -1113,19 +1125,19 @@ function buildsHtml(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0):
   // link, "Open the map" link). Step 4 drops the picture and its link; step 5,
   // the last resort, drops the payload from the remaining link (signed out,
   // that link asks for sign-in first).
-  const href = buildsHref(appUrl, level >= 5 ? null : q);
+  const href = buildsHref(appUrl, level >= 5 ? null : q, level >= 5 ? token : null);
   const img = q && level < 4
     ? `<a href="${esc(href)}" style="display:block;margin-top:12px;"><img src="${esc(`${appUrl}/api/img/build-map?${q}`)}" width="552" alt="${esc(s.alt)}" style="display:block;width:100%;max-width:552px;height:auto;border:1px solid ${C.rule};border-radius:8px;"></a>`
     : "";
   return card(`<div style="font-family:${MONO};font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:${C.mute};">${BUILDS_KICKER}</div>
-${h(esc(s.headline), 21, 8)}${p(esc(buildsSub(s.sub, level)), 14, C.ink2, 4)}${img}
-<div style="margin-top:10px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${BUILD_INK};">${BUILDS_CTA} &rarr;</a></div>`, BUILD_INK);
+${h(esc(s.headline), 21, level >= 4 ? 4 : 8)}${level >= 4 ? "" : p(esc(buildsSub(s.sub, level)), 14, C.ink2, 4)}${img}
+<div style="margin-top:10px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${BUILD_INK};">${buildsCta(level)} &rarr;</a></div>`, BUILD_INK);
 }
-function buildsText(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0): string[] {
+function buildsText(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0, token: string | null = null): string[] {
   const s = m.builds;
   if (!s) return [];
-  const out = [BUILDS_KICKER.toUpperCase(), s.headline, buildsSub(s.sub, level), ""];
-  out.push(`${BUILDS_CTA}: ${buildsHref(appUrl, level >= 5 ? null : signedMapQuery(s.map))}`, "");
+  const out = [BUILDS_KICKER.toUpperCase(), s.headline, ...(level >= 4 ? [] : [buildsSub(s.sub, level)]), ""];
+  out.push(`${buildsCta(level)}: ${buildsHref(appUrl, level >= 5 ? null : signedMapQuery(s.map), level >= 5 ? token : null)}`, "");
   return out;
 }
 
@@ -1139,7 +1151,7 @@ ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px
   // Order (Isaiah, 2026-12-07): what happened last week and who moved come
   // first, the moves next, the long per-league plan read last. "Lineups in
   // hindsight" and "Checked waivers" are out of the email (unclear, no action).
-  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl, (a.compact ?? 0) >= 3) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl, a.compact ?? 0) + plansHtml(m, a.appUrl, plansLevel(a.compact)) + founder;
+  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl, (a.compact ?? 0) >= 3) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl, a.compact ?? 0, a.mapToken ?? null) + plansHtml(m, a.appUrl, plansLevel(a.compact)) + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -1213,7 +1225,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
   });
   out.push(...claimsText(m, a.appUrl));
   if (m.leagues.length) out.push(...lookBackText(m), "");
-  out.push(...buildsText(m, a.appUrl, a.compact ?? 0));
+  out.push(...buildsText(m, a.appUrl, a.compact ?? 0, a.mapToken ?? null));
   out.push(...plansText(m, a.appUrl, plansLevel(a.compact)));
   out.push("", founderAsk(m), "Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", "Isaiah, founder", "");
   out.push(METHOD(m), VALUES_CREDIT_PLAIN, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);

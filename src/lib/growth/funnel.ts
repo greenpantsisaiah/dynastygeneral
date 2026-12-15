@@ -16,6 +16,7 @@
  * client is loaded lazily inside recordFunnelEvent.
  */
 import { parseSignupSource, type SignupSource } from "./signup-source";
+export { FUNNEL_CLEAN_SINCE, FUNNEL_CLEAN_SINCE_MS, cleanFunnelEvents } from "./clean-since";
 
 export const FUNNEL_EVENTS = [
   "landing_view",

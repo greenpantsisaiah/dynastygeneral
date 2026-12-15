@@ -29,7 +29,7 @@ import { printedPct } from "../src/lib/strategy/verdict/format-odds";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
 
@@ -176,7 +176,7 @@ interface Scenario {
 async function main() {
   // Stale is allowed: every clock below is derived from the snapshot's own week,
   // so the scenarios stay meaningful until the next weekly capture.
-  const base = loadRealLeagueSnapshot(USERNAME, { allowStale: true });
+  const base = loadRegularSeasonSnapshot();
   const quiet = { log: console.log, warn: console.warn, error: console.error };
   const mute = () => {
     console.warn = () => {};

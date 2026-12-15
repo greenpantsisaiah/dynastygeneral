@@ -384,7 +384,10 @@ export function gradeGameDayCalls(args: {
       did: followed ? `You started ${endSentence(bench.name)}` : `You kept ${starter.name} in.`,
       grade: d >= 0 ? "right" : "wrong",
       // A tie prints "same score": "0 pts" trips the zero-value content check and blocks the brief (#340-#342).
-      sub: round1(d) === 0 ? "same score" : followed ? signed(d) : d > 0 ? `${round1(d)} pts left` : `${round1(-d)} pts saved`,
+      // Points are always from the manager's side: what following the call
+      // did, or what ignoring it did. "4.1 pts saved" on a Wrong call read as
+      // the call saving points (Isaiah, Dec 15): it now says ignoring gained them.
+      sub: round1(d) === 0 ? "same score" : followed ? signed(d) : `${signed(-d)} by ignoring it`,
       why: `${bench.name} scored ${b}, ${starter.name} scored ${s}.`,
     });
   }

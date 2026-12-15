@@ -7,7 +7,7 @@
  * Run: npm run test:known-absences
  */
 
-import fx from "./fixtures/real-leagues/izzydabomb.json";
+import fx from "./fixtures/pinned/izzydabomb-2026-12-12-week14.json"; // the regular-season pin (REGULAR_SEASON_PIN, incident #724)
 import { buildSimInputFromSleeper, computeKnownAbsences, replacementPpg, KNOWN_ABSENCE_WEEKS } from "../src/lib/strategy/verdict/from-sleeper";
 import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { playoffSettings } from "../src/lib/strategy/verdict/load";

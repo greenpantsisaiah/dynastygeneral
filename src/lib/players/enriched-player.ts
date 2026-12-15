@@ -60,11 +60,13 @@ import {
   buildOpportunityProfile,
   type PlayerSeasonStats,
 } from "@/lib/players/season-stats";
+import { wrFinishRanker } from "@/lib/players/opportunity-read";
 import { buildInflectionInputsFromHumanPlayer } from "@/lib/engine/inflection/build-inputs";
 import type { InflectionInputs } from "@/lib/engine/inflection/types";
 import type { TeamSignalsRow } from "@/lib/signals/schema";
 import {
   normalizePosition,
+  playerPosition,
   type Position,
 } from "@/lib/strategy/archetypes/schema";
 
@@ -291,6 +293,17 @@ export async function resolveEnrichedPlayers(
   // 6. Same-team-same-position index from the optional roster context.
   //    Without it, inflection same_team_same_position is empty (the
   //    successor / position-room signals degrade to neutral).
+  // WR finish per season by PPR points (issue #722), indexed once per
+  // batch. Positions come from the full Sleeper players blob, not only this
+  // league's rosters, so one receiver reads the same finish in every league.
+  const finishPositions = await wrFinishPositions(
+    ids.some((id) => normalizePosition(playersMap.get(id)?.position) === "WR"),
+    [args.prevSeasonStats, args.prevPrevSeasonStats],
+    playersMap,
+  );
+  const positionOf = (pid: string) => finishPositions.get(pid) ?? null;
+  const prevWrRank = wrFinishRanker(args.prevSeasonStats, positionOf);
+  const prevPrevWrRank = wrFinishRanker(args.prevPrevSeasonStats, positionOf);
   const teamPosIndex = args.rosterContext
     ? buildTeamPosIndex(args.rosterContext)
     : null;
@@ -425,6 +438,8 @@ export async function resolveEnrichedPlayers(
         prevPrevSeasonOpportunity: prevPrevStat
           ? buildOpportunityProfile(prevPrevStat)
           : null,
+        prevSeasonWrFinish: position === "WR" ? prevWrRank(id) : null,
+        prevPrevSeasonWrFinish: position === "WR" ? prevPrevWrRank(id) : null,
         careerCarries: career?.carries ?? null,
         careerTargets: career?.targets ?? null,
         draftPickOverall,
@@ -649,4 +664,46 @@ function flagTeamSignalNulls(
       "QB rubric: pass-protection grade cannot fire",
     );
   }
+}
+
+/**
+ * Positions (canonical `playerPosition`) for every scoring row in the
+ * season stats maps: from the league's players map first, then the cached
+ * Sleeper players blob for anyone not rostered. Skipped when the batch has
+ * no WR. A blob failure logs and leaves those rows unknown (the finish
+ * ranker counts an unknown as a WR, so the read errs toward no WR1 claim).
+ */
+async function wrFinishPositions(
+  needed: boolean,
+  seasons: Array<Map<string, PlayerSeasonStats> | undefined>,
+  playersMap: Map<string, SleeperPlayer>,
+): Promise<Map<string, Position>> {
+  const out = new Map<string, Position>();
+  if (!needed) return out;
+  const missing: string[] = [];
+  for (const season of seasons) {
+    for (const row of season?.values() ?? []) {
+      if (row.pts_ppr == null || row.pts_ppr <= 0 || out.has(row.player_id)) continue;
+      const sp = playersMap.get(row.player_id);
+      if (sp) {
+        const pos = playerPosition(sp);
+        if (pos) out.set(row.player_id, pos);
+      } else missing.push(row.player_id);
+    }
+  }
+  if (missing.length > 0) {
+    try {
+      const more = await resolvePlayers([...new Set(missing)]);
+      for (const [id, sp] of more) {
+        const pos = playerPosition(sp);
+        if (pos) out.set(id, pos);
+      }
+    } catch (err) {
+      console.error(
+        "[enriched-player:wr-finish] players blob lookup failed:",
+        err instanceof Error ? `${err.message}\n${err.stack}` : String(err),
+      );
+    }
+  }
+  return out;
 }

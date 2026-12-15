@@ -22,7 +22,7 @@ import {
 } from "../src/lib/trade/screenshot-match";
 import { canonicalManagerLabel, leagueManagerOptions } from "../src/lib/trade/manager-options";
 import type { SleeperLeagueUser, SleeperRoster } from "../src/lib/sleeper/schemas";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { buildFormatRulesFromRosterPositions } from "../src/lib/engine/llm-contract";
 import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
 
@@ -272,7 +272,7 @@ console.log("\n── guards ──");
 // Trade page note: the real-league snapshot (week 12) has Finders Keepers
 // past its week-11 deadline and Dynasty Disasters still open.
 {
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadRegularSeasonSnapshot();
   const week = (snap.nfl_state as { week: number }).week;
   const win = (name: string) => {
     const l = snap.leagues.find((x) => x.league.league_id === name)!.league as { roster_positions?: string[]; settings?: Record<string, unknown> };

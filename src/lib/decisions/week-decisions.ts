@@ -31,10 +31,11 @@ import {
   type TradeItem,
 } from "@/lib/decisions/items";
 import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
+import { lineupVoices } from "@/lib/roster/drop-voices";
 import { overlayEmailedTrades } from "@/lib/decisions/emailed";
 import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
-import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
+import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 
 export interface WeekInputs {
@@ -123,6 +124,19 @@ export async function loadLineupDesk(args: {
   }
 }
 
+const dropKey = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.id).sort().join();
+
+/**
+ * The analysts' read for a pinned claim: a read the brief saved before each
+ * analyst carried his cut order is taken from the live claim with the same
+ * drop in that league, which has it (design-qa on #745). Otherwise the saved read.
+ */
+function liveVoices(c: WaiverClaim, live: readonly WaiverClaim[]): WaiverClaim["dropVoices"] {
+  if (!c.dropVoices || c.dropVoices.voices.every((v) => v.order)) return c.dropVoices;
+  const same = live.find((l) => l.leagueId === c.leagueId && dropKey(l) === dropKey(c) && l.dropVoices?.voices.every((v) => v.order));
+  return same?.dropVoices ?? c.dropVoices;
+}
+
 export function composeWeekDecisions(args: {
   inputs: Pick<WeekInputs, "leagues" | "resultsWeek">;
   ownerName: string;
@@ -146,10 +160,22 @@ export function composeWeekDecisions(args: {
     // Same rule as the email: a trade whose trade-by time has passed is gone.
     now: args.now,
   });
-  const pinned = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  const pinnedRaw = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  // The drop analysts re-read against this week's lineup (OR35): a saved or live
+  // dissent never argues to cut a player the lineup card beside it plays.
+  const playing = args.lineups?.playing;
+  const pinned = playing
+    ? { ...pinnedRaw, claims: (pinnedRaw.claims ?? []).map((c) => (playing[c.leagueId] ? { ...c, dropVoices: lineupVoices(liveVoices(c, model.claims ?? []), new Set(playing[c.leagueId])) } : c)) }
+    : pinnedRaw;
   const live = buildDecisionItems({ model: pinned, season: args.season });
   const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
-  const items = overlaid.items;
+  // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
+  const notes = args.lineups?.claimNotes ?? [];
+  const items = overlaid.items.map((i) => {
+    if (i.kind !== "claim") return i;
+    const n = notes.find((x) => x.leagueId === i.league_id && x.addName === i.claim.add.name);
+    return n ? { ...i, reason: `${i.reason} ${n.note}` } : i;
+  });
   // The label reads the real clock: on Sunday the "ahead" week is being played (#256).
   const digest: DecisionDigest = {
     ...overlaid.digest,

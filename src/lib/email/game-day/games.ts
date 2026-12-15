@@ -12,7 +12,7 @@ import { placementName } from "@/lib/sleeper/playoff-status";
 import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
 import { actionVerb, buttonLeagueName, lineupVerdict, pctOf, swingLeague, tidy } from "./panel";
-import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
+import { formatOdds, playoffOddsSentence, printedPct } from "@/lib/strategy/verdict/format-odds";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -48,7 +48,10 @@ export function stakesLine(g: WeekGame): string {
       const name = placementName(g.playoff.placement);
       return name ? `${name.charAt(0).toUpperCase()}${name.slice(1)} game: the title is decided elsewhere; win and you finish ${name === "third-place" ? "third" : name.replace("-place", "")}.` : "Consolation game: the title is decided elsewhere.";
     }
-    return g.playoff.final ? "Title game: win and you are the league champion." : `Playoff round ${g.playoff.round}: win and you advance, lose and you are out.`;
+    // The brief's sentence (playoffOddsSentence, #324), between the round and what a win means.
+    const odds = playoffOddsSentence(g.playoff.odds);
+    const then = (t: string) => (odds ? ` ${odds} ${t.charAt(0).toUpperCase()}${t.slice(1)}` : ` ${t}`);
+    return g.playoff.final ? `Title game:${then("win and you are the league champion.")}` : `Playoff round ${g.playoff.round}:${then("win and you advance, lose and you are out.")}`;
   }
   if (g.win_pct == null || g.playoff_now == null || g.playoff_if_win == null || g.playoff_if_loss == null) {
     return `Too few games scored to simulate this league yet.${median}`;

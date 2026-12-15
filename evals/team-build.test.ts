@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import * as React from "react";
 (globalThis as { React?: unknown }).React = React;
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { BUILD_AGE_BANDS, BUILD_STAR_BANDS, BUILD_POSITIONS, buildThirds, buildNameLine } from "../src/lib/strategy/build/classify";
 import { mapPayload, readMapQuery, readMapQueryWhy, signedMapQuery } from "../src/lib/strategy/build/map-image";
@@ -59,7 +59,7 @@ async function main() {
   check("the payload is capped at 300 points", big.o.length + big.m.length === 300);
 
   console.log("3. The real-league snapshot (izzydabomb)");
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadRegularSeasonSnapshot();
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error, log: console.log };
   console.warn = () => {};
@@ -96,13 +96,16 @@ async function main() {
   check("exactly one build per league is the reader's", leagues.every((l) => (l.builds ?? []).filter((b) => b.isMe).length === 1));
 
   // Pinned to the committed snapshot (refreshed 2026-12-12: 12 Man. and Finders Keepers lost a star
-  // share, Dynasty Disasters added TreVeyon Henderson in the Stroud trade). Update on each refresh.
+  // share, Dynasty Disasters added TreVeyon Henderson in the Stroud trade). Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
+  // 2026-12-15 (#738): the replay now prices with production's rubric values (captured signal rows), not the
+  // market-only fallback. The age bands moved to that fixture's thirds (25.3 / 26.2), and three lines changed:
+  // 12 Man. and Finders Keepers are no longer light at RB, The Final Countdown reads deep, not even.
   const want: Array<[string, string]> = [
     ["Europa", "Prime, WR-led, stars, light at RB"],
-    ["12 Man.", "Young, even, no Elite room, light at RB"],
-    ["The Final Countdown", "Prime, RB-led, even"],
+    ["12 Man.", "Young, deep, no Elite room"],
+    ["The Final Countdown", "Prime, RB-led, deep"],
     ["Dynasty Disasters", "Young, deep, no Elite room, light at WR"],
-    ["Finders Keepers", "Prime, WR-led, even, light at RB"],
+    ["Finders Keepers", "Prime, WR-led, even"],
     ["777.", "Prime, deep, no Elite room"],
   ];
   for (const [name, line] of want) {
