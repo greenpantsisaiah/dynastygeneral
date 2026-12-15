@@ -32,3 +32,20 @@ export function getAdminClient(): AdminClient {
   });
   return cached;
 }
+
+/**
+ * The admin client, or null with a tagged log when the env is missing.
+ * Readers of the optional signal tables (player_signals, team_signals,
+ * player_health, draft capital) use this so a missing client reads as
+ * "no rows", the same as their query-error path, instead of a throw that
+ * takes the caller's whole context block down with it (2026-12-15: every
+ * Coach eval request lost inflections and ev_bank this way).
+ */
+export function adminClientOrNull(tag: string): AdminClient | null {
+  try {
+    return getAdminClient();
+  } catch (err) {
+    console.error(`[${tag}] no Supabase admin client: ${(err as Error).message}`);
+    return null;
+  }
+}

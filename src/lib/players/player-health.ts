@@ -16,7 +16,7 @@
  * map.
  */
 
-import { getAdminClient } from "@/lib/supabase/admin";
+import { adminClientOrNull } from "@/lib/supabase/admin";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const PAGE = 1000;
@@ -42,7 +42,8 @@ let cache: Cached | null = null;
 let inflight: Promise<Cached> | null = null;
 
 async function fetchAll(): Promise<Cached> {
-  const sb = getAdminClient();
+  const sb = adminClientOrNull("player-health");
+  if (!sb) return { map: new Map(), fetchedAt: Date.now(), tableEmpty: true };
   const out = new Map<string, PlayerHealthRow>();
   let from = 0;
   let any = false;

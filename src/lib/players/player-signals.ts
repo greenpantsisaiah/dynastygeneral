@@ -16,7 +16,7 @@
  * another surface. Registered in CANONICAL_SOURCES.md.
  */
 
-import { getAdminClient } from "@/lib/supabase/admin";
+import { adminClientOrNull } from "@/lib/supabase/admin";
 import type {
   PlayerSignalsRow,
   TeamSignalsRow,
@@ -64,7 +64,8 @@ let teamCache: TeamCache | null = null;
 let teamInflight: Promise<Map<string, TeamSignalsRow>> | null = null;
 
 async function fetchPlayers(): Promise<Map<string, PlayerSignalsRowWide>> {
-  const sb = getAdminClient();
+  const sb = adminClientOrNull("player-signals");
+  if (!sb) return new Map();
   const out = new Map<string, PlayerSignalsRowWide>();
   let from = 0;
   for (;;) {
@@ -87,7 +88,8 @@ async function fetchPlayers(): Promise<Map<string, PlayerSignalsRowWide>> {
 }
 
 async function fetchTeams(): Promise<Map<string, TeamSignalsRow>> {
-  const sb = getAdminClient();
+  const sb = adminClientOrNull("team-signals");
+  if (!sb) return new Map();
   const out = new Map<string, TeamSignalsRow>();
   const { data, error } = await sb.from("team_signals").select("*");
   if (error) {
