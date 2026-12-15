@@ -201,6 +201,7 @@ async function main() {
     check("scout sample names appear in no other sample", clash.length === 0, clash.join(", "));
     const landing = readFileSync("src/app/my-league/page.tsx", "utf8");
     check("the landing shows the sample after the form", landing.indexOf("<SampleScout />") > landing.indexOf("<ScoutUsernameForm"));
+    check("the landing asks for the username again after the sample", landing.lastIndexOf("<ScoutUsernameForm") > landing.indexOf("<SampleScout />"));
     check("C-065 is the sample label and note", row("C-065").includes(copy.SCOUT_SAMPLE_LABEL) && row("C-065").includes(copy.SCOUT_SAMPLE_NOTE));
   }
   console.log(`\n${passed} passed, ${failed} failed`);

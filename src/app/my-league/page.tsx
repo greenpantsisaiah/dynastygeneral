@@ -28,9 +28,11 @@ export default function MyLeaguePage() {
           <h1 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl">{SCOUT_HEADLINE}</h1>
           <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">{SCOUT_SUBHEAD}</p>
           <ScoutUsernameForm submitLabel={SCOUT_BUTTON} />
-          <div className="mt-10">
+          <div className="mt-6">
             <SampleScout />
           </div>
+          {/* Ask again after the sample: in an in-app browser the first form is far back up (design-qa #731). */}
+          <ScoutUsernameForm submitLabel={SCOUT_BUTTON} />
         </div>
       </main>
     </>
