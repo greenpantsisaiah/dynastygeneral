@@ -138,7 +138,7 @@ function composeChatFraming(
     comparators
       .filter((c) => c.story === story)
       .slice(0, 2)
-      .map((c) => `${c.player} (${c.year ?? ""}, ${c.outcome_summary.toLowerCase()})`)
+      .map((c) => `${c.player} (${c.year ?? ""}, ${c.outcome_summary.charAt(0).toLowerCase()}${c.outcome_summary.slice(1).replace(/\.$/, "")})`)
       .join("; ");
   const aText = compText("a");
   const bText = compText("b");
@@ -150,7 +150,7 @@ function composeChatFraming(
   const flippers = signals
     .filter((s) => s.direction !== "data_missing" && s.confidence !== "weak")
     .slice(0, 3)
-    .map((s) => `${s.name.toLowerCase()}: ${s.observation ?? "(see scorecard)"}`)
+    .map((s) => `${s.name.toLowerCase()}: ${(s.observation ?? "(see scorecard)").replace(/\.$/, "")}`)
     .join(" | ");
   const lean = pA >= pB ? storyA : storyB;
   const pct = splitPcts(pA, pB);
@@ -192,6 +192,10 @@ function blendPrior(priorA: number, signals: InflectionSignal[], blend: number):
 // (no canonical yet); stats-steward to measure season-to-season volume
 // noise by position.
 const VOLUME_STABLE_BAND = 0.1;
+
+function rostered(n: number, adj: string, team: string | null, pos: string): string {
+  return `${n} ${adj} ${team ?? "NFL"} ${pos}${n === 1 ? " is" : "s are"} rostered in this league`;
+}
 
 function volumeTrend(
   prevPrev: number,
@@ -297,7 +301,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team drafted or signed a younger RB at same position.",
       confidence: "validated",
       direction: "story_b",
-      observation: `${drafted.length} rookie ${p.team ?? "NFL"} RB(s) rostered in this league.`,
+      observation: `${rostered(drafted.length, "rookie", p.team, "RB")}.`,
       citation: "Depth-chart math; succession signal in dynasty studies",
     });
   } else if (youngerRBs.length >= 1) {
@@ -306,7 +310,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger RB at same position.",
       confidence: "validated",
       direction: "neutral",
-      observation: `${youngerRBs.length} younger ${p.team ?? "NFL"} RB(s) rostered in this league, none a rookie.`,
+      observation: `${rostered(youngerRBs.length, "younger", p.team, "RB")}, none a rookie.`,
     });
   } else {
     signals.push({
@@ -411,7 +415,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team drafted a WR who could displace target share.",
       confidence: "validated",
       direction: "story_b",
-      observation: `${drafted.length} rookie ${p.team ?? "NFL"} WR(s) rostered in this league.`,
+      observation: `${rostered(drafted.length, "rookie", p.team, "WR")}.`,
     });
   } else if (youngerWRs.length >= 1) {
     signals.push({
@@ -419,7 +423,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger WR.",
       confidence: "validated",
       direction: "neutral",
-      observation: `${youngerWRs.length} younger ${p.team ?? "NFL"} WR(s) rostered in this league, none a rookie.`,
+      observation: `${rostered(youngerWRs.length, "younger", p.team, "WR")}, none a rookie.`,
     });
   } else {
     signals.push({
@@ -502,7 +506,7 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
     direction: drafted.length > 0 ? "story_b" : "story_a",
     observation:
       drafted.length > 0
-        ? `${drafted.length} rookie ${p.team ?? "NFL"} TE(s) rostered in this league.`
+        ? `${rostered(drafted.length, "rookie", p.team, "TE")}.`
         : `No rookie ${p.team ?? "NFL"} TE is rostered in this league.`,
   });
   signals.push(
