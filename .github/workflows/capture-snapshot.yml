@@ -47,7 +47,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if git diff --quiet -- evals/fixtures/real-leagues; then echo "No change"; exit 0; fi
-          BRANCH="snapshot/$(date -u +%F)"
+          BRANCH="snapshot/$(date -u +%F)-$GITHUB_RUN_ID"
           git config user.name "dg-snapshot-bot"
           git config user.email "actions@users.noreply.github.com"
           git checkout -b "$BRANCH"
