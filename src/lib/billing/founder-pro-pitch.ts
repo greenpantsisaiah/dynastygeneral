@@ -14,7 +14,7 @@ import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
  * to checkout (a 14-day trial), with the renewal terms under it.
  *
  * Every sentence traces to the claims register: C-029 verbatim, the question
- * C-065, what it buys C-066 (`FOUNDER_PRO_ADDS`), the price lock and seat
+ * C-067, what it buys C-068 (`FOUNDER_PRO_ADDS`), the price lock and seat
  * cap from C-028, the action and terms `founderProRenewalTerms`.
  * Locked by evals/cta-copy.test.ts.
  */
@@ -22,7 +22,7 @@ export interface FounderProPitch {
   /** "Worth $10 a month for an analyst on all 8 of your leagues?" */
   head: string;
   /**
-   * C-029, then C-066 (`FOUNDER_PRO_ADDS` with "It" for "Founder Pro", the
+   * C-029, then C-068 (`FOUNDER_PRO_ADDS` with "It" for "Founder Pro", the
    * head already named it), then C-028's price lock and seat cap. The head
    * carries the monthly price and the terms carry both prices, so C-028's
    * price sentence is not printed a third time (render 2026-12-15 read

@@ -59,7 +59,7 @@ export const FOUNDER_PRO_PRICE_LOCK = "Your price stays the same for as long as 
  * signed-in account reads and writes its Coach history server-side
  * (`/api/coach/[leagueId]/history`, opened to all accounts 2026-12-11), so "your Coach chats on every device" was no longer a Pro
  * difference. War Room pins still sync server-side for Pro only
- * (`/api/briefings/[leagueId]/pinned`). Claims register C-066.
+ * (`/api/briefings/[leagueId]/pinned`). Claims register C-068.
  */
 export const FOUNDER_PRO_ADDS =
   "Founder Pro pays for hosting and the AI engine, and syncs your War Room pins on every device.";

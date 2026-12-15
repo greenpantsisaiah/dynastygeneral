@@ -9,7 +9,7 @@ import { founderProPitch } from "@/lib/billing/founder-pro-pitch";
  * /account carry the sold-out line); the parent decides. Copy is the shared
  * pitch (`founderProPitch`, the same one the welcome email closes with):
  * a straight question tied to the reader's own leagues, then the approved
- * claim rows (C-029, C-066, C-028's lock and cap). One button, the monthly trial the headline asks
+ * claim rows (C-029, C-068, C-028's lock and cap). One button, the monthly trial the headline asks
  * about, straight to Stripe; the plan page link carries the annual price.
  */
 export function FounderProStrip({ leagueCount }: { leagueCount: number }) {

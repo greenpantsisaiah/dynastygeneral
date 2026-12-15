@@ -79,12 +79,12 @@ async function main() {
   for (const n of [2, 3, 5, 14]) {
     check(`head counts ${n} leagues`, founderProPitch(n).head.includes(`all ${n} of your leagues`), founderProPitch(n).head);
   }
-  check("free stays free comes first (C-029), then what it buys (C-066), then the lock and cap (C-028)", p8.lines[0] === c("C-029") && p8.lines[1] === FOUNDER_PRO_ADDS.replace(/^Founder Pro /, "It ") && p8.lines[2] === "Your price stays the same for as long as you keep it. First 100 accounts only." && c("C-028").includes("Your price stays the same for as long as you keep it.") && c("C-028").includes("first 100 accounts"));
+  check("free stays free comes first (C-029), then what it buys (C-068), then the lock and cap (C-028)", p8.lines[0] === c("C-029") && p8.lines[1] === FOUNDER_PRO_ADDS.replace(/^Founder Pro /, "It ") && p8.lines[2] === "Your price stays the same for as long as you keep it. First 100 accounts only." && c("C-028").includes("Your price stays the same for as long as you keep it.") && c("C-028").includes("first 100 accounts"));
   check("says \"Founder Pro\" at most once in the body", p8.lines.join(" ").split("Founder Pro").length <= 2, p8.lines.join(" "));
   check("the action is the trial, with renewal terms", p8.cta === "Start the 14-day free trial" && /Renews until you cancel/.test(p8.terms));
   check("Pro no longer claims Coach chats on every device (free since the history route opened to every account)", !/Coach chats/.test(FOUNDER_PRO_ADDS));
   const register = readFileSync("docs/team/claims-register.md", "utf8");
-  for (const id of ["C-065", "C-066"]) check(`${id} is in the claims register`, register.includes(`| ${id} |`));
+  for (const id of ["C-067", "C-068"]) check(`${id} is in the claims register`, register.includes(`| ${id} |`));
 
   console.log("3. Real-league snapshot: the welcome email and the brief close on a decision");
   const snap = loadRegularSeasonSnapshot();
