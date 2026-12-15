@@ -126,15 +126,16 @@ check(
   modelEnv,
 );
 check("runner reads JOURNEY_MODEL_CALLS", /process\.env\.JOURNEY_MODEL_CALLS === "1"/.test(runner));
-// Each journey block that clicks Coach's Send must either stub the POST
-// (route.abort / route.fulfill on /api/coach) or gate on MODEL_CALLS.
+// Each journey block that clicks Coach's Send must stub the POST
+// (route.abort / route.fulfill on /api/coach). A journey whose answer
+// needs the real model gates that stub on MODEL_CALLS (nightly only).
 const journeyBlocks = runner.split(/\n  \{\n    id: "/).slice(1);
 for (const block of journeyBlocks) {
   const id = block.slice(0, block.indexOf('"'));
   const sendsCoach = /getByRole\("button", \{ name: \/\^send\$\/i \}\)/.test(block);
   if (!sendsCoach) continue;
   const stubbed = /api\\\/coach/.test(block) && /route\.(abort|fulfill)\(/.test(block);
-  check(`journey ${id} makes no paid Coach call on a deployment`, stubbed && (/MODEL_CALLS/.test(block) || /route\.abort\(/.test(block)));
+  check(`journey ${id} makes no paid Coach call on a deployment`, stubbed);
 }
 
 console.log(failed ? `\n${failed} failed` : "\njourneys workflow: all checks passed");
