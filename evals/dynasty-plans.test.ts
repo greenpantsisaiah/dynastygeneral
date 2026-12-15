@@ -15,7 +15,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import * as React from "react";
 (globalThis as { React?: unknown }).React = React;
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { postureFromRanks } from "../src/lib/strategy/posture/rules";
 import {
@@ -126,7 +126,7 @@ async function main() {
   check("no season start date, no date", tradeReopens({ playoffWeekStart: 15, playoffTeams: 6, seasonStartDate: null }) === null);
 
   console.log("6. The real-league snapshot (izzydabomb)");
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadRegularSeasonSnapshot();
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error, log: console.log };
   console.warn = () => {};
@@ -148,7 +148,7 @@ async function main() {
 
   const byName = (n: string) => leagues.find((l) => l.leagueName.startsWith(n));
   // Pinned to the committed snapshot (refreshed 2026-12-12: Finders Keepers is 3rd in roster value, so it reads
-  // Win-now push off the ranks, whatever its 3-10 record). Update on each refresh.
+  // Win-now push off the ranks, whatever its 3-10 record). Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
   const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]];
   for (const [name, plan] of want) {
     const l = byName(name);

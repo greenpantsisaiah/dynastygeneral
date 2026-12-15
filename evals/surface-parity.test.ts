@@ -17,7 +17,7 @@
  * snapshot at several clocks, offline.
  */
 
-import { loadRealLeagueSnapshot, listRealLeagueSnapshots } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -89,8 +89,8 @@ async function main() {
   const { join } = await import("node:path");
   const gamesCsv = readFileSync(join(__dirname, "fixtures", "real-leagues", "nflverse-games-2026.csv"), "utf8");
 
-  for (const username of listRealLeagueSnapshots()) {
-    const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+  for (const username of [REGULAR_SEASON_PIN.username]) {
+    const snap = loadRegularSeasonSnapshot();
     const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
     // Monday (results week = nflWeek - 1) and Tuesday (lastCompletedWeek may
     // count the week that just finished): the drift window.

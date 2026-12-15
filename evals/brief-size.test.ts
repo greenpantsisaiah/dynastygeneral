@@ -21,7 +21,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/brief-size.test.ts
  */
 
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -35,7 +35,7 @@ function check(name: string, ok: boolean, detail?: string) {
 async function main() {
   // Production signs the map; without a secret the image and its payload are left out.
   process.env.EMAIL_UNSUBSCRIBE_SECRET ||= "brief-size-test-secret";
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   const restore = installSnapshotFetch(snap);
   const quiet = { log: console.log, warn: console.warn, error: console.error };
   console.warn = () => {};

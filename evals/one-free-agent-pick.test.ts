@@ -18,7 +18,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/one-free-agent-pick.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -60,7 +60,7 @@ async function main() {
   check("a player with his own row keeps his own number and no pointsFrom", r6[1]?.pointsFrom === null && r6[1].points === 11.6, r6[1]);
 
   console.log("\n2. Real-league snapshot: the brief's claim and the lineup fix name one player");
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {

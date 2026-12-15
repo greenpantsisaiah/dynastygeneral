@@ -19,13 +19,14 @@ function json(body: unknown): Response {
 }
 
 const weeksCache = new Map<string, { stats?: Record<string, unknown[]>; projections?: Record<string, unknown[]> } | null>();
-/** The captured Sleeper weeks for a season, or null when none were captured. */
-function sleeperWeeks(season: string) {
-  if (!weeksCache.has(season)) {
-    const path = join(__dirname, `../../evals/fixtures/real-leagues/sleeper-weeks-${season}.json`);
-    weeksCache.set(season, existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
-  }
-  return weeksCache.get(season) ?? null;
+/**
+ * The captured Sleeper weeks for a season, or null when none were captured. A pinned
+ * snapshot (loadRegularSeasonSnapshot) names its own weeks file, captured with it.
+ */
+function sleeperWeeks(season: string, pinnedPath?: string) {
+  const path = pinnedPath ?? join(__dirname, `../../evals/fixtures/real-leagues/sleeper-weeks-${season}.json`);
+  if (!weeksCache.has(path)) weeksCache.set(path, existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
+  return weeksCache.get(path) ?? null;
 }
 
 /**
@@ -49,7 +50,7 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
     if (url.hostname === "api.sleeper.com") {
       // Weekly stats + projections from sleeper-weeks-<season>.json (capture-sleeper-weeks.ts); [] when a week was not captured.
       const m = url.pathname.match(/^\/(stats|projections)\/nfl\/([^/]+)\/(\d+)$/);
-      const wk = m && withWeeks && !(withWeeks === "stats-only" && m[1] === "projections") ? sleeperWeeks(m[2])?.[m[1] as "stats" | "projections"]?.[m[3]] : null;
+      const wk = m && withWeeks && !(withWeeks === "stats-only" && m[1] === "projections") ? sleeperWeeks(m[2], snap.sleeper_weeks_file)?.[m[1] as "stats" | "projections"]?.[m[3]] : null;
       return json(wk ?? []);
     }
     if (url.hostname === "api.sleeper.app") {

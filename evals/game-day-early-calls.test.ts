@@ -14,7 +14,7 @@
  *   - the Finders call is "Start Pat Bryant over Jadarian Price", with both numbers.
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -25,7 +25,7 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {
