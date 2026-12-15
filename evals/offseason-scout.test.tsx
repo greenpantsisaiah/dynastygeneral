@@ -182,7 +182,7 @@ async function main() {
   check("sample names two veterans to sell", sr.sells.length === 2, String(sr.sells.length));
   check("sample shows the buy half with a seller's veteran", sr.buyHalf && sr.buys.length >= 1);
   const sampleHtml = renderToStaticMarkup(<SampleOffseason />);
-  check("sample is labeled made-up", sampleHtml.includes("made-up league") && sampleHtml.includes(SAMPLE_OFFSEASON_LEAGUE));
+  check("sample is labeled made-up", sampleHtml.includes("made-up dynasty league") && sampleHtml.includes(SAMPLE_OFFSEASON_LEAGUE));
   {
     const src = readFileSync("src/components/landing/sample-offseason.tsx", "utf8");
     const names = [...src.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== "You");
@@ -199,6 +199,7 @@ async function main() {
   const row = (id: string) => reg.split("\n").find((l) => l.startsWith(`| ${id} |`)) ?? "";
   check("C-062 is the landing headline and subhead", row("C-062").includes(`${copy.OFFSEASON_HEADLINE} ${copy.OFFSEASON_SUBHEAD}`));
   check("C-063 names the card titles", [copy.OFFSEASON_HEADING, copy.OFFSEASON_SELL_TITLE, copy.OFFSEASON_BUY_TITLE].every((t) => row("C-063").includes(t)));
+  check("C-063 carries the sample label verbatim", row("C-063").includes(copy.OFFSEASON_SAMPLE_LABEL));
   check("C-064 carries every ad line verbatim", copy.OFFSEASON_ADS.every((a) => row("C-064").includes(a.headline) && row("C-064").includes(a.primary)));
   const allCopy = [copy.OFFSEASON_HEADLINE, copy.OFFSEASON_SUBHEAD, copy.OFFSEASON_TICKER, ...copy.OFFSEASON_ADS.flatMap((a) => [a.headline, a.primary])].join(" ");
   check("no copy promises an offseason email (issue #264)", !/\bemail|brief|every week|weekly\b/i.test(allCopy));
