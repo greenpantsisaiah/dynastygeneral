@@ -57,6 +57,11 @@ const DISCLOSED: Record<string, string> = {
 
 /** Public football data or model backtests: no user, no league member. */
 const NO_USER_DATA = new Set([
+  // Model predictions about NFL players (value_decay@v1), no user or league
+  // member. The schema allows league_id: the first writer that logs a
+  // league or roster prediction moves this table to DISCLOSED with /privacy
+  // text (privacy change, owner tap).
+  "prediction_log",
   "player_signals",
   "team_signals",
   "team_signals_history",

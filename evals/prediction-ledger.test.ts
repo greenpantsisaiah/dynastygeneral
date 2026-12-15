@@ -81,6 +81,20 @@ test("scorer returns squared errors for model and baseline", () => {
   assert.equal(flat.model_beats_baseline, false);
 });
 
+test("no row builder writes league data while /privacy lists prediction_log as no user data", () => {
+  // evals/privacy-tables.test.ts classifies prediction_log as NO_USER_DATA
+  // because every builder logs NFL players only. A builder that sets a
+  // league_id (title odds per roster, seller flags) must first move the table
+  // to DISCLOSED with /privacy text.
+  const src = readFileSync(join(process.cwd(), "src", "lib", "predictions", "ledger.ts"), "utf8");
+  const privacy = readFileSync(join(process.cwd(), "evals", "privacy-tables.test.ts"), "utf8");
+  const leagueWrites = [...src.matchAll(/league_id:\s*([^,\n]+)/g)].map((m) => m[1].trim());
+  const writesLeague = leagueWrites.some((v) => v !== "null" && !v.startsWith("string"));
+  const disclosed = /DISCLOSED[^}]*prediction_log/s.test(privacy);
+  assert.ok(!writesLeague || disclosed, `ledger.ts sets league_id (${leagueWrites.join(", ")}) but prediction_log is not DISCLOSED`);
+  for (const r of buildValueDecayShadowRows({ values: pool, loggedAt })) assert.equal(r.league_id, null);
+});
+
 test("migration is RLS-on with no policies and a daily unique index", () => {
   const sql = readFileSync(
     join(process.cwd(), "supabase", "migrations", "0024_prediction_log.sql"),
