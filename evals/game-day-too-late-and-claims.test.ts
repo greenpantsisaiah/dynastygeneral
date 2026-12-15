@@ -139,6 +139,51 @@ async function main() {
       const home = lineupLeadHeadline({ lineupMoves: desk?.count ?? 0, when: desk?.countWhen ?? "this week", claims: claims.length }) ?? "";
       const homeN = Number(home.match(/^(\d+) /)?.[1] ?? 0);
       check("/home's headline count equals the subject count (no trade card leads)", trades.length > 0 || homeN === subjectN, { home, subject: email.subject });
+
+      console.log("\n5. The drop analysts never argue to cut a player who plays this week (OR35)");
+      const { lineupVoices } = await import("../src/lib/roster/drop-voices");
+      const playing = desk?.playing ?? {};
+      const withVoices = claims.filter((c) => c.dropVoices);
+      check("the snapshot has a claim with a drop analysts read", withVoices.length > 0, claims.map((c) => c.leagueName));
+      const starters = new Map(snap.leagues.map((L) => [L.league.league_id, new Set((L.rosters.find((r) => String(r.owner_id) === String(snap.user.user_id))?.starters ?? []).map(String))]));
+      for (const c of withVoices) {
+        const callIds = new Set(c.dropVoices!.call.map((d) => d.id));
+        const sl = starters.get(c.leagueId) ?? new Set<string>();
+        const briefBad = c.dropVoices!.voices.flatMap((v) => v.drops).filter((d) => !callIds.has(d.id) && sl.has(d.id)).map((d) => d.name);
+        check(`${c.leagueName}: the brief's dissents name no Sleeper starter`, briefBad.length === 0, briefBad);
+        const play = new Set(playing[c.leagueId] ?? []);
+        const v = lineupVoices(c.dropVoices, play)!;
+        const homeBad = v.voices.flatMap((x) => x.drops).filter((d) => !callIds.has(d.id) && play.has(d.id)).map((d) => d.name);
+        check(`${c.leagueName}: /home's dissents name nobody the lineup plays this week`, homeBad.length === 0, { homeBad, summary: v.summary });
+        check(`${c.leagueName}: the summary matches the re-read`, v.agree ? v.summary === "All three analysts agree." : !homeBad.some((n) => v.summary.includes(n)), v.summary);
+      }
+      // A re-read on known inputs: the call cuts A (the list's order); the Gambler would cut B (fewest points a
+      // game). With B in this week's lineup, the Gambler moves to his next player, C, and never names B.
+      const { dropVoices } = await import("../src/lib/roster/drop-voices");
+      const mk = (id: string, value: number, ppg: number) => ({ id, name: `Player ${id}`, position: "WR" as const, value, ppg, out: false, lost_role: false, no_return: false });
+      const base = dropVoices([mk("A", 1, 10), mk("B", 2, 1), mk("C", 3, 2)], 1)!;
+      check("known inputs: the Gambler dissents on B", base.voices.find((x) => x.voice === "gambler")!.drops[0].id === "B", base.summary);
+      const re = lineupVoices(base, new Set(["B"]))!;
+      check("with B playing, the Gambler re-picks C from his own order", re.voices.find((x) => x.voice === "gambler")!.drops[0].id === "C" && !re.summary.includes("Player B"), re.summary);
+      const fromBrief = dropVoices([mk("A", 1, 10), mk("B", 2, 1), mk("C", 3, 2)], 1, { lineup: new Set(["B"]) })!;
+      check("the brief's read skips a Sleeper starter the same way", !fromBrief.summary.includes("Player B"), fromBrief.summary);
+    }
+
+    console.log("\n6. Sunday 12:30 PM CT: one clause per league, one line per pair");
+    {
+      for (const l of sun.leagues.filter((x) => P.hasTooLate(x))) {
+        const line = P.missedLine(l);
+        const rest = line.slice(l.leagueName.length);
+        check(`${l.leagueName}: the too-late line opens with the league`, line.startsWith(l.leagueName), line);
+        check(`${l.leagueName}: every too-late fact sits in that league's one sentence`, !/\.\s+[A-Z]/.test(rest), line);
+      }
+      const both = sun.leagues.filter((x) => (x.missedSlots ?? []).length && (x.lockedOut ?? []).length);
+      check("the snapshot has a league with an empty slot and a locked-in Out starter", both.length > 0, sun.leagues.map((x) => x.leagueName));
+      const s6 = movesSummary({ panel: sun } as Parameters<typeof movesSummary>[0]);
+      const held = sun.leagues.flatMap((l) => (l.roleHolds ?? []).map((h) => h.bench.name));
+      check("the snapshot has a role hold (Where the analysts split)", held.length > 0, s6.holds);
+      check("no role-hold pair is repeated under No clear swap", !held.some((n) => s6.noSwap.includes(n)), { holds: s6.holds, noSwap: s6.noSwap });
+      for (const l of sun.leagues) check(`${l.leagueName}: the verdict never repeats a role-hold pair as a season leader`, !P.seasonLeaders(l).some((x) => (l.roleHolds ?? []).some((h) => h.bench.name === x.bench)), P.seasonLeaders(l));
     }
   } finally {
     restore();

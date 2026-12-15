@@ -49,6 +49,8 @@ export interface DropVoiceRead {
   voice: VoiceName;
   drops: { id: string; name: string }[];
   line: string;
+  /** This analyst's whole cut order, first to go first: lets a later read re-pick around this week's lineup (lineupVoices). */
+  order?: { id: string; name: string }[];
 }
 
 export interface DropVoices {
@@ -75,27 +77,35 @@ function futureValue(c: DropVoiceInput): number {
 const join = (names: string[]) =>
   names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
-export function dropVoices(candidates: readonly DropVoiceInput[], count: number): DropVoices | null {
-  if (count <= 0 || candidates.length === 0) return null;
-  const n = Math.min(count, candidates.length);
+export function dropVoices(all: readonly DropVoiceInput[], count: number, opts: { lineup?: ReadonlySet<string> } = {}): DropVoices | null {
+  if (count <= 0 || all.length === 0) return null;
+  const n = Math.min(count, all.length);
   const pick = (sorted: DropVoiceInput[]) => sorted.slice(0, n);
   const tie = (a: DropVoiceInput, b: DropVoiceInput) => a.value - b.value || a.id.localeCompare(b.id);
 
-  const call = pick([...candidates]);
-  const money = pick([...candidates].sort(tie));
+  const call = pick([...all]);
+  // A dissent never names a player in this week's starting lineup (OR35, design-qa on #694: Imaginary
+  // Football's card said "Gambler would cut Caleb Douglas" beside his inactives check). The call itself
+  // is the list's order and is untouched; the analysts argue only over who is not starting, plus the call.
+  const callIds = new Set(call.map((c) => c.id));
+  const benchOnly = all.filter((c) => callIds.has(c.id) || !opts.lineup?.has(c.id));
+  const candidates = benchOnly.length >= n ? benchOnly : [...all];
+  const moneyAll = [...candidates].sort(tie);
+  const money = pick(moneyAll);
   // Will not score: a lost job first, then a hurt veteran with no projected week.
   const gone = (c: DropVoiceInput) => (c.lost_role ? 2 : c.no_return ? 1 : 0);
   const lost = (a: DropVoiceInput, b: DropVoiceInput) => gone(b) - gone(a);
-  const strat = pick([...candidates].sort((a, b) => lost(a, b) || futureValue(a) - futureValue(b) || tie(a, b)));
+  const stratAll = [...candidates].sort((a, b) => lost(a, b) || futureValue(a) - futureValue(b) || tie(a, b));
+  const strat = pick(stratAll);
   // Points per game in the games he played (recentProductionReader), when every
   // candidate has one; otherwise value, labelled as value. Never mixes the scales.
   const ppgOf = (c: DropVoiceInput) => c.ppg ?? c.recent?.perGame ?? null;
   const usePpg = candidates.every((c) => ppgOf(c) != null);
-  const gamb = pick(
-    [...candidates].sort(
-      (a, b) => lost(a, b) || (usePpg ? ppgOf(a)! - ppgOf(b)! : a.value - b.value) || tie(a, b),
-    ),
+  const gambAll = [...candidates].sort(
+    (a, b) => lost(a, b) || (usePpg ? ppgOf(a)! - ppgOf(b)! : a.value - b.value) || tie(a, b),
   );
+  const gamb = pick(gambAll);
+  const ord = (xs: DropVoiceInput[]) => xs.map(({ id, name }) => ({ id, name }));
 
   const noJob = (c: DropVoiceInput) => wontScoreLine(c);
   const status = (c: DropVoiceInput) => {
@@ -107,11 +117,13 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
     {
       voice: "moneyball",
       drops: money.map(({ id, name }) => ({ id, name })),
+      order: ord(moneyAll),
       line: `Cut the least trade value: ${money.map((c) => `${c.name} (value ${r1(c.value)}${c.out ? `, ${status(c)}` : ""})`).join(", ")}.`,
     },
     {
       voice: "strategist",
       drops: strat.map(({ id, name }) => ({ id, name })),
+      order: ord(stratAll),
       line: `Cut what is worth least in ${STRATEGIST_HORIZON_YEARS} seasons: ${strat
         .map((c) =>
           gone(c)
@@ -123,6 +135,7 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
     {
       voice: "gambler",
       drops: gamb.map(({ id, name }) => ({ id, name })),
+      order: ord(gambAll),
       line: `${
         gamb.some((c) => gone(c))
           ? `Cut who will not score first, then ${usePpg ? "who scores least a game" : "the least value"}`
@@ -135,23 +148,47 @@ export function dropVoices(candidates: readonly DropVoiceInput[], count: number)
     },
   ];
 
-  const key = (d: { id: string }[]) => d.map((x) => x.id).sort().join();
+  const callOut = call.map(({ id, name }) => ({ id, name }));
+  return { count: n, call: callOut, voices, ...agreement(callOut, voices) };
+}
+
+const key = (d: { id: string }[]) => d.map((x) => x.id).sort().join();
+
+/** Agreement and the one-line summary, from the call and each analyst's drops. */
+function agreement(call: { id: string; name: string }[], voices: DropVoiceRead[]): { agree: boolean; summary: string } {
   const callKey = key(call);
   const agree = voices.every((v) => key(v.drops) === callKey);
-  let summary: string;
-  if (agree) {
-    summary = "All three analysts agree.";
-  } else {
-    const callIds = new Set(call.map((d) => d.id));
-    summary = voices
-      .filter((v) => key(v.drops) !== callKey)
-      .map((v) => {
-        const ins = v.drops.filter((d) => !callIds.has(d.id)).map((d) => d.name);
-        const vIds = new Set(v.drops.map((d) => d.id));
-        const outs = call.filter((d) => !vIds.has(d.id)).map((d) => d.name);
-        return `${ANALYST[v.voice].name} would cut ${join(ins)} instead of ${join(outs)}.`;
-      })
-      .join(" ");
-  }
-  return { count: n, call: call.map(({ id, name }) => ({ id, name })), voices, agree, summary };
+  if (agree) return { agree, summary: "All three analysts agree." };
+  const callIds = new Set(call.map((d) => d.id));
+  const summary = voices
+    .filter((v) => key(v.drops) !== callKey)
+    .map((v) => {
+      const ins = v.drops.filter((d) => !callIds.has(d.id)).map((d) => d.name);
+      const vIds = new Set(v.drops.map((d) => d.id));
+      const outs = call.filter((d) => !vIds.has(d.id)).map((d) => d.name);
+      return `${ANALYST[v.voice].name} would cut ${join(ins)} instead of ${join(outs)}.`;
+    })
+    .join(" ");
+  return { agree, summary };
+}
+
+/**
+ * The analysts re-read against this week's lineup (OR35, design-qa on #694): a
+ * dissent never names a player the lineup plays this week (Sleeper's starters
+ * after the lineup moves, plus the players those moves start). Each analyst
+ * keeps his own order and skips players who play; the call is untouched. The
+ * per-voice `line` is kept only where the drops did not change.
+ */
+export function lineupVoices(v: DropVoices | null | undefined, playing: ReadonlySet<string>): DropVoices | null {
+  if (!v) return v ?? null;
+  const callIds = new Set(v.call.map((d) => d.id));
+  let changed = false;
+  const voices = v.voices.map((r) => {
+    if (!r.order || !r.drops.some((d) => playing.has(d.id) && !callIds.has(d.id))) return r;
+    const drops = r.order.filter((d) => callIds.has(d.id) || !playing.has(d.id)).slice(0, v.count);
+    if (drops.length < v.count) return r;
+    changed = true;
+    return { ...r, drops, line: `${ANALYST[r.voice].name} would cut ${join(drops.map((d) => d.name))}.` };
+  });
+  return changed ? { ...v, voices, ...agreement(v.call, voices) } : v;
 }

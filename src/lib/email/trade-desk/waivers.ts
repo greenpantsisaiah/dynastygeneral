@@ -165,6 +165,8 @@ export function waiverClaims(args: {
   projectedOf?: (id: string) => ProjectedWeeks | null;
   /** A stash claim withdrawn because every drop is projected to score: the line that says what was checked (OR16). */
   onHold?: (h: ClaimHold) => void;
+  /** Sleeper's current starting lineup (snapshot `starter_player_ids`): the drop analysts never argue to cut one (OR35). */
+  lineupIds?: readonly string[];
 }): WaiverClaim[] {
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
@@ -441,6 +443,7 @@ export function waiverClaims(args: {
                 injury: p.f?.injury ?? null,
               })),
               dropsNeeded,
+              { lineup: new Set(args.lineupIds ?? []) },
             )
           : null,
       gain: Math.round(d.addV - Math.max(0, floor)),

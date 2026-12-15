@@ -785,6 +785,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule (Isaiah, 2026-12-01)**: every decision runs all three analysts through one engine; the display collapses on agreement. No per-surface or per-item rule for which items get voices.
 - **Consumers**: Coach `me.drop_voices` (lint-mirrored in `REQUIRED_IN_COACH`) and the brief's claim card (`WaiverClaim.dropVoices`, printed by `claimDrop`). The card's Coach link pre-fills the brief's exact call (`claimAsk`).
 - **Anti-pattern**: an analyst read on a drop written in a template or by the LLM from scratch; a surface choosing whether to show voices by item type.
+- **This week's lineup (OR35)**: a dissent never names a player the lineup plays this week. `dropVoices(..., { lineup })` skips Sleeper's starters (`RosterSnapshot.starter_player_ids`) for the brief and Coach; /home re-reads every claim through `lineupVoices(v, playing)` with `playingThisWeek(l)` (`email/game-day/panel.ts`, `LineupDesk.playing`: starters after the lineup moves plus the players they start). The call itself is never changed. Bug: design-qa on #694, Imaginary Football's claim said "Gambler would cut Caleb Douglas" beside his inactives check. Locked by `evals/game-day-too-late-and-claims.test.ts` section 5.
 - **Bug class avoided**: 2026-12-01, 12 Man.: the email, Coach turn 1 and Coach turn 2 named three different drop answers with no visible reason. Locked by `evals/roster-room.test.ts` and `evals/drop-call.test.ts`.
 
 ### Coach injured-player check (no Out / IR player called a starter)

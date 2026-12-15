@@ -31,6 +31,7 @@ import {
   type TradeItem,
 } from "@/lib/decisions/items";
 import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
+import { lineupVoices } from "@/lib/roster/drop-voices";
 import { overlayEmailedTrades } from "@/lib/decisions/emailed";
 import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
@@ -146,7 +147,13 @@ export function composeWeekDecisions(args: {
     // Same rule as the email: a trade whose trade-by time has passed is gone.
     now: args.now,
   });
-  const pinned = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  const pinnedRaw = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  // The drop analysts re-read against this week's lineup (OR35): a saved or live
+  // dissent never argues to cut a player the lineup card beside it plays.
+  const playing = args.lineups?.playing;
+  const pinned = playing
+    ? { ...pinnedRaw, claims: (pinnedRaw.claims ?? []).map((c) => (playing[c.leagueId] ? { ...c, dropVoices: lineupVoices(c.dropVoices, new Set(playing[c.leagueId])) } : c)) }
+    : pinnedRaw;
   const live = buildDecisionItems({ model: pinned, season: args.season });
   const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
   // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
