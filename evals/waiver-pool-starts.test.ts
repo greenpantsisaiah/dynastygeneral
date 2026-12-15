@@ -113,6 +113,9 @@ async function main() {
     const tfc = leagues.find((l) => l.leagueName.startsWith("The Final Countdown"))!;
     check("The Final Countdown (bye): no hold compares this week's projections", (tfc.waiverHolds ?? []).every((h) => !/this week/.test(h.line)), (tfc.waiverHolds ?? []).map((h) => h.line));
     check("Imaginary Football: it never says no free agent would start", !/would not start for you/.test(line), line);
+    // Jayden Daniels projects 19.7 against Bryce Young's 19.1: under the 2-point edge, so no lineup claim (the
+    // first replay with Daniels in the pool claimed him and cut Raheim Sanders, who starts at FLEX).
+    check("Imaginary Football: no claim for Jayden Daniels (0.6 over the projection lineup, under the 2-point edge)", !(imag.waivers ?? []).some((c) => c.add.name === "Jayden Daniels"), (imag.waivers ?? []).map((c) => c.add.name));
 
     console.log("\n3. A free agent projected 2+ points over a starter is a claim; under 2 is a hold with both numbers");
     const F = (id: string, name: string, position: "QB" | "RB", team = "AAA") => ({ id, name, position, team, injury: null, status: "Active" });

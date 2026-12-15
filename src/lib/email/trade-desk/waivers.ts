@@ -320,9 +320,11 @@ export function waiverClaims(args: {
     let pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
     // A claim made for this week's lineup never cuts a player who starts this week, in the lineup the user set
     // or the one projections would set (the replay once cut Kirk Cousins, Imaginary Football's starting QB).
+    const playing = () => new Set([...(args.lineupIds ?? []), ...WAIVER_POSITIONS.flatMap((q) => projLineupAt(q).map((p) => p.id))]);
     if (projUp) {
-      const playing = new Set([...(args.lineupIds ?? []), ...WAIVER_POSITIONS.flatMap((q) => projLineupAt(q).map((p) => p.id))]);
-      pool = pool.filter((p) => !playing.has(p.id));
+      const on = playing();
+      pool = pool.filter((p) => !on.has(p.id));
+      if (!pool.length && startSlack < 1) continue; // no drop that keeps this week's lineup: no claim
     }
     const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0); // pool is value-ordered here
     // An empty starting slot is a lineup hole this week: THE hole picker names the add, so the Game Day
@@ -355,8 +357,16 @@ export function waiverClaims(args: {
     // Football, a redraft team in a playoff game, was told "add Baker Mayfield, drop Raheim Sanders"
     // while Sleeper projected Mayfield 17.3 under Bryce Young's 19.1 and Sanders started at FLEX).
     const addNext = weekProjKnown ? args.projectedOf?.(add.id)?.next ?? 0 : null;
-    const startsNow =
-      addNext != null && starters.some((p) => (args.projectedOf?.(p.id)?.next ?? 0) < addNext);
+    // "Starts" is the same bar the hold lines print (startEdge): SWAP_GAP_PTS over the weakest player in
+    // the projection lineup. Jayden Daniels, 19.7 against Bryce Young's 19.1, is no lineup fix.
+    const addEdge = addNext != null ? startEdge(add.id, pos) : null;
+    const startsNow = !!addEdge && addEdge.addPts != null && addEdge.gap >= SWAP_GAP_PTS;
+    // A claim made for this week's lineup never cuts a player who starts this week.
+    if (thin && startsNow) {
+      const on = playing();
+      pool = pool.filter((p) => !on.has(p.id));
+      if (!pool.length && startSlack < 1) continue; // no drop that keeps this week's lineup: no claim
+    }
     const stash = !empty && (!!hurt || (thin && !startsNow));
     const projKnown = pool.some((p) => p.projected && p.projected.of > 0);
     if (stash && projKnown && startSlack < 1) {
