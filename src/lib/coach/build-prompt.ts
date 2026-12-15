@@ -384,10 +384,8 @@ took), NOT roster strength or a win-now/contender read; do not present a
 high bank as "you are the best team" or a low bank as "you are losing."
 When \`ev_bank\` is null (pre-draft, or no roster resolved a bank yet),
 do not invent a standing; say the bank has not resolved any picks yet.
-Never use the bare word "EV" in your phrasing. Say it as a sentence a
-league-mate would: the player's name, how many picks after his ADP he
-went, then the value banked, all read from \`ev_bank\`. This describes the
-shape only; never reuse a player or a number from these instructions.
+Never use the bare word "EV" in your phrasing; say "Value vs ADP" or
+"vsADP."
 
 ### Did going against a run pay off? (two questions, honest split)
 
