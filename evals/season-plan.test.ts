@@ -101,6 +101,19 @@ async function main() {
       const page = buildSeasonPlan(l, { claim, hold: seasonPlanHold(l), rankedOut: rankedOutHolds(all.leagues).find((h) => h.leagueId === l.leagueId) ?? null });
       check(`${phase} · all leagues · ${l.leagueName.trim()}: the league page names the same add`, page.move.text.includes(best.add.name), page.move.text);
     }
+    // design-qa round 3 on #739: "would gain 5 ... a claim of the same size first ... (4-point gain)".
+    for (const line of all.brief.text.split("\n").filter((x) => /same size first/.test(x))) {
+      const mine = /would gain (\d+) value points?/.exec(line)?.[1];
+      const theirs = /\((\d+)-point gain\)/.exec(line)?.[1];
+      check(`${phase}: "same size" only when the two gains print the same`, mine === theirs, line);
+    }
+    for (const l of oneSeason) {
+      const at = all.brief.text.indexOf(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `);
+      const best = l.waivers?.[0];
+      if (at < 0 || !best) continue;
+      const sec = all.brief.text.slice(at, all.brief.text.indexOf("#plan", at));
+      check(`${phase} · all leagues · ${l.leagueName.trim()}: the left-out add is named once on the card`, sec.split(best.add.name).length - 1 === 1, sec);
+    }
     check(`${phase}: no plan link starts "Your The" (any name reads)`, !/Your The /.test(all.brief.text + all.brief.html));
 
     // Then each league alone: the one-league reader Isaiah saw.

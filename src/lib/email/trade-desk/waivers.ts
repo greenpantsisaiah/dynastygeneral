@@ -479,14 +479,20 @@ export function tooCloseLine(a: { leagueName: string; addName: string; position:
  * Football and Finders Keepers each had a claim, neither in the top MAX_EMAIL_CLAIMS, and no checked line).
  * It names the add, the drop and the gain, and why it is not this week's call.
  */
-export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain">, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain">>): string {
+export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"] }, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"] }>): string {
   const over = c.drop ? ` over ${c.drop.name} (${valuePts(c.drop.value)})` : "";
   // Compare like with like (#643): this gain against the weakest claim the brief names, by league and
   // number. A count of claims after "less than" is not a comparison and never prints.
   const bar = shown.length ? shown.reduce((lo, x) => (x.gain < lo.gain ? x : lo)) : null;
+  const gainWords = (g: number) => (Math.round(g) < 1 ? "under 1-point" : `${Math.round(g)}-point`);
+  // A claim the brief ranks first by kind (topClaims RANK: an empty spot, then a stash, then a room upgrade)
+  // says so, never "the same size" while the gains differ (design-qa round 3 on #739: 5 points "same size" as 4).
+  const outranks = bar && bar.reasonKind && c.reasonKind && RANK[bar.reasonKind] > RANK[c.reasonKind] && Math.round(c.gain) > Math.round(bar.gain);
   const why = !bar
     ? ""
-    : Math.round(bar.gain) > Math.round(c.gain)
+    : outranks
+      ? `, more than the ${gainWords(bar.gain)} gain from ${bar.add.name} in ${bar.leagueName.trim()}, but the brief caps its claims and puts ${bar.reasonKind === "empty_slot" ? "an empty starting spot" : "a stash for a hurt starter"} ahead of a room upgrade`
+      : Math.round(bar.gain) > Math.round(c.gain)
       ? `, less than the ${Math.round(bar.gain) < 1 ? "under 1-point" : `${Math.round(bar.gain)}-point`} gain from claiming ${bar.add.name} in ${bar.leagueName.trim()}`
       : `, and the brief names a claim of the same size first, ${bar.add.name} in ${bar.leagueName.trim()} (${Math.round(bar.gain) < 1 ? "under 1-point" : `${Math.round(bar.gain)}-point`} gain)`;
   return `No claim in ${c.leagueName.trim()} this week: ${c.add.name} (${c.position}, ${valuePts(c.add.value)}) would gain ${valuePts(c.gain)}${over}${why}`.replace(/\.?$/, ".");

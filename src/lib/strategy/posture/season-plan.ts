@@ -128,7 +128,8 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
       ? `This week's add goes straight to your thinnest room, ${thin.pos}.`
       : thin && claim.position ? `This week's add is for ${claim.position}; ${thin.pos} stays your thinnest room.` : "This week's add is the one roster change worth making.";
   } else if (rankedOut) {
-    room = `${rankedOut.add.name} is the add worth a look, for ${rankedOut.position}${thin && thin.pos === rankedOut.position ? ", your thinnest room" : ""}; this week's brief names its claims in your other leagues first, so this one waits.`;
+    // The hold below names the add and why it waits; the read says what that means, without naming him twice.
+    room = `${thin && thin.pos === rankedOut.position ? `Your thinnest room, ${rankedOut.position},` : `Your ${rankedOut.position} room`} has a waiver upgrade the brief holds back this week, so ${lever}.`;
   } else if (hold?.kind === "checked") {
     room = `No free agent would start for you${thin ? `, ${thin.pos} included` : ""}, so ride your starters: ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : "this week's lever is the lineup, not waivers"}.`;
   } else {
