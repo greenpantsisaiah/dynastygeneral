@@ -878,7 +878,10 @@ const JOURNEYS = [
       const problems = [];
       // The scout ad's visitors arrive in Facebook's in-app browser (99 of 105 on Dec 15).
       await page.setExtraHTTPHeaders({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0.0.0;FBBV/0;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBSS/3;FBLC/en_US]" });
-      await open(page, "/my-league?utm_source=journey&utm_campaign=scout-check", { waitUntil: "networkidle", timeout: 60_000 });
+      // Load, not networkidle: networkidle never came on the preview in CI (run 49675226265), and the tap below only needs a hydrated form.
+      await open(page, "/my-league?utm_source=journey&utm_campaign=scout-check", { waitUntil: "load", timeout: 60_000 });
+      // Tap only once React owns the form, as a person on a slow phone would after the button responds.
+      await page.waitForFunction(() => { const f = document.querySelector("form"); return !!f && Object.keys(f).some((k) => k.startsWith("__reactProps")); }, null, { timeout: 30_000 });
       const form = page.locator("form").first();
       await form.locator("input[name=username]").fill(USER);
       const button = form.locator("button[type=submit]");
