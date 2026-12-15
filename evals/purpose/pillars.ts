@@ -305,8 +305,16 @@ export const PILLARS: Pillar[] = [
       "Says something the app or Coach contradicts.",
       "Leads with filler instead of the move.",
       "Shows a league the manager left, or misses one.",
+      "Gives a reader with one to three leagues counts instead of a read: \"your 1 league\", a builds map with no plan, no season plan for a redraft or best-ball team.",
     ],
     journeys: [
+      {
+        id: "brief-one-league-season-plan",
+        story: "A manager with only one redraft or best-ball league (Isaiah's 777. test account, Dec 15) opens the Tuesday brief in the regular season and in a bracket week.",
+        passes_when: "The league is named, never counted; it gets a season plan (plan name, where it stands in the title race, its strongest and thinnest room, one move or one hold) and the league page prints the same plan; no age map for a one-season reader; the content lint is clean.",
+        status: "live",
+        test: "evals/season-plan.test.ts",
+      },
       {
         id: "brief-every-league",
         story: "Isaiah's Tuesday brief, all his real leagues, at 390px and 680px.",

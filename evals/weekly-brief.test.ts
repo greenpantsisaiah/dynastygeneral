@@ -389,7 +389,8 @@ const offerHref = card0 ? decisionItemHref("https://dynastygeneral.app", card0.i
 check("Open the offer links to the same item on /home", !!card0 && dated.text.includes(`Open the offer to`) && dated.text.includes(offerHref) && dated.html.includes(offerHref.replace(/&/g, "&amp;")), offerHref);
 check("the email no longer sends the offer to the league trade page", !dated.text.includes("/trade?username") && !dated.html.includes("/trade?username"));
 const oneClosed = compose([FIXTURES.past_deadline_only[0]]);
-check("one closed league reads singular", oneClosed.text.includes("Your 1 league is past the trade deadline") && !oneClosed.text.includes("All 1 league"));
+// One league is named, never counted ("Your 1 league", Isaiah 2026-12-15).
+check("one closed league is named, not counted", oneClosed.text.includes(`${FIXTURES.past_deadline_only[0].leagueName.trim()} is past the trade deadline`) && !/All 1 league|Your 1 league/.test(oneClosed.text), oneClosed.text.split("\n").find((x) => /past the trade deadline/.test(x)));
 
 console.log("\n── mailing address from any env var name ──");
 const SAMPLE = "1 Sample Rd., Springfield, IL 62701";

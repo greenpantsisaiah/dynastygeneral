@@ -6,6 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
+import { withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
@@ -315,7 +316,8 @@ export function lintTradeDesk(args: {
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
-  const dup = repeatedSentences(body, args.facts)[0];
+  // The hidden preheader repeats the subject on purpose; a league name ending in "." ("12 Man.") made it a full sentence that matched the hero.
+  const dup = repeatedSentences(visibleText(withoutHiddenPreheader(args.html)), args.facts)[0];
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));
@@ -324,6 +326,14 @@ export function lintTradeDesk(args: {
   for (const l of m.leagues) if (!bodyKey.includes(nameKey(l.leagueName))) f.push(`league "${l.leagueName}" missing from the body`);
 
   f.push(...bannedCopy([body, args.text, args.subject], names));
+  // A league name ending in "." ("777.", "12 Man.") with a colon straight after it: "No claim in 777.: checked" (design-qa on #739).
+  for (const l of m.leagues) {
+    const n = l.leagueName.trim();
+    if (!n.endsWith(".")) continue;
+    const re = new RegExp(`[^\\n]{0,40}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[:][^\\n]{0,20}`);
+    const hit = [body, args.text, args.subject].map((t) => t.match(re)).find(Boolean);
+    if (hit) f.push(`a colon after a league name ending in ".": "${hit[0]}"`);
+  }
 
   if (Buffer.byteLength(args.html, "utf8") > MAX_HTML_BYTES) f.push(`HTML is ${Math.round(Buffer.byteLength(args.html, "utf8") / 1024)} KB (limit 95)`);
   if (!args.text.trim()) f.push("missing plain-text part");
