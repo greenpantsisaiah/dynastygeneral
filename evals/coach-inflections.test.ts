@@ -39,8 +39,16 @@ async function main() {
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
   installSnapshotFetch(snap, { sleeperWeeks: true });
   const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
-  type Card = { player_name: string; resolutions: Array<{ window: string }> };
+  type Card = {
+    player_name: string;
+    resolutions: Array<{ window: string; signals: Array<{ name: string; direction: string }>; in_season_read?: { games_played: number } }>;
+  };
   let rookieOrAging = 0;
+  let agingCards = 0;
+  let agingWithWorkload = 0;
+  let rookieCards = 0;
+  let rookiesWithGames = 0;
+  let rookiesWithDraft = 0;
   for (const { league } of snap.leagues) {
     console.error = () => {};
     console.warn = () => {};
@@ -60,7 +68,23 @@ async function main() {
     check(`${league.name}: inflections block is not empty`, cards.length > 0, `${cards.length} cards`);
     const windows = cards.flatMap((c) => c.resolutions.map((r) => r.window));
     if (windows.some((w) => w === "rookie_debut" || w.startsWith("aging_cliff_"))) rookieOrAging++;
+    for (const r of cards.flatMap((c) => c.resolutions)) {
+      if (r.window.startsWith("aging_cliff_") && r.window !== "aging_cliff_qb") {
+        agingCards++;
+        if (r.signals.some((s) => /trend/i.test(s.name) && s.direction !== "data_missing")) agingWithWorkload++;
+      }
+      if (r.window === "rookie_debut") {
+        rookieCards++;
+        if ((r.in_season_read?.games_played ?? 0) > 0) rookiesWithGames++;
+        if (r.signals.some((s) => s.name === "Draft capital" && s.direction !== "data_missing")) rookiesWithDraft++;
+      }
+    }
   }
+  // The cards replay what production prints: season stats (seasons/season-stats.json) and draft
+  // capital (signals/rubric-signals.json). Before the capture every card read "data missing" here.
+  check("aging cards carry last season's workload", agingCards > 0 && agingWithWorkload * 10 >= agingCards * 9, `${agingWithWorkload} of ${agingCards}`);
+  check("rookie cards carry this season's games", rookieCards > 0 && rookiesWithGames * 2 >= rookieCards, `${rookiesWithGames} of ${rookieCards}`);
+  check("rookie cards carry draft capital", rookieCards > 0 && rookiesWithDraft * 2 >= rookieCards, `${rookiesWithDraft} of ${rookieCards}`);
   check("aging or rookie cards reach Coach in most leagues", rookieOrAging >= Math.ceil(snap.leagues.length / 2), `${rookieOrAging} of ${snap.leagues.length}`);
 
   console.log(`\n${passed} passed, ${failed} failed`);

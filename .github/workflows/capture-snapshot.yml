@@ -36,6 +36,10 @@ jobs:
           npx tsx scripts/capture-sleeper-weeks.ts --season "$SEASON" --stats "$((WEEK>4?WEEK-4:1))-$WEEK" --projections "$WEEK-$((WEEK+1))"
           F="evals/fixtures/real-leagues/sleeper-weeks-$SEASON.json"
           if node scripts/sleeper-weeks-unchanged.mjs "$F"; then git checkout -- "$F"; fi
+      - name: Capture Sleeper season stats (aging and rookie cards replay what production prints)
+        run: |
+          SEASON=$(node -e "fetch('https://api.sleeper.app/v1/state/nfl').then(r=>r.json()).then(s=>console.log(s.season))")
+          npx tsx scripts/capture-season-stats.ts --season "$SEASON" --back 6
       - name: Capture rubric signal rows (tests price players the way production does, #738)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null
