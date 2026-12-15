@@ -45,6 +45,7 @@ const AGING_QB_COMPARATORS = stripSource(AGING_QB_SOURCED);
 const POST_INJURY_COMPARATORS = stripSource(POST_INJURY_SOURCED);
 
 import { splitPcts } from "./split-pct";
+import { productionSplit } from "./rookie-season";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -686,7 +687,11 @@ function rookieSeasonLine(
       ? `${statusPhrase(injuryStatus)}, no games played this season.`
       : "No games played this season yet.";
   }
-  const base = `Averaging ${season.ppg.toFixed(1)} ${season.scoring_label} points a game over ${season.games_played} ${season.games_played === 1 ? "game" : "games"}`;
+  // "this season" names the window: every NFL game he played, on any
+  // roster. Coach's lineup rate (lineup_call ppg_basis) counts only his
+  // weeks for the user's roster, a different number (Malachi Fields, 7.4
+  // here vs 4.4 there, 2026-12-15).
+  const base = `Averaging ${season.ppg.toFixed(1)} ${season.scoring_label} points a game over ${season.games_played} ${season.games_played === 1 ? "game" : "games"} this season`;
   return season.role_line ? `${base}; ${season.role_line}.` : `${base}.`;
 }
 
@@ -756,17 +761,36 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     observation: "Scheme tag for receiving / rushing scheme queued for v2.",
   });
 
-  const { pA, pB } = blendPrior(0.35, signals, 0.5);
-  // Comparators are keyed by the rookie's own position; a position with none
-  // curated shows none (never the WR list).
-  const rookieComps = compsForLean(rookieComparatorsFor(p.position), pA, pB);
+  const pre = blendPrior(0.35, signals, 0.5);
   const season = p.rookie_season ?? null;
+  // In season his own production moves the split (productionSplit); the
+  // preseason split stays as provenance.
+  const prod = season ? productionSplit(season, pre.pA) : null;
+  if (prod && season?.rank_line) {
+    signals.push({
+      name: "This season's production",
+      description: "Points a game against this league's rostered rookies at his position.",
+      confidence: "partial",
+      direction: prod.quantile >= 2 / 3 ? "story_a" : prod.quantile <= 1 / 3 ? "story_b" : "neutral",
+      observation: `${season.rank_line}.`,
+    });
+  }
+  const pA = prod ? prod.pA : pre.pA;
+  const pB = 1 - pA;
+  // Comparators are keyed by the rookie's own position and draft tier; a
+  // position or tier with none curated shows none (never the WR list).
+  const rookieComps = compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
+  const preSplit = splitPcts(pre.pA, pre.pB);
+  const nowSplit = splitPcts(pA, pB);
   const inSeasonRead = season
     ? {
         games_played: season.games_played,
         line: rookieSeasonLine(season, p.injury_status),
         rank_line: season.rank_line,
-        preseason_read: `Preseason read: ${splitPcts(pA, pB).a}% Year-1 breakout, ${splitPcts(pA, pB).b}% slow start / bust.`,
+        preseason_read: `Preseason read: ${preSplit.a}% Year-1 breakout, ${preSplit.b}% slow start / bust.`,
+        current_read: prod
+          ? `Read now, counting his season: ${nowSplit.a}% Year-1 breakout, ${nowSplit.b}% slow start / bust.`
+          : null,
       }
     : undefined;
   if (inSeasonRead) {
@@ -780,8 +804,8 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       signals,
       comparators: rookieComps,
       in_season_read: inSeasonRead,
-      headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""} ${inSeasonRead.preseason_read}`,
-      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
+      headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read}`,
+      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
     };
   }
   return {

@@ -43,7 +43,7 @@ async function main() {
   check("a rookie with a real role this season is not advised onto taxi", !assessTaxiAdvisable({ taxiEligible: true, prevOpportunity: null, prevPrevOpportunity: null, redraftAdp: null, thisSeasonOpportunity: now }).advisable);
   check("a rookie with no role anywhere still can be", assessTaxiAdvisable({ taxiEligible: true, prevOpportunity: null, prevPrevOpportunity: null, redraftAdp: null, thisSeasonOpportunity: null }).advisable);
   const kept = keepStartersOffTaxi([{ name: "Cade Klubnik", taxi_advisable: true, taxi_advisable_reason: "x" }], ["Cade Klubnik"]);
-  check("a lineup starter is cleared", kept[0]!.taxi_advisable === false);
+  check("a lineup starter is cleared", (kept[0]!.taxi_advisable as boolean) === false);
 
   console.log("2. Real Coach prompt, every league");
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;

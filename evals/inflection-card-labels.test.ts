@@ -28,8 +28,9 @@
  */
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { ALL_SOURCED_COMPARATORS } from "../src/lib/engine/inflection/comparators";
+import { ALL_SOURCED_COMPARATORS, ROOKIE_SOURCED, draftTierOf } from "../src/lib/engine/inflection/comparators";
 import { roomRead } from "../src/lib/engine/inflection/resolve";
+import type { Position } from "../src/lib/strategy/archetypes/schema";
 
 let passed = 0;
 let failed = 0;
@@ -49,6 +50,7 @@ type Resolution = {
   signals: Signal[];
   comparators: Array<{ player: string; outcome_summary: string; story: "a" | "b" }>;
   league_chat_framing: string;
+  in_season_read?: { games_played: number; line: string; rank_line: string | null; preseason_read: string; current_read: string | null };
 };
 type Card = { player_name: string; position: string; resolutions: Resolution[] };
 
@@ -110,18 +112,68 @@ async function main() {
   }
   check("an aging card leaning toward keeping the role is on the snapshot (the lean check has teeth)", leanA > 0, String(leanA));
 
+  // The thin-evidence cap is on the PRESEASON read (draft capital, room). In
+  // season the rookie's own production is evidence and may carry him past 50%.
+  const preA = (r: (typeof all)[number]["r"]): number => {
+    const m = r.in_season_read?.preseason_read.match(/(\d+)% Year-1 breakout/);
+    return m ? Number(m[1]) / 100 : r.p_story_a;
+  };
   for (const x of all.filter((y) => y.r.window === "rookie_debut")) {
-    const live = x.r.signals.filter((s) => s.direction !== "data_missing").length;
-    const directional = x.r.signals.filter((s) => s.direction === "story_a" || s.direction === "story_b").length;
-    if (live * 2 < x.r.signals.length) {
-      check(`${x.card.player_name} (${x.league}): ${live} of ${x.r.signals.length} signals live, breakout under 50%`, x.r.p_story_a < 0.5, String(x.r.p_story_a));
+    const pre = x.r.signals.filter((s) => s.name !== "This season's production");
+    const live = pre.filter((s) => s.direction !== "data_missing").length;
+    const directional = pre.filter((s) => s.direction === "story_a" || s.direction === "story_b").length;
+    if (live * 2 < pre.length) {
+      check(`${x.card.player_name} (${x.league}): ${live} of ${pre.length} preseason signals live, preseason breakout under 50%`, preA(x.r) < 0.5, String(preA(x.r)));
     }
     if (directional === 0) {
-      check(`${x.card.player_name} (${x.league}): no directional signal keeps the 35% prior`, Math.abs(x.r.p_story_a - 0.35) < 0.011, String(x.r.p_story_a));
+      check(`${x.card.player_name} (${x.league}): no directional preseason signal keeps the 35% prior`, Math.abs(preA(x.r) - 0.35) < 0.011, String(preA(x.r)));
     }
   }
   const douglas = all.find((x) => x.card.player_name === "Caleb Douglas" && x.r.window === "rookie_debut");
-  check("Caleb Douglas (the reported case) is on the snapshot and under 50%", !!douglas && douglas.r.p_story_a < 0.5, String(douglas?.r.p_story_a));
+  check("Caleb Douglas (the reported case) is on the snapshot and his preseason read is under 50%", !!douglas && preA(douglas.r) < 0.5, String(douglas && preA(douglas.r)));
+
+  console.log("4b. Rookie examples come from his own draft tier");
+  let day3 = 0;
+  for (const x of all.filter((y) => y.r.window === "rookie_debut")) {
+    const m = x.r.signals.find((s) => s.name === "Draft capital")?.observation.match(/pick (\d+)/);
+    const pick = m ? Number(m[1]) : null;
+    const tier = draftTierOf(pick);
+    if (tier === "day3" && pick != null) day3++;
+    const picks = new Map<string, number>((ROOKIE_SOURCED[x.card.position as Position] ?? []).map((r) => [r.player, r.pick]));
+    const off = x.r.comparators.filter((c) => draftTierOf(picks.get(c.player)) !== tier);
+    check(`${x.card.player_name} (${x.league}, pick ${pick ?? "unknown"}): examples are ${tier} picks`, off.length === 0, off.map((c) => `${c.player} No. ${picks.get(c.player)}`).join(", "));
+    if (tier === "day3") check(`${x.card.player_name} (${x.league}): a Day 3 rookie shows no first-round example`, x.r.comparators.every((c) => (picks.get(c.player) ?? 999) > 32));
+  }
+  check("Day 3 rookies are on the snapshot (the check has teeth)", day3 > 0, String(day3));
+
+  console.log("5. In-season rookie split counts this season's production");
+  const ranked = all.filter((x) => x.r.window === "rookie_debut" && x.r.in_season_read?.rank_line);
+  check("rookies with a league rank are on the snapshot", ranked.length >= 10, String(ranked.length));
+  let up = 0;
+  let down = 0;
+  for (const x of ranked) {
+    const read = x.r.in_season_read!;
+    const now = read.current_read?.match(/(\d+)% Year-1 breakout/);
+    check(`${x.card.player_name} (${x.league}): carries a read counting his season`, !!now, read.current_read ?? "null");
+    if (!now) continue;
+    check(`${x.card.player_name} (${x.league}): the card's odds are the read now`, Math.abs(Number(now[1]) / 100 - x.r.p_story_a) <= 0.03, `${now[1]} vs ${x.r.p_story_a}`);
+    const sig = x.r.signals.find((s) => s.name === "This season's production");
+    check(`${x.card.player_name} (${x.league}): production is a signal on the card`, !!sig);
+    if (sig?.direction === "story_a") {
+      up++;
+      check(`${x.card.player_name} (${x.league}): a top-third rookie reads above his preseason split`, x.r.p_story_a > preA(x.r), `${x.r.p_story_a} vs ${preA(x.r)}`);
+    }
+    if (sig?.direction === "story_b") {
+      down++;
+      check(`${x.card.player_name} (${x.league}): a bottom-third rookie reads below his preseason split`, x.r.p_story_a < preA(x.r), `${x.r.p_story_a} vs ${preA(x.r)}`);
+    }
+  }
+  check("both directions are on the snapshot (the check has teeth)", up > 0 && down > 0, `${up} up, ${down} down`);
+  const named = (n: string) => all.find((x) => x.card.player_name === n && x.r.window === "rookie_debut" && x.r.in_season_read?.rank_line);
+  const tate = named("Carnell Tate");
+  const sarratt = named("Elijah Sarratt") ?? named("Elic Sarratt");
+  check("Tate (the reported case, 1st among rookie WRs) leans breakout", !!tate && tate.r.p_story_a >= 0.6, `${tate?.r.in_season_read?.rank_line} ${tate?.r.p_story_a}`);
+  check("Sarratt (near the bottom) leans slow start", !!sarratt && sarratt.r.p_story_a <= 0.3, `${sarratt?.r.in_season_read?.rank_line} ${sarratt?.r.p_story_a}`);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

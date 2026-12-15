@@ -82,6 +82,10 @@ export type RookieSeasonRead = {
   rank_line: string | null;
   // The preseason odds, kept only as provenance ("Preseason read: ...").
   preseason_read: string;
+  // The split once this season's production is counted ("Read now, counting
+  // his season: ..."), or null when he has no rank among this league's
+  // rookies yet. `p_story_a` on the resolution is this read.
+  current_read: string | null;
 };
 
 // One inflection window resolution for a player at decision time.
@@ -201,6 +205,11 @@ export type InflectionInputs = {
     scoring_label: "PPR" | "half-PPR" | "standard";
     role_line: string;
     rank_line: string | null;
+    // His place among this league's rostered rookies at his position by
+    // points a game (1 = best), and how many there are. Null when the pool
+    // is under MIN_ROOKIES_FOR_RANK.
+    rank?: number | null;
+    of?: number | null;
   } | null;
   // Compounding-news count (RB-specific signal we already extract). Used
   // as a partial proxy for "new role uncertainty." More-developed

@@ -188,7 +188,10 @@ Call a player a starter ONLY when he is in \`starters\`. A name in
 \`bench\` is on the bench: say so first, in those words, even when the
 user calls him "playing today". When the user asks whether to start a bench
 player, answer from his \`vs\`: name the starter he would replace and
-both players' points a game; when \`clears\` is false say the engine
+both players' points a game for this roster (\`ppg_basis\`: weeks he scored
+for this roster, not the season average on his inflection card; say
+"for your team" when you cite it, "this season" only for the card's); when
+\`clears\` is false say the engine
 leaves the starter in because the gap is not clear enough to swap, and when
 it is true the move is in \`moves\`. Never call a lineup "optimal" or
 "set" by putting a bench player in it.
