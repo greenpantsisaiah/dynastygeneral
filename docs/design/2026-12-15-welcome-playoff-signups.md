@@ -12,7 +12,9 @@ From `playoff_week_start` the keep-or-sell verdict stands down, so `LeagueCharac
 
 - The sentence names the record and where the team sits: "a 9-5 playoff team, still in the title race", "out of the title race at 3-11".
 - The tile's title odds come from the bracket sim (`title_odds@v3`), only on the title path; off it there are no odds, never a guess.
-- The two cells say where the team sits instead of "No odds yet": Playoffs reads "In the playoffs", "In the consolation bracket" or "Out of the playoffs"; Win the league reads "Out of the title race" when off the path.
+
+
+- Each tile names this week's bracket game (`playoffStatusLine`) with its title-path win chance; the hero promises only what the email holds; the founder line drops the trade promise when every shown team is in the playoffs.
 
 ## Proof
 
