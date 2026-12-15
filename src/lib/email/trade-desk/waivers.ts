@@ -21,6 +21,7 @@
  * bids are graded. Pure: build-brief passes everything in.
  */
 
+import { endSentence } from "@/lib/voice/end-sentence";
 import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, emptySpotCostLine, projectedPtsLine, wontScoreLine } from "@/lib/roster/roster-room";
@@ -74,7 +75,8 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
 
 // "Keep X, projected for 7.2 points a week": the same number the card that cuts him for an empty spot prints.
 const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null, keepProjected?: string | null) =>
-  `No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}.`;
+  // endSentence: "Keep Gregory Desrosiers Jr." ends on the name's own period, never "Jr.." (#695 class).
+  endSentence(`No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}`);
 
 /**
  * A claim the engine checked and withdrew: the add would only be a stash and
@@ -242,7 +244,13 @@ export function waiverClaims(args: {
     // would not start). With projections known and no open spot, the drop must
     // be someone Sleeper projects for none of the coming weeks, worth less than
     // the add; if nobody fits, the stash is not worth a roster spot.
-    const stash = !empty && !!hurt;
+    // A "thin" upgrade the add would not start this week is a stash too (QA 2026-12-15: Imaginary
+    // Football, a redraft team in a playoff game, was told "add Baker Mayfield, drop Raheim Sanders"
+    // while Sleeper projected Mayfield 17.3 under Bryce Young's 19.1 and Sanders started at FLEX).
+    const addNext = weekProjKnown ? args.projectedOf?.(add.id)?.next ?? 0 : null;
+    const startsNow =
+      addNext != null && starters.some((p) => (args.projectedOf?.(p.id)?.next ?? 0) < addNext);
+    const stash = !empty && (!!hurt || (thin && !startsNow));
     const projKnown = pool.some((p) => p.projected && p.projected.of > 0);
     if (stash && projKnown && startSlack < 1) {
       const idlePool = pool.filter((p) => (p.lost_role || p.no_return) && p.v < addV);
