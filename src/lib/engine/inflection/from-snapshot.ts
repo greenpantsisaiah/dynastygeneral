@@ -10,6 +10,8 @@ import { humanize, type HumanPlayer } from "@/lib/players/cache";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 import type { PlayerSeasonStats } from "@/lib/players/season-stats";
 import { resolveInflections } from "./index";
+import { getPlayerSignalsMap, getTeamSignalsMap } from "@/lib/players/player-signals";
+import { getPlayerHealthMap } from "@/lib/players/player-health";
 import {
   resolveEnrichedPlayers,
   type EnrichedPlayerOptions,
@@ -115,9 +117,14 @@ export async function buildInflectionsFromSnapshot(args: {
     careerUsage,
     draftPickByPlayerId: draftPickByPlayerId ?? new Map(),
     rosterContext: allHumans,
-    playerSignalsMap,
-    teamSignalsMap,
-    playerHealthMap,
+    // The cards read Sleeper usage first; the signal tables only refine a
+    // few rows. A table that can't be read (no Supabase client in an eval
+    // or a test, an outage) reads as no rows here instead of throwing the
+    // whole card set away (2026-12-15: every Coach eval request shipped
+    // inflections []). The priced pool keeps its own fallback.
+    playerSignalsMap: playerSignalsMap ?? (await signalsOrEmpty("player_signals", getPlayerSignalsMap)),
+    teamSignalsMap: teamSignalsMap ?? (await signalsOrEmpty("team_signals", getTeamSignalsMap)),
+    playerHealthMap: playerHealthMap ?? (await signalsOrEmpty("player_health", getPlayerHealthMap)),
   });
 
   const out: InflectionContext[] = [];
@@ -168,4 +175,13 @@ export function rosterHasAgingRb(
     if (typeof sp.age === "number" && sp.age >= 26) return true;
   }
   return false;
+}
+
+async function signalsOrEmpty<K, V>(table: string, read: () => Promise<Map<K, V>>): Promise<Map<K, V>> {
+  try {
+    return await read();
+  } catch (err) {
+    console.error(`[inflection:signals] ${table} unreadable, cards use Sleeper data only: ${(err as Error).message}`);
+    return new Map();
+  }
 }
