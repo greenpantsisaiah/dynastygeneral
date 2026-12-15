@@ -33,6 +33,7 @@ import { previewRecipients, resolveSendMode } from "@/lib/email/send-guard";
 import { WELCOME_SLOT, holdUrl, readSendGate, recordNotice, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { briefFrom } from "@/lib/email/sender";
 import { isDeliverableAddress } from "@/lib/email/recipient";
 import { OPT_OUT, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -147,7 +148,9 @@ export async function buildWelcomeBrief(args: {
     now,
     withCharacter: true,
   });
-  return composeWelcomeFromLeagues({ ...args, leagues, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now });
+  // No pitch for a seat nobody can buy: checkout refuses a full set (409), so the email must not invite it (claims steward on #749).
+  const soldOut = founderProOpen() ? await founderProSoldOut().catch(() => false) : false;
+  return composeWelcomeFromLeagues({ ...args, leagues, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut });
 }
 
 /**
@@ -168,6 +171,8 @@ export function composeWelcomeFromLeagues(args: {
   season: string;
   seasonStartDate?: string | null;
   now: Date;
+  /** Pitch Founder Pro: on sale and seats left. Defaults to `founderProOpen()` (the send path also checks seats). */
+  founderPro?: boolean;
 }): ComposedWelcome {
   const ownerName = briefOwnerName(args.displayName, args.username);
   const model = buildTradeDeskModel({
@@ -188,7 +193,7 @@ export function composeWelcomeFromLeagues(args: {
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
     preview: args.preview,
-    founderPro: founderProOpen(),
+    founderPro: args.founderPro ?? founderProOpen(),
   });
 }
 
