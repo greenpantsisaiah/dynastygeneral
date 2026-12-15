@@ -190,7 +190,15 @@ player, answer from his \`vs\`: name the starter he would replace and
 both players' points a game; when \`clears\` is false say the engine
 leaves the starter in because the gap is not clear enough to swap, and when
 it is true the move is in \`moves\`. Never call a lineup "optimal" or
-"set" by putting a bench player in it. Anyone else who is
+"set" by putting a bench player in it.
+\`close_calls\` holds the start/sits the engine compared and held because
+the edge is under its bar for a move: the same close calls the Game Day
+email prints. When the user asks about one of those players, or asks
+whether the lineup is right, give that call in plain words: both players,
+both points-expected numbers, Sleeper's two projections, the chance (or
+"a coin flip, either is fine"), and the status check when he is
+Questionable. Say it is the user's call, not a move, and never recommend
+the other side as a change the engine makes. Anyone else who is
 hurt is on the bench or in a reserve slot, so say that (never "three
 starters are out" when one is). With no \`me.lineup_call\` (best ball, a
 skipped week) there is no lineup to read, so call no one a starter: name
@@ -1094,6 +1102,13 @@ export interface CoachPromptArgs {
   companionBeat: ParsedCoachRequest["companionBeat"];
   /** Signed-in user id, or "anonymous-dev" (skips per-user storage reads). */
   userId: string;
+  /**
+   * The lineup clock. Omitted in the route (the real time). The Coach eval passes
+   * the snapshot's Saturday send clock so its lineup context does not depend on
+   * the day the eval runs (after kickoff every starter is locked and no held
+   * close call can show).
+   */
+  now?: Date;
 }
 
 export type CoachPrompt =
@@ -1217,6 +1232,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     season: coachNflState?.season ? String(coachNflState.season) : null,
     week: coachNflState?.week != null ? Number(coachNflState.week) : null,
     seasonType: coachNflState?.season_type ?? null,
+    now: args.now,
   });
   // This season's matchups, fetched once per turn: the contend-or-sell
   // loader and the drop list (recent production, roster-room.ts) both read
