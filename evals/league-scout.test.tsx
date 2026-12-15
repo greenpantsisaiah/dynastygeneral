@@ -183,6 +183,26 @@ async function main() {
   }
   check("the landing button names where it lands", copy.SCOUT_BUTTON === "Scout my league" && readFileSync("src/components/scout/scout-username-form.tsx", "utf8").includes("/my-league/"));
 
+  {
+    // The sample under the form (Isaiah 2026-12-15): the page shows a scouted
+    // league before it asks for a username, made-up names, real scout code.
+    const { SampleScout, sampleScout } = await import("../src/components/landing/sample-scout");
+    const sampleHtml = renderToStaticMarkup(<SampleScout />);
+    check("the sample is labeled made-up", sampleHtml.includes(copy.SCOUT_SAMPLE_LABEL) && copy.SCOUT_SAMPLE_LABEL.includes("made-up") && sampleHtml.includes(copy.SCOUT_SAMPLE_LEAGUE));
+    check("no em dashes in the scout sample", !sampleHtml.includes("\u2014"));
+    const sc = sampleScout();
+    const shown = sc.teams.filter((o) => o.rosterId === 2 || o.rosterId === 3);
+    check("both sample opponents carry an angle that names a player", shown.length === 2 && shown.every((o) => o.angles.some((a) => Boolean((a as { player?: string }).player))), shown.map((o) => o.angles.length).join(","));
+    const src = readFileSync("src/components/landing/sample-scout.tsx", "utf8");
+    const names = [...src.matchAll(/(?:label|name): "([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== "You");
+    const { PLAN_CARD_NAMES } = await import("../src/lib/landing/founder-story");
+    const others = ["sample-game-day", "sample-week-results", "sample-teams", "sample-offseason"].map((f) => readFileSync(`src/components/landing/${f}.tsx`, "utf8")).join("\n");
+    const clash = [copy.SCOUT_SAMPLE_LEAGUE, ...names].filter((n) => others.includes(`"${n}"`) || (PLAN_CARD_NAMES.teams as readonly string[]).includes(n) || PLAN_CARD_NAMES.league === n);
+    check("scout sample names appear in no other sample", clash.length === 0, clash.join(", "));
+    const landing = readFileSync("src/app/my-league/page.tsx", "utf8");
+    check("the landing shows the sample after the form", landing.indexOf("<SampleScout />") > landing.indexOf("<ScoutUsernameForm"));
+    check("C-065 is the sample label and note", row("C-065").includes(copy.SCOUT_SAMPLE_LABEL) && row("C-065").includes(copy.SCOUT_SAMPLE_NOTE));
+  }
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }
