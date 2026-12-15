@@ -221,6 +221,14 @@ export async function buildBriefLeagues(args: {
         if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
           const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
           const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
+          // In the fantasy playoffs, a week with no title game (bye, out, consolation) gets no this-week lineup call.
+          let thisWeekCounts = true;
+          if (resultsWeek + 1 >= playoffWeekStart) {
+            const [winners, losers] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]);
+            const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
+            const st = playoffStatus({ playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers, week: resultsWeek + 1 });
+            thisWeekCounts = st.kind === "alive" || st.kind === "unknown";
+          }
           waivers = waiverClaims({
             leagueId: lg.league_id,
             leagueName: base.leagueName,
@@ -244,6 +252,7 @@ export async function buildBriefLeagues(args: {
             }),
             onHold: (h) => waiverHolds.push(h),
             lineupIds: me.starter_player_ids ?? [],
+            thisWeekCounts,
           });
           waiversChecked = true;
         }

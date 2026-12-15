@@ -131,7 +131,10 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     // The hold below names the add and why it waits; the read says what that means, without naming him twice.
     room = `${thin && thin.pos === rankedOut.position ? `Your thinnest room, ${rankedOut.position},` : `Your ${rankedOut.position} room`} has a waiver upgrade the brief holds back this week, so ${lever}.`;
   } else if (hold?.kind === "checked") {
-    room = `No free agent would start for you${thin ? `, ${thin.pos} included` : ""}, so ride your starters: ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : "this week's lever is the lineup, not waivers"}.`;
+    // The checked line says what waivers hold (often a free agent just under the 2-point projection edge),
+    // so the read claims only what that check proves: no claim clears the bar. Never "no free agent would
+    // start" (design-qa on #759: Imaginary Football read that above Geno Smith 1.0 over Bryce Young).
+    room = `No waiver claim clears the bar this week${thin ? `, ${thin.pos} included` : ""}, so ride your starters: ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : "this week's lever is the lineup, not waivers"}.`;
   } else {
     // No claim and no checked line: say only the lever, never a waiver fact the brief did not check.
     room = thin ? `${thin.pos} is your thinnest room; ${lever}${l.kind === "best_ball" ? " there" : ""}.` : `${lever.charAt(0).toUpperCase()}${lever.slice(1)}.`;
@@ -221,7 +224,13 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
   const lineup = l.kind === "best_ball"
     ? endSentence(`Sleeper sets your lineup${where}`)
     : endSentence(`${GAME_DAY_WEEKDAY}'s game-day email sets your lineup${opp ? ` against ${opp}` : where}`);
-  if (hold) return { kind: "hold", text: `Hold: ${hold.line.charAt(0).toLowerCase()}${hold.line.slice(1).replace(/\.$/, "")}. ${lineup}` };
+  if (hold) {
+    // One colon per sentence (design-qa on #759: "Hold: no claim in X: checked ..."): the hold's own
+    // "No claim in X: why" becomes "no claim in X. Why".
+    const m = /^No claim in (.+?): ([\s\S]*)$/.exec(hold.line);
+    const body = m ? `no claim in ${m[1]}. ${m[2].charAt(0).toUpperCase()}${m[2].slice(1)}` : `${hold.line.charAt(0).toLowerCase()}${hold.line.slice(1)}`;
+    return { kind: "hold", text: `Hold: ${body.replace(/\.$/, "")}. ${lineup}` };
+  }
   return { kind: "hold", text: `Hold: no waiver claim named ${here} this week. ${lineup}` };
 }
 
