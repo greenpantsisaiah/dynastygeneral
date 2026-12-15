@@ -148,12 +148,21 @@ async function run() {
         const n = html.split(`${comp.player} ${comp.year}</span>`).length - 1;
         check(`${label}: comparator ${comp.player} ${comp.year} prints at most once`, n <= 1, String(n));
       }
-      const byPos = new Map<string, number>();
-      for (const c of rookies) byPos.set(c.position, (byPos.get(c.position) ?? 0) + 1);
-      for (const [pos, n] of byPos) {
+      // Rookies with the same examples (position, draft tier, lean) share one
+      // block; the rest of that group point to it.
+      const byPos = new Map<string, { n: number; lists: Set<string> }>();
+      for (const c of rookies) {
+        const r = c.resolutions.find((x) => x.window === "rookie_debut");
+        if (!r || r.comparators.length === 0) continue;
+        const e = byPos.get(c.position) ?? { n: 0, lists: new Set<string>() };
+        e.n++;
+        e.lists.add(r.comparators.map((x) => x.player).sort().join("|"));
+        byPos.set(c.position, e);
+      }
+      for (const [pos, { n, lists }] of byPos) {
         if (n < 2) continue;
-        const pointers = html.split(`Comparators for rookie ${pos}s: see `).length - 1;
-        check(`${label}: ${n} rookie ${pos}s share one block and ${n - 1} point to it`, pointers === n - 1, String(pointers));
+        const pointers = (html.match(new RegExp(`Examples for (1st-round|Day 2|Day 3 and undrafted) rookie ${pos}s: see `, "g")) ?? []).length;
+        check(`${label}: ${n} rookie ${pos}s with ${lists.size} distinct example lists, ${n - lists.size} point to a block`, pointers === n - lists.size, String(pointers));
       }
       check(`${label}: week-14 rookie cards print no preseason odds bar`, !/Model leans|% Year-1 breakout<|% Slow start/.test(html.replace(/<details.*?<\/details>/gs, "")));
       check(`${label}: no "no data yet" or "queued for" on a rookie card`, !/no data yet|queued for|V1 PROTOTYPE|[a-z]+_[a-z_]+rate/i.test(html.replace(/<details.*?<\/details>/gs, "")));

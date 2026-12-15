@@ -33,6 +33,7 @@ import {
   ALL_SOURCED_COMPARATORS,
   ROOKIE_SOURCED,
   rookieComparatorsFor,
+  draftTierOf,
 } from "../src/lib/engine/inflection/comparators";
 import { buildInflectionsFromSnapshot } from "../src/lib/engine/inflection/from-snapshot";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
@@ -605,7 +606,7 @@ async function run() {
       }
     }
     check("no rookie comparator appears under two positions", dup === "", dup);
-    check("a position with no curated list shows none (K)", rookieComparatorsFor("K").length === 0);
+    check("a position with no curated list shows none (K)", rookieComparatorsFor("K", 20).length === 0);
     for (const pos of ["QB", "RB", "WR", "TE"] as const) {
       const comps = resolveInflectionWindow(
         "rookie_debut",
@@ -614,6 +615,16 @@ async function run() {
       const own = new Set((ROOKIE_SOURCED[pos] ?? []).map((c) => c.player));
       check(`${pos} rookie shows only ${pos} comparators`, comps.length > 0 && comps.every((c) => own.has(c.player)));
     }
+    // Examples come from the rookie's own draft tier (2026-12-15: every
+    // example was a first-round pick, even for Day 3 picks).
+    for (const pos of ["QB", "RB", "WR", "TE"] as const) {
+      for (const [pick, tier] of [[10, "round1"], [60, "day2"], [180, "day3"]] as const) {
+        const rows = rookieComparatorsFor(pos, pick);
+        const src = new Map((ROOKIE_SOURCED[pos] ?? []).map((r) => [r.player, r.pick]));
+        check(`${pos} pick ${pick}: examples come from ${tier}`, rows.length > 0 && rows.every((r) => draftTierOf(src.get(r.player)) === tier), rows.map((r) => `${r.player} ${src.get(r.player)}`).join(", "));
+      }
+    }
+    check("an undrafted rookie is compared with Day 3 picks", draftTierOf(null) === "day3" && draftTierOf(105) === "day2" && draftTierOf(106) === "day3" && draftTierOf(32) === "round1");
   }
 
   console.log("\n── 10. Volume trends are relative; lead role needs role data (issue #718) ──");
