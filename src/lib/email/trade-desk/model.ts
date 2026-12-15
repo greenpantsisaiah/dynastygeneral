@@ -100,6 +100,8 @@ export interface DeskPlayoff {
   status: PlayoffStatus;
   /** playoffStatusLine for the week ahead. */
   line: string;
+  /** This week's bracket game for the team tiles (alive, bye, consolation): the plain playoffStatusLine and the title-path win chance. */
+  game?: { line: string; win_pct: number | null } | null;
   /** Regular-season seed (1 = top, bracketSeeds, Sleeper's order), the one the bye and the path read. */
   seed?: number | null;
   /** This week's opponent as managerLabel prints it; null on a bye, an open reseed slot or no game. */

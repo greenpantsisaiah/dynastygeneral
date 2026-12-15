@@ -802,6 +802,7 @@ function TeamTileCard({ t, href }: { t: TeamTile; href: string }) {
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent">First move</span> {t.move}
         </p>
       )}
+      {t.game && <p className="mt-1.5 text-sm text-foreground">{t.game}</p>}
       {(t.playoff || t.title) && (
         <div className="mt-3 grid grid-cols-2 gap-4">
           {t.playoff && <OddsMeter label="Playoffs" value={t.playoff} tone="success" />}
