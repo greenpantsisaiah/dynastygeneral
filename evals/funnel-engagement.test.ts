@@ -121,7 +121,7 @@ async function main() {
     paid: null,
     checkouts: null,
     offerOpen: true,
-    messageTestSinceMs: 0,
+    cleanSinceMs: 0,
   };
   const ev = (hh: string, event: FunnelRow["event"], visit_id: string, extra: { device?: string; in_app?: boolean } = {}) => ({
     created_at: D(hh),

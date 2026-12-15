@@ -18,7 +18,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/one-free-agent-pick.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -64,7 +64,7 @@ async function main() {
   check("a player with his own row keeps his own number and no pointsFrom", r6[1]?.pointsFrom === null && r6[1].points === 11.6, r6[1]);
 
   console.log("\n2. Real-league snapshot: the brief's claim and the lineup fix name one player");
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {
@@ -114,7 +114,7 @@ async function main() {
     const judkins = europa.fixes.find((f) => f.starter?.name === "Quinshon Judkins");
     check("Europa: Judkins's hole goes to the free agent projected 9.2, over the bench fit projected 3.9", judkins?.freeAgent?.name === "Raheim Sanders" && !judkins.replacement && judkins.freeAgent.overBench?.name === "Brian Thomas Jr." && !judkins.freeAgent.pointsFrom, judkins?.freeAgent);
     const { benchWhy: bw } = await import("../src/lib/email/game-day/panel");
-    check("Europa: the move says why, with his own projection printed as his", bw(judkins!) === "projected 9.2 points to Brian Thomas Jr.'s 3.9", bw(judkins!));
+    check("Europa: the move says why, each projection once with its player named", bw(judkins!) === "your best bench fit, Brian Thomas Jr., is projected 3.9" && /projected 9\.2 points this week/.test(judkins!.freeAgent!.reason), bw(judkins!));
     // A hole whose bench fit is within SWAP_GAP_PTS stays on the bench: Dynasty Disasters' empty QB.
     const dd = res.panel.leagues.find((l) => l.leagueName === "Dynasty Disasters")!;
     const emptyQb = dd.fixes.find((f) => f.kind === "empty" && f.slot === "QB");

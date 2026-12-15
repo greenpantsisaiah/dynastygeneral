@@ -178,5 +178,60 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   check("postureSeason: unknown bracket gives nothing", postureSeason({ verdict: null, teams: 12, bracket: { kind: "unknown", round: 1, opponentRosterId: null, final: false } }) === null);
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+// Every sentence of every tile line starts with a capital, on the real-league snapshot (design-qa on #692:
+// 12 Man. printed "Title window opens 2028. thin at RB ..." when the weakest room led the sentence).
+// Synthetic shapes first (each phrase that can lead), then every real league through the welcome path.
+console.log("\n7. Capitalization: whatever phrase leads");
+{
+  const base: LeagueCharacter = { ...red, strongest: null, weakest: null };
+  const shapes: Array<[string, LeagueCharacter]> = [
+    ["weakest room only", { ...base, weakest: { position: "RB", rank: 10, total: 12 } }],
+    ["strongest room only", { ...base, strongest: { position: "WR", rank: 2, total: 10 } }],
+    ["standing only", base],
+    ["both rooms", red],
+  ];
+  const startsEachSentence = (t: string) => t.split(/(?<=\.) /).every((x) => /^[A-Z0-9]/.test(x));
+  for (const [name, c] of shapes) {
+    const line = characterLine(c) ?? "";
+    check(`${name}: every sentence starts with a capital`, startsEachSentence(line), line);
+    check(`${name}: dynasty headline then sentence`, startsEachSentence(characterLine({ ...c, kind: "dynasty", posture: dyn.posture }) ?? ""), characterLine({ ...c, kind: "dynasty", posture: dyn.posture }) ?? "");
+  }
+}
+
+async function realSnapshotCaps() {
+  const { listRealLeagueSnapshots, loadRealLeagueSnapshot } = await import("./fixtures/real-leagues/load");
+  const { installSnapshotFetch } = await import("../scripts/lib/snapshot-replay");
+  const { buildWelcomeBrief } = await import("../src/lib/email/welcome-send");
+  const origError = console.error;
+  const origWarn = console.warn;
+  console.error = () => {};
+  console.warn = () => {};
+  const rows: Array<[string, string]> = [];
+  for (const username of listRealLeagueSnapshots()) {
+    const snapshot = loadRealLeagueSnapshot(username, { allowStale: true });
+    const restore = installSnapshotFetch(snapshot);
+    try {
+      const b = await buildWelcomeBrief({
+        username, displayName: snapshot.user.display_name, tier: "pro", appUrl: "https://dynastygeneral.app",
+        unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?u=x", mailingAddress: "1 Sample Street, Chicago, IL",
+        logTag: "eval", now: new Date(snapshot.captured_at),
+      });
+      if ("error" in b) continue;
+      for (const t of b.tiles) if (t.note) rows.push([`${username} / ${t.leagueName}`, t.note]);
+    } finally {
+      restore();
+    }
+  }
+  console.error = origError;
+  console.warn = origWarn;
+  check("real leagues: at least one tile line read", rows.length > 0, `${rows.length}`);
+  for (const [who, note] of rows) {
+    const bad = note.split(/(?<=\.) /).filter((x) => !/^[A-Z0-9]/.test(x));
+    check(`real ${who}: every tile sentence starts with a capital`, bad.length === 0, bad.join(" | "));
+  }
+}
+
+realSnapshotCaps().then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+});

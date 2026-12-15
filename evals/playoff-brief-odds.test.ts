@@ -20,7 +20,7 @@
  * Run: npx tsx --tsconfig tsconfig.json evals/playoff-brief-odds.test.ts
  */
 
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import type { SleeperBracketEntry, SleeperLeague, SleeperMatchup, SleeperPlayer } from "../src/lib/sleeper/schemas";
 import type { DeskLeague } from "../src/lib/email/trade-desk/model";
@@ -52,7 +52,7 @@ async function main() {
   }
   check("the game chance is scoped to the bracket sim", /simulateBracket/.test(predictionType(PLAYOFF_GAME_TYPE)?.metric ?? ""));
 
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   const players = new Map(Object.entries(snap.players as Record<string, SleeperPlayer>));
   const restore = installSnapshotFetch(snap);
   const quiet = console.error;
@@ -128,7 +128,7 @@ async function main() {
  *   - a one-league email never reads "in all 1 league".
  */
 async function wholeEmail() {
-  const base = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const base = loadRegularSeasonSnapshot();
   const frame = (keep: (name: string) => boolean, regular: (name: string) => boolean) => {
     const s = JSON.parse(JSON.stringify(base)) as typeof base;
     s.captured_at = "2026-12-01T14:00:00.000Z";

@@ -18,7 +18,7 @@ All faults land in one deduped incident log (`src/lib/ops/incidents.ts`, Upstash
 | Source | How it is captured |
 |---|---|
 | `server_error` | `onRequestError` in `src/instrumentation.ts` (every uncaught server error that is our fault, by route; `classifyRequestError` in `src/lib/ops/request-errors.ts` keeps framework control flow and requests naming a Server Action this deploy does not have, which are scanner POSTs or deploy skew, out of this log and out of the tripwire count, incident #654) |
-| `logged_error` | Every tagged `console.error("[stage]", err)`, mirrored by the console capture installed in `register()` |
+| `logged_error` | Every tagged `console.error("[stage]", err)`, mirrored by the console capture installed in `register()`. Test traffic logs `console.warn` instead: a journey sign-in link spent by an overlapping journey run is tagged at mint (`journeyLinkTag` in `src/lib/auth/journey-signin.ts`) and stays out of the log; a real user's failed link still records `auth:confirm` (incident #653) |
 | `integrity` | Each severe engine-integrity issue on the hub, one incident per kind |
 | `cron` | `withCronIncidents` around every cron: a throw or 5xx records an incident; a clean run stamps a heartbeat |
 | `client_error` | The app error boundaries post to `/api/ops/client-error` when a page crashes in the browser (same-origin only, 10 per minute per IP, route ids collapsed, at most 25 new client fingerprints per hour; the rest group under `client_error / overflow`) |

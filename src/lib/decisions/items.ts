@@ -17,6 +17,7 @@
  * writes every sentence once, with the same copy functions the email uses,
  * so the email and /home cannot word a decision two ways.
  */
+import { endSentence } from "@/lib/voice/end-sentence";
 import type { AskLadder } from "@/lib/strategy/verdict/ask";
 import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { decisionItemId, tradeItemId } from "./ids";
@@ -457,7 +458,7 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       flip = "It becomes a move when a team runs short at a position you can sell into.";
     } else if (n < 2) {
       reason = `${n === 0 ? "None" : "Only one"} of the three analysts would sell ${c.player.name} on his own.`;
-      flip = `It becomes a move when two of the three would sell ${c.player.name}.`;
+      flip = `It becomes a move when two of the three would sell ${endSentence(c.player.name)}`;
     } else if (c.buyers.filter(isShortAt).length === 0) {
       reason = `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
       flip = `It becomes a move when a team runs short at ${c.player.position}, after an injury or a trade.`;

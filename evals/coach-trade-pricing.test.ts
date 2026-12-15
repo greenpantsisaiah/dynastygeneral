@@ -15,7 +15,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/coach-trade-pricing.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { futurePickPriceList } from "../src/lib/players/value-mode";
 import { roleOpenings } from "../src/lib/players/role-opening";
@@ -74,7 +74,7 @@ async function main() {
   check("standing labels", standingLabel(1, 12) === "1st of 12" && standingLabel(12, 12) === "12th of 12" && standingLabel(2, 12) === "2nd of 12");
 
   console.log("\n2. Isaiah's exact question on the real-league snapshot");
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   // The snapshot (Dec 4) predates the news; Sleeper tagged Montgomery IR on Dec 9.
   (snap.players as Record<string, { injury_status?: string | null }>)[MONTGOMERY].injury_status = "IR";
   installSnapshotFetch(snap);
@@ -127,7 +127,7 @@ async function main() {
   );
 
   const sweat = payload.opponents.find((o) => o.roster_id === SWEAT_ROSTER);
-  // Records pinned to the committed snapshot (refreshed 2026-12-12). Update on each refresh.
+  // Records pinned to the committed snapshot (refreshed 2026-12-12). Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
   check("Sweat91's record ships (11-2 on the snapshot)", sweat?.record === "11-2", sweat?.record);
   check("Sweat91's standing ships: 1st of 12, in a playoff spot", sweat?.standing === "1st of 12" && sweat?.in_playoff_spot === true, `${sweat?.standing} ${sweat?.in_playoff_spot}`);
   check("every opponent carries a record and standing", payload.opponents.every((o) => !!o.record && !!o.standing));
