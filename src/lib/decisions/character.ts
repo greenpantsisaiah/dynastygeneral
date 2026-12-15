@@ -53,7 +53,15 @@ export interface LeagueCharacter {
     wins: number;
     losses: number;
     ties: number;
+    /** Bracket round being played this week. */
+    round: number;
     title_pct: number | null;
+    /**
+     * This week's bracket game (`playoffStatusLine`), with the live-bracket
+     * chance to win it on the title path (`matchup_win_odds@v2`). Null when
+     * the team has no game this week (out, champion).
+     */
+    game: { line: string; win_pct: number | null } | null;
   } | null;
 }
 
@@ -70,6 +78,8 @@ export function buildLeagueCharacter(args: {
   bracket?: PlayoffStatus | null;
   /** This team's live-bracket title odds (title_odds@v3) when the bracket sim ran (#615). */
   bracketTitlePct?: number | null;
+  /** This week's bracket game line (`playoffStatusLine`) and its win chance, when the team plays. */
+  bracketGame?: { line: string; win_pct: number | null } | null;
   /** The classifier's read when the caller already ran it (build-brief does, for the plan section). */
   posture?: RosterPosture | null;
   /** This team's build (classifyLeagueBuilds): the rooms the build line is written from. Null prints no room call. */
@@ -120,7 +130,9 @@ export function buildLeagueCharacter(args: {
       wins: mine.wins,
       losses: mine.losses,
       ties: mine.ties,
+      round: b.round,
       title_pct: onPath && args.bracketTitlePct != null ? args.bracketTitlePct : null,
+      game: b.kind === "alive" || b.kind === "bye" || b.kind === "consolation" ? (args.bracketGame ?? null) : null,
     };
   }
   return { kind: args.kind, posture, strongest, weakest, me, rival, bracket };
@@ -245,9 +257,9 @@ function bracketPhrase(b: NonNullable<LeagueCharacter["bracket"]>): string {
   const a = /^(8|11|18)\b|^8\d/.test(r) ? "an" : "a";
   switch (b.kind) {
     case "alive":
-      return `${a} ${r} playoff team, still in the title race`;
     case "bye":
-      return `${a} ${r} playoff team with a first-round bye`;
+      // The bye itself (round-aware) is the game line's (`playoffStatusLine`), said once.
+      return `${a} ${r} playoff team, still in the title race`;
     case "champion":
       return `league champion at ${r}`;
     default:
@@ -302,14 +314,6 @@ export function rivalLine(c: LeagueCharacter): string | null {
  * (Isaiah 2026-11-28 on the prose tiles: "pure text, not data or fun").
  * Every number is read off `LeagueCharacter`; nothing is re-derived here.
  */
-const PLAYOFF_NOTE: Record<NonNullable<LeagueCharacter["bracket"]>["kind"], string> = {
-  alive: "In the playoffs",
-  bye: "In the playoffs, first-round bye",
-  champion: "League champion",
-  consolation: "In the consolation bracket",
-  eliminated: "Out of the playoffs",
-};
-
 export interface TeamTile {
   leagueId: string;
   leagueName: string;
@@ -325,10 +329,14 @@ export interface TeamTile {
   move?: string | null;
   /** Probabilities 0..1 with display text from `fmtPct`. */
   playoff: { pct: number; label: string } | null;
-  /** In a fantasy playoff week, where the team sits in place of playoff odds ("In the playoffs"). */
-  playoffNote?: string | null;
-  /** In a playoff week with no title odds: why the title cell is empty. */
-  titleNote?: string | null;
+  /**
+   * In a fantasy playoff week: the tile is a bracket read. Playoff odds are
+   * gone (the field is set), title odds show only on the title path, and the
+   * sentence carries the record and where the team sits (#324).
+   */
+  inBracket?: boolean;
+  /** This week's bracket game, with the chance to win it when known ("Playoffs, round 1 vs X: win and you advance. 80% to win it."). */
+  game?: string | null;
   title: { pct: number; label: string } | null;
   best: RoomRead | null;
   thinnest: RoomRead | null;
@@ -353,6 +361,11 @@ export interface TeamTile {
 
 const KIND_CHIP: Record<LeagueKind, string> = { dynasty: "Dynasty", keeper: "Keeper", redraft: "Redraft", best_ball: "Best ball" };
 
+/** "Playoffs, round 1 vs X: win and you advance. 80% to win it." The game line is `playoffStatusLine`'s; the chance prints through `fmtPct`. */
+function gameLine(g: { line: string; win_pct: number | null }): string {
+  return g.win_pct != null ? `${g.line} ${fmtPct(g.win_pct)} to win it.` : g.line;
+}
+
 export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacter): TeamTile | null {
   const me = c.me;
   if (!me && !c.strongest && !c.posture && !c.bracket) return null;
@@ -368,8 +381,8 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
     note,
     move: null,
     playoff: me ? pct(me.playoff_pct) : null,
-    playoffNote: !me && c.bracket ? PLAYOFF_NOTE[c.bracket.kind] : null,
-    titleNote: !me && c.bracket ? (c.bracket.kind === "champion" ? "Won the league" : c.bracket.kind === "alive" || c.bracket.kind === "bye" ? null : "Out of the title race") : null,
+    inBracket: !me && !!c.bracket,
+    game: !me && c.bracket?.game ? gameLine(c.bracket.game) : null,
     title: me ? pct(me.title_pct) : bracketTitle != null ? pct(bracketTitle) : null,
     best: c.strongest,
     thinnest: c.weakest,

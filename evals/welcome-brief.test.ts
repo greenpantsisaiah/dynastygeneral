@@ -5,6 +5,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/welcome-brief.test.ts
  */
+import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
@@ -210,7 +211,18 @@ async function main() {
         } else {
           check(`${tag}: no title odds off the title path`, !t?.title, t?.title?.label);
         }
-        check(`${tag}: playoffs cell says where the team sits, not "No odds yet"`, !w.html.includes("No odds yet") && !!t?.playoffNote, t?.playoffNote ?? "none");
+        check(`${tag}: no "No odds yet" in a bracket tile`, !w.html.includes("No odds yet") && !/no odds yet/i.test(w.text));
+        const k = one.playoff!.status.kind;
+        const plays = k === "alive" || k === "bye" || k === "consolation";
+        check(`${tag}: this week's game ${plays ? "is named" : "is absent (no game)"}`, plays ? !!t?.game && t.game.startsWith(one.playoff!.game!.line) : !t?.game, t?.game ?? "none");
+        const gw = one.playoff?.odds?.game_win_pct ?? null;
+        if (k === "alive" && gw != null) check(`${tag}: the game carries its printed win chance`, !!t?.game?.includes(`${fmtPct(gw)} to win it`), t?.game ?? "none");
+        if (k === "bye") check(`${tag}: "first-round" only in round 1`, (one.playoff!.status.round <= 1) === /first-round/i.test(t?.game ?? ""), t?.game ?? "none");
+        check(`${tag}: the bye is said once`, (([t?.note ?? "", t?.game ?? ""].join(" ").match(/\bbye\b/gi)) ?? []).length <= 1, `${t?.note} / ${t?.game}`);
+        const tiles = [t?.note ?? "", t?.game ?? ""].join(" ").toLowerCase();
+        check(`${tag}: each fact once (no repeated "title race")`, (tiles.match(/title race/g) ?? []).length <= 1, tiles);
+        check(`${tag}: the intro promises only what the email holds`, (!/best and thinnest rooms/.test(w.text) || !!(t?.best || t?.thinnest)) && (!/rival to watch/.test(w.text) || /rival/i.test(w.text.split("YOUR TEAM")[1] ?? "")) && (!/first call worth making/.test(w.text) || w.text.includes("YOUR FIRST CALL")), w.text.split("\n").slice(2, 5).join(" / "));
+        check(`${tag}: no trade promise to a playoff-week signup`, !w.text.includes("trades worth trying"));
         const rec = `${one.character?.bracket?.wins}-${one.character?.bracket?.losses}`;
         check(`${tag}: the note carries the record`, !!t?.note && t.note.includes(rec), t?.note ?? "none");
       }
