@@ -481,7 +481,7 @@ async function lineupPageJourney(page, width, id, nameRe) {
  * SWEEP_SKIP.
  */
 const SWEEP_PUBLIC = [
-  "/", "/pricing", "/how-it-works", "/built-by", "/changelog", "/methodology",
+  "/", "/offseason", "/pricing", "/how-it-works", "/built-by", "/changelog", "/methodology",
   "/library", "/library/:first", "/scoreboard", "/scoreboard/methodology",
   "/vs-fantasypros", "/privacy", "/terms", "/login", "/connect", "/scout",
   "/my-league", "/my-league/:user", "/share/ev-bank",
