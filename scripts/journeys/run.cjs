@@ -870,6 +870,41 @@ const JOURNEYS = [
       return problems;
     },
   },
+  {
+    id: "scout-ad-lands",
+    pillar: "marketing-site",
+    story: "A manager taps the 'Scout every team' ad in Meta's in-app browser, types a Sleeper username, and sees an answer right away, then every team in the league (#591, #758).",
+    async run(page) {
+      const problems = [];
+      // The scout ad's visitors arrive in Facebook's in-app browser (99 of 105 on Dec 15).
+      await page.setExtraHTTPHeaders({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0.0.0;FBBV/0;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBSS/3;FBLC/en_US]" });
+      await open(page, "/my-league?utm_source=journey&utm_campaign=scout-check", { waitUntil: "networkidle", timeout: 60_000 });
+      const form = page.locator("form").first();
+      await form.locator("input[name=username]").fill(USER);
+      const button = form.locator("button[type=submit]");
+      await Promise.all([page.waitForURL(/\/my-league\/[^/?]+/, { waitUntil: "commit", timeout: 30_000 }).catch(() => {}), button.click()]);
+      // Within a second of the tap the visitor sees the scouting line or the scouted league, never the frozen form.
+      const shown = await page
+        .waitForFunction(
+          () => /^Scouting .+'s leagues$/.test(document.querySelector('[data-testid="scouting-line"]')?.textContent?.trim() || "") || /, scouted\.$/.test(document.querySelector("h1")?.textContent?.trim() || ""),
+          null,
+          { timeout: 1_500 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      if (!shown) problems.push("1.5 s after the tap there is no scouting line and no scouted league on screen");
+      const b = await built(page);
+      if (b) problems.push(`/my-league/${USER}: ${b}`);
+      const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+      if (!/, scouted\.$/.test(h1)) problems.push(`scouted page headline reads "${h1}"`);
+      if (new URL(page.url()).searchParams.get("utm_campaign") !== "scout-check") problems.push("utm tags dropped on the way to the scouted league");
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(p);
+      }
+      return problems;
+    },
+  },
 ];
 
 (async () => {

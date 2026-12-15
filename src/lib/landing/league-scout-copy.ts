@@ -56,3 +56,20 @@ export function scoutProblemText(reason: "no_user" | "no_leagues" | "sleeper_dow
 export const SCOUT_SAMPLE_LABEL = "Sample · made-up dynasty league";
 export const SCOUT_SAMPLE_LEAGUE = "Cold Tub Dynasty";
 export const SCOUT_SAMPLE_NOTE = "Two of the nine opponents, and how to beat each.";
+
+/**
+ * The line a visitor sees the moment they send a username: on the button and
+ * on the loading screen of the scouted league (issue #758: a cold scout took
+ * 4.3 s to first byte with nothing on screen in Meta's in-app browser).
+ * One line, so the tap and the wait read as one step.
+ */
+export function scoutingLine(username: string): string {
+  const name = username.trim();
+  return name ? `Scouting ${name}'s leagues` : "Scouting your leagues";
+}
+
+/** Under the loading line: what the wait is doing, no promised duration. */
+export const SCOUTING_NOTE = "Reading every roster from Sleeper and ranking each room against the league.";
+
+/** A cold scout slower than this logs `[my-league:slow]` (issue #758). */
+export const SCOUT_SLOW_MS = 3000;

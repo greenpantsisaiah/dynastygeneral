@@ -597,7 +597,7 @@ export const PILLARS: Pillar[] = [
         passes_when: "The landing asks only for a Sleeper username; the result shows every roster with yours first, the builds map, the room grid, and per opponent only angles backed by a room rank or the plan; no title-race team reads as a seller; trade moves never read as now after the deadline; the email ask comes after the read and keeps the ad's utm tags.",
         status: "partial",
         test: "evals/league-scout.test.tsx",
-        gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; no browser journey walks /my-league at 390px on production yet.",
+        gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; the browser journey (scripts/journeys/run.cjs, scout-ad-lands) types a username at 390px and desktop with Facebook's in-app user agent and checks the scouting line shows within 1.5 s of the tap (#758), but does not check the room grid or angles in the browser.",
       },
       {
         id: "offseason-ad-lands",
