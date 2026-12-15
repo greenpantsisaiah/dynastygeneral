@@ -20,7 +20,7 @@
  * `player_signals.draft_pick_no` directly; consume this map.
  */
 
-import { adminClientOrNull } from "@/lib/supabase/admin";
+import { getAdminClient } from "@/lib/supabase/admin";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const PAGE = 1000;
@@ -34,8 +34,7 @@ let cache: Cached | null = null;
 let inflight: Promise<Map<string, number>> | null = null;
 
 async function fetchAll(): Promise<Map<string, number>> {
-  const sb = adminClientOrNull("draft-capital");
-  if (!sb) return new Map();
+  const sb = getAdminClient();
   const out = new Map<string, number>();
   let from = 0;
   for (;;) {

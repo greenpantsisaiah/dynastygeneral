@@ -8,10 +8,10 @@
  * ev_bank, and the catch dropped all of it. Any signal-table hiccup in
  * production would have done the same.
  *
- * Fix: the optional signal readers (player_signals, team_signals,
- * player_health, draft capital) read "no rows" when the admin client is
- * missing, like their query-error path (`adminClientOrNull`), and the
- * inflection build has its own try so it cannot take ev_bank with it.
+ * Fix: the inflection build reads an unreadable signal table as no rows
+ * (the cards run on Sleeper usage first), and Coach builds the cards in
+ * their own try so they cannot take ev_bank with them. The priced pool's
+ * own market fallback on the same failure is unchanged.
  *
  * This check builds the real Coach prompt for every izzydabomb league on
  * the real-league snapshot with no Supabase env and fails on an empty
@@ -34,20 +34,8 @@ async function main() {
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  console.log("1. Signal readers read no rows without an admin client");
-  const { getPlayerSignalsMap, getTeamSignalsMap } = await import("../src/lib/players/player-signals");
-  const { getPlayerHealthMap } = await import("../src/lib/players/player-health");
-  const { getDraftPickMap } = await import("../src/lib/players/draft-capital");
   const quiet = { warn: console.warn, error: console.error };
-  console.error = () => {};
-  const reads = await Promise.allSettled([getPlayerSignalsMap(), getTeamSignalsMap(), getPlayerHealthMap(), getDraftPickMap()]);
-  Object.assign(console, quiet);
-  for (const [i, name] of ["player_signals", "team_signals", "player_health", "draft capital"].entries()) {
-    const r = reads[i];
-    check(`${name} resolves to an empty map`, r.status === "fulfilled" && r.value.size === 0, r.status === "rejected" ? String(r.reason) : undefined);
-  }
-
-  console.log("\n2. Real Coach prompt, every league, no Supabase env");
+  console.log("1. Real Coach prompt, every league, no Supabase env");
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
   installSnapshotFetch(snap, { sleeperWeeks: true });
   const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
