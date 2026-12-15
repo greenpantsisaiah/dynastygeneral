@@ -21,7 +21,7 @@
  */
 
 import { buildBriefLeagues } from "@/lib/email/build-brief";
-import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
+import { buildTradeDeskModel, type BriefTier, type DeskLeague, type DeskPlayoff } from "@/lib/email/trade-desk/model";
 import {
   buildDecisionItems,
   type ClaimItem,
@@ -150,7 +150,7 @@ export function composeWeekDecisions(args: {
   emailedTrades: TradeItem[];
   /** The lineup desk, so a "checked waivers" line shows only where nothing else moves. */
   lineups?: LineupDesk | null;
-}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[] } {
+}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[]; playoffs: Record<string, DeskPlayoff | null> } {
   const model = buildTradeDeskModel({
     ownerName: args.ownerName,
     tier: args.tier,
@@ -188,7 +188,10 @@ export function composeWeekDecisions(args: {
   const moved = (leagueId: string) =>
     items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
   const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !moved(h.leagueId));
-  return { items, digest, holds };
+  // Each league's bracket line as the email prints it (the model adds the date trades reopen), so the
+  // league page strip and the brief's week table read one object (#719).
+  const playoffs = Object.fromEntries(model.leagues.map((l) => [l.leagueId, l.playoff ?? null]));
+  return { items, digest, holds, playoffs };
 }
 
 export type LineupRow = LineupDesk["rows"][number];
