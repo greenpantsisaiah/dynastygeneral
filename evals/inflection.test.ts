@@ -730,6 +730,15 @@ async function run() {
     const finish = (r: typeof meyers) => r?.signals.find((x) => x.name === "Recent WR finish")?.observation;
     check("Meyers's card shows the finishes behind the label", finish(meyers) === "WR32 last season, WR19 the season before (PPR points).", finish(meyers));
     check("Adams's card shows his WR1 finishes", finish(adams) === "WR9 last season, WR11 the season before (PPR points).", finish(adams));
+    // The tally counts only the evidence rows: Meyers's card shows 6 rows,
+    // the header counts 5 (2 validated, 1 partial, 2 missing), as before #741.
+    check("the finish row is not counted in the evidence tally", meyers != null && meyers.signals.length === 6 && meyers.confidence_summary.text.startsWith("2 of 5 signals validated"), meyers?.confidence_summary.text);
+    // One receiver, one finish in every league: a second league whose
+    // rosters hold none of the other receivers reads the same finish and
+    // label, because finishes rank the whole season file, not the rosters.
+    const otherSnap = { rosters: [{ is_me: true, player_ids: ["5947", "2133"] }] } as unknown as LeagueSnapshot;
+    const other = await buildInflectionsFromSnapshot({ snap: otherSnap, playersMap: allPlayers, playerSignalsMap: new Map(), teamSignalsMap: new Map(), playerHealthMap: new Map(), prevSeasonStats: seasonMap("2025"), prevPrevSeasonStats: seasonMap("2024") });
+    check("a second league with other rosters reads the same finishes and labels", ["5947", "2133"].every((id) => finish(wrCard(other, id)) === finish(wrCard(realCards, id)) && wrCard(other, id)?.story_a_label === wrCard(realCards, id)?.story_a_label));
     check("no finish data, no finish row", wrCard(bare, "5947")?.signals.every((x) => x.name !== "Recent WR finish") === true);
 
     // The ranker itself.

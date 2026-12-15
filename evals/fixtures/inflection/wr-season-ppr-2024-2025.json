@@ -1,5 +1,5 @@
 {
-"source": "nflverse stats_player_reg_<season>.csv (CC-BY 4.0), position WR, fantasy_points_ppr; Sleeper ids matched by name to the izzydabomb real-league snapshot, else nflverse:<gsis id>",
+"source": "nflverse stats_player_reg_<season>.csv (CC-BY 4.0), position WR, fantasy_points_ppr; Sleeper ids matched by name to the izzydabomb real-league snapshot, else nflverse:<gsis id>. Production ranks on Sleeper pts_ppr, which can differ slightly from nflverse fantasy_points_ppr near the WR12 line (2025: Adams WR9 at 222.9, WR12 at 219.9).",
 "seasons": {
 "2024": [
 {

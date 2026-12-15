@@ -460,7 +460,9 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
   });
 
   // The finish that decides the upside story, shown so the label is
-  // checkable. Neutral: it names the role, it does not move the odds.
+  // checkable. It names the role, not evidence for either story: it moves
+  // neither the odds nor the evidence tally (design-qa on #741).
+  const evidence = [...signals];
   const finishes = [
     p.prev_season_wr_finish != null ? `WR${p.prev_season_wr_finish} last season` : null,
     p.prev_prev_season_wr_finish != null ? `WR${p.prev_prev_season_wr_finish} the season before` : null,
@@ -475,7 +477,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
     });
   }
 
-  const { pA, pB } = blendPrior(0.35, signals, 0.4);
+  const { pA, pB } = blendPrior(0.35, evidence, 0.4);
   // Only a receiver with a WR1 season (a top-12 WR finish in PPR points)
   // in one of the last two seasons gets "continued WR1 production" as his
   // upside story; anyone else, or a receiver with no finish data, keeps
@@ -494,7 +496,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
     story_b_label: "Cliff",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
-    confidence_summary: confidenceSummary(signals),
+    confidence_summary: confidenceSummary(evidence),
     signals,
     comparators: wrComps,
     headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, wr1 ? "Continued WR1" : storyA, "Cliff"),
