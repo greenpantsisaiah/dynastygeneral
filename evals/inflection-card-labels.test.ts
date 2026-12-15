@@ -205,6 +205,15 @@ async function main() {
   for (const x of all.filter((y) => y.r.window === "rookie_debut" && y.r.in_season_read?.rank_line)) {
     check(`${x.card.player_name} (${x.league}): a rank among rookies prints only from 3 games`, x.r.in_season_read!.games_played >= 3, String(x.r.in_season_read!.games_played));
   }
+  // Games left scale by how often he has played (design-qa round 3: Robert
+  // Henry Jr., 1 game and 0% of snaps, read 18%; Cade Klubnik, 1 game, 16%).
+  for (const n of ["Robert Henry Jr.", "Cade Klubnik"]) {
+    const cards = all.filter((x) => x.card.player_name === n && x.r.window === "rookie_debut" && x.r.in_season_read);
+    check(`${n} is on the snapshot in season (teeth)`, cards.length > 0, String(cards.length));
+    for (const x of cards) check(`${n} (${x.league}, ${x.r.in_season_read!.games_played} game) reads the 5% floor`, x.r.p_story_a <= 0.05, String(x.r.p_story_a));
+  }
+  const black = all.find((x) => x.card.player_name === "Kaelon Black" && x.r.window === "rookie_debut");
+  check("Kaelon Black (5.6 against a 6.8 line, plays every week) still reads about 10%", !!black && black.r.p_story_a >= 0.06 && black.r.p_story_a <= 0.15, String(black?.r.p_story_a));
   const hibner = named("Matt Hibner");
   if (hibner) check("Hibner (2.4 points a game, 3rd of 9 rookie TEs) does not lean breakout", hibner.r.p_story_a < 0.35, String(hibner.r.p_story_a));
   for (const x of all.filter((y) => y.r.window === "rookie_debut" && y.r.in_season_read)) {

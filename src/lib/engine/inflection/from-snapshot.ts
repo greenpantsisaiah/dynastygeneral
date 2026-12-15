@@ -91,6 +91,16 @@ export async function buildInflectionsFromSnapshot(args: {
   // The startable line at each position: a rookie's breakout is measured
   // against a starter's output in this league, not only against rookies.
   const lines = leagueStartableLines({ snap, playersMap, statsById: currentSeasonStats, scoring });
+  // His NFL team's games so far: the most games any rostered player on that
+  // team has played (a rookie's share of them scales his games left).
+  const teamGames = new Map<string, number>();
+  for (const r of snap.rosters) {
+    for (const id of r.player_ids ?? []) {
+      const team = playersMap.get(id)?.team;
+      const gp = currentSeasonStats?.get(id)?.games_played ?? 0;
+      if (team && gp > (teamGames.get(team) ?? 0)) teamGames.set(team, gp);
+    }
+  }
 
   // League-wide rostered humans become the resolver's roster context
   // (drives same-team-same-position for successor / position-room
@@ -150,7 +160,11 @@ export async function buildInflectionsFromSnapshot(args: {
             scoring,
             peerStats: rookiePeers.get(inputs.position) ?? [],
             line: lines.get(inputs.position) ?? null,
-            gamesLeft: gamesLeftThisSeason(seasonClock, stats?.games_played ?? 0),
+            gamesLeft: gamesLeftThisSeason(
+              seasonClock,
+              stats?.games_played ?? 0,
+              teamGames.get(String(playersMap.get(id)?.team ?? "")) ?? null,
+            ),
           }),
         };
       }

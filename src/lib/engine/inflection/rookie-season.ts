@@ -165,20 +165,30 @@ export function buildRookieSeason(args: {
   };
 }
 
-/** The printed-odds floor and ceiling (5% / 95%), as `formatOdds` holds simulated chances. */
+/** The card's floor and ceiling for this read (5% / 95%). */
 export const ODDS_FLOOR = 0.05;
 
 /** Regular-season weeks in the NFL schedule (17 games, one bye). */
 export const NFL_REGULAR_WEEKS = 18;
 
 /**
- * Games he has left this regular season, from the clock: the current week
- * counts as left. Assumes he plays each one (a bye or a missed game makes
- * the read slightly generous). Zero once the regular season is over.
+ * Games he is expected to play in the rest of the regular season: the
+ * weeks left on the clock (the current week counts as left, capped at 17
+ * games), times the share of his team's games he has played so far. A
+ * rookie who has played 1 of his team's 14 games is expected to play about
+ * a third of a game more, not all of them (design-qa round 3 on #743:
+ * Robert Henry Jr., 0% of snaps, read 18%). Zero once the regular season is
+ * over. Byes are not counted (slightly generous).
  */
-export function gamesLeftThisSeason(clock: SeasonClock | null | undefined, gamesPlayed: number): number {
+export function gamesLeftThisSeason(
+  clock: SeasonClock | null | undefined,
+  gamesPlayed: number,
+  teamGames?: number | null,
+): number {
   if (!clock || clock.seasonType !== "regular" || clock.week == null) return 0;
-  return Math.max(0, Math.min(NFL_REGULAR_WEEKS - clock.week + 1, 17 - gamesPlayed));
+  const weeks = Math.max(0, Math.min(NFL_REGULAR_WEEKS - clock.week + 1, 17 - gamesPlayed));
+  const played = teamGames != null && teamGames > 0 ? Math.min(gamesPlayed / teamGames, 1) : 1;
+  return weeks * played;
 }
 
 /** Inverse standard normal CDF (Acklam's rational approximation, error under 1.2e-9). */
@@ -245,8 +255,8 @@ export function productionSplit(
     const sd = Math.sqrt(varTrue + (prior.sd * prior.sd) / left);
     p = 1 - normCdf((need - mu) / sd);
   }
-  // Held inside 5..95, the printed-odds band (`formatOdds`): games left
-  // assume he plays them all, so a near-lock still carries injury risk.
+  // Held inside 5..95: the card prints whole percents through splitPcts,
+  // and games left ignore byes and new injuries, so no read is a lock.
   const held = Math.min(Math.max(p, ODDS_FLOOR), 1 - ODDS_FLOOR);
   return { pA: held, pProd: held };
 }
