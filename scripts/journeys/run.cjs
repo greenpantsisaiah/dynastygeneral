@@ -21,6 +21,12 @@ const { join } = require("node:path");
 const BASE = (process.env.BASE_URL || "https://www.dynastygeneral.app").replace(/\/$/, "");
 const BYPASS = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
 const OUT = process.env.JOURNEYS_OUT || "journeys-out";
+// Real model calls (a paid Anthropic request through production's key) only
+// when the workflow says so: the nightly run and a manual dispatch. Every
+// deployment (preview or production, about 100 a day) stubs Coach's answer.
+// Dec 15: a real Coach question on every deployment spent the whole $30
+// daily budget by 10 AM CT and paused Coach and scout for real users.
+const MODEL_CALLS = process.env.JOURNEY_MODEL_CALLS === "1";
 // Real leagues from evals/fixtures/real-leagues/izzydabomb.json.
 const FIXTURE_USER = "izzydabomb";
 const FIXTURE_LEAGUES = ["1360709342365519872", "1392780792911888384"];
@@ -594,6 +600,20 @@ const JOURNEYS = [
       const font = await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
       if (font < 16) problems.push(`Coach box font is ${font}px, so iOS zooms on tap`);
       const q = "What lineup change should I make this week?";
+      const names = namesIn(t.move);
+      if (!MODEL_CALLS) {
+        // No paid model call here: the box, typing and the reply render are
+        // checked against a stubbed answer. The nightly run asks the real
+        // Coach and checks it names the move.
+        await page.route(/\/api\/coach\/\d+(\?|$)/, async (route) => {
+          if (route.request().method() !== "POST") return route.continue();
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ reply: `Stubbed answer for the journey check, no model call: ${t.move}` }),
+          });
+        });
+      }
       await box.tap();
       await box.fill("");
       await page.keyboard.type(q);
@@ -606,7 +626,7 @@ const JOURNEYS = [
       const reply = body.slice(Math.max(0, body.lastIndexOf(q) + q.length));
       if (body.lastIndexOf(q) < 0 || reply.trim().length < 40) problems.push("no Coach reply appeared under the question");
       if (secs > 30) problems.push(`Coach took ${secs.toFixed(1)} s to answer`);
-      const names = namesIn(t.move);
+      if (!MODEL_CALLS) return problems;
       if (/(not|aren't|isn't) in my context|don't have (your|the) (lineup|matchup)/i.test(reply)) {
         problems.push(`${t.league}: KNOWN_OPEN#393 Coach says lineup data is not in its context`);
       } else if (names.length && !names.some((n) => reply.includes(n))) {
@@ -668,6 +688,49 @@ const JOURNEYS = [
         }
         await page.unrouteAll({ behavior: "ignoreErrors" });
       }
+      return problems;
+    },
+  },
+  {
+    id: "coach-budget-paused",
+    pillar: "coach",
+    signedIn: true,
+    story: "Isaiah asks Coach a question after the day's model budget ran out (Dec 15: the route answered the raw code \"budget_exceeded\").",
+    async run(page) {
+      const problems = [];
+      await signIn(page);
+      const q = "Should I start Kincaid or Kraft this week?";
+      // No model call: the route's 503 is stubbed in the shape budgetPausedBody
+      // returns (evals/budget-paused.test.ts locks the server side).
+      const sentence = "Coach is paused until 6:00 PM CT. Today's analysis budget is used up.";
+      await page.route(/\/api\/coach\/\d+(\?|$)/, async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: false, error: sentence, message: sentence, code: "budget_exceeded", reopens_at: new Date().toISOString() }),
+        });
+      });
+      await open(page, `/leagues/${LEAGUES[0]}/coach?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
+      await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/coach/i.test(k)) localStorage.removeItem(k); });
+      await page.reload({ waitUntil: "networkidle", timeout: 90_000 });
+      const box = page.locator("textarea").first();
+      await box.waitFor({ state: "visible", timeout: 60_000 });
+      await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 90_000 });
+      await box.fill(q);
+      await page.getByRole("button", { name: /^send$/i }).first().click();
+      await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 30_000 })
+        .catch(() => problems.push("Coach stayed busy after the budget pause"));
+      const body = await page.locator("body").innerText();
+      if (/budget_exceeded/.test(body)) problems.push("the page shows the raw code budget_exceeded");
+      if (!body.includes("paused until")) problems.push("no plain sentence saying Coach is paused and when it reopens");
+      if ((await box.inputValue()) !== q) problems.push("the question is not back in the box");
+      const err = page.getByText(/paused until/i).first();
+      if (await err.count()) {
+        const cover = await uncovered(page, err, "Coach budget message");
+        if (cover) problems.push(cover);
+      }
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       return problems;
     },
   },

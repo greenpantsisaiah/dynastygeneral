@@ -176,7 +176,8 @@ async function main() {
         };
         const composed = (live: boolean) =>
           composeWeekDecisions({
-            inputs: { leagues: live ? bl : bl.map((L) => ({ ...L, waivers: [] })), resultsWeek },
+            // "No live read": today's waiver check did not run (#753: a check that ran and made no claim takes the emailed claim off).
+            inputs: { leagues: live ? bl : bl.map((L) => ({ ...L, waivers: [], waiversChecked: false })), resultsWeek },
             ownerName: "izzydabomb", tier: "pro", season: nsb.season, now: new Date(sat),
             emailedClaims: { sentAt: briefNow.toISOString(), claims: [saved] }, emailedTrades: [], lineups: desk,
           }).items.find((i) => i.kind === "claim" && i.league_id === c0.leagueId);
