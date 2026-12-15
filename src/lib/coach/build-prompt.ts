@@ -97,6 +97,7 @@ import {
 } from "@/lib/coach/league-identity";
 import type { ParsedCoachRequest } from "@/lib/coach/request";
 import { loadCoachLineupCall } from "@/lib/coach/lineup-call";
+import { keepStartersOffTaxi } from "@/lib/coach/taxi-advisable";
 
 // Request parsing lives in @/lib/coach/request. The user's `message`
 // is the only hard requirement; history + active_plays + companion_beat
@@ -1363,6 +1364,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // trend (readOpportunity needs two seasons). Same cached /stats fetch
   // the inflection cards already make below.
   let coachPrevPrevSeasonStats: Map<string, PlayerSeasonStats> = new Map();
+  // This season's stats (rookie cards and the taxi read: a role now counts).
+  let coachThisSeasonStats: Map<string, PlayerSeasonStats> = new Map();
   try {
     const allRosterIds = new Set<string>();
     for (const r of snapshot.rosters) {
@@ -1429,6 +1432,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     const coachCurrentStats = await getSeasonStats(snapshot.season).catch(
       () => new Map(),
     );
+    coachThisSeasonStats = coachCurrentStats;
     // Own try: an inflection failure must not take ev_bank (below) with
     // it. 2026-12-15 every Coach eval request shipped inflections [] and
     // ev_bank null because one signal-table read threw in here.
@@ -1712,6 +1716,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       resolvedPlayers: myRosterResolved,
       prevSeasonStats: coachPrevSeasonStats,
       prevPrevSeasonStats: coachPrevPrevSeasonStats,
+      currentSeasonStats: coachThisSeasonStats,
       playerValueMap,
       projectionsByPlayerId: coachProjections.byPlayerId,
       adpFormatKey,
@@ -1874,6 +1879,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   }
 
   const coachLineup = await coachLineupPromise;
+  // A player this week's lineup starts is never advised onto taxi.
+  if (coachLineup.call) myPlayersResolved = keepStartersOffTaxi(myPlayersResolved, coachLineup.call.starters.map((s) => s.name));
   const contextPayload = {
     // Roster posture, mirroring the hub PostureBanner. Null during an
     // active startup draft (suppressed; the prompt tells Coach to treat

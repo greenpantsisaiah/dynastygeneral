@@ -119,6 +119,13 @@ function round1(n: number): number {
  */
 export function assessTaxiAdvisable(args: {
   taxiEligible: boolean;
+  /**
+   * This season's profile (null before he plays). In season it outranks last
+   * year: a rookie has no prior season, so before 2026-12-15 every producing
+   * rookie read "no established role; safe to stash" (Carnell Tate, 70% snaps
+   * and 15.2 PPR points a game, in the lineup).
+   */
+  thisSeasonOpportunity?: OpportunityProfile | null;
   prevOpportunity: OpportunityProfile | null;
   prevPrevOpportunity: OpportunityProfile | null;
   /** Format-matched redraft ADP (lower = earlier). Null when unprojected. */
@@ -126,10 +133,26 @@ export function assessTaxiAdvisable(args: {
 }): TaxiAdvisability {
   const { taxiEligible, prevOpportunity, prevPrevOpportunity, redraftAdp } =
     args;
+  const thisSeason = args.thisSeasonOpportunity ?? null;
 
   // Not eligible: advisability is moot. Say so plainly.
   if (!taxiEligible) {
     return { advisable: false, reason: "not taxi-eligible" };
+  }
+
+  // Trigger 0: a real role this season, by the same bars as last year's.
+  const nowShare = roleSnapShare(thisSeason);
+  if (nowShare != null && nowShare >= ESTABLISHED_SNAP_SHARE) {
+    return {
+      advisable: false,
+      reason: `has a real role this season (${pct(nowShare)} snaps in games played); taxi would bench a player who is producing now`,
+    };
+  }
+  if (thisSeason?.targets_per_game != null && thisSeason.targets_per_game >= ESTABLISHED_TARGETS_PG) {
+    return {
+      advisable: false,
+      reason: `has a real pass-game role this season (${round1(thisSeason.targets_per_game)} tgt/g); taxi would bench a player who is producing now`,
+    };
   }
 
   // Trigger 1: established role last year (startable-caliber usage).
@@ -185,4 +208,22 @@ export function assessTaxiAdvisable(args: {
     reason:
       "no established, rising, or projected near-term role; safe to stash on taxi without losing active-roster production",
   };
+}
+
+/** The reason a player in this week's starting lineup is never a taxi stash. */
+export const IN_LINEUP_REASON = "in your starting lineup this week; taxi would take him out of it";
+
+/**
+ * A player the lineup call starts this week is never advised onto taxi
+ * (2026-12-15: Cade Klubnik was the lineup's QB1 and read "safe to stash").
+ * Matched by the lineup call's printed names.
+ */
+export function keepStartersOffTaxi<T extends { name: string; taxi_advisable: boolean; taxi_advisable_reason: string }>(
+  players: T[],
+  starterNames: Iterable<string | null>,
+): T[] {
+  const starting = new Set([...starterNames].filter((n): n is string => !!n));
+  return players.map((p) =>
+    p.taxi_advisable && starting.has(p.name) ? { ...p, taxi_advisable: false, taxi_advisable_reason: IN_LINEUP_REASON } : p,
+  );
 }

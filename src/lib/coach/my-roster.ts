@@ -124,6 +124,8 @@ export function buildMyRosterForCoach(args: {
    * taxi-advisable "rising role" trigger. Pass an empty Map when absent.
    */
   prevPrevSeasonStats: Map<string, PlayerSeasonStats>;
+  /** This season's stats; in season a real role now keeps a player off taxi. */
+  currentSeasonStats?: Map<string, PlayerSeasonStats>;
   playerValueMap: Map<string, ResolvedPlayerValue>;
   /**
    * Format-matched redraft ADP source. The byPlayerId map from
@@ -182,8 +184,10 @@ export function buildMyRosterForCoach(args: {
         position: human.position,
       },
     );
+    const nowOpp = buildOpportunityProfile(args.currentSeasonStats?.get(id));
     const advisability = assessTaxiAdvisable({
       taxiEligible,
+      thisSeasonOpportunity: nowOpp.snap_share != null || nowOpp.targets_per_game != null ? nowOpp : null,
       prevOpportunity: hasOpp ? opp : null,
       prevPrevOpportunity: prevPrevHasOpp ? prevPrevOpp : null,
       redraftAdp,
