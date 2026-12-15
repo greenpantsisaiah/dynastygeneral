@@ -1790,6 +1790,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           return { ...c, age: p?.age ?? null, injury: p?.injury_status ?? null };
         }),
         coachRosterRoom.drops_for_one_add,
+        { lineup: new Set(me.starter_player_ids ?? []) },
       );
     } catch (err) {
       console.error("[coach:roster-room]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -1934,7 +1935,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           })),
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.
-          drop_voices: coachDropVoices,
+          // The per-voice cut order is for the /home re-read (lineupVoices), not for Coach.
+          drop_voices: coachDropVoices ? { ...coachDropVoices, voices: coachDropVoices.voices.map(({ order: _order, ...v }) => v) } : coachDropVoices,
           // This week's lineup call, the same read /home's lineup card and
           // the Game Day email print (loadCoachLineupCall over the game-day
           // canonicals). See the "This week's lineup" system-prompt rule.

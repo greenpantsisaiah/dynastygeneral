@@ -40,7 +40,13 @@ async function main() {
   const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
   const now = nowArg ? new Date(nowArg) : captureSunday(snap.captured_at);
   const inputs = await loadWeekInputs({ username, season: nfl.season, week: nfl.week, seasonType: nfl.season_type, now, logTag: "render-home", withCharacter: true });
-  const d = composeWeekDecisions({ inputs, ownerName: username, tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims: null, emailedTrades: [], lineups: inputs.lineups });
+  // --dump-claims=<file> writes this week's claims as the brief would save them; --emailed-claims=<file> pins
+  // saved claims the way production does (loadEmailedClaims), e.g. ones a brief on older code saved.
+  const dumpClaims = process.argv.find((a) => a.startsWith("--dump-claims="))?.split("=")[1];
+  if (dumpClaims) writeFileSync(dumpClaims, JSON.stringify(inputs.leagues.flatMap((l) => l.waivers ?? [])));
+  const emailedFile = process.argv.find((a) => a.startsWith("--emailed-claims="))?.split("=")[1];
+  const emailedClaims = emailedFile ? { sentAt: snap.captured_at, claims: JSON.parse(readFileSync(emailedFile, "utf8")) } : null;
+  const d = composeWeekDecisions({ inputs, ownerName: username, tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims, emailedTrades: [], lineups: inputs.lineups });
   const teams = inputs.leagues.flatMap((l) => {
     const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
     return t ? [attachFirstMove(t, { lineupMove: inputs.lineups?.firstMoves?.[l.leagueId] ?? null, items: d.items })] : [];

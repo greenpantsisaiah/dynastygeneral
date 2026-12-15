@@ -16,7 +16,7 @@ import { shortNamer } from "@/lib/players/short-name";
 import { firstOffseasonMove } from "./eliminated";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
-import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { formatShare, playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -560,13 +560,11 @@ function playoffRowLine(l: DeskLeague): string {
 /** "60% to win this game, 25% to win the title." for a team still in the title race (title_odds@v3, #324). */
 export function playoffOddsText(l: DeskLeague): string | null {
   const o = l.playoff?.odds;
-  if (!o || !o.alive || !inTitleRace(l)) return null;
-  const title = `${fmtPct(o.title_pct)} to win the title`;
-  return o.game_win_pct != null ? `${fmtPct(o.game_win_pct)} to win this game, ${title}.` : `${cap1(title)}.`;
+  if (!o || !inTitleRace(l)) return null;
+  return playoffOddsSentence(o, { style: "symbol" });
 }
 /** "in all 3 leagues", or "in your league" for one ("in all 1 league" read as a bug). */
 const inAll = (n: number, noun: string) => (n === 1 ? `in your ${noun}` : `in all ${plural(n, noun)}`);
-const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** The result outcome without a next-game clause the Week-ahead column already states. */
 function outcomeText(l: DeskLeague): string {
   const r = l.playoff?.result;
