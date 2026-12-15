@@ -64,7 +64,10 @@ import {
 import { buildLeagueReadFromSnapshot } from "@/lib/strategy/league-read";
 import {
   buildInflectionsFromSnapshot,
+  leagueStartableLines,
   rosterHasAgingRb,
+  scoringLabelOf,
+  type StartableLine,
 } from "@/lib/engine/inflection";
 import { buildPickApproach } from "@/lib/strategy/pick-approach/predict";
 import { resolveStandingDecision } from "@/lib/strategy/decision-synthesis/decision-bundle";
@@ -1369,6 +1372,9 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   let coachPrevPrevSeasonStats: Map<string, PlayerSeasonStats> = new Map();
   // This season's stats (rookie cards and the taxi read: a role now counts).
   let coachThisSeasonStats: Map<string, PlayerSeasonStats> = new Map();
+  // Startable line per position (leagueStartableLines), shared by the
+  // rookie cards and the taxi read.
+  let coachStartableLines: Map<string, StartableLine> = new Map();
   try {
     const allRosterIds = new Set<string>();
     for (const r of snapshot.rosters) {
@@ -1436,6 +1442,12 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       () => new Map(),
     );
     coachThisSeasonStats = coachCurrentStats;
+    coachStartableLines = leagueStartableLines({
+      snap: snapshot,
+      playersMap,
+      statsById: coachCurrentStats,
+      scoring: scoringLabelOf(snapshot),
+    });
     // Own try: an inflection failure must not take ev_bank (below) with
     // it. 2026-12-15 every Coach eval request shipped inflections [] and
     // ev_bank null because one signal-table read threw in here.
@@ -1720,6 +1732,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       prevSeasonStats: coachPrevSeasonStats,
       prevPrevSeasonStats: coachPrevPrevSeasonStats,
       currentSeasonStats: coachThisSeasonStats,
+      startableLines: coachStartableLines,
+      scoring: scoringLabelOf(snapshot),
       playerValueMap,
       projectionsByPlayerId: coachProjections.byPlayerId,
       adpFormatKey,

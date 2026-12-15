@@ -257,7 +257,7 @@ export function InflectionPanel({
               {/* Comparators */}
               {!showComps && r.comparators.length > 0 ? (
                 <p className="mt-3 text-xs text-muted">
-                  {`Comparators for rookie ${row.position}s: see ${compOwner} above.`}
+                  {`Examples for ${r.comparator_group ?? `rookie ${row.position}s`}: see ${compOwner} above.`}
                 </p>
               ) : null}
               {showComps && aComps.length + bComps.length > 0 ? (

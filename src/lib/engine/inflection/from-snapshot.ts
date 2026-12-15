@@ -10,6 +10,8 @@ import { humanize, type HumanPlayer } from "@/lib/players/cache";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 import type { PlayerSeasonStats } from "@/lib/players/season-stats";
 import { resolveInflections } from "./index";
+import { getRealisticStarterMax } from "@/lib/engine/roster-fit";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import { getPlayerSignalsMap, getTeamSignalsMap } from "@/lib/players/player-signals";
 import { getPlayerHealthMap } from "@/lib/players/player-health";
 import {
@@ -19,6 +21,8 @@ import {
 import type { InflectionContext } from "./types";
 import {
   buildRookieSeason,
+  startableLines,
+  type StartableLine,
   rookieReadsInSeason,
   type SeasonClock,
 } from "./rookie-season";
@@ -67,11 +71,7 @@ export async function buildInflectionsFromSnapshot(args: {
     teamSignalsMap,
     playerHealthMap,
   } = args;
-  const scoring: "PPR" | "half-PPR" | "standard" = snap.scoring?.includes("PPR")
-    ? "PPR"
-    : snap.scoring?.includes("half-PPR")
-      ? "half-PPR"
-      : "standard";
+  const scoring = scoringLabelOf(snap);
   // Rookies on any roster in this league, by position: the peer group for
   // the "rank among rookies" line.
   const rookiePeers = new Map<string, Array<{ player_id: string; stats: PlayerSeasonStats | undefined }>>();
@@ -87,6 +87,9 @@ export async function buildInflectionsFromSnapshot(args: {
   }
   const myRoster = snap.rosters.find((r) => r.is_me);
   if (!myRoster) return [];
+  // The startable line at each position: a rookie's breakout is measured
+  // against a starter's output in this league, not only against rookies.
+  const lines = leagueStartableLines({ snap, playersMap, statsById: currentSeasonStats, scoring });
 
   // League-wide rostered humans become the resolver's roster context
   // (drives same-team-same-position for successor / position-room
@@ -145,6 +148,7 @@ export async function buildInflectionsFromSnapshot(args: {
             stats,
             scoring,
             peerStats: rookiePeers.get(inputs.position) ?? [],
+            line: lines.get(inputs.position) ?? null,
           }),
         };
       }
@@ -153,6 +157,42 @@ export async function buildInflectionsFromSnapshot(args: {
     if (resolved) out.push(resolved);
   }
   return out;
+}
+
+/** The league's reception scoring as the rookie card labels it. */
+export function scoringLabelOf(snap: LeagueSnapshot): "PPR" | "half-PPR" | "standard" {
+  return snap.scoring?.includes("PPR") ? "PPR" : snap.scoring?.includes("half-PPR") ? "half-PPR" : "standard";
+}
+
+/**
+ * The startable line at QB / RB / WR / TE for one league: `startableLines`
+ * over every rostered player, `teams x getRealisticStarterMax` starts per
+ * position (the startable tier's count in `buildPositionDepth`). Coach's
+ * taxi read and the rookie cards share this one call.
+ */
+export function leagueStartableLines(args: {
+  snap: LeagueSnapshot;
+  playersMap: Map<string, SleeperPlayer>;
+  statsById: Map<string, PlayerSeasonStats> | undefined;
+  scoring: "PPR" | "half-PPR" | "standard";
+}): Map<string, StartableLine> {
+  const { snap, playersMap } = args;
+  if (!snap.starter_slots) return new Map();
+  const teams = snap.rosters.length;
+  const slotsByPosition: Partial<Record<string, number>> = {};
+  for (const pos of ["QB", "RB", "WR", "TE"] as const) {
+    slotsByPosition[pos] = teams * getRealisticStarterMax(snap, pos);
+  }
+  return startableLines({
+    rosteredIds: snap.rosters.flatMap((r) => r.player_ids ?? []),
+    positionOf: (id) => {
+      const sp = playersMap.get(id);
+      return sp ? playerPosition(sp) : null;
+    },
+    statsById: args.statsById,
+    scoring: args.scoring,
+    slotsByPosition,
+  });
 }
 
 /**

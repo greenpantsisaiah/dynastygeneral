@@ -161,7 +161,7 @@ async function run() {
       }
       for (const [pos, { n, lists }] of byPos) {
         if (n < 2) continue;
-        const pointers = html.split(`Comparators for rookie ${pos}s: see `).length - 1;
+        const pointers = (html.match(new RegExp(`Examples for (1st-round|Day 2|Day 3 and undrafted) rookie ${pos}s: see `, "g")) ?? []).length;
         check(`${label}: ${n} rookie ${pos}s with ${lists.size} distinct example lists, ${n - lists.size} point to a block`, pointers === n - lists.size, String(pointers));
       }
       check(`${label}: week-14 rookie cards print no preseason odds bar`, !/Model leans|% Year-1 breakout<|% Slow start/.test(html.replace(/<details.*?<\/details>/gs, "")));

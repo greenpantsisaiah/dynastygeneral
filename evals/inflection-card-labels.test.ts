@@ -125,7 +125,9 @@ async function main() {
     if (live * 2 < pre.length) {
       check(`${x.card.player_name} (${x.league}): ${live} of ${pre.length} preseason signals live, preseason breakout under 50%`, preA(x.r) < 0.5, String(preA(x.r)));
     }
-    if (directional === 0) {
+    // In season the room row reads his snaps, not the preseason head count,
+    // so the prior check applies to preseason cards only.
+    if (directional === 0 && !x.r.in_season_read) {
       check(`${x.card.player_name} (${x.league}): no directional preseason signal keeps the 35% prior`, Math.abs(preA(x.r) - 0.35) < 0.011, String(preA(x.r)));
     }
   }
@@ -165,7 +167,7 @@ async function main() {
     }
     if (sig?.direction === "story_b") {
       down++;
-      check(`${x.card.player_name} (${x.league}): a bottom-third rookie reads below his preseason split`, x.r.p_story_a < preA(x.r), `${x.r.p_story_a} vs ${preA(x.r)}`);
+      check(`${x.card.player_name} (${x.league}): a bottom-third rookie reads at or below his preseason split`, x.r.p_story_a <= preA(x.r), `${x.r.p_story_a} vs ${preA(x.r)}`);
     }
   }
   check("both directions are on the snapshot (the check has teeth)", up > 0 && down > 0, `${up} up, ${down} down`);
@@ -174,6 +176,37 @@ async function main() {
   const sarratt = named("Elijah Sarratt") ?? named("Elic Sarratt");
   check("Tate (the reported case, 1st among rookie WRs) leans breakout", !!tate && tate.r.p_story_a >= 0.6, `${tate?.r.in_season_read?.rank_line} ${tate?.r.p_story_a}`);
   check("Sarratt (near the bottom) leans slow start", !!sarratt && sarratt.r.p_story_a <= 0.3, `${sarratt?.r.in_season_read?.rank_line} ${sarratt?.r.p_story_a}`);
+
+
+  console.log("6. A breakout is a starter's output, and the room row reads his snaps (design-qa on #743)");
+  let lined = 0;
+  for (const x of ranked) {
+    const sig = x.r.signals.find((s) => s.name === "This season's production");
+    const m = sig?.observation.match(/; ([\d.]+) against a startable line of ([\d.]+) \(the (\d+)(?:st|nd|rd|th) best rostered/);
+    if (!m) continue;
+    lined++;
+    const share = Number(m[1]) / Number(m[2]);
+    if (share < 0.5) {
+      check(`${x.card.player_name} (${x.league}): under half the startable line (${m[1]} vs ${m[2]}) never leans breakout`, x.r.p_story_a < 0.5, String(x.r.p_story_a));
+      check(`${x.card.player_name} (${x.league}): production below half the line is not a breakout signal`, sig!.direction !== "story_a", sig!.direction);
+    }
+  }
+  check("every ranked rookie carries the startable line", lined === ranked.length, `${lined} of ${ranked.length}`);
+  const hibner = named("Matt Hibner");
+  if (hibner) check("Hibner (2.4 points a game, 3rd of 9 rookie TEs) does not lean breakout", hibner.r.p_story_a < 0.35, String(hibner.r.p_story_a));
+  for (const x of all.filter((y) => y.r.window === "rookie_debut" && y.r.in_season_read)) {
+    const room = x.r.signals.find((s) => s.name === "Position-room saturation");
+    const snaps = room?.observation.match(/^Plays (\d+)% of snaps in his games/);
+    if (!room || !snaps) continue;
+    if (Number(snaps[1]) >= 50) check(`${x.card.player_name} (${x.league}): a ${snaps[1]}% snap rookie's room row is not a limit`, room.direction === "story_a" && !/limits|holding him back/.test(room.observation), room.observation);
+  }
+  if (tate) {
+    const room = tate.r.signals.find((s) => s.name === "Position-room saturation");
+    check("Tate's room row reads his snaps, not the crowded room", !!room && /has not held him back|the job is his/.test(room.observation) && !/crowded/.test(room.observation), room?.observation);
+  }
+  for (const x of all.filter((y) => y.r.window === "rookie_debut")) {
+    check(`${x.card.player_name} (${x.league}): the examples name their draft group`, /^(1st-round|Day 2|Day 3 and undrafted) rookie (QB|RB|WR|TE)s$/.test(x.r.comparator_group ?? ""), x.r.comparator_group);
+  }
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

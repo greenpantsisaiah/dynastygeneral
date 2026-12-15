@@ -373,6 +373,37 @@ export const PREDICTION_TYPES: PredictionType[] = [
     status_evidence: "",
     notes: "Any copy that implies a contender should overpay is an unsupported claim until this leaves hypothesis.",
   },
+  {
+    id: "rookie_breakout_odds@v1",
+    title: "Rookie Year-1 breakout: probability a rostered rookie finishes his first season at a starter's output in his league",
+    label: "Year-1 breakout odds",
+    theory:
+      "Before he plays, draft capital and the depth chart carry most of the signal (hit rates step down by round; a crowded room caps early volume). Once he plays, his own rate is the better evidence, shrunk toward the position mean by the start/sit model's normal-normal prior so a few games do not read as a breakout. The card blends the two, moving toward production as games accrue.",
+    sources: [
+      "Massey-Thaler 2013 (The Loser's Curse, Mgmt Sci 59(7))",
+      "Football Outsiders rookie hit-rate tables",
+      "scripts/backtest-start-sit.ts (PPG_PRIOR shrinkage, PR #467)",
+    ],
+    metric:
+      "Probability in [0, 1] that the rookie's points a game over his Year-1 regular season (league reception scoring, at least 3 games) is at or above the startable line at his position in that league: the points a game of the (teams x realistic starters)th best rostered player (leagueStartableLines). Preseason: blendPrior over draft capital and room. In season: productionSplit (normCdf of shrunk rate minus line over its sd), weighted up to 0.8 by 10 games.",
+    resolution_rule:
+      "Resolves the day after the NFL regular season ends. Outcome 1 if his season points a game (3+ games) is at or above that league's startable line at his position on that day, else 0 (fewer than 3 games is 0).",
+    baseline:
+      "Draft-round base rate: the share of rookies at his position and draft tier (1st round, Day 2, Day 3 and undrafted) in the cohort who cleared the line.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 300 resolved rookie-league rows from at least 3 seasons, Brier lower than the draft-round baseline with the paired bootstrap 90% CI of the difference excluding zero, separately for the preseason read and the week-10 read.",
+      validated:
+        "Provisional criteria hold out of sample on a later season, and the calibration slope in [0.8, 1.2].",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-12-15",
+    status_evidence: "",
+    notes:
+      "PRODUCTION_FULL_GAMES (10) and PRODUCTION_MAX_WEIGHT (0.8) are FIXME constants for stats-steward to fit. PPG_PRIOR was fit on starters in PPR; rookies in half-PPR or standard shrink toward a mean that is slightly high. Ledger rows are not written yet (prediction_log migration pending).",
+  },
 ];
 
 const ID_RE = /^[a-z][a-z0-9_]*@v[1-9][0-9]*$/;

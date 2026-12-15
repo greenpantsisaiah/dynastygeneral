@@ -20,6 +20,7 @@
 
 import type { FormatRules } from "@/lib/engine/llm-contract";
 import { humanize } from "@/lib/players/cache";
+import { ppgOf, type StartableLine } from "@/lib/engine/inflection/rookie-season";
 import {
   buildOpportunityProfile,
   type OpportunityProfile,
@@ -126,6 +127,10 @@ export function buildMyRosterForCoach(args: {
   prevPrevSeasonStats: Map<string, PlayerSeasonStats>;
   /** This season's stats; in season a real role now keeps a player off taxi. */
   currentSeasonStats?: Map<string, PlayerSeasonStats>;
+  /** The startable line per position (leagueStartableLines); scoring at or above it keeps a player off taxi. */
+  startableLines?: Map<string, StartableLine>;
+  /** The league's reception scoring, for points a game. */
+  scoring?: "PPR" | "half-PPR" | "standard";
   playerValueMap: Map<string, ResolvedPlayerValue>;
   /**
    * Format-matched redraft ADP source. The byPlayerId map from
@@ -184,10 +189,17 @@ export function buildMyRosterForCoach(args: {
         position: human.position,
       },
     );
-    const nowOpp = buildOpportunityProfile(args.currentSeasonStats?.get(id));
+    const nowStats = args.currentSeasonStats?.get(id);
+    const nowOpp = buildOpportunityProfile(nowStats);
+    const line = args.startableLines?.get(human.position ?? "") ?? null;
+    const nowPpg = args.scoring ? ppgOf(nowStats, args.scoring) : null;
     const advisability = assessTaxiAdvisable({
       taxiEligible,
       thisSeasonOpportunity: nowOpp.snap_share != null || nowOpp.targets_per_game != null ? nowOpp : null,
+      thisSeasonScoring:
+        line && nowPpg != null
+          ? { ppg: nowPpg, games: nowStats?.games_played ?? 0, line, scoring: args.scoring! }
+          : null,
       prevOpportunity: hasOpp ? opp : null,
       prevPrevOpportunity: prevPrevHasOpp ? prevPrevOpp : null,
       redraftAdp,

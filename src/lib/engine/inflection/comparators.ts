@@ -91,6 +91,13 @@ export function draftTierOf(pick: number | null | undefined): DraftTier {
   return "day3";
 }
 
+/** Reader words for a tier's rookies at a position ("Day 2 rookie WRs"). */
+export function rookieGroupLabel(position: string, pick: number | null | undefined): string {
+  const tier = draftTierOf(pick);
+  const words = tier === "round1" ? "1st-round" : tier === "day2" ? "Day 2" : "Day 3 and undrafted";
+  return `${words} rookie ${position}s`;
+}
+
 export const ROOKIE_SOURCED: Partial<Record<Position, RookieSourced[]>> = {
   QB: [
     { player: "Justin Herbert", year: 2020, pick: 6, outcome_summary: "4,336 passing yards and 31 touchdowns as the No. 6 pick.", story: "a", source: wiki("Justin_Herbert") },

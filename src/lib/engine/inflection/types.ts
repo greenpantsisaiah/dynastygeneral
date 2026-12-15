@@ -136,6 +136,9 @@ export type InflectionResolution = {
   in_season_read?: RookieSeasonRead;
   // 2-3 comparators per story.
   comparators: InflectionComparator[];
+  // Who the examples are for, in reader words ("Day 2 rookie WRs"). A
+  // panel that points to another card's examples names this group.
+  comparator_group?: string;
   // Plain-English summary the LLM and UI lead with.
   // "Player X is in the aging-RB cliff window. The model leans Story B
   // (cliff) at 65% based on signals X, Y. The user should decide..."
@@ -210,6 +213,12 @@ export type InflectionInputs = {
     // is under MIN_ROOKIES_FOR_RANK.
     rank?: number | null;
     of?: number | null;
+    // Share of his team's snaps in the games he played, this season.
+    snap_share_in_games?: number | null;
+    // The startable line at his position in this league (`startableLines`):
+    // points a game of the last rostered starter, and which one that is.
+    line_ppg?: number | null;
+    line_slots?: number | null;
   } | null;
   // Compounding-news count (RB-specific signal we already extract). Used
   // as a partial proxy for "new role uncertainty." More-developed

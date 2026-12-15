@@ -26,6 +26,7 @@ import {
   AGING_WR_SOURCED,
   POST_INJURY_SOURCED,
   rookieComparatorsFor,
+  rookieGroupLabel,
   stripSource,
 } from "./comparators";
 import { UNAVAILABLE_STATUSES } from "../../strategy/verdict/ask";
@@ -45,7 +46,7 @@ const AGING_QB_COMPARATORS = stripSource(AGING_QB_SOURCED);
 const POST_INJURY_COMPARATORS = stripSource(POST_INJURY_SOURCED);
 
 import { splitPcts } from "./split-pct";
-import { productionSplit } from "./rookie-season";
+import { ordinal as ordinalOf, productionSplit, ROLE_SNAP_SHARE, SMALL_ROLE_SNAP_SHARE } from "./rookie-season";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -220,6 +221,48 @@ export function roomRead(
   if (ahead === 1) return { direction: "neutral", observation: `1 established ${pos} ahead; room for a second role.` };
   if (ahead === 2) return { direction: "neutral", observation: `2 established ${pos}s ahead; competing for snaps.` };
   return { direction: "story_b", observation: `${ahead} established ${pos}s ahead; crowded room limits Year-1 ceiling.` };
+}
+
+const fmt1 = (n: number): string => n.toFixed(1);
+
+/**
+ * The room once he has played: his snap share in his games says whether the
+ * room is holding him back, not the head count (design-qa on #743: Carnell
+ * Tate, 83% of snaps and 1st of 23 rookie WRs, read "crowded room limits
+ * Year-1 ceiling"). Null before he has a snap share.
+ */
+export function roomReadInSeason(
+  position: string,
+  ahead: number,
+  snapShare: number | null | undefined,
+): { direction: InflectionSignal["direction"]; observation: string } | null {
+  if (snapShare == null) return null;
+  const pct = `${Math.round(snapShare * 100)}%`;
+  const pos = position === "QB" ? "QB" : position === "TE" ? "TE" : position === "RB" ? "RB" : "WR";
+  const room =
+    ahead === 0 ? `no established ${pos} ahead` : `${ahead} established ${ahead === 1 ? pos : `${pos}s`} on the team`;
+  if (snapShare >= ROLE_SNAP_SHARE) {
+    return {
+      direction: "story_a",
+      observation:
+        ahead === 0
+          ? `Plays ${pct} of snaps in his games with ${room}; the job is his.`
+          : `Plays ${pct} of snaps in his games despite ${room}; the room has not held him back.`,
+    };
+  }
+  if (snapShare < SMALL_ROLE_SNAP_SHARE) {
+    return {
+      direction: "story_b",
+      observation:
+        ahead === 0
+          ? `Plays ${pct} of snaps in his games with ${room}; he has not won the job.`
+          : `Plays ${pct} of snaps in his games behind ${room}; the room is holding him back.`,
+    };
+  }
+  return {
+    direction: "neutral",
+    observation: `Plays ${pct} of snaps in his games with ${room}; a part-time role so far.`,
+  };
 }
 
 /**
@@ -765,14 +808,34 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   const season = p.rookie_season ?? null;
   // In season his own production moves the split (productionSplit); the
   // preseason split stays as provenance.
-  const prod = season ? productionSplit(season, pre.pA) : null;
-  if (prod && season?.rank_line) {
+  const prod = season ? productionSplit(season, p.position, pre.pA) : null;
+  if (season) {
+    // The preseason split above read the room by head count; once he has
+    // played, the card says what the room has done to his snaps.
+    const now = roomReadInSeason(p.position, established.length, season.snap_share_in_games);
+    const i = signals.findIndex((s) => s.name === "Position-room saturation");
+    if (now && i >= 0) {
+      signals[i] = {
+        ...signals[i],
+        description: "Established players at his position on the team, against his snap share this season.",
+        direction: now.direction,
+        observation: now.observation,
+      };
+    }
+  }
+  if (prod && season) {
+    const lineText =
+      season.line_ppg != null && season.line_slots != null && season.ppg != null
+        ? `; ${fmt1(season.ppg)} against a startable line of ${fmt1(season.line_ppg)} (the ${ordinalOf(season.line_slots)} best rostered ${p.position})`
+        : "";
     signals.push({
       name: "This season's production",
-      description: "Points a game against this league's rostered rookies at his position.",
+      description: "Points a game against this league's startable line at his position, and his place among its rostered rookies.",
       confidence: "partial",
-      direction: prod.quantile >= 2 / 3 ? "story_a" : prod.quantile <= 1 / 3 ? "story_b" : "neutral",
-      observation: `${season.rank_line}.`,
+      direction: prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
+      observation: season.rank_line
+        ? `${season.rank_line}${lineText}.`
+        : `${fmt1(season.ppg ?? 0)} ${season.scoring_label} points a game${lineText.replace(/^; [\d.]+/, "")}.`,
     });
   }
   const pA = prod ? prod.pA : pre.pA;
@@ -803,6 +866,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       confidence_summary: confidenceSummary(signals, { hideMissing: true }),
       signals,
       comparators: rookieComps,
+      comparator_group: rookieGroupLabel(p.position, p.draft_pick_overall),
       in_season_read: inSeasonRead,
       headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read}`,
       league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
@@ -817,6 +881,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     confidence_summary: confidenceSummary(signals, { hideMissing: true }),
     signals,
     comparators: rookieComps,
+    comparator_group: rookieGroupLabel(p.position, p.draft_pick_overall),
     headline: composeHeadline(p.player_name, "Rookie debut window", pA, pB, "Year-1 breakout", "Slow start / bust"),
     league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Year-1 breakout", "Slow start / bust", rookieComps, signals),
   };

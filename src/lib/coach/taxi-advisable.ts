@@ -59,6 +59,7 @@
 
 import type { OpportunityProfile } from "@/lib/players/season-stats";
 import { readOpportunity, roleSnapShare } from "@/lib/players/opportunity-read";
+import { LINE_MIN_GAMES, ordinal, type StartableLine } from "@/lib/engine/inflection/rookie-season";
 
 // INTERIM ABSOLUTE THRESHOLDS (see C4a above). These three constants are
 // the forked-build's hardcoded numbers. They are slated for deletion when
@@ -126,6 +127,18 @@ export function assessTaxiAdvisable(args: {
    * and 15.2 PPR points a game, in the lineup).
    */
   thisSeasonOpportunity?: OpportunityProfile | null;
+  /**
+   * His points a game this season against the startable line at his
+   * position (leagueStartableLines). Scoring a starter's output keeps him
+   * off taxi whatever his snap share (design-qa on #743: Emmett Johnson,
+   * 37% of snaps and 11.2 PPR points a game, read "safe to stash").
+   */
+  thisSeasonScoring?: {
+    ppg: number;
+    games: number;
+    line: StartableLine;
+    scoring: "PPR" | "half-PPR" | "standard";
+  } | null;
   prevOpportunity: OpportunityProfile | null;
   prevPrevOpportunity: OpportunityProfile | null;
   /** Format-matched redraft ADP (lower = earlier). Null when unprojected. */
@@ -152,6 +165,14 @@ export function assessTaxiAdvisable(args: {
     return {
       advisable: false,
       reason: `has a real pass-game role this season (${round1(thisSeason.targets_per_game)} tgt/g); taxi would bench a player who is producing now`,
+    };
+  }
+
+  const scored = args.thisSeasonScoring ?? null;
+  if (scored && scored.games >= LINE_MIN_GAMES && scored.ppg >= scored.line.ppg) {
+    return {
+      advisable: false,
+      reason: `scores ${round1(scored.ppg)} ${scored.scoring} points a game this season, at or above this league's startable line at ${scored.line.position} (${round1(scored.line.ppg)}, the ${ordinal(scored.line.slots)} best rostered ${scored.line.position}); taxi would bench a starter's output`,
     };
   }
 

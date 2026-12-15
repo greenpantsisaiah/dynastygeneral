@@ -8,7 +8,7 @@
 
 - **One source of truth.** Card split and examples: `resolve.ts` + `comparators.ts` (CANONICAL_SOURCES "Inflection card split, room and examples"). Rookie season facts: `buildRookieSeason`. This season's opportunity: `buildOpportunityProfile`. Lineup rate: `seasonPpg` via `benchAtSend`. Starters: the lineup call itself (`coachLineupCall`), never re-derived for taxi.
 
-- **Failure modes.** Wrong: a production rank built from a small rookie pool (guarded by `MIN_ROOKIES_FOR_RANK`; no rank, no production move). Contradictory: the card and lineup rates (now labelled, test fails if unlabelled). Stale: the preseason split in season (now provenance only). Redraft and best ball: no taxi; cards unchanged in shape. Undrafted rookies read the Day 3 tier.
+- **Failure modes.** Wrong: odds from rank among rookies alone (design-qa round 1: Matt Hibner, 3rd of 9 rookie TEs at 2.4 points a game, read 56%). The in-season read is now measured against the league's startable line (`leagueStartableLines`, shared with the taxi read) through the start/sit shrinkage, registered as `rookie_breakout_odds@v1`; rank among rookies is printed, not used. The room row reads his snap share once he has one (Tate, 83% of snaps, no longer reads "crowded room"). A pointer to another card's examples names the draft group. Contradictory: the card and lineup rates (now labelled, test fails if unlabelled). Stale: the preseason split in season (now provenance only). Redraft and best ball: no taxi; cards unchanged in shape. Undrafted rookies read the Day 3 tier.
 
 - **What breaks at scale.** Nothing new is fetched: every input already rides the season-stats and lineup reads Coach makes. The comparator table is static.
 
