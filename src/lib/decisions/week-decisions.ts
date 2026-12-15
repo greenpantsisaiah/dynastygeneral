@@ -35,7 +35,7 @@ import { lineupVoices } from "@/lib/roster/drop-voices";
 import { overlayEmailedTrades } from "@/lib/decisions/emailed";
 import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
-import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
+import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 
 export interface WeekInputs {
@@ -124,6 +124,19 @@ export async function loadLineupDesk(args: {
   }
 }
 
+const dropKey = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.id).sort().join();
+
+/**
+ * The analysts' read for a pinned claim: a read the brief saved before each
+ * analyst carried his cut order is taken from the live claim with the same
+ * drop in that league, which has it (design-qa on #745). Otherwise the saved read.
+ */
+function liveVoices(c: WaiverClaim, live: readonly WaiverClaim[]): WaiverClaim["dropVoices"] {
+  if (!c.dropVoices || c.dropVoices.voices.every((v) => v.order)) return c.dropVoices;
+  const same = live.find((l) => l.leagueId === c.leagueId && dropKey(l) === dropKey(c) && l.dropVoices?.voices.every((v) => v.order));
+  return same?.dropVoices ?? c.dropVoices;
+}
+
 export function composeWeekDecisions(args: {
   inputs: Pick<WeekInputs, "leagues" | "resultsWeek">;
   ownerName: string;
@@ -152,7 +165,7 @@ export function composeWeekDecisions(args: {
   // dissent never argues to cut a player the lineup card beside it plays.
   const playing = args.lineups?.playing;
   const pinned = playing
-    ? { ...pinnedRaw, claims: (pinnedRaw.claims ?? []).map((c) => (playing[c.leagueId] ? { ...c, dropVoices: lineupVoices(c.dropVoices, new Set(playing[c.leagueId])) } : c)) }
+    ? { ...pinnedRaw, claims: (pinnedRaw.claims ?? []).map((c) => (playing[c.leagueId] ? { ...c, dropVoices: lineupVoices(liveVoices(c, model.claims ?? []), new Set(playing[c.leagueId])) } : c)) }
     : pinnedRaw;
   const live = buildDecisionItems({ model: pinned, season: args.season });
   const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });

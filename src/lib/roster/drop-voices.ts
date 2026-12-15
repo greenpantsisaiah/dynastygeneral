@@ -176,19 +176,30 @@ function agreement(call: { id: string; name: string }[], voices: DropVoiceRead[]
  * The analysts re-read against this week's lineup (OR35, design-qa on #694): a
  * dissent never names a player the lineup plays this week (Sleeper's starters
  * after the lineup moves, plus the players those moves start). Each analyst
- * keeps his own order and skips players who play; the call is untouched. The
- * per-voice `line` is kept only where the drops did not change.
+ * keeps his own order and skips players who play; the call is untouched. An
+ * analyst who cannot re-pick (a read saved before `order` existed, or nobody
+ * left who sits) is left out of the summary, and the summary says so: it never
+ * names a player who plays and never turns a dropped dissent into "All three
+ * analysts agree."
  */
 export function lineupVoices(v: DropVoices | null | undefined, playing: ReadonlySet<string>): DropVoices | null {
   if (!v) return v ?? null;
   const callIds = new Set(v.call.map((d) => d.id));
+  const names = (r: DropVoiceRead) => r.drops.some((d) => playing.has(d.id) && !callIds.has(d.id));
   let changed = false;
-  const voices = v.voices.map((r) => {
-    if (!r.order || !r.drops.some((d) => playing.has(d.id) && !callIds.has(d.id))) return r;
-    const drops = r.order.filter((d) => callIds.has(d.id) || !playing.has(d.id)).slice(0, v.count);
-    if (drops.length < v.count) return r;
+  const kept: DropVoiceRead[] = [];
+  const benched: DropVoiceRead[] = [];
+  for (const r of v.voices) {
+    if (!names(r)) { kept.push(r); continue; }
     changed = true;
-    return { ...r, drops, line: `${ANALYST[r.voice].name} would cut ${join(drops.map((d) => d.name))}.` };
-  });
-  return changed ? { ...v, voices, ...agreement(v.call, voices) } : v;
+    const drops = (r.order ?? []).filter((d) => callIds.has(d.id) || !playing.has(d.id)).slice(0, v.count);
+    if (drops.length < v.count) { benched.push(r); continue; }
+    kept.push({ ...r, drops, line: `${ANALYST[r.voice].name} would cut ${join(drops.map((d) => d.name))}.` });
+  }
+  if (!changed) return v;
+  const base = agreement(v.call, kept);
+  if (!benched.length) return { ...v, voices: kept, ...base };
+  const out = `The ${join(benched.map((r) => ANALYST[r.voice].name))}'s cut${benched.length > 1 ? "s start" : " starts"} this week, so ${benched.length > 1 ? "those reads are" : "that read is"} set aside.`;
+  const rest = kept.length ? (base.agree ? `${join(kept.map((r) => ANALYST[r.voice].name))} agree${kept.length === 1 ? "s" : ""} with the call.` : base.summary) : "";
+  return { ...v, voices: kept, agree: false, summary: [rest, out].filter(Boolean).join(" ") };
 }
