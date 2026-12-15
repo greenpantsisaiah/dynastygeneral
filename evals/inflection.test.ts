@@ -36,6 +36,10 @@ import {
 } from "../src/lib/engine/inflection/comparators";
 import { buildInflectionsFromSnapshot } from "../src/lib/engine/inflection/from-snapshot";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
+import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { wrFinishRanker, hadWr1Season, WR1_FINISH } from "../src/lib/players/opportunity-read";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { SleeperPlayer } from "../src/lib/sleeper/schemas";
 import type {
   OpportunityProfile,
@@ -610,6 +614,144 @@ async function run() {
       const own = new Set((ROOKIE_SOURCED[pos] ?? []).map((c) => c.player));
       check(`${pos} rookie shows only ${pos} comparators`, comps.length > 0 && comps.every((c) => own.has(c.player)));
     }
+  }
+
+  console.log("\n── 10. Volume trends are relative; lead role needs role data (issue #718) ──");
+  {
+    const trend = (pos: "RB" | "WR" | "TE", a: number, b: number) => {
+      const isRb = pos === "RB";
+      const r = resolveInflectionWindow(
+        "aging_cliff_" + pos.toLowerCase() as "aging_cliff_rb",
+        baseInputs({
+          position: pos,
+          age: 31,
+          prev_prev_season_carries: isRb ? a : null,
+          prev_season_carries: isRb ? b : null,
+          prev_prev_season_targets: isRb ? null : a,
+          prev_season_targets: isRb ? null : b,
+        }),
+      );
+      return r.signals.find((x) => x.name === (isRb ? "Workload trend" : "Target trend"));
+    };
+    const grid: Array<[ "RB" | "WR" | "TE", number, number, string, string]> = [
+      ["RB", 47, 18, "story_b", "Carries 47 to 18, down 62%."],
+      ["RB", 260, 242, "neutral", "Carries 260 to 242, down 7% (under 10%)."],
+      ["RB", 280, 307, "story_a", "Carries 280 to 307, up 10%."],
+      ["RB", 300, 272, "neutral", "Carries 300 to 272, down 9% (under 10%)."],
+      ["RB", 200, 260, "story_a", "Carries 200 to 260, up 30%."],
+      ["WR", 129, 110, "story_b", "Targets 129 to 110, down 15%."],
+      ["WR", 120, 120, "neutral", "Targets 120 to 120, unchanged."],
+      ["TE", 80, 95, "story_a", "Targets 80 to 95, up 19%."],
+      ["TE", 0, 30, "story_a", "Targets 0 to 30, up from none."],
+    ];
+    for (const [pos, a, b, dir, obs] of grid) {
+      const sig = trend(pos, a, b);
+      check(`${pos} ${a} to ${b}: ${dir}, "${obs}"`, sig?.direction === dir && sig?.observation === obs, `${sig?.direction} ${sig?.observation}`);
+      check(`${pos} ${a} to ${b}: no "Stable" or "target share" label`, !/Stable|target share/i.test(sig?.observation ?? ""));
+    }
+    const prof = (share: number) => ({ snap_share: share, snap_share_in_games_played: share } as unknown as OpportunityProfile);
+    const lead = resolveInflectionWindow("aging_cliff_rb", baseInputs({ prev_season_opportunity: prof(0.62), prev_prev_season_opportunity: prof(0.7) }));
+    check("a back with a 62% snap share keeps the \"Continued lead role\" story", lead.story_a_label === "Continued lead role" && lead.headline.includes("Continued lead role"), lead.story_a_label);
+    const backup = resolveInflectionWindow("aging_cliff_rb", baseInputs({ prev_season_opportunity: prof(0.22), prev_prev_season_opportunity: prof(0.31) }));
+    check("a backup (22% and 31% snaps) is not offered a lead role", backup.story_a_label === "Keeps his role" && !/lead role/i.test(backup.headline + backup.league_chat_framing), backup.story_a_label);
+    const backupText = JSON.stringify(backup);
+    check("a backup's card carries no lead-back comparators or lead-role claim", backup.comparators.every((c) => c.story === "b") && !/lead role|retains|behind him|Rushing title/i.test(backupText.replace(/"window":"aging_cliff_rb"/, "")), backup.comparators.map((c) => c.player).join(","));
+    check("a backup's chat text has no empty comparison", !/TBD/.test(backup.league_chat_framing), backup.league_chat_framing);
+    check("a lead back keeps his lead-back comparators", lead.comparators.some((c) => c.story === "a"));
+    const unknown = resolveInflectionWindow("aging_cliff_rb", baseInputs({}));
+    check("no role data claims no lead role", unknown.story_a_label === "Keeps his role", unknown.story_a_label);
+  }
+
+  console.log("\n── 11. WR1 story needs a WR1 season (issue #722) ──");
+  {
+    // Real rosters from the izzydabomb snapshot and real 2024 and 2025 WR
+    // PPR totals (nflverse, every WR with points).
+    const real = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+    const wrSeasons = JSON.parse(readFileSync(join(__dirname, "fixtures/inflection/wr-season-ppr-2024-2025.json"), "utf8")) as {
+      seasons: Record<string, Array<{ id: string; name: string; team: string; pts_ppr: number; targets: number }>>;
+    };
+    const players = new Map<string, SleeperPlayer>(
+      Object.entries(real.players as Record<string, SleeperPlayer>),
+    );
+    // Unrostered receivers from the nflverse file are WRs too (in production
+    // the Sleeper players blob supplies their positions).
+    const allPlayers = new Map(players);
+    for (const rows of Object.values(wrSeasons.seasons)) {
+      for (const r of rows) if (!allPlayers.has(r.id)) allPlayers.set(r.id, { player_id: r.id, full_name: r.name, position: "WR", team: r.team } as unknown as SleeperPlayer);
+    }
+    const seasonMap = (season: string, only?: Set<string>) =>
+      new Map(
+        wrSeasons.seasons[season]
+          .filter((r) => !only || only.has(r.id))
+          .map((r) => [r.id, { player_id: r.id, pts_ppr: r.pts_ppr, pts_half_ppr: null, pts_std: null, games_played: 17, carries: null, targets: r.targets, receptions: null, rec_yards: null, rec_tds: null, air_yards: null, drops: null, rz_targets: null, off_snaps: null, team_off_snaps: null, team: r.team } as PlayerSeasonStats]),
+      );
+    const agingWrIds = new Set<string>();
+    for (const L of real.leagues) {
+      for (const r of L.rosters as Array<{ owner_id: string | null; players: string[] | null }>) {
+        if (r.owner_id !== real.user.user_id) continue;
+        for (const id of r.players ?? []) {
+          const sp = players.get(id) as unknown as { position?: string; age?: number } | undefined;
+          if (sp?.position === "WR" && (sp.age ?? 0) >= 30) agingWrIds.add(id);
+        }
+      }
+    }
+    check("the snapshot holds Meyers, Adams and Raymond among the aging WRs", ["5947", "2133", "3634"].every((id) => agingWrIds.has(id)), [...agingWrIds].join(","));
+    const snap = { rosters: [{ is_me: true, player_ids: [...agingWrIds] }] } as unknown as LeagueSnapshot;
+    const wrCard = (ctx: Awaited<ReturnType<typeof buildInflectionsFromSnapshot>>, id: string) =>
+      ctx.find((c) => c.player_id === id)?.resolutions.find((r) => r.window === "aging_cliff_wr");
+    const build = (pm: Map<string, SleeperPlayer>, prev?: Map<string, PlayerSeasonStats>, prevPrev?: Map<string, PlayerSeasonStats>) =>
+      buildInflectionsFromSnapshot({ snap, playersMap: pm, playerSignalsMap: new Map(), teamSignalsMap: new Map(), playerHealthMap: new Map(), prevSeasonStats: prev, prevPrevSeasonStats: prevPrev });
+
+    // No finish data: no aging WR on the real rosters is offered WR1 production.
+    const bare = await build(players);
+    for (const id of agingWrIds) {
+      const card = wrCard(bare, id);
+      const name = (players.get(id) as unknown as { full_name: string }).full_name;
+      check(`${name}: no finish data, no WR1 story`, card != null && card.story_a_label === "Keeps his role" && !/WR1/.test(card.headline + card.league_chat_framing), card?.story_a_label);
+      check(`${name}: no WR1 comparators under Keeps his role`, card != null && card.comparators.every((c) => c.story === "b"));
+    }
+
+    // Real seasons: Adams WR11 (2024) and WR9 (2025); Meyers WR19 and WR32;
+    // Raymond WR109 and WR94.
+    const realCards = await build(allPlayers, seasonMap("2025"), seasonMap("2024"));
+    const want: Array<[string, string, string]> = [
+      ["2133", "Davante Adams", "Continued WR1 production"],
+      ["5947", "Jakobi Meyers", "Keeps his role"],
+      ["3634", "Kalif Raymond", "Keeps his role"],
+    ];
+    for (const [id, name, label] of want) {
+      const card = wrCard(realCards, id);
+      check(`${name} on real 2024-2025 finishes reads "${label}"`, card?.story_a_label === label, card?.story_a_label);
+    }
+    const adams = wrCard(realCards, "2133");
+    check("Adams's WR1 card keeps its WR1 comparators", adams != null && adams.comparators.some((c) => c.story === "a") && adams.headline.includes("Continued WR1"));
+    const meyers = wrCard(realCards, "5947");
+    check("Meyers's card claims no WR1 production (story, headline, chat, comparators)", meyers != null && !/WR1/.test(meyers.story_a_label + meyers.headline + meyers.league_chat_framing) && meyers.comparators.every((c) => c.story === "b"));
+    const finish = (r: typeof meyers) => r?.signals.find((x) => x.name === "Recent WR finish")?.observation;
+    check("Meyers's card shows the finishes behind the label", finish(meyers) === "WR32 last season, WR19 the season before (PPR points).", finish(meyers));
+    check("Adams's card shows his WR1 finishes", finish(adams) === "WR9 last season, WR11 the season before (PPR points).", finish(adams));
+    // The tally counts only the evidence rows: Meyers's card shows 6 rows,
+    // the header counts 5 (2 validated, 1 partial, 2 missing), as before #741.
+    check("the finish row is not counted in the evidence tally", meyers != null && meyers.signals.length === 6 && meyers.confidence_summary.text.startsWith("2 of 5 signals validated"), meyers?.confidence_summary.text);
+    // One receiver, one finish in every league: a second league whose
+    // rosters hold none of the other receivers reads the same finish and
+    // label, because finishes rank the whole season file, not the rosters.
+    const otherSnap = { rosters: [{ is_me: true, player_ids: ["5947", "2133"] }] } as unknown as LeagueSnapshot;
+    const other = await buildInflectionsFromSnapshot({ snap: otherSnap, playersMap: allPlayers, playerSignalsMap: new Map(), teamSignalsMap: new Map(), playerHealthMap: new Map(), prevSeasonStats: seasonMap("2025"), prevPrevSeasonStats: seasonMap("2024") });
+    check("a second league with other rosters reads the same finishes and labels", ["5947", "2133"].every((id) => finish(wrCard(other, id)) === finish(wrCard(realCards, id)) && wrCard(other, id)?.story_a_label === wrCard(realCards, id)?.story_a_label));
+    check("no finish data, no finish row", wrCard(bare, "5947")?.signals.every((x) => x.name !== "Recent WR finish") === true);
+
+    // The ranker itself.
+    const rank = wrFinishRanker(seasonMap("2025"), (id) => (allPlayers.get(id) as unknown as { position?: string } | undefined)?.position ?? null);
+    check("Adams finished WR9 in 2025", rank("2133") === 9, String(rank("2133")));
+    check("Meyers finished WR32 in 2025", rank("5947") === 32, String(rank("5947")));
+    const withTe = new Map(seasonMap("2025", new Set(["2133"])));
+    withTe.set("te-x", { ...withTe.get("2133")!, player_id: "te-x", pts_ppr: 300 });
+    withTe.set("unk-x", { ...withTe.get("2133")!, player_id: "unk-x", pts_ppr: 250 });
+    const rank2 = wrFinishRanker(withTe, (id) => (id === "te-x" ? "TE" : id === "2133" ? "WR" : null));
+    check("a TE who outscored him does not count; an unknown position does", rank2("2133") === 2, String(rank2("2133")));
+    check("no season row: no finish", rank("no-such-id") === null);
+    check(`hadWr1Season: [13, null] false, [null, ${WR1_FINISH}] true, [] null`, hadWr1Season([13, null]) === false && hadWr1Season([null, WR1_FINISH]) === true && hadWr1Season([]) === null);
   }
 
   console.log(`\n${passed} passed · ${failed} failed`);
