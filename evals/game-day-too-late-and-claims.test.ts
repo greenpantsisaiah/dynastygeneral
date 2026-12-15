@@ -102,6 +102,44 @@ async function main() {
       const desk = P.buildLineupDesk({ ...base, leagues: base.leagues.map((x) => (x.leagueId === l.leagueId ? passed : x)) });
       check("/home gets the same line for that claim", desk?.claimNotes?.some((c) => c.addName === "Some Player" && c.note === n2) ?? false, desk?.claimNotes);
     }
+
+    console.log("\n4. Saturday send: the subject counts what the email lists, the same as /home");
+    {
+      const r = await (async () => {
+        console.log = () => {};
+        const x = await loadLineupPanel({ username: "izzydabomb", season: ns.season, week: ns.week, now: new Date(sat), schedule, logTag: "eval" });
+        console.log = log;
+        return x;
+      })();
+      if ("error" in r) throw new Error(r.error);
+      const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
+      const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
+      const { openClaims, openTrades } = await import("../src/lib/email/game-day/moves");
+      const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
+      const { lineupLeadHeadline, decisionTotal } = await import("../src/lib/decisions/home-headline");
+      const nsb = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
+      const briefNow = new Date(snap.captured_at);
+      console.log = () => {};
+      const { leagues: bl, resultsWeek } = await buildBriefLeagues({ username: "izzydabomb", season: nsb.season, nflWeek: nsb.week, seasonType: nsb.season_type, logTag: "eval", now: briefNow, lastCalls: [] });
+      const brief = composeWeeklyBrief({
+        ownerName: "", sleeperUsername: "izzydabomb", tier: "pro", leagues: bl, resultsWeek, nflWeek: nsb.week, seasonStartDate: nsb.season_start_date, season: nsb.season,
+        appUrl: "https://www.dynastygeneral.app", unsubscribeUrl: "https://x", mailingAddress: "x", sendDate: briefNow, preview: true,
+      } as Parameters<typeof composeWeeklyBrief>[0]);
+      console.log = log;
+      const trades = openTrades(brief.items.filter((i): i is import("../src/lib/decisions/items").TradeItem => i.kind === "trade" && (!i.deadline || new Date(i.deadline) > new Date(sat))), r.tradeStates);
+      const claims = openClaims(brief.claims, new Map(r.rosterStates.map((x) => [x.leagueId, x])));
+      const email = composeGameDayEmail({ claims, trades, tradeStates: r.tradeStates, ownerName: "izzydabomb", panel: r.panel, appUrl: "https://www.dynastygeneral.app", username: "izzydabomb", userNames: r.userNames, unsubscribeUrl: "https://x", mailingAddress: "x", sendDate: new Date(sat), preview: true });
+      const lineupMoves = P.collectMoves(r.panel).length;
+      const listed = decisionTotal({ lineupMoves, claims: claims.length, trades: trades.length });
+      const subjectN = Number(email.subject.match(/(\d+) decisions?\b/)?.[1] ?? 0);
+      check("the snapshot has an open claim at the Saturday send", claims.length > 0, brief.claims.length);
+      check("the subject counts lineup moves, claims and trades the email lists", subjectN === listed, { subject: email.subject, lineupMoves, claims: claims.length, trades: trades.length });
+      check("the subject never says no decisions while a claim is listed", !/No decisions/.test(email.subject), email.subject);
+      const desk = P.buildLineupDesk(r.panel);
+      const home = lineupLeadHeadline({ lineupMoves: desk?.count ?? 0, when: desk?.countWhen ?? "this week", claims: claims.length }) ?? "";
+      const homeN = Number(home.match(/^(\d+) /)?.[1] ?? 0);
+      check("/home's headline count equals the subject count (no trade card leads)", trades.length > 0 || homeN === subjectN, { home, subject: email.subject });
+    }
   } finally {
     restore();
   }

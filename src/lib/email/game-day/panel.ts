@@ -15,6 +15,7 @@ import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/play
 import { rankPhrase, type DefenseRead } from "./matchup";
 import { bareSurname, shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
+import { decisionTotal } from "@/lib/decisions/home-headline";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -1059,13 +1060,28 @@ export function headlineMove(p: LineupPanel): { clause: string; short: string } 
  * your playoff game."). Count first, then the game that moves the season
  * most; with no playoff swing, the biggest game by win odds closest to a coin flip.
  */
-export function gameDaySubject(p: LineupPanel): string {
+/**
+ * The subject counts every decision the email lists (design-qa on #694): the
+ * lineup moves plus the brief's open claims and trades, through the same
+ * `decisionTotal` the /home headline uses. Never "No decisions" while a claim
+ * or trade is listed below.
+ */
+export function gameDaySubject(p: LineupPanel, open: { claims?: number; trades?: number } = {}): string {
   if (nothingToSet(p)) return "No lineups to set this week.";
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
   const all = collectMoves(p);
   const n = all.length;
+  const extra = (open.claims ?? 0) + (open.trades ?? 0);
+  const total = decisionTotal({ lineupMoves: n, claims: open.claims ?? 0, trades: open.trades ?? 0 });
   const pend = n === 0 ? pendingChecks(p) : [];
-  const count = n === 0 ? (pend.length ? `Decide on ${pend.length === 1 ? namerIn(p, pend[0].league)(pend[0].starter) : countNoun(pend.length, "starter")} by ${pend[0].by} CT.` : `No decisions${slateWhen(p)}.`) : `${countNoun(n, "decision")}${movesWhen(p, all[0].at)}.`;
+  const count =
+    n > 0
+      ? `${countNoun(total, "decision")}${movesWhen(p, all[0].at)}.`
+      : pend.length
+        ? `Decide on ${pend.length === 1 ? namerIn(p, pend[0].league)(pend[0].starter) : countNoun(pend.length, "starter")} by ${pend[0].by} CT.${extra ? ` ${countNoun(extra, "more decision")} this week.` : ""}`
+        : extra
+          ? `${countNoun(extra, "decision")} this week.`
+          : `No decisions${slateWhen(p)}.`;
   const top = swingLeague(p.leagues);
   if (top) return `${count} ${top.leagueName} is your big game.`;
   const big = p.leagues.filter((l) => l.swing).sort((a, b) => swingSize(b.swing) - swingSize(a.swing) || Math.abs(a.swing!.win_pct - 0.5) - Math.abs(b.swing!.win_pct - 0.5))[0];
