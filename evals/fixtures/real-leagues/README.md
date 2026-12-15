@@ -17,3 +17,12 @@ Then commit the updated `<username>.json` through the normal PR flow.
 - A render against a snapshot older than 8 days does not count. `loadRealLeagueSnapshot()` in `load.ts` refuses a stale file.
 - Contents: league settings, rosters, public user fields, matchups so far, traded picks, drafts and picks, nfl_state, trimmed player records, and FantasyCalc values per format.
 - Never add emails, auth tokens, or postal addresses. Sleeper's public API returns none of them.
+
+## Live snapshot vs the regular-season pin
+
+Two kinds of real-league fixture (incident #724, 2026-12-15):
+
+- **Live** (`loadRealLeagueSnapshot`): this folder, refreshed weekly. Use it for checks of the current phase of the season (playoff brackets now, the offseason from January). It must stay under 8 days old.
+- **Regular-season pin** (`loadRegularSeasonSnapshot`, `REGULAR_SEASON_PIN` in `load.ts`): `evals/fixtures/pinned/izzydabomb-2026-12-12-week14.json` plus the Sleeper weeks file captured the same day. The last capture before the fantasy playoffs. Use it for checks of regular-season behavior (keep-or-sell cards, season sims, open trade windows, emailed trades, game lines) and for any check that names a specific player, record or plan. It never moves, so those checks never go red on a refresh.
+
+A check that would need "update on each refresh" belongs on the pin. `evals/snapshot-pins.test.ts` enforces that.

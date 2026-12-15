@@ -9,7 +9,7 @@
  * Jordan Mason printed "under 3", "about 2" and "about 1" value points).
  */
 
-import { loadRealLeagueSnapshot, listRealLeagueSnapshots } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -34,8 +34,8 @@ async function main() {
   const React = await import("react");
 
   let cards = 0;
-  for (const username of listRealLeagueSnapshots()) {
-    const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+  for (const username of [REGULAR_SEASON_PIN.username]) {
+    const snap = loadRegularSeasonSnapshot();
     const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
     if (nfl.season_type !== "regular") continue;
     const now = new Date(snap.captured_at);

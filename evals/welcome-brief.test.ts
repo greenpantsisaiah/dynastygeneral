@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadRealLeagueSnapshot, listRealLeagueSnapshots } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { untaggedAppLinks } from "../src/lib/email/link-source";
 
@@ -121,8 +121,8 @@ async function main() {
   console.log("real leagues");
   console.error = () => {};
   console.warn = () => {};
-  for (const username of listRealLeagueSnapshots()) {
-    const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+  for (const username of [REGULAR_SEASON_PIN.username]) {
+    const snap = loadRegularSeasonSnapshot();
     const restore = installSnapshotFetch(snap);
     try {
       const unsub = "https://dynastygeneral.app/api/email/unsubscribe?u=x";

@@ -10,7 +10,7 @@
  * Run: npm run test:game-day-baseline
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 process.env.NEXT_PUBLIC_SUPABASE_URL ??= "http://snapshot.invalid";
@@ -35,7 +35,7 @@ async function main() {
   const { ifOutRows } = await import("../src/lib/email/game-day/moves");
   const { coachLineupCall } = await import("../src/lib/coach/lineup-call");
 
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number };
   installSnapshotFetch(snap, { sleeperWeeks: true });
   const schedule = parseNflSchedule(readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8"), ns.season, ns.week);
