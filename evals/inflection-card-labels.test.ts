@@ -175,7 +175,8 @@ async function main() {
   const tate = named("Carnell Tate");
   const sarratt = all.find((x) => x.card.player_name === "Elijah Sarratt" && x.r.window === "rookie_debut" && x.r.in_season_read);
   check("Tate (the reported case, 1st among rookie WRs) leans breakout", !!tate && tate.r.p_story_a >= 0.6, `${tate?.r.in_season_read?.rank_line} ${tate?.r.p_story_a}`);
-  check("no in-season rookie with a startable line keeps the preseason chance (every one prints a read now)", all.filter((x) => x.r.window === "rookie_debut" && x.r.in_season_read && x.r.signals.some((s) => s.name === "This season's production")).every((x) => !!x.r.in_season_read!.current_read));
+  const noRead = all.filter((x) => x.r.window === "rookie_debut" && x.r.in_season_read && !x.r.in_season_read.current_read);
+  check("no in-season rookie keeps the preseason chance (every one prints a read now)", noRead.length === 0, noRead.map((x) => `${x.card.player_name} (${x.league})`).join(", "));
   check("every in-season read stays inside the 5% to 95% printed band", all.every((x) => x.r.window !== "rookie_debut" || !x.r.in_season_read || (x.r.p_story_a >= 0.05 && x.r.p_story_a <= 0.95)));
   check("Sarratt (1.1 points a game) leans slow start", !!sarratt && sarratt.r.p_story_a <= 0.3, `${sarratt?.r.in_season_read?.line} ${sarratt?.r.p_story_a}`);
 
@@ -208,7 +209,7 @@ async function main() {
   }
   // Games left scale by how often he has played (design-qa round 3: Robert
   // Henry Jr., 1 game and 0% of snaps, read 18%; Cade Klubnik, 1 game, 16%).
-  for (const n of ["Robert Henry Jr.", "Cade Klubnik", "Ty Simpson", "Adam Randall"]) {
+  for (const n of ["Robert Henry Jr.", "Cade Klubnik", "Ty Simpson", "Adam Randall", "Dean Connors"]) {
     const cards = all.filter((x) => x.card.player_name === n && x.r.window === "rookie_debut" && x.r.in_season_read);
     check(`${n} is on the snapshot in season (teeth)`, cards.length > 0, String(cards.length));
     for (const x of cards) check(`${n} (${x.league}, ${x.r.in_season_read!.games_played} game) reads the 5% floor`, x.r.p_story_a <= 0.05, String(x.r.p_story_a));

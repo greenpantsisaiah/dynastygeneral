@@ -47,8 +47,11 @@ function ptsFor(stats: PlayerSeasonStats, scoring: Scoring): number | null {
 export function ppgOf(stats: PlayerSeasonStats | undefined, scoring: Scoring): number | null {
   if (!stats) return null;
   const gp = stats.games_played ?? 0;
-  const pts = ptsFor(stats, scoring);
-  return gp > 0 && pts != null ? pts / gp : null;
+  if (gp <= 0) return null;
+  // Sleeper leaves zero stats out, so a player who played and scored
+  // nothing has no points field (design-qa round 5 on #743: Dean Connors,
+  // 7 games, read "no games played" and kept his preseason chance).
+  return (ptsFor(stats, scoring) ?? 0) / gp;
 }
 
 export function ordinal(n: number): string {
