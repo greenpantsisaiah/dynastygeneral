@@ -242,6 +242,7 @@ export async function buildBriefLeagues(args: {
               rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
             }),
             onHold: (h) => waiverHolds.push(h),
+            lineupIds: me.starter_player_ids ?? [],
           });
         }
       } catch (err) {

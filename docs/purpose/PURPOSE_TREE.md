@@ -163,6 +163,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - A test account's email looks like a customer's, so the owner cannot tell a test from a real send (2026-12-08).
 - Two accounts that are one person (same inbox, same Sleeper user) each get a copy.
 - Needs Isaiah to act to go out.
+- A preview, with its Hold button, misses Isaiah's own inbox (previewRecipients always includes it, no env var; 2026-12-05).
 - Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.
 
 **Journeys.**

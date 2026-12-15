@@ -25,7 +25,8 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
-import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
+import { readFileSync } from "node:fs";
+import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import type { SleeperLeague } from "../src/lib/sleeper/schemas";
 
@@ -172,6 +173,56 @@ async function main() {
       check(`${phase} · ${lg}: the league page card prints the email's plan name and rooms`, page.name === card.name && html.includes(page.name) && (!card.rooms || html.includes(card.rooms)) && html.includes('id="plan"'));
       check(`${phase} · ${lg}: the league page's move matches the brief's (same kind, same checked-waivers fact)`, page.move.kind === card.move.kind && (!seasonPlanHold(l) || claim || (page.move.text.includes("best unrostered") === card.move.text.includes("best unrostered"))), `${page.move.text} | ${card.move.text}`);
       check(`${phase} · ${lg}: the league page card has no Coach button (Coach does not read the season plan yet)`, !/Ask Coach/.test(html));
+    }
+  }
+
+  // Incident #752 (Dec 15, week 15): the brief told Imaginary Football, a redraft team in a playoff
+  // game, "add Baker Mayfield, drop Raheim Sanders" while Sleeper projected Mayfield 17.3 under Bryce
+  // Young's 19.1, and #739's first claim order ranked that add as a title-race "lineup fix". A claim is
+  // a lineup fix only when the add would start (claimRank reads startsThisWeek, #750's starts-check).
+  {
+    const live = loadRealLeagueSnapshot("izzydabomb");
+    const ns = live.nfl_state as { season: string; week: number; season_type: string };
+    const restore = installSnapshotFetch(live, { sleeperWeeks: true });
+    const quiet = [console.error, console.warn];
+    console.error = () => {};
+    console.warn = () => {};
+    try {
+      const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
+      const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
+      const { rankableClaims, rankedOutHolds } = await import("../src/lib/email/trade-desk/model");
+      const { claimRank } = await import("../src/lib/email/trade-desk/waivers");
+      const now = new Date("2026-12-15T15:00:00Z");
+      const { leagues, resultsWeek } = await buildBriefLeagues({ username: "izzydabomb", season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "eval", now, lastCalls: [] });
+      const brief = composeWeeklyBrief({
+        ownerName: briefOwnerName(live.user.display_name, live.user.username), sleeperUsername: "izzydabomb", tier: "pro", leagues, resultsWeek,
+        nflWeek: ns.week, season: ns.season, appUrl: "https://dynastygeneral.app",
+        unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?preview=1", mailingAddress: "1 Sample Street", sendDate: now, preview: true,
+      });
+      // Week-15 projections straight from the replayed Sleeper capture, not from our code.
+      const weeks = JSON.parse(readFileSync("evals/fixtures/real-leagues/sleeper-weeks-2026.json", "utf8")) as {
+        projections: Record<string, Array<{ player_id: string; stats?: Record<string, number> }>>;
+      };
+      const proj = new Map((weeks.projections[String(ns.week)] ?? []).map((e) => [e.player_id, e.stats?.pts_ppr ?? 0]));
+      const P = live.players as Record<string, { position?: string }>;
+      console.log("\nDec 15 week 15: a lineup fix is a claim whose add would start");
+      for (const c of rankableClaims(leagues)) {
+        if (claimRank(c) !== 2) continue;
+        const lg = live.leagues.find((x) => x.league.league_id === c.leagueId)!;
+        const me = lg.rosters.find((r) => r.owner_id === live.user.user_id) as { starters?: string[] };
+        const starters = (me.starters ?? []).filter((id) => P[id]?.position === c.position);
+        const addP = proj.get(c.add.id) ?? 0;
+        check(`${c.leagueName.trim()}: ${c.add.name} (${addP}) ranks as a lineup fix only because he projects above a starter`, starters.some((id) => (proj.get(id) ?? 0) < addP), JSON.stringify(starters.map((id) => [id, proj.get(id)])));
+      }
+      const imag = leagues.find((l) => l.leagueName.startsWith("Imaginary"))!;
+      const card = buildSeasonPlan(imag, { named: true, claim: brief.claims.find((c) => c.leagueId === imag.leagueId) ?? null, hold: seasonPlanHold(imag), rankedOut: rankedOutHolds(leagues).find((h) => h.leagueId === imag.leagueId) ?? null });
+      const seen = [brief.text, brief.html, card.means, card.move.text, ...(imag.waivers ?? []).map((c) => c.add.name), ...rankedOutHolds(leagues).map((h) => h.line)].join("\n");
+      check("Imaginary Football: Baker Mayfield appears nowhere (no claim, no ranked-out line, no plan read)", !/Baker Mayfield|Mayfield/.test(seen), seen.split("\n").find((x) => /Mayfield/.test(x)));
+      check("Imaginary Football: Raheim Sanders is never the drop", !(imag.waivers ?? []).some((c) => c.drop?.name === "Raheim Sanders"));
+      check("Dec 15 brief: lint clean", brief.lint.length === 0, brief.lint.join(" | "));
+    } finally {
+      [console.error, console.warn] = quiet;
+      restore?.();
     }
   }
 

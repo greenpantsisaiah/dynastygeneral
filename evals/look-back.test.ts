@@ -195,9 +195,12 @@ async function main() {
   const mk = (n: string, kind: WaiverClaim["reasonKind"], gain: number) => ({ add: { name: n }, reasonKind: kind, gain }) as WaiverClaim;
   const top = topClaims([mk("a", "thin", 30), mk("b", "stash", 5), mk("c", "stash", 9)]);
   check("email shows at most 2 claims, injured starters first", top.map((c) => c.add.name).join() === "c,b");
-  // #739: a starting-room fix for a team still in the title race beats a stash (Imaginary Football's Mayfield over Europa's Freiermuth).
-  const race = topClaims([{ ...mk("mayfield", "thin", 5), inTitleRace: true }, mk("freiermuth", "stash", 4), mk("other", "stash", 3)]);
-  check("a title-race lineup fix outranks a stash", race.map((c) => c.add.name).join() === "mayfield,freiermuth", race.map((c) => c.add.name).join());
+  // #739: a lineup fix for a team still in the title race beats a stash, but only when the add would
+  // start this week (#752: Mayfield projected under Bryce Young is no lineup fix and ranks as an upgrade).
+  const race = topClaims([{ ...mk("fix", "thin", 5), inTitleRace: true, startsThisWeek: true }, mk("freiermuth", "stash", 4), mk("other", "stash", 3)]);
+  check("a title-race lineup fix that starts outranks a stash", race.map((c) => c.add.name).join() === "fix,freiermuth", race.map((c) => c.add.name).join());
+  const bench = topClaims([{ ...mk("mayfield", "thin", 5), inTitleRace: true, startsThisWeek: false }, mk("freiermuth", "stash", 4), mk("other", "stash", 3)]);
+  check("a title-race thin add that would not start does not outrank a stash", bench.map((c) => c.add.name).join() === "freiermuth,other", bench.map((c) => c.add.name).join());
 
   // Isaiah, 2026-12-01: in 12 Man. both TEs were Out and the email said nothing about TE.
   const tf = new Map([F("t1", "Brock Bowers", "TE", "Out"), F("t2", "Backup TE", "TE", "IR"), F("r1", "RB1", "RB"), F("r2", "Bench RB", "RB"), F("r3", "Deep RB", "RB"), F("w2", "WR2", "WR"), F("fte", "Waiver TE", "TE")].map((f) => [f.id, f]));

@@ -21,3 +21,14 @@
 - In the many-league brief the claim cap (`topClaims`) left Imaginary Football's Baker Mayfield out, and its plan card said "no fix on waivers". `rankedOutHolds` (model.ts) is now the one list of capped claims; the brief model, the plan section and the league page read it, so the card names the add and why it waits. The fallback with no claim and no checked line states only the lever, never a waiver fact. The test now checks every season card in the 8-league brief against its league's claim.
 - Plan links read "Plan for <league>", which works for any name ("The Final Countdown", "777.").
 - The one-league headline names the rival; a finished season is short in the text twin too.
+
+## Round 4: a lineup fix must change the lineup (incident #752)
+
+The claim order from round 3 ranked any thin-room claim for a title-race team above a stash. That
+reopened this morning's bad call: Imaginary Football was told to add Baker Mayfield (projected 17.3)
+while Bryce Young (19.1) starts, and Raheim Sanders is the starting FLEX. Now a thin claim ranks as a
+lineup fix only when `startsThisWeek` is true: the add projects above a current starter at his
+position this week, the same check #750 uses to turn a non-starting thin add into a stash. Unknown
+projections count as not starting. `evals/season-plan.test.ts` replays the Dec 15 week-15 capture
+and fails if Mayfield appears anywhere in Imaginary Football's brief, plan card or ranked-out lines,
+and checks every lineup-fix claim against Sleeper's replayed projections.
