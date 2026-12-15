@@ -631,7 +631,9 @@ async function run() {
     };
     const grid: Array<[ "RB" | "WR" | "TE", number, number, string, string]> = [
       ["RB", 47, 18, "story_b", "Carries 47 to 18, down 62%."],
-      ["RB", 260, 242, "neutral", "Carries 260 to 242, down 7% (within 10%)."],
+      ["RB", 260, 242, "neutral", "Carries 260 to 242, down 7% (under 10%)."],
+      ["RB", 280, 307, "story_a", "Carries 280 to 307, up 10%."],
+      ["RB", 300, 272, "neutral", "Carries 300 to 272, down 9% (under 10%)."],
       ["RB", 200, 260, "story_a", "Carries 200 to 260, up 30%."],
       ["WR", 129, 110, "story_b", "Targets 129 to 110, down 15%."],
       ["WR", 120, 120, "neutral", "Targets 120 to 120, unchanged."],
@@ -648,6 +650,10 @@ async function run() {
     check("a back with a 62% snap share keeps the \"Continued lead role\" story", lead.story_a_label === "Continued lead role" && lead.headline.includes("Continued lead role"), lead.story_a_label);
     const backup = resolveInflectionWindow("aging_cliff_rb", baseInputs({ prev_season_opportunity: prof(0.22), prev_prev_season_opportunity: prof(0.31) }));
     check("a backup (22% and 31% snaps) is not offered a lead role", backup.story_a_label === "Keeps his role" && !/lead role/i.test(backup.headline + backup.league_chat_framing), backup.story_a_label);
+    const backupText = JSON.stringify(backup);
+    check("a backup's card carries no lead-back comparators or lead-role claim", backup.comparators.every((c) => c.story === "b") && !/lead role|retains|behind him|Rushing title/i.test(backupText.replace(/"window":"aging_cliff_rb"/, "")), backup.comparators.map((c) => c.player).join(","));
+    check("a backup's chat text has no empty comparison", !/TBD/.test(backup.league_chat_framing), backup.league_chat_framing);
+    check("a lead back keeps his lead-back comparators", lead.comparators.some((c) => c.story === "a"));
     const unknown = resolveInflectionWindow("aging_cliff_rb", baseInputs({}));
     check("no role data claims no lead role", unknown.story_a_label === "Keeps his role", unknown.story_a_label);
   }

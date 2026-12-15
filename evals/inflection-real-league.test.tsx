@@ -252,6 +252,7 @@ async function run() {
       check(`${c.name}: card prints no "Stable" trend and no "target share"`, html.length > 0 && !/Stable (workload|target)|target share \(/i.test(html));
       if (c.window === "aging_cliff_rb") {
         check(`${c.name}: no role data, so no "continued lead role" story`, res?.story_a_label === "Keeps his role" && !/Continued lead role/.test(html), res?.story_a_label);
+        check(`${c.name}: nothing on a "Keeps his role" card claims a lead role`, !/lead role|retains|behind him|Rushing title/i.test(html + (res?.league_chat_framing ?? "")));
       }
     }
   }
