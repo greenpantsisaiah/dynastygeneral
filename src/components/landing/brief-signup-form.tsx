@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
+import { signupFieldProblem } from "@/lib/growth/signup-fields";
+import { ENGAGED_SECONDS } from "@/lib/growth/funnel-constants";
 
 type State =
   | { kind: "idle" }
@@ -28,7 +31,9 @@ function visitId(): string | null {
 }
 
 /** First-party funnel beacon (issue #231). Never throws, never awaited. */
-function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
+export function beacon(
+  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit",
+) {
   try {
     void fetch("/api/funnel", {
       method: "POST",
@@ -37,6 +42,9 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
       body: JSON.stringify({
         event,
         visit_id: visitId(),
+        // Playwright, Puppeteer and Selenium set this; the server drops the
+        // event so test runs never count as visits (2026-12-11).
+        automated: navigator.webdriver === true,
         source: signupSourceFromLanding({
           search: window.location.search,
           referrer: document.referrer,
@@ -50,6 +58,45 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
 }
 
 /**
+ * Calls `onEngaged` once, when the visitor has had the page visible for
+ * ENGAGED_SECONDS (time in a background tab does not count) or has scrolled
+ * past the first screen. Splits a bounce from a read (2026-12-12). Returns
+ * the cleanup.
+ */
+export function watchEngagement(onEngaged: () => void): () => void {
+  let done = false;
+  let seconds = 0;
+  const fire = () => {
+    if (done) return;
+    done = true;
+    cleanup();
+  };
+  const tick = window.setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    seconds += 1;
+    if (seconds >= ENGAGED_SECONDS) {
+      fire();
+      onEngaged();
+    }
+  }, 1000);
+  const onScroll = () => {
+    if (window.scrollY > window.innerHeight) {
+      fire();
+      onEngaged();
+    }
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  function cleanup() {
+    window.clearInterval(tick);
+    window.removeEventListener("scroll", onScroll);
+  }
+  return () => {
+    done = true;
+    cleanup();
+  };
+}
+
+/**
  * The one signup on the homepage: email + Sleeper username. Posts to
  * /api/brief-signup, which creates the account and stores the Sleeper
  * identity so the Tuesday brief can find every league. On success the
@@ -57,18 +104,37 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
  * data, no session); signing in keeps it. There is no confirm click.
  */
 /** priceTag: `priceShort(founderProOpen())` from the server parent. */
-export function BriefSignupForm({ priceTag }: { priceTag: string }) {
+export function BriefSignupForm({
+  priceTag,
+  submitLabel = "Show me what I built",
+  knownUsername = null,
+}: {
+  priceTag: string;
+  /** Button text; the homepage message test uses one label on every arm. */
+  submitLabel?: string;
+  /**
+   * Username-first (the league scout, /my-league; issue #591): the visitor
+   * already gave the username and saw their league, so the form asks only
+   * for the email. The visit was counted on the landing step (same tab, same
+   * visit id), so this form never sends a second landing_view.
+   */
+  knownUsername?: string | null;
+}) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
+    if (knownUsername) return;
     beacon("landing_view");
-  }, []);
+    return watchEngagement(() => beacon("landing_engaged"));
+  }, [knownUsername]);
 
   function onFormStart() {
     if (started.current) return;
     started.current = true;
     beacon("signup_form_start");
+    keepFormInView(formRef.current);
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -76,8 +142,16 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
     const fd = new FormData(e.currentTarget);
     const email = String(fd.get("email") ?? "").trim();
     const sleeper_username = String(fd.get("sleeper_username") ?? "").trim();
-    setState({ kind: "submitting" });
+    // A tap on the button counts as a submit even when a field is missing,
+    // so "submitted, no result" in the daily report reads as "stopped by
+    // a field check" instead of vanishing (issue #487).
     beacon("signup_submit");
+    const problem = signupFieldProblem({ email, sleeper_username });
+    if (problem) {
+      setState({ kind: "error", message: problem });
+      return;
+    }
+    setState({ kind: "submitting" });
     try {
       const res = await fetch("/api/brief-signup", {
         method: "POST",
@@ -130,7 +204,7 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
           You&apos;re in
         </div>
         <p className="mt-2 text-base text-foreground">
-          Opening your teams now. Your emails come Sunday before kickoff
+          Opening your teams now. Your emails come {GAME_DAY_WEEKDAY}, before the weekend&apos;s games,
           and Tuesday during the season.
         </p>
         <Link
@@ -145,36 +219,59 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
 
   const submitting = state.kind === "submitting";
   return (
-    <form id="start" onSubmit={onSubmit} onFocus={onFormStart} className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
-      <label className="block">
-        <span className="sr-only">Sleeper username</span>
-        <input
-          name="sleeper_username"
-          required
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="Your Sleeper username"
-          className={`${inputCls} border-accent/60`}
-        />
-      </label>
-      <label className="mt-3 block">
+    <form
+      id="start"
+      ref={formRef}
+      noValidate
+      onSubmit={onSubmit}
+      onFocus={(e) => {
+        // Only a field counts as starting the form; a tap on the Terms,
+        // Privacy or no-email link is not a form start (2026-12-12).
+        if (e.target instanceof HTMLInputElement) onFormStart();
+      }}
+      onInput={() => {
+        // The field message names what to fix; once they start fixing it, clear it.
+        if (state.kind === "error") setState({ kind: "idle" });
+      }}
+      className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
+      {knownUsername ? (
+        <input type="hidden" name="sleeper_username" value={knownUsername} />
+      ) : (
+        <label className="block">
+          <span className="sr-only">Sleeper username</span>
+          <input
+            name="sleeper_username"
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="Your Sleeper username"
+            className={`${inputCls} border-accent/60`}
+          />
+        </label>
+      )}
+      <label className={knownUsername ? "block" : "mt-3 block"}>
         <span className="sr-only">Email</span>
         <input
           name="email"
           type="email"
           required
           autoComplete="email"
-          placeholder="Email (for the Sunday and Tuesday emails)"
+          inputMode="email"
+          placeholder="Your email"
+          aria-describedby="email-use"
           className={inputCls}
         />
       </label>
+      <p id="email-use" className="mt-1.5 text-xs text-muted-2">
+        For your {GAME_DAY_WEEKDAY} lineup email and Tuesday brief.
+      </p>
       <button
         type="submit"
         disabled={submitting}
         className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-60"
       >
-        {submitting ? "Finding your leagues…" : "Show me what I built"}
+        {submitting ? "Finding your leagues…" : submitLabel}
       </button>
       {state.kind === "error" && (
         <p role="alert" className="mt-3 text-sm text-danger">
@@ -187,21 +284,41 @@ export function BriefSignupForm({ priceTag }: { priceTag: string }) {
       </p>
       <p className="mt-2 text-xs text-muted-2">
         By signing up you agree to the{" "}
-        <a href="/terms" className="text-accent hover:underline">
+        <a href="/terms" className="text-accent underline underline-offset-2">
           Terms
         </a>{" "}
         and{" "}
-        <a href="/privacy" className="text-accent hover:underline">
+        <a href="/privacy" className="text-accent underline underline-offset-2">
           Privacy Policy
         </a>
-        . No email?{" "}
-        <Link href="/connect" className="text-accent hover:underline">
-          Look up your leagues without one
-        </Link>
         .
+        {!knownUsername && (
+          <>
+            {" "}No email?{" "}
+            <Link href="/connect" onClick={() => beacon("lookup_click")} className="text-accent underline underline-offset-2">
+              Look up your leagues without one
+            </Link>
+            .
+          </>
+        )}
       </p>
     </form>
   );
+}
+
+/**
+ * Phones (issue #487): once the keyboard opens, the email field and the
+ * button sit under it, so a visitor who typed a username never sees how
+ * to finish. Scroll the form to the top of the screen after the keyboard
+ * settles so the button stays above it. No-op on wide screens.
+ */
+function keepFormInView(form: HTMLFormElement | null) {
+  try {
+    if (!form || window.innerWidth >= 640) return;
+    window.setTimeout(() => form.scrollIntoView({ block: "start", behavior: "smooth" }), 350);
+  } catch {
+    // Layout help only; never reaches the signup.
+  }
 }
 
 // text-base (16px) prevents iOS Safari auto-zoom on focus.

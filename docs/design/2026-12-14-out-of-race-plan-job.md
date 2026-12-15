@@ -1,0 +1,10 @@
+# Design note: out-of-race plan job (#258)
+
+- **Pillar and purpose.** decision-engine: give one call the manager can act on. Serves "help dynasty managers win the decision in front of them".
+- **The user problem.** 12 Man. at 0-13 read "Middle ... choose a direction"; Finders Keepers (3-10, under 2% title odds) read "Win-now push ... spend picks". `postureFromRanks` reads only value and pick ranks, so the plan job ignored that the season is decided.
+- **Designed from the purpose.** A team out of the title race has one job: build or sell. The plan name says how the roster is built (it stays canonical); the job line says what to do now. PR #677 already made an out-of-race win plan read "Behind plan". This extends the same fact to the job line.
+- **Decision: job-line override under the same plan, not a new plan name.** A new plan id would touch `planName`, `PLAN_NAME`, lint, the /home chip and Coach, and would need a ranks rule that fights `postureFromRanks`. `planJobFor(category, { outOfRace, tradesClosed })` and `planLineupNoteFor` change only the sentence. Build plans are unchanged.
+- **One source of truth.** Out of the race is `classifyRosterPosture`'s `outOfRace` (now exposed as `posture.out_of_race`) or `PlanClock.outOfRace` (the bracket status #677 reads). `PlanCard.job` carries the sentence; the brief, the league page card and Coach `posture.plan_job` all read it through `planJobFor`.
+- **Offseason scout (#659).** `src/lib/scout/offseason.ts` is not on main (PR open), so nothing to contradict. It should read `planJobFor` when it lands.
+- **Failure modes.** Redraft and best ball: the line says "build for next season", true only if the league continues; `outOfRace` for those is the same flag the headline already uses. Trades closed: the line names picks as the stake until trades reopen. Not out of the race: unchanged text.
+- **How we will know.** `evals/dynasty-plans.test.ts` checks every real-snapshot roster out of the race at week 15 reads a build or sell job, plus a synthetic Middle (12 Man. at 0-13) case, since the committed snapshot predates that record.

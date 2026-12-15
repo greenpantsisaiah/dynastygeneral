@@ -13,7 +13,7 @@ async function main() {
   const [username, outDir = "render-out", csvPath] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   if (!username || !csvPath) throw new Error("usage: render-game-day-from-snapshot.ts <username> <outDir> <games.csv> [--now=ISO]");
   const snap = loadRealLeagueSnapshot(username);
-  installSnapshotFetch(snap);
+  installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--rate-only") ? "stats-only" : true });
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { composeGameDayEmail } = await import("../src/lib/email/game-day/email");
@@ -33,7 +33,7 @@ async function main() {
   const { leagues: bl, resultsWeek } = await buildBriefLeagues({ username, season: nsb.season, nflWeek: nsb.week, seasonType: nsb.season_type, logTag: "render", now: briefNow, lastCalls: [] });
   const brief = composeWeeklyBrief({
     ownerName: "", sleeperUsername: username, tier: "pro", leagues: bl, resultsWeek, nflWeek: nsb.week, seasonStartDate: nsb.season_start_date, season: nsb.season,
-    appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x", mailingAddress: "x", sendDate: briefNow, preview: true,
+    appUrl: "https://www.dynastygeneral.app", unsubscribeUrl: "https://x", mailingAddress: "x", sendDate: briefNow, preview: true,
   } as Parameters<typeof composeWeeklyBrief>[0]);
   const trades = brief.items.filter((i): i is import("../src/lib/decisions/items").TradeItem => i.kind === "trade" && (!i.deadline || new Date(i.deadline) > now));
   const claims = openClaims(brief.claims, new Map(res.rosterStates.map((r) => [r.leagueId, r])));
@@ -43,10 +43,10 @@ async function main() {
     tradeStates: res.tradeStates,
     ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
     panel: res.panel,
-    appUrl: "https://dynastygeneral.app",
+    appUrl: "https://www.dynastygeneral.app",
     username,
     userNames: res.userNames,
-    unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?preview=1",
+    unsubscribeUrl: "https://www.dynastygeneral.app/api/email/unsubscribe?preview=1",
     mailingAddress: "1 Sample Street, Chicago, IL (sample render)",
     sendDate: now,
     preview: true,

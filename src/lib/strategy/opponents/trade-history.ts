@@ -23,6 +23,7 @@
  */
 
 import type { TradedPick } from "@/lib/sleeper/draft-state";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type TradeSignatureLabel =
   // Sent more picks than received; consistent net out-flow of capital.
@@ -144,7 +145,7 @@ function composeSummary(args: {
   const { signature, picksSent, picksReceived, futureSent, futureReceived, currentSent, currentReceived } = args;
   if (signature === "pick_quiet") {
     if (picksSent === 0 && picksReceived === 0) return "No pick trades on file.";
-    return `${picksSent} pick${picksSent === 1 ? "" : "s"} sent, ${picksReceived} received. Low volume.`;
+    return `${countNoun(picksSent, "pick")} sent, ${picksReceived} received. Low volume.`;
   }
   const parts: string[] = [];
   if (signature === "pick_flipper") {

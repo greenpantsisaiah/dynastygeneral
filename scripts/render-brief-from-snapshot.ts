@@ -1,6 +1,6 @@
 /**
  * Renders the weekly brief for a captured real-league snapshot, offline.
- * Usage: npx tsx scripts/render-brief-from-snapshot.ts <username> <outDir> [--tier=free|pro] [--last-calls=<items.json>]
+ * Usage: npx tsx scripts/render-brief-from-snapshot.ts <username> <outDir> [--tier=free|pro] [--last-calls=<items.json>] [--week=15 --now=<iso>]
  * --last-calls: an items json (this script's own items_*.json output) whose
  * trades stand in for the previous brief's emailed trades in the look-back.
  * Writes brief.html, brief.txt and leagues.json (the verdict objects).
@@ -21,13 +21,15 @@ async function main() {
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   // Render as of the capture time, so the week logic sees the same clock.
-  const now = new Date(snap.captured_at);
+  const argv = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split("=")[1];
+  const now = new Date(argv("now") ?? snap.captured_at);
+  const week = argv("week") ? Number(argv("week")) : ns.week;
   const lastCallsFile = process.argv.find((a) => a.startsWith("--last-calls="))?.split("=")[1];
   const lastCalls = lastCallsFile
     ? ((JSON.parse(readFileSync(lastCallsFile, "utf8")) as { items: Array<{ kind: string }> }).items.filter((i) => i.kind === "trade") as import("../src/lib/decisions/items").TradeItem[])
     : [];
   const { leagues, resultsWeek } = await buildBriefLeagues({
-    username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "render", now, lastCalls,
+    username, season: ns.season, nflWeek: week, seasonType: ns.season_type, logTag: "render", now, lastCalls,
   });
   // --leagues=Name1,Name2 renders a subset (e.g. only closed leagues for the 0-trades case).
   const only = process.argv.find((a) => a.startsWith("--leagues="))?.split("=")[1]?.split(",");
@@ -35,9 +37,9 @@ async function main() {
   const brief = composeWeeklyBrief({
     ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
     sleeperUsername: snap.user.username,
-    tier, leagues: shown, resultsWeek, nflWeek: ns.week, seasonStartDate: ns.season_start_date, season: ns.season,
-    appUrl: "https://dynastygeneral.app",
-    unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?preview=1",
+    tier, leagues: shown, resultsWeek, nflWeek: week, seasonStartDate: ns.season_start_date, season: ns.season,
+    appUrl: "https://www.dynastygeneral.app",
+    unsubscribeUrl: "https://www.dynastygeneral.app/api/email/unsubscribe?preview=1",
     mailingAddress: "1 Sample Street, Chicago, IL (sample render)",
     sendDate: now,
     preview: true,

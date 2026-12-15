@@ -26,7 +26,7 @@ async function main() {
   const [username, outDir = "render-out"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const cssPath = process.argv.find((a) => a.startsWith("--css="))?.split("=")[1];
   const snap = loadRealLeagueSnapshot(username);
-  installSnapshotFetch(snap);
+  installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--rate-only") ? "stats-only" : true });
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
   const { overlayEmailedTrades, emailedTradeRows } = await import("../src/lib/decisions/emailed");
@@ -41,7 +41,7 @@ async function main() {
       ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
       sleeperUsername: snap.user.username,
       tier: "pro", leagues: ls, resultsWeek, nflWeek: ns.week, seasonStartDate: ns.season_start_date, season: ns.season,
-      appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL (sample render)",
+      appUrl: "https://www.dynastygeneral.app", unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL (sample render)",
       sendDate: at, preview: true,
     });
   const brief = compose(leagues, now);

@@ -11,6 +11,7 @@
 
 import type { DecisionDigest, DecisionItem, TradeItem } from "./items";
 import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
+import { MAP_TOKEN_PATTERN, mapTokenItemId, mapTokenMatches, type MapPayload } from "@/lib/strategy/build/map-image";
 
 /** The rows to save at send time: trade items that carry a deadline. */
 export function emailedTradeRows(args: {
@@ -61,13 +62,13 @@ type Db = {
   };
 };
 
-export async function saveEmailedTrades(db: unknown, rows: EmailedRow[]): Promise<void> {
+export async function saveEmailedTrades(db: unknown, rows: EmailedRow[], tag = "[emailed-items:save]"): Promise<void> {
   if (rows.length === 0) return;
   try {
     const { error } = await (db as Db).from("emailed_decision_items").upsert(rows, { onConflict: "user_id,item_id" });
-    if (error) console.error("[emailed-items:save]", error.message, `${rows.length} row(s), first ${rows[0].item_id}`);
+    if (error) console.error(tag, error.message, `${rows.length} row(s), first ${rows[0].item_id}`);
   } catch (err) {
-    console.error("[emailed-items:save]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    console.error(tag, err instanceof Error ? `${err.message}\n${err.stack}` : err);
   }
 }
 
@@ -297,3 +298,56 @@ type GameDayDb = {
     };
   };
 };
+
+/**
+ * The build map the brief's short link names (size fallback step 5, #534), as a row to save BEFORE the send.
+ * Stored beside the emailed items (kind "build_map"; trades and brief items never read it). No deadline: the
+ * map is the one the email drew, and the link must keep opening it.
+ */
+export function mapTokenRow(args: { userId: string; token: string; payload: MapPayload; templateVersion: string; sendMode: "broadcast" | "preview"; sentAt: Date }): EmailedRow {
+  return {
+    user_id: args.userId,
+    item_id: mapTokenItemId(args.token),
+    kind: "build_map",
+    league_id: null,
+    deadline: null,
+    item: { kind: "build_map", token: args.token, payload: args.payload },
+    template_version: args.templateVersion,
+    send_mode: args.sendMode,
+    sent_at: args.sentAt.toISOString(),
+  };
+}
+
+/**
+ * The saved map for a short token (service role: the reader may be signed out). The stored payload is checked
+ * against its token before it is returned, so a row that was edited or a guessed token draws nothing.
+ * Null and a `[build-map:token]` log (an incident) when the token is well formed but nothing valid is stored.
+ */
+export async function loadEmailedMapByToken(db: unknown, token: string): Promise<MapPayload | null> {
+  if (!MAP_TOKEN_PATTERN.test(token)) return null;
+  try {
+    const { data, error } = await (db as LookupDb)
+      .from("emailed_decision_items")
+      .select("item, user_id")
+      .eq("item_id", mapTokenItemId(token))
+      .order("sent_at", { ascending: false })
+      .limit(1);
+    if (error) {
+      console.error("[build-map:token]", error.message);
+      return null;
+    }
+    const stored = (data?.[0]?.item as { kind?: string; payload?: MapPayload } | undefined) ?? null;
+    if (!stored || stored.kind !== "build_map" || !stored.payload) {
+      console.error("[build-map:token]", `no saved map for token ${token.slice(0, 6)}...`);
+      return null;
+    }
+    if (!mapTokenMatches(token, stored.payload)) {
+      console.error("[build-map:token]", `saved map does not match token ${token.slice(0, 6)}...`);
+      return null;
+    }
+    return stored.payload;
+  } catch (err) {
+    console.error("[build-map:token]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return null;
+  }
+}

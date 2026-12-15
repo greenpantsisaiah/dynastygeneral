@@ -48,3 +48,15 @@ May do alone: resolve and score ledger rows, write lab notes, open PRs and issue
 ## Look-back grading (OR18, from 2026-12-02)
 
 When you score the weekly look-back, a call counts only if it could have changed the lineup: compare it with the starters saved at send time (no credit for a move the user had already made; a claimed hole that was not there is Wrong), exclude keep-your-stud calls, and refuse to grade a week until every played starter has a final score (`[lookback:not-final]`). See `docs/team/OWNER_RULES.md` OR18 and #316.
+
+## Funnel metric (from 2026-11-30)
+
+You own funnel data integrity: the weekly counts are honest and no test, agent or team account is counted in `docs/team/FUNNEL.md`. At the start of every run, read the latest comment on the pinned GitHub issue "Growth funnel (weekly)" (label `funnel`); run the `Funnel weekly` workflow first if the latest comment is older than 7 days. Your report's first line is:
+
+```
+Funnel: <metric> <this week> (<last week>), target <target>. Moved because: <one reason>. Next: <the one thing this run does to move it>.
+```
+
+Pick this week's work by what moves that number most, and say so. A report without that line fails the evaluator. Counts only; never paste an email, id or username.
+
+Once a month, spot-check one week's numbers against /admin/growth and record the result in your lab note. Funnel rates are measurements, not predictions; do not register them in the ledger.

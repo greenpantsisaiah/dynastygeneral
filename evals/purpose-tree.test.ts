@@ -12,7 +12,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { PILLARS, ancestry, pillarsForFile } from "./purpose/pillars";
-import { checkPr, enforcementFor, ENFORCE_FROM, GRANDFATHER_ENDS } from "../scripts/purpose/check-pr";
+import { checkPr, enforcementFor, ENFORCE_FROM, GRANDFATHER_ENDS, wipExemption } from "../scripts/purpose/check-pr";
 import { renderTree, TREE_PATH } from "../scripts/purpose/render-tree";
 import { readFileSync } from "node:fs";
 
@@ -122,6 +122,13 @@ check("it blocks once the grace period ends", enforcementFor(before, new Date(GR
 check("a PR opened on the cutoff blocks from its first run", enforcementFor(ENFORCE_FROM, during) === "enforce");
 check("an unknown open date blocks (fail closed)", enforcementFor(null, during) === "enforce" && enforcementFor("garbage", during) === "enforce");
 check("the grace period ends after enforcement starts", Date.parse(GRANDFATHER_ENDS) > Date.parse(ENFORCE_FROM));
+
+console.log("WIP limit exemptions (no magic words for Isaiah)");
+check("a bug fix skips the WIP limit", wipExemption("Pillar: game-day-email\nKind: fix (false hold on & league names)") !== null);
+check("work Isaiah already approved skips the WIP limit", wipExemption("Kind: approved Isaiah's go on PR 435, 2026-12-06") !== null);
+check("approved with no reference does not", wipExemption("Kind: approved") === null);
+check("a feature does not", wipExemption("Kind: feature") === null && wipExemption("Pillar: home") === null);
+check("the template placeholder does not", wipExemption("Kind: <fix | approved where>") === null);
 
 if (failures) {
   console.error(`\n${failures} purpose-tree check(s) failed`);

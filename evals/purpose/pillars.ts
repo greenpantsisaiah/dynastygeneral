@@ -71,6 +71,11 @@ export interface Pillar {
   failure_modes?: string[];
 }
 
+/**
+ * Open PRs per pillar at which the purpose check prints an overlap note for
+ * the reviewer. A note only, never a failure: the WIP limit was removed
+ * 2026-12-07 (Isaiah: "I need it to move fast").
+ */
 export const WIP_LIMIT_PER_PILLAR = 2;
 
 export const PILLARS: Pillar[] = [
@@ -175,6 +180,7 @@ export const PILLARS: Pillar[] = [
       "Picks up a player with no role (ranked by dynasty value, not production).",
       "Tells a manager to swap in an auto-sub league.",
       "Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).",
+      "A \"Fix lineup\" button lands on more advice and more buttons instead of the change to make (Isaiah, 2026-12-05, Finders Keepers).",
     ],
     journeys: [
       {
@@ -192,12 +198,27 @@ export const PILLARS: Pillar[] = [
         test: "evals/game-day.test.ts",
       },
       {
+        id: "one-hole-one-player",
+        story: "Europa: Quinshon Judkins is Out and the best healthy player on the bench is projected 3.9 points. Isaiah reads the lineup fix and the brief's claim for that hole.",
+        passes_when: "One rule names the free agent for a hole (the Out starter's backup, then this week's projection, then recent points), and he is named over a healthy bench fit only when projected 2 or more points above it. A backup's number is labelled as the Out starter's, never printed as his own.",
+        status: "live",
+        test: "evals/one-free-agent-pick.test.ts",
+      },
+      {
         id: "lineup-page-stays-in-app",
         story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more.",
         passes_when: "The lineup page's main button opens our 12 Man. league page as him, Coach opens on that lineup, and Sleeper is only a secondary link that names no league, at 390px and desktop.",
         status: "live",
         test: "evals/lineup-landing-in-app.test.ts",
         gap: "The browser journey (scripts/journeys/run.cjs, lineup-page-stays-in-app) checks 390px and desktop nightly on production (preview runs are skipped until the Vercel bypass secret is set); the eval checks the rendered page on the real-league snapshot. Neither proves a Sleeper deep link opens the right league on iOS or Android, which is why Sleeper stays secondary.",
+      },
+      {
+        id: "fix-lands-on-fix",
+        story: "Isaiah taps \"Fix Finders Keepers lineup\" in the Game Day email (start Kyle Monangai for Jadarian Price) and expects the next screen to be where he makes the change.",
+        passes_when: "The lineup page lists the change as a step, checks the league name above the button, and its first and only filled button is Make the change in Sleeper; the long call paragraph and a second primary button are gone; our breakdown and Coach are secondary links. Pages with nothing to change keep our league page as the main button. At 390px and desktop.",
+        status: "live",
+        test: "evals/lineup-landing-in-app.test.ts",
+        gap: "The browser journey (scripts/journeys/run.cjs, fix-lands-on-fix) runs on live data, so it checks the fix layout only in weeks Finders Keepers has a change; the eval pins Isaiah's Monangai-for-Price case on the real-league snapshot every run.",
       },
     ],
   },
@@ -245,10 +266,13 @@ export const PILLARS: Pillar[] = [
       "src/lib/strategy/verdict/title-race.ts",
       "src/lib/strategy/verdict/compose.ts",
       "src/lib/strategy/verdict/load.ts",
+      "src/lib/strategy/verdict/bracket-sim.ts",
+      "src/lib/strategy/verdict/playoff-odds.ts",
     ],
     failure_modes: [
       "Card, analyst line, /home and email print different odds (issue #255).",
       "Injured starters keep full credit.",
+      "A rank word (\"2nd best\", \"not yet the favorite\") ranks raw odds while the line prints a tie (issue #531): rank on printed odds, ties shared (titleStanding).",
     ],
     journeys: [
       {
@@ -329,9 +353,13 @@ export const PILLARS: Pillar[] = [
     paths: [
       "src/lib/email/send-*.ts",
       "src/lib/email/sender.ts",
+      "src/lib/email/recipient.ts",
+      "src/lib/email/audience*.ts",
       "src/lib/email/holds.ts",
+      "src/lib/email/held-ledger.ts",
       "src/lib/email/lint-policy.ts",
       "src/lib/email/unsubscribe.ts",
+      "src/lib/email/subscriptions.ts",
       "src/lib/email/brief-schedule.ts",
       "src/lib/email/mailing-address.ts",
       "src/lib/email/feedback-notify.ts",
@@ -345,6 +373,8 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Sends nobody (all-or-nothing lint).",
       "Sends twice (dedupe keyed on template version).",
+      "A test account's email looks like a customer's, so the owner cannot tell a test from a real send (2026-12-08).",
+      "Two accounts that are one person (same inbox, same Sleeper user) each get a copy.",
       "Needs Isaiah to act to go out.",
       "A preview, with its Hold button, misses Isaiah's own inbox (previewRecipients always includes it, no env var; 2026-12-05).",
       "Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.",
@@ -357,6 +387,13 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/send-claim.test.ts",
         gap: "Send claim and lint tiers are tested; the stored per-week send decision and send ledger are not built yet (email rebuild plan, due Dec 7 and Dec 11).",
+      },
+      {
+        id: "delivery-test-vs-real",
+        story: "Tuesday 7 AM CT: Isaiah's inbox holds his own brief plus the team test accounts' briefs.",
+        passes_when: "Every test account email starts [Test] and carries a banner naming the account; a test account on a customer's Sleeper user, or a second account on the same inbox and Sleeper user, gets no copy.",
+        status: "live",
+        test: "evals/email-audience.test.ts",
       },
       {
         id: "delivery-feedback-loop",
@@ -402,6 +439,7 @@ export const PILLARS: Pillar[] = [
     failure_modes: [
       "Raw engine terms on the default view.",
       "Says 'nothing to trade' with no move while /home has one.",
+      "A dynasty-only read (a rookie's dynasty trade value, future capital, a multi-year plan) on a redraft or best ball page.",
     ],
     journeys: [
       {
@@ -419,6 +457,20 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/league-page-parity.test.ts",
         gap: "Offline on the real-league snapshot (evals/league-page-parity.test.ts): every league's page moves match /home's and lead before the call (#395). Signed-in browser journey `league-page-matches-home` in scripts/journeys/run.cjs checks the same against production nightly; previews run signed out.",
+      },
+      {
+        id: "league-page-format-respected",
+        story: "A redraft or best ball manager opens their league page and reads a rookie's card.",
+        passes_when: "No dynasty trade value prints there; dynasty and keeper rookies keep the block (#596).",
+        status: "live",
+        test: "evals/rookie-value-format.test.tsx",
+      },
+      {
+        id: "league-page-one-build-name",
+        story: "Isaiah reads the brief's line for Europa (\"Prime, WR-led, stars, light at RB\"), then opens the Europa league page.",
+        passes_when: "The Team identity card's build and headline use that same line, name no archetype, and print no shape-match percent.",
+        status: "live",
+        test: "evals/team-identity-build-name.test.ts",
       },
     ],
   },
@@ -460,6 +512,14 @@ export const PILLARS: Pillar[] = [
         gap: "Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.",
       },
       {
+        id: "coach-connection-drops",
+        story: "Isaiah sends Coach a trade question and the connection drops before the answer comes back (Dec 11, Dynasty Disasters: a red \"Failed to fetch\" and no reply).",
+        passes_when: "At 390px and desktop the page never shows the browser's raw error. If the server saved the reply, it appears; otherwise a plain sentence says the connection dropped and the question is back in the box.",
+        status: "partial",
+        test: "scripts/journeys/run.cjs",
+        gap: "The journey simulates the dropped connection in the browser (no model call); evals/fetch-error.test.ts locks the server time budget and every client fetch error. Why a given connection dropped is not visible without Vercel logs; slow turns now log [coach:slow].",
+      },
+      {
         id: "coach-knows-home-move",
         story: "On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged.",
         passes_when: "Coach names the same start and sit /home shows, and never says lineup data is not in its context.",
@@ -489,6 +549,14 @@ export const PILLARS: Pillar[] = [
       "src/app/library/**",
       "src/app/methodology/**",
       "src/app/scoreboard/**",
+      "src/app/my-league/**",
+      "src/components/scout/**",
+      "src/lib/scout/league-scout.ts",
+      "src/lib/scout/angles.ts",
+      "src/lib/landing/league-scout-copy.ts",
+      "src/app/offseason/**",
+      "src/lib/scout/offseason.ts",
+      "src/lib/landing/offseason-copy.ts",
     ],
     journeys: [
       {
@@ -497,7 +565,31 @@ export const PILLARS: Pillar[] = [
         passes_when: "At 390px the claim, the sample and the signup form are reachable without horizontal scroll, and submitting records a funnel event.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "The browser journey checks layout and that the signup field is within two screens at 390px and 1280px; it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
+        gap: "The browser journey checks layout, that the signup field is within two screens at 390px and 1280px, and that the page sends landing_view and, on a tap of the field, signup_form_start (answered in the browser, never stored); it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
+      },
+      {
+        id: "ad-arm-lands",
+        story: "A manager taps one of the three homepage message-test ads on a phone (bet 1, 2026-12-08).",
+        passes_when: "At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm.",
+        status: "partial",
+        test: "scripts/journeys/run.cjs",
+        gap: "The browser journey checks the headline, the button position, scroll, and that each arm sends landing_view and signup_form_start (answered in the browser, never stored, so journeys are never counted as visits); the per-arm count is unit-tested in evals/daily-funnel.test.ts and evals/message-test.test.tsx, not read back from production.",
+      },
+      {
+        id: "scout-ad-lands",
+        story: "A manager taps the 'Scout every team' ad on a phone, types a Sleeper username, and sees every team in their league before anyone asks for an email (issue #591, 2026-12-10).",
+        passes_when: "The landing asks only for a Sleeper username; the result shows every roster with yours first, the builds map, the room grid, and per opponent only angles backed by a room rank or the plan; no title-race team reads as a seller; trade moves never read as now after the deadline; the email ask comes after the read and keeps the ad's utm tags.",
+        status: "partial",
+        test: "evals/league-scout.test.tsx",
+        gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; no browser journey walks /my-league at 390px on production yet.",
+      },
+      {
+        id: "offseason-ad-lands",
+        story: "A dynasty manager taps a 'Win your offseason' ad after their season ends, types a Sleeper username on /offseason, and lands on their league's offseason card (2026-12-14).",
+        passes_when: "/offseason asks only for a username and shows a made-up sample under the form; the result opens at the offseason card for dynasty and keeper leagues past the deadline; the top rookie 1sts match projectedDraftSlots; every age-watch veteran equals the brief's offseason drops; every seller buy is backed by your room level; no line promises an email.",
+        status: "partial",
+        test: "evals/offseason-scout.test.tsx",
+        gap: "Checked offline on the real-league snapshot and by rendered HTML and screenshots at 390px and 1280px; no browser journey walks /offseason on production yet.",
       },
     ],
   },
@@ -517,10 +609,19 @@ export const PILLARS: Pillar[] = [
       "src/app/api/funnel/**",
       "src/lib/auth/**",
       "src/lib/growth/**",
+      "src/lib/email/link-source.ts",
       "src/lib/email/welcome-*.ts",
       "src/app/api/cron/welcome-notice/**",
+      "src/proxy.ts",
     ],
     journeys: [
+      {
+        id: "signed-in-skips-homepage",
+        story: "Isaiah, signed in, types dynastygeneral.app and expects his own teams, not the signup page.",
+        passes_when: "At 390px and 1280px a signed-in visit to / lands on /home with its utm tags, shows no signup copy, /pricing's See your teams opens /home, and signed-out visitors (ads, the homepage message test) still get the homepage.",
+        status: "live",
+        test: "scripts/journeys/run.cjs",
+      },
       {
         id: "signup-first-read",
         story: "A new manager enters a Sleeper username on a phone.",
@@ -528,6 +629,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/welcome-brief.test.ts",
         gap: "The welcome email is tested; the signup-to-first-screen path is not walked in a browser.",
+      },
+      {
+        id: "owner-daily-stats",
+        story: "Every morning Isaiah reads one message with yesterday's signups, conversions, visits, and email opens and clicks per email type.",
+        passes_when: "Paid comes from Stripe (not the signup date), opens and clicks are split by email type and print 'not tracked' rather than 0% until tracking is verified, and no test or team account is counted.",
+        status: "partial",
+        test: "evals/daily-funnel.test.ts",
+        gap: "Counting is unit-tested; the live endpoint and the morning relay are checked only by the daily workflow posting to the 'Growth stats (daily)' issue.",
       },
     ],
   },
@@ -562,6 +671,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/founder-pro-price.test.ts",
         gap: "Checked in code and on the price guard; not yet walked through Stripe test-mode checkout in a browser.",
+      },
+      {
+        id: "stripe-webhook-delivers",
+        story: "A user pays for Founder Pro and the app makes them Pro and tells Isaiah the same day, even if Stripe's webhook failed.",
+        passes_when: "Our Stripe endpoint is the www URL with no redirect or auth gate in front of it; the hourly watch repairs a drifted endpoint, resends undelivered events, writes any paid subscription the webhook missed, and opens an incident if it is still unhealthy.",
+        status: "partial",
+        test: "evals/stripe-webhook-health.test.ts",
+        gap: "Rules and repair checked in code; the live state is read by the hourly incident watch, not by a browser journey.",
       },
     ],
   },

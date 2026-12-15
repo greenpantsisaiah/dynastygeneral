@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { priceLine } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { ANALYSTS } from "@/components/landing/analysts";
+import { SampleBuilds } from "@/components/landing/sample-builds";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
 
@@ -12,25 +14,57 @@ import { SampleTradeCard } from "@/components/landing/sample-trade-card";
  * or "beats the market" claims: the prediction log is not live.
  */
 
-/** Sunday game-day email (2026-11-29): lineup fixes, the big game, who to root for. */
+/**
+ * Builds map (2026-12-08, PR #441): the direct answer to the hero's question.
+ * Copy is claim C-035; the sample is the real `BuildMap` (sample-builds.tsx).
+ */
+export function BuildsSection() {
+  return (
+    <section className="border-b border-border-soft">
+      <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div>
+          <Kicker>How your teams are built</Kicker>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Every roster in your leagues, on one map.
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            See how every team in your leagues is built: how old its core is,
+            how much of its value sits in its top 3 players, and where your
+            QB, RB, WR and TE rooms rank in each league.
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Each of your teams gets a one-line build, like &ldquo;Prime,
+            WR-led, stars, light at TE&rdquo;, on your home page.
+          </p>
+        </div>
+        <SampleBuilds />
+      </div>
+    </section>
+  );
+}
+
+/** Game-day email (2026-11-29): lineup fixes, the big game, who to root for. */
 export function GameDaySection() {
   return (
     <section className="border-b border-border-soft">
       <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
-          <Kicker>Sunday, before kickoff</Kicker>
+          <Kicker>{GAME_DAY_WEEKDAY}, before the weekend&apos;s games</Kicker>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             Every game you&apos;re in, in one email.
           </h2>
           <ul className="mt-6 space-y-4 text-sm leading-relaxed text-muted">
             <li>
               <span className="font-semibold text-foreground">Your weekend forecast.</span>{" "}
-              Your chance to win each matchup, from 5,000 simulated seasons of
-              that league.
+              Your chance to win each regular-season matchup, from 5,000
+              simulated seasons of that league. In your playoffs, it says what
+              each game decides.
             </li>
             <li>
               <span className="font-semibold text-foreground">The game that matters.</span>{" "}
-              Your playoff chance with a win and with a loss, and the score
+              In the regular season, your playoff chance with a win and with
+              a loss; in your playoffs, win and you advance, if you&apos;re still
+              alive. Plus the score
               from last time if it&apos;s a rematch or a revenge game.
             </li>
             <li>

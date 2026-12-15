@@ -1,13 +1,15 @@
 /**
- * Daily welcome preview notice (auto-send unless held, 2026-12-01). When a
- * new welcome version is deployed, sends Isaiah the rendered welcome with a
- * Hold button; signups start getting that version HOLD_LEAD_HOURS later
- * unless he holds it. No-op once the version's notice has gone out.
+ * Hourly welcome run (auto-send unless held, 2026-12-01; hourly since #444).
+ * 1. Preview notice: when a new welcome version is deployed (a merge or a
+ *    flag flip such as the Founder Pro ".fp" suffix), sends Isaiah the
+ *    rendered welcome with a Hold button. No-op once it has gone out.
+ * 2. Catch-up: signups held while the version waited out its Hold window
+ *    are sent their welcome once it clears (sendPendingWelcomes).
  */
 
 import { NextResponse } from "next/server";
 import { withCronIncidents } from "@/lib/ops/incidents";
-import { sendWelcomeNotice } from "@/lib/email/welcome-send";
+import { sendPendingWelcomes, sendWelcomeNotice } from "@/lib/email/welcome-send";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,8 +21,9 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
   const out = await sendWelcomeNotice();
-  console.log("[cron:welcome-notice:result]", JSON.stringify(out));
-  return NextResponse.json(out, { status: out.ok ? 200 : 503 });
+  const pending = await sendPendingWelcomes();
+  console.log("[cron:welcome-notice:result]", JSON.stringify({ ...out, pending }));
+  return NextResponse.json({ ...out, pending }, { status: out.ok ? 200 : 503 });
 }
 
 export const GET = withCronIncidents("welcome-notice", handleCron);

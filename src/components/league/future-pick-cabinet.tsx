@@ -12,6 +12,11 @@
  */
 
 import type { FutureCapitalSummary } from "@/lib/strategy/posture/types";
+import {
+  CLASS_STRENGTH_AS_OF,
+  CLASS_STRENGTH_MULTIPLIER,
+} from "@/lib/players/future-picks";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const SEASON_TONE = [
   "text-success",
@@ -37,9 +42,10 @@ export function FuturePickCabinet({
           </div>
           <p className="mt-1 text-xs text-muted">
             Draft picks you own in future rookie drafts. Year-decayed
-            and format-multiplied; 2027 picks carry a class-strength
-            premium (the 2027 rookie class is widely perceived stronger
-            than 2026).
+            and format-multiplied; 2027 picks carry a{" "}
+            {Math.round((CLASS_STRENGTH_MULTIPLIER["2027"] - 1) * 100)}%
+            premium, set in {CLASS_STRENGTH_AS_OF} when the trade
+            market priced 2027 firsts above 2026 firsts.
           </p>
         </div>
         {capital.league_rank != null && (
@@ -107,7 +113,7 @@ function SeasonCard({
           {season}
         </div>
         <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-          {total} pick{total === 1 ? "" : "s"}
+          {countNoun(total, "pick")}
         </div>
       </div>
       <div className="mt-2 grid grid-cols-4 gap-1 text-center">

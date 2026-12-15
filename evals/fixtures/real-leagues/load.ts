@@ -34,6 +34,8 @@ export interface RealLeagueSnapshot {
   leagues: RealLeagueEntry[];
   players: Record<string, Record<string, unknown>>;
   fantasycalc: Record<string, unknown>;
+  /** Set only on a pinned phase snapshot: the Sleeper weeks file captured with it. */
+  sleeper_weeks_file?: string;
 }
 
 export function snapshotAgeDays(capturedAt: string, now = Date.now()): number {
@@ -45,9 +47,16 @@ export function isStale(capturedAt: string, now = Date.now()): boolean {
   return !Number.isFinite(age) || age > MAX_AGE_DAYS;
 }
 
+// Season-wide companion fixtures (Sleeper weekly stats and projections,
+// captured by scripts/capture-sleeper-weeks.ts) live beside the user
+// snapshots but are not user snapshots.
+const COMPANION_FIXTURE = /^sleeper-weeks-\d{4}\.json$/;
+
 export function listRealLeagueSnapshots(): string[] {
   if (!existsSync(DIR)) return [];
-  return readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, ""));
+  return readdirSync(DIR)
+    .filter((f) => f.endsWith(".json") && !COMPANION_FIXTURE.test(f))
+    .map((f) => f.replace(/\.json$/, ""));
 }
 
 export function loadRealLeagueSnapshot(username: string, opts: { allowStale?: boolean } = {}): RealLeagueSnapshot {
@@ -65,4 +74,39 @@ export function loadRealLeagueSnapshot(username: string, opts: { allowStale?: bo
     );
   }
   return snap;
+}
+
+/**
+ * The pinned regular-season snapshot: the last capture before the fantasy
+ * playoffs (Sat Dec 12 2026, NFL week 14, every league in its regular season,
+ * Dynasty Disasters' trade window still open), with the Sleeper weeks file
+ * captured the same day.
+ *
+ * Why it exists (incident #724, Dec 15): the weekly refresh moved the live
+ * snapshot into the playoffs, and every check of regular-season behavior
+ * (keep-or-sell cards, season sims, trade windows, emailed trades, game lines)
+ * had nothing left to exercise, while checks that pinned last week's records
+ * broke on every refresh. A check of regular-season behavior, or one that
+ * names a specific player, record or plan, reads this file; it never moves,
+ * so it never goes stale. Checks of the current phase read the live
+ * snapshot through loadRealLeagueSnapshot. Replace this pin only with
+ * another regular-season capture (next season), never with a playoff or
+ * offseason one, and update the named facts in the same PR.
+ */
+export const REGULAR_SEASON_PIN = {
+  username: "izzydabomb",
+  capturedOn: "2026-12-12",
+  file: join(DIR, "../pinned/izzydabomb-2026-12-12-week14.json"),
+  weeksFile: join(DIR, "../pinned/sleeper-weeks-2026-12-12.json"),
+} as const;
+
+export function loadRegularSeasonSnapshot(): RealLeagueSnapshot {
+  const snap = JSON.parse(readFileSync(REGULAR_SEASON_PIN.file, "utf8")) as RealLeagueSnapshot;
+  if (snap.schema_version !== SNAPSHOT_SCHEMA_VERSION) {
+    throw new Error(`Pinned regular-season snapshot is schema ${snap.schema_version}, loader expects ${SNAPSHOT_SCHEMA_VERSION}.`);
+  }
+  if ((snap.nfl_state as { season_type?: string }).season_type !== "regular") {
+    throw new Error("The regular-season pin must be a regular-season capture.");
+  }
+  return { ...snap, sleeper_weeks_file: REGULAR_SEASON_PIN.weeksFile };
 }

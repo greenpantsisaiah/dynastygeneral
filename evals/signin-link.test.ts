@@ -18,7 +18,15 @@ import {
 import { safeNextPath } from "../src/lib/auth/safe-next";
 import { csrfMatches, renderConfirmHtml, sameOriginPost } from "../src/lib/auth/confirm-page";
 import { buildConfirmUrl, composeSignInEmail } from "../src/lib/auth/signin-link";
-import { bearerMatches, journeyAccount, JOURNEY_TEST_ACCOUNTS } from "../src/lib/auth/journey-signin";
+import {
+  bearerMatches,
+  confirmFailure,
+  journeyAccount,
+  journeyAuth,
+  journeyLinkSecret,
+  journeyLinkTag,
+  JOURNEY_TEST_ACCOUNTS,
+} from "../src/lib/auth/journey-signin";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -134,8 +142,53 @@ check("journey sign-in defaults to the test account", journeyAccount(null) === J
 check("journey sign-in refuses any other address", journeyAccount("someone@example.com") === null && journeyAccount("isaiah@nextupleader.com") === null);
 check("journey sign-in needs the bearer token", bearerMatches("Bearer abc", "abc") && !bearerMatches("Bearer abc", "") && !bearerMatches(null, "abc") && !bearerMatches("Bearer abd", "abc"));
 const journeyRoute = read("src/app/api/ops/journey-signin/route.ts");
-check("journey route checks the token before minting", journeyRoute.indexOf("bearerMatches(") < journeyRoute.indexOf("generateLink("));
+check("journey route checks the token before minting", journeyRoute.indexOf("journeyAuth(") > 0 && journeyRoute.indexOf("journeyAuth(") < journeyRoute.indexOf("generateLink("));
+
+// #593: a preview also accepts the protection bypass secret, production never.
+const env = { HEALTH_TOKEN: "health", VERCEL_AUTOMATION_BYPASS_SECRET: "bypass" };
+const pv = journeyAuth("Bearer bypass", { ...env, VERCEL_ENV: "preview" });
+check("preview accepts the bypass secret", pv.ok && pv.via === "preview_bypass");
+const ph = journeyAuth("Bearer health", { ...env, VERCEL_ENV: "preview" });
+check("preview still accepts HEALTH_TOKEN", ph.ok && ph.via === "health_token");
+check("production rejects the bypass secret", !journeyAuth("Bearer bypass", { ...env, VERCEL_ENV: "production" }).ok);
+check("local (no VERCEL_ENV) rejects the bypass secret", !journeyAuth("Bearer bypass", env).ok);
+const prodH = journeyAuth("Bearer health", { ...env, VERCEL_ENV: "production" });
+check("production accepts HEALTH_TOKEN", prodH.ok && prodH.via === "health_token");
+const wrong = journeyAuth("Bearer nope", { ...env, VERCEL_ENV: "preview" });
+check("a wrong token is rejected on preview", !wrong.ok && wrong.reason === "bad_bearer");
+const none = journeyAuth("Bearer x", { VERCEL_ENV: "preview" });
+check("a preview with neither secret says so", !none.ok && none.reason === "no_secret_configured");
+check("an empty bypass never matches an empty bearer", !journeyAuth("Bearer ", { VERCEL_ENV: "preview", VERCEL_AUTOMATION_BYPASS_SECRET: "" }).ok);
+check("non-journey email is refused whichever secret signed in", journeyRoute.indexOf("journeyAccount(") > journeyRoute.indexOf("journeyAuth(") && journeyRoute.includes("not_a_journey_account"));
 check("journey route never sends mail", !/resend|emails\.send/i.test(journeyRoute));
+
+// #653: three journey runs overlapped after a merge; each minted a link for
+// the one test account, so two clicked links a newer mint had spent and the
+// confirm route logged `[auth:confirm]`, which opened an incident with no
+// user involved. A journey link carries a tag only its own deployment can
+// sign; its spent-link failure is a warning (the runner retries, and fails
+// red itself if every retry does), while a real user's failure still opens
+// an incident.
+console.log("\n── journey spent links are not incidents (#653) ──");
+const secret = "health";
+const tag = journeyLinkTag("hash123", secret)!;
+check("journey link tag is stable for a hash", tag === journeyLinkTag("hash123", secret) && tag.length >= 16);
+check("journey link tag needs a secret", journeyLinkTag("hash123", null) === null && journeyLinkTag("hash123", "") === null);
+check("journey spent link is a warning", confirmFailure({ tokenHash: "hash123", tag, secret }) === "journey");
+check("a user's spent link is still an incident", confirmFailure({ tokenHash: "hash123", tag: null, secret }) === "user");
+check("a tag for another hash is refused", confirmFailure({ tokenHash: "other", tag, secret }) === "user");
+check("a forged tag is refused", confirmFailure({ tokenHash: "hash123", tag: "x".repeat(tag.length), secret }) === "user");
+check("no secret means every failure is a user's", confirmFailure({ tokenHash: "hash123", tag, secret: null }) === "user");
+check("link secret prefers HEALTH_TOKEN, then the bypass secret", journeyLinkSecret({ HEALTH_TOKEN: " h ", VERCEL_AUTOMATION_BYPASS_SECRET: "b" }) === "h" && journeyLinkSecret({ VERCEL_AUTOMATION_BYPASS_SECRET: "b" }) === "b" && journeyLinkSecret({}) === null);
+const tagged = new URL(buildConfirmUrl("https://x.app", "hash123", "/home", tag));
+check("confirm URL carries the journey tag", tagged.searchParams.get("j") === tag);
+check("a user's confirm URL carries no tag", !new URL(buildConfirmUrl("https://x.app", "hash123", "/home")).searchParams.has("j"));
+const tpage = renderConfirmHtml({ tokenHash: "hash123", type: "magiclink", next: "/home", csrf: "tok", journeyTag: tag });
+check("confirm page posts the tag back", tpage.includes(`name="j" value="${tag}"`));
+check("a user's confirm page has no tag field", !page.includes('name="j"'));
+const confirmRoute = read("src/app/auth/confirm/route.ts");
+check("confirm route classifies the failure before logging", confirmRoute.includes("confirmFailure(") && /console\.warn\("\[auth:confirm\]/.test(confirmRoute) && confirmRoute.includes('console.error("[auth:confirm]"'));
+check("journey route tags the link it mints", journeyRoute.includes("journeyLinkTag("));
 
 if (failed) {
   console.log(`\n${failed} failed`);

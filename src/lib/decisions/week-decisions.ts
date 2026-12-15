@@ -32,6 +32,7 @@ import {
 } from "@/lib/decisions/items";
 import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
 import { overlayEmailedTrades } from "@/lib/decisions/emailed";
+import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
@@ -147,7 +148,20 @@ export function composeWeekDecisions(args: {
   });
   const pinned = pinEmailedClaims({ model, emailed: args.emailedClaims });
   const live = buildDecisionItems({ model: pinned, season: args.season });
-  const { items, digest } = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
+  const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
+  // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
+  const notes = args.lineups?.claimNotes ?? [];
+  const items = overlaid.items.map((i) => {
+    if (i.kind !== "claim") return i;
+    const n = notes.find((x) => x.leagueId === i.league_id && x.addName === i.claim.add.name);
+    return n ? { ...i, reason: `${i.reason} ${n.note}` } : i;
+  });
+  // The label reads the real clock: on Sunday the "ahead" week is being played (#256).
+  const digest: DecisionDigest = {
+    ...overlaid.digest,
+    results_week_label: resultsWeekLabel({ resultsWeek: args.inputs.resultsWeek, now: args.now }),
+    kicker: weekKicker({ ownerName: args.ownerName, resultsWeek: args.inputs.resultsWeek, aheadWeek: model.aheadWeek, now: args.now }),
+  };
   // A claim the engine checked and did not make ("Checked waivers"), OR16. A
   // "checked" hold (no claim fired at all) shows only for a league with no
   // other move, where it answers "did you look at waivers" (QA on #395).

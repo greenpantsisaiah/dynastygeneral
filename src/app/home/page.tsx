@@ -15,8 +15,10 @@ import { PreviewSignInLink } from "@/components/home/preview-sign-in-link";
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { getOptionalUser } from "@/lib/auth/session";
+import { recordActivePreview } from "@/lib/growth/activity";
 import { isAdminEmail } from "@/lib/auth/admin";
 import { flagOn } from "@/lib/flags/server";
+import { recordPageView, signInHref } from "@/lib/growth/product-events";
 import { createClient } from "@/lib/supabase/server";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName } from "@/lib/email/build-brief";
@@ -32,6 +34,11 @@ import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { FocusScroll } from "@/components/home/focus-scroll";
 import { DecisionHome } from "@/components/home/decision-feed";
+import { buildDots } from "@/lib/email/trade-desk/builds";
+import { BUILDS_ITEM } from "@/components/home/build-map";
+import { EmailedBuildsView } from "@/components/home/emailed-builds-view";
+import { loadEmailedMapByToken } from "@/lib/decisions/emailed";
+import { readMapQuery } from "@/lib/strategy/build/map-image";
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { attachFirstMove, teamTile } from "@/lib/decisions/character";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
@@ -49,15 +56,28 @@ export const maxDuration = 120;
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ item?: string }>;
+  searchParams: Promise<{ item?: string; d?: string; s?: string; src?: string; m?: string }>;
 }) {
-  const { item } = await searchParams;
-  const loginHref = `/login?next=${encodeURIComponent(item ? `/home?item=${item}` : "/home")}`;
+  const { item, d: mapD, s: mapS, m: mapM, src } = await searchParams;
+  const loginHref = signInHref(item ? `/home?item=${encodeURIComponent(item)}` : "/home", src);
   const user = await getOptionalUser();
+  // Activation and week-2 return (#365): fire-and-forget, never throws.
+  if (user) recordPageView({ event: "home_view", userId: user.id, src, enabled: flagOn("product_events", user.id) });
   // Signed out: a fresh homepage signup carries a view-only preview of its
   // Sleeper username's public leagues (no session, no account data).
   const previewUsername = user ? null : readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now());
   const hasSignupEmail = !user && readSignupEmail((await cookies()).get(SIGNUP_EMAIL_COOKIE)?.value, Date.now()) !== null;
+  // The brief's build map (/home?item=builds&d=&s=) opens straight to the map
+  // the email drew, signed in or out: the signed payload is all it shows, so
+  // it loads without building every league (Isaiah, 2026-12-07: the tap
+  // waited 8 seconds on the full /home and never showed the map).
+  if (item === BUILDS_ITEM) {
+    // Step 5 of the size fallback carries a short token, not the payload (#534).
+    const payload = mapM
+      ? await loadEmailedMapByToken(getAdminClient(), mapM)
+      : readMapQuery(mapD ?? null, mapS ?? null);
+    if (payload) return <EmailedBuildsView payload={payload} loginHref={loginHref} signedIn={!!user} />;
+  }
   if (!user && !previewUsername) {
     // An email button (/home?item=trade:...) still opens its card without a
     // sign-in: the saved copy of that one emailed trade, view-only. The old
@@ -108,6 +128,8 @@ export default async function HomePage({
   // Signed-out preview: the cookie is replayable for 24h, and each build
   // runs season simulations for every league. Per-IP limits first, then one
   // shared build per username per week (preview-cache.ts).
+  // Growth funnel stage 3 (usage): signed-out preview visitors, hashed.
+  if (previewUsername) recordActivePreview(previewUsername);
   if (previewUsername) {
     const ip = clientIpFromHeaders(await headers());
     const [burst, daily] = await Promise.all([
@@ -185,6 +207,7 @@ export default async function HomePage({
             coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h, { from: "app" }))}`,
           }))}
           lineups={lineups}
+          builds={((dots) => leagues.filter((l) => l.builds?.length).map((l) => ({ leagueId: l.leagueId, leagueName: l.leagueName.trim(), oneSeason: l.kind === "redraft" || l.kind === "best_ball", dot: dots.get(l.leagueId) ?? "#6B7280", builds: l.builds ?? [] })))(buildDots(leagues))}
           teams={leagues.flatMap((l) => {
             const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
             return t ? [attachFirstMove(t, { lineupMove: lineups?.firstMoves?.[l.leagueId] ?? null, items })] : [];

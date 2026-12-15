@@ -17,8 +17,16 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-export function renderConfirmHtml(args: { tokenHash: string; type: string; next: string; csrf: string }): string {
-  const { tokenHash, type, next, csrf } = args;
+export function renderConfirmHtml(args: {
+  tokenHash: string;
+  type: string;
+  next: string;
+  csrf: string;
+  /** Journey test links only (#653), posted back so a spent one is not an incident. */
+  journeyTag?: string | null;
+}): string {
+  const { tokenHash, type, next, csrf, journeyTag } = args;
+  const tagField = journeyTag ? `\n<input type="hidden" name="j" value="${esc(journeyTag)}">` : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Sign in</title>
@@ -39,7 +47,7 @@ button:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
 <input type="hidden" name="token_hash" value="${esc(tokenHash)}">
 <input type="hidden" name="type" value="${esc(type)}">
 <input type="hidden" name="next" value="${esc(next)}">
-<input type="hidden" name="csrf" value="${esc(csrf)}">
+<input type="hidden" name="csrf" value="${esc(csrf)}">${tagField}
 <button type="submit">Sign in to Dynasty General</button>
 </form>
 <p class="s">Did not ask for this? Close the tab. Nothing happens until you tap the button.</p>

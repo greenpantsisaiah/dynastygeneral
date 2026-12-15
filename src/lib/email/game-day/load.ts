@@ -13,11 +13,13 @@ import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type Lin
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
-import { fetchWeekPoints, RECENT_WEEKS } from "@/lib/players/recent-production";
+import { fetchWeekPoints, fetchWeekProjections, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { TradeState } from "./moves";
+import { loadClaimAddsForUsername } from "@/lib/decisions/emailed-claims";
+import { leagueUserNames } from "@/lib/email/trade-desk/lint";
 
 /** Who rosters what in one league, so an emailed claim is shown only while it can still be made (claimStillOpen). */
 export interface LeagueRosterState {
@@ -36,10 +38,15 @@ export async function loadLineupPanel(args: {
   logTag: string;
   /** Read only this league (the per-league lineup page); the user must be in it. */
   onlyLeagueId?: string;
+  /** The last brief's claim adds by league; read from the send ledger when absent (loadClaimAddsForUsername). */
+  claimAdds?: Map<string, string[]>;
 }): Promise<{ panel: LineupPanel; userNames: string[]; tradeStates: TradeState[]; rosterStates: LeagueRosterState[] } | { error: string }> {
   const su = await getUserByUsername(args.username);
   if (!su) return { error: "Sleeper user not found" };
-  const schedule = args.schedule ?? (await fetchNflSchedule(args.season, args.week));
+  const [schedule, claimAdds] = await Promise.all([
+    args.schedule ? Promise.resolve(args.schedule) : fetchNflSchedule(args.season, args.week),
+    args.claimAdds ? Promise.resolve(args.claimAdds) : loadClaimAddsForUsername(args.username, args.now),
+  ]);
   if (!schedule) return { error: "NFL schedule unavailable" };
   const leagues: LeagueLineup[] = [];
   const skipped: LineupPanel["skipped"] = [];
@@ -52,7 +59,7 @@ export async function loadLineupPanel(args: {
     userNames.add(name);
     try {
       const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg)]);
-      for (const u of users) if (u.display_name) userNames.add(u.display_name);
+      for (const n of leagueUserNames(users)) userNames.add(n);
       const myRoster = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
       rosterStates.push({
         leagueId: lg.league_id,
@@ -98,17 +105,23 @@ export async function loadLineupPanel(args: {
       const rec = Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0);
       const statsByWeek = new Map<number, Map<string, number>>();
       for (let w = args.week - 1; w >= Math.max(1, args.week - RECENT_WEEKS); w--) statsByWeek.set(w, await fetchWeekPoints(args.season, w, rec));
+      // Sleeper's projection for this week feeds the start/sit math (PROJ_BLEND, backtest PR #467). An empty
+      // or short map leaves the season rate alone; fetchWeekProjections logs the failed read.
+      const projections = await fetchWeekProjections(args.season, args.week, rec);
       try {
         const draftState = await resolveDraftState(lg.league_id, su.user_id);
         const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
-        tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week).open });
+        const tw = tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week);
+        tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tw.open, deadlineWeek: tw.deadline_week });
         freeAgents = (await loadWaiverPool({ available: ctx.pricedPool.available, valueOf: (id) => ctx.pricedPool.playerValuesById[id] })).pool;
       } catch (err) {
         console.error(`[${args.logTag}:free-agents]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
       const res = buildLeagueLineup({
         freeAgents,
+        claimAdds: claimAdds.get(lg.league_id) ?? [],
         statsByWeek,
+        projections,
         playoff,
         input: { league: lg, rosters, users, matchupsByWeek },
         sleeperUserId: su.user_id,

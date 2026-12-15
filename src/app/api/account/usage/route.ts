@@ -15,6 +15,7 @@
 
 import { NextResponse } from "next/server";
 import { getOptionalUser } from "@/lib/auth/session";
+import { isBetaOpenMode } from "@/lib/billing/beta-mode";
 import {
   getUsageSummary,
   hasActiveDayPass,
@@ -33,6 +34,7 @@ export async function GET() {
       features: [],
       day_pass_active: false,
       monthly_limit_reached: false,
+      enforced: !isBetaOpenMode(),
     });
   }
   const [features, dayPass, monthlyLimit] = await Promise.all([
@@ -48,5 +50,9 @@ export async function GET() {
     // The free spend ceiling can block while every count is under cap;
     // the meter must say so instead of showing green.
     monthly_limit_reached: monthlyLimit,
+    // Caps are tracked but not enforced while beta-open mode is on. The
+    // meter must not sell a limit (or Pro as the way past it) that does
+    // not exist (design-qa on #435).
+    enforced: !isBetaOpenMode(),
   });
 }

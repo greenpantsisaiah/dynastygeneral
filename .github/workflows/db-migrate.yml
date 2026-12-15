@@ -11,10 +11,17 @@ name: Database migrations
 # by hand on the first run, then applies new files. Dispatch modes: check (read only), baseline, apply.
 # A failure opens an `incident` issue.
 
-# The push trigger is OFF until the rotated SUPABASE_DB_URL secret is
-# confirmed (the old one leaked a partial password into a log). Re-enable
-# `push` on main for supabase/migrations/** once that is done.
+# Push trigger re-enabled 2026-12-05: the rotated SUPABASE_DB_URL secret
+# connected cleanly on a check run (actions run 47523346073), per Isaiah's
+# Dec 3 "yes, auto-apply migrations". Since #409 the first auto run
+# baselines only files whose tables exist; a later push applies the rest.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/ops/db-migrate.sh"
+      - "scripts/ops/migration-tables.py"
   workflow_dispatch:
     inputs:
       mode:

@@ -1,3 +1,4 @@
+import { isDeliverableAddress } from "@/lib/email/recipient";
 /**
  * AAR completion email scaffold. NOT WIRED YET.
  *
@@ -48,12 +49,13 @@ export type AarNotifyArgs = {
   ownerName: string;
   leagueName: string;
   leagueId: string;
-  appUrl: string; // base URL, e.g. https://dynastygeneral.app
+  appUrl: string; // base URL, siteOrigin() (https://www.dynastygeneral.app)
 };
 
 export async function sendAarReadyEmail(
   args: AarNotifyArgs,
 ): Promise<{ ok: boolean; reason?: string }> {
+  if (!isDeliverableAddress(args.to)) return { ok: false, reason: "undeliverable" };
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     return { ok: false, reason: "RESEND_API_KEY not configured" };

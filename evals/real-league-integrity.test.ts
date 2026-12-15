@@ -75,6 +75,10 @@ async function main() {
             decision: null,
             rosterPositionsRaw: league.roster_positions ?? [],
             playersFetchedAt: Date.now(),
+            viewer: {
+              sleeperUserId: snap.user.user_id,
+              isLeagueMember: users.some((u) => u.user_id === snap.user.user_id),
+            },
           });
           // position_unknown is a warning in the UI but a data-shape fault here.
           const severe = report.issues.filter((i) => i.severity === "severe" || i.kind === "position_unknown");
@@ -83,6 +87,39 @@ async function main() {
             severe.length === 0,
             severe.map((i) => `${i.kind}: ${i.headline} [${i.evidence}]`).join("; ") || undefined,
           );
+          // Incident #432 (2026-12-05): a visitor whose Sleeper name is not in
+          // this league (a journey run as ladovina11 on 12 Man.) has no roster
+          // to find. That is a missing identity, not a data fault: no severe
+          // roster_not_found, so no incident and no red banner. Checked on the
+          // first league of each snapshot to keep the run short.
+          if (entry === snap.leagues[0]) {
+            const stranger = "0";
+            const strangerCtx = await buildLeagueContext({
+              league,
+              rosters,
+              users,
+              draftState,
+              mySleeperUserId: stranger,
+            });
+            const strangerReport = runEngineIntegrityChecks({
+              snap: strangerCtx.snapshot,
+              available: strangerCtx.pricedPool.available,
+              playerValues: strangerCtx.pricedPool.valueMap,
+              decision: null,
+              rosterPositionsRaw: league.roster_positions ?? [],
+              playersFetchedAt: Date.now(),
+              viewer: {
+                sleeperUserId: stranger,
+                isLeagueMember: users.some((u) => u.user_id === stranger),
+              },
+            });
+            const notFound = strangerReport.issues.filter((i) => i.kind === "roster_not_found");
+            check(
+              `${name}: a visitor not in the league gets roster_not_found as a warning, never severe`,
+              notFound.length === 1 && notFound[0].severity === "warning",
+              notFound.map((i) => i.severity).join(",") || "none",
+            );
+          }
         } catch (err) {
           check(`${name}: pipeline runs`, false, err instanceof Error ? `${err.message}\n${err.stack}` : String(err));
         }

@@ -13,6 +13,9 @@ import { CoachChat } from "@/components/league/coach-chat";
 import { UsageChip } from "@/components/billing/usage-meter";
 import { getOptionalUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { recordEmailClick, signInHref } from "@/lib/growth/product-events";
+import { flagOn } from "@/lib/flags/server";
+import { loadBracketKind } from "@/lib/coach/bracket-kind";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
 import { leagueKind } from "@/lib/email/build-brief";
 import { buildFormatRulesFromRosterPositions } from "@/lib/engine/llm-contract";
@@ -22,7 +25,7 @@ export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ leagueId: string }>;
-  searchParams: Promise<{ username?: string; season?: string; ask?: string }>;
+  searchParams: Promise<{ username?: string; season?: string; ask?: string; src?: string }>;
 };
 
 export default async function CoachPage({
@@ -30,7 +33,7 @@ export default async function CoachPage({
   searchParams,
 }: PageProps) {
   const { leagueId } = await params;
-  const { username, ask } = await searchParams;
+  const { username, ask, src } = await searchParams;
   const urlUsername = (username ?? "").trim().replace(/^@/, "");
   const initialPrompt = ask ? ask.trim().slice(0, 500) : undefined;
 
@@ -44,8 +47,10 @@ export default async function CoachPage({
     if (urlUsername) q.set("username", urlUsername);
     if (initialPrompt) q.set("ask", initialPrompt);
     const next = `/leagues/${leagueId}/coach${q.size ? `?${q.toString()}` : ""}`;
-    redirect(`/login?next=${encodeURIComponent(next)}`);
+    redirect(signInHref(next, src));
   }
+  // An email "Ask Coach" link (#365): count the click. Fire-and-forget.
+  recordEmailClick({ userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
 
   // Signed in without ?username (a bare link, or one from /home): use the
   // Sleeper username saved on the profile, the same default the hub uses.
@@ -71,10 +76,12 @@ export default async function CoachPage({
     getNflState().catch(() => null),
   ]);
   const inSeason = nflState?.season_type === "regular" || nflState?.season_type === "post";
+  const bracket = inSeason && league ? await loadBracketKind({ league, sleeperUserId: sleeperUser?.user_id ?? null, nflWeek: nflState?.week ?? null }) : null;
   const seasonPrompts =
     inSeason && league
       ? seasonQuickPrompts({
           kind: leagueKind(league),
+          bracket,
           tradeOpen: tradeWindow(
             buildFormatRulesFromRosterPositions({
               rosterPositions: league.roster_positions ?? [],

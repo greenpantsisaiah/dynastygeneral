@@ -7,6 +7,7 @@
  * Run: npm run test:weekly-brief
  */
 
+import { briefResultsWeek } from "../src/lib/email/build-brief";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SleeperMatchup } from "../src/lib/sleeper/schemas";
@@ -20,7 +21,7 @@ import { emailedTradeRows, overlayEmailedTrades } from "../src/lib/decisions/ema
 import type { TradeItem } from "../src/lib/decisions/items";
 import { decisionItemHref } from "../src/lib/decisions/ids";
 import { leagueHref } from "../src/lib/email/trade-desk/render";
-import { tradeBy } from "../src/lib/email/trade-desk/deadline";
+import { tradeBy, tradeByAt } from "../src/lib/email/trade-desk/deadline";
 import { resolveMailingAddress } from "../src/lib/email/mailing-address";
 import { lintDecisionItems, BANNED_SUBJECT_LEAD, withoutScorePairs } from "../src/lib/email/trade-desk/lint";
 import { inactiveRosterIds } from "../src/lib/sleeper/manager-activity";
@@ -29,10 +30,12 @@ import { briefFrom } from "../src/lib/email/sender";
 import { strategist } from "../src/lib/strategy/verdict/voices";
 import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
+import { tagEmailLinks, tagUrl, untaggedAppLinks } from "../src/lib/email/link-source";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
+import { owedLandingSignups, WELCOME_LAUNCHED_AT } from "../src/lib/email/welcome-send";
 import { briefSendKind, emailSendStatus, honorForce, previewRecipients, resolveSendMode, versionDate, HOLD_LEAD_HOURS, OWNER_PREVIEW_EMAIL, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
-import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "../src/lib/email/brief-schedule";
+import { BRIEF_CRON, GAME_DAY_CRON, GAME_DAY_WEEKDAY, nextWeeklySend } from "../src/lib/email/brief-schedule";
 import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
 import { alreadySentIds, gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
 
@@ -198,6 +201,20 @@ check("league name is escaped", pro.html.includes("Finders &amp; Keepers"));
 const nameless = compose(FIXTURES.trades, "pro", "");
 check("nameless owner: no dangling separator", !nameless.text.includes("· Week 11 is in") || nameless.text.split("\n")[2].startsWith("Week 11 is in"));
 
+console.log("\n── email link source (#365) ──");
+{
+  const tagged = compose(FIXTURES.trades, "pro", "Izzy");
+  const APP = "https://dynastygeneral.app";
+  check("every app link in the brief carries src=email_brief (html and text)", untaggedAppLinks(tagged.html, APP).length === 0 && untaggedAppLinks(tagged.text, APP).length === 0 && tagged.html.includes("src=email_brief"), [...untaggedAppLinks(tagged.html, APP), ...untaggedAppLinks(tagged.text, APP)].slice(0, 3).join(" "));
+  check("unsubscribe and image links are left alone", !/\/api\/[^"\s]*src=email_brief/.test(tagged.html));
+  check("tagUrl keeps the fragment last and joins with &amp; in html", tagUrl("https://a.app/home?item=builds#builds", "email_brief", "&amp;") === "https://a.app/home?item=builds&amp;src=email_brief#builds");
+  check("tagUrl adds ? when there is no query", tagUrl("https://a.app/leagues/1", "email_brief") === "https://a.app/leagues/1?src=email_brief");
+  check("tagUrl never double-tags", tagUrl("https://a.app/home?src=email_welcome", "email_brief") === "https://a.app/home?src=email_welcome");
+  check("text: a trailing period stays outside the link", tagEmailLinks("Open https://a.app/home.", "https://a.app", "email_brief", { html: false }) === "Open https://a.app/home?src=email_brief.");
+  check("other sites are untouched", tagEmailLinks('<a href="https://sleeper.com/x">', "https://a.app", "email_brief", { html: true }) === '<a href="https://sleeper.com/x">');
+  check("a host that only starts like ours is untouched", tagEmailLinks("https://a.apple.com/x", "https://a.app", "email_brief", { html: false }) === "https://a.apple.com/x");
+}
+
 console.log("\n── content lint catches what it should ──");
 const atName = compose(FIXTURES.trades, "pro", "someone@example.com");
 check("lint: @ in greeting", atName.lint.some((l) => l.includes("@")));
@@ -217,6 +234,18 @@ const sun = new Date("2026-11-29T23:00:00Z");
 check("week final on Tuesday only when every row scored", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: matchups, now: tue }) === 11);
 check("Sunday night is not final even when every team scored", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: matchups, now: sun }) === 10);
 {
+  // The header week is the one every league has finished, never the last league read (#383 review).
+  {
+    const errs: unknown[][] = [];
+    const orig = console.error;
+    console.error = (...a: unknown[]) => { errs.push(a); };
+    const split = briefResultsWeek([13, 12, 13], 13, "t");
+    const same = briefResultsWeek([12, 12], 13, "t");
+    console.error = orig;
+    check("brief header week is the earliest finished week across leagues", split === 12 && same === 12, `${split} ${same}`);
+    check("a split across leagues logs a tagged line (opens an incident)", errs.length === 1 && String(errs[0][0]) === "[t:results-week-split]");
+    check("no leagues falls back to the week before nfl_state", briefResultsWeek([], 13) === 12);
+  }
   // An abandoned roster that scored 0.0 must not hold the whole league a week behind.
   const withZero = { ...matchups, 11: (matchups[11] ?? []).map((r, i) => (i === 0 ? { ...r, points: 0 } : r)) };
   check("week final on Tuesday even when one abandoned roster scored 0", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: withZero, now: tue }) === 11);
@@ -246,18 +275,21 @@ check("template version bumped for the Trade Desk", WEEKLY_BRIEF_TEMPLATE_VERSIO
 
 
 console.log("\n── desk1 review fixes ──");
-check("trade-by: week 12 is Thanksgiving, 11:30 AM CT", tradeBy(12, "2026-09-09")?.label === "Thu Nov 26, 11:30 AM CT");
-check("trade-by: week 13 is a Thursday night", tradeBy(13, "2026-09-09")?.label === "Thu Dec 3, 7:15 PM CT");
+// #620: Sleeper's deadline week is the last week trades are allowed (a trade went through Fri Dec 11 in a
+// week-14 league), so the safe time is that week's last game day at noon CT, never its Thursday kickoff.
+check("trade-by: week 12 is its Monday, noon CT", tradeBy(12, "2026-09-09")?.label === "Mon Nov 30, 12:00 PM CT", tradeBy(12, "2026-09-09")?.label);
+check("trade-by: week 13 is its Monday, noon CT", tradeBy(13, "2026-09-09")?.label === "Mon Dec 7, 12:00 PM CT");
+check("trade-by: week 14 (Dynasty Disasters) is still ahead on Fri Dec 11 (#620)", tradeByAt(14, "2026-09-09", new Date("2026-12-11T21:00:00Z"))?.passed === false && tradeByAt(14, "2026-09-09", new Date("2026-12-14T19:00:00Z"))?.passed === true);
 check("trade-by: no deadline or no start date prints no day", tradeBy(null, "2026-09-09") === null && tradeBy(12, null) === null);
 const dated = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL" });
-check("hero names the trade-by day", dated.text.includes("1 trade worth trying before Thu Nov 26, 11:30 AM CT."), dated.text.split("\n")[3]);
-check("card chip names the trade-by day", dated.text.includes("Trade before Thu Nov 26, 11:30 AM CT"));
+check("hero names the trade-by day", dated.text.includes("1 trade worth trying before Mon Nov 30, 12:00 PM CT."), dated.text.split("\n")[3]);
+check("card chip names the trade-by day", dated.text.includes("Trade before Mon Nov 30, 12:00 PM CT"));
 check("dated brief is lint clean", dated.lint.length === 0, dated.lint.join(" | "));
-const late = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-26T20:23:00Z") });
-check("a send after the trade-by time drops that trade", !late.text.includes("before Thu Nov 26") && !late.text.includes("WORTH TRYING"), late.text.split("\n")[3]);
+const late = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-30T20:23:00Z") });
+check("a send after the trade-by time drops that trade", !late.text.includes("before Mon Nov 30") && !late.text.includes("WORTH TRYING"), late.text.split("\n")[3]);
 check("past-deadline brief is lint clean", late.lint.length === 0, late.lint.join(" | "));
 const early = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-24T13:00:00Z") });
-check("a send before the trade-by time keeps the trade", early.text.includes("1 trade worth trying before Thu Nov 26, 11:30 AM CT."));
+check("a send before the trade-by time keeps the trade", early.text.includes("1 trade worth trying before Mon Nov 30, 12:00 PM CT."));
 check("playoffs tile leads with the range label", /Playoffs: (Favorite|In the hunt|Bubble|Long shot|No chance) \(/.test(pro.text));
 check("one player per card: no other-piece line", !pro.text.includes("other piece worth moving"));
 const cardVoices = pro.text.split("\n").filter((l) => /^  (Strategist|Moneyballer|Gambler) · /.test(l));
@@ -426,7 +458,7 @@ console.log("\n── hold links and send slots ──");
   check("hold token is not the unsubscribe token", t !== unsubscribeToken(uid, "weekly_brief"));
   process.env.EMAIL_UNSUBSCRIBE_SECRET = prev;
   check("Monday preview and Tuesday send name the same brief slot", slotDate(BRIEF_CRON, new Date("2026-12-07T13:00:00Z")) === "2026-12-08" && slotDate(BRIEF_CRON, new Date("2026-12-08T20:00:00Z")) === "2026-12-08");
-  check("Saturday preview and Sunday send name the same game-day slot", slotDate(GAME_DAY_CRON, new Date("2026-12-12T16:00:00Z")) === "2026-12-13" && slotDate(GAME_DAY_CRON, new Date("2026-12-13T17:00:00Z")) === "2026-12-13");
+  check("Friday preview and Saturday send name the same game-day slot", slotDate(GAME_DAY_CRON, new Date("2026-12-11T16:00:00Z")) === "2026-12-12" && slotDate(GAME_DAY_CRON, new Date("2026-12-12T17:00:00Z")) === "2026-12-12");
   const gate = gateFromRows(s, [
     { kind: noticeKind(s), status: "sent", sent_at: "2026-12-07T13:02:00Z" },
     { kind: noticeKind(s), status: "failed", sent_at: "2026-12-07T13:01:00Z" },
@@ -526,13 +558,20 @@ console.log("\n── missing preview notice opens an incident ──");
   check("notice sent: no alert", row(mon, new Date("2026-12-07T13:01:00Z")).alert === false);
   check("held: no alert (Isaiah chose it)", row(mon, null, true).alert === false);
   check("Sunday, before the notice is due: no alert", row(sun, null).alert === false);
-  check("welcome version 3 days old with no notice: alert", row(new Date("2026-12-09T12:00:00Z"), null, false, null).alert === true);
-  check("welcome version deployed today: no alert yet", row(new Date("2026-12-06T20:00:00Z"), null, false, null).alert === false);
+  // Welcome (#444): the alert reads signups actually waiting, not the version's date prefix.
+  const welcome = (now: Date, noticeSentAt: Date | null, waitingSince: Date | null, held = false) =>
+    emailSendStatus({ now, rows: [{ email: "welcome", deployed: "2026-11-29.welcome6.fp", slot: "live", nextSend: null, noticeSentAt, held, waitingSince }] })[0];
+  check("#444: a flag flip on a Nov 29 version, minutes old, nobody waiting: no alert", welcome(new Date("2026-12-06T01:37:00Z"), null, null).alert === false);
+  check("welcome signup waiting 5h (inside the Hold window): no alert", welcome(new Date("2026-12-06T07:00:00Z"), null, new Date("2026-12-06T02:00:00Z")).alert === false);
+  check("welcome signup waiting 25h: alert", welcome(new Date("2026-12-07T03:00:00Z"), new Date("2026-12-06T02:10:00Z"), new Date("2026-12-06T02:00:00Z")).alert === true);
+  check("welcome held by Isaiah: no alert even with signups waiting", welcome(new Date("2026-12-08T03:00:00Z"), new Date("2026-12-06T02:10:00Z"), new Date("2026-12-06T02:00:00Z"), true).alert === false);
+  check("welcome status reports when the oldest signup started waiting", welcome(new Date("2026-12-06T07:00:00Z"), null, new Date("2026-12-06T02:00:00Z")).waiting_since === "2026-12-06T02:00:00.000Z");
   const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: Array<{ path: string; schedule: string }> };
   const gd = vercel.crons.find((c) => c.path === "/api/cron/game-day")?.schedule ?? "";
   const [, hours, , , dow] = gd.split(" ");
   check("GAME_DAY_CRON matches the earliest vercel.json game-day hour", Number(hours.split(",")[0]) === GAME_DAY_CRON.hourUtc && Number(dow) === GAME_DAY_CRON.weekdayUtc, gd);
-  check("next game-day send from Monday is Sunday 16:00 UTC", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-13T16:00:00.000Z");
+  check("next game-day send from Monday is Saturday 16:00 UTC (10 AM CT)", nextWeeklySend(GAME_DAY_CRON, mon).toISOString() === "2026-12-12T16:00:00.000Z");
+  check("copy names the game-day send day from the cron", GAME_DAY_WEEKDAY === "Saturday");
   const notice = (p: string) => vercel.crons.find((c) => c.path === p)?.schedule;
   const routesForNotice = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"].map((f) => readFileSync(join(process.cwd(), f), "utf8"));
   check("brief notice runs hourly the day before and the day of the send", notice("/api/cron/weekly-brief/notice") === `0 * * * ${(BRIEF_CRON.weekdayUtc + 6) % 7},${BRIEF_CRON.weekdayUtc}`);
@@ -542,7 +581,29 @@ console.log("\n── missing preview notice opens an incident ──");
   check("no preview after the send time (it would describe a send already past)", !inNoticeWindow(BRIEF_CRON, new Date("2026-12-08T14:00:00Z")));
   check("no notice on Wednesday for next week's brief", !inNoticeWindow(BRIEF_CRON, new Date("2026-12-09T00:00:00Z")));
   check("both crons skip a notice outside the window", routesForNotice.every((r) => /notice && !inNoticeWindow\(/.test(r)));
-  check("welcome notice runs daily", notice("/api/cron/welcome-notice") === "0 15 * * *");
+  check("welcome notice runs hourly (a flag flip changes the version at any hour, #444)", notice("/api/cron/welcome-notice") === "0 * * * *");
+  const watch0 = readFileSync(join(process.cwd(), "scripts/ops/incident-watch.mjs"), "utf8");
+  const welcomeSend = readFileSync(join(process.cwd(), "src/lib/email/welcome-send.ts"), "utf8");
+  const welcomeCron = readFileSync(join(process.cwd(), "src/app/api/cron/welcome-notice/route.ts"), "utf8");
+  check("a held welcome marks the signup pending instead of dropping it", /guard\.mode === "preview"\) await markWelcomePending\(/.test(welcomeSend));
+  check("marking pending never overwrites a sent welcome", /WELCOME_PENDING[\s\S]*?ignoreDuplicates: true/.test(welcomeSend));
+  check("the hourly sweep enqueues every owed homepage signup since the welcome shipped", /owedLandingSignups\(u\.users, WELCOME_LAUNCHED_AT, adminList\)/.test(welcomeSend) && /for \(const id of owed\) await markWelcomePending\(/.test(welcomeSend));
+  check("failed welcomes from before the catch-up are retried once, never every hour", /\.eq\("status", "failed"\)\s*\.lt\("sent_at", WELCOME_RETRY_FAILED_BEFORE\)/.test(welcomeSend));
+  {
+    const users = [
+      { id: "today", email: "a@gmail.com", created_at: "2026-12-06T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "dec2", email: "b@gmail.com", created_at: "2026-12-02T18:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "nosource", email: "c@gmail.com", created_at: "2026-12-06T02:00:00Z", user_metadata: {} },
+      { id: "prelaunch", email: "d@gmail.com", created_at: "2026-11-20T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "testalias", email: "isaiah+dgtest@nextupleader.com", created_at: "2026-12-05T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+      { id: "admin", email: "isaiah@nextupleader.com", created_at: "2026-12-05T02:00:00Z", user_metadata: { signup_source: "landing_brief" } },
+    ];
+    const ids = owedLandingSignups(users, WELCOME_LAUNCHED_AT, ["isaiah@nextupleader.com"]);
+    check("a Dec 2 signup that never got a welcome is owed one (coordinator 12-06)", ids.includes("dec2"), ids.join(","));
+    check("owed: homepage signups since the welcome shipped, never pre-launch accounts or admin test aliases", ids.join(",") === "today,dec2,admin", ids.join(","));
+  }
+  check("the hourly welcome run sends waiting signups after the notice", /sendWelcomeNotice\(\);[\s\S]*sendPendingWelcomes\(\)/.test(welcomeCron));
+  check("the watch expects a welcome-notice heartbeat every few hours", /"welcome-notice": 3\b/.test(watch0));
   check("no cron path uses a query string", vercel.crons.every((c) => !c.path.includes("?")));
   const watch = readFileSync(join(process.cwd(), "scripts/ops/incident-watch.mjs"), "utf8");
   check("the incident watch reads /api/ops/email-approvals and files alerts as red", /\/api\/ops\/email-approvals/.test(watch) && /email_approval"\) return "red"/.test(watch));

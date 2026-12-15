@@ -1,8 +1,13 @@
 "use client";
 
 /**
- * Floating feedback widget. Bottom-right pill that opens a small
- * modal: rating (1-5), message, optional email. POSTs to /api/feedback.
+ * Feedback control. A button in the top bar (SiteNav, via HeaderExtras)
+ * that opens a small modal: rating (1-5), message, optional email.
+ * POSTs to /api/feedback.
+ *
+ * It used to float at the bottom-right of the viewport and sat on the
+ * first decision on phones (issue #260, four council runs). It now lives
+ * in the page's own header, in flow, so it can never cover content.
  *
  * Designed to be the lowest-friction feedback path: no signup
  * required, anonymous submissions accepted, the only required field
@@ -10,8 +15,8 @@
  */
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
-import { useFloatingPillsHidden } from "@/components/floating-pills";
 
 type Status = "idle" | "submitting" | "sent" | "error";
 
@@ -37,12 +42,10 @@ export function FeedbackWidget({
   signedInEmail?: string | null;
 } = {}) {
   const [open, setOpen] = useState(false);
-  // On the homepage and /login the pill overlaps the form on phones.
+  // The signup / sign-in / lineup pages keep their phone top bar to the
+  // one action they exist for (as before #260); desktop shows Feedback.
   const path = usePathname();
-  const onHome = path === "/" || path === "/login" || path.startsWith("/lineup/");
-  // Phones: step aside while typing or while the Coach input sits under
-  // the pill row (floating-pills.ts), so the pill never covers Send.
-  const pillsHidden = useFloatingPillsHidden();
+  const quietOnPhone = path === "/" || path === "/login" || path.startsWith("/lineup/");
   const [rating, setRating] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
@@ -107,16 +110,22 @@ export function FeedbackWidget({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`fixed bottom-4 right-4 z-30 ${pillsHidden ? "hidden" : onHome ? "hidden sm:inline-flex" : "inline-flex"} h-10 items-center gap-2 rounded-full border border-accent/40 bg-background/90 px-4 font-mono text-[11px] uppercase tracking-[0.16em] text-accent shadow-lg backdrop-blur transition hover:bg-accent/10`}
+        data-header-extra="feedback"
+        className={`${quietOnPhone ? "hidden sm:inline-flex" : "inline-flex"} h-9 min-w-9 items-center justify-center gap-1.5 rounded-md border border-border-strong px-0 font-mono text-[10px] uppercase tracking-[0.14em] text-muted transition hover:border-accent/60 hover:text-accent sm:px-3`}
         aria-label="Send feedback"
+        title="Send feedback"
       >
-        <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />
-        Feedback
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" strokeLinejoin="round" />
+        </svg>
+        <span className="hidden sm:inline">Feedback</span>
       </button>
 
-      {open && (
+      {/* Portal: the top bar's backdrop blur makes it the containing block
+          for fixed children, which would trap the modal inside the bar. */}
+      {open && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-40 flex items-end justify-end bg-black/40 sm:items-center sm:justify-center sm:p-6"
+          className="fixed inset-0 z-50 flex items-end justify-end bg-black/40 sm:items-center sm:justify-center sm:p-6"
           onClick={() => setOpen(false)}
         >
           <div
@@ -225,7 +234,8 @@ export function FeedbackWidget({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

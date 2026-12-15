@@ -12,10 +12,15 @@ export function nextBriefSend(now: Date): Date {
 
 /**
  * When the game-day email goes out: the earliest hour of the
- * `/api/cron/game-day` schedule in vercel.json ("0 16,17 * * 0": Sunday
- * 16:00 UTC, 10 AM CT).
+ * `/api/cron/game-day` schedule in vercel.json ("0 16,17 * * 6": Saturday
+ * 16:00 UTC, 10 AM CT). Isaiah, 2026-12-05: "Saturday's totally when I'm
+ * thinking about this. Sunday at 10am is too late." The Sunday inactives
+ * check stays inside the email as the if-out table.
  */
-export const GAME_DAY_CRON = { weekdayUtc: 0, hourUtc: 16 } as const;
+export const GAME_DAY_CRON = { weekdayUtc: 6, hourUtc: 16 } as const;
+
+/** "Saturday": the game-day send day, for copy (never a hardcoded weekday). */
+export const GAME_DAY_WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][GAME_DAY_CRON.weekdayUtc];
 
 /** The next send at or after `now` for a weekly cron slot. */
 export function nextWeeklySend(slot: { weekdayUtc: number; hourUtc: number }, now: Date): Date {

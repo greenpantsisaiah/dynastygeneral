@@ -12,7 +12,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { buildLineupDesk, lineupMoves } from "../src/lib/email/game-day/panel";
-import { coachLineupCall } from "../src/lib/coach/lineup-call";
+import { coachLineupCall, findLineupContradictions, unreadLineupClaim } from "../src/lib/coach/lineup-call";
 import { bannedPhrasesIn, scrubFieldNames } from "../src/lib/coach/reply-hygiene";
 
 let passed = 0;
@@ -122,6 +122,46 @@ console.log("3. Real leagues (snapshot captured 2026-12-01, week 13): starters c
   }
   check("every tagged starter in every real league carries Sleeper's tag", tagged > 0 && missing === 0, `${tagged} tagged, ${missing} missing`);
   check("best ball is skipped with the reason Coach quotes", byName["Smells like jabroni spirit"] === "best ball sets itself", String(byName["Smells like jabroni spirit"]));
+}
+
+console.log("4. A bench player is never called a starter (Isaiah 2026-12-06, 12 Man.)");
+{
+  // Isaiah's live 12 Man. lineup on Sunday: Barkley moved to the bench, Emmett Johnson (played Thursday) at RB2.
+  const snap = JSON.parse(readFileSync(join(process.cwd(), "evals/fixtures/look-back/izzydabomb-week12-final.json"), "utf8"));
+  const sched13 = parseNflSchedule(readFileSync(join(process.cwd(), "evals/fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), "2026", 13);
+  const pl = new Map<string, SleeperPlayer>(Object.entries(snap.players) as Array<[string, SleeperPlayer]>);
+  const x = (snap.leagues as Array<{ league: SleeperLeague; rosters: SleeperRoster[]; users: SleeperLeagueUser[]; matchups: Record<string, SleeperMatchup[]> }>).find((y) => y.league.name.trim().startsWith("12 Man"))!;
+  const m: Record<number, SleeperMatchup[]> = {};
+  for (const [k, v] of Object.entries(x.matchups)) m[Number(k)] = JSON.parse(JSON.stringify(v));
+  const mine = x.rosters.find((r) => r.owner_id === snap.user.user_id || ((r as { co_owners?: string[] }).co_owners ?? []).includes(snap.user.user_id))!;
+  const row = m[13].find((r) => r.roster_id === mine.roster_id)! as unknown as { starters: string[] };
+  row.starters = row.starters.map((id) => (id === "4866" ? "13337" : id === "13337" ? "13285" : id));
+  const r = buildLeagueLineup({ input: { league: x.league, rosters: x.rosters, users: x.users, matchupsByWeek: m }, sleeperUserId: snap.user.user_id, week: 13, schedule: sched13, players: pl, now: new Date("2026-12-06T17:50:00Z"), playoffWeekStart: 15, playoffTeams: 6, medianGame: false, seed: 7 });
+  const c = "skip" in r ? null : coachLineupCall(r as LeagueLineup, 13);
+  const barkley = c?.bench.find((b) => b.name === "Saquon Barkley");
+  check("12 Man.: Barkley is on the bench in the call, not in starters", !!barkley && !c!.starters.some((s) => s.name === "Saquon Barkley"), JSON.stringify(c?.starters.map((s) => s.name)));
+  check("12 Man.: the bench entry carries his points a game and the starter he would replace", !!barkley && barkley.ppg != null && !!barkley.vs?.starter, JSON.stringify(barkley));
+  const reply = "Your lineup is already set and optimal. No changes needed.\n\nBarkley is healthy with no injury tag and is starting at RB in your current lineup. The engine already has him in and sees no bench player who beats him this week.";
+  const issues = findLineupContradictions(reply, c);
+  check("12 Man.: Coach's exact reply is caught", issues.length === 1 && issues[0].name === "Saquon Barkley", JSON.stringify(issues));
+  check("12 Man.: the correction says he is on the bench and names the starter", !!issues[0] && issues[0].detail.startsWith("Saquon Barkley is on your bench") && issues[0].detail.includes(barkley?.vs?.starter ?? "?"), issues[0]?.detail);
+  check("12 Man.: a reply that says he is on the bench is not flagged", findLineupContradictions("Barkley is on your bench behind Ollie Gordon II. Start him over Gordon.", c).length === 0);
+  check("12 Man.: a starter called a starter is not flagged", findLineupContradictions("Ollie Gordon II is starting at RB.", c).length === 0);
+  check("no lineup call, no check", findLineupContradictions(reply, null).length === 0);
+  const routeSrc = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
+  check("the route runs the check, logs [coach:lineup-contradiction] and appends the correction", routeSrc.includes("findLineupContradictions(rawText, built.lineupCall)") && routeSrc.includes('"[coach:lineup-contradiction]"') && routeSrc.includes("Correction from your Sleeper lineup:"));
+  check("the prompt tells Coach a bench name is on the bench and to answer from vs", readFileSync("src/lib/coach/build-prompt.ts", "utf8").includes("A name in\n\\`bench\\` is on the bench"));
+}
+
+console.log("5. With no lineup read, Coach never guesses who is starting");
+{
+  const guess = "Your lineup is already set and optimal. Barkley is starting at RB in your current lineup.";
+  check("an unread lineup plus a starting claim is caught", unreadLineupClaim(guess, true));
+  check("an unread lineup plus an honest reply is not flagged", !unreadLineupClaim("I could not read your lineup this turn. Open the lineup page.", true));
+  check("with the read present, this check stays off", !unreadLineupClaim(guess, false));
+  const routeSrc = readFileSync("src/app/api/coach/[leagueId]/route.ts", "utf8");
+  check("the route appends the correction and logs [coach:lineup-unread-claim]", routeSrc.includes("unreadLineupClaim(rawText, built.lineupUnread)") && routeSrc.includes('"[coach:lineup-unread-claim]"') && routeSrc.includes("UNREAD_LINEUP_CORRECTION"));
+  check("lineupUnread is set only when the league has a lineup but the read failed", readFileSync("src/lib/coach/build-prompt.ts", "utf8").includes("lineupUnread: !!me && !coachLineup.call && !coachLineup.skipped"));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

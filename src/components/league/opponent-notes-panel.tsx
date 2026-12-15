@@ -19,6 +19,7 @@
  */
 
 import { useState, useTransition } from "react";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 const NOTE_KINDS = [
   { id: "stated_plan", label: "Said plan" },
@@ -102,7 +103,7 @@ export function OpponentNotesPanel({
         setBody("");
         setOpen(false);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Save failed.");
+        setError(friendlyFetchError(err, { action: "your note", retry: "save it again." }));
       }
     });
   }

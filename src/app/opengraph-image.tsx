@@ -18,14 +18,21 @@
 import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 export const runtime = "nodejs";
+// Read the Founder Pro flag per request, so the kill switch
+// (FLAG_OVERRIDES=founder_pro_offer=off) flips this label too, not only a rebuild.
+export const dynamic = "force-dynamic";
 
 export const alt = "Dynasty General: Win the decision in front of you.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 export default async function Image() {
+  // Once Founder Pro is on sale the product is no longer a private beta;
+  // the label is the free half of the one price line (C-030).
+  const statusLabel = founderProOpen() ? "Free to use" : "Private beta";
   const logoData = await readFile(
     join(process.cwd(), "public", "dynasty_general_logomark.png"),
   );
@@ -185,7 +192,7 @@ export default async function Image() {
                   backgroundColor: "#22c55e",
                 }}
               />
-              Private beta
+              {statusLabel}
             </span>
           </div>
         </div>

@@ -30,7 +30,7 @@ export function renderTree(): string {
       "",
       `**Serves** \`${p.parent}\`: ${p.serves_parent_by ?? ""}`,
       "",
-      `**Owner.** ${p.owner}. Open PRs touching this pillar: at most ${WIP_LIMIT_PER_PILLAR}.`,
+      `**Owner.** ${p.owner}. Open PRs touching this pillar: no cap (more than ${WIP_LIMIT_PER_PILLAR} gets an overlap note).`,
       "",
     ];
     if (p.failure_modes?.length) {

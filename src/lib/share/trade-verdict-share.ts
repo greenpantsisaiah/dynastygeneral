@@ -28,6 +28,7 @@ import type {
   TradeIncomingOutput,
   TradeOutboundOutput,
 } from "@/lib/engine/schemas";
+import { siteOrigin } from "@/lib/site-url";
 
 // URL-safe base64-style alphabet (no '+', '/', '=' to avoid URL
 // encoding). 64 chars * 8 positions = 2.8e14 codes. Collision prob
@@ -201,8 +202,7 @@ export function isValidShortCode(s: string): boolean {
  * action, OG image generator, copy-to-clipboard).
  */
 export function publicVerdictUrl(short_code: string): string {
-  const base =
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://dynastygeneral.app";
+  const base = siteOrigin();
   return `${base.replace(/\/$/, "")}/t/${short_code}`;
 }
 

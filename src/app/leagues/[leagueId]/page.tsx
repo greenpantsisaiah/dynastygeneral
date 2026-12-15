@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { calcStanding, sortedStandings } from "@/lib/strategy/standings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -71,6 +72,7 @@ import {
 import { enrichArchetypeWithTargets } from "@/lib/strategy/player-suggestions/play-targets";
 import { ContenderOutlookCard } from "@/components/league/contender-outlook-card";
 import { ContendOrSellCard } from "@/components/league/contend-or-sell-card";
+import { keepOrSellView } from "@/lib/decisions/keep-or-sell-view";
 import { SeasonStrip } from "@/components/league/season-strip";
 import { SeasonStandings, type SeasonStandingsRow } from "@/components/league/season-standings";
 import { loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
@@ -82,7 +84,8 @@ import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, wee
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { holdAsk } from "@/lib/email/trade-desk/render";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
-import { leagueKind } from "@/lib/email/build-brief";
+import { isThisSeasonOnly, leagueKind } from "@/lib/email/build-brief";
+import { rookieValueIds } from "@/lib/players/rookie-value";
 import { TradeCard as WeekTradeCard, LeagueCallCard, ClaimCard, LineupRowCard, HoldCard } from "@/components/home/decision-feed";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { flagOn } from "@/lib/flags/server";
@@ -149,6 +152,8 @@ import {
 } from "@/lib/strategy/team-identity";
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
 import { PostureBanner } from "@/components/league/posture-banner";
+import { PlanCardView } from "@/components/league/plan-card";
+import { otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
@@ -254,11 +259,15 @@ import {
 import type { ActivePathCommitment } from "@/lib/strategy/path-commitment/types";
 import { SamePathThreatsCard } from "@/components/league/same-path-threats";
 import { buildPathCompetition } from "@/lib/strategy/same-path-threats/build";
+import { recordPageView, signInHref } from "@/lib/growth/product-events";
 import type { PathCompetition } from "@/lib/strategy/same-path-threats/build";
 import type {
   RankedArchetype,
   Position,
 } from "@/lib/strategy/archetypes/schema";
+import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import { myBuild as readMyBuild } from "@/lib/strategy/build/classify";
+import { countNoun } from "@/lib/voice/count-noun";
 
 type PageProps = {
   params: Promise<{ leagueId: string }>;
@@ -266,6 +275,7 @@ type PageProps = {
     username?: string;
     season?: string;
     diagnose?: string;
+    src?: string;
   }>;
 };
 
@@ -311,6 +321,7 @@ async function LeagueHub({
     username = "",
     season: seasonParam,
     diagnose: diagnoseParam,
+    src,
   } = await searchParams;
   const diagnose = diagnoseParam === "1";
   const issues: DiagnosticIssue[] | null = diagnose ? [] : null;
@@ -322,8 +333,11 @@ async function LeagueHub({
     getLeagueUsers(leagueId),
     getNflState(),
   ]);
-
   if (!league) notFound();
+  // Redraft and best ball reset after the season: a multi-year posture
+  // (rebuilder, patient build, future capital) and a dynasty trade value on a
+  // rookie (issue #596) do not apply there. Read once, passed down.
+  const thisSeasonOnly = isThisSeasonOnly(league);
 
   // Saved Sleeper identity from the signed-in user's profile. Used to
   // (1) default the hub to the user's own team when ?username= is not
@@ -339,6 +353,8 @@ async function LeagueHub({
   // Hoisted so downstream blocks (e.g., opponent-notes pull) can reuse
   // the resolved auth user without re-fetching the session.
   const authUser = await getOptionalUser().catch(() => null);
+  // Activation and week-2 return (#365): fire-and-forget, never throws.
+  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
   try {
     if (authUser) {
       const supabase = await createClient();
@@ -966,6 +982,11 @@ async function LeagueHub({
             decision,
             rosterPositionsRaw: league.roster_positions ?? [],
             playersFetchedAt: fetchedAtMs,
+            viewer: {
+              sleeperUserId: sleeperUser?.user_id ?? null,
+              isLeagueMember:
+                !!sleeperUser && users.some((u) => u.user_id === sleeperUser.user_id),
+            },
           });
           if (integrityReport.severity !== "ok") {
             const logger =
@@ -1158,6 +1179,11 @@ async function LeagueHub({
       const draftPickByPlayerId = await getDraftPickMap().catch(
         () => new Map<string, number>(),
       );
+      // This season to date, so a rookie card in the regular season leads
+      // with what he has done rather than the preseason odds (#650).
+      const inflCurrentStats = await getSeasonStats(leagueSnapshot.season).catch(
+        () => new Map(),
+      );
       inflectionItems = await buildInflectionsFromSnapshot({
         snap: leagueSnapshot,
         playersMap,
@@ -1165,6 +1191,11 @@ async function LeagueHub({
         prevPrevSeasonStats: inflPrevPrevStats,
         careerUsage,
         draftPickByPlayerId,
+        currentSeasonStats: inflCurrentStats,
+        seasonClock: {
+          seasonType: nflState?.season_type ?? null,
+          week: nflState?.week != null ? Number(nflState.week) : null,
+        },
       });
 
       // Rubric projection on rookie cards (Phase 3c). Run evaluate()
@@ -1173,9 +1204,13 @@ async function LeagueHub({
       // scoring (per Stage 2b verdict). Player and team signal maps are
       // 24h cached, so this costs at most one fetch per process per day.
       const myRosterForRubric = leagueSnapshot.rosters.find((r) => r.is_me);
-      const myRookieIds = (myRosterForRubric?.player_ids ?? []).filter(
-        (id) => playersMap.get(id)?.years_exp === 0,
-      );
+      // Redraft and best ball get no ids: no "Projected dynasty value"
+      // block there (#596).
+      const myRookieIds = rookieValueIds({
+        thisSeasonOnly,
+        playerIds: myRosterForRubric?.player_ids ?? [],
+        yearsExpOf: (id) => playersMap.get(id)?.years_exp,
+      });
       if (myRookieIds.length > 0) {
         // Phase C2 (MODEL_LIVE_PLAN): the rookie-debut rubric read goes
         // through the canonical EnrichedPlayer resolver so signals +
@@ -1579,7 +1614,24 @@ async function LeagueHub({
         const sp = playersMap.get(id);
         playerAges.set(id, typeof sp?.age === "number" ? sp.age : null);
       }
+      // The build line the brief and /home print (classifyLeagueBuilds over the scoring values), so the
+      // panel never names this team's build a second way.
+      const myBuild =
+        readMyBuild({
+          snap: leagueSnapshot,
+          valueOf: (id) => playerValuesByIdJson[id],
+          playerOf: (id) => {
+            const p = playersMap.get(id);
+            if (!p) return null;
+            return {
+              name: p.full_name ?? [p.first_name, p.last_name].filter(Boolean).join(" "),
+              position: playerPosition(p),
+              age: typeof p.age === "number" ? p.age : null,
+            };
+          },
+        });
       teamIdentity = analyzeTeamIdentity({
+        build: myBuild,
         snap: leagueSnapshot,
         rankedArchetypes,
         inflections: inflectionItems,
@@ -1653,8 +1705,13 @@ async function LeagueHub({
       // list, produces user-facing copy. Renders at the top of the
       // dashboard below the Ticker. Best-effort.
       try {
-        const prior = await readLastVisit(leagueId);
         const myRoster = leagueSnapshot.rosters.find((r) => r.is_me);
+        // Keyed by the roster being viewed: another manager's fingerprint
+        // is never a prior for this one (issue #216).
+        const prior = await readLastVisit(
+          leagueId,
+          leagueSnapshot.my_roster_id,
+        );
         const delta = computeLastVisitDelta({
           prior,
           now: {
@@ -1666,6 +1723,7 @@ async function LeagueHub({
             my_position_counts: myRoster?.position_counts ?? undefined,
             my_league_rank:
               draftProgress?.league_rank.numeric_value ?? null,
+            draft_complete: draftState?.status === "complete",
           },
         });
         lastVisitDigestLine = composeDigestLine(delta);
@@ -2109,6 +2167,7 @@ async function LeagueHub({
           seasonType: nflState?.season_type ?? null,
           verdict: res.ok ? res.verdict : null,
           logTag: "hub",
+          rosters,
         });
         if (season) rosterPosture = classifyPostureWithSeason(season);
       }
@@ -2258,10 +2317,28 @@ async function LeagueHub({
     nflState?.season_type === "regular" || nflState?.season_type === "post";
   const inSeasonLayout =
     !draftActive && (draftState?.status === "complete" || nflInSeason);
-  // Redraft and best ball reset after the season: a multi-year posture
-  // (rebuilder, patient build, future capital) does not apply there.
-  const thisSeasonOnly = ["redraft", "best_ball"].includes(leagueKind(league));
   const seasonStripShown = inSeasonLayout && !noRosterIdentified && standing != null;
+  // "Your plan": the same plan the weekly brief prints (build-brief plan +
+  // plans.ts planCardFor), so the page and the email say one thing. In season,
+  // dynasty and keeper leagues only; null when the brief inputs failed to load.
+  const planLeague = inSeasonLayout && !thisSeasonOnly ? (weekInputs?.leagues.find((l) => l.leagueId === leagueId) ?? null) : null;
+  const planRead = planLeague?.plan ?? null;
+  const planSale =
+    contendOrSell && weekCall?.kind === "trade" && weekCall.direction === "sell" && contendOrSell.candidates[0]
+      ? { player: contendOrSell.candidates[0].player.name, buyer: weekCall.manager }
+      : null;
+  // Same clock and claim as the email: the next brief (or trades locking first) and this league's add.
+  const planCard =
+    planLeague && planRead
+      ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null })
+      : null;
+  // The keep-or-sell card reads the same call the plan card's sale test reads,
+  // so the two cards never disagree on hold or sell (issue #564).
+  const keepOrSell = contendOrSell
+    ? keepOrSellView({ verdict: contendOrSell, call: weekCall, seasonStartDate: nflState?.season_start_date ?? null, now: new Date() })
+    : null;
+  const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
+  const planOthers = planRead ? otherPlansForLeague(weekInputs?.leagues ?? [], leagueId) : null;
   const ownerNameByRoster = new Map(
     (leagueSnapshot?.rosters ?? []).map((r) => [r.roster_id, managerLabel(r)] as const),
   );
@@ -2298,7 +2375,7 @@ async function LeagueHub({
                     const parts: string[] = [];
                     if (lastVisitPicksMadeTotal > 0) {
                       parts.push(
-                        `${lastVisitPicksMadeTotal} new pick${lastVisitPicksMadeTotal === 1 ? "" : "s"}`,
+                        `${countNoun(lastVisitPicksMadeTotal, "new pick")}`,
                       );
                     }
                     if (
@@ -2575,7 +2652,7 @@ async function LeagueHub({
               </p>
               {!authUser && (
                 <Link
-                  href={`/login?next=${encodeURIComponent(`/leagues/${leagueId}`)}`}
+                  href={signInHref(`/leagues/${leagueId}`, src)}
                   className="mt-3 inline-flex min-h-10 items-center rounded-md border border-border-strong px-4 text-sm font-semibold text-foreground hover:border-accent"
                 >
                   Sign in
@@ -2589,6 +2666,7 @@ async function LeagueHub({
               standing={standing}
               totalTeams={totalRosters}
               verdict={contendOrSell}
+              playoff={weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null}
               call={
                 weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
@@ -2651,7 +2729,7 @@ async function LeagueHub({
           {diagnose && issues && (
             <div className="mt-4 rounded-lg border border-danger/60 bg-danger/5 p-4">
               <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-danger">
-                Diagnose · {issues.length} issue{issues.length === 1 ? "" : "s"} captured
+                Diagnose · {countNoun(issues.length, "issue")} captured
               </div>
               {issues.length === 0 ? (
                 <p className="mt-2 text-xs text-muted">
@@ -2717,7 +2795,7 @@ async function LeagueHub({
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-danger">
                 Engine integrity issue · {bannerSevere.length} severe
                 {integrityReport.warning_count > 0
-                  ? ` + ${integrityReport.warning_count} warning${integrityReport.warning_count === 1 ? "" : "s"}`
+                  ? ` + ${countNoun(integrityReport.warning_count, "warning")}`
                   : ""}
               </div>
               <ul className="mt-2 space-y-1 text-xs text-muted">
@@ -2827,8 +2905,21 @@ async function LeagueHub({
 
               {inSeasonLayout && contendOrSell && showContendOrSellCard && (
                 <div className="mt-6">
-                  <ContendOrSellCard verdict={contendOrSell} />
+                  <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                 </div>
+              )}
+
+              {planCard && planRead && (
+                <PlanCardView
+                  card={planCard}
+                  plan={planRead}
+                  leagueId={leagueId}
+                  leagueName={league.name.trim()}
+                  kind={planLeague?.kind ?? "dynasty"}
+                  dot={planDot}
+                  coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: `Walk me through my ${planCard.name.toLowerCase()} plan` })}`}
+                  otherPlans={planOthers}
+                />
               )}
 
               {inSeasonLayout && (
@@ -2937,6 +3028,7 @@ async function LeagueHub({
                   fingerprint={{
                     v: 1,
                     ts: new Date().toISOString(),
+                    roster_id: leagueSnapshot.my_roster_id ?? undefined,
                     total_picks_made: leagueSnapshot.draft.picks_made.length,
                     standing_call_id:
                       decision?.recommendation.player_id ?? null,
@@ -3178,7 +3270,6 @@ async function LeagueHub({
                   {teamIdentity && (
                       <TeamIdentityPanel
                         data={teamIdentity}
-                        inSeason={inSeasonLayout}
                         movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
                       />
                     )}
@@ -3228,21 +3319,19 @@ async function LeagueHub({
                     hasChanges={lastVisitPicksMadeByUser > 0}
                     changeHint={
                       lastVisitPicksMadeByUser > 0
-                        ? `${lastVisitPicksMadeByUser} pick${lastVisitPicksMadeByUser === 1 ? "" : "s"} added since you were last here`
+                        ? `${countNoun(lastVisitPicksMadeByUser, "pick")} added since you were last here`
                         : undefined
                     }
                   >
-                    {/* In-season the weekly call leads the page; the
-                        multi-year posture is a long-term read, so it sits
-                        here under the team, and only in leagues that
-                        carry rosters into next year. */}
-                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && (
+                    {/* In-season the multi-year read is the "Your plan" card
+                        under the week's call (PlanCardView); the long-term
+                        banner stays only when that card could not be built. */}
+                    {inSeasonLayout && rosterPosture && !thisSeasonOnly && !planCard && (
                       <PostureBanner posture={rosterPosture} longTerm tradesOpen={postureTradesOpen} />
                     )}
                     {teamIdentity && (
                       <TeamIdentityPanel
                         data={teamIdentity}
-                        inSeason={inSeasonLayout}
                         movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
                       />
                     )}
@@ -3264,7 +3353,7 @@ async function LeagueHub({
                       />
                     )}
                     {contendOrSell && showContendOrSellCard && !inSeasonLayout && (
-                      <ContendOrSellCard verdict={contendOrSell} />
+                      <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                     )}
                     {/* A 5-year contender forecast is dynasty and keeper
                         framing; redraft and best ball rosters reset. */}
@@ -3513,6 +3602,7 @@ async function LeagueHub({
                         ? seasonQuickPrompts({
                             kind: leagueKind(league),
                             tradeOpen: contendOrSell?.trade_window.open ?? true,
+                            bracket: weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff?.status.kind ?? null,
                           })
                         : null
                     }
@@ -3541,7 +3631,7 @@ async function LeagueHub({
                     </div>
                     <div className="flex flex-wrap gap-3">
                       <Link
-                        href={`/login?next=/leagues/${leagueId}${cleanedUsername ? `?username=${encodeURIComponent(cleanedUsername)}` : ""}`}
+                        href={signInHref(`/leagues/${leagueId}${cleanedUsername ? `?username=${encodeURIComponent(cleanedUsername)}` : ""}`, src)}
                         className="rounded-md bg-accent px-4 py-2 font-mono text-xs uppercase tracking-[0.14em] text-black transition hover:brightness-110"
                       >
                         Sign in →
@@ -3639,52 +3729,6 @@ function UsernamePrompt({
       </button>
     </form>
   );
-}
-
-type StandingRow = {
-  roster_id: number;
-  wins: number;
-  losses: number;
-  ties: number;
-  fpts: number;
-};
-
-/** Sleeper's own record and points for, sorted the way Sleeper ranks a
- * league (wins, then ties, then points for). One sort for the strip's
- * place and the standings table. */
-function sortedStandings(
-  rosters: Array<{
-    roster_id: number;
-    settings?: Record<string, unknown> | null;
-  }>,
-): StandingRow[] {
-  const scored = rosters.map((r) => {
-    const s = (r.settings ?? {}) as Record<string, unknown>;
-    const wins = num(s.wins);
-    const losses = num(s.losses);
-    const ties = num(s.ties);
-    const fpts = num(s.fpts) + num(s.fpts_decimal) / 100;
-    return { roster_id: r.roster_id, wins, losses, ties, fpts };
-  });
-  scored.sort(
-    (a, b) =>
-      b.wins - a.wins || b.ties - a.ties || b.fpts - a.fpts || a.losses - b.losses,
-  );
-  return scored;
-}
-
-function calcStanding(
-  rosters: Array<{
-    roster_id: number;
-    settings?: Record<string, unknown> | null;
-  }>,
-  myRosterId: number,
-) {
-  const scored = sortedStandings(rosters);
-  const rank = scored.findIndex((x) => x.roster_id === myRosterId) + 1;
-  const me = scored.find((x) => x.roster_id === myRosterId);
-  if (!me || rank === 0) return null;
-  return { rank, wins: me.wins, losses: me.losses, ties: me.ties };
 }
 
 function num(v: unknown): number {

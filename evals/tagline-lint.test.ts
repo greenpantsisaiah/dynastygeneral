@@ -12,7 +12,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BANNED_PATTERNS, BANNED_PHRASES, taglineProblem } from "../src/lib/voice/tagline-rules";
 import { teamTile, type LeagueCharacter } from "../src/lib/decisions/character";
-import { POSTURE_LABEL } from "../src/lib/decisions/character";
+import { PLAN_NAME as POSTURE_LABEL } from "../src/lib/strategy/posture/plan";
 import { SAMPLE_CHARACTERS, SAMPLE_TILES } from "../src/components/landing/sample-teams";
 import type { PostureCategory } from "../src/lib/strategy/posture/types";
 import { headlineFor } from "../src/lib/strategy/posture/detect";

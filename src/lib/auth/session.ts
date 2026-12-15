@@ -12,6 +12,7 @@
  */
 
 import { createClient } from "@/lib/supabase/server";
+import { recordActiveUser } from "@/lib/growth/activity";
 
 export type Tier = "free" | "pro";
 
@@ -51,6 +52,8 @@ export async function getOptionalUser(): Promise<AuthUser | null> {
   }
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
+  // Growth funnel stage 3 (usage): fire-and-forget, never throws.
+  recordActiveUser(data.user.id);
 
   const sub = await supabase
     .from("subscriptions")

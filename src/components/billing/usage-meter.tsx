@@ -38,6 +38,13 @@ type UsageResponse = {
   day_pass_active: boolean;
   /** Free monthly spend ceiling reached (blocks even when counts are under cap). */
   monthly_limit_reached?: boolean;
+  /**
+   * True only when caps are actually enforced. While false (beta-open
+   * mode) the meter shows plain counts: no "left", no cap colors, no
+   * "Pro raises them". Missing reads as not enforced, so the meter never
+   * sells a limit the server did not confirm.
+   */
+  enforced?: boolean;
 };
 
 const LABELS: Record<Feature, string> = {
@@ -70,6 +77,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
   const [authed, setAuthed] = useState(true);
   const [dayPass, setDayPass] = useState(false);
   const [monthlyLimit, setMonthlyLimit] = useState(false);
+  const [enforced, setEnforced] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +87,7 @@ export function UsageChip({ feature }: { feature: Feature }) {
       setAuthed(data.authenticated);
       setDayPass(data.day_pass_active);
       setMonthlyLimit(Boolean(data.monthly_limit_reached));
+      setEnforced(data.enforced === true);
       const f = data.features.find((x) => x.feature === feature);
       if (f) setUsage(f);
     }
@@ -116,6 +125,17 @@ export function UsageChip({ feature }: { feature: Feature }) {
       >
         <span className="inline-block h-1 w-1 rounded-full bg-danger" />
         Monthly limit reached
+      </span>
+    );
+  }
+
+  if (!enforced) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-sm border border-border-strong px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted"
+        title={`${usage.used} ${LABELS[feature].toLowerCase()} ${capWindowCopy(usage.window ?? "day").period}. Tracked, no usage cap.`}
+      >
+        {usage.used} used {capWindowCopy(usage.window ?? "day").period}
       </span>
     );
   }
@@ -168,6 +188,37 @@ export function UsageDetail() {
 
   if (!data || !data.authenticated) return null;
   const windowCopy = capWindowCopy(data.features[0]?.window ?? "day");
+  const enforced = data.enforced === true;
+
+  if (!enforced) {
+    return (
+      <div className="mt-8 rounded-lg border border-border-strong bg-surface px-5 py-5">
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
+            {windowCopy.adjective} usage
+          </div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
+            tier: {data.tier}
+          </span>
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          Counted so you can see your use. No usage caps apply right now,
+          and the weekly email is never counted.
+        </p>
+        <ul className="mt-4 space-y-2">
+          {data.features.map((f) => (
+            <li
+              key={f.feature}
+              className="flex items-baseline justify-between gap-2 font-mono text-[11px]"
+            >
+              <span className="text-foreground">{LABELS[f.feature]}</span>
+              <span className="text-muted">{f.used} used</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-8 rounded-lg border border-border-strong bg-surface px-5 py-5">

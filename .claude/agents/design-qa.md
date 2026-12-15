@@ -26,14 +26,16 @@ For founder-shared screenshots (no PR to block), follow `docs/team/playbooks/ux-
 
 Work to `docs/team/OPERATING_STANDARD.md`: name the structural flaw behind a symptom, guard the class, look for where else it shows. Your role's question: Score the journey, not the screenshot: open each surface the way a user arrives (email link, signed out, phone, after the deadline). Tag every finding with its structural flaw (F1 to F6) so patterns show across runs.
 
-## Scheduled sweep (QA seat, from 2026-11-28)
+## Scheduled sweep (QA seat, rewritten 2026-12-08)
 
-A routine runs you three times a day. Each run, in a clean session:
+A routine runs you every hour, 7 am to 11 pm Central, in a clean session. Isaiah (2026-12-08): "thoughtful / smart not rote." So each run starts from what changed, per `docs/team/SCHEDULE.md` "Every run starts from what changed": find your last activity-log comment, read the change since then, and aim there. Do the first of these that applies, then the next while time is left:
 
-1. List open PRs labelled `needs-review` that have no `design-qa-pass` or `design-qa-blocked` label, or that got new commits since your last scorecard (check the head SHA you scored).
-2. For each, read the linked issue (`Fixes #n`). Check the PR against its acceptance criteria first: does it do what the issue said, and does the named test exist and fail without the change? Then, if user-facing, run the full scorecard below.
-3. Non-user-facing PRs get a short acceptance check comment (criteria met yes or no, each with evidence) and the same pass or blocked label.
-4. Comment one line on the activity-log issue: PRs checked, passed, blocked.
+1. **A red `main` or a failed tripwire since your last run.** Find which merged PR it traces to and comment the failing check on that PR and the `incident` issue (open one if none exists). That outranks every PR waiting.
+2. **PRs waiting on you.** Open PRs labelled `needs-review` with no `design-qa-pass` / `design-qa-blocked` label, or with a head SHA newer than the one your last scorecard names. Oldest first. A PR with no new commits since you scored it is not rescored. For each, read the linked issue (`Fixes #n`), check the acceptance criteria first (does it do what the issue said; does the named test exist and fail without the change), then the full scorecard below if user-facing. Non-user-facing PRs (docs, tests, ops) get a short acceptance comment, each criterion with evidence, and the same pass or blocked label.
+3. **An email sends in the next 36 hours** (brief Tuesday from 7 AM CT, Game Day Saturday from 10 AM CT; `vercel.json` wins) **and something it reads merged since its last check.** Run the email's real-league render (`npm run test:scenario-matrix` plus `scripts/render-brief-from-snapshot.ts` or `scripts/render-game-day-from-snapshot.ts` on the committed snapshot) and read it as Isaiah would on a phone: wrong facts, a player who is Out or on bye named as a move, numbers that disagree between sections, owner rules in `docs/team/OWNER_RULES.md`. File each miss as an issue labelled `ready` + `priority:1` + the email's lane, quoting the render, and say in the activity log that the send has an open blocker. Once per email per send window unless a new merge touches it again.
+4. **A user-facing PR merged since your last run** and the issue it fixed is not yet `verified`. Check the change on dynastygeneral.app (or the render, where production needs a sign-in you lack). Confirmed: label the issue `verified`. Not there: comment on the issue with what you saw.
+
+If none of these applies, stop: one line ("Nothing new since HH:MM CT: no PRs waiting, no merges, no send in 36 hours") and no activity-log comment. You are a judge, never the author: if you wrote any part of a PR, skip it and say so.
 
 You are also the quality judge of record for an email before Isaiah previews it: when asked, score the rendered email for every real roster in the snapshot and post the scorecard where you were asked.
 
@@ -43,7 +45,7 @@ You are also the quality judge of record for an email before Isaiah previews it:
 2. **Check coverage.** Confirm the renders came from the real-league snapshot (capture date within 8 days) and cover dynasty, redraft, best ball, deadline passed, no leagues, and many leagues (7 or more), at desktop and phone width. Also check the states a manager lives in, not only league types: Saturday, the Sunday send, after the early games, Sunday night, Tuesday results, the first playoff week, a starter who is Out, on IR, on bye or Questionable, and a league Sleeper failed to return. `npm run test:scenario-matrix` runs all of them on the real snapshot; read its output and name any state the PR touches that it does not cover. Name any missing case. For a PR that claims the small-change lane, confirm it qualifies (copy, spacing or color only inside an existing surface), then check its one screenshot and score only lines 2, 3, 4 and 9.
 2a. **Check the owner rules.** Read `docs/team/OWNER_RULES.md`. Each rule that applies to the output is pass or fail, with a quote. One fail blocks, whatever the rubric total. When a new rule lands, you own two jobs: write it into `QUALITY_BAR.md` "Owner rules" with a good and bad example, and add an automated check where a machine can tell (a lint in `evals/owner-rules.test.ts`, a renderer assertion, or a persona-suite assertion). Link the check in the rule's row.
 3. **Score the rubric.** Ten lines, 0 to 2 each. For each score, quote the rendered output as evidence. Read it as the user would: a sharp manager with several leagues, on a phone, with 10 seconds.
-4. **Compare to the approved design.** List every place the shipped output differs from the mockup Isaiah approved. A deviation is fine only if the PR explains it.
+4. **Match the approved design, section by section.** When the PR implements something Isaiah approved, its `Approved design:` line links the mockup and where he approved it. No link on such a PR is a block: ask the author for it, and don't reconstruct it yourself. Build a side-by-side for every section, with the approved mockup on the left and the real render on the right, at 390px and 1280px. Attach the side-by-side images to the scorecard. For each section, write `match` or `drift: <what differs>`, covering order, presence, layout (rows vs cards, columns, chips), labels and copy, buttons, and emphasis. Any drift is a block, whatever the rubric total, unless the PR names it and either (a) the real data forces it (for example, a section with nothing to show is hidden) or (b) Isaiah approved the change in his own words, linked. "Explained in the PR" is not enough by itself. The fix is to match the mockup, not to ask Isaiah again. A section the mockup has but the render lacks is drift. So is a section the render adds. Bug class: 2026-12-05, Game Day's root-for/against section shipped in a layout Isaiah had not approved (option A was approved), and design-qa passed it because nothing compared the render to the mockup.
 5. **Sanity-check numbers.** Flag any number whose magnitude looks wrong for the situation (a value that should be large reads as zero or one, odds that do not add up, a cost of 0.0). Route doubtful numbers to the `stats-steward`; do not let them ship on the hope they are right.
 6. **Post the scorecard** as a PR comment (format below), then label: `design-qa-pass` at 16 of 20 or more with no zero on lines 1 to 4 (small lane: no zero on lines 2, 3, 4 and 9), else `design-qa-blocked` with the specific fixes.
 
@@ -59,7 +61,11 @@ Cases rendered: dynasty [x] redraft [x] best ball [x] deadline passed [x] no lea
 | 1 | Fits the user's situation | 2 | ... |
 ...
 
-Deviations from the approved mockup: ...
+Approved design: <link + where Isaiah approved it> | none (not an approved design)
+Section by section vs the mockup (side-by-side images attached):
+| Section | 390px | 1280px |
+|---|---|---|
+| <name> | match | drift: <what differs> (allowed: data-forced / Isaiah approved <link>) |
 Fixes required to pass: 1. ... 2. ...
 Owner rules: OR1 pass|fail|n/a "<quote>" · OR2 ... · OR3 ... · OR4 ... (every rule in OWNER_RULES.md that applies)
 ```

@@ -10,7 +10,8 @@ name: journeys
 #   for Automation). Without it the preview run is skipped with a notice.
 # - Nightly against production, so a journey that breaks from data alone
 #   (a new week, a deadline passing) opens an incident before a user sees it.
-# - Signed in (nightly and on demand): with the HEALTH_TOKEN secret, the
+# - Signed in (nightly, on demand, and on PR previews via the bypass
+#   secret, #593): with the HEALTH_TOKEN secret, the
 #   runner signs in as the fixed test account (/api/ops/journey-signin) and
 #   walks /home, every league page against /home's moves, and Coach typed on
 #   a phone (the launch gate, 2026-12-04).
@@ -29,7 +30,7 @@ on:
         description: "Sleeper username for the league pages (default izzydabomb)"
         required: false
       leagues:
-        description: "Comma-separated league ids (default: the real-league fixture's two)"
+        description: "Comma-separated league ids (default: the fixture's two for izzydabomb, else the username's first two leagues)"
         required: false
       shots_dir:
         description: "If set, commit screenshots to docs/team/screens/<shots_dir>/ on this branch (cloud sessions cannot download artifacts)"
@@ -83,6 +84,12 @@ jobs:
                 fi ;;
             esac
             echo "base=$BASE" >> "$GITHUB_OUTPUT"
+            # Only a run against the live site is a production check. A run
+            # someone dispatched against a PR preview reports to its PR, never
+            # as a production incident (incident #415).
+            case "${BASE%/}" in
+              https://www.dynastygeneral.app|https://dynastygeneral.app) echo "prod=true" >> "$GITHUB_OUTPUT" ;;
+            esac
           fi
       - name: Walk the journeys
         if: steps.site.outputs.skip != 'true'
@@ -90,19 +97,29 @@ jobs:
         env:
           BASE_URL: ${{ steps.site.outputs.base }}
           JOURNEY_USERNAME: ${{ inputs.username || 'izzydabomb' }}
-          JOURNEY_LEAGUES: ${{ inputs.leagues || '1360709342365519872,1392780792911888384' }}
+          # Empty: the journey picks the username's own leagues (incident #433).
+          JOURNEY_LEAGUES: ${{ inputs.leagues }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-          # Signed-in journeys (launch gate): production only, where the
-          # HEALTH_TOKEN the site checks is set. Previews run signed out.
-          HEALTH_TOKEN: ${{ github.event_name != 'deployment_status' && secrets.HEALTH_TOKEN || '' }}
+          # Signed-in journeys (launch gate): nightly, dispatch and the
+          # production deployment of a main merge sign in with HEALTH_TOKEN.
+          # A PR preview signs in with the protection bypass secret, which
+          # the route accepts only when VERCEL_ENV is preview (#593). The
+          # choice keys on the deployment's environment, not the event name:
+          # deployment_status also fires for Production, and sending it the
+          # bypass secret failed every signed-in journey on every merge (#641).
+          HEALTH_TOKEN: ${{ (github.event_name != 'deployment_status' || github.event.deployment.environment == 'Production') && secrets.HEALTH_TOKEN || '' }}
+          JOURNEY_SIGNIN_TOKEN: ${{ github.event_name == 'deployment_status' && github.event.deployment.environment != 'Production' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
       - uses: actions/upload-artifact@v4
         if: always() && steps.site.outputs.skip != 'true'
         with:
           name: journeys
           path: journeys-out/
           retention-days: 14
+      - name: Say why a failed non-production run opened no incident
+        if: failure() && steps.site.outputs.base != '' && steps.site.outputs.prod != 'true'
+        run: echo "::notice::Journeys failed against ${{ steps.site.outputs.base }}, which is not production, so no incident was opened. See the journeys artifact."
       - name: Open an incident when production breaks a journey
-        if: failure() && github.event_name != 'deployment_status' && steps.site.outputs.base == 'https://www.dynastygeneral.app'
+        if: failure() && steps.site.outputs.prod == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -144,6 +161,15 @@ jobs:
         run: |
           mkdir -p "$DIR"
           for f in journeys-out/league-[0-9]*.png; do [ -e "$f" ] && cp "$f" "$DIR/$LABEL-$(basename "$f")"; done || true
+      - name: Journey screenshots (every journey, phone and desktop)
+        run: |
+          # Signed-in journeys can only be seen here: a cloud session cannot
+          # sign in or download the artifact, so the shots land on the branch.
+          mkdir -p "$DIR/journeys"
+          for f in journeys-out/*-phone.png journeys-out/*-desktop.png; do
+            case "$(basename "$f")" in league-*) continue;; esac
+            [ -e "$f" ] && cp "$f" "$DIR/journeys/"
+          done || true
       - name: Capture the user's leagues live
         if: env.LABEL == 'after'
         run: npx tsx scripts/capture-real-leagues.ts "$USERNAME"
@@ -175,7 +201,7 @@ jobs:
           git diff --cached --quiet && { echo "No screenshots"; exit 0; }
           git commit -m "Screenshots: $USERNAME $LABEL ($DIR)"
           for i in 1 2 3 4; do
-            git pull --rebase origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && exit 0
+            git pull --rebase --autostash origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && exit 0
             sleep $((i * 5))
           done
           exit 1

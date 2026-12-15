@@ -1,14 +1,16 @@
 /**
  * The per-league lineup page every Game Day button opens (/lineup/{id}).
- * Its main action is our own league page (and Coach), never Sleeper; Sleeper
- * is a secondary link whose label names no league.
+ * When the lineup needs a change ("Fix", the email's "Fix X lineup" button),
+ * the page is the fix step: the changes as short steps, the league-name check,
+ * and Sleeper as the main button. Every other state leads with our own league
+ * page; Sleeper is a secondary link. No Sleeper label names a league.
  * Pure: turns one league's lineup read into the copy the page shows, from
  * the same functions the email uses, so the page and the email never word
  * a lineup call differently.
  */
 
 import type { LeagueLineup } from "./lineup";
-import { actionVerb, lineupVerdict, tidy } from "./panel";
+import { actionVerb, ifOutClause, lineupMoves, lineupVerdict, pendingChecks, tidy } from "./panel";
 import { stakesLine } from "./games";
 import { sleeperWebLineupHref } from "./links";
 
@@ -37,6 +39,15 @@ export interface LineupLanding {
   sleeperLabel: string;
   /** How to land on this league in the Sleeper app on a phone. */
   handoff: string;
+  /**
+   * The changes to make, one sentence each, in the order they lock. Non-empty
+   * only for "Fix": then the page is the fix step itself (Isaiah, 2026-12-05:
+   * a "Fix lineup" button must land where the fix happens, not on more advice),
+   * so it lists these, checks the league name and makes Sleeper the main button.
+   */
+  steps: string[];
+  /** If-ruled-out moves still waiting on inactives, one sentence each. */
+  watch: string[];
 }
 
 /**
@@ -48,15 +59,20 @@ export interface LineupLanding {
 export const SLEEPER_CHANGE_LABEL = "Make the change in Sleeper";
 export const SLEEPER_OPEN_LABEL = "Open Sleeper";
 
-export function sleeperLabelFor(verb: LineupLanding["verb"]): string {
-  return verb === "Fix" ? SLEEPER_CHANGE_LABEL : SLEEPER_OPEN_LABEL;
+export const SLEEPER_CHANGES_LABEL = "Make these changes in Sleeper";
+
+export function sleeperLabelFor(verb: LineupLanding["verb"], steps = 1): string {
+  if (verb !== "Fix") return SLEEPER_OPEN_LABEL;
+  return steps > 1 ? SLEEPER_CHANGES_LABEL : SLEEPER_CHANGE_LABEL;
 }
+
+const sentence = (t: string) => tidy(`${t.charAt(0).toUpperCase()}${t.slice(1)}.`);
 
 export function handoffLine(leagueName: string, verb: LineupLanding["verb"] = "Fix"): string {
   const n = tidy(leagueName.trim());
   const q = `"${n.replace(/\.+$/, "")}"`;
   if (verb !== "Fix") return `Sleeper opens whichever league you looked at last, not always this one. If the name at the top isn't ${q}, pick it from your league list.`;
-  return `Sleeper opens whichever league you looked at last, not always this one. Check that the name at the top of Sleeper says ${q} before you change anything; if not, pick ${q} from your league list.`;
+  return `Sleeper opens the league you looked at last. Before you change anything, check that the top of Sleeper says ${q}; if not, pick it from your league list.`;
 }
 
 /** Our league page for this league, read as this user when the link has a username. */
@@ -93,6 +109,8 @@ export function buildLineupLanding(a: { leagueId: string; leagueName: string; we
   const verb: LineupLanding["verb"] = l && !l.allKickedOff ? actionVerb(l) : "Open";
   // A could-not-read link has no trusted username, so the page is the league's, not "your" breakdown.
   const missed = !l && !a.skipped;
+  const steps = verb === "Fix" && l ? lineupMoves(l).map(sentence) : [];
+  const watch = verb === "Fix" && l ? pendingChecks({ leagues: [l] }).map((c) => sentence(ifOutClause(c))) : [];
   return {
     leagueId: a.leagueId,
     leagueName: name,
@@ -105,7 +123,9 @@ export function buildLineupLanding(a: { leagueId: string; leagueName: string; we
     leagueLabel: missed ? `See the ${name} league page` : `See your full ${name} breakdown`,
     coachHref: l && a.username ? lineupCoachHref({ leagueId: a.leagueId, leagueName: name, week: a.week, username: a.username, season: a.season }) : null,
     sleeperHref: sleeperWebLineupHref(a.leagueId),
-    sleeperLabel: sleeperLabelFor(verb),
+    sleeperLabel: sleeperLabelFor(verb, steps.length),
     handoff: handoffLine(name, verb),
+    steps,
+    watch,
   };
 }

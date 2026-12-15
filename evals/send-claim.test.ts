@@ -109,7 +109,9 @@ async function main() {
   check("a preview link only sends the send it previewed (slot must be the current one)", /slot !== slotDate\(cronFor\(email\), new Date\(\)\)\) return \{ error: "stale"/.test(page));
   check("a tokenless admin POST must be same-origin", /method === "POST" && !sameOrigin\(request, url\)/.test(page) && /sec-fetch-site/.test(page));
 
-  check("a blocked send lists what the content check flagged", /lint_reasons/.test(page) && /Held because/.test(page));
+  // The list moved into the shared result view (evals/send-now-result.test.ts checks its wording).
+  const view = readFileSync(join(process.cwd(), "src/lib/email/send-now-result.ts"), "utf8");
+  check("a blocked send lists what the content check flagged", /sendNowResultView\(result\)/.test(page) && /lint_reasons/.test(view) && /What the content check flagged/.test(view));
   for (const f of ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"]) {
     check(`${f.split("/")[4]}: counts each content-check failure`, /result\.lint_reasons\[r\] = \(result\.lint_reasons\[r\] \?\? 0\) \+ 1/.test(readFileSync(join(process.cwd(), f), "utf8")));
   }

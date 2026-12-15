@@ -1,0 +1,9 @@
+# Design note: rubric projection in plain words (issue #194)
+
+- **Pillar and purpose.** League page: "Characterize one team, place it against its league and give its moves, with the reasoning one tap away." Parent: win the decision. Failure mode named in the tree: "Raw engine terms on the default view."
+- **The user problem.** Every customer-seat night from 2026-11-28 to 2026-12-07 found rookie cards printing "MACRO personnel_12_rate +3.2 / VARIANCE oc_first_year_te_penalty -2.0" and "Point estimate 0 (range 0-13)" on dynasty, redraft and best ball league pages. Paid visitors now land there. It reads as a debug dump.
+- **Designed from the purpose.** The rubric's evidence ids are engine vocabulary. A reader needs: what the number is (value on the 0 to 100 trade-value scale), and the two or three things that moved it, in words, with units. So one label map turns each id into words; an id with no label is not printed, so a new signal can never leak. Zero rows are dropped. The layer word (INTRINSIC, MACRO) is dropped: it is model taxonomy, not information for the reader.
+- **One source of truth.** `evidenceLabel` / `visibleEvidence` in `src/lib/engine/evaluation/evidence-labels.ts` is the only place an evidence row becomes words (registered in CANONICAL_SOURCES.md). The admin debug page keeps raw ids on purpose.
+- **Failure modes.** A new rubric signal without a label is hidden (not shown raw) and the test fails, so it gets a label. Prior-driven reads keep the caveat, reworded as "mostly the market price".
+- **What breaks at scale.** Nothing new: pure render over an output already computed per request.
+- **How we will know it works.** `evals/rubric-evidence-labels.test.tsx`: every id parsed from the rubric sources has a label, and the block rendered for every rostered player in the real-league snapshot has no snake_case token, carries "of 100", and no "+0.0" row. The nightly customer seats grep for the same tokens on production.

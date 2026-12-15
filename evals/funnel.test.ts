@@ -13,6 +13,7 @@ import {
   buildFunnelRow,
   outcomeForBranch,
   parseClientFunnelEvent,
+  isAutomatedVisit,
   isMissingTableError,
   recordFunnelEvent,
   summarizeFunnel,
@@ -68,6 +69,31 @@ async function main() {
   );
   const good = parseClientFunnelEvent({ event: "signup_submit", visit_id: "abcdef1234567890" });
   check("valid visit id kept", good?.visit_id === "abcdef1234567890");
+  console.log("\n── automation is never a visit (2026-12-11) ──");
+  const phone =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/470.0.0.0]";
+  check("a person on the Facebook app is a visit", parseClientFunnelEvent({ event: "landing_view", visit_id: "abcdef1234567890" }, phone) !== null);
+  check("navigator.webdriver beacon is dropped", parseClientFunnelEvent({ event: "landing_view", automated: true }, phone) === null);
+  check("automated:false keeps the event", parseClientFunnelEvent({ event: "signup_form_start", automated: false }, phone) !== null);
+  check("a truthy non-boolean is not trusted as a flag", !isAutomatedVisit({ automated: "yes", userAgent: phone }));
+  for (const ua of [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "meta-externalagent/1.1",
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+  ]) {
+    check(`dropped: ${ua.slice(0, 40)}`, parseClientFunnelEvent({ event: "landing_view" }, ua) === null);
+  }
+  check("no user agent at all is still counted", parseClientFunnelEvent({ event: "landing_view" }, null) !== null);
+  check(
+    "the homepage beacon sends the webdriver flag",
+    /automated:\s*navigator\.webdriver === true/.test(readFileSync("src/components/landing/brief-signup-form.tsx", "utf8")),
+  );
+  check(
+    "the route passes the user agent",
+    /parseClientFunnelEvent\(json, req\.headers\.get\("user-agent"\)\)/.test(readFileSync("src/app/api/funnel/route.ts", "utf8")),
+  );
+
   check(
     "row carries no email, ip, or username field",
     Object.keys(buildFunnelRow({ event: "landing_view" })).every(
@@ -175,6 +201,68 @@ async function main() {
     "no source is direct",
     rows.find((r) => r.channel === "direct")?.results.bad_username === 1,
   );
+
+  console.log("\n── submit to account counts real accounts only (#535) ──");
+  {
+    const { submitToAccount } = await import("../src/lib/growth/funnel");
+    const { buildWeeklyFunnel, renderFunnelMarkdown, isInternalAccount } = await import("../src/lib/growth/weekly-funnel");
+    const { buildDailyFunnel, renderDailyMarkdown } = await import("../src/lib/growth/daily-funnel");
+    // Week of 2026-11-30 (Central). One real homepage signup and six team or test
+    // ones (journey tests, reviewer plus-address logins): 7 ok results, 1 real account.
+    const at = (d: string, h: string) => `${d}T${h}:00.000Z`;
+    const users = [
+      { id: "r1", email: "fan@gmail.com", created_at: at("2026-12-02", "18:00"), signup_source: "landing_brief", has_sleeper: true },
+      { id: "i1", email: "dg-reviewer-1@example.com", created_at: at("2026-12-02", "18:10"), signup_source: "landing_brief", has_sleeper: true },
+      { id: "i2", email: "isaiah+qa1@gmail.com", created_at: at("2026-12-02", "18:20"), signup_source: "landing_brief", has_sleeper: true },
+      { id: "i3", email: "isaiah+e2e2@gmail.com", created_at: at("2026-12-02", "18:30"), signup_source: "landing_brief", has_sleeper: true },
+      { id: "i4", email: "journey-1@test.dynastygeneral.app.test", created_at: at("2026-12-02", "18:40"), signup_source: "landing_brief", has_sleeper: true },
+      { id: "i5", email: "dg-agent-5@resend.dev", created_at: at("2026-12-02", "18:50"), signup_source: "landing_brief", has_sleeper: true },
+      { id: "i6", email: "dgtest6@example.org", created_at: at("2026-12-02", "19:00"), signup_source: "landing_brief", has_sleeper: true },
+      // A real account that did not come through the form is not a form conversion.
+      { id: "r2", email: "other@gmail.com", created_at: at("2026-12-02", "20:00"), signup_source: null, has_sleeper: true },
+    ];
+    const ids = ["r1", "i1", "i2", "i3", "i4", "i5", "i6"];
+    const events = ids.flatMap((v, k) => [
+      { created_at: at("2026-12-02", `17:${10 + k}`), event: "landing_view" as const, outcome: null, visit_id: v },
+      { created_at: at("2026-12-02", `17:${20 + k}`), event: "signup_form_start" as const, outcome: null, visit_id: v },
+      { created_at: at("2026-12-02", `17:${30 + k}`), event: "signup_submit" as const, outcome: null, visit_id: v },
+      { created_at: at("2026-12-02", `17:${40 + k}`), event: "signup_result" as const, outcome: "ok", visit_id: v },
+    ]);
+    // One real visitor who submitted and failed (bad username): a real submit with no account.
+    events.push(
+      { created_at: at("2026-12-02", "21:00"), event: "signup_submit", outcome: null, visit_id: "r3" },
+      { created_at: at("2026-12-02", "21:01"), event: "signup_result", outcome: "bad_username", visit_id: "r3" },
+    );
+    const excluded = new Set(["isaiah@gmail.com"]);
+    check("fixture: the six team or test emails are internal, the two fans are not", users.filter((u) => isInternalAccount(u.email, excluded)).length === 6);
+
+    const sta = submitToAccount({ submits: 8, users, inWindow: () => true, isInternal: (e) => isInternalAccount(e, excluded) });
+    check("submitToAccount: 1 real account of 2 real submits, 6 excluded", sta.accounts === 1 && sta.submits === 2 && sta.internal_excluded === 6, JSON.stringify(sta));
+    check("submitToAccount never reads more accounts than submits", submitToAccount({ submits: 0, users, inWindow: () => true, isInternal: () => false }).submits === 7);
+
+    const nowMs = Date.parse("2026-12-08T15:00:00.000Z");
+    const weekly = buildWeeklyFunnel({
+      nowMs, weeks: 3, excluded, users, events, coach: [], sends: [], subscriptions: [],
+      activeUsersByDay: new Map(), previewByDay: new Map(), resend: null, billingLive: true, cleanSinceMs: 0,
+    });
+    const wk = weekly.weeks.find((w) => w.week === "2026-11-30")!;
+    check("weekly 2026-11-30: raw ok results still 7", wk.visits?.signup_ok === 7, `${wk.visits?.signup_ok}`);
+    check("weekly 2026-11-30: submit to account reads 1 real account of 2 submits", wk.visits?.submit_to_account.accounts === 1 && wk.visits?.submit_to_account.submits === 2, JSON.stringify(wk.visits?.submit_to_account));
+    check("weekly 2026-11-30: numerator matches the accounts row", wk.visits?.submit_to_account.accounts === wk.signups.from_homepage);
+    const wmd = renderFunnelMarkdown(weekly);
+    check("weekly report prints 50% and names the 6 excluded", wmd.includes("submit to account 50% (1 real accounts from 2 submits; 6 team or test signups excluded)"), wmd.match(/submit to account[^.]*/)?.[0]);
+    check("weekly report no longer prints the inflated 88%", !wmd.includes("submit to account 88%"));
+
+    const daily = buildDailyFunnel({
+      nowMs: Date.parse("2026-12-03T15:00:00.000Z"), days: 3, excluded, users, events, coach: [], sends: [],
+      activeUsersByDay: null, resend: null, tracking: null, paid: null, checkouts: null, offerOpen: true, cleanSinceMs: 0,
+    });
+    const d2 = daily.days.find((d) => d.day === "2026-12-02")!;
+    check("daily Dec 2: 1 real form account of 2 submits, 6 excluded", d2.form_accounts?.accounts === 1 && d2.form_accounts?.submits === 2 && d2.form_accounts?.internal_excluded === 6, JSON.stringify(d2.form_accounts));
+    const dmd = renderDailyMarkdown(daily);
+    check("daily report prints the real rate", dmd.includes("submit to account 50% (1 real of 2, 6 team or test signups excluded)"), dmd.match(/submit to account[^.]*/)?.[0]);
+    check("reports leak no email and no em dash", !/@/.test(wmd + dmd) && !(wmd + dmd).includes("\u2014"));
+  }
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

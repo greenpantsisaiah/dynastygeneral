@@ -25,6 +25,7 @@ import {
   subscribeWatchlist,
   type WatchEntry,
 } from "@/lib/watchlist";
+import { countNoun } from "@/lib/voice/count-noun";
 
 type DraftedDetail = {
   pick_no: number;
@@ -58,7 +59,7 @@ export function WatchlistStrip({
     <section className="mt-6 rounded-md border border-border-strong bg-surface px-4 py-3">
       <div className="flex items-baseline justify-between gap-2">
         <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
-          Stalking · {entries.length} player{entries.length === 1 ? "" : "s"}
+          Stalking · {countNoun(entries.length, "player")}
         </div>
         <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted-2">
           Click any chip to stop tracking

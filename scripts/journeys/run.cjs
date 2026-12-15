@@ -22,8 +22,37 @@ const BASE = (process.env.BASE_URL || "https://www.dynastygeneral.app").replace(
 const BYPASS = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
 const OUT = process.env.JOURNEYS_OUT || "journeys-out";
 // Real leagues from evals/fixtures/real-leagues/izzydabomb.json.
-const USER = process.env.JOURNEY_USERNAME || "izzydabomb";
-const LEAGUES = (process.env.JOURNEY_LEAGUES || "1360709342365519872,1392780792911888384").split(",");
+const FIXTURE_USER = "izzydabomb";
+const FIXTURE_LEAGUES = ["1360709342365519872", "1392780792911888384"];
+const USER = process.env.JOURNEY_USERNAME || FIXTURE_USER;
+// Filled by resolveLeagues() before any journey runs.
+let LEAGUES = [];
+
+/**
+ * The league ids the league-page journeys open, always leagues USER is in.
+ * JOURNEY_LEAGUES wins when set. Otherwise the fixture's two for the fixture
+ * user, or USER's first two leagues this season from Sleeper. Incident #433
+ * (2026-12-05): a run dispatched as ladovina11 kept izzydabomb's default
+ * leagues, opened 12 Man. (a league ladovina11 is not in) and filed a
+ * production incident for a journey that could never pass.
+ */
+async function resolveLeagues() {
+  const explicit = (process.env.JOURNEY_LEAGUES || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (explicit.length) return explicit;
+  if (USER.toLowerCase() === FIXTURE_USER) return FIXTURE_LEAGUES;
+  const get = async (u) => {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`${u} returned ${r.status}`);
+    return r.json();
+  };
+  const user = await get(`https://api.sleeper.app/v1/user/${encodeURIComponent(USER)}`);
+  if (!user || !user.user_id) throw new Error(`Sleeper has no user named ${USER}`);
+  const state = await get("https://api.sleeper.app/v1/state/nfl");
+  const leagues = await get(`https://api.sleeper.app/v1/user/${user.user_id}/leagues/nfl/${state.league_season || state.season}`);
+  const ids = (leagues || []).map((l) => l.league_id).slice(0, 2);
+  if (!ids.length) throw new Error(`${USER} has no Sleeper leagues this season`);
+  return ids;
+}
 
 const WIDTHS = [
   { name: "phone", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
@@ -53,6 +82,51 @@ async function sendBypassHeader(ctx) {
 }
 
 /**
+ * The signup funnel beacon (/api/funnel) is answered here, never sent: a
+ * journey is not a visitor. Before this, every preview build and the nightly
+ * run stored the four message-test arm URLs as real visits with no form
+ * start (2026-12-11: arm D 55 "visits" on 0 Meta deliveries, all arms 0
+ * starts). Registered after sendBypassHeader so it wins. Each beacon's event
+ * is kept on the page so a journey can check the form still reports.
+ */
+async function holdFunnelBeacons(ctx, page) {
+  page.funnelEvents = [];
+  await ctx.route(
+    (u) => u.pathname === "/api/funnel",
+    (route) => {
+      try {
+        const body = JSON.parse(route.request().postData() || "{}");
+        if (body.event) page.funnelEvents.push(body.event);
+      } catch {
+        page.funnelEvents.push("unreadable");
+      }
+      return route.fulfill({ status: 204, body: "" });
+    },
+  );
+}
+
+/**
+ * The signup form reports a visit and a form start (2026-12-11). Taps the
+ * username field, types one letter, and checks both beacons left the page.
+ * Without this, a form that stopped reporting reads exactly like visitors
+ * who never tried it, and the message test is read on nothing.
+ */
+async function formReports(page, label) {
+  const problems = [];
+  const input = page.locator('input[name="sleeper_username"]').first();
+  if ((await input.count()) === 0) return [`${label}: no Sleeper username field`];
+  page.funnelEvents.length = 0;
+  await input.click();
+  await page.keyboard.type("x");
+  await page.waitForTimeout(800);
+  if (!page.funnelEvents.includes("signup_form_start")) {
+    problems.push(`${label}: tapping the signup field sent no signup_form_start beacon (form starts would read 0)`);
+  }
+  await input.fill("");
+  return problems;
+}
+
+/**
  * A journey that lands on Vercel's login or protection page, or anywhere off
  * our site, is a failure, never a pass. Without this, a protected preview
  * with no working bypass secret showed "Log in to Vercel" and a journey whose
@@ -75,9 +149,31 @@ async function onOurSite(page) {
 
 /** Goes to a path on our site and throws if it lands anywhere else. */
 async function open(page, path, opts) {
+  if (page.funnelEvents) page.funnelEvents.length = 0;
   await page.goto(url(path), opts);
   const p = await onOurSite(page);
   if (p) throw new Error(p);
+  const b = await built(page);
+  if (b) throw new Error(b);
+}
+
+/**
+ * Pages that build a league stream a "Building your league" screen first
+ * (BuildingPage, main[aria-busy="true"]) inside a Suspense boundary. After a
+ * client-side tap, waitForURL resolves when the URL changes and networkidle is
+ * already reached, so a check that reads the page right away reads the
+ * building screen, not the page (incident #470). Every read waits here first.
+ * A page still building after BUILD_TIMEOUT_MS is a real fault and is named.
+ */
+const BUILD_TIMEOUT_MS = 60_000;
+async function built(page) {
+  const t0 = Date.now();
+  try {
+    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: BUILD_TIMEOUT_MS });
+  } catch {
+    return `page still building after ${Math.round((Date.now() - t0) / 1000)} s`;
+  }
+  return null;
 }
 
 async function noHorizontalScroll(page) {
@@ -123,29 +219,101 @@ async function uncovered(page, locator, label) {
   return hit ? `${label} is covered by a floating element ("${hit}")` : null;
 }
 
+/**
+ * Nothing fixed in the viewport sits on page text at rest (issue #260: the
+ * What's new and Feedback pills covered the first decision on phones in
+ * four council runs). Every visible element with position: fixed (not the
+ * top bar, not an overlay the user opened) is measured against every text
+ * box in the first screen; any intersection fails. Class guard: a new
+ * floater on any page fails here, not in a council run.
+ */
+async function nothingFloatsOverContent(page) {
+  const hits = await page.evaluate(() => {
+    const vis = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+    const floaters = [];
+    for (const el of document.querySelectorAll("body *")) {
+      const cs = getComputedStyle(el);
+      if (cs.position !== "fixed" || cs.visibility === "hidden" || cs.display === "none") continue;
+      if (el.closest("header") || el.getAttribute("role") === "dialog" || el.closest("[role=dialog]")) continue;
+      const r = el.getBoundingClientRect();
+      if (vis(r)) floaters.push({ el, r });
+    }
+    const out = [];
+    if (!floaters.length) return out;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      if (!n.textContent.trim()) continue;
+      const host = n.parentElement;
+      if (!host || host.closest("header")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const tr of range.getClientRects()) {
+        if (!vis(tr)) continue;
+        for (const f of floaters) {
+          if (f.el.contains(host)) continue;
+          const x = Math.min(tr.right, f.r.right) - Math.max(tr.left, f.r.left);
+          const y = Math.min(tr.bottom, f.r.bottom) - Math.max(tr.top, f.r.top);
+          if (x > 1 && y > 1) {
+            out.push(`"${(f.el.innerText || f.el.tagName).trim().slice(0, 24)}" covers "${n.textContent.trim().slice(0, 40)}"`);
+            if (out.length >= 3) return out;
+          }
+        }
+      }
+    }
+    return out;
+  });
+  return hits.length ? `a floating element covers page text: ${hits.join("; ")}` : null;
+}
+
 // Signed-in journeys (launch gate, 2026-12-04). With HEALTH_TOKEN set, the
 // runner signs in as the fixed test account through /api/ops/journey-signin
 // (src/lib/auth/journey-signin.ts) and walks /home, every league page and
 // Coach the way a new user does. Without it they are skipped with a notice.
-const HEALTH_TOKEN = process.env.HEALTH_TOKEN || "";
+// On a PR preview the workflow passes the protection bypass secret as
+// JOURNEY_SIGNIN_TOKEN instead (#593); the preview's route accepts it.
+const HEALTH_TOKEN = process.env.HEALTH_TOKEN || process.env.JOURNEY_SIGNIN_TOKEN || "";
 // Local runs can reuse a saved signed-in browser state instead.
 const STORAGE_STATE = process.env.JOURNEY_STORAGE_STATE || "";
 const CAN_SIGN_IN = Boolean(HEALTH_TOKEN || STORAGE_STATE);
+// A one-time link another run spent (see signIn). Matches the /auth/confirm
+// error text "That sign-in link expired or was already used."
+const SPENT_LINK = /expired or was already used/i;
+const SIGNIN_TRIES = 4;
 
 async function signIn(page) {
   if (STORAGE_STATE) {
     await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
     return;
   }
-  const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
-    headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
-  });
-  if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
-  const { confirm_url } = await res.json();
-  await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  await page.locator("button, input[type=submit]").first().click();
-  await page.waitForURL(/\/home/, { timeout: 60_000 });
+  // Every journey run signs in the same test account, and minting a new
+  // one-time link spends the one before it. Runs overlap (main merges land
+  // three deployments inside a minute, PR previews build in parallel), so a
+  // run can click a link another run just spent and land on /login with
+  // "expired or was already used" (main 2f47261 and 967d58a, 2026-12-14).
+  // That is not a product fault: mint a fresh link and try again. Any other
+  // /login error still fails the journey.
+  for (let attempt = 1; ; attempt++) {
+    const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
+      headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
+    });
+    if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
+    const { confirm_url } = await res.json();
+    await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator("button, input[type=submit]").first().click();
+    await page.waitForURL((u) => /^\/(home|login)\b/.test(u.pathname), { timeout: 60_000 });
+    const landed = new URL(page.url());
+    if (landed.pathname.startsWith("/home")) break;
+    const reason = landed.searchParams.get("error") || "no reason given";
+    if (attempt >= SIGNIN_TRIES || !SPENT_LINK.test(reason)) {
+      throw new Error(`journey sign-in landed on /login after ${attempt} link(s): ${reason}`);
+    }
+    console.log(`[journeys] sign-in link spent by a parallel run (try ${attempt} of ${SIGNIN_TRIES}); minting a new one`);
+    await page.waitForTimeout(1500 + Math.floor(Math.random() * 3500));
+  }
   await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+  const b = await built(page);
+  if (b) throw new Error(`/home: ${b}`);
 }
 
 /**
@@ -184,6 +352,26 @@ async function homeTileCount(page) {
   return page.locator("a[href*='/leagues/']").count();
 }
 
+/** Top of the first /home team tile, in px from the viewport top (null when none). */
+async function firstTileTop(page) {
+  return page.evaluate(() => {
+    const a = [...document.querySelectorAll("a[href*='/leagues/']")].find((el) => !el.closest("header"));
+    return a ? Math.round(a.getBoundingClientRect().top) : null;
+  });
+}
+
+/** The first /home team tile starts below the top bar, never under it (#260). */
+async function firstTileUnderBar(page) {
+  const r = await page.evaluate(() => {
+    const header = document.querySelector("header");
+    const a = [...document.querySelectorAll("a[href*='/leagues/']")].find((el) => !el.closest("header"));
+    if (!header || !a) return null;
+    return { bar: Math.round(header.getBoundingClientRect().bottom), tile: Math.round(a.getBoundingClientRect().top) };
+  });
+  if (!r) return null;
+  return r.tile < r.bar - 1 ? `the first team tile (${r.tile}px) starts under the top bar (${r.bar}px)` : null;
+}
+
 /** Player-like names in a move line ("Start LeQuint Allen over Tank Bigsby"). */
 function namesIn(move) {
   const stop = /^(Start|Sit|Add|Drop|Claim|Offer|Bench|Swap|Trade|Set|Check|Fix|Talk|First|By|PM|AM|CT|Sun|Sat|Mon|Tue|Wed|Thu|Fri)$/;
@@ -193,23 +381,160 @@ function namesIn(move) {
     .filter((w) => w.split(" ").length >= 2);
 }
 
+/**
+ * The lineup page an email or /home lineup button opens (/lineup/{id}). Live
+ * data decides the state, so the checks follow it:
+ * - A change to make ("Fix"): the page is the fix step. The changes are listed
+ *   as steps, the league-name check sits above the Sleeper button, Sleeper is
+ *   the first and only filled button, and the long call paragraph is gone
+ *   (Isaiah, 2026-12-05: "email says to fix as CTA, so I expect next screen to
+ *   be a spot I fix it").
+ * - Nothing to change: our league page is the main button (Isaiah, 2026-12-04),
+ *   Sleeper is a plain secondary link, and the tap lands on the league page.
+ * Either way no Sleeper label names a league and nothing scrolls sideways.
+ */
+async function lineupPageJourney(page, width, id, nameRe) {
+  const problems = [];
+  await open(page, `/lineup/${id}?u=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
+  for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
+    const p = await check(page);
+    if (p) problems.push(`${width}: ${p}`);
+  }
+  const links = await page.locator("main a").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href") || "", text: (a.innerText || "").trim(), action: a.getAttribute("data-action"), cls: a.className || "" })));
+  const body = await page.locator("main").innerText();
+  for (const l of links.filter((l) => /sleeper\.(com|app)/.test(l.href))) {
+    if (l.action !== "sleeper") problems.push(`a Sleeper link is not the marked one: "${l.text}"`);
+    if ((nameRe && nameRe.test(l.text)) || /^open .* in sleeper/i.test(l.text)) problems.push(`Sleeper link promises a league: "${l.text}"`);
+  }
+  const promise = body.match(/open [^.\n]{0,40} in Sleeper/i);
+  if (promise) problems.push(`copy promises to open a league in Sleeper: "${promise[0]}"`);
+  const firstMain = links.find((l) => l.action);
+  const vh = page.viewportSize().height;
+  const fix = (await page.locator('main [data-section="steps"] li').count()) > 0;
+  if (fix) {
+    const steps = await page.locator('main [data-section="steps"] li').allInnerTexts();
+    if (!steps.every((s) => /^(Start|Put|Fill|Replace) /.test(s.trim()))) problems.push(`a step does not open with the move: ${steps.join(" | ")}`);
+    if (!firstMain || firstMain.action !== "sleeper") problems.push(`first action on the fix page is "${firstMain?.text}", not the Sleeper button`);
+    const filled = links.filter((l) => /\bbg-accent\b/.test(l.cls));
+    if (filled.length !== 1 || filled[0].action !== "sleeper") problems.push(`filled buttons on the fix page: ${filled.map((l) => l.text).join(", ") || "none"}`);
+    const check = body.search(/check that the top of Sleeper says/i);
+    const btnAt = body.search(/Make (the change|these changes) in Sleeper/);
+    if (check < 0) problems.push("no league-name check on the fix page");
+    if (btnAt < 0) problems.push("the Sleeper button does not say to make the change");
+    if (check >= 0 && btnAt >= 0 && check > btnAt) problems.push("the league-name check sits below the Sleeper button");
+    if (/Make \d+ changes?:/.test(body)) problems.push("the fix page repeats the long call paragraph");
+    const btn = page.locator('main a[data-action="sleeper"]');
+    const box = await btn.boundingBox();
+    if (!box || box.y + box.height > vh * 1.5) problems.push(`Sleeper button is ${box ? Math.round(box.y) : "?"}px down (viewport ${vh})`);
+    await btn.scrollIntoViewIfNeeded();
+    const p = await uncovered(page, btn, "Sleeper button");
+    if (p) problems.push(p);
+    const league = links.find((l) => l.action === "league");
+    if (!league || !league.href.startsWith(`/leagues/${id}`)) problems.push(`no secondary link to our league page (${league?.href})`);
+    return problems;
+  }
+  const primary = links.find((l) => l.action === "primary");
+  if (!primary) problems.push("no main action on the lineup page");
+  else {
+    if (!primary.href.startsWith(`/leagues/${id}`)) problems.push(`main action opens ${primary.href}, not our league page`);
+    if (/sleeper/i.test(primary.text) || /sleeper\.(com|app)/.test(primary.href)) problems.push(`main action sends to Sleeper: "${primary.text}"`);
+  }
+  if (firstMain && firstMain.action !== "primary") problems.push(`first action on the page is "${firstMain.text}", not our league page`);
+  if (/make the change|before you change/i.test(body)) problems.push("a page with nothing to change says to change something");
+  if (primary) {
+    const btn = page.locator('main a[data-action="primary"]');
+    const box = await btn.boundingBox();
+    if (!box || box.y + box.height > vh * 1.5) problems.push(`main action is ${box ? Math.round(box.y) : "?"}px down (viewport ${vh})`);
+    await btn.scrollIntoViewIfNeeded();
+    const p = await uncovered(page, btn, "main action");
+    if (p) problems.push(p);
+    await Promise.all([page.waitForURL(new RegExp(`/leagues/${id}`), { timeout: 90_000 }), btn.click()]);
+    await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+    const still = await built(page);
+    if (still) problems.push(`after tapping the main action: ${still}`);
+    const err = await noErrorBoundary(page);
+    if (err) problems.push(`after tapping the main action: ${err}`);
+    if (nameRe && !nameRe.test(await page.locator("main, body").first().innerText())) problems.push(`league page after the tap does not name ${nameRe.source}`);
+  }
+  return problems;
+}
+
 const JOURNEYS = [
   {
     id: "signed-in-home",
     pillar: "home",
     signedIn: true,
     story: "A new user signs in from the email link and lands on /home.",
-    async run(page) {
+    async run(page, width) {
       const problems = [];
       const t0 = Date.now();
       await signIn(page);
       const secs = (Date.now() - t0) / 1000;
       if (secs > 20) problems.push(`sign-in to a loaded /home took ${secs.toFixed(1)} s`);
-      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+      for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
         const p = await check(page);
         if (p) problems.push(p);
       }
       if ((await homeTileCount(page)) === 0) problems.push("/home shows no league tiles");
+      // /account is the other signed-in page the pills sat on (#260).
+      await open(page, "/account", { waitUntil: "networkidle", timeout: 60_000 });
+      const acct = await nothingFloatsOverContent(page);
+      if (acct) problems.push(`/account: ${acct}`);
+      await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
+      // The first team tile sits directly under the top bar on the first
+      // screen, nothing over it (#260, design-qa on #579).
+      const fold = await firstTileUnderBar(page);
+      if (fold) problems.push(fold);
+      // What's new opens over /home and Close puts the page back as it was.
+      const whatsNew = page.locator("[data-header-extra=whats-new]");
+      if (await whatsNew.count()) {
+        const before = await firstTileTop(page);
+        await whatsNew.first().click();
+        const note = page.getByRole("dialog", { name: "What's new" });
+        if (!(await note.isVisible().catch(() => false))) problems.push("What's new did not open on /home");
+        await page.screenshot({ path: join(OUT, `signed-in-home-whatsnew-${width}.png`) }).catch(() => {});
+        await note.getByRole("button", { name: "Close" }).click().catch(() => {});
+        if (await note.isVisible().catch(() => false)) problems.push("What's new Close left the note open on /home");
+        const after = await firstTileTop(page);
+        if (before != null && after != null && Math.abs(after - before) > 1) problems.push(`What's new moved the first team tile (${before}px to ${after}px)`);
+      }
+      return problems;
+    },
+  },
+  {
+    id: "signed-in-skips-homepage",
+    pillar: "signup-onboarding",
+    signedIn: true,
+    story: "Isaiah, signed in, types dynastygeneral.app and expects his own teams, not the signup page (2026-12-08).",
+    async run(page) {
+      const problems = [];
+      await signIn(page);
+      // The bare homepage, with ad tags: a signed-in visitor lands on /home and keeps the tags.
+      await open(page, "/?utm_source=journey&utm_campaign=signed-in-check", { waitUntil: "networkidle", timeout: 90_000 });
+      const here = new URL(page.url());
+      if (here.pathname !== "/home") problems.push(`signed-in visit to / ended on ${here.pathname}, not /home`);
+      if (here.searchParams.get("utm_campaign") !== "signed-in-check") problems.push(`utm tags dropped on the way to /home (${here.search})`);
+      const body = (await page.locator("body").innerText().catch(() => "")) || "";
+      for (const bad of [/show me what i built/i, /made-up leagues/i, /no login/i, /your sleeper username/i]) {
+        if (bad.test(body)) problems.push(`signed-in user still sees signed-out copy "${bad.source}"`);
+      }
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(p);
+      }
+      // /pricing's "See your teams" opens /home for a signed-in user.
+      await open(page, "/pricing", { waitUntil: "networkidle", timeout: 60_000 });
+      const teams = page.getByRole("link", { name: /see your teams/i }).first();
+      if (await teams.count()) {
+        await Promise.all([page.waitForURL(/\/(home|leagues)(\?|$)/, { timeout: 90_000 }).catch(() => {}), teams.click()]);
+        const p = new URL(page.url()).pathname;
+        if (p !== "/home" && p !== "/leagues") problems.push(`/pricing "See your teams" opened ${p} for a signed-in user`);
+      }
+      // The team can still review the public homepage while signed in.
+      await open(page, "/?view=public", { waitUntil: "networkidle", timeout: 60_000 });
+      if (new URL(page.url()).pathname !== "/") problems.push("/?view=public did not keep the public homepage");
+      // Leave the shot on /home, the page this journey is about.
+      await open(page, "/", { waitUntil: "networkidle", timeout: 90_000 });
       return problems;
     },
   },
@@ -291,6 +616,62 @@ const JOURNEYS = [
     },
   },
   {
+    id: "coach-connection-drops",
+    pillar: "coach",
+    signedIn: true,
+    story: "Isaiah sends Coach a trade question and the connection drops before the answer comes back (Dec 11, Dynasty Disasters: a red \"Failed to fetch\").",
+    async run(page) {
+      const problems = [];
+      await signIn(page);
+      const q = "Chris is offering to buy Stroud to protect the 1st he owns. What should I ask for?";
+      const saved = "Ask for Loveland plus his 2027 2nd. He is paying for the 1st, not for Stroud.";
+      // Two cases, no model call: (1) nothing reached the server; (2) the
+      // server finished and saved the reply, but the browser never got it.
+      for (const savedOnServer of [false, true]) {
+        let posted = false;
+        await page.route(/\/api\/coach\/\d+(\?|$)/, async (route) => {
+          if (route.request().method() !== "POST") return route.continue();
+          posted = true;
+          await route.abort("connectionreset");
+        });
+        await page.route(/\/api\/coach\/\d+\/history/, async (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          const now = Date.now();
+          const messages = posted && savedOnServer
+            ? [{ role: "user", content: q, ts: now - 1000 }, { role: "assistant", content: saved, ts: now - 1000 }]
+            : [];
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages }) });
+        });
+        await open(page, `/leagues/${LEAGUES[0]}/coach?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
+        await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/coach/i.test(k)) localStorage.removeItem(k); });
+        await page.reload({ waitUntil: "networkidle", timeout: 90_000 });
+        const box = page.locator("textarea").first();
+        await box.waitFor({ state: "visible", timeout: 60_000 });
+        await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 90_000 });
+        await box.fill(q);
+        await page.getByRole("button", { name: /^send$/i }).first().click();
+        await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 30_000 })
+          .catch(() => problems.push("Coach stayed busy after the connection dropped"));
+        const body = await page.locator("body").innerText();
+        const label = savedOnServer ? "reply saved on the server" : "nothing saved";
+        if (/failed to fetch|load failed|networkerror/i.test(body)) problems.push(`${label}: the page shows the browser's raw error`);
+        if (savedOnServer) {
+          if (!body.includes(saved)) problems.push(`${label}: the saved reply was not recovered`);
+        } else {
+          if (!/connection dropped/i.test(body)) problems.push(`${label}: no plain sentence saying the connection dropped`);
+          if ((await box.inputValue()) !== q) problems.push(`${label}: the question is not back in the box`);
+          const err = page.getByText(/connection dropped/i).first();
+          if (await err.count()) {
+            const cover = await uncovered(page, err, "Coach error");
+            if (cover) problems.push(cover);
+          }
+        }
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+      }
+      return problems;
+    },
+  },
+  {
     id: "league-page-first-move",
     pillar: "league-page",
     knownOpen: [],
@@ -299,12 +680,24 @@ const JOURNEYS = [
       const problems = [];
       for (const id of LEAGUES) {
         await open(page, `/leagues/${id}?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
-        for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
           const p = await check(page);
           if (p) problems.push(`${id}: ${p}`);
         }
+        // The journey is about a manager's own league. A name that is not in
+        // the league is a journey setup error, said plainly, not a 30s crash.
+        if (await page.getByText(new RegExp(`no team for ${USER}`, "i")).count()) {
+          problems.push(`${id}: ${USER} has no team in this league, so the journey cannot check it (set the leagues input to ${USER}'s leagues)`);
+          continue;
+        }
         // The lead decision card opens with "WEEK N · YOUR SEASON"; its headline is the next element.
         const label = page.getByText(/week \d+ \u00b7 your season/i).first();
+        // A missing lead card is a failure at every width. Before 2026-12-05
+        // the desktop run read an empty headline and passed.
+        if (!(await label.count())) {
+          problems.push(`${id}: no "Week N · Your season" lead card on the page`);
+          continue;
+        }
         const lead = label.locator("xpath=following-sibling::*[1]");
         // Actionable intelligence AI1: the lead says a move, or a hold with
         // what would change it. "Nothing to trade" alone is neither.
@@ -332,44 +725,20 @@ const JOURNEYS = [
     pillar: "lineup-waivers",
     story: "Isaiah taps \"Check 12 Man.\" on /home, reads the lineup call, and wants more (2026-12-04).",
     async run(page, width) {
-      const problems = [];
-      const id = process.env.JOURNEY_LINEUP_LEAGUE || "1360709342365519872"; // 12 Man.
-      await open(page, `/lineup/${id}?u=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
-      for (const check of [noHorizontalScroll, noErrorBoundary]) {
-        const p = await check(page);
-        if (p) problems.push(`${width}: ${p}`);
-      }
-      const links = await page.locator("main a").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href") || "", text: (a.innerText || "").trim(), action: a.getAttribute("data-action") })));
-      const primary = links.find((l) => l.action === "primary");
-      if (!primary) problems.push("no main action on the lineup page");
-      else {
-        if (!primary.href.startsWith(`/leagues/${id}`)) problems.push(`main action opens ${primary.href}, not our league page`);
-        if (/sleeper/i.test(primary.text) || /sleeper\.(com|app)/.test(primary.href)) problems.push(`main action sends to Sleeper: "${primary.text}"`);
-      }
-      const firstMain = links.find((l) => l.action);
-      if (firstMain && firstMain.action !== "primary") problems.push(`first action on the page is "${firstMain.text}", not our league page`);
-      for (const l of links.filter((l) => /sleeper\.(com|app)/.test(l.href))) {
-        if (l.action !== "sleeper") problems.push(`a Sleeper link is not the secondary one: "${l.text}"`);
-        if (/12 Man/i.test(l.text) || /^open .* in sleeper/i.test(l.text)) problems.push(`Sleeper link promises a league: "${l.text}"`);
-      }
-      const body = await page.locator("main").innerText();
-      const promise = body.match(/open [^.\n]{0,40} in Sleeper/i);
-      if (promise) problems.push(`copy promises to open a league in Sleeper: "${promise[0]}"`);
-      if (primary) {
-        const btn = page.locator('main a[data-action="primary"]');
-        const box = await btn.boundingBox();
-        const vh = page.viewportSize().height;
-        if (!box || box.y + box.height > vh * 1.5) problems.push(`main action is ${box ? Math.round(box.y) : "?"}px down (viewport ${vh})`);
-        await btn.scrollIntoViewIfNeeded();
-        const p = await uncovered(page, btn, "main action");
-        if (p) problems.push(p);
-        await Promise.all([page.waitForURL(new RegExp(`/leagues/${id}`), { timeout: 90_000 }), btn.click()]);
-        await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
-        const err = await noErrorBoundary(page);
-        if (err) problems.push(`after tapping the main action: ${err}`);
-        if (!/12 Man/.test(await page.locator("main, body").first().innerText())) problems.push("league page after the tap does not name 12 Man.");
-      }
-      return problems;
+      // 12 Man. for the fixture user; another user's first league otherwise.
+      const id = process.env.JOURNEY_LINEUP_LEAGUE || LEAGUES[0];
+      return lineupPageJourney(page, width, id, id === FIXTURE_LEAGUES[0] ? /12 Man/ : null);
+    },
+  },
+  {
+    id: "fix-lands-on-fix",
+    pillar: "lineup-waivers",
+    story: "Isaiah taps \"Fix Finders Keepers lineup\" in the Game Day email and expects to land where he makes the change (2026-12-05).",
+    async run(page, width) {
+      // Finders Keepers for the fixture user; another user's second league otherwise.
+      const fixture = USER.toLowerCase() === FIXTURE_USER;
+      const id = process.env.JOURNEY_FIX_LEAGUE || (fixture ? "1344495382889000960" : LEAGUES[1] || LEAGUES[0]);
+      return lineupPageJourney(page, width, id, id === "1344495382889000960" ? /Finders Keepers/ : null);
     },
   },
   {
@@ -379,16 +748,61 @@ const JOURNEYS = [
     async run(page) {
       const problems = [];
       await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
-      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+      for (const check of [noHorizontalScroll, noErrorBoundary, nothingFloatsOverContent]) {
         const p = await check(page);
         if (p) problems.push(p);
       }
+      // /pricing is where the paid funnel lands; the pills sat on it (#260).
+      await open(page, "/pricing", { waitUntil: "networkidle", timeout: 60_000 });
+      const pricing = await nothingFloatsOverContent(page);
+      if (pricing) problems.push(`/pricing: ${pricing}`);
+      await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
       const input = page.locator("input:not([type=hidden]), textarea").first();
       if ((await input.count()) === 0) problems.push("no signup field on the homepage");
       else {
         const box = await input.boundingBox();
         const vh = page.viewportSize().height;
         if (!box || box.y > vh * 2) problems.push(`signup field is ${Math.round((box?.y ?? 0) / vh)} screens down`);
+      }
+      if (!page.funnelEvents.includes("landing_view")) problems.push("homepage sent no landing_view beacon (visits would read 0)");
+      problems.push(...(await formReports(page, "homepage")));
+      return problems;
+    },
+  },
+  {
+    id: "ad-arm-lands",
+    pillar: "marketing-site",
+    story: "A manager taps one of the homepage message-test ads (bet 1, arms A to D) and lands on that arm with the signup button in view; arm D is the founder-story page.",
+    async run(page) {
+      // Headlines: src/lib/landing/message-test.ts (MESSAGE_ARMS).
+      const ARMS = {
+        "arm-a": "Don't let one lineup call end your season.",
+        "arm-b": "See where every one of your teams really stands.",
+        "arm-c": "Out of the playoffs? Your next season starts now.",
+        "arm-d": "I wanted an analyst for my fantasy teams. So I built one.",
+      };
+      const problems = [];
+      for (const [arm, headline] of Object.entries(ARMS)) {
+        await open(page, `/?utm_source=meta&utm_medium=paid&utm_campaign=msg-test-1&utm_content=${arm}`, { waitUntil: "networkidle", timeout: 60_000 });
+        for (const check of [noHorizontalScroll, noErrorBoundary]) {
+          const p = await check(page);
+          if (p) problems.push(`${arm}: ${p}`);
+        }
+        const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+        if (h1 !== headline) problems.push(`${arm}: headline reads "${h1}", expected "${headline}"`);
+        const button = page.locator("form button[type=submit]").first();
+        const box = await button.boundingBox().catch(() => null);
+        const vh = page.viewportSize().height;
+        if (!box || box.y + box.height > vh) problems.push(`${arm}: signup button bottom at ${Math.round((box?.y ?? 0) + (box?.height ?? 0))}px, below the ${vh}px screen`);
+        if (!page.funnelEvents.includes("landing_view")) problems.push(`${arm}: sent no landing_view beacon`);
+        problems.push(...(await formReports(page, arm)));
+        if (arm === "arm-d") {
+          // The four questions each show their visual, and the plan card image loads.
+          const shown = await page.locator("[data-question]").count();
+          if (shown !== 4) problems.push(`arm-d: ${shown} of 4 questions render`);
+          const imgOk = await page.locator('[data-question="plan"] img').evaluate((el) => el.complete && el.naturalWidth > 0).catch(() => false);
+          if (!imgOk) problems.push("arm-d: the plan card image did not load");
+        }
       }
       return problems;
     },
@@ -397,6 +811,8 @@ const JOURNEYS = [
 
 (async () => {
   mkdirSync(OUT, { recursive: true });
+  LEAGUES = await resolveLeagues();
+  console.log(`[journeys] ${USER} on leagues ${LEAGUES.join(", ")}`);
   const browser = await chromium.launch();
   const report = [];
   let failed = 0;
@@ -407,6 +823,7 @@ const JOURNEYS = [
       const ctx = await browser.newContext({ viewport: w.viewport, isMobile: w.isMobile, hasTouch: w.hasTouch, ...(j.signedIn && STORAGE_STATE ? { storageState: STORAGE_STATE } : {}) });
       await sendBypassHeader(ctx);
       const page = await ctx.newPage();
+      await holdFunnelBeacons(ctx, page);
       const consoleErrors = [];
       page.on("pageerror", (e) => consoleErrors.push(e.message));
       let problems;

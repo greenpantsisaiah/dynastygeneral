@@ -1,0 +1,54 @@
+name: capture-sleeper-weeks
+
+# Captures Sleeper's weekly stats + projections (scripts/capture-sleeper-weeks.ts)
+# from GitHub's runners and commits the fixture to a branch, so renders can
+# replay projection-based lineup calls offline. The weekly snapshot refresh
+# (capture-snapshot.yml) runs the same script.
+#
+# Manual only (workflow_dispatch). It never runs on PR syncs: a bot commit
+# moves a PR head to a commit with no CI run, which blocks the merge gate.
+# It commits only when the stats or projections change (captured_at alone
+# is not a change).
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to capture onto
+        required: true
+      season:
+        default: "2026"
+      stats:
+        description: Stats weeks, e.g. 9-13
+        required: true
+      projections:
+        description: Projection weeks, e.g. 13-14
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Capture
+        run: npx tsx scripts/capture-sleeper-weeks.ts --season "${{ inputs.season }}" --stats "${{ inputs.stats }}" --projections "${{ inputs.projections }}"
+      - name: Commit to the PR branch
+        run: |
+          f="evals/fixtures/real-leagues/sleeper-weeks-${{ inputs.season }}.json"
+          if node scripts/sleeper-weeks-unchanged.mjs "$f"; then echo "Stats and projections unchanged"; git checkout -- "$f" 2>/dev/null || true; exit 0; fi
+          git config user.name "dg-snapshot-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add evals/fixtures/real-leagues
+          git commit -m "Capture Sleeper weekly stats and projections"
+          git push origin HEAD:${{ inputs.branch }}

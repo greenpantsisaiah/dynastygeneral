@@ -17,6 +17,7 @@
 import { getMatchups } from "@/lib/sleeper/client";
 import type { SleeperLeague, SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { resolvePlayers } from "@/lib/players/cache";
+import { bestBallWeekPoints, matchupPlayerIds } from "@/lib/sleeper/best-ball-points";
 import { getRealisticStarterMax } from "@/lib/engine/roster-fit";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { tradeWindow } from "./trade-window";
@@ -25,13 +26,13 @@ import { inactiveRosterIds } from "@/lib/sleeper/manager-activity";
 import { normalizePosition, playerPosition, type Position } from "../archetypes/schema";
 import type { LeagueSnapshot } from "../league-state/snapshot";
 import { buildContendOrSellVerdict, type VerdictPlayer, type VerdictResult } from "./compose";
-import { buildSimInputFromSleeper, replacementPpg, simPlayerIds, startedPoints } from "./from-sleeper";
+import { buildSimInputFromSleeper, leagueBenchLevels, replacementPpg, scoredRegularWeeks, simPlayerIds, startedPoints } from "./from-sleeper";
 import type { BuyerInput, BuyerRead } from "./buyers";
 import { buildAskLadder, type AskRung } from "./ask";
 import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
 import type { TeamOdds } from "./season-sim";
-import { futurePickKey, resolveFuturePickValues, type PickTier } from "@/lib/players/values";
-import { alignPicksToScoring } from "@/lib/players/value-mode";
+import { futurePickKey, type PickTier } from "@/lib/players/values";
+import { scoredFuturePickValues } from "@/lib/players/value-mode";
 import { managerLabel } from "@/lib/coach/league-identity";
 
 const SKILL: Position[] = ["QB", "RB", "WR", "TE"];
@@ -70,6 +71,15 @@ export async function fetchSeasonMatchups(league: SleeperLeague): Promise<Record
       out[w] = await getMatchups(league.league_id, w);
     }),
   );
+  // Best ball: Sleeper's `points` is the set lineup until it finalizes the
+  // week; score every row on its best lineup so no surface reads a 6.0 that
+  // Sleeper will settle at 49.9 (best-ball-points.ts).
+  if (league.settings?.best_ball === 1) {
+    const players = await resolvePlayers(matchupPlayerIds(out));
+    for (const w of weeks) {
+      if (out[w]?.length) out[w] = bestBallWeekPoints({ rows: out[w], rosterPositions: league.roster_positions, players });
+    }
+  }
   return out;
 }
 
@@ -151,13 +161,17 @@ export async function loadContendOrSellVerdict(args: {
     };
   });
   const players: VerdictPlayer[] = [];
+  // Same shrinkage as the absence math: a 3-game fill-in's hot average is
+  // pulled toward the league bench level before it stands in for a sold
+  // starter (#383 review), so the sell package never reads "no loss" off a fluke.
+  const benchLevel = leagueBenchLevels(matchupsByWeek, scoredRegularWeeks(matchupsByWeek, firstUnplayedWeek, playoffWeekStart), (id) => playerPosition(playersMap.get(id)));
   for (const m of meta) {
     if (!m.position || !SKILL.includes(m.position)) continue;
     const value = args.playerValuesById[m.id];
     if (typeof value !== "number" || value <= 0) continue;
     const started = startedPoints(matchupsByWeek, me.roster_id, m.id, firstUnplayedWeek);
     const others = meta.filter((o) => o.id !== m.id && o.position === m.position).map((o) => o.id);
-    const repl = replacementPpg(matchupsByWeek, me.roster_id, others, firstUnplayedWeek);
+    const repl = replacementPpg(matchupsByWeek, me.roster_id, others, firstUnplayedWeek, benchLevel(m.position));
     players.push({
       player_id: m.id,
       name: m.name,
@@ -224,15 +238,15 @@ async function attachAskLadders(
   // 2026-11-27: "what would I trade Warren for?"). Redraft leagues have none.
   // Priced on the same scoring scale as the players (alignPicksToScoring),
   // so "about even" means the same thing for a pick as for a player.
-  const market =
+  const pickValues =
     snapshot.league_type === "redraft"
-      ? null
-      : await resolveFuturePickValues({
+      ? new Map<string, number>()
+      : await scoredFuturePickValues({
           isSuperflex: snapshot.format === "superflex" || snapshot.format === "2qb",
           isPpr: snapshot.scoring.includes("PPR"),
           isHalfPpr: snapshot.scoring.includes("half-PPR"),
+          scoredById: values,
         });
-  const pickValues = market ? alignPicksToScoring({ ...market, scoredById: values }) : new Map<string, number>();
   const rosterIds = snapshot.rosters.map((r) => r.roster_id);
   const rounds = resolveRookieRounds(snapshot.draft.rounds);
   // The next draft's slot follows the ORIGINAL owner's finish, so a
