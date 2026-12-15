@@ -9,6 +9,10 @@
  * Issue #650 (one WR-heavy list reused for every rookie) and issue #253
  * (a wrong Adrian Peterson line).
  *
+ * A "Cliff" (story b) row is a production drop on the field, never a
+ * retirement: Calvin Johnson retired after a 1,214-yard season, which is no
+ * cliff (2026-12-15 Coach card check).
+ *
  * Adding a row: cite a page that states the year and the outcome, keep the
  * outcome to facts that page states, and add `born` when the line names an
  * age. Source pages are the player's public pages on Wikipedia. design-qa
@@ -42,14 +46,12 @@ export const AGING_WR_SOURCED: SourcedComparator[] = [
   { player: "Antonio Brown", year: 2018, outcome_summary: "1,297 yards at age 30, then one game played in 2019.", story: "a", born: 1988, source: wiki("Antonio_Brown") },
   { player: "Steve Smith Sr.", year: 2014, outcome_summary: "1,065 yards at age 35 with Baltimore.", story: "a", born: 1979, source: wiki("Steve_Smith_Sr.") },
   { player: "Julio Jones", year: 2021, outcome_summary: "Cliff at 32: 434 yards in 10 games with Tennessee.", story: "b", born: 1989, source: wiki("Julio_Jones") },
-  { player: "Calvin Johnson", year: 2015, outcome_summary: "Retired at 30 after a 1,214-yard season.", story: "b", born: 1985, source: wiki("Calvin_Johnson_(American_football)") },
 ];
 
 export const AGING_TE_SOURCED: SourcedComparator[] = [
   { player: "Travis Kelce", year: 2023, outcome_summary: "984 yards at age 34.", story: "a", born: 1989, source: wiki("Travis_Kelce") },
   { player: "Jason Witten", year: 2017, outcome_summary: "63 catches at age 35.", story: "a", born: 1982, source: wiki("Jason_Witten") },
   { player: "Greg Olsen", year: 2018, outcome_summary: "Foot injury limited him to 9 games at 33.", story: "b", born: 1985, source: wiki("Greg_Olsen") },
-  { player: "Rob Gronkowski", year: 2018, outcome_summary: "Retired at 29 after an injury-worn career.", story: "b", born: 1989, source: wiki("Rob_Gronkowski") },
 ];
 
 export const AGING_QB_SOURCED: SourcedComparator[] = [

@@ -173,15 +173,64 @@ function weightSignals(signals: InflectionSignal[]): {
   return { aWeight, bWeight };
 }
 
+/**
+ * The card's split: the window's prior moved toward the signals that point a
+ * way, by at most `blend`, and only as far as the evidence covers the card.
+ * Signals with no data shrink the move (a card with 1 live signal of 4 moves a
+ * quarter as far as one with all 4), and a card whose live signals are all
+ * neutral keeps the prior. Before 2026-12-15 a card with no directional
+ * evidence read 18% (the prior halved toward 0) and one "clear path" room
+ * count carried a rookie from 18% to 68% with 3 of 4 signals missing.
+ */
 function blendPrior(priorA: number, signals: InflectionSignal[], blend: number): {
   pA: number;
   pB: number;
 } {
   const { aWeight, bWeight } = weightSignals(signals);
-  const totalWeight = Math.max(aWeight + bWeight, 0.1);
-  const pA = priorA * (1 - blend) + (aWeight / totalWeight) * blend;
-  const pB = 1 - pA;
-  return { pA, pB };
+  const directional = aWeight + bWeight;
+  if (directional === 0) return { pA: priorA, pB: 1 - priorA };
+  const live = signals.filter((s) => s.direction !== "data_missing").length;
+  const coverage = signals.length > 0 ? live / signals.length : 0;
+  const move = blend * coverage;
+  const pA = priorA * (1 - move) + (aWeight / directional) * move;
+  return { pA, pB: 1 - pA };
+}
+
+/**
+ * The rookie's room, in the words that fit his position. One starting QB
+ * plays: a rookie QB behind an established one is a backup with no Year-1
+ * role, never a "secondary role" (2026-12-15: Jalon Daniels and Cade
+ * Klubnik read "clear secondary role"). Skill rooms share snaps, so one
+ * player ahead still leaves a role.
+ */
+export function roomRead(
+  position: string,
+  ahead: number,
+): { direction: InflectionSignal["direction"]; observation: string } {
+  if (position === "QB") {
+    if (ahead === 0) return { direction: "story_a", observation: "No established QB ahead; the starting job is open." };
+    return {
+      direction: "story_b",
+      observation: `${ahead} established ${ahead === 1 ? "QB" : "QBs"} ahead; a backup until he wins the job.`,
+    };
+  }
+  const pos = position === "TE" ? "TE" : position === "RB" ? "RB" : "WR";
+  if (ahead === 0) return { direction: "story_a", observation: `No established ${pos} ahead; clear path to volume.` };
+  if (ahead === 1) return { direction: "neutral", observation: `1 established ${pos} ahead; room for a second role.` };
+  if (ahead === 2) return { direction: "neutral", observation: `2 established ${pos}s ahead; competing for snaps.` };
+  return { direction: "story_b", observation: `${ahead} established ${pos}s ahead; crowded room limits Year-1 ceiling.` };
+}
+
+/**
+ * The examples a card shows: the side it leans first, then the other side.
+ * A lean with no curated example of its own shows none, so a card that leans
+ * "Keeps his role" never shows only cliffs (2026-12-15 Coach card check).
+ */
+function compsForLean(comps: InflectionComparator[], pA: number, pB: number): InflectionComparator[] {
+  const lean: "a" | "b" = pA >= pB ? "a" : "b";
+  const own = comps.filter((c) => c.story === lean);
+  if (own.length === 0) return [];
+  return [...own, ...comps.filter((c) => c.story !== lean)];
 }
 
 // Year-over-year volume trend (carries or targets) on RELATIVE change, so a
@@ -356,10 +405,13 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       : "Keeps his role";
   // The "continued lead role" comparators are lead-back seasons; a back
   // without a lead role keeps only the cliff side.
-  const rbComps =
+  const rbComps = compsForLean(
     storyA === "Continued lead role"
       ? AGING_RB_COMPARATORS
-      : AGING_RB_COMPARATORS.filter((c) => c.story === "b");
+      : AGING_RB_COMPARATORS.filter((c) => c.story === "b"),
+    pA,
+    pB,
+  );
   return {
     window: "aging_cliff_rb",
     story_a_label: storyA,
@@ -487,9 +539,11 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
   const storyA = wr1 ? "Continued WR1 production" : "Keeps his role";
   // The WR1 comparators are WR1 seasons; a receiver without one
   // keeps only the cliff side.
-  const wrComps = wr1
-    ? AGING_WR_COMPARATORS
-    : AGING_WR_COMPARATORS.filter((c) => c.story === "b");
+  const wrComps = compsForLean(
+    wr1 ? AGING_WR_COMPARATORS : AGING_WR_COMPARATORS.filter((c) => c.story === "b"),
+    pA,
+    pB,
+  );
   return {
     window: "aging_cliff_wr",
     story_a_label: storyA,
@@ -570,9 +624,9 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(pB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_TE_COMPARATORS,
+    comparators: compsForLean(AGING_TE_COMPARATORS, pA, pB),
     headline: composeHeadline(p.player_name, "TE end-of-career risk window", pA, pB, "Continued TE1", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued TE1 production", "Cliff", AGING_TE_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued TE1 production", "Cliff", compsForLean(AGING_TE_COMPARATORS, pA, pB), signals),
   };
 }
 
@@ -610,9 +664,9 @@ function resolveAgingCliffQB(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(priorB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_QB_COMPARATORS,
+    comparators: compsForLean(AGING_QB_COMPARATORS, priorA, priorB),
     headline: composeHeadline(p.player_name, "QB end-of-career window", priorA, priorB, "Continued production", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Continued production", "Cliff", AGING_QB_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Continued production", "Cliff", compsForLean(AGING_QB_COMPARATORS, priorA, priorB), signals),
   };
 }
 
@@ -666,21 +720,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       other.years_exp != null &&
       other.years_exp >= 1,
   );
-  let direction: InflectionSignal["direction"];
-  let observation: string;
-  if (established.length === 0) {
-    direction = "story_a";
-    observation = "No established players ahead at position; clear path to volume.";
-  } else if (established.length === 1) {
-    direction = "neutral";
-    observation = "1 established player ahead; clear secondary role.";
-  } else if (established.length === 2) {
-    direction = "neutral";
-    observation = "2 established players ahead; competitive secondary.";
-  } else {
-    direction = "story_b";
-    observation = `${established.length} established players ahead; crowded room limits Year-1 ceiling.`;
-  }
+  const { direction, observation } = roomRead(p.position, established.length);
   signals.push({
     name: "Position-room saturation",
     description: "Count of established players ahead at the same position on the team.",
@@ -715,7 +755,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   const { pA, pB } = blendPrior(0.35, signals, 0.5);
   // Comparators are keyed by the rookie's own position; a position with none
   // curated shows none (never the WR list).
-  const rookieComps = rookieComparatorsFor(p.position);
+  const rookieComps = compsForLean(rookieComparatorsFor(p.position), pA, pB);
   const season = p.rookie_season ?? null;
   const inSeasonRead = season
     ? {
@@ -810,9 +850,9 @@ function resolvePostInjury(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(priorB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: POST_INJURY_COMPARATORS,
+    comparators: compsForLean(POST_INJURY_COMPARATORS, priorA, priorB),
     headline: composeHeadline(p.player_name, "Post-major-injury return window", priorA, priorB, "Full return", "Diminished return"),
-    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Full return", "Diminished return", POST_INJURY_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Full return", "Diminished return", compsForLean(POST_INJURY_COMPARATORS, priorA, priorB), signals),
   };
 }
 

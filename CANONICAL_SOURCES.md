@@ -260,6 +260,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: re-implementing the snap-share / target trend or the role string in a surface, or hardcoding a second material-change threshold. One read, every consumer.
 - **Bug class avoided**: drift between the inflection card's trend and the candidate card's trend for the same player. Locked by `evals/opportunity-read.test.ts`.
 
+### Inflection card split, room and examples (every aging and rookie card)
+
+- **Canonical**: `blendPrior`, `compsForLean` and `roomRead(position, ahead)` in `src/lib/engine/inflection/resolve.ts`; the example rows in `src/lib/engine/inflection/comparators.ts`.
+- **Rule**: a card with no directional signal keeps its window's prior; the move toward the signals scales with the share of signals that have data. A card shows the examples of the side it leans first, and none when that side has none. A rookie's room is worded by position (a QB behind an established QB is a backup). A "Cliff" or bust example is a production drop, never a retirement.
+- **Anti-pattern**: a per-surface split or example picker, receiver wording on a QB card, or a retirement row as a cliff.
+- **Bug class avoided**: 2026-12-15 Coach card check on the real-league snapshot: Jalon Daniels "clear secondary role", Calvin Johnson's retirement as a cliff, a 64% "Keeps his role" card showing only cliffs, and Caleb Douglas at 68% breakout on one signal of four. Locked by `evals/inflection-card-labels.test.ts`.
+
 ### Inflection opportunity signal (aging-cliff role trend)
 
 - **Canonical**: `buildOpportunitySignal({ position, prev, prevPrev })` in `src/lib/engine/inflection/opportunity-signal.ts`
