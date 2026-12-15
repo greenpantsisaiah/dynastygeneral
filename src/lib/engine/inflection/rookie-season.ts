@@ -223,7 +223,7 @@ export function probit(p: number): number {
  * (2026-12-15: Carnell Tate, 1st of 23 rookie WRs at 15.2 points a game,
  * read 39% in week 15; design-qa on #743: Matt Hibner read 56% at 2.4
  * points a game, and a shrink toward the starter mean lifted rookies under
- * the line.) Null with no line or no games.
+ * the line.) Null with no line.
  */
 export function productionSplit(
   season: {
@@ -235,14 +235,18 @@ export function productionSplit(
   position: string,
   preseasonA: number,
 ): { pA: number; pProd: number } | null {
-  const g = season.games_played;
-  const x = season.ppg;
+  const g = Math.max(0, season.games_played);
   const line = season.line_ppg;
-  if (g <= 0 || x == null || line == null) return null;
+  if (line == null) return null;
   const prior = PPG_PRIOR[position as keyof typeof PPG_PRIOR];
   if (!prior) return null;
   const left = Math.max(0, season.games_left ?? 0);
+  // Fewer than 3 games possible for the season resolves 0 as registered,
+  // played or not (design-qa round 4: Ty Simpson, Out with no games, kept
+  // his 39% preseason chance).
   if (g + left < LINE_MIN_GAMES) return { pA: ODDS_FLOOR, pProd: ODDS_FLOOR };
+  const x = g > 0 ? season.ppg : 0;
+  if (x == null) return null;
   const m0 = line + (prior.sd / Math.sqrt(prior.k)) * probit(preseasonA);
   const mu = (g * x + prior.k * m0) / (g + prior.k);
   const varTrue = (prior.sd * prior.sd) / (g + prior.k);

@@ -836,9 +836,14 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       description: "Points a game against this league's startable line at his position, and his place among its rostered rookies.",
       confidence: "partial",
       direction: prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
-      observation: season.rank_line
-        ? `${season.rank_line}${lineText}.`
-        : `${fmt1(season.ppg ?? 0)} ${season.scoring_label} points a game${lineText.replace(/^; [\d.]+/, "")}.`,
+      observation:
+        season.games_played <= 0 || season.ppg == null
+          ? (season.games_left ?? 0) >= 3
+            ? "No games played yet this season."
+            : `No games played this season, so his season cannot reach the 3 games a breakout needs${season.line_ppg != null && season.line_slots != null ? ` (startable line ${fmt1(season.line_ppg)}, the ${ordinalOf(season.line_slots)} best rostered ${p.position})` : ""}.`
+          : season.rank_line
+            ? `${season.rank_line}${lineText}.`
+            : `${fmt1(season.ppg)} ${season.scoring_label} points a game${lineText.replace(/^; [\d.]+/, "")}.`,
     });
   }
   const pA = prod ? prod.pA : pre.pA;
