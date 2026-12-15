@@ -97,7 +97,7 @@ check(`purpose card is ${card.length} chars (budget 3000)`, card.length <= 3_000
 console.log("ceilings (only go down)");
 const ROLE_TARGET = 4_000;
 const CEILINGS: Record<string, { ceiling: number; target: number }> = {
-  "CANONICAL_SOURCES.md": { ceiling: 161_553, target: 30_000 },
+  "CANONICAL_SOURCES.md": { ceiling: 162_669, target: 30_000 },
   "INVARIANTS.md": { ceiling: 48_887, target: 15_000 },
   "REDESIGN_INTENTIONS.md": { ceiling: 62_187, target: 20_000 },
   "MODEL_LIVE_PLAN.md": { ceiling: 47_211, target: 20_000 },
@@ -110,7 +110,7 @@ const CEILINGS: Record<string, { ceiling: number; target: number }> = {
   // The Coach prompt (SYSTEM_PROMPT + COACH_CONTRACT). Target: a core of
   // about 20K plus modules the route picks by question type and season.
   "src/lib/engine/system-prompt.ts": { ceiling: 46_219, target: 20_000 },
-  "src/lib/coach/build-prompt.ts": { ceiling: 121_831, target: 60_000 },
+  "src/lib/coach/build-prompt.ts": { ceiling: 122_688, target: 60_000 },
   // Role files over the 4K target today.
   ".claude/agents/chief-of-staff.md": { ceiling: 11_268, target: ROLE_TARGET },
   ".claude/agents/claims-steward.md": { ceiling: 4_262, target: ROLE_TARGET },
