@@ -41,6 +41,20 @@ export interface LeagueCharacter {
   me: { wins: number; losses: number; ties: number; title_pct: number; playoff_pct: number } | null;
   /** The other team with the best chance to win the league. */
   rival: { manager: string; wins: number; losses: number; ties: number; title_pct: number } | null;
+  /**
+   * In a fantasy playoff week the season verdict stands down (`me` is null),
+   * so the bracket carries the team's read: its record, where it sits, and
+   * its live-bracket title odds while it is still on the title path. Without
+   * it a redraft or best-ball team with no standout room had no read at all
+   * and the welcome email for a playoff-time signup was blocked (#324).
+   */
+  bracket?: {
+    kind: "alive" | "bye" | "consolation" | "eliminated" | "champion";
+    wins: number;
+    losses: number;
+    ties: number;
+    title_pct: number | null;
+  } | null;
 }
 
 
@@ -97,7 +111,19 @@ export function buildLeagueCharacter(args: {
     const r = best ? snap.rosters.find((x) => x.roster_id === best.roster_id) : undefined;
     if (best && r) rival = { manager: managerLabel(r), wins: r.wins, losses: r.losses, ties: r.ties, title_pct: best.title_pct };
   }
-  return { kind: args.kind, posture, strongest, weakest, me, rival };
+  let bracket: LeagueCharacter["bracket"] = null;
+  const b = args.bracket;
+  if (!v && b && b.kind !== "unknown") {
+    const onPath = b.kind === "alive" || b.kind === "bye";
+    bracket = {
+      kind: b.kind,
+      wins: mine.wins,
+      losses: mine.losses,
+      ties: mine.ties,
+      title_pct: onPath && args.bracketTitlePct != null ? args.bracketTitlePct : null,
+    };
+  }
+  return { kind: args.kind, posture, strongest, weakest, me, rival, bracket };
 }
 
 const ord = (n: number) => {
@@ -213,6 +239,22 @@ function rivalPhrase(me: NonNullable<LeagueCharacter["me"]>, r: NonNullable<Leag
  *   "Deep WR room (4th of 10), weakest QB room in the league: a 7-4 title threat, neck and neck with yardmaster9000."
  * Null when there is no fact to state (never a filler line).
  */
+/** "a 9-5 playoff team, still in the title race" / "out of the title race at 6-8": the playoff-week standing (#324). */
+function bracketPhrase(b: NonNullable<LeagueCharacter["bracket"]>): string {
+  const r = rec(b);
+  const a = /^(8|11|18)\b|^8\d/.test(r) ? "an" : "a";
+  switch (b.kind) {
+    case "alive":
+      return `${a} ${r} playoff team, still in the title race`;
+    case "bye":
+      return `${a} ${r} playoff team with a first-round bye`;
+    case "champion":
+      return `league champion at ${r}`;
+    default:
+      return `out of the title race at ${r}`;
+  }
+}
+
 export function characterSentence(c: LeagueCharacter): string | null {
   const rooms = [c.strongest ? strongPhrase(c.strongest) : null, c.weakest ? weakPhrase(c.weakest) : null].filter((x): x is string => !!x);
   const roomText = rooms.join(", ");
@@ -221,6 +263,8 @@ export function characterSentence(c: LeagueCharacter): string | null {
     const favorite = !!c.rival && titleRace(c.me.title_pct, c.rival.title_pct) === "lead";
     standing = standingPhrase(c.me, favorite);
     if (c.rival) standing += `, ${rivalPhrase(c.me, c.rival, favorite)}`;
+  } else if (c.bracket) {
+    standing = bracketPhrase(c.bracket);
   }
   // Whatever phrase leads the sentence starts it with a capital ("Thin at RB", not "thin at RB").
   const cap = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
@@ -258,6 +302,14 @@ export function rivalLine(c: LeagueCharacter): string | null {
  * (Isaiah 2026-11-28 on the prose tiles: "pure text, not data or fun").
  * Every number is read off `LeagueCharacter`; nothing is re-derived here.
  */
+const PLAYOFF_NOTE: Record<NonNullable<LeagueCharacter["bracket"]>["kind"], string> = {
+  alive: "In the playoffs",
+  bye: "In the playoffs, first-round bye",
+  champion: "League champion",
+  consolation: "In the consolation bracket",
+  eliminated: "Out of the playoffs",
+};
+
 export interface TeamTile {
   leagueId: string;
   leagueName: string;
@@ -273,6 +325,10 @@ export interface TeamTile {
   move?: string | null;
   /** Probabilities 0..1 with display text from `fmtPct`. */
   playoff: { pct: number; label: string } | null;
+  /** In a fantasy playoff week, where the team sits in place of playoff odds ("In the playoffs"). */
+  playoffNote?: string | null;
+  /** In a playoff week with no title odds: why the title cell is empty. */
+  titleNote?: string | null;
   title: { pct: number; label: string } | null;
   best: RoomRead | null;
   thinnest: RoomRead | null;
@@ -299,7 +355,8 @@ const KIND_CHIP: Record<LeagueKind, string> = { dynasty: "Dynasty", keeper: "Kee
 
 export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacter): TeamTile | null {
   const me = c.me;
-  if (!me && !c.strongest && !c.posture) return null;
+  if (!me && !c.strongest && !c.posture && !c.bracket) return null;
+  const bracketTitle = !me && c.bracket?.title_pct != null ? c.bracket.title_pct : null;
   const pct = (p: number) => ({ pct: p, label: fmtPct(p) });
   // Yearless posture headlines add no read, so only the fact sentence shows.
   const note = [factualPostureHeadline(c), characterSentence(c)].filter(Boolean).join(" ") || null;
@@ -311,7 +368,9 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
     note,
     move: null,
     playoff: me ? pct(me.playoff_pct) : null,
-    title: me ? pct(me.title_pct) : null,
+    playoffNote: !me && c.bracket ? PLAYOFF_NOTE[c.bracket.kind] : null,
+    titleNote: !me && c.bracket ? (c.bracket.kind === "champion" ? "Won the league" : c.bracket.kind === "alive" || c.bracket.kind === "bye" ? null : "Out of the title race") : null,
+    title: me ? pct(me.title_pct) : bracketTitle != null ? pct(bracketTitle) : null,
     best: c.strongest,
     thinnest: c.weakest,
     rival:
@@ -329,7 +388,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
             race: titleRace(me.title_pct, r.title_pct),
           }
         : null,
-    order: me?.title_pct ?? -1,
+    order: me?.title_pct ?? bracketTitle ?? -1,
   };
 }
 

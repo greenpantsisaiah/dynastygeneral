@@ -30,7 +30,7 @@ import { tagEmailLinks } from "@/lib/email/link-source";
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-11-29.welcome6${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-11-29.welcome7${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -180,8 +180,8 @@ const chip = (t: string) =>
   `<span style="display:inline-block;font-family:${SANS};font-size:11px;font-weight:600;line-height:1;padding:5px 8px;border-radius:999px;color:${C.amber};background-color:${C.amberBg};white-space:nowrap;">${esc(t)}</span>`;
 
 /** A labeled percentage with a bar (the /home OddsMeter, email-safe). */
-function meter(label: string, o: { pct: number; label: string } | null, color: string): string {
-  if (!o) return `${kicker(label)}<div style="font:13px ${SANS};color:${C.mute};margin-top:4px;">No odds yet</div>`;
+function meter(label: string, o: { pct: number; label: string } | null, color: string, note?: string | null): string {
+  if (!o) return `${kicker(label)}<div style="font:13px ${SANS};color:${note ? C.ink2 : C.mute};margin-top:4px;">${esc(note ?? "No odds yet")}</div>`;
   const w = Math.max(3, Math.min(100, Math.round(o.pct * 100)));
   return `${kicker(label)}<div style="font:700 22px ${SERIF};color:${C.ink};margin-top:2px;">${esc(o.label)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;"><tr><td style="background-color:${C.track};border-radius:3px;font-size:0;line-height:0;"><div style="width:${w}%;height:6px;border-radius:3px;background-color:${color};font-size:0;line-height:0;">&nbsp;</div></td></tr></table>`;
@@ -195,7 +195,7 @@ function tileHtml(t: TeamTile, first: boolean): string {
   return `<tr><td style="padding:${first ? 4 : 16}px 0 16px;${first ? "" : `border-top:1px solid ${C.rule};`}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" style="font:600 15px/1.3 ${SANS};color:${C.ink};">${esc(t.leagueName)}</td><td valign="top" align="right">${t.chip ? chip(t.chip) : ""}</td></tr></table>
 ${t.note ? p(esc(t.note), 13, C.ink2, 4) : ""}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;table-layout:fixed;"><tr><td width="50%" valign="top" style="padding-right:10px;">${meter("Playoffs", t.playoff, C.green)}</td><td width="50%" valign="top" style="padding-left:10px;">${meter("Win the league", t.title, C.gold)}</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;table-layout:fixed;"><tr><td width="50%" valign="top" style="padding-right:10px;">${meter("Playoffs", t.playoff, C.green, t.playoffNote)}</td><td width="50%" valign="top" style="padding-left:10px;">${meter("Win the league", t.title, C.gold, t.titleNote)}</td></tr></table>
 ${rooms ? p(rooms, 13, C.ink2, 10) : ""}${rival ? p(esc(rival), 13, C.ink2, 6) : ""}
 </td></tr>`;
 }
@@ -283,7 +283,7 @@ ${hero}${teams}${call}${founder}
     for (const t of shown) {
       out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
       if (t.note) out.push(`  ${t.note}`);
-      out.push(`  Playoffs ${t.playoff?.label ?? "no odds yet"}. Win the league ${t.title?.label ?? "no odds yet"}.`);
+      out.push(`  Playoffs ${t.playoff?.label ?? t.playoffNote ?? "no odds yet"}. Win the league ${t.title?.label ?? t.titleNote ?? "no odds yet"}.`);
       const rooms = [t.best ? `Strongest ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
       if (rooms) out.push(`  ${rooms}.`);
       const rival = rivalSentence(t);

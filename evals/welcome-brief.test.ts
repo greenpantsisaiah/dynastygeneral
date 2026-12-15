@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
+import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { untaggedAppLinks } from "../src/lib/email/link-source";
 
@@ -178,6 +178,47 @@ async function main() {
       restore();
     }
   }
+  // #324: a signup during the fantasy playoffs. The season verdict stands down at
+  // playoff_week_start, so a redraft or best-ball team with no standout room had no
+  // read, the email printed an empty "Where your team stands" and the lint blocked
+  // the send. Every league of the live bracket capture alone must send, name its
+  // league, and carry the bracket's own read (title odds while on the title path).
+  console.log("playoff-week signups (#324)");
+  {
+    const live = loadRealLeagueSnapshot(REGULAR_SEASON_PIN.username);
+    const restore = installSnapshotFetch(live);
+    try {
+      const nfl = (await getNflState())!;
+      const built = await buildBriefLeagues({ username: REGULAR_SEASON_PIN.username, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, logTag: "eval", now: new Date(live.captured_at), withCharacter: true });
+      const inBracket = built.leagues.filter((l) => l.playoff?.status && l.playoff.status.kind !== "unknown");
+      check("the live capture is a playoff week with brackets", inBracket.length > 0, `${inBracket.length} leagues`);
+      check("the live capture has a redraft or best-ball league", inBracket.some((l) => l.kind === "redraft" || l.kind === "best_ball"));
+      for (const one of inBracket) {
+        const tag = `playoffs / one league "${one.leagueName}" (${one.kind}, ${one.playoff!.status.kind})`;
+        const w = composeWelcomeFromLeagues({
+          username: REGULAR_SEASON_PIN.username, displayName: live.user.display_name, tier: "free", appUrl: "https://dynastygeneral.app",
+          unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?u=x", mailingAddress: "1 Sample Street, Chicago, IL",
+          leagues: [one], resultsWeek: built.resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now: new Date(live.captured_at),
+        });
+        check(`${tag}: lint clean, so the welcome sends`, w.lint.length === 0, w.lint.join(" | "));
+        check(`${tag}: one tile that names the league`, w.tiles.length === 1 && w.text.includes(one.leagueName));
+        const t = w.tiles[0];
+        const onPath = one.playoff!.status.kind === "alive" || one.playoff!.status.kind === "bye";
+        const briefTitle = one.playoff?.odds?.title_pct ?? null;
+        if (onPath && briefTitle != null) {
+          check(`${tag}: tile title odds are the brief's bracket odds`, t?.title?.pct === briefTitle, `${t?.title?.pct} vs ${briefTitle}`);
+        } else {
+          check(`${tag}: no title odds off the title path`, !t?.title, t?.title?.label);
+        }
+        check(`${tag}: playoffs cell says where the team sits, not "No odds yet"`, !w.html.includes("No odds yet") && !!t?.playoffNote, t?.playoffNote ?? "none");
+        const rec = `${one.character?.bracket?.wins}-${one.character?.bracket?.losses}`;
+        check(`${tag}: the note carries the record`, !!t?.note && t.note.includes(rec), t?.note ?? "none");
+      }
+    } finally {
+      restore();
+    }
+  }
+
   console.error = origError;
   console.warn = origWarn;
   console.log(`\n${passed} passed, ${failed} failed`);
