@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Captures the rubric signal tables (player_signals, team_signals,
-# player_health) into evals/fixtures/real-leagues/rubric-signals.json, so
+# player_health) into evals/fixtures/real-leagues/signals/rubric-signals.json, so
 # replayed tests and Coach evals price players the way production does
 # (VALUE_MODE "rubric" over these rows) instead of falling back to market
 # values (#738). Read-only selects. Runs in capture-snapshot.yml.
@@ -21,7 +21,7 @@ if ! NORM_URL=$(python3 -I "$HELPER" normalize 2>/dev/null); then
 fi
 echo "::add-mask::$NORM_URL"
 
-OUT="${1:-evals/fixtures/real-leagues/rubric-signals.json}"
+OUT="${1:-evals/fixtures/real-leagues/signals/rubric-signals.json}"
 TMP="$(mktemp)"
 SQL="select json_build_object(
   'player_signals', (select coalesce(json_agg(t order by t.player_id), '[]'::json) from player_signals t),

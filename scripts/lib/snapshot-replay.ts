@@ -19,7 +19,7 @@ function json(body: unknown): Response {
 }
 
 /** Captured rubric signal tables (capture-rubric-signals.sh), served for the Supabase reads (#738). */
-export const RUBRIC_SIGNALS = join(__dirname, "../../evals/fixtures/real-leagues/rubric-signals.json");
+export const RUBRIC_SIGNALS = join(__dirname, "../../evals/fixtures/real-leagues/signals/rubric-signals.json");
 /** The host replayed Supabase reads go to. Never a real project. */
 export const REPLAY_SUPABASE_URL = "http://snapshot.invalid";
 const SIGNAL_TABLES = ["player_signals", "team_signals", "player_health"] as const;
