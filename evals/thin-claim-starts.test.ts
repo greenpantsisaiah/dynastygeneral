@@ -70,12 +70,15 @@ async function main() {
     // startable QBs, so the QB spot is no longer thin and Baker is not the
     // best unrostered player at all. Either way the league says what it checked:
     // a hold that names Baker says he would not start, and otherwise the
-    // league's own line says no starting spot is empty, hurt or thin.
+    // league's own line says no starting spot is empty, hurt or thin, or (with
+    // Sleeper's projections) names the closest free agent and both projections.
     const holds = imag.waiverHolds ?? [];
     const bakerHold = holds.find((h) => h.add.name === "Baker Mayfield");
     check(
-      "the league says why there is no claim (Baker would not start, or no spot is empty, hurt or thin)",
-      bakerHold ? /would not start for you/.test(bakerHold.line) : holds.some((h) => /would not start for you/.test(h.line) && /no starting spot is empty, hurt or thin/.test(h.line)),
+      "the league says why there is no claim (Baker would not start, or no spot is empty, hurt or thin, or the closest free agent's projection)",
+      bakerHold
+        ? /under your starting QB .* so he would not start for you/.test(bakerHold.line)
+        : holds.some((h) => (/is no lineup fix/.test(h.line) && /no starting spot is empty, hurt or thin/.test(h.line)) || /against this week's projections; the closest to your lineup, .* projects \d+\.\d this week, .* your starting \w+ .* \(\d+\.\d\)/.test(h.line)),
       holds.map((h) => h.line),
     );
 
