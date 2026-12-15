@@ -13,7 +13,7 @@
  * no live claim replaces it until the next brief.
  */
 
-import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import type { DeskLeague, TradeDeskModel } from "@/lib/email/trade-desk/model";
 
 type Db = {
@@ -115,9 +115,29 @@ export function withLiveDrop(c: WaiverClaim, live: readonly WaiverClaim[], leagu
 }
 
 /**
+ * True while today's waiver rules would still make this claim in its league:
+ * the live check names the same add, or still makes a claim at the same
+ * position (the email's add then stays, so /home and the email never name two
+ * different adds for one hole). Only when the live check ran (`waiversChecked`);
+ * a failed or missing check keeps the email's claim.
+ */
+export function claimStillRuled(c: WaiverClaim, league: Pick<DeskLeague, "waivers" | "waiversChecked"> | undefined): boolean {
+  if (!league?.waiversChecked) return true;
+  return (league.waivers ?? []).some((l) => l.add.id === c.add.id || l.position === c.position);
+}
+
+const said = (c: WaiverClaim) => `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`;
+
+/**
  * The model /home renders: the emailed claims (still open) in place of the
  * live ones, when this week's brief sent any. Every claim-facing line (the
  * headline, the cards) reads `model.claims`, so one swap keeps them all in step.
+ *
+ * Every emailed claim is re-checked against today's rules (OR35, #752): one
+ * that can no longer be made (`claimStillOpen`), that the engine withdrew (a
+ * live hold names its add), or that today's waiver check no longer makes at
+ * all (`claimStillRuled`) is not shown as a move. The league shows a hold
+ * instead, saying what the brief said.
  */
 export function pinEmailedClaims(args: {
   model: TradeDeskModel;
@@ -132,16 +152,46 @@ export function pinEmailedClaims(args: {
   const holds = args.model.claimHolds ?? [];
   const withdrawn = (c: WaiverClaim) =>
     holds.find((h) => h.leagueId === c.leagueId && [h.add, ...(h.alsoAdds ?? [])].some((a) => a.id === c.add.id));
-  const claims = open.filter((c) => !withdrawn(c)).map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
+  const kept = open.filter((c) => !withdrawn(c));
+  const stale = kept.filter((c) => !claimStillRuled(c, byId.get(c.leagueId)));
+  for (const c of stale) console.warn("[emailed-claim:stale]", c.leagueId, c.add.id);
+  const claims = kept.filter((c) => !stale.includes(c)).map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
   // Per hold, not per league: a merged hold can replace two emailed adds, and
   // two separate holds in one league each cite only the claim they replace.
-  const said = (c: WaiverClaim) => `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`;
   const changedFrom = (h: (typeof holds)[number]) => {
     const ids = new Set([h.add, ...(h.alsoAdds ?? [])].map((a) => a.id));
     const was = open.filter((c) => c.leagueId === h.leagueId && ids.has(c.add.id)).map(said);
     return was.length ? was.join(" and ") : null;
   };
-  return { ...args.model, claims, claimHolds: holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; }) };
+  const outHolds = holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; });
+  // A claim today's check no longer makes: the league's own hold carries what
+  // the brief said (its line already names what was checked, OR16), the same
+  // position first. Only a league with no hold gets a line of its own.
+  for (const c of stale) {
+    const free = (h: ClaimHold) => h.leagueId === c.leagueId && !h.changedFrom;
+    let i = outHolds.findIndex((h) => free(h) && h.position === c.position);
+    if (i < 0) i = outHolds.findIndex(free);
+    if (i >= 0) {
+      outHolds[i] = { ...outHolds[i], changedFrom: said(c) };
+      continue;
+    }
+    const same = outHolds.findIndex((h) => h.leagueId === c.leagueId);
+    if (same >= 0) {
+      outHolds[same] = { ...outHolds[same], changedFrom: `${outHolds[same].changedFrom} and ${said(c)}` };
+      continue;
+    }
+    outHolds.push({
+      leagueId: c.leagueId,
+      leagueName: c.leagueName,
+      position: c.position,
+      add: c.add,
+      keep: null,
+      line: `No ${c.position} claim in ${c.leagueName.trim()} now: today's check finds no ${c.position} starting spot empty, hurt or thin that needs ${c.add.name}.`,
+      changedFrom: said(c),
+      kind: "checked",
+    });
+  }
+  return { ...args.model, claims, claimHolds: outHolds };
 }
 
 /**
