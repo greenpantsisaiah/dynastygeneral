@@ -41,7 +41,7 @@ interface SampleTeamSpec {
 
 /** Each column is the ranks 1 to 10 once: a real league's room ranks. */
 const SPECS: SampleTeamSpec[] = [
-  { rosterId: 1, label: "You", plan: "balanced", valueRank: 3, ranks: { QB: 2, RB: 9, WR: 1, TE: 5 }, ageBand: "young", starBand: "stars", top: [{ name: "Darius Vance", position: "WR", age: 24 }, { name: "Jalen Brooks", position: "WR", age: 26 }, { name: "Ty Holloway", position: "QB", age: 27 }] },
+  { rosterId: 1, label: "You", plan: "balanced", valueRank: 3, ranks: { QB: 2, RB: 9, WR: 1, TE: 5 }, ageBand: "young", starBand: "stars", top: [{ name: "Darius Vance", position: "WR", age: 24 }, { name: "Tobin Reyes", position: "WR", age: 26 }, { name: "Ty Holloway", position: "QB", age: 27 }] },
   { rosterId: 2, label: "Turf Toe Club", plan: "contender", valueRank: 1, ranks: { QB: 4, RB: 1, WR: 9, TE: 3 }, ageBand: "prime", starBand: "stars", top: [{ name: "Rashad Greer", position: "RB", age: 25 }, { name: "Nate Fowler", position: "QB", age: 29 }, { name: "Cam Dorsey", position: "RB", age: 23 }] },
   { rosterId: 3, label: "Wildcat Crew", plan: "teardown", valueRank: 8, ranks: { QB: 10, RB: 6, WR: 4, TE: 1 }, ageBand: "veteran", starBand: "even", top: [{ name: "Victor Lindqvist", position: "TE", age: 31 }, { name: "Glen Ortiz", position: "WR", age: 30 }, { name: "Drew Tamura", position: "RB", age: 29 }] },
   { rosterId: 4, label: "Goal Line Stand", plan: "win_now", valueRank: 4, ranks: { QB: 1, RB: 3, WR: 7, TE: 8 }, ageBand: "prime", starBand: "even", top: [] },
@@ -74,7 +74,7 @@ const ROSTERS: Record<number, ScoutRoster> = {
   1: roster([
     ["Ty Holloway", "QB", 27, 62], ["Brady Kessler", "QB", 25, 31],
     ["Marcus Dunn", "RB", 26, 40], ["Keon Pratt", "RB", 24, 22],
-    ["Darius Vance", "WR", 24, 88], ["Jalen Brooks", "WR", 26, 70], ["Andre Kemp", "WR", 23, 52], ["Trey Lister", "WR", 25, 34],
+    ["Darius Vance", "WR", 24, 88], ["Tobin Reyes", "WR", 26, 70], ["Andre Kemp", "WR", 23, 52], ["Trey Lister", "WR", 25, 34],
     ["Owen Hale", "TE", 27, 30], ["Ben Corwin", "TE", 24, 14],
   ]),
   2: roster([

@@ -188,13 +188,14 @@ async function main() {
     // league before it asks for a username, made-up names, real scout code.
     const { SampleScout, sampleScout } = await import("../src/components/landing/sample-scout");
     const sampleHtml = renderToStaticMarkup(<SampleScout />);
-    check("the sample is labeled made-up", sampleHtml.includes(copy.SCOUT_SAMPLE_LABEL) && copy.SCOUT_SAMPLE_LABEL.includes("made-up") && sampleHtml.includes(copy.SCOUT_SAMPLE_LEAGUE));
+    const sc0 = sampleScout();
+    check("the sample is labeled made-up", sampleHtml.includes(copy.SCOUT_SAMPLE_LABEL) && copy.SCOUT_SAMPLE_LABEL.includes("made-up") && copy.SCOUT_SAMPLE_LABEL.includes("dynasty") && sc0.kind === "dynasty" && sampleHtml.includes(copy.SCOUT_SAMPLE_LEAGUE));
     check("no em dashes in the scout sample", !sampleHtml.includes("\u2014"));
     const sc = sampleScout();
     const shown = sc.teams.filter((o) => o.rosterId === 2 || o.rosterId === 3);
     check("both sample opponents carry an angle that names a player", shown.length === 2 && shown.every((o) => o.angles.some((a) => Boolean((a as { player?: string }).player))), shown.map((o) => o.angles.length).join(","));
     const src = readFileSync("src/components/landing/sample-scout.tsx", "utf8");
-    const names = [...src.matchAll(/(?:label|name): "([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== "You");
+    const names = [...src.matchAll(/(?:label|name): "([^"]+)"/g), ...src.matchAll(/\["([A-Z][a-z]+ [A-Z][a-z]+)", "(?:QB|RB|WR|TE)"/g)].map((m) => m[1]).filter((n) => n !== "You");
     const { PLAN_CARD_NAMES } = await import("../src/lib/landing/founder-story");
     const others = ["sample-game-day", "sample-week-results", "sample-teams", "sample-offseason"].map((f) => readFileSync(`src/components/landing/${f}.tsx`, "utf8")).join("\n");
     const clash = [copy.SCOUT_SAMPLE_LEAGUE, ...names].filter((n) => others.includes(`"${n}"`) || (PLAN_CARD_NAMES.teams as readonly string[]).includes(n) || PLAN_CARD_NAMES.league === n);
