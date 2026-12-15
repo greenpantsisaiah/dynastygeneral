@@ -62,6 +62,10 @@ async function main() {
   const p1 = founderProPitch(1);
   check("names the reader's league count", p8.head === "Worth $10 a month for an analyst on all 8 of your leagues?", p8.head);
   check("one league reads singular", p1.head === "Worth $10 a month for an analyst on your league?", p1.head);
+  // Each reader gets their own count, never a fixed number (merge seat on #749).
+  for (const n of [2, 3, 5, 14]) {
+    check(`head counts ${n} leagues`, founderProPitch(n).head.includes(`all ${n} of your leagues`), founderProPitch(n).head);
+  }
   check("free stays free comes first (C-029), then what it buys (C-066), then the lock and cap (C-028)", p8.lines[0] === c("C-029") && p8.lines[1] === FOUNDER_PRO_ADDS.replace(/^Founder Pro /, "It ") && p8.lines[2] === "Your price stays the same for as long as you keep it. First 100 accounts only." && c("C-028").includes("Your price stays the same for as long as you keep it.") && c("C-028").includes("first 100 accounts"));
   check("says \"Founder Pro\" at most once in the body", p8.lines.join(" ").split("Founder Pro").length <= 2, p8.lines.join(" "));
   check("the action is the trial, with renewal terms", p8.cta === "Start the 14-day free trial" && /Renews until you cancel/.test(p8.terms));
