@@ -219,6 +219,8 @@ export type InflectionInputs = {
     // points a game of the last rostered starter, and which one that is.
     line_ppg?: number | null;
     line_slots?: number | null;
+    // Regular-season games he has left (gamesLeftThisSeason).
+    games_left?: number | null;
   } | null;
   // Compounding-news count (RB-specific signal we already extract). Used
   // as a partial proxy for "new role uncertainty." More-developed

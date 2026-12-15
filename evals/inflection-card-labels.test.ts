@@ -173,9 +173,10 @@ async function main() {
   check("both directions are on the snapshot (the check has teeth)", up > 0 && down > 0, `${up} up, ${down} down`);
   const named = (n: string) => all.find((x) => x.card.player_name === n && x.r.window === "rookie_debut" && x.r.in_season_read?.rank_line);
   const tate = named("Carnell Tate");
-  const sarratt = named("Elijah Sarratt") ?? named("Elic Sarratt");
+  const sarratt = all.find((x) => x.card.player_name === "Elijah Sarratt" && x.r.window === "rookie_debut" && x.r.in_season_read);
   check("Tate (the reported case, 1st among rookie WRs) leans breakout", !!tate && tate.r.p_story_a >= 0.6, `${tate?.r.in_season_read?.rank_line} ${tate?.r.p_story_a}`);
-  check("Sarratt (near the bottom) leans slow start", !!sarratt && sarratt.r.p_story_a <= 0.3, `${sarratt?.r.in_season_read?.rank_line} ${sarratt?.r.p_story_a}`);
+  check("every in-season read stays inside the 5% to 95% printed band", all.every((x) => x.r.window !== "rookie_debut" || !x.r.in_season_read || (x.r.p_story_a >= 0.05 && x.r.p_story_a <= 0.95)));
+  check("Sarratt (1.1 points a game) leans slow start", !!sarratt && sarratt.r.p_story_a <= 0.3, `${sarratt?.r.in_season_read?.line} ${sarratt?.r.p_story_a}`);
 
 
   console.log("6. A breakout is a starter's output, and the room row reads his snaps (design-qa on #743)");
@@ -185,13 +186,25 @@ async function main() {
     const m = sig?.observation.match(/; ([\d.]+) against a startable line of ([\d.]+) \(the (\d+)(?:st|nd|rd|th) best rostered/);
     if (!m) continue;
     lined++;
-    const share = Number(m[1]) / Number(m[2]);
-    if (share < 0.5) {
-      check(`${x.card.player_name} (${x.league}): under half the startable line (${m[1]} vs ${m[2]}) never leans breakout`, x.r.p_story_a < 0.5, String(x.r.p_story_a));
-      check(`${x.card.player_name} (${x.league}): production below half the line is not a breakout signal`, sig!.direction !== "story_a", sig!.direction);
+    // Week 15 on the snapshot: with three or four games left, the season
+    // mostly decides the registered question (does his whole season end
+    // over the line?).
+    const under = Number(m[1]) < Number(m[2]);
+    if (under) {
+      check(`${x.card.player_name} (${x.league}): under the startable line (${m[1]} vs ${m[2]}) leans slow start`, x.r.p_story_a < 0.5, String(x.r.p_story_a));
+      check(`${x.card.player_name} (${x.league}): production under the line is not a breakout signal`, sig!.direction !== "story_a", sig!.direction);
+    } else if (x.r.in_season_read!.games_played >= 6 && Number(m[1]) >= Number(m[2]) + 1) {
+      check(`${x.card.player_name} (${x.league}): a point or more over the line after ${x.r.in_season_read!.games_played} games leans breakout`, x.r.p_story_a > 0.5, String(x.r.p_story_a));
     }
   }
   check("every ranked rookie carries the startable line", lined === ranked.length, `${lined} of ${ranked.length}`);
+  const price = all.find((x) => x.card.player_name === "Jadarian Price" && x.r.window === "rookie_debut" && x.r.in_season_read);
+  check("Jadarian Price (6.8 against a 6.9 line) does not read as a breakout", !!price && price.r.p_story_a < 0.5 && price.r.signals.find((s) => s.name === "This season's production")?.direction !== "story_a", String(price?.r.p_story_a));
+  const emmett = all.find((x) => x.card.player_name === "Emmett Johnson" && x.league.startsWith("12 Man") && x.r.window === "rookie_debut");
+  check("Emmett Johnson (11.2 against a 6.9 line, week 15) reads near certain, not held at a preseason weight", !!emmett && emmett.r.p_story_a >= 0.9 && emmett.r.p_story_a <= 0.95, String(emmett?.r.p_story_a));
+  for (const x of all.filter((y) => y.r.window === "rookie_debut" && y.r.in_season_read?.rank_line)) {
+    check(`${x.card.player_name} (${x.league}): a rank among rookies prints only from 3 games`, x.r.in_season_read!.games_played >= 3, String(x.r.in_season_read!.games_played));
+  }
   const hibner = named("Matt Hibner");
   if (hibner) check("Hibner (2.4 points a game, 3rd of 9 rookie TEs) does not lean breakout", hibner.r.p_story_a < 0.35, String(hibner.r.p_story_a));
   for (const x of all.filter((y) => y.r.window === "rookie_debut" && y.r.in_season_read)) {

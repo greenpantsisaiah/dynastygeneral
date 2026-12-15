@@ -129,7 +129,7 @@ export function InflectionPanel({
                       : ""}
                   </p>
                   {r.in_season_read.current_read ? (
-                    <p className="mt-1">{r.in_season_read.current_read}</p>
+                    <p className="mt-1 font-medium text-foreground">{r.in_season_read.current_read}</p>
                   ) : null}
                   <details className="mt-2 text-[11px] text-muted-2">
                     <summary className="cursor-pointer font-mono text-[9px] uppercase tracking-[0.16em]">

@@ -14,7 +14,7 @@ import {
   type PlayerSeasonStats,
 } from "@/lib/players/season-stats";
 import { describeRole } from "@/lib/players/opportunity-read";
-import { normCdf, shrinkPpg } from "@/lib/email/game-day/lineup";
+import { normCdf, PPG_PRIOR } from "@/lib/email/game-day/lineup";
 import type { InflectionInputs } from "./types";
 
 export type SeasonClock = {
@@ -127,6 +127,8 @@ export function buildRookieSeason(args: {
   peerStats: Array<{ player_id: string; stats: PlayerSeasonStats | undefined }>;
   /** The startable line at his position in this league (`startableLines`). */
   line?: StartableLine | null;
+  /** Regular-season games he has left (`gamesLeftThisSeason`). */
+  gamesLeft?: number;
 }): NonNullable<InflectionInputs["rookie_season"]> {
   const { playerId, position, stats, scoring, peerStats } = args;
   const games = stats?.games_played ?? 0;
@@ -135,7 +137,9 @@ export function buildRookieSeason(args: {
   let rank_line: string | null = null;
   let rank: number | null = null;
   let of: number | null = null;
-  if (ppg != null) {
+  // A rank off one or two games is noise (design-qa on #743: Cade Klubnik
+  // "3rd of 6 rookie QBs" after 1 game); it prints from LINE_MIN_GAMES.
+  if (ppg != null && games >= LINE_MIN_GAMES) {
     const peers = peerStats
       .map((p) => ({ id: p.player_id, ppg: ppgOf(p.stats, scoring) }))
       .filter((p): p is { id: string; ppg: number } => p.ppg != null);
@@ -157,47 +161,94 @@ export function buildRookieSeason(args: {
     snap_share_in_games: opp?.snap_share_in_games_played ?? opp?.snap_share ?? null,
     line_ppg: args.line?.ppg ?? null,
     line_slots: args.line?.slots ?? null,
+    games_left: args.gamesLeft ?? 0,
   };
 }
 
-/**
- * Games after which this season's production carries its full weight in the
- * rookie split. FIXME: hardcoded, no canonical yet (stats-steward to fit it
- * against rookie Year-2 outcomes); 10 games is most of a fantasy regular
- * season.
- */
-export const PRODUCTION_FULL_GAMES = 10;
-/** The most weight this season's production takes; the preseason read keeps the rest. */
-export const PRODUCTION_MAX_WEIGHT = 0.8;
+/** The printed-odds floor and ceiling (5% / 95%), as `formatOdds` holds simulated chances. */
+export const ODDS_FLOOR = 0.05;
+
+/** Regular-season weeks in the NFL schedule (17 games, one bye). */
+export const NFL_REGULAR_WEEKS = 18;
 
 /**
- * The rookie's breakout chance once his season counts (2026-12-15: Carnell
- * Tate, 1st of 23 rookie WRs at 15.2 points a game, still read 39%
- * breakout in week 15). A Year-1 breakout is a starter's output
- * (`rookie_breakout_odds@v1`): his points a game at or above the startable
- * line at his position in this league. The production read is the chance
- * his true rate clears that line, from the start/sit model's own shrinkage
- * (`shrinkPpg` toward the position mean, `normCdf`), so a few good games do
- * not read as a breakout and a rookie far under the line never does,
- * however he ranks among rookies (design-qa on #743: Matt Hibner, 3rd of 9
- * rookie TEs at 2.4 points a game, read 56%). That read moves the preseason
- * split by up to 80%, reached at 10 games. Null with no line or no games.
+ * Games he has left this regular season, from the clock: the current week
+ * counts as left. Assumes he plays each one (a bye or a missed game makes
+ * the read slightly generous). Zero once the regular season is over.
+ */
+export function gamesLeftThisSeason(clock: SeasonClock | null | undefined, gamesPlayed: number): number {
+  if (!clock || clock.seasonType !== "regular" || clock.week == null) return 0;
+  return Math.max(0, Math.min(NFL_REGULAR_WEEKS - clock.week + 1, 17 - gamesPlayed));
+}
+
+/** Inverse standard normal CDF (Acklam's rational approximation, error under 1.2e-9). */
+export function probit(p: number): number {
+  const q0 = Math.min(Math.max(p, 1e-6), 1 - 1e-6);
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const lo = 0.02425;
+  if (q0 < lo) {
+    const q = Math.sqrt(-2 * Math.log(q0));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (q0 > 1 - lo) return -probit(1 - q0);
+  const q = q0 - 0.5;
+  const r = q * q;
+  return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+/**
+ * The rookie's breakout chance once his season counts, as registered
+ * (`rookie_breakout_odds@v1`): the chance his points a game for the whole
+ * regular season end at or above the startable line at his position in this
+ * league. Before he plays, the preseason split is that chance; it sets the
+ * prior on his true rate (centered so P(rate >= line) is the preseason
+ * number, spread `PPG_PRIOR` sd / sqrt(k), the start/sit model's
+ * prior). His games update it (normal-normal), and the season's games left
+ * are drawn from it; the games he has banked are fixed. So the preseason
+ * read fades to nothing as the season ends, a rookie already over the line
+ * with little left reads near certain, and one far under it near zero.
+ * (2026-12-15: Carnell Tate, 1st of 23 rookie WRs at 15.2 points a game,
+ * read 39% in week 15; design-qa on #743: Matt Hibner read 56% at 2.4
+ * points a game, and a shrink toward the starter mean lifted rookies under
+ * the line.) Null with no line or no games.
  */
 export function productionSplit(
   season: {
     games_played: number;
     ppg?: number | null;
     line_ppg?: number | null;
+    games_left?: number | null;
   },
   position: string,
   preseasonA: number,
-): { pA: number; pProd: number; weight: number } | null {
-  if (season.games_played <= 0 || season.ppg == null || season.line_ppg == null) return null;
-  const read = shrinkPpg(position, season.games_played, season.ppg);
-  if (!read) return null;
-  const pProd = normCdf((read.shrunk - season.line_ppg) / Math.sqrt(read.var));
-  const weight = Math.min(season.games_played / PRODUCTION_FULL_GAMES, 1) * PRODUCTION_MAX_WEIGHT;
-  return { pA: preseasonA * (1 - weight) + pProd * weight, pProd, weight };
+): { pA: number; pProd: number } | null {
+  const g = season.games_played;
+  const x = season.ppg;
+  const line = season.line_ppg;
+  if (g <= 0 || x == null || line == null) return null;
+  const prior = PPG_PRIOR[position as keyof typeof PPG_PRIOR];
+  if (!prior) return null;
+  const left = Math.max(0, season.games_left ?? 0);
+  if (g + left < LINE_MIN_GAMES) return { pA: ODDS_FLOOR, pProd: ODDS_FLOOR };
+  const m0 = line + (prior.sd / Math.sqrt(prior.k)) * probit(preseasonA);
+  const mu = (g * x + prior.k * m0) / (g + prior.k);
+  const varTrue = (prior.sd * prior.sd) / (g + prior.k);
+  let p: number;
+  if (left === 0) {
+    p = x >= line ? 1 : 0;
+  } else {
+    // Rate he needs over the games left for the season to end on the line.
+    const need = (line * (g + left) - g * x) / left;
+    const sd = Math.sqrt(varTrue + (prior.sd * prior.sd) / left);
+    p = 1 - normCdf((need - mu) / sd);
+  }
+  // Held inside 5..95, the printed-odds band (`formatOdds`): games left
+  // assume he plays them all, so a near-lock still carries injury risk.
+  const held = Math.min(Math.max(p, ODDS_FLOOR), 1 - ODDS_FLOOR);
+  return { pA: held, pProd: held };
 }
 
 /**

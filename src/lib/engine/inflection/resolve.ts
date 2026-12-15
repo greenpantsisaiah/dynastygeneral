@@ -261,7 +261,10 @@ export function roomReadInSeason(
   }
   return {
     direction: "neutral",
-    observation: `Plays ${pct} of snaps in his games with ${room}; a part-time role so far.`,
+    observation:
+      pos === "QB"
+        ? `Plays ${pct} of snaps in his games with ${room}; not yet the full-time starter.`
+        : `Plays ${pct} of snaps in his games with ${room}; a part-time role so far.`,
   };
 }
 

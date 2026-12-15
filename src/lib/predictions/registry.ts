@@ -385,7 +385,7 @@ export const PREDICTION_TYPES: PredictionType[] = [
       "scripts/backtest-start-sit.ts (PPG_PRIOR shrinkage, PR #467)",
     ],
     metric:
-      "Probability in [0, 1] that the rookie's points a game over his Year-1 regular season (league reception scoring, at least 3 games) is at or above the startable line at his position in that league: the points a game of the (teams x realistic starters)th best rostered player (leagueStartableLines). Preseason: blendPrior over draft capital and room. In season: productionSplit (normCdf of shrunk rate minus line over its sd), weighted up to 0.8 by 10 games.",
+      "Probability in [0, 1] that the rookie's points a game over his Year-1 regular season (league reception scoring, at least 3 games) is at or above the startable line at his position in that league: the points a game of the (teams x realistic starters)th best rostered player (leagueStartableLines). Preseason: blendPrior over draft capital and room. In season: productionSplit, the same probability: the preseason number sets a normal prior on his true rate (sd / sqrt(k) from PPG_PRIOR, centered so P(rate >= line) is the preseason number), his games update it, and the games left are drawn from it with the banked games fixed.",
     resolution_rule:
       "Resolves the day after the NFL regular season ends. Outcome 1 if his season points a game (3+ games) is at or above that league's startable line at his position on that day, else 0 (fewer than 3 games is 0).",
     baseline:
@@ -402,7 +402,7 @@ export const PREDICTION_TYPES: PredictionType[] = [
     bar_registered: "2026-12-15",
     status_evidence: "",
     notes:
-      "PRODUCTION_FULL_GAMES (10) and PRODUCTION_MAX_WEIGHT (0.8) are FIXME constants for stats-steward to fit. PPG_PRIOR was fit on starters in PPR; rookies in half-PPR or standard shrink toward a mean that is slightly high. Ledger rows are not written yet (prediction_log migration pending).",
+      "The prior spread uses PPG_PRIOR (fit on starters in PPR) for sd and k; its means are not used. Games left assume he plays every remaining week (generous by a bye or an injury). Ledger rows are not written yet (prediction_log migration pending).",
   },
 ];
 
