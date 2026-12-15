@@ -356,6 +356,15 @@ export function LeagueCallCard({
   );
 }
 
+/** What the week table's number column holds: bracket title chance in the playoffs, else the season sim's playoff chance. */
+export function weekTableFooter(rows: Pick<WeekRowItem, "title_pct" | "playoffs">[]): string {
+  const title = rows.some((r) => r.title_pct != null);
+  const playoff = rows.some((r) => r.title_pct == null && r.playoffs != null);
+  if (title && playoff) return "Title chance for teams in a playoff bracket; playoff chance, with the change since last week, for the rest.";
+  if (title) return "Title chance for teams still in the playoff bracket.";
+  return "Playoff chance, with the change since last week.";
+}
+
 export function WeekTable({
   rows,
   summary,
@@ -405,7 +414,12 @@ export function WeekTable({
                 </span>
               </a>
               <span className="text-right font-mono text-xs">
-                {r.refused_reason ? (
+                {r.title_pct != null ? (
+                  <>
+                    {pct(r.title_pct)}
+                    <span className="block text-[11px] text-muted-2">title</span>
+                  </>
+                ) : r.refused_reason ? (
                   <span className="text-muted-2">No read</span>
                 ) : r.playoffs != null ? (
                   <>
@@ -429,12 +443,14 @@ export function WeekTable({
               ) : (
                 <span className="min-w-14" aria-hidden />
               )}
-              {r.refused_reason && <p className="col-span-3 text-xs text-muted">{r.refused_reason}</p>}
+              {(r.note ?? r.refused_reason) && <p className="col-span-3 text-xs text-muted">{r.note ?? r.refused_reason}</p>}
             </li>
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-muted-2">Playoff chance, with the change since last week. Tap a league to open it.</p>
+      <p className="mt-2 text-xs text-muted-2">
+        {weekTableFooter(rows)} Tap a league to open it.
+      </p>
     </section>
   );
 }
