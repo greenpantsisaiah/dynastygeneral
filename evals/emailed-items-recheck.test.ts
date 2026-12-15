@@ -97,7 +97,7 @@ async function claims() {
       inputs, ownerName: "izzydabomb", tier: "pro", season: ns.season, now,
       emailedClaims: { sentAt: "2026-12-15T13:00:00Z", claims: [baker] }, emailedTrades: [], lineups: inputs.lineups,
     });
-    const tradeNote = { leagueId: imag.leagueId, leagueName: imag.leagueName, line: "That trade is off in Imaginary Football: X is no longer on your roster.", changedFrom: "trade X to Y for Z", coachHref: "/c", kicker: "Emailed trade" };
+    const tradeNote = { leagueId: imag.leagueId, leagueName: imag.leagueName, line: "That trade is off: X is no longer on your roster.", changedFrom: "trade X to Y for Z", coachHref: "/c", kicker: "Emailed trade" };
     const hrefs = { offer: () => "/o", coach: () => "/c", lineup: () => "/l", league: () => "/g", item: () => "/i", allLeagues: "/leagues" };
     const html = renderToStaticMarkup(
       React.createElement(DecisionHome as never, {
@@ -175,7 +175,7 @@ async function trades() {
     check("the league's live read renders instead", m.items.some((i) => i.league_id === t.league_id && (i.kind === "trade" || i.kind === "league_call")));
     check("today's read in that league carries no email chip", m.items.filter((i) => i.league_id === t.league_id && (i.kind === "trade" || i.kind === "league_call")).every((i) => !i.delivery.emailed && !("emailed_at" in i)));
     const n1 = m.tradeNotes.find((n) => n.leagueId === t.league_id);
-    check("a note names the league and the fact", !!n1 && n1.line.startsWith(`That trade is off in ${t.league_name!.trim()}: ${lead} is no longer on your roster.`), n1?.line);
+    check("a note carries its league (the card kicker) and the fact", !!n1 && n1.line.startsWith(`That trade is off: ${lead} is no longer on your roster.`) && n1.leagueName === t.league_name!.trim(), n1?.line);
     check("the note says what the brief said", !!n1 && n1.changedFrom.startsWith(`trade ${lead} to ${t.manager}`), n1?.changedFrom);
     const { leagueWeekMoves } = await import("../src/lib/decisions/week-decisions");
     check("the league page gets the same note", leagueWeekMoves({ items: m.items, holds: m.holds, tradeNotes: m.tradeNotes, lineups: null, leagueId: t.league_id! }).tradeNotes.length === 1);

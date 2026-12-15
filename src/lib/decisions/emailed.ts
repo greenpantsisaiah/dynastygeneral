@@ -240,7 +240,7 @@ export function overlayEmailedTrades(args: {
       leagueId: t.league_id!,
       leagueName: league,
       changedFrom: tradeSaid(t),
-      line: `That trade is off in ${league}: ${why}${then}`,
+      line: `That trade is off: ${why}${then}`,
       coachAsk: `The brief said to ${tradeSaid(t)} in ${league}, but ${why.replace(/\.$/, "")}. What should I do now?`,
     };
   });
