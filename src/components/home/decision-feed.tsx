@@ -41,7 +41,7 @@ const ordinal = (n: number) => {
 /** One cast everywhere: same names and colors as the email (off the red/green axis). */
 import { ANALYST } from "@/lib/decisions/analysts";
 import { lineupLeadHeadline } from "@/lib/decisions/home-headline";
-import { countNoun } from "@/lib/voice/count-noun";
+import { countNoun, acrossLeagues } from "@/lib/voice/count-noun";
 
 export { ANALYST };
 
@@ -382,7 +382,7 @@ export function WeekTable({
     <section className="rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
-          {weekLabel ?? `Week ${week}`} across your {countNoun(rows.length, "league")}
+          {weekLabel ?? `Week ${week}`} {acrossLeagues(rows.map((r) => r.league_name ?? r.title))}
         </h2>
         <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
           All my leagues →
@@ -604,10 +604,10 @@ export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupH
 }
 
 /** A claim the engine checked and did not make this week (OR16), one card on /home and the league page. */
-export function HoldCard({ leagueName, line, changedFrom, coachHref }: { leagueName: string; line: string; changedFrom: string | null; coachHref: string }) {
+export function HoldCard({ leagueName, line, changedFrom, coachHref, kicker = "Checked waivers" }: { leagueName: string; line: string; changedFrom: string | null; coachHref: string; kicker?: string }) {
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
-      <Kicker>{`Checked waivers · ${leagueName.trim()}`}</Kicker>
+      <Kicker>{`${kicker} · ${leagueName.trim()}`}</Kicker>
       {changedFrom && <p className="text-sm text-muted">{`Updated since the brief, which said ${changedFrom}.`}</p>}
       <p className="text-base text-foreground">{line}</p>
       <div className="mt-2">
@@ -867,7 +867,7 @@ export function DecisionHome({
   /** The build map (classifyLeagueBuilds per league), shown under the team tiles. */
   builds?: Omit<BuildMapLeague, "href">[];
   /** "Checked waivers": stash claims the engine withdrew (every drop projected to score), one line each (OR16). */
-  holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string }[];
+  holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string; kicker?: string }[];
   digest: DecisionDigest;
   items: DecisionItem[];
   focusId: string | null;
@@ -972,8 +972,8 @@ export function DecisionHome({
           <ClaimCard key={c.id} item={c} focused={c.id === focusId} coachHref={hrefs.coach(c)} />
         ))}
 
-        {holds.map((h) => (
-          <HoldCard key={`hold-${h.leagueId}`} leagueName={h.leagueName} line={h.line} changedFrom={h.changedFrom ?? null} coachHref={h.coachHref} />
+        {holds.map((h, i) => (
+          <HoldCard key={`hold-${h.leagueId}-${i}`} leagueName={h.leagueName} line={h.line} changedFrom={h.changedFrom ?? null} coachHref={h.coachHref} kicker={h.kicker} />
         ))}
 
         {!lineupsLead && lineupCard}

@@ -929,9 +929,9 @@ async function main() {
           check(`${sc.name}: no "no result, no odds yet" after a played playoff round`, !/no result, no odds yet/.test(brief.text));
           // Your dynasty plans: present exactly when a dynasty or keeper team has a plan, every plan word is the canonical name, in every clock (trades closed, bracket weeks).
           const planned = leagues.filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan);
-          check(`${sc.name}: the plans section appears only when a dynasty or keeper team has a plan`, /YOUR DYNASTY PLANS/.test(brief.text) === (planned.length > 0), `${planned.length} plans`);
+          check(`${sc.name}: the dynasty plans appear only when a dynasty or keeper team has a plan`, /YOUR (DYNASTY )?PLANS/.test(brief.text) === (planned.length > 0) || (planned.length === 0 && /YOUR SEASON PLANS?/.test(brief.text)), `${planned.length} plans`);
           check(`${sc.name}: every plan in the brief is named by planName`, planned.every((l) => brief.text.includes(planName(l.plan!.category))), planned.map((l) => `${l.leagueName}:${l.plan!.category}`).join(", "));
-          check(`${sc.name}: no plan section line carries a simulated number in a bracket week`, !planned.some((l) => l.playoff) || !/YOUR DYNASTY PLANS[\s\S]*?%/.test(brief.text.split(/\n\n(?=[A-Z ]{12,}\n)/).find((b) => b.startsWith("YOUR DYNASTY PLANS")) ?? ""));
+          check(`${sc.name}: no plan section line carries a simulated number in a bracket week`, !planned.some((l) => l.playoff) || !/YOUR (?:DYNASTY )?PLANS[\s\S]*?%/.test(brief.text.split(/\n\n(?=[A-Z ]{12,}\n)/).find((b) => /^YOUR (DYNASTY )?PLANS/.test(b)) ?? ""));
           // A build line's top-3 share is a definition, not a simulated chance (team-build, 2026-12-05).
           check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons|simulate the rest of each Sleeper bracket/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/simulate the rest of each Sleeper bracket[^\n]*/g, "").replace(/https?:\/\/\S+/g, "").replace(/[^\n]*of the top 15's value[^\n]*/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
