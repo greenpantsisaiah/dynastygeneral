@@ -30,6 +30,7 @@ import { evenGap } from "@/lib/strategy/verdict/ask";
 import { countNoun } from "@/lib/voice/count-noun";
 import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
 import { SWAP_GAP_PTS } from "@/lib/email/game-day/lineup";
+import { ordinal } from "@/lib/strategy/posture/plan";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -105,10 +106,13 @@ const pts1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
  * projections are unknown. "Would not start" is only ever printed from this comparison (QA on #739:
  * the brief said no free agent would start while Geno Smith projected 20.1 over Kirk Cousins's 18.3).
  */
-export type StartEdge = { addPts: number | null; vs: { id: string; name: string; pts: number }; gap: number };
-/** "projects 8.6 Sleeper points this week, under your starting TE Chig Okonkwo (9.3), so he would not start for you". */
+/** `vs` is the weakest of the best healthy players at the position by Sleeper's projection this week. */
+export type StartEdge = { addPts: number | null; vs: { id: string; name: string; pts: number; rank: number }; gap: number };
+/** "projects 8.6 Sleeper points this week, under your best TE by Sleeper's projection, Chig Okonkwo (9.3), so he would not start for you". */
 export function startWords(e: StartEdge, pos: string): string {
-  const vs = `your starting ${pos} ${e.vs.name} (${pts1(e.vs.pts)})`;
+  // Never "your starting": the bar is the projection lineup, which can differ from the lineup the user set
+  // (design-qa round 2: Bryce Young read as "your starting QB" while Kirk Cousins started).
+  const vs = `your ${e.vs.rank > 1 ? `${ordinal(e.vs.rank)}-best` : "best"} ${pos} by Sleeper's projection, ${e.vs.name} (${pts1(e.vs.pts)})`;
   if (e.addPts == null) return `has no Sleeper projection this week, against ${vs}, so he would not start for you`;
   const proj = `projects ${pts1(e.addPts)} Sleeper points this week`;
   if (e.gap <= 0) return `${proj}, under ${vs}, so he would not start for you`;
@@ -259,16 +263,21 @@ export function waiverClaims(args: {
     const pj = args.projectedOf?.(id);
     return !!pj && pj.next != null && (pj.listed ?? true);
   };
+  // The best healthy players at a position by this week's projection (the lineup projections would set).
+  const projLineupAt = (pos: Position) =>
+    all.filter((p) => p.f?.position === pos && healthy(p)).sort((a, b) => projNext(b.id) - projNext(a.id)).slice(0, args.starterReqs[pos] ?? 0);
   // The lineup an add would join: the best healthy players at his position by this week's projection.
   const startEdge = (addId: string, pos: Position): StartEdge | null => {
     if (!weekProjKnown || args.thisWeekCounts === false) return null;
     const need = args.starterReqs[pos] ?? 0;
-    const lineup = all.filter((p) => p.f?.position === pos && healthy(p)).sort((a, b) => projNext(b.id) - projNext(a.id)).slice(0, need);
+    // The lineup Sleeper's projections would set at his position. The lineup the user has set can be
+    // wrong this week (the lineup card fixes it), so it is never the bar, and the label says which it is.
+    const lineup = projLineupAt(pos);
     const low = lineup[lineup.length - 1];
     if (!low || lineup.length < need) return null;
     const addPts = projListed(addId) ? projNext(addId) : null;
     const vsPts = projNext(low.id);
-    return { addPts, vs: { id: low.id, name: low.f?.name ?? low.id, pts: vsPts }, gap: addPts == null ? -Infinity : printedGap(addPts, vsPts) };
+    return { addPts, vs: { id: low.id, name: low.f?.name ?? low.id, pts: vsPts, rank: lineup.length }, gap: addPts == null ? -Infinity : printedGap(addPts, vsPts) };
   };
   const holdStart = (id: string, pos: Position) => {
     const e = startEdge(id, pos);
@@ -299,7 +308,13 @@ export function waiverClaims(args: {
     const candidates = droppable.filter((p) => p.f?.position !== pos);
     // An upgrade takes a lineup spot at its own position, so the weakest player there may go.
     const sameSpot = (empty ? droppable : mine.filter((p) => !reserve.has(p.id) && !taxi.has(p.id))).filter((p) => p.f?.position === pos);
-    const pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
+    let pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
+    // A claim made for this week's lineup never cuts a player who starts this week, in the lineup the user set
+    // or the one projections would set (the replay once cut Kirk Cousins, Imaginary Football's starting QB).
+    if (projUp) {
+      const playing = new Set([...(args.lineupIds ?? []), ...WAIVER_POSITIONS.flatMap((q) => projLineupAt(q).map((p) => p.id))]);
+      pool = pool.filter((p) => !playing.has(p.id));
+    }
     const floor = empty ? -1 : startSlack >= 1 ? 0 : (pool[0]?.v ?? 0); // pool is value-ordered here
     // An empty starting slot is a lineup hole this week: THE hole picker names the add, so the Game Day
     // fix, /home and Coach name the same player (pickHoleFreeAgent; Dec 7: Mariota vs Rudolph for one QB hole).

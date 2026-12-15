@@ -81,7 +81,7 @@ async function main() {
         const real = (id?: string) => (id ? Math.round((proj.get(id) ?? 0) * 10) / 10 : NaN);
         const listed = (id?: string) => !!id && proj.has(id);
         // Long form: "X (...) projects A Sleeper points this week, G over | under your starting POS Y (B)".
-        for (const m of h.line.matchAll(/([A-Z][\w.' -]+?) (?:\([^)]*\) )?projects ([\d.]+) Sleeper points this week, (?:([\d.]+) over|under) your starting (QB|RB|WR|TE) (.+?) \(([\d.]+)\)/g)) {
+        for (const m of h.line.matchAll(/([A-Z][\w.' -]+?) (?:\([^)]*\) )?projects ([\d.]+) Sleeper points this week, (?:([\d.]+) over|under) your (?:\d+\w\w-)?best (QB|RB|WR|TE) by Sleeper's projection, (.+?) \(([\d.]+)\)/g)) {
           const [, add, addPts, gap, , who, whoPts] = m;
           const addId = byName.get(add.trim());
           const whoId = byName.get(who.trim());
@@ -101,13 +101,14 @@ async function main() {
         for (const m of h.line.matchAll(/([A-Z][\w.' -]+?) \([^)]*\) has no Sleeper projection this week/g)) {
           check(`${l.leagueName.trim()}: ${m[1].trim()} really has no Sleeper projection this week`, !listed(byName.get(m[1].trim())));
         }
+        check(`${l.leagueName.trim()}: never "your starting" (the bar is the projection lineup, not the lineup the user set)`, !/your starting/.test(h.line), h.line);
         check(`${l.leagueName.trim()}: a hold fits a phone (tripwire: at most 70 words)`, h.line.split(/\s+/).length <= 70, `${h.line.split(/\s+/).length} words: ${h.line}`);
-        check(`${l.leagueName.trim()}: no "would not start" without the comparison`, !/would not start for you/.test(h.line) || /under your starting/.test(h.line), h.line);
+        check(`${l.leagueName.trim()}: no "would not start" without the comparison`, !/would not start for you/.test(h.line) || /(under|against) your (\d+\w\w-)?best \w+ by Sleeper's projection/.test(h.line), h.line);
       }
     }
     const imag = leagues.find((l) => l.leagueName.startsWith("Imaginary"))!;
     const line = (imag.waiverHolds ?? [])[0]?.line ?? "";
-    check("Imaginary Football: the hold names the closest free agent, Geno Smith, with both projections", /Geno Smith \(QB\), projects 20\.1 Sleeper points this week, 1\.0 over your starting QB Bryce Young \(19\.1\), under the 2-point edge/.test(line), line);
+    check("Imaginary Football: the hold names the closest free agent, Geno Smith, against your best QB by projection, never called your starting QB", /Geno Smith \(QB\), projects 20\.1 Sleeper points this week, 1\.0 over your best QB by Sleeper's projection, Bryce Young \(19\.1\), under the 2-point edge/.test(line), line);
     // The Final Countdown has a first-round bye this week: no this-week comparison for a game it does not play.
     const tfc = leagues.find((l) => l.leagueName.startsWith("The Final Countdown"))!;
     check("The Final Countdown (bye): no hold compares this week's projections", (tfc.waiverHolds ?? []).every((h) => !/this week/.test(h.line)), (tfc.waiverHolds ?? []).map((h) => h.line));
@@ -126,18 +127,24 @@ async function main() {
         projectedOf: (id) => ({ of: 2, weeks: (pts[id] ?? 0) > 0 ? 2 : 0, perWeek: pts[id] ?? 0, next: pts[id] ?? 0 }),
         onHold: (h) => holds.push(h.line),
         thisWeekCounts,
+        lineupIds: ["q1", "r1"],
       });
       return { claims, holds };
     };
     const up = run(21);
     check("projected 3 over the starter: a claim for him", up.claims.length === 1 && up.claims[0].add.name === "Hot FA", JSON.stringify(up.claims.map((c) => c.add.name)));
-    check("its reason gives both projections", /projects 21\.0 Sleeper points this week, 3\.0 over your starting QB Starter QB \(18\.0\), so he starts for you this week/.test(up.claims[0]?.reason ?? ""), up.claims[0]?.reason);
+    check("its reason gives both projections", /projects 21\.0 Sleeper points this week, 3\.0 over your best QB by Sleeper's projection, Starter QB \(18\.0\), so he starts for you this week/.test(up.claims[0]?.reason ?? ""), up.claims[0]?.reason);
     check("the drop is a bench player, never the starter", up.claims[0]?.drop?.name !== "Starter QB", up.claims[0]?.drop?.name);
+    // Every claim in the real replay: the drop never starts this week (Sleeper's lineup).
+    for (const l of leagues) for (const c of l.waivers ?? []) {
+      const starters = new Set(snap.leagues.find((x: { league: { name: string } }) => x.league.name === l.leagueName)?.rosters.flatMap((r) => (r.owner_id === snap.user.user_id ? ((r.starters as string[] | undefined) ?? []) : [])) ?? []);
+      for (const d of [c.drop, ...(c.extraDrops ?? [])]) if (d) check(`${l.leagueName.trim()}: the claim never drops ${d.name}, who starts this week`, !starters.has(d.id) || c.reasonKind !== "thin");
+    }
     const bye = run(21, false);
     check("a week that does not count (bye, consolation): no this-week claim", bye.claims.length === 0 && bye.holds.every((l) => !/this week/.test(l)), bye.holds);
     const close = run(19);
     check("projected 1 over the starter: no claim", close.claims.length === 0);
-    check("the hold says the gap is under 2 points", /1\.0 over your starting QB Starter QB \(18\.0\), under the 2-point edge/.test(close.holds[0] ?? ""), close.holds[0]);
+    check("the hold says the gap is under 2 points", /1\.0 over your best QB by Sleeper's projection, Starter QB \(18\.0\), under the 2-point edge/.test(close.holds[0] ?? ""), close.holds[0]);
   } finally {
     restore?.();
   }
