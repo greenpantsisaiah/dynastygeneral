@@ -142,37 +142,80 @@ type PrevDb = {
 };
 
 /**
+ * Why an emailed trade can no longer be made, or null while it can (OR35,
+ * #727): the player the user sends must still be his, and the player he
+ * opens by asking for must still be on the named buyer's roster. Picks are
+ * not checked (Sleeper's traded picks are not in the league's player lists).
+ * Unknown rosters (no league, renamed buyer) read as still open.
+ */
+export function emailedTradeOff(
+  t: TradeItem,
+  league: { myPlayerIds?: string[]; playersByManager?: Record<string, string[]> } | undefined,
+): string | null {
+  if (!league?.myPlayerIds) return null;
+  const leadId = t.id.split(":").pop() ?? "";
+  const lead = t.offer?.send?.[0] ?? "that player";
+  const off = (why: string) => `The emailed trade for ${lead} is off: ${why}`;
+  if (leadId && !league.myPlayerIds.includes(leadId)) return off(`${lead} is no longer on your roster.`);
+  const buyer = league.playersByManager?.[t.manager];
+  if (!buyer) return null;
+  const a = t.ask;
+  const opening = a ? (a.fair ?? a.great ?? a.floor) : null;
+  for (const p of [opening, opening?.plus]) {
+    if (!p || p.kind === "pick" || p.player_id.startsWith("pick:")) continue;
+    if (!buyer.includes(p.player_id)) return off(`${p.name} is no longer on ${t.manager}'s roster.`);
+  }
+  return null;
+}
+
+/**
  * Pure overlay. For each league with a live (unexpired) emailed trade, the
  * newest emailed trade replaces the live trade and league call for that
  * league. The hero headline is rewritten only when the trade count moved.
+ * `offReason` re-checks each emailed trade against today's rosters: one that
+ * fails leaves the live read for its league and puts one "is off" line in
+ * the subline, logged `[emailed-trade:stale]`.
  */
 export function overlayEmailedTrades(args: {
   items: DecisionItem[];
   digest: DecisionDigest;
   emailed: TradeItem[];
   now: Date;
+  offReason?: (t: TradeItem) => string | null;
 }): { items: DecisionItem[]; digest: DecisionDigest } {
   const byLeague = new Map<string, TradeItem>();
+  const decided = new Set<string>();
+  const offLines: string[] = [];
   for (const t of args.emailed) {
     if (!t.league_id || !t.deadline || new Date(t.deadline).getTime() <= args.now.getTime()) continue;
-    if (!byLeague.has(t.league_id)) byLeague.set(t.league_id, t);
+    // The newest send per league decides; an older one never stands in for an off trade.
+    if (decided.has(t.league_id)) continue;
+    decided.add(t.league_id);
+    const off = args.offReason?.(t) ?? null;
+    if (off) {
+      console.warn("[emailed-trade:stale]", t.id, off);
+      offLines.push(off);
+      continue;
+    }
+    byLeague.set(t.league_id, t);
   }
-  if (byLeague.size === 0) return { items: args.items, digest: args.digest };
+  const withOff = (d: DecisionDigest): DecisionDigest => (offLines.length ? { ...d, subline: [...offLines, d.subline].filter(Boolean).join(" ") } : d);
+  if (byLeague.size === 0) return { items: args.items, digest: withOff(args.digest) };
   const liveTrades = args.items.filter((i) => i.kind === "trade").length;
   const kept = args.items.filter((i) => !(i.league_id && byLeague.has(i.league_id) && (i.kind === "trade" || i.kind === "league_call")));
   const items = [...kept, ...byLeague.values()];
   const trades = items.filter((i): i is TradeItem => i.kind === "trade");
-  if (trades.length === liveTrades) return { items, digest: args.digest };
+  if (trades.length === liveTrades) return { items, digest: withOff(args.digest) };
   const n = trades.length === 1 ? "1 trade" : `${trades.length} trades`;
   const first = [...trades].sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? ""))[0];
   const by = first?.deadline_label?.startsWith("Trade before ") ? first.deadline_label.slice("Trade before ".length) : null;
   return {
     items,
-    digest: {
+    digest: withOff({
       ...args.digest,
       headline: by ? `${n} worth trying before ${by}.` : `${n} worth trying.`,
       subline: "Trades from your email stay here as emailed until their trade-by time.",
-    },
+    }),
   };
 }
 

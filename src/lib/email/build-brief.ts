@@ -213,6 +213,7 @@ export async function buildBriefLeagues(args: {
       // finished season has no waivers worth naming.
       let waivers: WaiverClaim[] = [];
       const waiverHolds: ClaimHold[] = [];
+      let waiversChecked = false;
       try {
         const me = ctx.snapshot.rosters.find((r) => r.is_me);
         const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
@@ -244,6 +245,7 @@ export async function buildBriefLeagues(args: {
             lineupIds: me.starter_player_ids ?? [],
           });
         }
+        waiversChecked = true;
       } catch (err) {
         console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
@@ -390,7 +392,9 @@ export async function buildBriefLeagues(args: {
         lookBack,
         waivers,
         waiverHolds,
+        waiversChecked,
         rosteredIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids),
+        playersByManager: Object.fromEntries(ctx.snapshot.rosters.map((r) => [managerLabel(r), [...r.player_ids, ...(r.reserve_player_ids ?? []), ...(r.taxi_player_ids ?? [])]])),
         myPlayerIds: ((m) => (m ? [...m.player_ids, ...(m.reserve_player_ids ?? []), ...(m.taxi_player_ids ?? [])] : undefined))(ctx.snapshot.rosters.find((r) => r.is_me)),
       });
     } catch (err) {

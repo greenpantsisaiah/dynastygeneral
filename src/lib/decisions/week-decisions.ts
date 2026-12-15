@@ -32,7 +32,7 @@ import {
 } from "@/lib/decisions/items";
 import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
 import { lineupVoices } from "@/lib/roster/drop-voices";
-import { overlayEmailedTrades } from "@/lib/decisions/emailed";
+import { emailedTradeOff, overlayEmailedTrades } from "@/lib/decisions/emailed";
 import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
@@ -168,7 +168,9 @@ export function composeWeekDecisions(args: {
     ? { ...pinnedRaw, claims: (pinnedRaw.claims ?? []).map((c) => (playing[c.leagueId] ? { ...c, dropVoices: lineupVoices(liveVoices(c, model.claims ?? []), new Set(playing[c.leagueId])) } : c)) }
     : pinnedRaw;
   const live = buildDecisionItems({ model: pinned, season: args.season });
-  const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
+  // Each emailed trade is re-checked against today's rosters (OR35, #727).
+  const leagueById = new Map(args.inputs.leagues.map((l) => [l.leagueId, l]));
+  const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now, offReason: (t) => emailedTradeOff(t, t.league_id ? leagueById.get(t.league_id) : undefined) });
   // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
   const notes = args.lineups?.claimNotes ?? [];
   const items = overlaid.items.map((i) => {
@@ -187,7 +189,8 @@ export function composeWeekDecisions(args: {
   // other move, where it answers "did you look at waivers" (QA on #395).
   const moved = (leagueId: string) =>
     items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
-  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !moved(h.leagueId));
+  // A hold that replaces an emailed claim always shows: the email named a move, so /home says it changed.
+  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !!h.changedFrom || !moved(h.leagueId));
   return { items, digest, holds };
 }
 
