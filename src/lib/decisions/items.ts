@@ -44,6 +44,7 @@ import {
   openingOffer,
   avgTeamLine,
   weekHeadline,
+  playoffHeadline,
   claimTitle,
   claimValue,
   claimDrop,
@@ -281,7 +282,7 @@ export interface DecisionDigest {
   results_week_label?: string;
   headline: string;
   subline: string;
-  /** "3-4 last week. Your playoff chances ..." or null when no league has a result. */
+  /** The email's week-table headline: the bracket line in the playoffs ("Week 15: alive in 2 leagues."), else "3-4 last week. Your playoff chances ...", or null. */
   week_summary: string | null;
   /** "8 teams changed their season. ..." or null when nothing shifted. */
   shifts_summary: string | null;
@@ -590,7 +591,8 @@ export function buildDecisionItems(args: { model: TradeDeskModel; season: string
       kicker: [m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).join(" · "),
       headline: heroHeadline(m),
       subline: heroSub(m),
-      week_summary: m.leagues.length ? weekHeadline(m) : null,
+      // The email's table headline, so a playoff week never reads "playoff chances fell" over title-chance rows.
+      week_summary: m.leagues.length ? (playoffHeadline(m) ?? weekHeadline(m)) || null : null,
       shifts_summary: emailedShifts.length ? shiftsHeadline(emailedShifts, m) : null,
     },
   };

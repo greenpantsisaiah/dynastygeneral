@@ -52,6 +52,11 @@ async function main() {
         const now = new Date(snap.captured_at);
         const inputs = await loadWeekInputs({ username, season: nfl.season, week: nfl.week, seasonType: nfl.season_type, now, logTag: "test", withCharacter: true });
         const d = composeWeekDecisions({ inputs, ownerName: username, tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims: null, emailedTrades: [], lineups: inputs.lineups });
+        if (inputs.leagues.some((l) => l.playoff)) {
+          // The header over a title-chance table never talks about playoff chances (merge seat on #762).
+          const ws = d.digest.week_summary;
+          check(`${username}: week summary is the bracket line, not "playoff chances"`, !/playoff chances/i.test(ws ?? ""), ws);
+        }
         const rows = d.items.filter((i): i is Extract<typeof i, { kind: "week_row" }> => i.kind === "week_row");
         for (const l of inputs.leagues) {
           if (!l.playoff) continue;
