@@ -60,6 +60,7 @@ import {
   buildOpportunityProfile,
   type PlayerSeasonStats,
 } from "@/lib/players/season-stats";
+import { wrTargetRanker } from "@/lib/players/opportunity-read";
 import { buildInflectionInputsFromHumanPlayer } from "@/lib/engine/inflection/build-inputs";
 import type { InflectionInputs } from "@/lib/engine/inflection/types";
 import type { TeamSignalsRow } from "@/lib/signals/schema";
@@ -291,6 +292,10 @@ export async function resolveEnrichedPlayers(
   // 6. Same-team-same-position index from the optional roster context.
   //    Without it, inflection same_team_same_position is empty (the
   //    successor / position-room signals degrade to neutral).
+  // WR-room target rank per season (issue #722), indexed once per batch.
+  const positionOf = (pid: string) => playersMap.get(pid)?.position ?? null;
+  const prevWrRank = wrTargetRanker(args.prevSeasonStats, positionOf);
+  const prevPrevWrRank = wrTargetRanker(args.prevPrevSeasonStats, positionOf);
   const teamPosIndex = args.rosterContext
     ? buildTeamPosIndex(args.rosterContext)
     : null;
@@ -425,6 +430,8 @@ export async function resolveEnrichedPlayers(
         prevPrevSeasonOpportunity: prevPrevStat
           ? buildOpportunityProfile(prevPrevStat)
           : null,
+        prevSeasonWrTargetRank: position === "WR" ? prevWrRank(id) : null,
+        prevPrevSeasonWrTargetRank: position === "WR" ? prevPrevWrRank(id) : null,
         careerCarries: career?.carries ?? null,
         careerTargets: career?.targets ?? null,
         draftPickOverall,

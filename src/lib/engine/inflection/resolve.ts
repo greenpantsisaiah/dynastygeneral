@@ -18,7 +18,7 @@
 
 import type { ActiveWindow } from "./detect";
 import { buildOpportunitySignal } from "./opportunity-signal";
-import { hadLeadRole } from "../../players/opportunity-read";
+import { hadLeadRole, wasTeamWr1 } from "../../players/opportunity-read";
 import {
   AGING_QB_SOURCED,
   AGING_RB_SOURCED,
@@ -460,17 +460,29 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
   });
 
   const { pA, pB } = blendPrior(0.35, signals, 0.4);
+  // Only a receiver who led his team's WR room in targets in one of the
+  // last two seasons gets "continued WR1 production" as his upside story;
+  // anyone else, or a receiver with no rank data, keeps the role he has
+  // (issue #722, the WR twin of #718).
+  const wr1 =
+    wasTeamWr1([p.prev_season_wr_target_rank, p.prev_prev_season_wr_target_rank]) === true;
+  const storyA = wr1 ? "Continued WR1 production" : "Keeps his role";
+  // The WR1 comparators are WR1 seasons; a receiver without that role
+  // keeps only the cliff side.
+  const wrComps = wr1
+    ? AGING_WR_COMPARATORS
+    : AGING_WR_COMPARATORS.filter((c) => c.story === "b");
   return {
     window: "aging_cliff_wr",
-    story_a_label: "Continued WR1 production",
+    story_a_label: storyA,
     story_b_label: "Cliff",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_WR_COMPARATORS,
-    headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, "Continued WR1", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued WR1 production", "Cliff", AGING_WR_COMPARATORS, signals),
+    comparators: wrComps,
+    headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, wr1 ? "Continued WR1" : storyA, "Cliff"),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, storyA, "Cliff", wrComps, signals),
   };
 }
 

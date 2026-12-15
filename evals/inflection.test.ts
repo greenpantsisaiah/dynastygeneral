@@ -36,6 +36,8 @@ import {
 } from "../src/lib/engine/inflection/comparators";
 import { buildInflectionsFromSnapshot } from "../src/lib/engine/inflection/from-snapshot";
 import type { LeagueSnapshot } from "../src/lib/strategy/league-state/snapshot";
+import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { wrTargetRanker, wasTeamWr1 } from "../src/lib/players/opportunity-read";
 import type { SleeperPlayer } from "../src/lib/sleeper/schemas";
 import type {
   OpportunityProfile,
@@ -656,6 +658,64 @@ async function run() {
     check("a lead back keeps his lead-back comparators", lead.comparators.some((c) => c.story === "a"));
     const unknown = resolveInflectionWindow("aging_cliff_rb", baseInputs({}));
     check("no role data claims no lead role", unknown.story_a_label === "Keeps his role", unknown.story_a_label);
+  }
+
+  console.log("\n── 11. WR1 story needs a WR1 role (issue #722) ──");
+  {
+    // Real rosters and NFL rooms from the izzydabomb snapshot; the target
+    // counts below are illustrative, not 2025 totals.
+    const real = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+    const players = new Map<string, SleeperPlayer>(
+      Object.entries(real.players as Record<string, SleeperPlayer>),
+    );
+    const agingWrIds = new Set<string>();
+    for (const L of real.leagues) {
+      for (const r of L.rosters as Array<{ owner_id: string | null; players: string[] | null }>) {
+        if (r.owner_id !== real.user.user_id) continue;
+        for (const id of r.players ?? []) {
+          const sp = players.get(id) as unknown as { position?: string; age?: number } | undefined;
+          if (sp?.position === "WR" && (sp.age ?? 0) >= 30) agingWrIds.add(id);
+        }
+      }
+    }
+    check("the snapshot holds Jakobi Meyers among the aging WRs", agingWrIds.has("5947") && agingWrIds.size >= 2, [...agingWrIds].join(","));
+    const snap = { rosters: [{ is_me: true, player_ids: [...agingWrIds] }] } as unknown as LeagueSnapshot;
+    const row = (id: string, team: string, targets: number): [string, PlayerSeasonStats] => [
+      id,
+      { player_id: id, pts_ppr: null, pts_half_ppr: null, pts_std: null, games_played: 17, carries: null, targets, receptions: null, rec_yards: null, rec_tds: null, air_yards: null, drops: null, rz_targets: null, off_snaps: null, team_off_snaps: null, team } as PlayerSeasonStats,
+    ];
+    const wrCard = (ctx: Awaited<ReturnType<typeof buildInflectionsFromSnapshot>>, id: string) =>
+      ctx.find((c) => c.player_id === id)?.resolutions.find((r) => r.window === "aging_cliff_wr");
+    const build = (prev?: Map<string, PlayerSeasonStats>, prevPrev?: Map<string, PlayerSeasonStats>) =>
+      buildInflectionsFromSnapshot({ snap, playersMap: players, playerSignalsMap: new Map(), teamSignalsMap: new Map(), playerHealthMap: new Map(), prevSeasonStats: prev, prevPrevSeasonStats: prevPrev });
+
+    // No rank data: no aging WR on the real rosters is offered WR1 production.
+    const bare = await build();
+    for (const id of agingWrIds) {
+      const card = wrCard(bare, id);
+      const name = (players.get(id) as unknown as { full_name: string }).full_name;
+      check(`${name}: no rank data, no WR1 story`, card != null && card.story_a_label === "Keeps his role" && !/WR1/.test(card.headline + card.league_chat_framing), card?.story_a_label);
+      check(`${name}: no WR1 comparators under Keeps his role`, card != null && card.comparators.every((c) => c.story === "b"));
+    }
+
+    // Meyers second in the JAX WR room (Brian Thomas Jr. ahead): no WR1.
+    const jaxSecond = new Map([row("5947", "JAX", 95), row("11631", "JAX", 120), row("9480", "JAX", 100)]);
+    const meyers2 = wrCard(await build(jaxSecond), "5947");
+    check("Meyers behind Brian Thomas Jr. in targets keeps his role", meyers2?.story_a_label === "Keeps his role", meyers2?.story_a_label);
+    // A TE leading the team does not take WR1 from the top WR.
+    const jaxTeLeads = new Map([row("5947", "JAX", 110), row("11631", "JAX", 100), row("9480", "JAX", 130)]);
+    const meyersTe = wrCard(await build(jaxTeLeads), "5947");
+    check("Meyers first among JAX WRs (TE Strange led the team) is WR1", meyersTe?.story_a_label === "Continued WR1 production" && meyersTe.headline.includes("Continued WR1"), meyersTe?.story_a_label);
+    check("a WR1 card keeps its WR1 comparators", meyersTe != null && meyersTe.comparators.some((c) => c.story === "a"));
+    // WR1 the season before counts (either of the last two seasons).
+    const meyersPrior = wrCard(await build(jaxSecond, jaxTeLeads), "5947");
+    check("WR1 in the season before last still reads WR1", meyersPrior?.story_a_label === "Continued WR1 production", meyersPrior?.story_a_label);
+
+    // The ranker: an unknown-position teammate counts against him.
+    const rank = wrTargetRanker(new Map([row("5947", "JAX", 90), row("zz-unknown", "JAX", 99)]), (id) => (players.get(id) as unknown as { position?: string } | undefined)?.position ?? null);
+    check("an unknown-position teammate with more targets ranks him 2nd", rank("5947") === 2, String(rank("5947")));
+    check("no season row: no rank", rank("11631") === null);
+    check("wasTeamWr1: [2, null] false, [null, 1] true, [] null", wasTeamWr1([2, null]) === false && wasTeamWr1([null, 1]) === true && wasTeamWr1([]) === null);
   }
 
   console.log(`\n${passed} passed · ${failed} failed`);

@@ -24,7 +24,7 @@
  * never a value-scale multiplier.
  */
 
-import type { OpportunityProfile } from "./season-stats";
+import type { OpportunityProfile, PlayerSeasonStats } from "./season-stats";
 
 /**
  * Role-quality snap share: the share of snaps in the games the player
@@ -66,6 +66,55 @@ export function hadLeadRole(
   const shares = profiles.map(roleSnapShare).filter((v): v is number => v != null);
   if (shares.length === 0) return null;
   return shares.some((v) => v >= LEAD_ROLE_SNAP_SHARE);
+}
+
+/**
+ * A receiver's rank in his team's WR room by targets for one season, from
+ * the Sleeper /stats rows (season-end team, full-season targets). The
+ * stats rows carry no position, so every teammate with targets counts
+ * against him unless `positionOf` knows the teammate is not a WR (a TE or
+ * back who led the team in targets does not take WR1 from him). Returns
+ * null when the season row, its team or its targets are missing.
+ *
+ * Index the season once with `wrTargetRanker(stats, positionOf)` and call
+ * it per player; the index is built on first use.
+ */
+export function wrTargetRanker(
+  stats: Map<string, PlayerSeasonStats> | undefined,
+  positionOf: (id: string) => string | null | undefined,
+): (playerId: string) => number | null {
+  let byTeam: Map<string, Array<{ id: string; targets: number }>> | null = null;
+  const index = () => {
+    if (byTeam) return byTeam;
+    byTeam = new Map();
+    for (const row of stats?.values() ?? []) {
+      if (!row.team || row.targets == null || row.targets <= 0) continue;
+      const pos = (positionOf(row.player_id) ?? "").toUpperCase();
+      if (pos && pos !== "WR") continue;
+      const list = byTeam.get(row.team) ?? [];
+      list.push({ id: row.player_id, targets: row.targets });
+      byTeam.set(row.team, list);
+    }
+    return byTeam;
+  };
+  return (playerId) => {
+    const row = stats?.get(playerId);
+    if (!row?.team || row.targets == null) return null;
+    const mates = index().get(row.team) ?? [];
+    return 1 + mates.filter((m) => m.id !== playerId && m.targets > row.targets!).length;
+  };
+}
+
+/**
+ * True when either of the last two seasons shows the receiver led his
+ * team's WR room in targets, false when the rank data shows he did not,
+ * null when neither season has a rank (the caller then claims no WR1
+ * role; issue #722: Jakobi Meyers was offered "Continued WR1 production").
+ */
+export function wasTeamWr1(ranks: Array<number | null | undefined>): boolean | null {
+  const known = ranks.filter((r): r is number => r != null);
+  if (known.length === 0) return null;
+  return known.some((r) => r === 1);
 }
 
 export type OpportunityTrend = "rising" | "falling" | "flat" | "single_season";
