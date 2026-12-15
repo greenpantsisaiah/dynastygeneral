@@ -21,7 +21,7 @@
  * bids are graded. Pure: build-brief passes everything in.
  */
 
-import { endSentence } from "@/lib/voice/end-sentence";
+import { beforeMark, endSentence } from "@/lib/voice/end-sentence";
 import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, emptySpotCostLine, projectedPtsLine, wontScoreLine } from "@/lib/roster/roster-room";
@@ -76,7 +76,7 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
 // "Keep X, projected for 7.2 points a week": the same number the card that cuts him for an empty spot prints.
 const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null, keepProjected?: string | null) =>
   // endSentence: "Keep Gregory Desrosiers Jr." ends on the name's own period, never "Jr.." (#695 class).
-  endSentence(`No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}`);
+  endSentence(`No claim in ${beforeMark(leagueName)}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}`);
 
 /**
  * A claim the engine checked and withdrew: the add would only be a stash and
@@ -122,6 +122,15 @@ export interface WaiverClaim {
   pickReason?: string | null;
   /** empty_slot: nobody healthy to start. stash: a starter is out but healthy players cover the spot, so the add is a value upgrade. thin: no starter-tier depth. */
   reasonKind: "empty_slot" | "stash" | "thin";
+  /** The league's team is still in this season's title race (set by the model, rankableClaims). A thin-room fix for such a team ranks above a stash. */
+  inTitleRace?: boolean;
+  /**
+   * thin only: Sleeper projects the add above a current starter at his position this week, the
+   * same starts-check that turns a thin upgrade into a stash (#750). Only such a claim ranks as a
+   * lineup fix (claimRank); unknown projections read false (incident #752: Mayfield 17.3 under
+   * Bryce Young's 19.1 was ranked as a title-race lineup fix).
+   */
+  startsThisWeek?: boolean;
   /** Value the add has over the drop (0-100 scale). */
   gain: number;
   /** "Waivers run Wed" style label, or null when the league does not say. */
@@ -305,6 +314,7 @@ export function waiverClaims(args: {
         add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
         reason,
         reasonKind: empty ? "empty_slot" : hurt ? "stash" : "thin",
+        startsThisWeek: !empty && !hurt && thin && startsNow,
         pickReason: hole?.c.id === add.id ? hole.reason : null,
         runsLabel: runs.label,
         faab: runs.faab,
@@ -393,7 +403,7 @@ export function waiverClaims(args: {
         add: { id: best.id, name: best.name, team: best.team, value: Math.round(bv) },
         keep: weakest ? { id: weakest.id, name: wName! } : null,
         kind: "checked",
-        line: `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${tail}.`,
+        line: `No claim in ${beforeMark(args.leagueName)}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${tail}.`,
       });
     }
   }
@@ -481,7 +491,7 @@ export function minClaimGain(addValue: number): number {
 export function tooCloseLine(a: { leagueName: string; addName: string; position: string; addValue: number; dropName: string | null; dropValue: number; gain: number }): string {
   const vs = a.dropName ? `${a.dropName} (${Math.round(a.dropValue)})` : "your weakest bench player";
   const better = a.gain < 1 ? `is no better than ${vs}` : `is only ${valuePts(a.gain)} better than ${vs}`;
-  return `No claim in ${a.leagueName.trim()}: ${a.addName} (${a.position}, ${valuePts(a.addValue)}) ${better}. A claim needs ${minClaimGain(a.addValue)}.`;
+  return `No claim in ${beforeMark(a.leagueName)}: ${a.addName} (${a.position}, ${valuePts(a.addValue)}) ${better}. A claim needs ${minClaimGain(a.addValue)}.`;
 }
 /**
  * A claim the engine made that the brief's cross-league cap (topClaims) left out. Without this line the
@@ -489,14 +499,22 @@ export function tooCloseLine(a: { leagueName: string; addName: string; position:
  * Football and Finders Keepers each had a claim, neither in the top MAX_EMAIL_CLAIMS, and no checked line).
  * It names the add, the drop and the gain, and why it is not this week's call.
  */
-export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain">, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain">>): string {
+export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"]; inTitleRace?: boolean; startsThisWeek?: boolean }, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"]; inTitleRace?: boolean; startsThisWeek?: boolean }>): string {
   const over = c.drop ? ` over ${c.drop.name} (${valuePts(c.drop.value)})` : "";
   // Compare like with like (#643): this gain against the weakest claim the brief names, by league and
   // number. A count of claims after "less than" is not a comparison and never prints.
   const bar = shown.length ? shown.reduce((lo, x) => (x.gain < lo.gain ? x : lo)) : null;
+  const gainWords = (g: number) => (Math.round(g) < 1 ? "under 1-point" : `${Math.round(g)}-point`);
+  // A claim the brief ranks first by kind (topClaims RANK: an empty spot, then a stash, then a room upgrade)
+  // says so, never "the same size" while the gains differ (design-qa round 3 on #739: 5 points "same size" as 4).
+  const outranks = bar && bar.reasonKind && c.reasonKind && claimRank(bar as Parameters<typeof claimRank>[0]) > claimRank(c as Parameters<typeof claimRank>[0]) && Math.round(c.gain) > Math.round(bar.gain);
+  const first = !bar?.reasonKind ? "" : bar.reasonKind === "empty_slot" ? "an empty starting spot" : claimRank(bar as Parameters<typeof claimRank>[0]) === 2 ? "a lineup fix for a team in the title race" : "a stash for a hurt starter";
+  const behind = c.reasonKind === "stash" ? "a stash" : "a room upgrade";
   const why = !bar
     ? ""
-    : Math.round(bar.gain) > Math.round(c.gain)
+    : outranks
+      ? `, more than the ${gainWords(bar.gain)} gain from ${bar.add.name} in ${bar.leagueName.trim()}, but the brief caps its claims and puts ${first} ahead of ${behind}`
+      : Math.round(bar.gain) > Math.round(c.gain)
       ? `, less than the ${Math.round(bar.gain) < 1 ? "under 1-point" : `${Math.round(bar.gain)}-point`} gain from claiming ${bar.add.name} in ${bar.leagueName.trim()}`
       : `, and the brief names a claim of the same size first, ${bar.add.name} in ${bar.leagueName.trim()} (${Math.round(bar.gain) < 1 ? "under 1-point" : `${Math.round(bar.gain)}-point`} gain)`;
   return `No claim in ${c.leagueName.trim()} this week: ${c.add.name} (${c.position}, ${valuePts(c.add.value)}) would gain ${valuePts(c.gain)}${over}${why}`.replace(/\.?$/, ".");
@@ -509,9 +527,20 @@ const valuePts = (n: number) => (Math.round(n) < 1 ? "under 1 value point" : cou
 export const MAX_EMAIL_CLAIMS = 2;
 /** A starting slot with nobody healthy to fill it always makes the email, past the cap (Isaiah, 2026-12-01: both 12 Man. TEs Out). */
 export const MAX_EMPTY_SLOT_CLAIMS = 4;
-const RANK: Record<WaiverClaim["reasonKind"], number> = { empty_slot: 2, stash: 1, thin: 0 };
+/**
+ * Claim order for the email cap: an empty starting spot, then a starting-room fix for a team still in the
+ * title race, then a stash for a hurt starter, then any other room upgrade. A playoff team wins this week's
+ * decision; a stash can wait (design-qa on #739: Imaginary Football, seed 1, lost a +5 QB fix to a +4
+ * Europa stash).
+ */
+export function claimRank(c: Pick<WaiverClaim, "reasonKind" | "inTitleRace" | "startsThisWeek">): number {
+  if (c.reasonKind === "empty_slot") return 3;
+  // A lineup fix changes the lineup: the add must start this week (#752), not only fill a thin room.
+  if (c.reasonKind === "thin" && c.inTitleRace && c.startsThisWeek) return 2;
+  return c.reasonKind === "stash" ? 1 : 0;
+}
 export function topClaims(all: WaiverClaim[]): WaiverClaim[] {
-  const sorted = [...all].sort((a, b) => RANK[b.reasonKind] - RANK[a.reasonKind] || b.gain - a.gain);
+  const sorted = [...all].sort((a, b) => claimRank(b) - claimRank(a) || b.gain - a.gain);
   const empty = sorted.filter((c) => c.reasonKind === "empty_slot").slice(0, MAX_EMPTY_SLOT_CLAIMS);
   const rest = sorted.filter((c) => c.reasonKind !== "empty_slot").slice(0, Math.max(0, MAX_EMAIL_CLAIMS - empty.length));
   return [...empty, ...rest];

@@ -195,6 +195,12 @@ async function main() {
   const mk = (n: string, kind: WaiverClaim["reasonKind"], gain: number) => ({ add: { name: n }, reasonKind: kind, gain }) as WaiverClaim;
   const top = topClaims([mk("a", "thin", 30), mk("b", "stash", 5), mk("c", "stash", 9)]);
   check("email shows at most 2 claims, injured starters first", top.map((c) => c.add.name).join() === "c,b");
+  // #739: a lineup fix for a team still in the title race beats a stash, but only when the add would
+  // start this week (#752: Mayfield projected under Bryce Young is no lineup fix and ranks as an upgrade).
+  const race = topClaims([{ ...mk("fix", "thin", 5), inTitleRace: true, startsThisWeek: true }, mk("freiermuth", "stash", 4), mk("other", "stash", 3)]);
+  check("a title-race lineup fix that starts outranks a stash", race.map((c) => c.add.name).join() === "fix,freiermuth", race.map((c) => c.add.name).join());
+  const bench = topClaims([{ ...mk("mayfield", "thin", 5), inTitleRace: true, startsThisWeek: false }, mk("freiermuth", "stash", 4), mk("other", "stash", 3)]);
+  check("a title-race thin add that would not start does not outrank a stash", bench.map((c) => c.add.name).join() === "freiermuth,other", bench.map((c) => c.add.name).join());
 
   // Isaiah, 2026-12-01: in 12 Man. both TEs were Out and the email said nothing about TE.
   const tf = new Map([F("t1", "Brock Bowers", "TE", "Out"), F("t2", "Backup TE", "TE", "IR"), F("r1", "RB1", "RB"), F("r2", "Bench RB", "RB"), F("r3", "Deep RB", "RB"), F("w2", "WR2", "WR"), F("fte", "Waiver TE", "TE")].map((f) => [f.id, f]));
@@ -361,7 +367,9 @@ async function main() {
     const dm = buildTradeDeskModel({ ownerName: "x", tier: "pro", resultsWeek: first.resultsWeek, leagues, seasonStartDate: ns.season_start_date, now });
     const stripped = brief.html.replace(new RegExp(`Week ${wk}, checked`, "gi"), "").replace(/Worth claiming/gi, "");
     check("QA fails a preview that drops an approved section", approvedSections(dm, brief.html).length === 0 && approvedSections(dm, stripped).length > 0, approvedSections(dm, stripped).join(" | "));
-    const claims = (leagues.flatMap((l) => l.waivers ?? []));
+    const { rankableClaims } = await import("../src/lib/email/trade-desk/model");
+    // The model ranks claims with each team's title-race state (claimRank), so the test does too.
+    const claims = rankableClaims(leagues);
     if (claims.length) check("waiver claims render as 'Worth claiming' with add and drop", brief.html.includes("Worth claiming") && topClaims(claims).every((c) => brief.text.includes(`Add ${c.add.name}`)));
 
     // design-qa round 2 on #317.
@@ -389,9 +397,11 @@ async function main() {
     const { allShifts, MAX_SHIFT_ROWS } = await import("../src/lib/email/trade-desk/render");
     const holdLines = [...(dm.claimHolds ?? []).map((h) => h.line)].filter((x) => /^No claim in .+ would gain/.test(x));
     check("#643: ranked-out lines never put a claim count after 'less than'", holdLines.every((x) => !/(less|smaller) than the (\d+ claims|claim) named/.test(x) && !/your leagues/.test(x)), holdLines.join(" | "));
-    check("#643: each ranked-out line compares a gain on both sides, with units", holdLines.every((x) => /would gain \d+ value points?.*(less than the (\d+|under 1)-point gain from claiming .+ in .+|and the brief names a claim of the same size first, .+ in .+ \((\d+|under 1)-point gain\))\.$/.test(x) || /would gain under 1 value point/.test(x) || /gain from claiming .+ in /.test(x)), holdLines.join(" | "));
+    check("#643: each ranked-out line compares a gain on both sides, with units", holdLines.every((x) => /would gain \d+ value points?.*(less than the (\d+|under 1)-point gain from claiming .+ in .+|and the brief names a claim of the same size first, .+ in .+ \((\d+|under 1)-point gain\))\.$/.test(x) || /would gain under 1 value point/.test(x) || /gain from claiming .+ in /.test(x) || /more than the (\d+|under 1)-point gain from .+ in .+, but the brief caps its claims/.test(x)), holdLines.join(" | "));
     const { rankedOutLine } = await import("../src/lib/email/trade-desk/waivers");
     const eqLine = rankedOutLine({ leagueName: "A", add: { name: "X Y", value: 10 } as never, drop: null, position: "WR", gain: 5 }, [{ leagueName: "12 Man.", add: { name: "Greg Dulcich" } as never, gain: 5 }]);
+    const kindLine = rankedOutLine({ leagueName: "Imaginary Football", add: { name: "Baker Mayfield", value: 12 } as never, drop: null, position: "QB", gain: 5, reasonKind: "thin" }, [{ leagueName: "Europa", add: { name: "Pat Freiermuth" } as never, gain: 4, reasonKind: "stash" }]);
+    check("#739: a larger gain cut by claim kind says the kind, never \"same size\"", !/same size/.test(kindLine) && /more than the 4-point gain from Pat Freiermuth in Europa, but the brief caps its claims and puts a stash for a hurt starter ahead of a room upgrade\.$/.test(kindLine), kindLine);
     check("#643: an equal-gain ranked-out line reads as a gain", /same size first, Greg Dulcich in 12 Man\. \(5-point gain\)\.$/.test(eqLine) && !/first \(5 value points\)/.test(eqLine), eqLine);
     // #647: an injured player who is the key injury on several rows prints once, and outlook moves lead.
     const shiftRows = allShifts(dm, Number.POSITIVE_INFINITY);

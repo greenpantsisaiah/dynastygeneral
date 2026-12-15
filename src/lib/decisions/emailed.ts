@@ -142,27 +142,114 @@ type PrevDb = {
 };
 
 /**
+ * Why an emailed trade can no longer be made, or null while it can (OR35,
+ * #727): the player the user sends must still be his, and the player he
+ * opens by asking for must still be on the named buyer's roster. Picks are
+ * not checked (Sleeper's traded picks are not in the league's player lists).
+ * Unknown rosters (no league, renamed buyer) read as still open. Returns the
+ * fact that changed ("Saquon Barkley is no longer on your roster.").
+ */
+export function emailedTradeOff(
+  t: TradeItem,
+  league: { myPlayerIds?: string[]; playersByManager?: Record<string, string[]> } | undefined,
+): string | null {
+  if (!league?.myPlayerIds) return null;
+  const leadId = t.id.split(":").pop() ?? "";
+  const lead = t.offer?.send?.[0] ?? "the player you were selling";
+  if (leadId && !league.myPlayerIds.includes(leadId)) return `${lead} is no longer on your roster.`;
+  const buyer = league.playersByManager?.[t.manager];
+  if (!buyer) return null;
+  const a = t.ask;
+  const opening = a ? (a.fair ?? a.great ?? a.floor) : null;
+  for (const p of [opening, opening?.plus]) {
+    if (!p || p.kind === "pick" || p.player_id.startsWith("pick:")) continue;
+    if (!buyer.includes(p.player_id)) return `${p.name} is no longer on ${t.manager}'s roster.`;
+  }
+  return null;
+}
+
+/**
+ * An emailed trade that today's rosters rule out, as one card in its league
+ * (/home and the league page render it with the claim holds): what the brief
+ * said, and the fact that changed.
+ */
+export interface EmailedTradeNote {
+  leagueId: string;
+  leagueName: string;
+  /** "trade Saquon Barkley to Mafew666 for Omar Cooper Jr." */
+  changedFrom: string;
+  line: string;
+  /** The Coach question the card's button asks. */
+  coachAsk: string;
+}
+
+const tradeSaid = (t: TradeItem) => {
+  const send = t.offer?.send?.length ? t.offer.send.join(" and ") : (t.title || "your player");
+  const receive = t.offer?.receive?.length ? ` for ${t.offer.receive.join(" and ")}` : "";
+  return `trade ${send} to ${t.manager}${receive}`;
+};
+
+/**
  * Pure overlay. For each league with a live (unexpired) emailed trade, the
  * newest emailed trade replaces the live trade and league call for that
- * league. The hero headline is rewritten only when the trade count moved.
+ * league, and the digest names the count and the earliest trade-by time.
+ * `offReason` re-checks each emailed trade against today's rosters: one that
+ * is off is not shown; its league keeps today's read (without the email chip)
+ * and gets a note saying what changed, logged `[emailed-trade:stale]`.
  */
 export function overlayEmailedTrades(args: {
   items: DecisionItem[];
   digest: DecisionDigest;
   emailed: TradeItem[];
   now: Date;
-}): { items: DecisionItem[]; digest: DecisionDigest } {
+  offReason?: (t: TradeItem) => string | null;
+}): { items: DecisionItem[]; digest: DecisionDigest; notes: EmailedTradeNote[] } {
   const byLeague = new Map<string, TradeItem>();
+  const decided = new Set<string>();
+  const off = new Map<string, { t: TradeItem; why: string }>();
   for (const t of args.emailed) {
     if (!t.league_id || !t.deadline || new Date(t.deadline).getTime() <= args.now.getTime()) continue;
-    if (!byLeague.has(t.league_id)) byLeague.set(t.league_id, t);
+    // The newest send per league decides; an older one never stands in for an off trade.
+    if (decided.has(t.league_id)) continue;
+    decided.add(t.league_id);
+    const why = args.offReason?.(t) ?? null;
+    if (why) {
+      console.warn("[emailed-trade:stale]", t.id, why);
+      off.set(t.league_id, { t, why });
+      continue;
+    }
+    byLeague.set(t.league_id, t);
   }
-  if (byLeague.size === 0) return { items: args.items, digest: args.digest };
-  const liveTrades = args.items.filter((i) => i.kind === "trade").length;
-  const kept = args.items.filter((i) => !(i.league_id && byLeague.has(i.league_id) && (i.kind === "trade" || i.kind === "league_call")));
+  // Today's read in a league whose emailed trade is off is not the email's: no "In Tuesday's email" chip.
+  const unmarked = off.size
+    ? args.items.map((i) =>
+        i.league_id && off.has(i.league_id) && (i.kind === "trade" || i.kind === "league_call") && i.delivery.emailed
+          ? ({ ...i, delivery: { emailed: false } } as DecisionItem)
+          : i,
+      )
+    : args.items;
+  const notes: EmailedTradeNote[] = [...off.values()].map(({ t, why }) => {
+    const league = (t.league_name ?? "").trim();
+    const live = unmarked.find((i): i is TradeItem => i.kind === "trade" && i.league_id === t.league_id);
+    const then = live
+      ? live.manager === t.manager
+        ? ` The trade card for ${league} has today's ask to ${t.manager}.`
+        : ` The trade card for ${league} is today's read.`
+      : "";
+    return {
+      leagueId: t.league_id!,
+      leagueName: league,
+      changedFrom: tradeSaid(t),
+      line: `That trade is off: ${why}${then}`,
+      coachAsk: `The brief said to ${tradeSaid(t)} in ${league}, but ${why.replace(/\.$/, "")}. What should I do now?`,
+    };
+  });
+  if (byLeague.size === 0) return { items: unmarked, digest: args.digest, notes };
+  const liveTrades = unmarked.filter((i) => i.kind === "trade").length;
+  const kept = unmarked.filter((i) => !(i.league_id && byLeague.has(i.league_id) && (i.kind === "trade" || i.kind === "league_call")));
   const items = [...kept, ...byLeague.values()];
   const trades = items.filter((i): i is TradeItem => i.kind === "trade");
-  if (trades.length === liveTrades) return { items, digest: args.digest };
+  if (trades.length === liveTrades) return { items, digest: args.digest, notes };
   const n = trades.length === 1 ? "1 trade" : `${trades.length} trades`;
   const first = [...trades].sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? ""))[0];
   const by = first?.deadline_label?.startsWith("Trade before ") ? first.deadline_label.slice("Trade before ".length) : null;
@@ -173,6 +260,7 @@ export function overlayEmailedTrades(args: {
       headline: by ? `${n} worth trying before ${by}.` : `${n} worth trying.`,
       subline: "Trades from your email stay here as emailed until their trade-by time.",
     },
+    notes,
   };
 }
 

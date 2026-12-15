@@ -165,7 +165,7 @@ console.log("\n── zero trades and closed-only states ──");
 const zero = compose(FIXTURES.zero_trades);
 check("0 trades: says so in the headline", zero.text.includes("No trades worth trying this week."));
 check("0 trades: explains the closed leagues", zero.text.includes("past the trade deadline or best ball"));
-check("0 trades: founder ask changes", zero.text.includes("What would you want this email to tell you next Tuesday?"));
+check("0 trades: founder ask is still a decision, never the old survey", !zero.text.includes("What would you want this email to tell you next Tuesday?") && /Reply (yes or no|sell or hold|fix or ride|with its name|with the player)\./.test(zero.text) && !/worth reading/i.test(zero.text));
 check("0 trades: subject is the week, not a card", zero.subject.startsWith("Week 11 is in"));
 check("closed leagues never show sell words", !/Sell now|Lean sell|Open the offer/.test(compose(FIXTURES.best_ball_only).text + compose(FIXTURES.past_deadline_only).text));
 
@@ -389,7 +389,8 @@ const offerHref = card0 ? decisionItemHref("https://dynastygeneral.app", card0.i
 check("Open the offer links to the same item on /home", !!card0 && dated.text.includes(`Open the offer to`) && dated.text.includes(offerHref) && dated.html.includes(offerHref.replace(/&/g, "&amp;")), offerHref);
 check("the email no longer sends the offer to the league trade page", !dated.text.includes("/trade?username") && !dated.html.includes("/trade?username"));
 const oneClosed = compose([FIXTURES.past_deadline_only[0]]);
-check("one closed league reads singular", oneClosed.text.includes("Your 1 league is past the trade deadline") && !oneClosed.text.includes("All 1 league"));
+// One league is named, never counted ("Your 1 league", Isaiah 2026-12-15).
+check("one closed league is named, not counted", oneClosed.text.includes(`${FIXTURES.past_deadline_only[0].leagueName.trim()} is past the trade deadline`) && !/All 1 league|Your 1 league/.test(oneClosed.text), oneClosed.text.split("\n").find((x) => /past the trade deadline/.test(x)));
 
 console.log("\n── mailing address from any env var name ──");
 const SAMPLE = "1 Sample Rd., Springfield, IL 62701";

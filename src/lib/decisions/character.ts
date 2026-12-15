@@ -24,7 +24,7 @@ import { roomCalls, type TeamBuild } from "@/lib/strategy/build/bands";
 import { fmtPct, printedPct } from "@/lib/email/trade-desk/league-week";
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
 import { managerLabel } from "@/lib/coach/league-identity";
-import { titleRace, type TitleRace } from "@/lib/strategy/verdict/title-race";
+import { isContending, titleRace, type TitleRace } from "@/lib/strategy/verdict/title-race";
 
 export interface RoomRead {
   position: string;
@@ -267,6 +267,22 @@ function bracketPhrase(b: NonNullable<LeagueCharacter["bracket"]>): string {
   }
 }
 
+/**
+ * Can this team still act on its rooms? Dynasty and keeper always can (next
+ * season starts now). A one-season league only while the team is in the
+ * title race: alive or on a bye in the bracket, or, before the playoffs, at
+ * or above an average team's title share (`isContending`). Asking an
+ * eliminated best-ball team to "fix" its TE room asks for a decision that
+ * does not exist (design-qa on #749).
+ */
+export function roomsActionable(c: LeagueCharacter): boolean {
+  if (c.kind === "dynasty" || c.kind === "keeper") return true;
+  if (c.bracket) return c.bracket.kind === "alive" || c.bracket.kind === "bye";
+  if (!c.me) return false;
+  const teams = c.weakest?.total ?? c.strongest?.total ?? 0;
+  return teams > 0 && isContending(c.me.title_pct, teams);
+}
+
 export function characterSentence(c: LeagueCharacter): string | null {
   const rooms = [c.strongest ? strongPhrase(c.strongest) : null, c.weakest ? weakPhrase(c.weakest) : null].filter((x): x is string => !!x);
   const roomText = rooms.join(", ");
@@ -340,6 +356,8 @@ export interface TeamTile {
   title: { pct: number; label: string } | null;
   best: RoomRead | null;
   thinnest: RoomRead | null;
+  /** The team can still act on its rooms (`roomsActionable`): the reply ask may name its thinnest room. */
+  roomsActionable?: boolean;
   rival: {
     manager: string;
     record: string;
@@ -386,6 +404,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
     title: me ? pct(me.title_pct) : bracketTitle != null ? pct(bracketTitle) : null,
     best: c.strongest,
     thinnest: c.weakest,
+    roomsActionable: roomsActionable(c),
     rival:
       me && r
         ? {

@@ -17,7 +17,6 @@
  *   Roast button = secondary, generates league-wide roast (Phase 2)
  */
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RosterLaneIdentity } from "@/components/league/roster-lane-identity";
 import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribution";
@@ -694,19 +693,8 @@ export function AarReport({
         </ol>
       </section>
 
-      <section className="rounded-md border border-border-soft bg-surface px-5 py-4 text-sm text-muted">
-        <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          Coming this offseason
-        </div>
-        <p className="mt-2">
-          Camp news alerts on your roster, mid-season check-in (October),
-          year-end retrospective (February). Each builds on the same AAR
-          shell, refreshed with real production data as the season unfolds.{" "}
-          <Link href="/pricing" className="text-accent hover:underline">
-            See Pro tier features →
-          </Link>
-        </p>
-      </section>
+      {/* No dated promises or Pro pitch here: those features are not built and nothing is gated (claims steward on #749, C-029). */}
+      <p className="text-sm text-muted">This report covers your draft. It does not update during the season yet.</p>
     </div>
   );
 }

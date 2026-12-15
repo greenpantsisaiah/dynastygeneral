@@ -305,8 +305,16 @@ export const PILLARS: Pillar[] = [
       "Says something the app or Coach contradicts.",
       "Leads with filler instead of the move.",
       "Shows a league the manager left, or misses one.",
+      "Gives a reader with one to three leagues counts instead of a read: \"your 1 league\", a builds map with no plan, no season plan for a redraft or best-ball team.",
     ],
     journeys: [
+      {
+        id: "brief-one-league-season-plan",
+        story: "A manager with only one redraft or best-ball league (Isaiah's 777. test account, Dec 15) opens the Tuesday brief in the regular season and in a bracket week.",
+        passes_when: "The league is named, never counted; it gets a season plan (plan name, where it stands in the title race, its strongest and thinnest room, one move or one hold) and the league page prints the same plan; no age map for a one-season reader; the content lint is clean.",
+        status: "live",
+        test: "evals/season-plan.test.ts",
+      },
       {
         id: "brief-every-league",
         story: "Isaiah's Tuesday brief, all his real leagues, at 390px and 680px.",
@@ -525,7 +533,15 @@ export const PILLARS: Pillar[] = [
         passes_when: "Coach names the same start and sit /home shows, and never says lineup data is not in its context.",
         status: "partial",
         test: "scripts/journeys/run.cjs",
-        gap: "Fixed by #392 (Dec 4: Coach opens with LeQuint Allen Jr. over Tank Bigsby). Runs nightly on production only; previews run signed out.",
+        gap: "Fixed by #392 (Dec 4: Coach opens with LeQuint Allen Jr. over Tank Bigsby). The real Coach answer is checked nightly on production only; every deployment stubs the answer, so no deployment spends model budget (Dec 15: one real question per deployment spent the whole $30 daily cap by 10 AM CT).",
+      },
+      {
+        id: "coach-budget-paused",
+        story: "Isaiah asks Coach a question after the day's model budget ran out (Dec 15: the route answered the raw code \"budget_exceeded\").",
+        passes_when: "At 390px and desktop the page says Coach is paused and the time it reopens, never a code, and the question is back in the box.",
+        status: "partial",
+        test: "scripts/journeys/run.cjs",
+        gap: "The journey stubs the 503 in the browser (no model call); evals/budget-paused.test.ts locks that every LLM route answers through budgetPausedBody and that the cap opens one incident instead of emailing the owner.",
       },
     ],
   },
