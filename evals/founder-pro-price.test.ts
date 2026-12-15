@@ -127,10 +127,10 @@ check("the reader uses the one flag unit", reader.includes(`flagOn("founder_pro_
 const welcomeArgs = { ownerName: "Sam", leagues: [], items: [], appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Main St" };
 const wOn = composeWelcomeBrief({ ...welcomeArgs, founderPro: true });
 const wOff = composeWelcomeBrief({ ...welcomeArgs, founderPro: false });
-check("welcome email carries C-028 when the offer is on", wOn.text.includes(c028) && wOn.html.includes("/pricing") && wOn.text.includes("/pricing"));
+check("welcome email carries the C-028 price lock and a checkout link when the offer is on", wOn.text.includes("Your price stays the same for as long as you keep it. First 100 accounts only.") && wOn.html.includes("/api/checkout?plan=pro_monthly") && wOn.text.includes("/api/checkout?plan=pro_monthly"));
 check("welcome email has no offer while it is off", !wOff.text.includes("Founder Pro") && !wOff.html.includes("Founder Pro"));
 const home = readFileSync("src/app/home/page.tsx", "utf8");
-check("/home shows the offer only when open and not Pro", home.includes(`founderProOpen() && user?.tier !== "pro"`) && home.includes("{showFounderPro && !founderProSoldOutNow ? <FounderProStrip /> : null}"));
+check("/home shows the offer only when open and not Pro", home.includes(`founderProOpen() && user?.tier !== "pro"`) && home.includes("{showFounderPro && !founderProSoldOutNow ? <FounderProStrip leagueCount={leagues.length} /> : null}"));
 
 console.log("One price line on every surface");
 function walk(dir: string): string[] {
@@ -316,7 +316,7 @@ console.log("Sold out and signed-out buyers (design-qa follow-ups on #394)");
   check("checkout accepts the sign-in GET", co.includes("export async function GET(") && co.includes("checkoutLoginPath(plan)"));
   const signIn = readFileSync("src/components/auth/email-sign-in.tsx", "utf8");
   check("password sign-in loads an /api/ next as a full page (one checkout session)", /next\.startsWith\("\/api\/"\)[\s\S]*window\.location\.assign\(next\)/.test(signIn));
-  check("/home hides the whole strip when sold out (no pitch for a seat nobody can buy)", !strip.includes("soldOut") && homeSrc.includes("!founderProSoldOutNow ? <FounderProStrip />"));
+  check("/home hides the whole strip when sold out (no pitch for a seat nobody can buy)", !strip.includes("soldOut") && homeSrc.includes("!founderProSoldOutNow ? <FounderProStrip leagueCount={leagues.length} />"));
   check("/pricing ticker says sold out when sold out", pricingSrc.includes('"Pricing · Founder Pro sold out"'));
   check("/pricing leads the card with the sold-out line", /soldOut \? \([\s\S]*soldOut \/>[\s\S]*\) : null\}\s*<ul/.test(pricingSrc));
   check("checkout refuses (no raw 500) when Stripe is not configured", co.includes('"[checkout:stripe-config]"') && /try \{\s*stripe = getStripe\(\);/.test(co));

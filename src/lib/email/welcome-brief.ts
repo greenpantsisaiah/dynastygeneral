@@ -23,14 +23,15 @@ import { esc, ordinal } from "@/lib/email/trade-desk/render";
 import { bannedCopy, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
-import { FOUNDER_PRO_LINES } from "@/lib/landing/pricing-includes";
+import { founderProCheckoutHref, founderProPitch } from "@/lib/billing/founder-pro-pitch";
+import { REPLY_HOW, replyAsk, thinnestRoom } from "@/lib/voice/reply-ask";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { tagEmailLinks } from "@/lib/email/link-source";
 
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-11-29.welcome7${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-15.welcome8${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -266,22 +267,24 @@ const briefLine = (shown: TeamTile[]) =>
       : "The weekly brief arrives every Tuesday with what to do next in each league."
     : "The weekly brief arrives every Tuesday during the season with the trades worth trying.";
 
-const founderLine = (n: number) =>
-  n === 0
-    ? "Once your league is connected, hit reply and tell me which team you care about most. I read every reply myself."
-    : n === 1
-    ? "What do you want to know about this team? Hit reply and tell me. I read every reply myself."
-    : "Which of these teams do you care about most? Hit reply and tell me. I read every reply myself.";
-
-/** C-028 + C-029 word for word (src/lib/landing/pricing-includes.ts). */
-const founderProLine = () => FOUNDER_PRO_LINES.map((l) => l.text).join(" ");
+/**
+ * The founder's close: a decision this reader faces, from a fact the email
+ * printed (shared rule, `replyAsk` in src/lib/voice/reply-ask.ts). Isaiah
+ * 2026-12-15 on the old "which team matters most" ask: "That CTA is weak."
+ */
+const founderLine = (n: number, shown: TeamTile[], firstCall: FirstCall | null) =>
+  replyAsk({
+    leagueCount: n,
+    trades: firstCall?.kind === "trade" ? 1 : 0,
+    call: !!firstCall && firstCall.kind === "league_call" && firstCall.actionable,
+    thinnest: thinnestRoom(shown.map((t) => (t.thinnest ? { leagueName: t.leagueName, ...t.thinnest } : null))),
+  });
 
 export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const tiles = welcomeTiles(a.leagues);
   const firstCall = pickFirstCall(a.items);
   const subject = welcomeSubject(tiles, firstCall, a.leagues.length);
   const home = `${a.appUrl.replace(/\/$/, "")}/home`;
-  const pricingUrl = `${a.appUrl.replace(/\/$/, "")}/pricing`;
   const shown = tiles.slice(0, WELCOME_TEAMS_SHOWN);
   const more = tiles.length - shown.length;
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
@@ -301,7 +304,13 @@ ${p(esc(sub), 15)}
 ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(tiles.slice(WELCOME_TEAMS_SHOWN).map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
     : "";
   const call = firstCall ? callHtml(firstCall, a.appUrl) : "";
-  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderLine(n))}</b>`, 15, C.ink2, 0)}${p(esc(briefLine(shown)), 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>${a.founderPro ? p(`${esc(founderProLine())} <a href="${esc(pricingUrl)}" style="color:${C.amber};font-weight:600;text-decoration:none;">See Founder Pro</a>`, 13, C.ink2, 12) : ""}`);
+  const ask = founderLine(n, shown, firstCall);
+  const pitch = founderProPitch(n);
+  const checkout = founderProCheckoutHref(a.appUrl, pitch.plan);
+  const proHtml = a.founderPro
+    ? `<div style="margin-top:16px;padding-top:14px;border-top:1px solid ${C.rule};">${kicker("Founder Pro", C.amber)}${p(`<b style="color:${C.ink};">${esc(pitch.head)}</b>`, 15, C.ink2, 6)}${p(esc(pitch.lines.join(" ")), 13, C.ink2, 6)}<div style="margin-top:12px;">${button(pitch.cta, checkout)}</div>${p(esc(pitch.terms), 11, C.mute, 8)}</div>`
+    : "";
+  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(ask)}</b>`, 15, C.ink2, 0)}${p(esc(REPLY_HOW), 13)}${p(esc(briefLine(shown)), 13, C.ink2, 6)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>${proHtml}`);
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Welcome to Dynasty General</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(subject)}</div>
@@ -343,8 +352,8 @@ ${hero}${teams}${call}${founder}
     if (firstCall.kind === "trade") out.push(firstCall.verdict);
     out.push(`Open it on your home: ${decisionItemHref(a.appUrl, firstCall.id)}`, "");
   }
-  out.push(founderLine(n), briefLine(shown), "Isaiah, founder", "");
-  if (a.founderPro) out.push(`${founderProLine()} See Founder Pro: ${pricingUrl}`, "");
+  out.push(ask, REPLY_HOW, briefLine(shown), "Isaiah, founder", "");
+  if (a.founderPro) out.push("FOUNDER PRO", pitch.head, pitch.lines.join(" "), `${pitch.cta}: ${checkout}`, pitch.terms, "");
   out.push(METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
   // Every link into our pages carries src=email_welcome (#365, tagEmailLinks).
