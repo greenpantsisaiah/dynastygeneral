@@ -199,7 +199,8 @@ export function lineupVoices(v: DropVoices | null | undefined, playing: Readonly
   if (!changed) return v;
   const base = agreement(v.call, kept);
   if (!benched.length) return { ...v, voices: kept, ...base };
-  const out = `The ${join(benched.map((r) => ANALYST[r.voice].name))}'s cut${benched.length > 1 ? "s start" : " starts"} this week, so ${benched.length > 1 ? "those reads are" : "that read is"} set aside.`;
-  const rest = kept.length ? (base.agree ? `${join(kept.map((r) => ANALYST[r.voice].name))} agree${kept.length === 1 ? "s" : ""} with the call.` : base.summary) : "";
+  // Phrased with no verb to agree in number (lint: count nouns go through countNoun).
+  const out = `Set aside: the ${join(benched.map((r) => ANALYST[r.voice].name))} read, which names a player who starts this week.`;
+  const rest = kept.length ? (base.agree ? `Same cut as the call: ${join(kept.map((r) => ANALYST[r.voice].name))}.` : base.summary) : "";
   return { ...v, voices: kept, agree: false, summary: [rest, out].filter(Boolean).join(" ") };
 }
