@@ -124,9 +124,11 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - Says something the app or Coach contradicts.
 - Leads with filler instead of the move.
 - Shows a league the manager left, or misses one.
+- Gives a reader with one to three leagues counts instead of a read: "your 1 league", a builds map with no plan, no season plan for a redraft or best-ball team.
 
 **Journeys.**
 
+- `brief-one-league-season-plan` (checked in CI, `evals/season-plan.test.ts`): A manager with only one redraft or best-ball league (Isaiah's 777. test account, Dec 15) opens the Tuesday brief in the regular season and in a bracket week. Passes when: The league is named, never counted; it gets a season plan (plan name, where it stands in the title race, its strongest and thinnest room, one move or one hold) and the league page prints the same plan; no age map for a one-season reader; the content lint is clean.
 - `brief-every-league` (partly checked, `evals/weekly-brief.test.ts`): Isaiah's Tuesday brief, all his real leagues, at 390px and 680px. Passes when: Every active league appears, each item is a move or a hold, every link opens that league, and nothing fails the content lint. Gap: Renders one user's snapshot as HTML; nobody's brief is opened in a phone-width browser in CI, and only one user is covered.
 - `brief-look-back` (checked in CI, `evals/look-back.test.ts`): The brief grades last week's calls. Passes when: Only final scores are graded, and a tied call reads as a tie.
 

@@ -158,16 +158,18 @@ async function main() {
   check("redraft and best ball leagues get no plan", oneSeason.length >= 3 && oneSeason.every((l) => !l.plan), oneSeason.map((l) => `${l.leagueName}:${l.plan ? "plan" : "none"}`).join(", "));
   check("each plan's distance reads the classifier it came from", leagues.filter((l) => l.plan).every((l) => l.plan!.distance.current === l.plan!.category));
 
-  const after = brief.html.slice(brief.html.indexOf("Your dynasty plans"));
+  // The izzydabomb account has dynasty and one-season leagues, so the section reads "Your plans" (Isaiah, 2026-12-15).
+  const after = brief.html.slice(brief.html.indexOf("Your plans"));
   const sec = after.slice(0, after.indexOf(`Week ${resultsWeek} across`) > 0 ? after.indexOf(`Week ${resultsWeek} across`) : undefined);
-  check("the brief carries a Your dynasty plans section", brief.html.includes("Your dynasty plans") && brief.text.includes("YOUR DYNASTY PLANS"));
+  check("the brief carries a Your plans section (dynasty and one-season leagues)", brief.html.includes("Your plans") && brief.text.includes("YOUR PLANS"));
   check("no raw category id or old label reaches the brief", !/REBUILDER|\brebuilder\b|win_now|\bbalanced\b|BALANCED/.test(brief.html + brief.text));
   const chips = [...sec.matchAll(/padding:2px 8px;border-radius:10px;background-color:#6D28D9;[^>]*>([^<]+)</g)].map((m) => m[1].replace(/&middot;/g, "·").replace(/&#39;/g, "'"));
-  check("every plan chip in the brief starts with a planName", chips.length >= 4 && chips.every((c) => Object.values(PLAN_NAME).some((n) => c.startsWith(n))), chips.join(" | "));
-  check("the brief maps one-season leagues out", /one-season leagues, so there is no plan to track/.test(brief.text));
+  const seasonNames = ["Title run", "Title game", "Champion", "Playoff team", "Bubble", "Long shot", "Season over"];
+  check("every plan chip in the brief starts with a planName or a season plan name", chips.length >= 4 && chips.every((c) => Object.values(PLAN_NAME).some((n) => c.startsWith(n)) || seasonNames.includes(c)), chips.join(" | "));
+  check("every one-season league gets a season plan, never 'no plan to track'", !/no plan to track/.test(brief.text) && oneSeason.every((l) => brief.text.includes(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `)));
   check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb&amp;src=email_brief#plan`)));
   check("every map and card cell with a background carries bgcolor", (sec.match(/<td[^>]*background-color/g) ?? []).every((t) => /bgcolor=/.test(t)) || !(sec.match(/<td[^>]*background-color/g) ?? []).length);
-  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-14.desk-drop-reason-empty-spot-keep-projection");
+  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-15.desk-season-plans-one-league");
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));
   check("no posture percent reaches the brief", !/confidence/i.test(sec));
 

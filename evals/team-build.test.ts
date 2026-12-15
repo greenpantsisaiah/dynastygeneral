@@ -115,7 +115,7 @@ async function main() {
   const at = brief.html.indexOf("How your teams are built");
   const sec = brief.html.slice(at, brief.html.indexOf("Open the map and tap a team", at) + 200);
   check("the brief carries the section and its text twin", at > 0 && brief.text.includes("HOW YOUR TEAMS ARE BUILT"));
-  check("the section comes before Your dynasty plans (plans read last, Isaiah 2026-12-07)", at < brief.html.indexOf("Your dynasty plans"));
+  check("the section comes before Your plans (plans read last, Isaiah 2026-12-07)", at < brief.html.indexOf("Your plans"));
   check("the image is the signed build map and links to the map on /home with the same payload", /<a href="https:\/\/dynastygeneral\.app\/home\?item=builds&amp;d=([A-Za-z0-9_-]+)&amp;s=([A-Za-z0-9_-]{22})&amp;src=email_brief#builds"[^>]*><img src="https:\/\/dynastygeneral\.app\/api\/img\/build-map\?d=\1&amp;s=\2"/.test(sec));
   check("the headline compares dynasty cores only, in years", /Youngest core: 12 Man\. \(24\.0 years\)\. Oldest: [^<]+ years\)\./.test(sec) && !/Oldest: 777\./.test(sec), sec.match(/Youngest[^<]*/)?.[0]);
   const { ROOMS_FOOTNOTE } = await import("../src/lib/strategy/build/bands");
@@ -141,9 +141,9 @@ async function main() {
   const { buildBuildsSection } = await import("../src/lib/email/trade-desk/builds");
   check("no leagues, no builds section", buildBuildsSection([]) === null);
   check("leagues without builds, no builds section", buildBuildsSection(leagues.map((l) => ({ ...l, builds: undefined }))) === null);
+  // A reader with only one-season leagues gets no map (age does not apply; the season plan prints the rooms), Isaiah 2026-12-15.
   const oneSeason = leagues.filter((l) => l.kind === "redraft" || l.kind === "best_ball").map((l) => ({ ...l, kind: "best_ball" as const }));
-  const bb = oneSeason.length ? buildBuildsSection(oneSeason) : null;
-  check("best ball only: the headline names a build line, never an age comparison", !!bb && !/Youngest core|Oldest/.test(bb.headline) && bb.headline.includes(oneSeason.find((l) => l.builds?.some((b) => b.isMe))!.builds!.find((b) => b.isMe)!.nameLine), bb?.headline);
+  check("one-season leagues only: no builds map", oneSeason.length > 0 && buildBuildsSection(oneSeason) === null);
 
   // Each label sits by its own dot (design-qa #441, 2026-12-05): no label box covers another named dot or label,
   // an unmoved label's nearest named dot is its own, and a moved label has a leader that crosses nothing named.

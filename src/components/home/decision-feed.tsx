@@ -41,7 +41,7 @@ const ordinal = (n: number) => {
 /** One cast everywhere: same names and colors as the email (off the red/green axis). */
 import { ANALYST } from "@/lib/decisions/analysts";
 import { lineupLeadHeadline } from "@/lib/decisions/home-headline";
-import { countNoun } from "@/lib/voice/count-noun";
+import { countNoun, acrossLeagues } from "@/lib/voice/count-noun";
 
 export { ANALYST };
 
@@ -382,7 +382,7 @@ export function WeekTable({
     <section className="rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
-          {weekLabel ?? `Week ${week}`} across your {countNoun(rows.length, "league")}
+          {weekLabel ?? `Week ${week}`} {acrossLeagues(rows.map((r) => r.league_name ?? r.title))}
         </h2>
         <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
           All my leagues →

@@ -6,6 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
+import { withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
 import type { TradeDeskModel } from "./model";
@@ -315,7 +316,8 @@ export function lintTradeDesk(args: {
 
   // Same sentence twice, analyst lines included: each card's analysts must
   // cite that league's own facts (desk1 review, 2026-11-26).
-  const dup = repeatedSentences(body, args.facts)[0];
+  // The hidden preheader repeats the subject on purpose; a league name ending in "." ("12 Man.") made it a full sentence that matched the hero.
+  const dup = repeatedSentences(visibleText(withoutHiddenPreheader(args.html)), args.facts)[0];
   if (dup) f.push(`sentence rendered twice: "${dup.slice(0, 80)}"`);
 
   const rendered = new Set(m.leagues.map((l) => l.leagueId));

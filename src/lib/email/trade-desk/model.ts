@@ -15,6 +15,7 @@
  *     least MIN_CARD_VALUE_KEPT value points.
  */
 
+import type { TitleField } from "@/lib/strategy/posture/season-plan";
 import { eliminatedRead, type OffseasonDrop } from "./eliminated";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import type { TeamBuild } from "@/lib/strategy/build/classify";
@@ -77,6 +78,12 @@ export interface DeskLeague {
    * Null only when the league's rules did not load.
    */
   tradeWindow?: TradeWindow | null;
+  /**
+   * Where this team's title chance ranks among the teams still able to win,
+   * and who leads the rest (season-plan.ts titleField): the bracket sim in the
+   * playoffs, the season sim before them. The one-season plan reads it.
+   */
+  titleField?: TitleField | null;
 }
 
 export interface DeskLookBack {

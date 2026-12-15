@@ -51,6 +51,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a string literal "Patient build" or "Win-now push" outside `plan.ts` (lint "no hardcoded plan name literal (use planName)"), a second ranks-to-plan rule, a confidence percent next to a plan.
 - **Bug class avoided**: 2026-12-05. The banner printed REBUILDER and BALANCED while /home printed Rebuilder, Balanced and the headline said Patient build; the tank lens said "Evaluate teardown" for a team that is not tearing down. Locked by `evals/dynasty-plans.test.ts` (real-league snapshot).
 
+### Season plan (redraft and best-ball leagues)
+
+- **Canonical**: `buildSeasonPlan(league, { claim, hold, named })`, `isOneSeasonKind(kind)`, `titleField(...)`, `roomsLine(build)` in `src/lib/strategy/posture/season-plan.ts`.
+- **Returns**: `SeasonPlanCard` = `{ name, means, standing, rooms, move }`. Name: Title run, Title game, Champion, Playoff team, Bubble, Long shot, Season over (bracket status first, else printed playoff odds). Standing: the bracket path (`playoffPath`, no numbers) and the title field in rank words (`titleStanding`), naming the rival. Rooms: strongest and thinnest starting room from `TeamBuild.rooms`. Move: the brief's claim, else its checked-waivers hold, plus who sets the lineup and against whom.
+- **Consumers**: the brief's plans section (`email/trade-desk/plans.ts`: "Your season plan" alone, "Your plans" with dynasty leagues), the league page card (`components/league/season-plan-card.tsx`, id `plan`). `DeskLeague.titleField` is set once in `build-brief.ts` from the bracket odds or the verdict's league odds.
+- **Rule**: a one-season league always gets a plan; it never reads "no plan to track". A reader whose leagues are all one-season gets no builds map (age means nothing when nothing carries over). One league is named, never counted (`acrossLeagues` / `yourLeagues` in `voice/count-noun.ts`).
+- **Anti-pattern**: a surface writing its own one-season strategy line, or "your 1 league".
+- **Bug class avoided**: 2026-12-15 Isaiah, a one-league 777. brief with no strategy, a meaningless build label and "across your 1 league". Locked by `evals/season-plan.test.ts` (real-league snapshot, each league alone, regular season and bracket week).
+
 ### Projected rookie-draft slot (where a held 1st lands)
 
 - **Canonical**: `projectedDraftSlots(rosters)` and `slotLabel(slot)` in `src/lib/players/future-picks.ts`
