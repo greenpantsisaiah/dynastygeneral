@@ -18,7 +18,7 @@
 
 import type { ActiveWindow } from "./detect";
 import { buildOpportunitySignal } from "./opportunity-signal";
-import { hadLeadRole } from "../../players/opportunity-read";
+import { hadLeadRole, hadWr1Season, WR1_FINISH } from "../../players/opportunity-read";
 import {
   AGING_QB_SOURCED,
   AGING_RB_SOURCED,
@@ -459,18 +459,48 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
     observation: "QB tier classification queued for v2.",
   });
 
-  const { pA, pB } = blendPrior(0.35, signals, 0.4);
+  // The finish that decides the upside story, shown so the label is
+  // checkable. It names the role, not evidence for either story: it moves
+  // neither the odds nor the evidence tally (design-qa on #741).
+  const evidence = [...signals];
+  const finishes = [
+    p.prev_season_wr_finish != null ? `WR${p.prev_season_wr_finish} last season` : null,
+    p.prev_prev_season_wr_finish != null ? `WR${p.prev_prev_season_wr_finish} the season before` : null,
+  ].filter((x): x is string => x != null);
+  if (finishes.length > 0) {
+    signals.push({
+      name: "Recent WR finish",
+      description: `Finish among NFL wide receivers in PPR points. A top-${WR1_FINISH} finish is a WR1 season.`,
+      confidence: "validated",
+      direction: "neutral",
+      observation: `${finishes.join(", ")} (PPR points).`,
+    });
+  }
+
+  const { pA, pB } = blendPrior(0.35, evidence, 0.4);
+  // Only a receiver with a WR1 season (a top-12 WR finish in PPR points)
+  // in one of the last two seasons gets "continued WR1 production" as his
+  // upside story; anyone else, or a receiver with no finish data, keeps
+  // the role he has (issue #722, the WR twin of #718).
+  const wr1 =
+    hadWr1Season([p.prev_season_wr_finish, p.prev_prev_season_wr_finish]) === true;
+  const storyA = wr1 ? "Continued WR1 production" : "Keeps his role";
+  // The WR1 comparators are WR1 seasons; a receiver without one
+  // keeps only the cliff side.
+  const wrComps = wr1
+    ? AGING_WR_COMPARATORS
+    : AGING_WR_COMPARATORS.filter((c) => c.story === "b");
   return {
     window: "aging_cliff_wr",
-    story_a_label: "Continued WR1 production",
+    story_a_label: storyA,
     story_b_label: "Cliff",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
-    confidence_summary: confidenceSummary(signals),
+    confidence_summary: confidenceSummary(evidence),
     signals,
-    comparators: AGING_WR_COMPARATORS,
-    headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, "Continued WR1", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued WR1 production", "Cliff", AGING_WR_COMPARATORS, signals),
+    comparators: wrComps,
+    headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, wr1 ? "Continued WR1" : storyA, "Cliff"),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, storyA, "Cliff", wrComps, signals),
   };
 }
 

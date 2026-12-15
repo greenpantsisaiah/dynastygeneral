@@ -256,6 +256,12 @@ async function run() {
         check(`${c.name}: chat text has no double period and no "(s)"`, !/\.\.|\.\)|\(s\)/.test(res?.league_chat_framing ?? ""), res?.league_chat_framing);
         check(`${c.name}: nothing on a "Keeps his role" card claims a lead role`, !/lead role|retains|behind him|Rushing title/i.test(html + (res?.league_chat_framing ?? "")));
       }
+      if (c.window === "aging_cliff_wr") {
+        // Issue #722: these rows carry no team, so there is no WR-room rank,
+        // and a receiver without a WR1 rank is not offered WR1 production.
+        check(`${c.name}: no WR1 rank, so no "Continued WR1 production" story`, res?.story_a_label === "Keeps his role" && !/WR1/.test(html + (res?.league_chat_framing ?? "")), res?.story_a_label);
+        check(`${c.name}: only cliff-side comparators under "Keeps his role"`, (res?.comparators ?? []).every((x) => x.story === "b"));
+      }
     }
   }
 

@@ -24,7 +24,7 @@
  * never a value-scale multiplier.
  */
 
-import type { OpportunityProfile } from "./season-stats";
+import type { OpportunityProfile, PlayerSeasonStats } from "./season-stats";
 
 /**
  * Role-quality snap share: the share of snaps in the games the player
@@ -66,6 +66,60 @@ export function hadLeadRole(
   const shares = profiles.map(roleSnapShare).filter((v): v is number => v != null);
   if (shares.length === 0) return null;
   return shares.some((v) => v >= LEAD_ROLE_SNAP_SHARE);
+}
+
+/**
+ * A WR1 season: a top-12 finish among all NFL wide receivers in PPR
+ * points (`WR1_FINISH`, one starter per team in a 12-team league, the
+ * usual meaning of "WR1" to a fantasy manager). PPR is the ranking basis
+ * whatever the league's scoring; reception scoring moves a few receivers
+ * across the line, not the read.
+ */
+export const WR1_FINISH = 12;
+
+/**
+ * A receiver's finish among NFL wide receivers by PPR points for one
+ * season of Sleeper /stats rows. The rows carry no position, so a row
+ * counts as a WR unless `positionOf` says otherwise (an unknown counts
+ * against him, which errs toward no WR1 claim). Pass `playerPosition`
+ * over the full Sleeper players blob so every league reads the same
+ * finish. Returns null when the season row or its points are missing.
+ * The sorted WR list is built on first use.
+ */
+export function wrFinishRanker(
+  stats: Map<string, PlayerSeasonStats> | undefined,
+  positionOf: (id: string) => string | null | undefined,
+): (playerId: string) => number | null {
+  let points: number[] | null = null;
+  const index = () => {
+    if (points) return points;
+    points = [];
+    for (const row of stats?.values() ?? []) {
+      if (row.pts_ppr == null || row.pts_ppr <= 0) continue;
+      const pos = positionOf(row.player_id);
+      if (pos && pos.toUpperCase() !== "WR") continue;
+      points.push(row.pts_ppr);
+    }
+    return points;
+  };
+  return (playerId) => {
+    const pts = stats?.get(playerId)?.pts_ppr;
+    if (pts == null || pts <= 0) return null;
+    return 1 + index().filter((p) => p > pts).length;
+  };
+}
+
+/**
+ * True when either of the last two seasons was a WR1 finish (top
+ * `WR1_FINISH` WRs in PPR points), false when the finishes show none,
+ * null when neither season has a finish (the caller then claims no WR1
+ * production; issue #722: Jakobi Meyers, WR19 in 2024 and WR32 in 2025,
+ * was offered "Continued WR1 production").
+ */
+export function hadWr1Season(finishes: Array<number | null | undefined>): boolean | null {
+  const known = finishes.filter((r): r is number => r != null);
+  if (known.length === 0) return null;
+  return known.some((r) => r <= WR1_FINISH);
 }
 
 export type OpportunityTrend = "rising" | "falling" | "flat" | "single_season";
