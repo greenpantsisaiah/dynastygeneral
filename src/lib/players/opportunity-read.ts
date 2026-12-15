@@ -47,6 +47,27 @@ export function roleSnapShare(p: OpportunityProfile | null | undefined): number 
 const SNAP_SHARE_MATERIAL_DELTA = 0.07;
 const TARGETS_PG_MATERIAL_DELTA = 1.0;
 
+// A lead role: the player was on the field for at least half of his
+// team's snaps in the games he played. This is the structural definition
+// of a featured back or a primary receiver (the other half goes to the
+// rest of the room), not a value cutoff. A window that frames a player's
+// upside as "continued lead role" must see this first (issue #718:
+// Justice Hill, 47 and 18 carries, was offered a "continued lead role").
+export const LEAD_ROLE_SNAP_SHARE = 0.5;
+
+/**
+ * True when either of the last two seasons shows a lead role, false when
+ * the role data shows none, null when neither season has role data (the
+ * caller then claims no lead role, it does not assume one).
+ */
+export function hadLeadRole(
+  profiles: Array<OpportunityProfile | null | undefined>,
+): boolean | null {
+  const shares = profiles.map(roleSnapShare).filter((v): v is number => v != null);
+  if (shares.length === 0) return null;
+  return shares.some((v) => v >= LEAD_ROLE_SNAP_SHARE);
+}
+
 export type OpportunityTrend = "rising" | "falling" | "flat" | "single_season";
 
 export type OpportunityRead = {

@@ -18,6 +18,7 @@
 
 import type { ActiveWindow } from "./detect";
 import { buildOpportunitySignal } from "./opportunity-signal";
+import { hadLeadRole } from "../../players/opportunity-read";
 import {
   AGING_QB_SOURCED,
   AGING_RB_SOURCED,
@@ -184,25 +185,43 @@ function blendPrior(priorA: number, signals: InflectionSignal[], blend: number):
   return { pA, pB };
 }
 
+// Year-over-year volume trend (carries or targets) on RELATIVE change, so a
+// backup's 47 to 18 carries (down 62%) and a bellcow's 260 to 242 (down 7%)
+// are not read alike (issue #718: both used to be "Stable workload" under
+// fixed count cutoffs). Inside the band is noise; past it the label says
+// what was measured and by how much. FIXME: the band is a judgment call
+// (no canonical yet); stats-steward to measure season-to-season volume
+// noise by position.
+const VOLUME_STABLE_BAND = 0.1;
+
+function volumeTrend(
+  prevPrev: number,
+  prev: number,
+  unit: "Carries" | "Targets",
+): { direction: InflectionSignal["direction"]; observation: string } {
+  const base = `${unit} ${prevPrev} to ${prev}`;
+  if (prevPrev <= 0) {
+    return prev > 0
+      ? { direction: "story_a", observation: `${base}, up from none.` }
+      : { direction: "neutral", observation: `${base}.` };
+  }
+  const change = (prev - prevPrev) / prevPrev;
+  const pctText = `${Math.round(Math.abs(change) * 100)}%`;
+  if (change <= -VOLUME_STABLE_BAND) return { direction: "story_b", observation: `${base}, down ${pctText}.` };
+  if (change >= VOLUME_STABLE_BAND) return { direction: "story_a", observation: `${base}, up ${pctText}.` };
+  return {
+    direction: "neutral",
+    observation: change === 0 ? `${base}, unchanged.` : `${base}, ${change < 0 ? "down" : "up"} ${pctText} (within ${Math.round(VOLUME_STABLE_BAND * 100)}%).`,
+  };
+}
+
 function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
   const signals: InflectionSignal[] = [];
 
   const prev = p.prev_season_carries;
   const prevPrev = p.prev_prev_season_carries;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    let direction: InflectionSignal["direction"];
-    let observation: string;
-    if (delta <= -50) {
-      direction = "story_b";
-      observation = `Carries dropped ${Math.abs(delta)} year over year (${prevPrev} to ${prev}).`;
-    } else if (delta >= 30) {
-      direction = "story_a";
-      observation = `Carries up ${delta} year over year (${prevPrev} to ${prev}).`;
-    } else {
-      direction = "neutral";
-      observation = `Stable workload (${prevPrev} to ${prev} carries).`;
-    }
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Carries");
     signals.push({
       name: "Workload trend",
       description: "Year-over-year change in rushing carries (touches).",
@@ -289,7 +308,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger RB at same position.",
       confidence: "validated",
       direction: "story_a",
-      observation: "No younger RB on the roster; veteran retains the lead role.",
+      observation: "No younger RB on his team's roster behind him.",
     });
   }
 
@@ -318,17 +337,24 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
   });
 
   const { pA, pB } = blendPrior(0.4, signals, 0.4);
+  // Only a back the role data shows as a lead back gets "continued lead
+  // role" as his upside story; a committee back or a backup (or a back with
+  // no role data) keeps the role he has (issue #718).
+  const storyA =
+    hadLeadRole([p.prev_season_opportunity, p.prev_prev_season_opportunity]) === true
+      ? "Continued lead role"
+      : "Keeps his role";
   return {
     window: "aging_cliff_rb",
-    story_a_label: "Continued lead role",
+    story_a_label: storyA,
     story_b_label: "Cliff",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
     confidence_summary: confidenceSummary(signals),
     signals,
     comparators: AGING_RB_COMPARATORS,
-    headline: composeHeadline(p.player_name, "RB end-of-career risk window", pA, pB, "Continued lead role", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued lead role", "Cliff", AGING_RB_COMPARATORS, signals),
+    headline: composeHeadline(p.player_name, "RB end-of-career risk window", pA, pB, storyA, "Cliff"),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, storyA, "Cliff", AGING_RB_COMPARATORS, signals),
   };
 }
 
@@ -338,19 +364,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
   const prev = p.prev_season_targets;
   const prevPrev = p.prev_prev_season_targets;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    let direction: InflectionSignal["direction"];
-    let observation: string;
-    if (delta <= -20) {
-      direction = "story_b";
-      observation = `Targets dropped ${Math.abs(delta)} year over year (${prevPrev} to ${prev}).`;
-    } else if (delta >= 15) {
-      direction = "story_a";
-      observation = `Targets up ${delta} year over year (${prevPrev} to ${prev}).`;
-    } else {
-      direction = "neutral";
-      observation = `Stable target share (${prevPrev} to ${prev}).`;
-    }
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Targets");
     signals.push({
       name: "Target trend",
       description: "Year-over-year change in receiving targets.",
@@ -449,15 +463,13 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
   const prev = p.prev_season_targets;
   const prevPrev = p.prev_prev_season_targets;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    const direction: InflectionSignal["direction"] =
-      delta <= -15 ? "story_b" : delta >= 10 ? "story_a" : "neutral";
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Targets");
     signals.push({
       name: "Target trend",
       description: "Year-over-year target change.",
       confidence: "validated",
       direction,
-      observation: `Targets ${prevPrev} to ${prev} (delta ${delta}).`,
+      observation,
     });
   } else {
     signals.push({

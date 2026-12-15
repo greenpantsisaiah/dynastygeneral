@@ -612,6 +612,46 @@ async function run() {
     }
   }
 
+  console.log("\n── 10. Volume trends are relative; lead role needs role data (issue #718) ──");
+  {
+    const trend = (pos: "RB" | "WR" | "TE", a: number, b: number) => {
+      const isRb = pos === "RB";
+      const r = resolveInflectionWindow(
+        "aging_cliff_" + pos.toLowerCase() as "aging_cliff_rb",
+        baseInputs({
+          position: pos,
+          age: 31,
+          prev_prev_season_carries: isRb ? a : null,
+          prev_season_carries: isRb ? b : null,
+          prev_prev_season_targets: isRb ? null : a,
+          prev_season_targets: isRb ? null : b,
+        }),
+      );
+      return r.signals.find((x) => x.name === (isRb ? "Workload trend" : "Target trend"));
+    };
+    const grid: Array<[ "RB" | "WR" | "TE", number, number, string, string]> = [
+      ["RB", 47, 18, "story_b", "Carries 47 to 18, down 62%."],
+      ["RB", 260, 242, "neutral", "Carries 260 to 242, down 7% (within 10%)."],
+      ["RB", 200, 260, "story_a", "Carries 200 to 260, up 30%."],
+      ["WR", 129, 110, "story_b", "Targets 129 to 110, down 15%."],
+      ["WR", 120, 120, "neutral", "Targets 120 to 120, unchanged."],
+      ["TE", 80, 95, "story_a", "Targets 80 to 95, up 19%."],
+      ["TE", 0, 30, "story_a", "Targets 0 to 30, up from none."],
+    ];
+    for (const [pos, a, b, dir, obs] of grid) {
+      const sig = trend(pos, a, b);
+      check(`${pos} ${a} to ${b}: ${dir}, "${obs}"`, sig?.direction === dir && sig?.observation === obs, `${sig?.direction} ${sig?.observation}`);
+      check(`${pos} ${a} to ${b}: no "Stable" or "target share" label`, !/Stable|target share/i.test(sig?.observation ?? ""));
+    }
+    const prof = (share: number) => ({ snap_share: share, snap_share_in_games_played: share } as unknown as OpportunityProfile);
+    const lead = resolveInflectionWindow("aging_cliff_rb", baseInputs({ prev_season_opportunity: prof(0.62), prev_prev_season_opportunity: prof(0.7) }));
+    check("a back with a 62% snap share keeps the \"Continued lead role\" story", lead.story_a_label === "Continued lead role" && lead.headline.includes("Continued lead role"), lead.story_a_label);
+    const backup = resolveInflectionWindow("aging_cliff_rb", baseInputs({ prev_season_opportunity: prof(0.22), prev_prev_season_opportunity: prof(0.31) }));
+    check("a backup (22% and 31% snaps) is not offered a lead role", backup.story_a_label === "Keeps his role" && !/lead role/i.test(backup.headline + backup.league_chat_framing), backup.story_a_label);
+    const unknown = resolveInflectionWindow("aging_cliff_rb", baseInputs({}));
+    check("no role data claims no lead role", unknown.story_a_label === "Keeps his role", unknown.story_a_label);
+  }
+
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed > 0) process.exit(1);
 }
