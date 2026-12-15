@@ -1,0 +1,71 @@
+Subject: 6 decisions today.
+
+DYNASTY GENERAL · GAME DAY
+
+izzydabomb · Week 15 · Sat Dec 19
+4 lineup moves, the first by 7:20 PM CT.
+Then one Sun 10:30 AM inactives check for 1 game-time call. Also open: 2 waiver claims.
+
+YOUR MOVES (Analysts split on 2 calls)
+
+1. LINEUPS: 4 moves now, 1 check at Sun 10:30 AM
+  Win or go home. Playoff games in Imaginary Football and 777.: lose and that season is over. Every point counts, so set each lineup for points.
+    Playoff round 1: win and you advance, lose and you are out. (777.)
+    Playoff round 1: win and you advance, lose and you are out. (Imaginary Football)
+    Consolation game: the title is decided elsewhere. (12 Man.)
+    Consolation game: the title is decided elsewhere. (Dynasty Disasters)
+    Consolation game: the title is decided elsewhere. (Europa)
+  1) Dynasty Disasters, by 7:20 PM CT: Start Adonai Mitchell over Sam Roush. Sleeper projects Mitchell for 8.2 points, Roush for 3.9.
+     Fix Dynasty Disasters: https://www.dynastygeneral.app/lineup/1315790476086878208?u=izzydabomb&src=email_game_day
+  2) Imaginary Football, by Sun 12:00 PM CT: Start Braelon Allen over Raheim Sanders. Sleeper projects Allen for 8.2 points, R. Sanders for 3.6.
+     Fix Imaginary Football: https://www.dynastygeneral.app/lineup/1389362598062850048?u=izzydabomb&src=email_game_day
+  3) Europa, by Sun 12:00 PM CT: Replace Sione Vaki with free agent Samaje Perine (CIN RB, projected 10.6 points this week). Vaki is listed Out in Sleeper. Dowdle, your best healthy fit on the bench, is projected 8.4.
+     Fix Europa: https://www.dynastygeneral.app/lineup/1392780792911888384?u=izzydabomb&src=email_game_day
+  4) Dynasty Disasters, by Sun 12:00 PM CT: Start Brenton Strange over Mike Washington Jr. Sleeper projects Strange for 7.9 points, M. Washington Jr. for 4.7; they average 8.7 and 3.9 a game.
+     Fix Dynasty Disasters: https://www.dynastygeneral.app/lineup/1315790476086878208?u=izzydabomb&src=email_game_day
+  Inactives check, Sun 10:30 AM CT (only act if a player is ruled out):
+    If Caleb Douglas is ruled out: Imaginary Football, start Cam Skattebo (auto-subs are on, so Sleeper can swap him in if Caleb Douglas is ruled inactive); 12 Man., start George Pickens (auto-subs are on, so Sleeper can swap him in if Caleb Douglas is ruled inactive).
+    Add the Sun 10:30 AM check to Google Calendar: https://calendar.google.com/calendar/render?action=TEMPLATE&text=Week+15+inactives+check+%28Dynasty+General%29&dates=20261220T163000Z%2F20261220T164500Z&details=If+Caleb+Douglas+is+ruled+out%3A+Imaginary+Football%2C+start+Cam+Skattebo%3B+12+Man.%2C+start+George+Pickens.
+    Apple / Outlook: https://www.dynastygeneral.app/api/calendar/ics?t=Week+15+inactives+check+%28Dynasty+General%29&d=20261220T163000Z%2F20261220T164500Z&n=If+Caleb+Douglas+is+ruled+out%3A+Imaginary+Football%2C+start+Cam+Skattebo%3B+12+Man.%2C+start+George+Pickens.
+  Where the analysts split: In 12 Man., keep Konata Mumpfield in over Emmett Johnson. 3 of Emmett Johnson's 13 games came while Kenneth Walker III was out; with Kenneth Walker III playing he averages 6.7 points a game over 10 games, and Walker is back this week. In 777., keep Rico Dowdle in over Emmett Johnson. 3 of Emmett Johnson's 5 games came while Kenneth Walker III was out; with Kenneth Walker III playing he averages 3.4 points a game over 2 games, and Walker is back this week.
+  Close calls (your call, not a move):
+    12 Man., FLEX, locks Sun 12:00 PM: Cameron starts at 6.6 points expected, Fields is on your bench at 7.4. Sleeper projects Fields 7.4 and Cameron 5.9. Fields scores more 55% of the time. The 0.8-point edge is under the 2 points the engine needs to call a move.
+    Europa, superflex, locks Sun 12:00 PM: Sanders starts at 13.8 points expected, Richardson Sr. is on your bench at 15.5. Sleeper projects Richardson Sr. 15.5 and Sanders 13.8. Richardson Sr. scores more 55% of the time. The 1.7-point edge is under the 2 points the engine needs to call a move.
+    Imaginary Football, QB, locks Sun 12:00 PM: Cousins starts at 17.8 points expected, Young is on your bench at 18.7. Sleeper projects Young 19.1 and Cousins 18.3. Young scores more 55% of the time. The 0.9-point edge is under the 2 points the engine needs to call a move.
+    Europa, FLEX, locks Sun 12:00 PM: Meyers starts at 9.4 points expected, Addison is on your bench at 9.6. Sleeper projects Addison 9.8 and Meyers 8.8. A coin flip (50%). Either is fine.
+    Imaginary Football, WR, locks Sun 12:00 PM: Nabers starts at 11.7 points expected, Lamb is on your bench at 15.7 if he plays. Sleeper projects Lamb 15.5 and Nabers 11.7. Lamb is Questionable: counting a 7 in 10 chance he plays, he is worth 11.1, so Nabers stays in. Check his status Sun at 1:55 PM CT.
+  Already optimal: 777.
+
+2. WAIVERS: 2 claims from this week's brief are still open
+  Dynasty Disasters: Add Reggie Virgil, drop Isaiah Williams. Still a free agent. Jayden Higgins is on IR, but you still have 9 healthy WRs for 3 starting spots, so Reggie Virgil is a value stash, not a lineup fix.
+  Imaginary Football: Add Baker Mayfield, drop Raheim Sanders. Still a free agent. None of your QBs rank among the league's starting QBs by value (your best is Bryce Young).
+  Free agents lock at each player's kickoff. Injury pickups are in the inactives check.
+
+3. TRADES: open in 1 of 8 leagues, nothing worth sending
+  Imaginary Football has no deadline and no trade worth trying. The other 7 are past the deadline.
+
+ROOT FOR, ROOT AGAINST (games not yet started)
+  Root for:
+    Sam LaPorta (DET, Sun 7:20 PM CT): starts for you in 3 leagues
+    Brenton Strange (JAX, Sun 12:00 PM CT): starts for you in 2 leagues
+    Caleb Douglas (MIA, Sun 12:00 PM CT): starts for you in 2 leagues
+    Tampa Bay defense (TB, Sun 12:00 PM CT): starts for you in 2 leagues
+    Jaxon Smith-Njigba (SEA, 4:00 PM CT): starts for you in Europa
+  Root against:
+    Brock Bowers (LV, Sun 3:25 PM CT): starts against you in 3 leagues
+    Bucky Irving (TB, Sun 12:00 PM CT): starts against you in 2 leagues
+    Chase Brown (CIN, Sun 12:00 PM CT): starts against you in 2 leagues
+    Emeka Egbuka (TB, Sun 12:00 PM CT): starts against you in 2 leagues
+    Tee Higgins (CIN, Sun 12:00 PM CT): starts against you in 2 leagues
+  One dot per league. Plus 28 more for you, 22 against.
+
+What's one decision you're stuck on before kickoff?
+Hit reply and I'll read it, or ask Coach now for an answer in a minute.
+Ask Coach: https://www.dynastygeneral.app/leagues/1392780792911888384/coach?username=izzydabomb&src=email_game_day
+Isaiah, founder
+
+Not in this email: Smells like jabroni spirit (best ball sets itself), The Final Countdown (playoff bye; your round 2 game is week 16), Finders Keepers 🏈🔐 (out of the playoffs; the offseason read is in the brief on Tue Dec 22).
+Playoff games come from each league's Sleeper bracket. Points per game are this season's Sleeper scores.
+Player market values from FantasyCalc (https://fantasycalc.com).
+Unsubscribe: https://www.dynastygeneral.app/api/email/unsubscribe?preview=1
+Dynasty General · 1 Sample Street, Chicago, IL (sample render)
