@@ -149,7 +149,13 @@ export function composeWeekDecisions(args: {
   const pinned = pinEmailedClaims({ model, emailed: args.emailedClaims });
   const live = buildDecisionItems({ model: pinned, season: args.season });
   const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
-  const items = overlaid.items;
+  // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
+  const notes = args.lineups?.claimNotes ?? [];
+  const items = overlaid.items.map((i) => {
+    if (i.kind !== "claim") return i;
+    const n = notes.find((x) => x.leagueId === i.league_id && x.addName === i.claim.add.name);
+    return n ? { ...i, reason: `${i.reason} ${n.note}` } : i;
+  });
   // The label reads the real clock: on Sunday the "ahead" week is being played (#256).
   const digest: DecisionDigest = {
     ...overlaid.digest,
