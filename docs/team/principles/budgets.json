@@ -4,17 +4,17 @@
   "surfaces": {
     "email": {
       "screens": {
-        "ceiling": 7.6,
-        "measured": 7.5,
-        "measured_at": "2026-12-14",
-        "note": "Grew from 6.7 on 2026-12-03 while nothing measured it. Held at the 2026-12-14 value."
+        "ceiling": 6.8,
+        "measured": 6.7,
+        "measured_at": "2026-12-15",
+        "note": "Re-measured 2026-12-15 when the committed real-league snapshot moved to the week 15 playoff capture (main, Dec 15); was 7.5 on the week 14 capture. Grew from 6.7 on 2026-12-03 while nothing measured it."
       },
       "long_paragraphs": {
-        "ceiling": 9,
-        "measured": 9,
-        "measured_at": "2026-12-14",
+        "ceiling": 11,
+        "measured": 11,
+        "measured_at": "2026-12-15",
         "words": 30,
-        "note": "Grew from 6 on 2026-12-03. Held at the 2026-12-14 value."
+        "note": "Re-measured 2026-12-15 on the week 15 playoff snapshot: the playoff and offseason holds (trade window reopen dates, checked-waivers lines) run longer than week 14's lines; was 9 on the week 14 capture, 6 on 2026-12-03."
       },
       "first_screen_move": {
         "known_open": "first screen of the 390px brief names claims but no day and CT time (2026-12-14); the weekly ceiling PR owns it"

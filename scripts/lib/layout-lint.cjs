@@ -54,6 +54,27 @@ function layoutLint(opts) {
     return true;
   };
 
+  // The box an element's ancestors let it draw in: the intersection of every
+  // ancestor that clips its overflow (null when nothing clips).
+  const clipOf = (el) => {
+    let c = null;
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+      const r = a.getBoundingClientRect();
+      const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      c = c ? { left: Math.max(c.left, box.left), top: Math.max(c.top, box.top), right: Math.min(c.right, box.right), bottom: Math.min(c.bottom, box.bottom) } : box;
+    }
+    return c;
+  };
+  const clipRect = (r, c) => {
+    if (!c) return r;
+    const left = Math.max(r.left, c.left), right = Math.min(r.right, c.right);
+    const top = Math.max(r.top, c.top), bottom = Math.min(r.bottom, c.bottom);
+    if (right <= left || bottom <= top) return null;
+    return { left, right, top, bottom, width: right - left, height: bottom - top };
+  };
+
   // Text boxes: one rect per rendered line of every visible text node.
   const boxes = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -68,8 +89,13 @@ function layoutLint(opts) {
     textHosts.add(host);
     const range = document.createRange();
     range.selectNodeContents(n);
-    for (const r of range.getClientRects()) {
-      if (r.width < 2 || r.height < 2) continue;
+    const clip = clipOf(host);
+    for (const raw of range.getClientRects()) {
+      // Text scrolled out of an overflow box is not drawn: measure only the
+      // part its clipping ancestors show (a chat log scrolled under the
+      // page's own text read as an overlap on #763).
+      const r = clipRect(raw, clip);
+      if (!r || r.width < 2 || r.height < 2) continue;
       boxes.push({ node: n, host, r, text });
     }
   }
@@ -191,6 +217,9 @@ function layoutLint(opts) {
       if (!m || brokenSeen.has(label)) continue;
       // Email addresses and URLs legitimately carry underscores.
       if (label === "snake_case id" && /[@/]|\.(com|app|org)/.test(t)) continue;
+      // A Sleeper handle in a manager label, "Team (jeremy_sampley)", is the
+      // person's real name on the platform, not a leaked field.
+      if (label === "snake_case id" && new RegExp(`\\(${m[0]}\\)`).test(t)) continue;
       brokenSeen.add(label);
       push("broken-text", `${label} "${m[0].trim()}" in "${short(t.slice(Math.max(0, (m.index || 0) - 20)))}"`);
     }

@@ -53,6 +53,8 @@ const LINT_FIXTURE_CLEAN = `<!doctype html><html><body style="margin:0;font:16px
   <h1 style="font-size:22px">Start Barkley over Gordon</h1>
   <p>Barkley projects 10.8 points to Gordon's 8.4. Lock it by Sun 12:00 PM CT.</p>
   <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">screen reader text</span>
+  <p>Lead manager: Sharknadoes (jeremy_sampley)</p>
+  <div style="height:40px;overflow-y:auto"><p style="margin:-80px 0 0">A chat line scrolled up under the page, not drawn</p><p>Latest reply</p></div>
 </body></html>`;
 
 async function main() {
