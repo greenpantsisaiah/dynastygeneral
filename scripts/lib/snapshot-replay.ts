@@ -56,6 +56,14 @@ function postgrestRows(rows: Array<Record<string, unknown>>, params: URLSearchPa
   return out.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? null])));
 }
 
+/** Sleeper season stats captured with the snapshot (scripts/capture-season-stats.ts). */
+export const SEASON_STATS = join(__dirname, "../../evals/fixtures/real-leagues/seasons/season-stats.json");
+let seasonStatsCache: { seasons: Record<string, unknown[]> } | null | undefined;
+function seasonStats(): { seasons: Record<string, unknown[]> } | null {
+  if (seasonStatsCache === undefined) seasonStatsCache = existsSync(SEASON_STATS) ? JSON.parse(readFileSync(SEASON_STATS, "utf8")) : null;
+  return seasonStatsCache ?? null;
+}
+
 const weeksCache = new Map<string, { stats?: Record<string, unknown[]>; projections?: Record<string, unknown[]> } | null>();
 /**
  * The captured Sleeper weeks for a season, or null when none were captured. A pinned
@@ -77,14 +85,17 @@ function sleeperWeeks(season: string, pinnedPath?: string) {
  * admin client at the replay host and serve the captured player_signals, team_signals and
  * player_health rows, so the priced pool and Coach price players with the rubric the way
  * production does instead of falling back to market values (#738). Other tables still throw.
+ * `seasonStats` (default on when seasons/season-stats.json is committed): serve Sleeper season
+ * stats, so Coach's aging and rookie cards carry the usage production prints.
  */
-export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWeeks?: boolean | "stats-only"; rubricSignals?: boolean } = {}): () => void {
+export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWeeks?: boolean | "stats-only"; rubricSignals?: boolean; seasonStats?: boolean } = {}): () => void {
   const withWeeks = opts.sleeperWeeks ?? process.env.SNAPSHOT_SLEEPER_WEEKS === "1";
   const signals = opts.rubricSignals === false ? null : rubricSignals();
   if (signals) {
     process.env.NEXT_PUBLIC_SUPABASE_URL ??= REPLAY_SUPABASE_URL;
     process.env.SUPABASE_SERVICE_ROLE_KEY ??= "snapshot";
   }
+  const seasonStatsOn = opts.seasonStats !== false;
   const original = globalThis.fetch;
   const leagues = new Map(snap.leagues.map((l) => [l.league.league_id, l]));
   const drafts = new Map<string, Record<string, unknown>>();
@@ -97,6 +108,10 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
   const replay = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     if (url.hostname === "api.sleeper.com") {
+      // Season stats from seasons/season-stats.json (capture-season-stats.ts): the aging and rookie
+      // cards' workload, snap share, WR finish, career mileage and this season's rookie line.
+      const sm = url.pathname.match(/^\/stats\/nfl\/(\d{4})$/);
+      if (sm) return json(seasonStatsOn ? (seasonStats()?.seasons[sm[1]] ?? []) : []);
       // Weekly stats + projections from sleeper-weeks-<season>.json (capture-sleeper-weeks.ts); [] when a week was not captured.
       const m = url.pathname.match(/^\/(stats|projections)\/nfl\/([^/]+)\/(\d+)$/);
       const wk = m && withWeeks && !(withWeeks === "stats-only" && m[1] === "projections") ? sleeperWeeks(m[2], snap.sleeper_weeks_file)?.[m[1] as "stats" | "projections"]?.[m[3]] : null;
