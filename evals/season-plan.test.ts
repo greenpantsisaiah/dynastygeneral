@@ -86,6 +86,22 @@ async function main() {
     check(`${phase}: the account has one-season leagues to test`, oneSeason.length >= 2, String(oneSeason.length));
     check(`${phase}: whole account lint clean`, all.brief.lint.length === 0, all.brief.lint.join(" | "));
     check(`${phase}: no "no plan to track" line`, !/no plan to track/.test(all.brief.text));
+    // design-qa round 2 on #739: in the many-league brief the claim cap (topClaims) left Imaginary Football's
+    // Baker Mayfield out, and its plan said "no fix on waivers". Every season card whose league has a claim
+    // names that add, as the move or the ranked-out hold, and the page (same inputs) says the same.
+    const { rankedOutHolds } = await import("../src/lib/email/trade-desk/model");
+    for (const l of oneSeason) {
+      const best = l.waivers?.[0];
+      if (!best) continue;
+      const at = all.brief.text.indexOf(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `);
+      const sec = all.brief.text.slice(at, all.brief.text.indexOf("#plan", at));
+      check(`${phase} · all leagues · ${l.leagueName.trim()}: the season card names its league's claim (${best.add.name})`, at > 0 && sec.includes(best.add.name), sec);
+      check(`${phase} · all leagues · ${l.leagueName.trim()}: no "no fix on waivers" when a claim exists`, !/no fix on waivers|no waiver claim named|No free agent would start/.test(sec), sec);
+      const claim = all.brief.claims.find((c) => c.leagueId === l.leagueId) ?? null;
+      const page = buildSeasonPlan(l, { claim, hold: seasonPlanHold(l), rankedOut: rankedOutHolds(all.leagues).find((h) => h.leagueId === l.leagueId) ?? null });
+      check(`${phase} · all leagues · ${l.leagueName.trim()}: the league page names the same add`, page.move.text.includes(best.add.name), page.move.text);
+    }
+    check(`${phase}: no plan link starts "Your The" (any name reads)`, !/Your The /.test(all.brief.text + all.brief.html));
 
     // Then each league alone: the one-league reader Isaiah saw.
     for (const name of names) {
@@ -109,7 +125,7 @@ async function main() {
       check(`${phase} · ${lg}: the plan has a season plan name`, SEASON_NAMES.includes(plan), plan);
       // design-qa on #739: the read is this team's facts joined, never the format's rule every redraft team shares.
       check(`${phase} · ${lg}: the read is not the generic format sentence`, !/resets at next season's draft|Every move is for this title|All in on this title/i.test(t), sec);
-      check(`${phase} · ${lg}: the brief prints the team's read`, sec.includes(card.means), card.means);
+      if (plan !== "Season over" && plan !== "Champion") check(`${phase} · ${lg}: the brief prints the team's read`, sec.includes(card.means), card.means);
       if (plan !== "Season over" && plan !== "Champion") {
         const thin = /Thinnest: (QB|RB|WR|TE)/.exec(sec)?.[1];
         const opp = l.playoff?.opponent;

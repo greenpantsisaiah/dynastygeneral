@@ -17,6 +17,7 @@ import { tradeByAt } from "./deadline";
 import type { DeskLeague, LeagueKind, TradeCard } from "./model";
 import type { WaiverClaim } from "./waivers";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
+import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
 import { buildSeasonPlan, seasonPlanHold, isOneSeasonKind, type SeasonPlanCard } from "@/lib/strategy/posture/season-plan";
 
 /** League dot colors in the map and on each plan card, by order of appearance. */
@@ -153,6 +154,8 @@ export function buildPlansSection(args: {
   now?: Date | null;
   /** The email's claims (topClaims), so a plan names its league's add instead of "nothing to do" (OR16). */
   claims?: WaiverClaim[];
+  /** Claims the cross-league cap left out (rankedOutHolds), so a season plan names its league's add instead of "no claim". */
+  rankedOut?: ClaimHold[];
 }): PlansSection | null {
   const planLeagues = args.leagues.filter(isPlanLeague);
   const seasonLeagues = args.leagues.filter((l) => isOneSeasonKind(l.kind));
@@ -164,6 +167,7 @@ export function buildPlansSection(args: {
     card: buildSeasonPlan(l, {
       claim: args.claims?.find((c) => c.leagueId === l.leagueId) ?? null,
       hold: seasonPlanHold(l),
+      rankedOut: args.rankedOut?.find((h) => h.leagueId === l.leagueId) ?? null,
       named: true,
     }),
   }));

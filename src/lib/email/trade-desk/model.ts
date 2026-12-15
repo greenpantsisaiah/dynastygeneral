@@ -287,16 +287,7 @@ export function buildTradeDeskModel(args: {
     return { ...l, week: { ...l.week, shifts } };
   });
   const claims = topClaims(args.leagues.flatMap((l) => l.waivers ?? []));
-  // A league whose only claims the cross-league cap left out still says what waivers hold (OR16).
-  const withClaim = new Set(claims.map((c) => c.leagueId));
-  const rankedOut: ClaimHold[] = claims.length
-    ? args.leagues.flatMap((l) => {
-        const best = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
-        return best
-          ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims) }]
-          : [];
-      })
-    : [];
+  const rankedOut = rankedOutHolds(args.leagues, claims);
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -339,7 +330,7 @@ export function buildTradeDeskModel(args: {
     tradeByPassed,
     nextGameDay: args.now ? nextGameDayLabel(args.now) : null,
     builds: buildBuildsSection(leagues),
-    plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1, now: args.now ?? null, claims }),
+    plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1, now: args.now ?? null, claims, rankedOut }),
   };
 }
 
@@ -390,3 +381,20 @@ export const STANCE_LABEL: Record<Stance, string> = {
   lean_push: "Lean keep",
   push: "Keep going",
 };
+
+/**
+ * A league whose only claims the cross-league cap (topClaims) left out still says what waivers hold (OR16):
+ * its best claim, named, with why it is not this week's call. The brief's claim holds, the season plan card
+ * and the league page all read this one list (design-qa round 2 on #739: the plan card said "no fix on
+ * waivers" for Imaginary Football while the engine had Baker Mayfield for its QB room).
+ */
+export function rankedOutHolds(leagues: Pick<DeskLeague, "leagueId" | "waivers">[], claims = topClaims(leagues.flatMap((l) => l.waivers ?? []))): ClaimHold[] {
+  if (!claims.length) return [];
+  const withClaim = new Set(claims.map((c) => c.leagueId));
+  return leagues.flatMap((l) => {
+    const best = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
+    return best
+      ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims) }]
+      : [];
+  });
+}

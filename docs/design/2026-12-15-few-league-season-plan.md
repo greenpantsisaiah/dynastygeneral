@@ -15,3 +15,9 @@
 - The page now passes the brief's checked-waivers hold (`seasonPlanHold`), and the test checks the page's move matches the brief's.
 - The "Ask Coach about this plan" button is removed until Coach reads the season plan (follow-up), so no button asks Coach about a plan it cannot see.
 - A finished season collapses to one line; the week table record no longer wraps ("8-" / "6").
+
+## Round 3 (design-qa round 2 on #739, 17 of 20)
+
+- In the many-league brief the claim cap (`topClaims`) left Imaginary Football's Baker Mayfield out, and its plan card said "no fix on waivers". `rankedOutHolds` (model.ts) is now the one list of capped claims; the brief model, the plan section and the league page read it, so the card names the add and why it waits. The fallback with no claim and no checked line states only the lever, never a waiver fact. The test now checks every season card in the 8-league brief against its league's claim.
+- Plan links read "Plan for <league>", which works for any name ("The Final Countdown", "777.").
+- The one-league headline names the rival; a finished season is short in the text twin too.

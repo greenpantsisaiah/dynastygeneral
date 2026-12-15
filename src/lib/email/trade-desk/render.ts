@@ -1034,7 +1034,7 @@ function plansEntryHtml(e: PlansEntry, m: TradeDeskModel, appUrl: string): strin
 ${verdict}${c.verdictLine ? `<div style="margin-top:4px;font:700 16px/1.35 ${SERIF};color:${C.ink};">${esc(c.verdictLine)}</div>` : ""}
 ${c.statLine ? `<div style="margin-top:3px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.statLine)}</div>` : ""}
 <div style="margin-top:6px;font:14px/1.45 ${SANS};color:${C.ink};">${esc(c.move.text)}${c.pickSlots ? ` ${esc(c.pickSlots)}` : ""}${c.rootLine ? ` ${esc(c.rootLine)}` : ""}</div>
-<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">Your ${esc(e.leagueName.trim())} plan &rarr;</a></div></div>`;
+<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">Plan for ${esc(e.leagueName.trim())} &rarr;</a></div></div>`;
 }
 /** A Middle row: the plan, its ranks and its hold, plus the projected-slot line until the email is shortened to the first few plans. */
 function middleLine(x: PlansSection["middles"][number], level: 0 | 1 | 2): string {
@@ -1081,11 +1081,13 @@ ${c.standing ? `<div style="margin-top:6px;font:700 16px/1.35 ${SERIF};color:${C
 ${showMeans ? `<div style="margin-top:4px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.means)}</div>` : ""}
 ${c.rooms ? `<div style="margin-top:4px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.rooms)}</div>` : ""}
 <div style="margin-top:8px;font:14px/1.45 ${SANS};color:${C.ink};"><b>${c.move.kind === "move" ? "Move." : "Hold."}</b> ${esc(c.move.text.replace(/^(Move|Hold): /, "").replace(/^./, (x) => x.toUpperCase()))}</div>
-<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">Your ${esc(e.leagueName.trim())} plan &rarr;</a></div></div>`;
+<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">Plan for ${esc(e.leagueName.trim())} &rarr;</a></div></div>`;
 }
 function seasonEntryText(e: SeasonEntry, m: TradeDeskModel, appUrl: string, showMeans = true): string[] {
   const c = { ...e.card, standing: seasonStanding(m.plans!, e.card) };
-  return [`${e.leagueName} (${KIND_LABEL[e.kind].toLowerCase()}): ${c.name}`, ...(c.standing ? [c.standing] : []), ...(showMeans ? [c.means] : []), ...(c.rooms ? [c.rooms] : []), c.move.text, `Your ${e.leagueName.trim()} plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, ""];
+  // A finished season: no read to give, the same short card as the HTML.
+  if (c.name === "Season over" || c.name === "Champion") showMeans = false;
+  return [`${e.leagueName} (${KIND_LABEL[e.kind].toLowerCase()}): ${c.name}`, ...(c.standing ? [c.standing] : []), ...(showMeans ? [c.means] : []), ...(c.rooms ? [c.rooms] : []), c.move.text, `Plan for ${e.leagueName.trim()} at ${leagueHref(appUrl, m, e.leagueId)}#plan`, ""];
 }
 /** A shortened email: one line per one-season plan, the plan name and the move, linked to the league's plan. */
 function seasonCompactHtml(s: PlansSection, m: TradeDeskModel, appUrl: string): string {
@@ -1134,7 +1136,7 @@ function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): str
   }
   for (const e of s.entries) {
     const c = e.card;
-    out.push(`${e.leagueName.trim()} plan: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.pickSlots ? ` ${c.pickSlots}` : ""}${c.rootLine ? ` ${c.rootLine}` : ""}`, `Your ${e.leagueName.trim()} plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
+    out.push(`${e.leagueName.trim()} plan: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.pickSlots ? ` ${c.pickSlots}` : ""}${c.rootLine ? ` ${c.rootLine}` : ""}`, `Plan for ${e.leagueName.trim()} at ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
   }
   for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${middleLine(x, 0)}`);
   out.push(...seasons);

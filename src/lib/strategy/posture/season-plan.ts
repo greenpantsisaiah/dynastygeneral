@@ -109,7 +109,7 @@ function thinRoom(build: Pick<TeamBuild, "rooms"> | null | undefined) {
  * read (the thinnest room, whether waivers fix it, the game ahead) and never
  * joined them. Every clause here is one of those facts.
  */
-function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null): string {
+function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, rankedOut: ClaimHold | null): string {
   if (name === "Champion") return "Nothing on this roster carries to next season's draft.";
   if (name === "Season over") return "Nothing on this roster carries over; next season starts at the draft.";
   const opp = l.playoff?.opponent ?? null;
@@ -127,10 +127,13 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     room = thin && claim.position === thin.pos
       ? `This week's add goes straight to your thinnest room, ${thin.pos}.`
       : thin && claim.position ? `This week's add is for ${claim.position}; ${thin.pos} stays your thinnest room.` : "This week's add is the one roster change worth making.";
+  } else if (rankedOut) {
+    room = `${rankedOut.add.name} is the add worth a look, for ${rankedOut.position}${thin && thin.pos === rankedOut.position ? ", your thinnest room" : ""}; this week's brief names its claims in your other leagues first, so this one waits.`;
   } else if (hold?.kind === "checked") {
     room = `No free agent would start for you${thin ? `, ${thin.pos} included` : ""}, so ride your starters: ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : "this week's lever is the lineup, not waivers"}.`;
   } else {
-    room = thin ? `Your thinnest room, ${thin.pos}, has no fix on waivers this week, so ${lever}.` : `${lever.charAt(0).toUpperCase()}${lever.slice(1)}.`;
+    // No claim and no checked line: say only the lever, never a waiver fact the brief did not check.
+    room = thin ? `${thin.pos} is your thinnest room; ${lever}${l.kind === "best_ball" ? " there" : ""}.` : `${lever.charAt(0).toUpperCase()}${lever.slice(1)}.`;
   }
   return `${race} ${room}`;
 }
@@ -153,7 +156,9 @@ function leadLine(l: SeasonLeague, name: SeasonPlanName): string {
     // Before the bracket the card prints no path, so the record rides in the headline.
     const rec = !l.playoff && l.week ? `At ${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}, ` : "";
     const you = f.standing.tied > 0 ? "you are" : "you have the";
-    return endSentence(`${rec ? rec + you : you.charAt(0).toUpperCase() + you.slice(1)} ${words} ${who}`);
+    const fav = f.favorite;
+    const rival = !fav ? "" : f.standing.rank === 1 && f.standing.tied === 1 ? `, with ${fav.label}` : f.standing.rank === 1 && f.standing.tied === 0 ? `; ${fav.label} is next` : f.standing.rank > 1 ? `; ${fav.label} has the best` : "";
+    return endSentence(`${rec ? rec + you : you.charAt(0).toUpperCase() + you.slice(1)} ${words} ${who}${rival}`);
   }
   return endSentence(`${name} in ${league}`);
 }
@@ -216,7 +221,7 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     ? endSentence(`Sleeper sets your lineup${where}`)
     : endSentence(`${GAME_DAY_WEEKDAY}'s game-day email sets your lineup${opp ? ` against ${opp}` : where}`);
   if (hold) return { kind: "hold", text: `Hold: ${hold.line.charAt(0).toLowerCase()}${hold.line.slice(1).replace(/\.$/, "")}. ${lineup}` };
-  return { kind: "hold", text: `Hold: no waiver add clears the bar ${here} this week. ${lineup}` };
+  return { kind: "hold", text: `Hold: no waiver claim named ${here} this week. ${lineup}` };
 }
 
 /**
@@ -224,17 +229,18 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
  * the email (topClaims) and `hold` its checked-waivers line, so the plan, the
  * claim card and /home name the same move.
  */
-export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | null; hold?: ClaimHold | null; /** The email: generic sentences name the league, so two leagues never print one sentence twice. */ named?: boolean } = {}): SeasonPlanCard {
+export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | null; hold?: ClaimHold | null; /** This league's best claim when the cross-league cap left it out (rankedOutHolds): named as the hold. */ rankedOut?: ClaimHold | null; /** The email: generic sentences name the league, so two leagues never print one sentence twice. */ named?: boolean } = {}): SeasonPlanCard {
   const named = opts.named ?? false;
   const name = planName(l);
   return {
     name,
-    means: readLine(l, name, opts.claim ?? null, opts.hold ?? null),
+    means: readLine(l, name, opts.claim ?? null, opts.hold ?? null, opts.claim ? null : (opts.rankedOut ?? null)),
     lead: leadLine(l, name),
     standing: standingLine(l, named),
     path: playoffPath(l.playoff, { numbers: false })?.line ?? null,
     rooms: isOver(name) ? null : roomsLine(l.builds?.find((b) => b.isMe)),
-    move: moveLine(l, name, opts.claim ?? null, opts.hold ?? null, named),
+    // A claim the cross-league cap left out is this league's hold: it names the add and why it waits.
+    move: moveLine(l, name, opts.claim ?? null, opts.rankedOut ?? opts.hold ?? null, named),
   };
 }
 
