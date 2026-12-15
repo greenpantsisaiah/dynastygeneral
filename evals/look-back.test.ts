@@ -75,7 +75,15 @@ async function main() {
   const g = gradeGameDayCalls({ rows, week: 13, leagueId: "L1", leagueName: "Lg", myRow: gdRow, lineup: null });
   const by = (q: string) => g.checked.find((c) => c.quote.includes(q));
   check("only this league's calls are graded", g.checked.length === 3, String(g.checked.length));
-  check("ignored call that would have won is Right with points left", by("Bench One")?.grade === "right" && by("Bench One")?.did.startsWith("You kept") === true && by("Bench One")?.sub === "4 pts left");
+  check("ignored call that would have won is Right, and says ignoring it cost points", by("Bench One")?.grade === "right" && by("Bench One")?.did.startsWith("You kept") === true && by("Bench One")?.sub === "-4 pts by ignoring it", by("Bench One")?.sub);
+  {
+    // Isaiah, Dec 15: a Wrong call he ignored read "4.1 pts saved", as if the call saved points.
+    const wrongRow = { ...(gdRow as object), players_points: { s1: 11.3, s2: 3, b1: 7.2, b2: 9 } } as never;
+    const gw = gradeGameDayCalls({ rows, week: 13, leagueId: "L1", leagueName: "Lg", myRow: wrongRow, lineup: null });
+    const w1 = gw.checked.find((c) => c.quote.includes("Bench One"));
+    check("ignored call that lost is Wrong, and says ignoring it gained the points", w1?.grade === "wrong" && w1?.sub === "+4.1 pts by ignoring it", w1?.sub);
+    check("no scorecard line reads 'saved' or 'left'", gw.checked.every((c) => !/\b(saved|left)\b/.test(c.sub)), gw.checked.map((c) => c.sub).join(" | "));
+  }
   check("followed call is graded on final scores", by("Bench Two")?.grade === "right" && by("Bench Two")?.sub === "+6 pts", by("Bench Two")?.sub);
   check("a call you had already made is stale, no credit", by("Kicker")?.grade === "stale" && by("Kicker")?.sub === "no credit");
   check("fallbacks are listed as not graded", g.notGraded.length === 1 && g.notGraded[0] === '"start Henry if Hall sits"', g.notGraded.join());
@@ -433,7 +441,7 @@ async function main() {
     if (h2h && h2h.lookBack) {
       const calls = [
         { leagueId: h2h.leagueId, leagueName: h2h.leagueName, source: "Game-day email", quote: "Start A Bench over B Starter.", did: "You started A Bench.", grade: "right" as const, sub: "+4.1", why: "A Bench scored 14.1, B Starter scored 10." },
-        { leagueId: h2h.leagueId, leagueName: h2h.leagueName, source: "Game-day email", quote: "Start C Bench over D Starter.", did: "You kept D Starter in.", grade: "wrong" as const, sub: "2 pts saved", why: "C Bench scored 8, D Starter scored 10." },
+        { leagueId: h2h.leagueId, leagueName: h2h.leagueName, source: "Game-day email", quote: "Start C Bench over D Starter.", did: "You kept D Starter in.", grade: "wrong" as const, sub: "+2 pts by ignoring it", why: "C Bench scored 8, D Starter scored 10." },
       ];
       const withCalls = leagues.map((l) => (l === h2h ? { ...l, lookBack: { ...h2h.lookBack!, checked: calls } } : l));
       const gb = compose(withCalls);
