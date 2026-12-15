@@ -32,6 +32,7 @@ import {
   positionAgeCutoff,
 } from "./age-curve";
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
+import { isLiveDraft } from "@/lib/sleeper/roster-ownership";
 
 // Skill positions are always eligible. K and DST are conditionally
 // eligible: included in the available pool only when the league
@@ -125,13 +126,17 @@ export async function getAvailablePlayers(
   // "available" (Bijan Robinson appearing as draftable in a year-old
   // league). After a draft completes, `roster.players` IS the source
   // of truth for who's claimed.
-  const isActiveDraft =
-    snap.draft.status === "drafting" || snap.draft.status === "paused";
+  const isActiveDraft = isLiveDraft(snap.draft.status);
+  // The pick log is ownership only while the draft is live; once it is complete it is history
+  // (ownedPlayerIds, roster-ownership.ts). Unioning it after completion kept every drafted-then-dropped
+  // player out of the free-agent pool for the whole season (QA on #739, Dec 15: Jayden Daniels and
+  // Matthew Stafford, both QB1s on no roster in Imaginary Football, were never offered as waiver adds).
   const drafted = new Set<string>();
-  for (const pick of snap.draft.picks_made) {
-    if (pick.player_id) drafted.add(pick.player_id);
-  }
-  if (!isActiveDraft) {
+  if (isActiveDraft) {
+    for (const pick of snap.draft.picks_made) {
+      if (pick.player_id) drafted.add(pick.player_id);
+    }
+  } else {
     for (const r of snap.rosters) {
       for (const id of r.player_ids) drafted.add(id);
     }

@@ -97,7 +97,7 @@ async function main() {
       const at = all.brief.text.indexOf(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `);
       const sec = all.brief.text.slice(at, all.brief.text.indexOf("#plan", at));
       check(`${phase} · all leagues · ${l.leagueName.trim()}: the season card names its league's claim (${best.add.name})`, at > 0 && sec.includes(best.add.name), sec);
-      check(`${phase} · all leagues · ${l.leagueName.trim()}: no "no fix on waivers" when a claim exists`, !/no fix on waivers|no waiver claim named|No free agent would start/.test(sec), sec);
+      check(`${phase} · all leagues · ${l.leagueName.trim()}: no "no fix on waivers" when a claim exists`, !/no fix on waivers|no waiver claim named|No free agent would start|No waiver claim clears the bar/.test(sec), sec);
       const claim = all.brief.claims.find((c) => c.leagueId === l.leagueId) ?? null;
       const page = buildSeasonPlan(l, { claim, hold: seasonPlanHold(l), rankedOut: rankedOutHolds(all.leagues).find((h) => h.leagueId === l.leagueId) ?? null });
       check(`${phase} · all leagues · ${l.leagueName.trim()}: the league page names the same add`, page.move.text.includes(best.add.name), page.move.text);
@@ -218,6 +218,10 @@ async function main() {
       const card = buildSeasonPlan(imag, { named: true, claim: brief.claims.find((c) => c.leagueId === imag.leagueId) ?? null, hold: seasonPlanHold(imag), rankedOut: rankedOutHolds(leagues).find((h) => h.leagueId === imag.leagueId) ?? null });
       const seen = [brief.text, brief.html, card.means, card.move.text, ...(imag.waivers ?? []).map((c) => c.add.name), ...rankedOutHolds(leagues).map((h) => h.line)].join("\n");
       check("Imaginary Football: Baker Mayfield appears nowhere (no claim, no ranked-out line, no plan read)", !/Baker Mayfield|Mayfield/.test(seen), seen.split("\n").find((x) => /Mayfield/.test(x)));
+      // A plan read never says no free agent would start: the checked hold proves only that no claim clears
+      // the 2-point projection edge (design-qa on #759: Geno Smith 20.1 sat 1.0 over Bryce Young's 19.1).
+      check("Dec 15 brief: no plan read says no free agent would start", !/No free agent would start|nobody on waivers would start/i.test(brief.text), brief.text.split("\n").find((x) => /would start/i.test(x)));
+      check("Dec 15 brief: a hold move has one colon per sentence (never \"Hold: no claim in X: ...\")", !/Hold: no claim in [^.\n]*: /.test(brief.text), brief.text.split("\n").find((x) => /Hold: no claim in [^.]*: /.test(x)));
       check("Imaginary Football: Raheim Sanders is never the drop", !(imag.waivers ?? []).some((c) => c.drop?.name === "Raheim Sanders"));
       check("Dec 15 brief: lint clean", brief.lint.length === 0, brief.lint.join(" | "));
     } finally {

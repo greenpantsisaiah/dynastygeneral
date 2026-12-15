@@ -108,13 +108,15 @@ async function main() {
     }
     const benchOver = res.panel.leagues.flatMap((l) => l.fixes.filter((f) => f.freeAgent?.overBench));
     for (const f of benchOver) check(`an overBench fix has no replacement`, !f.replacement);
-    // Europa, Dec 12: Quinshon Judkins is Out; the free agent Sleeper projects (Raheim Sanders, 9.2 on his own row)
-    // beats the best healthy bench fit (Brian Thomas Jr., 3.9) by more than SWAP_GAP_PTS, so the hole is his.
+    // Europa, Dec 12: Quinshon Judkins is Out of his FLEX spot; the best free agent Sleeper projects (Pat Bryant,
+    // 9.9 on his own row) beats the best healthy bench fit (Brian Thomas Jr., 3.9) by more than SWAP_GAP_PTS, so the
+    // hole is his. Bryant was drafted in Europa and later dropped; before Dec 15 the pool still read the draft's pick
+    // log and offered Raheim Sanders (9.2) instead.
     const europa = res.panel.leagues.find((l) => l.leagueName === "Europa")!;
     const judkins = europa.fixes.find((f) => f.starter?.name === "Quinshon Judkins");
-    check("Europa: Judkins's hole goes to the free agent projected 9.2, over the bench fit projected 3.9", judkins?.freeAgent?.name === "Raheim Sanders" && !judkins.replacement && judkins.freeAgent.overBench?.name === "Brian Thomas Jr." && !judkins.freeAgent.pointsFrom, judkins?.freeAgent);
+    check("Europa: Judkins's hole goes to the free agent projected 9.9, over the bench fit projected 3.9", judkins?.freeAgent?.name === "Pat Bryant" && !judkins.replacement && judkins.freeAgent.overBench?.name === "Brian Thomas Jr." && !judkins.freeAgent.pointsFrom, judkins?.freeAgent);
     const { benchWhy: bw } = await import("../src/lib/email/game-day/panel");
-    check("Europa: the move says why, each projection once with its player named", bw(judkins!) === "your best bench fit, Brian Thomas Jr., is projected 3.9" && /projected 9\.2 points this week/.test(judkins!.freeAgent!.reason), bw(judkins!));
+    check("Europa: the move says why, each projection once with its player named", bw(judkins!) === "your best bench fit, Brian Thomas Jr., is projected 3.9" && /projected 9\.9 points this week/.test(judkins!.freeAgent!.reason), bw(judkins!));
     // A hole whose bench fit is within SWAP_GAP_PTS stays on the bench: Dynasty Disasters' empty QB.
     const dd = res.panel.leagues.find((l) => l.leagueName === "Dynasty Disasters")!;
     const emptyQb = dd.fixes.find((f) => f.kind === "empty" && f.slot === "QB");
