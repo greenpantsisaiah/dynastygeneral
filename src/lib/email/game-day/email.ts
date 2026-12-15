@@ -135,7 +135,8 @@ export function composeGameDayEmail(args: {
   const movesArgs: MovesArgs = { panel: p, lineupHref: href, claims: args.claims, trades: args.trades, tradeStates: args.tradeStates, briefLabel: "this week's brief", coachHref, appUrl: args.appUrl };
   const headline = p.leagues.length ? heroHeadline(movesArgs) : panelHeadline(p);
   const sub = p.leagues.length ? heroSubline(movesArgs) : heroSub(p);
-  const subject = gameDaySubject(p);
+  const listed = movesSummary(movesArgs);
+  const subject = gameDaySubject(p, { claims: listed.claims.length, trades: listed.trades.length });
   const kick = [args.ownerName, `Week ${p.week}`, dateLabel(args.sendDate)].filter(Boolean).map(esc).join(" &middot; ");
   // With no league to read, the body already lists every league and why (design-qa on #244), so the footer does not repeat it.
   const skippedText = p.skipped.length && p.leagues.length ? `Not in this email: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : "";
