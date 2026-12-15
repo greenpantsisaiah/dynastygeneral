@@ -256,7 +256,8 @@ export function InflectionPanel({
                 </p>
               ) : null}
               {showComps && aComps.length + bComps.length > 0 ? (
-                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                <div className={`mt-3 grid ${aComps.length > 0 && bComps.length > 0 ? "grid-cols-2" : "grid-cols-1"} gap-3 text-xs`}>
+                  {aComps.length > 0 ? (
                   <div>
                     <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-success">
                       {r.story_a_label}
@@ -273,6 +274,8 @@ export function InflectionPanel({
                       ))}
                     </ul>
                   </div>
+                  ) : null}
+                  {bComps.length > 0 ? (
                   <div>
                     <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-danger">
                       {r.story_b_label}
@@ -289,6 +292,7 @@ export function InflectionPanel({
                       ))}
                     </ul>
                   </div>
+                  ) : null}
                 </div>
               ) : null}
 

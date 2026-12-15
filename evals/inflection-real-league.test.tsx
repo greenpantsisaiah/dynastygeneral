@@ -200,6 +200,65 @@ async function run() {
     }
   }
 
+  // Issue #718: aging-cliff workload and target trends on the real rosters
+  // the customer seats read (Justice Hill, The Final Countdown; Jakobi
+  // Meyers, Smells like jabroni spirit), with the two prior seasons the
+  // cards printed. The fixture holds no prior-season snaps, so no role data
+  // is invented: the card must claim no lead role.
+  console.log("\n── #718 aging-cliff trends on real rosters ──");
+  {
+    const snap = loadRealLeagueSnapshot(names.includes("izzydabomb") ? "izzydabomb" : names[0]);
+    const playersMap = new Map<string, SleeperPlayer>(
+      Object.entries(snap.players).map(([id, p]) => [id, p as unknown as SleeperPlayer]),
+    );
+    const prior = (id: string, carries: number | null, targets: number | null): PlayerSeasonStats =>
+      ({
+        player_id: id, pts_ppr: null, pts_half_ppr: null, pts_std: null, games_played: 17,
+        carries, targets, receptions: null, rec_yards: null, rec_tds: null,
+        air_yards: null, drops: null, rz_targets: null, off_snaps: null, team_off_snaps: null,
+      }) as PlayerSeasonStats;
+    const cases = [
+      { name: "Justice Hill", prevPrev: prior("", 47, null), prev: prior("", 18, null), window: "aging_cliff_rb", signal: "Workload trend", want: "Carries 47 to 18, down 62%." },
+      { name: "Jakobi Meyers", prevPrev: prior("", null, 129), prev: prior("", null, 110), window: "aging_cliff_wr", signal: "Target trend", want: "Targets 129 to 110, down 15%." },
+    ];
+    for (const c of cases) {
+      const id = Object.entries(snap.players).find(([, p]) => (p as { full_name?: string }).full_name === c.name)?.[0];
+      const entry = id ? snap.leagues.find((e) => e.rosters.some((r) => ((r.players as string[]) ?? []).includes(id))) : undefined;
+      check(`${c.name} is on a roster in the real-league snapshot`, id != null && entry != null);
+      if (!id || !entry) continue;
+      const lsnap = {
+        season: "2026",
+        scoring: ["PPR"],
+        rosters: entry.rosters.map((r) => ({
+          is_me: ((r.players as string[]) ?? []).includes(id),
+          player_ids: (r.players as string[]) ?? [],
+        })),
+      } as unknown as LeagueSnapshot;
+      const cards = await buildInflectionsFromSnapshot({
+        snap: lsnap,
+        playersMap,
+        playerSignalsMap: new Map(),
+        teamSignalsMap: new Map(),
+        playerHealthMap: new Map(),
+        prevSeasonStats: new Map([[id, { ...c.prev, player_id: id }]]),
+        prevPrevSeasonStats: new Map([[id, { ...c.prevPrev, player_id: id }]]),
+      });
+      const card = cards.find((x) => x.player_id === id);
+      const res = card?.resolutions.find((r) => r.window === c.window);
+      const sig = res?.signals.find((x) => x.name === c.signal);
+      check(`${c.name}: ${c.signal} says what was measured and by how much`, sig?.observation === c.want, sig?.observation);
+      check(`${c.name}: a drop past the band reads as the cliff story, not neutral`, sig?.direction === "story_b", sig?.direction);
+      const html = card ? renderToStaticMarkup(<InflectionPanel items={[card]} />) : "";
+      check(`${c.name}: card prints no "Stable" trend and no "target share"`, html.length > 0 && !/Stable (workload|target)|target share \(/i.test(html));
+      if (c.window === "aging_cliff_rb") {
+        check(`${c.name}: no role data, so no "continued lead role" story`, res?.story_a_label === "Keeps his role" && !/Continued lead role/.test(html), res?.story_a_label);
+        check(`${c.name}: no comparator header over an empty list`, !html.includes(">Keeps his role</div><ul class=\"mt-1 space-y-0.5 text-muted\"></ul>"));
+        check(`${c.name}: chat text has no double period and no "(s)"`, !/\.\.|\.\)|\(s\)/.test(res?.league_chat_framing ?? ""), res?.league_chat_framing);
+        check(`${c.name}: nothing on a "Keeps his role" card claims a lead role`, !/lead role|retains|behind him|Rushing title/i.test(html + (res?.league_chat_framing ?? "")));
+      }
+    }
+  }
+
   check("the snapshot has rookie cards", rookieCards > 0, String(rookieCards));
   check("QB, RB, WR and TE rookies are all covered", ["QB", "RB", "WR", "TE"].every((p) => positionsSeen.has(p)), [...positionsSeen].join(","));
   console.log(`\n${passed} passed · ${failed} failed`);
