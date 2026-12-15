@@ -7,6 +7,7 @@
  * colors come from buildDots, which keeps each plan league's plan color.
  */
 
+import { endSentence } from "@/lib/voice/end-sentence";
 import type { DeskLeague, LeagueKind } from "./model";
 import { planDots } from "./plans";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
@@ -82,7 +83,7 @@ export function buildBuildsSection(leagues: DeskLeague[]): BuildsSection | null 
     headline = `Youngest core: ${young.leagueName} (${fmtAge(young.build.age)} years). Oldest: ${old.leagueName} (${fmtAge(old.build.age)} years).`;
   } else {
     const e = longRun[0] ?? entries[0];
-    headline = `${e.leagueName}: ${e.build.nameLine}.`;
+    headline = endSentence(`In ${e.leagueName.trim()}, your team is ${e.build.nameLine.charAt(0).toLowerCase()}${e.build.nameLine.slice(1)}`);
   }
   const sub = `Each dot is one of the ${rosters} rosters in ${entries.length === 1 ? entries[0].leagueName : "your leagues"}. Left is younger, higher means more value in the top 3 players. ${MAP_TAP_SENTENCE}`;
   return {
@@ -90,7 +91,7 @@ export function buildBuildsSection(leagues: DeskLeague[]): BuildsSection | null 
     sub,
     entries,
     map: mapPayload(teams),
-    alt: entries.map((e) => `${e.leagueName}: ${e.build.nameLine}`).join(". "),
+    alt: entries.map((e) => `${e.leagueName.trim().replace(/\.$/, "")}: ${e.build.nameLine}`).join(". "),
   };
 }
 

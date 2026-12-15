@@ -154,7 +154,7 @@ import { LaneCohortDistribution } from "@/components/league/lane-cohort-distribu
 import { PostureBanner } from "@/components/league/posture-banner";
 import { PlanCardView } from "@/components/league/plan-card";
 import { SeasonPlanCardView } from "@/components/league/season-plan-card";
-import { buildSeasonPlan, isOneSeasonKind } from "@/lib/strategy/posture/season-plan";
+import { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } from "@/lib/strategy/posture/season-plan";
 import { otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
@@ -2342,7 +2342,7 @@ async function LeagueHub({
   // "Your season plan": a redraft or best ball team's plan, the brief's (plans.ts buildSeasonPlan), with this league's claim or checked-waivers line.
   const seasonLeague = inSeasonLayout ? (weekInputs?.leagues.find((l) => l.leagueId === leagueId && isOneSeasonKind(l.kind)) ?? null) : null;
   const seasonPlan = seasonLeague
-    ? buildSeasonPlan(seasonLeague, { claim: weekMoves?.claims[0]?.claim ?? null, hold: weekMoves?.holds.find((h) => h.kind === "checked") ?? weekMoves?.holds[0] ?? null })
+    ? buildSeasonPlan(seasonLeague, { claim: weekMoves?.claims[0]?.claim ?? null, hold: seasonPlanHold(seasonLeague) })
     : null;
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = planRead ? otherPlansForLeague(weekInputs?.leagues ?? [], leagueId) : null;
@@ -2934,7 +2934,6 @@ async function LeagueHub({
                   card={seasonPlan}
                   leagueName={league.name.trim()}
                   kind={seasonLeague.kind === "best_ball" ? "best_ball" : "redraft"}
-                  coachHref={`/leagues/${leagueId}/coach${qs({ username: cleanedUsername, season, ask: seasonPlan.move.kind === "move" ? `Walk me through my season plan: ${seasonPlan.move.text.replace(/^Move: /, "")}` : "Walk me through my season plan in this league" })}`}
                 />
               )}
 

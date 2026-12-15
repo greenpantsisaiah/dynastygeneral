@@ -17,7 +17,7 @@ import { tradeByAt } from "./deadline";
 import type { DeskLeague, LeagueKind, TradeCard } from "./model";
 import type { WaiverClaim } from "./waivers";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
-import { buildSeasonPlan, isOneSeasonKind, type SeasonPlanCard } from "@/lib/strategy/posture/season-plan";
+import { buildSeasonPlan, seasonPlanHold, isOneSeasonKind, type SeasonPlanCard } from "@/lib/strategy/posture/season-plan";
 
 /** League dot colors in the map and on each plan card, by order of appearance. */
 /** One palette for the plan and build sections, so a league keeps its color (geometry.ts). */
@@ -163,7 +163,7 @@ export function buildPlansSection(args: {
     kind: l.kind,
     card: buildSeasonPlan(l, {
       claim: args.claims?.find((c) => c.leagueId === l.leagueId) ?? null,
-      hold: l.waiverHolds?.find((h) => h.kind === "checked") ?? l.waiverHolds?.[0] ?? null,
+      hold: seasonPlanHold(l),
       named: true,
     }),
   }));
@@ -222,9 +222,8 @@ export function buildPlansSection(args: {
 /** The headline when every plan is a one-season plan: the league and its plan when there is one, counts otherwise. */
 export function seasonsHeadline(seasons: SeasonEntry[]): string {
   if (seasons.length === 1) {
-    const s = seasons[0];
-    const over = s.card.name === "Season over" || s.card.name === "Champion";
-    return `${s.leagueName.trim()}: ${s.card.name.toLowerCase()}. ${over ? "Next season starts at the draft." : "All in on this title."}`;
+    // A fact, never the chip repeated (design-qa on #739: "777.: title run. All in on this title.").
+    return seasons[0].card.lead;
   }
   const names = [...new Set(seasons.map((s) => s.card.name))];
   return `Your ${countNoun(seasons.length, "one-season league")}: ${list(names.map((n) => `${seasons.filter((s) => s.card.name === n).length} ${n.toLowerCase()}`))}.`;

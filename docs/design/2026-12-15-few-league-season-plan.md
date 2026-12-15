@@ -7,3 +7,11 @@
 - **Failure modes.** Contradiction between brief and league page (same function, test compares). Repeated sentences across many leagues (named sentences, means printed once, numbers left to the table). An unreadable bracket (status unknown: title field only). A huge account (compact one-line season entries at the size steps).
 - **What breaks at scale.** Nothing new is fetched; odds come from the runs already made per league.
 - **How we will know it works.** Journey `brief-one-league-season-plan` (`evals/season-plan.test.ts`): every real league rendered alone, regular season and bracket week; plus the existing brief, size, scenario and parity suites. The content lint blocks a send on a repeated or banned sentence.
+
+## Round 2 (design-qa on #739, blocked at 15 of 20)
+
+- The read was the format's rule ("Redraft resets ... Every move is for this title"), true of every redraft team, plus the slogan headline "All in on this title." Now `readLine` joins this team's facts: the game ahead (opponent named), the thinnest room, and whether waivers fix it ("No free agent would start for you, TE included, so ride your starters: this week's lever is the lineup, not waivers."). The one-league headline is a fact (`lead`: "You are tied for the best title chance of the 8 teams still alive in 777."), and the card under it prints only the bracket path so the field is said once.
+- "777.:" printed three times. `beforeMark` bridges a period-ending name before a colon ("No claim in 777. this week: ..."), the link reads "Your 777. plan", and the brief lint fails on a colon after such a name in any line.
+- The page now passes the brief's checked-waivers hold (`seasonPlanHold`), and the test checks the page's move matches the brief's.
+- The "Ask Coach about this plan" button is removed until Coach reads the season plan (follow-up), so no button asks Coach about a plan it cannot see.
+- A finished season collapses to one line; the week table record no longer wraps ("8-" / "6").

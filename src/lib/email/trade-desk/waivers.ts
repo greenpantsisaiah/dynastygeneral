@@ -21,6 +21,7 @@
  * bids are graded. Pure: build-brief passes everything in.
  */
 
+import { beforeMark } from "@/lib/voice/end-sentence";
 import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, emptySpotCostLine, projectedPtsLine, wontScoreLine } from "@/lib/roster/roster-room";
@@ -74,7 +75,7 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
 
 // "Keep X, projected for 7.2 points a week": the same number the card that cuts him for an empty spot prints.
 const holdLine = (leagueName: string, adds: { name: string; value: number }[], reason: string, keep: string | null, keepProjected?: string | null) =>
-  `No claim in ${leagueName.trim()}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}.`;
+  `No claim in ${beforeMark(leagueName)}: ${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} would not start for you, and ${reason}${keep ? `. Keep ${keep}${keepProjected ? `, ${keepProjected}` : ""}` : ""}.`;
 
 /**
  * A claim the engine checked and withdrew: the add would only be a stash and
@@ -383,7 +384,7 @@ export function waiverClaims(args: {
         add: { id: best.id, name: best.name, team: best.team, value: Math.round(bv) },
         keep: weakest ? { id: weakest.id, name: wName! } : null,
         kind: "checked",
-        line: `No claim in ${args.leagueName.trim()}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${tail}.`,
+        line: `No claim in ${beforeMark(args.leagueName)}: checked the ${eligible.length} best unrostered players; the best, ${best.name} (${best.position}, ${valuePts(bv)}), ${tail}.`,
       });
     }
   }
@@ -470,7 +471,7 @@ export function minClaimGain(addValue: number): number {
 export function tooCloseLine(a: { leagueName: string; addName: string; position: string; addValue: number; dropName: string | null; dropValue: number; gain: number }): string {
   const vs = a.dropName ? `${a.dropName} (${Math.round(a.dropValue)})` : "your weakest bench player";
   const better = a.gain < 1 ? `is no better than ${vs}` : `is only ${valuePts(a.gain)} better than ${vs}`;
-  return `No claim in ${a.leagueName.trim()}: ${a.addName} (${a.position}, ${valuePts(a.addValue)}) ${better}. A claim needs ${minClaimGain(a.addValue)}.`;
+  return `No claim in ${beforeMark(a.leagueName)}: ${a.addName} (${a.position}, ${valuePts(a.addValue)}) ${better}. A claim needs ${minClaimGain(a.addValue)}.`;
 }
 /**
  * A claim the engine made that the brief's cross-league cap (topClaims) left out. Without this line the

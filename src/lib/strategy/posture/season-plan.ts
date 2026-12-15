@@ -11,9 +11,8 @@
  * here: the bracket path (`playoffPath`), title odds and their rank
  * (`titleStanding` over the bracket sim or the season sim), the rooms
  * (the build's own room ranks, `classifyLeagueBuilds`), and this week's claim
- * or checked-waivers line (`waiverClaims`). The one sentence of strategy is a
- * rule of the format, not a model: a one-season roster resets at the next
- * draft, so nothing held carries over and every move is for this title.
+ * or checked-waivers line (`waiverClaims`). The read joins those facts
+ * (readLine): the game ahead, the thinnest room and whether waivers fix it.
  */
 
 import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
@@ -63,17 +62,21 @@ export type SeasonPlanName = "Title run" | "Title game" | "Champion" | "Playoff 
 
 export interface SeasonPlanCard {
   name: SeasonPlanName;
-  /** The format's rule, said as the plan: what carries to next season (nothing) and what that means now. */
+  /** The team's read: the game ahead, the thinnest room and whether waivers fix it (readLine). */
   means: string;
+  /** The email's section headline for this league: a fact (title-race rank, or the season over at a record), never the chip. */
+  lead: string;
   /** Where the team stands: the bracket path or the season odds, and the title field. Null when no read loaded. */
   standing: string | null;
+  /** The bracket path alone ("Seed 3, round 1 vs X."), for the one-league email whose headline already gives the title field (lead). Null outside the bracket. */
+  path: string | null;
   /** Best and thinnest starting room, ranked in the league. Null without a build. */
   rooms: string | null;
   /** The one move this week, or the hold and what the reader does next. */
   move: { kind: "move" | "hold"; text: string };
 }
 
-type SeasonLeague = Pick<DeskLeague, "kind" | "leagueName" | "playoff" | "verdict" | "builds" | "week"> & { titleField?: TitleField | null };
+type SeasonLeague = Pick<DeskLeague, "kind" | "leagueName" | "playoff" | "verdict" | "builds" | "week" | "waiverHolds"> & { titleField?: TitleField | null };
 
 function planName(l: SeasonLeague): SeasonPlanName {
   const st = l.playoff?.status.kind;
@@ -89,11 +92,70 @@ function planName(l: SeasonLeague): SeasonPlanName {
   return printed >= LONG_SHOT_PCT ? "Bubble" : "Long shot";
 }
 
-function meansLine(kind: LeagueKind, name: SeasonPlanName): string {
-  const resets = kind === "best_ball" ? "Best ball resets at next season's draft" : "Redraft resets at next season's draft";
-  if (name === "Season over" || name === "Champion") return `${resets}, so nothing on this roster carries over. Next season starts at that draft.`;
-  const lineup = kind === "best_ball" ? " Sleeper starts your top scorers each week, so depth that scores now is the only lever." : "";
-  return `${resets}, so nothing on this roster carries over: a player is worth only what he scores in the weeks left. Every move is for this title.${lineup}`;
+const isOver = (name: SeasonPlanName) => name === "Season over" || name === "Champion";
+
+/** The thinnest starting room, from the build's own room ranks (null without a build). */
+function thinRoom(build: Pick<TeamBuild, "rooms"> | null | undefined) {
+  if (!build) return null;
+  const rooms = BUILD_POSITIONS.map((p) => build.rooms[p]).filter(Boolean);
+  if (rooms.length < 2) return null;
+  return [...rooms].sort((a, b) => b.rank - a.rank || a.index - b.index)[0];
+}
+
+/**
+ * The team's read: what this week's facts mean together. design-qa on #739:
+ * "Redraft resets at next season's draft ... every move is for this title"
+ * is true of every redraft team; the card already held the facts for a real
+ * read (the thinnest room, whether waivers fix it, the game ahead) and never
+ * joined them. Every clause here is one of those facts.
+ */
+function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null): string {
+  if (name === "Champion") return "Nothing on this roster carries to next season's draft.";
+  if (name === "Season over") return "Nothing on this roster carries over; next season starts at the draft.";
+  const opp = l.playoff?.opponent ?? null;
+  const race =
+    name === "Title game" ? (opp ? `One game for the title, against ${opp}.` : "One game left, for the title.")
+    : l.playoff && l.playoff.status.kind === "bye" ? "The bye gives you this week to fix a room before your next game."
+    : l.playoff ? (opp ? endSentence(`Each game from here is win or go home, starting with ${opp}`) : "Each game from here is win or go home.")
+    : name === "Playoff team" ? "A playoff spot is likely, so every move is about the title, not the cut."
+    : name === "Bubble" ? "The playoff cut is in doubt, so this week's result outweighs any long-term add."
+    : "Only wins in the weeks left reach the playoffs; there is no next year to build for here.";
+  const thin = thinRoom(l.builds?.find((b) => b.isMe));
+  const lever = l.kind === "best_ball" ? "Sleeper starts your top scorers, so the only lever is adding one" : "this week's lever is the lineup";
+  let room: string;
+  if (claim) {
+    room = thin && claim.position === thin.pos
+      ? `This week's add goes straight to your thinnest room, ${thin.pos}.`
+      : thin && claim.position ? `This week's add is for ${claim.position}; ${thin.pos} stays your thinnest room.` : "This week's add is the one roster change worth making.";
+  } else if (hold?.kind === "checked") {
+    room = `No free agent would start for you${thin ? `, ${thin.pos} included` : ""}, so ride your starters: ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : "this week's lever is the lineup, not waivers"}.`;
+  } else {
+    room = thin ? `Your thinnest room, ${thin.pos}, has no fix on waivers this week, so ${lever}.` : `${lever.charAt(0).toUpperCase()}${lever.slice(1)}.`;
+  }
+  return `${race} ${room}`;
+}
+
+/**
+ * The section headline for one league in the email: a fact, never the chip repeated.
+ * "You are tied for the best title chance of the 8 teams still alive in 777."
+ */
+function leadLine(l: SeasonLeague, name: SeasonPlanName): string {
+  const league = l.leagueName.trim();
+  if (name === "Champion") return endSentence(`League champion in ${league}`);
+  if (name === "Season over") {
+    const rec = l.playoff?.eliminated?.record ?? (l.week ? `${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}` : null);
+    return `Your season in ${league} is over${rec ? ` at ${rec}` : ""}. Next season starts at the draft.`;
+  }
+  const f = l.titleField;
+  if (f && f.teams >= 2) {
+    const words = titleRankWords(f.standing).replace(/chance$/, "title chance");
+    const who = `of the ${f.teams} teams${l.playoff ? " still alive" : ""} in ${league}`;
+    // Before the bracket the card prints no path, so the record rides in the headline.
+    const rec = !l.playoff && l.week ? `At ${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}, ` : "";
+    const you = f.standing.tied > 0 ? "you are" : "you have the";
+    return endSentence(`${rec ? rec + you : you.charAt(0).toUpperCase() + you.slice(1)} ${words} ${who}`);
+  }
+  return endSentence(`${name} in ${league}`);
 }
 
 /**
@@ -117,7 +179,7 @@ function standingLine(l: SeasonLeague, named: boolean): string | null {
   if (l.playoff) {
     const st = l.playoff.status.kind;
     if (st === "champion") return "League champion.";
-    if (st === "eliminated" || st === "consolation") return endSentence(`${named ? `${l.leagueName.trim()}: out` : "Out"} of the title race${l.playoff.eliminated?.record ? ` at ${l.playoff.eliminated.record}` : ""}`);
+    if (st === "eliminated" || st === "consolation") return endSentence(`${named ? `Out of the title race in ${l.leagueName.trim()}` : "Out of the title race"}${l.playoff.eliminated?.record ? ` at ${l.playoff.eliminated.record}` : ""}`);
     // Bracket not readable yet (status unknown): the week table already says so, so only the title field the odds still carry.
     return l.playoff.odds?.alive === false ? null : fieldLine(l.titleField, true);
   }
@@ -142,7 +204,7 @@ export function roomsLine(build: Pick<TeamBuild, "rooms"> | null | undefined): s
 
 function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, named: boolean): SeasonPlanCard["move"] {
   const here = named ? `in ${l.leagueName.trim()}` : "in this league";
-  if (name === "Season over" || name === "Champion") return { kind: "hold", text: `Hold: no move left ${here} this season.` };
+  if (isOver(name)) return { kind: "hold", text: `Hold: no move left ${here} this season.` };
   if (claim) {
     const drops = [claim.drop, ...(claim.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => d != null).map((d) => d.name);
     return { kind: "move", text: `Move: add ${claim.add.name}${drops.length ? `, drop ${drops.join(" and ")}` : ""}${claim.position ? `, for your ${claim.position} room` : ""}.` };
@@ -167,9 +229,16 @@ export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | n
   const name = planName(l);
   return {
     name,
-    means: meansLine(l.kind, name),
+    means: readLine(l, name, opts.claim ?? null, opts.hold ?? null),
+    lead: leadLine(l, name),
     standing: standingLine(l, named),
-    rooms: name === "Season over" || name === "Champion" ? null : roomsLine(l.builds?.find((b) => b.isMe)),
+    path: playoffPath(l.playoff, { numbers: false })?.line ?? null,
+    rooms: isOver(name) ? null : roomsLine(l.builds?.find((b) => b.isMe)),
     move: moveLine(l, name, opts.claim ?? null, opts.hold ?? null, named),
   };
+}
+
+/** The checked-waivers line the brief prints for this league; the league page passes the same one (design-qa on #739: page and brief disagreed). */
+export function seasonPlanHold(l: Pick<DeskLeague, "waiverHolds">): ClaimHold | null {
+  return l.waiverHolds?.find((h) => h.kind === "checked") ?? l.waiverHolds?.[0] ?? null;
 }

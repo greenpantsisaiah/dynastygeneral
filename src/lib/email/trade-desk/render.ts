@@ -5,7 +5,7 @@
  * here: the model decides, this file only writes it down once.
  */
 
-import { endSentence } from "@/lib/voice/end-sentence";
+import { endSentence, beforeMark } from "@/lib/voice/end-sentence";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
@@ -720,7 +720,7 @@ function weekHtml(m: TradeDeskModel, appUrl: string, fold = false): string {
     .map((l) => {
       const rec = l.week ? `${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}` : "";
       const quiet = (m.recsByLeague[l.leagueId] ?? 0) === 0 && Math.abs(playoffDelta(l.week) ?? 0) < BIG_MOVE_PTS;
-      return `<tr>${td(`<div style="font:${quiet ? 400 : 600} 13px/1.3 ${SANS};color:${quiet ? C.ink2 : C.ink};">${esc(l.leagueName)}</div><div style="font:11px ${SANS};color:${C.mute};">${KIND_LABEL[l.kind]}${rec ? ` · ${rec}` : ""}</div>`)}${td(resultCell(l), `font:600 13px ${SANS};color:${C.ink2};white-space:nowrap;`)}${td(playoffCell(l))}${anyRecs ? `<td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};">${recsCell(m.recsByLeague[l.leagueId] ?? 0, leagueHref(appUrl, m, l.leagueId))}</td>` : ""}</tr>`;
+      return `<tr>${td(`<div style="font:${quiet ? 400 : 600} 13px/1.3 ${SANS};color:${quiet ? C.ink2 : C.ink};">${esc(l.leagueName)}</div><div style="font:11px ${SANS};color:${C.mute};">${KIND_LABEL[l.kind]}${rec ? ` · <span style="white-space:nowrap;">${rec}</span>` : ""}</div>`)}${td(resultCell(l), `font:600 13px ${SANS};color:${C.ink2};white-space:nowrap;`)}${td(playoffCell(l))}${anyRecs ? `<td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};">${recsCell(m.recsByLeague[l.leagueId] ?? 0, leagueHref(appUrl, m, l.leagueId))}</td>` : ""}</tr>`;
     })
     .join("");
   const notes = m.leagues.filter((l) => !l.week && !l.playoff && l.note).map((l) => `${esc(l.leagueName)}: ${esc(l.note!)}`);
@@ -985,7 +985,7 @@ const holdAdds = (h: ClaimHold) => {
 export const holdAsk = (h: ClaimHold, opts: AskFrom = {}) =>
   h.changedFrom
     ? `The brief said ${h.changedFrom} in ${h.leagueName.trim()}; now the engine says no claim${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`
-    : `${opts.from === "app" ? "No claim" : "The brief says no claim"} in ${h.leagueName.trim()}${h.keep ? `, keep ${h.keep.name}` : ""}. Is ${holdAdds(h)} worth a spot?`;
+    : `${opts.from === "app" ? "No claim" : "The brief says no claim"} in ${h.keep ? `${beforeMark(h.leagueName)}, keep ${h.keep.name}` : h.leagueName.trim()}. Is ${holdAdds(h)} worth a spot?`;
 export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): string {
   const base = leagueHref(appUrl, m, h.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(holdAsk(h))}`;
@@ -1034,7 +1034,7 @@ function plansEntryHtml(e: PlansEntry, m: TradeDeskModel, appUrl: string): strin
 ${verdict}${c.verdictLine ? `<div style="margin-top:4px;font:700 16px/1.35 ${SERIF};color:${C.ink};">${esc(c.verdictLine)}</div>` : ""}
 ${c.statLine ? `<div style="margin-top:3px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.statLine)}</div>` : ""}
 <div style="margin-top:6px;font:14px/1.45 ${SANS};color:${C.ink};">${esc(c.move.text)}${c.pickSlots ? ` ${esc(c.pickSlots)}` : ""}${c.rootLine ? ` ${esc(c.rootLine)}` : ""}</div>
-<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">${esc(e.leagueName)}: your plan &rarr;</a></div></div>`;
+<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">Your ${esc(e.leagueName.trim())} plan &rarr;</a></div></div>`;
 }
 /** A Middle row: the plan, its ranks and its hold, plus the projected-slot line until the email is shortened to the first few plans. */
 function middleLine(x: PlansSection["middles"][number], level: 0 | 1 | 2): string {
@@ -1065,21 +1065,27 @@ function plansCompactHtml(s: PlansSection, m: TradeDeskModel, appUrl: string, le
   return `<div style="margin-top:6px;font:12px/1.45 ${SANS};color:${C.mute};">${esc(PLANS_SHORTENED_NOTE)}</div><div style="margin-top:8px;">${list}${moreLine}</div>`;
 }
 /** One one-season league's plan (season-plan.ts): the chip, the format's rule, where it stands, its rooms and the move. */
+/** The standing a season entry prints: when the section headline is this card's lead (one league), only the bracket path, so the title field is said once. */
+const seasonStanding = (s: PlansSection, c: SeasonEntry["card"]) => (s.headline === c.lead ? c.path : c.standing);
 function seasonEntryHtml(e: SeasonEntry, m: TradeDeskModel, appUrl: string, showMeans = true): string {
-  const c = e.card;
+  const c = { ...e.card, standing: seasonStanding(m.plans!, e.card) };
   const href = `${leagueHref(appUrl, m, e.leagueId)}#plan`;
   const chipHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:10px;background-color:${PLAN_PURPLE};font:700 11px ${SANS};color:#fff;">${esc(c.name)}</span>`;
+  // A finished season has no read to give: one line, the way a Middle row is (design-qa on #739).
+  if (c.name === "Season over" || c.name === "Champion") {
+    return `<div style="padding:10px 0;border-top:1px solid ${C.rule};font:13px/1.45 ${SANS};color:${C.ink2};"><a href="${esc(href)}" style="font-weight:600;color:${PLAN_PURPLE};">${esc(e.leagueName)}</a> ${chipHtml} ${esc([c.standing, c.move.text.replace(/^Hold: /, "").replace(/^./, (x) => x.toUpperCase())].filter(Boolean).join(" "))}</div>`;
+  }
   return `<div style="padding:14px 0;border-top:1px solid ${C.rule};"><span style="font:700 11px ${SANS};letter-spacing:.04em;text-transform:uppercase;color:${C.ink};">${esc(e.leagueName)} <span style="font-weight:400;color:${C.mute};">· ${esc(KIND_LABEL[e.kind])}</span></span>
 <div style="margin-top:6px;">${chipHtml}</div>
 ${c.standing ? `<div style="margin-top:6px;font:700 16px/1.35 ${SERIF};color:${C.ink};">${esc(c.standing)}</div>` : ""}
 ${showMeans ? `<div style="margin-top:4px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.means)}</div>` : ""}
 ${c.rooms ? `<div style="margin-top:4px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(c.rooms)}</div>` : ""}
 <div style="margin-top:8px;font:14px/1.45 ${SANS};color:${C.ink};"><b>${c.move.kind === "move" ? "Move." : "Hold."}</b> ${esc(c.move.text.replace(/^(Move|Hold): /, "").replace(/^./, (x) => x.toUpperCase()))}</div>
-<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">${esc(e.leagueName)}: your plan &rarr;</a></div></div>`;
+<div style="margin-top:8px;font:600 14px ${SANS};"><a href="${esc(href)}" style="color:${PLAN_PURPLE};">Your ${esc(e.leagueName.trim())} plan &rarr;</a></div></div>`;
 }
 function seasonEntryText(e: SeasonEntry, m: TradeDeskModel, appUrl: string, showMeans = true): string[] {
-  const c = e.card;
-  return [`${e.leagueName} (${KIND_LABEL[e.kind].toLowerCase()}): ${c.name}`, ...(c.standing ? [c.standing] : []), ...(showMeans ? [c.means] : []), ...(c.rooms ? [c.rooms] : []), c.move.text, `${e.leagueName}: your plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, ""];
+  const c = { ...e.card, standing: seasonStanding(m.plans!, e.card) };
+  return [`${e.leagueName} (${KIND_LABEL[e.kind].toLowerCase()}): ${c.name}`, ...(c.standing ? [c.standing] : []), ...(showMeans ? [c.means] : []), ...(c.rooms ? [c.rooms] : []), c.move.text, `Your ${e.leagueName.trim()} plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, ""];
 }
 /** A shortened email: one line per one-season plan, the plan name and the move, linked to the league's plan. */
 function seasonCompactHtml(s: PlansSection, m: TradeDeskModel, appUrl: string): string {
@@ -1116,10 +1122,10 @@ function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): str
   if (level > 0 && s.entries.length) {
     const { rows, more } = plansCompactRows(s, level as 1 | 2);
     out.push(PLANS_SHORTENED_NOTE, "");
-    for (const e of rows) out.push(`${e.leagueName}: ${plansEntryLine(e)}. ${leagueHref(appUrl, m, e.leagueId)}#plan`);
+    for (const e of rows) out.push(`${e.leagueName.trim()} plan: ${plansEntryLine(e)}. ${leagueHref(appUrl, m, e.leagueId)}#plan`);
     if (more > 0) {
       out.push(moreLeaguesLabel(more));
-      for (const e of s.entries.slice(rows.length)) out.push(`${e.leagueName}: ${leagueHref(appUrl, m, e.leagueId)}#plan`);
+      for (const e of s.entries.slice(rows.length)) out.push(`${e.leagueName.trim()} plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`);
     }
     for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${middleLine(x, level)}`);
     for (const e of s.seasons) out.push(`${e.leagueName} (${KIND_LABEL[e.kind].toLowerCase()}): ${e.card.name}. ${e.card.move.text} ${leagueHref(appUrl, m, e.leagueId)}#plan`);
@@ -1128,7 +1134,7 @@ function plansText(m: TradeDeskModel, appUrl: string, level: 0 | 1 | 2 = 0): str
   }
   for (const e of s.entries) {
     const c = e.card;
-    out.push(`${e.leagueName}: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.pickSlots ? ` ${c.pickSlots}` : ""}${c.rootLine ? ` ${c.rootLine}` : ""}`, `${e.leagueName}: your plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
+    out.push(`${e.leagueName.trim()} plan: ${c.chip}`, c.definitionLine, ...(c.verdict ? [c.verdict.label] : []), ...(c.verdictLine ? [c.verdictLine] : []), ...(c.statLine ? [c.statLine] : []), `${c.move.text}${c.pickSlots ? ` ${c.pickSlots}` : ""}${c.rootLine ? ` ${c.rootLine}` : ""}`, `Your ${e.leagueName.trim()} plan: ${leagueHref(appUrl, m, e.leagueId)}#plan`, "");
   }
   for (const x of s.middles) out.push(`${x.leagueName} (${KIND_LABEL[x.kind].toLowerCase()}) reads ${middleLine(x, 0)}`);
   out.push(...seasons);

@@ -73,7 +73,7 @@ async function render(s: Snap) {
 
 async function main() {
   const base = loadRegularSeasonSnapshot();
-  const { buildSeasonPlan, isOneSeasonKind } = await import("../src/lib/strategy/posture/season-plan");
+  const { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } = await import("../src/lib/strategy/posture/season-plan");
   const { SeasonPlanCardView } = await import("../src/components/league/season-plan-card");
   const { BANNED } = await import("../src/lib/email/trade-desk/lint");
   const names = base.leagues.map((e) => String((e.league as SleeperLeague).name));
@@ -99,19 +99,37 @@ async function main() {
       check(`${phase} · ${lg}: lint clean`, brief.lint.length === 0, brief.lint.join(" | "));
       if (!isOneSeasonKind(l.kind)) continue;
 
-      const card = buildSeasonPlan(l, { named: true });
+      const claim = brief.claims.find((c) => c.leagueId === l.leagueId) ?? null;
+      const card = buildSeasonPlan(l, { named: true, claim, hold: seasonPlanHold(l) });
       const head = `${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `;
       const at = t.indexOf(head);
       check(`${phase} · ${lg}: the brief has a season plan`, at > 0 && /YOUR SEASON PLAN/.test(t), t.slice(0, 200));
       const sec = t.slice(at, t.indexOf("#plan", at));
       const plan = sec.slice(head.length).split("\n")[0];
       check(`${phase} · ${lg}: the plan has a season plan name`, SEASON_NAMES.includes(plan), plan);
-      check(`${phase} · ${lg}: it says nothing on the roster carries to next season`, /resets at next season's draft, so nothing on this roster carries over/.test(sec));
+      // design-qa on #739: the read is this team's facts joined, never the format's rule every redraft team shares.
+      check(`${phase} · ${lg}: the read is not the generic format sentence`, !/resets at next season's draft|Every move is for this title|All in on this title/i.test(t), sec);
+      check(`${phase} · ${lg}: the brief prints the team's read`, sec.includes(card.means), card.means);
+      if (plan !== "Season over" && plan !== "Champion") {
+        const thin = /Thinnest: (QB|RB|WR|TE)/.exec(sec)?.[1];
+        const opp = l.playoff?.opponent;
+        check(`${phase} · ${lg}: the read names the thinnest room or the game ahead`, (!!thin && card.means.includes(thin)) || (!!opp && card.means.includes(opp)), card.means);
+      }
+      if (/YOUR SEASON PLAN/.test(t)) {
+        const head = t.slice(t.indexOf("YOUR SEASON PLAN")).split("\n")[1] ?? "";
+        check(`${phase} · ${lg}: the section headline is a fact, not the chip repeated`, /\d|title chance|champion|is over/i.test(head) && !new RegExp(`^${plan}\\.?$`, "i").test(head.trim()), head);
+      }
+      check(`${phase} · ${lg}: no colon straight after a league name ending in "."`, !(lg.endsWith(".") && new RegExp(`${lg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[:]`).test(t + brief.subject)), t.split("\n").find((x) => lg.endsWith(".") && x.includes(`${lg}:`)));
       check(`${phase} · ${lg}: it ends in one move or one hold`, (sec.match(/^(Move|Hold): /gm) ?? []).length === 1, sec);
       if (plan !== "Season over" && plan !== "Champion") {
         check(`${phase} · ${lg}: it names the strongest and thinnest room`, /Strongest room: (QB|RB|WR|TE), \d+(st|nd|rd|th) of \d+\. Thinnest: (QB|RB|WR|TE), \d+(st|nd|rd|th) of \d+\./.test(sec), sec);
         // Only when there is a race to read: a bracket or title odds (the synthetic bracket frame has neither for leagues whose bracket Sleeper never posted).
-        if (l.playoff || l.titleField) check(`${phase} · ${lg}: it says where the team stands in the title race`, /title chance/.test(sec), sec);
+        if (l.playoff || l.titleField) {
+          // One league: the section headline gives the title field, and the card says it once (not again under the chip).
+          const sectionHead = t.slice(t.indexOf("YOUR SEASON PLAN")).split("\n")[1] ?? "";
+          check(`${phase} · ${lg}: it says where the team stands in the title race`, /title chance/.test(sec) || /title chance/.test(sectionHead), sec);
+          check(`${phase} · ${lg}: the title field is said once, not in both the headline and the card`, !(/title chance/.test(sec) && /title chance/.test(sectionHead)), sec);
+        }
       }
       const opp = l.playoff?.opponent;
       if (opp && plan !== "Season over") check(`${phase} · ${lg}: the plan names the week table's opponent`, sec.includes(`vs ${opp}`), opp);
@@ -119,9 +137,12 @@ async function main() {
       check(`${phase} · ${lg}: no banned word in the plan`, !BANNED.some(([re]) => re.test(sec.replace(lg, ""))), sec);
 
       // The league page prints the same plan (unnamed sentences, same plan name, same rooms).
-      const page = buildSeasonPlan(l, {});
-      const html = renderToStaticMarkup(React.createElement(SeasonPlanCardView, { card: page, leagueName: lg, kind: l.kind === "best_ball" ? "best_ball" : "redraft", coachHref: "/coach" }));
+      // The page passes the brief's own hold (seasonPlanHold) and claim, so its move matches the email's.
+      const page = buildSeasonPlan(l, { claim, hold: seasonPlanHold(l) });
+      const html = renderToStaticMarkup(React.createElement(SeasonPlanCardView, { card: page, leagueName: lg, kind: l.kind === "best_ball" ? "best_ball" : "redraft", }));
       check(`${phase} · ${lg}: the league page card prints the email's plan name and rooms`, page.name === card.name && html.includes(page.name) && (!card.rooms || html.includes(card.rooms)) && html.includes('id="plan"'));
+      check(`${phase} · ${lg}: the league page's move matches the brief's (same kind, same checked-waivers fact)`, page.move.kind === card.move.kind && (!seasonPlanHold(l) || claim || (page.move.text.includes("best unrostered") === card.move.text.includes("best unrostered"))), `${page.move.text} | ${card.move.text}`);
+      check(`${phase} · ${lg}: the league page card has no Coach button (Coach does not read the season plan yet)`, !/Ask Coach/.test(html));
     }
   }
 
