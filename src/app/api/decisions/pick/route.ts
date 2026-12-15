@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { runPickDecision } from "@/lib/engine/decisions";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
-import { checkBudget } from "@/lib/budget";
+import { budgetPausedBody, checkBudget } from "@/lib/budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { checkProGate } from "@/lib/auth/paywall";
 
@@ -50,13 +50,7 @@ export async function POST(req: Request) {
   }
   const budget = await checkBudget();
   if (!budget.allowed) {
-    return Response.json(
-      {
-        ok: false,
-        error: "Daily analysis capacity reached. Try again tomorrow.",
-      },
-      { status: 503 },
-    );
+    return Response.json(budgetPausedBody("Analysis"), { status: 503 });
   }
 
   let json: unknown;

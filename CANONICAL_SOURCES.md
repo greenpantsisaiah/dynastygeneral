@@ -720,6 +720,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: pricing tokens inline, or recording spend from `input_tokens` alone once prompt caching is on (cache reads and writes are reported separately and would vanish from the budget).
 - **Bug class avoided**: 2026-11-24 cost review. The global counter could not answer "what does one user cost," and cached tokens were invisible to the budget.
 
+### Daily model budget pause (what users see, who hears)
+
+- **Canonical**: `checkBudget()`, `budgetPausedBody(feature)`, `budgetPausedMessage(feature)`, `budgetReopensLabel()` in `src/lib/budget.ts`.
+- **Returns**: when the day's Anthropic spend reaches `ANTHROPIC_DAILY_USD_CAP`, every LLM route answers 503 with `budgetPausedBody`: `error` is the sentence a person reads ("Coach is paused until 6:00 PM CT. Today's analysis budget is used up."), `code` is `budget_exceeded`. The reopen time is the next UTC midnight printed in Central time. The cap writes one tagged `[budget:cap-reached]` line per instance per 10 minutes, which the incident log records as one incident for on-call; it never emails the owner.
+- **Rule**: no automated check spends model budget on a deployment. Browser journeys stub every Coach POST unless `JOURNEY_MODEL_CALLS=1` (nightly and manual dispatch only).
+- **Anti-pattern**: a route that writes its own "capacity reached" line or puts the code in `error`; "Try again tomorrow" (the cap resets at 6 PM CT); `alertOps` for a condition that is not an outage of enforcement itself; a journey or CI step that asks production Coach a real question per deployment.
+- **Bug class avoided**: 2026-12-15. About 100 deployments a day each ran a journey that asked production Coach a real question; the $30 cap was spent by 10:14 AM CT, Coach printed "budget_exceeded", and Isaiah got three "budget_cap_reached" emails in ten minutes (one per warm server). Locked by `evals/budget-paused.test.ts`, `evals/journeys-workflow.test.ts` and journey `coach-budget-paused`.
+
 ### League auto-sub policy (lineup advice)
 
 - **Canonical**: `readAutoSubPolicy(settings)` in `src/lib/sleeper/auto-sub.ts`

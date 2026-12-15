@@ -114,5 +114,28 @@ check("/auth/confirm has a spent-link error", expiredText.length > 0, expiredPat
 check("runner retries on /auth/confirm's spent-link error", !!spent && spent.test(expiredText), `${spentSrc?.[0]} vs "${expiredText}"`);
 check("runner retries sign-in a bounded number of times", /const SIGNIN_TRIES = [2-9];/.test(runner));
 
+// No paid model call on a deployment (2026-12-15): about 100 deployments a
+// day each asked production Coach a real question, spent the whole daily
+// Anthropic budget by 10 AM CT and paused Coach and scout for real users.
+// The workflow turns model calls on only off deployment_status, and every
+// journey that would send a Coach message checks the flag or stubs the POST.
+const modelEnv = wf.match(/JOURNEY_MODEL_CALLS: \$\{\{ (.+?) \}\}/)?.[1] ?? "";
+check(
+  "workflow sets JOURNEY_MODEL_CALLS off for deployment_status",
+  /github\.event_name != 'deployment_status' && '1' \|\| '0'/.test(modelEnv),
+  modelEnv,
+);
+check("runner reads JOURNEY_MODEL_CALLS", /process\.env\.JOURNEY_MODEL_CALLS === "1"/.test(runner));
+// Each journey block that clicks Coach's Send must either stub the POST
+// (route.abort / route.fulfill on /api/coach) or gate on MODEL_CALLS.
+const journeyBlocks = runner.split(/\n  \{\n    id: "/).slice(1);
+for (const block of journeyBlocks) {
+  const id = block.slice(0, block.indexOf('"'));
+  const sendsCoach = /getByRole\("button", \{ name: \/\^send\$\/i \}\)/.test(block);
+  if (!sendsCoach) continue;
+  const stubbed = /api\\\/coach/.test(block) && /route\.(abort|fulfill)\(/.test(block);
+  check(`journey ${id} makes no paid Coach call on a deployment`, stubbed && (/MODEL_CALLS/.test(block) || /route\.abort\(/.test(block)));
+}
+
 console.log(failed ? `\n${failed} failed` : "\njourneys workflow: all checks passed");
 if (failed) process.exit(1);
