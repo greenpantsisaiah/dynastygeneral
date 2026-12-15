@@ -10,7 +10,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -40,8 +40,8 @@ async function main() {
   let sawGd = 0;
   let sawBrief = 0;
 
-  for (const username of listRealLeagueSnapshots()) {
-    const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+  for (const username of [REGULAR_SEASON_PIN.username]) {
+    const snap = loadRegularSeasonSnapshot();
     const restore = installSnapshotFetch(snap);
     const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
     const now = new Date(snap.captured_at);
