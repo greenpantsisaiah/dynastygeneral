@@ -119,6 +119,7 @@ export function planCardFor(
     playoffWeekStart: rules?.playoffWeekStart ?? null,
     playoffPct: v?.odds.playoff_pct ?? null,
     inBracket: !!l.playoff,
+    noGame: l.playoff?.status.kind === "bye" ? { kind: "bye", next: l.playoff.status.next ?? null } : l.playoff?.status.kind === "champion" ? { kind: "champion" } : null,
     pathLine: playoffPath(l.playoff, { numbers: !named })?.line ?? null,
     sale,
   });

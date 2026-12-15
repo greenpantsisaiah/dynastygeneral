@@ -11,15 +11,16 @@ import { esc } from "@/lib/email/trade-desk/render";
 import { tagEmailLinks } from "@/lib/email/link-source";
 import { nothingToSet, type LineupPanel } from "./lineup";
 import { collectMoves, gameDaySubject, heroSubLine, panelHeadline, swingLeague, tidy } from "./panel";
-import { ifOutRows } from "./moves";
+import { checkGroups } from "./moves";
 import { movesSummary, renderMovesHtml, renderMovesText, type MovesArgs, type TradeState } from "./moves";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import type { TradeItem } from "@/lib/decisions/items";
 import { lineupPageHref, lintLineupLinks } from "./links";
+import { lintCalendarLinks } from "./ics";
 import { renderForecastHtml, renderForecastText, renderRootHtml, renderRootText } from "./games";
 import { countNoun } from "@/lib/voice/count-noun";
 
-export const GAME_DAY_TEMPLATE_VERSION = "2026-12-13.gameday17s";
+export const GAME_DAY_TEMPLATE_VERSION = "2026-12-14.gameday18s";
 
 const C = { bg: "#EFEBE3", card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", night: "#15181D", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -89,8 +90,14 @@ export function heroHeadline(a: MovesArgs): string {
 /** The line under it: the inactives check, then what else is open this week. */
 export function heroSubline(a: MovesArgs): string {
   const s = movesSummary(a);
-  const rows = ifOutRows(s.checks).length;
-  const check = rows ? `${s.moves.length ? "Then one" : "One"} ${s.checks[0].by} inactives check for ${countNoun(rows, "game-time call")}.` : "";
+  // One count per clock: a Monday 5:45 PM check is never counted under the Sunday 10:30 AM one (#695).
+  const groups = checkGroups(s.checks).filter((g) => g.rows.length);
+  const lead = s.moves.length ? "Then" : "";
+  const check = !groups.length
+    ? ""
+    : groups.length === 1
+      ? `${lead ? `${lead} one` : "One"} ${groups[0].by} inactives check for ${countNoun(groups[0].rows.length, "game-time call")}.`
+      : `${lead ? `${lead} inactives` : "Inactives"} checks: ${groups.map((g) => `${g.by} for ${countNoun(g.rows.length, "game-time call")}`).join(", ")}.`;
   const open = [s.claims.length ? countNoun(s.claims.length, "waiver claim") : "", s.trades.length ? `${countNoun(s.trades.length, "trade")} worth sending` : ""].filter(Boolean);
   const also = open.length ? `${check ? "Also open" : "Open"}: ${open.join(" and ")}.` : "";
   const line = [check, also].filter(Boolean).join(" ");
@@ -177,6 +184,7 @@ ${hero}${panel}${ask}
   // The cron skips a nothing-to-set panel before composing (counted, no error tag); this only guards a direct call.
   const lint = p.leagues.length === 0 ? [nothingToSet(p) ? "no league has a lineup to set this week; the send skips this user" : "no lineup was read, so there is nothing true to send"] : [];
   lint.push(...lintLineupLinks(html, p.leagues));
+  lint.push(...lintCalendarLinks(html, new Date()));
   lint.push(...lintGameDay({ html, text, subject, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress, userNames: [args.ownerName, ...(args.userNames ?? [])] }));
   if (args.preview && lint.length) {
     html = html.replace(/<body([^>]*)>/, `<body$1><div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content lint would block this broadcast:<br>${lint.map(esc).join("<br>")}</div>`);

@@ -209,10 +209,7 @@ export function computeKnownAbsences(args: SleeperSimArgs & { players: Map<strin
   weeklyShift: Record<number, number[]>;
   absences: KnownAbsence[];
 } {
-  const scoredWeeks = Object.keys(args.matchupsByWeek)
-    .map(Number)
-    .filter((w) => w < args.firstUnplayedWeek && w < args.playoffWeekStart && (args.matchupsByWeek[w]?.length ?? 0) > 0)
-    .sort((a, b) => a - b);
+  const scoredWeeks = scoredRegularWeeks(args.matchupsByWeek, args.firstUnplayedWeek, args.playoffWeekStart);
   // A matchup player the map cannot place drops out of the bench level and
   // the replacement search, so the odds would depend on which ids the
   // caller loaded. Say so (opens an incident) instead of changing the math
@@ -233,29 +230,7 @@ export function computeKnownAbsences(args: SleeperSimArgs & { players: Map<strin
 
   // League bench level by position: what a body off the bench or the wire
   // scores. Used when a roster has nobody behind the injured starter.
-  const benchPts = new Map<string, number[]>();
-  for (const w of scoredWeeks) {
-    for (const row of args.matchupsByWeek[w]) {
-      const starters = new Set(row.starters ?? []);
-      const pts = pointsMap(row);
-      for (const id of row.players ?? []) {
-        // Zero-point bench weeks are mostly byes and inactive players, not
-        // what a body pressed into the lineup scores.
-        if (starters.has(id) || !(pts[id] > 0)) continue;
-        const pos = posOf(id);
-        if (!pos) continue;
-        const list = benchPts.get(pos) ?? [];
-        list.push(pts[id]);
-        benchPts.set(pos, list);
-      }
-    }
-  }
-  const benchLevel = (pos: string) => {
-    const v = [...(benchPts.get(pos) ?? [])].sort((a, b) => a - b);
-    if (v.length === 0) return 0;
-    const m = Math.floor(v.length / 2);
-    return v.length % 2 === 0 ? (v[m - 1] + v[m]) / 2 : v[m];
-  };
+  const benchLevel = leagueBenchLevels(args.matchupsByWeek, scoredWeeks, posOf);
 
   const weeklyShift: Record<number, number[]> = {};
   const absences: KnownAbsence[] = [];
@@ -348,6 +323,48 @@ export function startedPoints(
   return { player_id: playerId, weeks_started: n, ppg_started: n > 0 ? total / n : null };
 }
 
+/** Finished regular-season weeks with matchup rows, ascending. */
+export function scoredRegularWeeks(matchupsByWeek: Record<number, SleeperMatchup[]>, firstUnplayedWeek: number, playoffWeekStart: number): number[] {
+  return Object.keys(matchupsByWeek)
+    .map(Number)
+    .filter((w) => w < firstUnplayedWeek && w < playoffWeekStart && (matchupsByWeek[w]?.length ?? 0) > 0)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * League bench level by position (the median non-zero bench week): what a
+ * body off the bench or the wire scores. The prior every replacement average
+ * shrinks toward (replacementPpg). Zero-point bench weeks are mostly byes and
+ * inactive players, so they are skipped.
+ */
+export function leagueBenchLevels(
+  matchupsByWeek: Record<number, SleeperMatchup[]>,
+  scoredWeeks: number[],
+  posOf: (id: string) => string | null,
+): (pos: string) => number {
+  const benchPts = new Map<string, number[]>();
+  for (const w of scoredWeeks) {
+    for (const row of matchupsByWeek[w] ?? []) {
+      const starters = new Set(row.starters ?? []);
+      const pts = pointsMap(row);
+      for (const id of row.players ?? []) {
+        if (starters.has(id) || !(pts[id] > 0)) continue;
+        const pos = posOf(id);
+        if (!pos) continue;
+        const list = benchPts.get(pos) ?? [];
+        list.push(pts[id]);
+        benchPts.set(pos, list);
+      }
+    }
+  }
+  return (pos: string) => {
+    const v = [...(benchPts.get(pos) ?? [])].sort((a, b) => a - b);
+    if (v.length === 0) return 0;
+    const m = Math.floor(v.length / 2);
+    return v.length % 2 === 0 ? (v[m - 1] + v[m]) / 2 : v[m];
+  };
+}
+
 /**
  * Best weekly average among the roster's other players at a position, a
  * stand-in for who starts if the player is sold. Counts every scored week
@@ -358,14 +375,16 @@ export function startedPoints(
  * simulator applies to team means. Without it a 3-game fill-in who averaged
  * 31 points beat the injured 26-point starter he was covering for, so the
  * absence cost 0 (2026-12-04 fresh snapshot, 777.: Emmett Johnson over McCaffrey)
- * and "best starter Out" left expected wins unchanged. Omit it to read raw averages.
+ * and "best starter Out" left expected wins unchanged. Required: production
+ * callers pass the bench level (leagueBenchLevels); `null` reads raw averages
+ * and exists for tests only (#383 review: the sell package still read raw).
  */
 export function replacementPpg(
   matchupsByWeek: Record<number, SleeperMatchup[]>,
   rosterId: number,
   candidateIds: string[],
   firstUnplayedWeek: number,
-  priorPpg?: number,
+  priorPpg: number | null,
 ): { player_id: string | null; ppg: number } {
   let best: { player_id: string | null; ppg: number } = { player_id: null, ppg: 0 };
   for (const id of candidateIds) {

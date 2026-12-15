@@ -4,7 +4,7 @@
  * via --snapshot=<file> with nfl_state.week changed). Same inputs the league
  * page reads: buildBriefLeagues -> planCardFor(named: false) -> PlanCardView.
  *
- * Usage: npx tsx scripts/render-plan-card-from-snapshot.tsx <username> <out.html> [--css=path] [--snapshot=file] [--leagues=A,B]
+ * Usage: npx tsx scripts/render-plan-card-from-snapshot.tsx <username> <out.html> [--css=path] [--snapshot=file] [--leagues=A,B] [--week=15 --now=2026-12-15T13:00:00Z]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as React from "react";
@@ -24,8 +24,9 @@ async function main() {
   const { planCardFor, planDots } = await import("../src/lib/email/trade-desk/plans");
   const { PlanCardView } = await import("../src/components/league/plan-card");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
-  const now = new Date(snap.captured_at);
-  const { leagues } = await buildBriefLeagues({ username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "render-plan-card", now });
+  const now = new Date(arg("now") ?? snap.captured_at);
+  const week = arg("week") ? Number(arg("week")) : ns.week;
+  const { leagues } = await buildBriefLeagues({ username, season: ns.season, nflWeek: week, seasonType: ns.season_type, logTag: "render-plan-card", now });
   const dots = planDots(leagues);
   const cards = leagues
     .filter((l) => l.plan && (!only || only.some((n) => l.leagueName.includes(n))))
@@ -33,7 +34,7 @@ async function main() {
       const card = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, false, { now });
       return (
         <div key={l.leagueId} style={{ marginBottom: 32 }}>
-          <div className="font-mono text-xs text-muted-2">{l.leagueName.trim()} · week {ns.week}</div>
+          <div className="font-mono text-xs text-muted-2">{l.leagueName.trim()} · week {week}</div>
           <PlanCardView card={card} plan={l.plan!} leagueId={l.leagueId} leagueName={l.leagueName.trim()} kind={l.kind === "keeper" ? "keeper" : "dynasty"} dot={dots.get(l.leagueId) ?? null} coachHref="#" otherPlans={null} />
         </div>
       );

@@ -34,3 +34,5 @@ The judge is always a separate subagent from whatever produced either answer, se
 ## Rule
 
 Every bad Coach answer Isaiah reports goes in as a `regression` row the same week, with `must_not` holding the wrong claim.
+
+Lineup context in the eval (2026-12-14): the harness replays Sleeper weekly stats and projections and pins the lineup clock to the Saturday 10 AM CT Game Day send after the snapshot capture. Before this the lineup read used the wall clock (after kickoff every starter was locked) and no projections, so no held close call could ever show. r016 and r017 carry real held close calls on the snapshot.

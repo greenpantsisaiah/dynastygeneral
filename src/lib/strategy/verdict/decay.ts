@@ -12,6 +12,7 @@
  * That is exactly what the ledger tests (baseline: no change).
  */
 
+import { pluralize } from "@/lib/voice/count-noun";
 import { ageRetention } from "@/lib/players/age-curve";
 
 /** Late November to the August keeper deadline, in years. */
@@ -61,4 +62,19 @@ export function offseasonValueDecay(args: {
     value_now: args.value,
     value_later: valueLater,
   };
+}
+
+/**
+ * The one way a drop in value points is worded: "about 1.6 value points",
+ * "about 1 value point", "under 1 value point". Read from the same
+ * `value_lost` every surface reads, so one player's drop prints one number
+ * (issue #570: "under 3", "about 2" and "about 1" for one loss). One decimal
+ * under 10 points, so a player and a package that adds a second small drop
+ * read as two numbers ("about 1.6" and "about 1.8"), not both "about 2"
+ * (design-qa on #680). Whole points from 10 up.
+ */
+export function dropPointsWords(lost: number): string {
+  const n = lost >= 10 ? Math.round(lost) : Math.round(lost * 10) / 10;
+  if (n < 1) return "under 1 value point";
+  return `about ${n} ${pluralize(n, "value point")}`;
 }

@@ -318,10 +318,48 @@ async function main() {
       check(`week 15, ${l.leagueName.trim()} (${l.playoff!.status.kind}, ${named ? "brief" : "page"}): no bracket line, and a win plan is not On plan`, !/bracket|this week's test/.test(words) && (isBuildPlan(l.plan!.category) || c.verdict?.kind !== "on_plan"), `${c.verdict?.label}: ${words}`);
     }
   }
+  // #258: a team out of the race reads a build or sell job and lineup note, never Middle's "choose a direction" or Win-now's "spend picks".
+  for (const l of new Set([...outLeagues, ...wk15.leagues.filter((x) => x.plan?.outOfRace)])) {
+    {
+      const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now: sendDec15 });
+      const text = `${c.job} ${c.lineupNote}`;
+      check(`#258 ${l.leagueName.trim()} (${l.plan!.name}, out of the race): job is build or sell, not choose a direction or spend picks`, /^(Sell|Build|Grow|Collect|This season is decided, so the job is to (sell|build))\b/.test(c.job) && !/choose a direction|spend picks|does not ask for a sale/i.test(text), text);
+    }
+  }
+  // The snapshot's 12 Man. is 7-6; replay the live 0-13 Middle read on the same league (Middle out of the race, trades open and closed).
+  {
+    const twl = wk15.leagues.find((x) => x.leagueName.startsWith("12 Man."))!;
+    for (const open of [true, false]) {
+      const asMiddle = { ...twl.plan!, category: "balanced" as const, name: "Middle", outOfRace: "title" as const };
+      const lg = { ...twl, tradeWindow: twl.tradeWindow ? { ...twl.tradeWindow, open } : twl.tradeWindow } as typeof twl;
+      const c = planCardFor(lg, asMiddle, ns.season_start_date ?? null, null, true, { now: sendDec15 });
+      check(`#258 Middle out of the race (trades ${open ? "open" : "closed"}): build or sell job, no "choose a direction"`, /^This season is decided, so the job is to (sell|build)/.test(c.job) && !/::/.test(c.jobLine) && (open || /Trades reopen about [A-Z][a-z]{2} [A-Z][a-z]{2} \d+\./.test(c.job) || !lg.tradeWindow) && !/choose a direction|does not ask for a sale|while you choose/i.test(`${c.job} ${c.lineupNote}`) && c.name === "Middle", `${c.job} ${c.lineupNote}`);
+    }
+    const { planJobFor } = await import("../src/lib/strategy/posture/plan");
+    check("#258 Middle still in the race keeps 'Choose a direction'", /Choose a direction/.test(planJobFor("balanced", { outOfRace: false })));
+  }
+  const outMid = outLeagues.filter((l) => l.plan!.category === "balanced" || l.plan!.category === "win_now" || l.plan!.category === "contender");
+  check("#258 week 15: at least one out-of-race win or Middle plan is covered (Finders Keepers)", outMid.some((l) => l.leagueName.startsWith("Finders Keepers")), outMid.map((l) => l.leagueName).join(", "));
+  check("#258 week 15: out-of-race plan keeps its plan name (vocabulary unchanged)", outMid.every((l) => planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now: sendDec15 }).name === l.plan!.name));
   check("week 15 brief: no plan tells an out-of-race team the bracket is this week's test", !/bracket in (Finders Keepers|Europa|12 Man\.|Dynasty Disasters)/.test(brief15.text), brief15.text.match(/Built to win[^\n]*/g)?.join(" | "));
   check("week 15 brief: Finders Keepers' plan says it is out of the title race, as its week line does", /Built to win, but out of the title race in Finders Keepers/.test(brief15.text) && /Finders Keepers[^\n]*Out of the playoffs/.test(brief15.text));
   const fcIn = wk15.leagues.find((l) => l.leagueName.startsWith("The Final Countdown"))!;
-  check("week 15: a contender still in the bracket keeps its bracket line", /bracket in The Final Countdown is this week's test/.test(brief15.text) || fcIn.playoff?.status.kind !== "bye", fcIn.playoff?.status.kind);
+  check("week 15: a contender still in the bracket keeps its bracket line", /bracket in The Final Countdown is this week's test/.test(brief15.text) || fcIn.playoff?.status.kind === "bye", fcIn.playoff?.status.kind);
+  // #717: a team on a first-round bye (The Final Countdown, seed 2) has no game this week, so its plan never calls the bracket
+  // this week's test or the lineup this week's lever; it names the next game, as the week table does. Brief, text twin and page.
+  const byeLeagues = wk15.leagues.filter((l) => l.plan && l.playoff?.status.kind === "bye");
+  check("#717 week 15: The Final Countdown is on a first-round bye", byeLeagues.some((l) => l.leagueName.startsWith("The Final Countdown")), byeLeagues.map((l) => l.leagueName).join(", "));
+  for (const l of byeLeagues) {
+    for (const named of [true, false]) {
+      const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, named, { now: sendDec15 });
+      const words = [c.verdictLine ?? "", c.statLine, c.move.text, c.rootLine ?? "", c.pickSlots ?? ""].join(" ");
+      const next = l.playoff!.status.next;
+      check(`#717 week 15, ${l.leagueName.trim()} (bye, ${named ? "brief" : "page"}): no "this week's test" or lineup lever`, !/this week's test|lever is the lineup/.test(words), words);
+      if (!isBuildPlan(l.plan!.category) && c.verdict?.kind === "on_plan") check(`#717 week 15, ${l.leagueName.trim()} (bye, ${named ? "brief" : "page"}): the card says no game this week and names the next one`, !!next && /no game this week[^.]*, so no lineup to set\./.test(c.verdictLine ?? "") && new RegExp(`(round ${next.round}|title game)[^.]*week ${next.week}`).test(words), words);
+    }
+  }
+  for (const l of byeLeagues) check(`#717 week 15 brief, ${l.leagueName.trim()}: no plan line calls a bye week this week's test`, !new RegExp(`bracket in ${l.leagueName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is this week's test`).test(brief15.text) && !new RegExp(`bracket in ${l.leagueName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is this week's test`).test(brief15.html ?? ""));
+  check("#717 week 15 brief: the lineup lever never sits in a bye league's plan", byeLeagues.every((l) => !new RegExp(`${l.leagueName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^\n]*lever is the lineup`).test(brief15.text)));
   const euCard = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, true, { now });
   check("Europa (Tank, trades closed): the hold names the 1st's projected slot", /By current standings in Europa, your 2027 1st projects 1\.\d\d/.test(euCard.pickSlots ?? ""), euCard.pickSlots ?? "none");
   const tw = byName("12 Man.")!;
