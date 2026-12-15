@@ -32,7 +32,7 @@ import {
 } from "@/lib/decisions/items";
 import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
 import { lineupVoices } from "@/lib/roster/drop-voices";
-import { emailedTradeOff, overlayEmailedTrades } from "@/lib/decisions/emailed";
+import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/lib/decisions/emailed";
 import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
@@ -150,7 +150,7 @@ export function composeWeekDecisions(args: {
   emailedTrades: TradeItem[];
   /** The lineup desk, so a "checked waivers" line shows only where nothing else moves. */
   lineups?: LineupDesk | null;
-}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[] } {
+}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[]; tradeNotes: EmailedTradeNote[] } {
   const model = buildTradeDeskModel({
     ownerName: args.ownerName,
     tier: args.tier,
@@ -191,7 +191,7 @@ export function composeWeekDecisions(args: {
     items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
   // A hold that replaces an emailed claim always shows: the email named a move, so /home says it changed.
   const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !!h.changedFrom || !moved(h.leagueId));
-  return { items, digest, holds };
+  return { items, digest, holds, tradeNotes: overlaid.notes };
 }
 
 export type LineupRow = LineupDesk["rows"][number];
@@ -208,10 +208,12 @@ export interface LeagueWeekMoves {
   holds: ClaimHold[];
   /** The trade card or the keep-or-sell call for this league. */
   call: TradeItem | LeagueCallItem | null;
+  /** An emailed trade today's rosters rule out: what the brief said and what changed (#727). */
+  tradeNotes: EmailedTradeNote[];
 }
 
 /** One league's slice of the week's decisions, the same objects /home renders. */
-export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold[]; lineups: LineupDesk | null; leagueId: string }): LeagueWeekMoves {
+export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold[]; tradeNotes?: EmailedTradeNote[]; lineups: LineupDesk | null; leagueId: string }): LeagueWeekMoves {
   const lineup = args.lineups?.rows.find((r) => r.leagueId === args.leagueId) ?? null;
   const lineupSet = lineup ? null : (args.lineups?.settledRows?.find((r) => r.leagueId === args.leagueId) ?? null);
   const mine = args.items.filter((i) => i.league_id === args.leagueId);
@@ -225,6 +227,7 @@ export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold
       .map((c, i, all) => ({ ...c, kicker: c.kicker.replace(/ · \d+ of \d+/, all.length > 1 ? ` · ${i + 1} of ${all.length}` : "") })),
     holds: (args.holds ?? []).filter((h) => h.leagueId === args.leagueId),
     call: mine.find((i): i is TradeItem | LeagueCallItem => i.kind === "trade" || i.kind === "league_call") ?? null,
+    tradeNotes: (args.tradeNotes ?? []).filter((n) => n.leagueId === args.leagueId),
   };
 }
 
@@ -245,5 +248,5 @@ export function hasWeekMove(m: LeagueWeekMoves): boolean {
  * and the page still led with "Nothing to trade this week.").
  */
 export function weekLeads(m: LeagueWeekMoves): boolean {
-  return hasWeekMove(m) || m.holds.length > 0 || !!m.lineupSet;
+  return hasWeekMove(m) || m.holds.length > 0 || m.tradeNotes.length > 0 || !!m.lineupSet;
 }

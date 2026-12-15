@@ -13,7 +13,7 @@
  * no live claim replaces it until the next brief.
  */
 
-import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import type { DeskLeague, TradeDeskModel } from "@/lib/email/trade-desk/model";
 
 type Db = {
@@ -164,12 +164,20 @@ export function pinEmailedClaims(args: {
     return was.length ? was.join(" and ") : null;
   };
   const outHolds = holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; });
-  // A claim today's check no longer makes: the league's "checked" line for that
-  // position carries what the brief said, else a line of its own says so.
+  // A claim today's check no longer makes: the league's own hold carries what
+  // the brief said (its line already names what was checked, OR16), the same
+  // position first. Only a league with no hold gets a line of its own.
   for (const c of stale) {
-    const i = outHolds.findIndex((h) => h.leagueId === c.leagueId && h.position === c.position && h.kind === "checked" && !h.changedFrom);
+    const free = (h: ClaimHold) => h.leagueId === c.leagueId && !h.changedFrom;
+    let i = outHolds.findIndex((h) => free(h) && h.position === c.position);
+    if (i < 0) i = outHolds.findIndex(free);
     if (i >= 0) {
       outHolds[i] = { ...outHolds[i], changedFrom: said(c) };
+      continue;
+    }
+    const same = outHolds.findIndex((h) => h.leagueId === c.leagueId);
+    if (same >= 0) {
+      outHolds[same] = { ...outHolds[same], changedFrom: `${outHolds[same].changedFrom} and ${said(c)}` };
       continue;
     }
     outHolds.push({
@@ -178,7 +186,7 @@ export function pinEmailedClaims(args: {
       position: c.position,
       add: c.add,
       keep: null,
-      line: `No ${c.position} claim in ${c.leagueName} now: today's waiver check no longer makes one.`,
+      line: `No ${c.position} claim in ${c.leagueName.trim()} now: today's check finds no ${c.position} starting spot empty, hurt or thin that needs ${c.add.name}.`,
       changedFrom: said(c),
       kind: "checked",
     });

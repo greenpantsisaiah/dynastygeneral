@@ -244,8 +244,8 @@ export async function buildBriefLeagues(args: {
             onHold: (h) => waiverHolds.push(h),
             lineupIds: me.starter_player_ids ?? [],
           });
+          waiversChecked = true;
         }
-        waiversChecked = true;
       } catch (err) {
         console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }

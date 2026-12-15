@@ -61,20 +61,53 @@ async function claims() {
       reasonKind: "thin", gain: 23, waiverRun: null,
     } as unknown as WaiverClaim;
 
-    console.log("\n1. #752: the emailed Baker Mayfield claim is not a move on /home");
+    console.log("\n1. #752: the emailed Baker Mayfield claim is not a move on /home; the league's own hold says why");
     const a = compose(leagues, [baker]);
     check("no claim item adds Baker Mayfield", !a.items.some((i) => i.kind === "claim" && i.claim.add.name === "Baker Mayfield"));
-    const h1 = a.holds.find((h) => h.leagueId === imag.leagueId && /Baker Mayfield/.test(h.changedFrom ?? ""));
-    check("a hold says the brief said add Baker Mayfield, drop Raheim Sanders", h1?.changedFrom === "add Baker Mayfield, drop Raheim Sanders", h1);
+    const h1 = a.holds.find((h) => h.leagueId === imag.leagueId && h.changedFrom === "add Baker Mayfield, drop Raheim Sanders");
+    check("a hold says the brief said add Baker Mayfield, drop Raheim Sanders", !!h1, a.holds.filter((h) => h.leagueId === imag.leagueId));
+    check("that hold is today's own waiver line (it carries the fact checked)", !!h1 && (imag.waiverHolds ?? []).some((w) => w.line === h1.line), h1?.line);
+    check("no line says only that the check no longer makes one", !a.holds.some((h) => /no longer makes one/.test(h.line)));
+    check("one hold per changed claim (no second empty line for the league)", a.holds.filter((h) => h.leagueId === imag.leagueId && h.changedFrom).length === 1);
 
-    console.log("\n2. Same claim with no live hold naming the add (the class, not the instance): today's check still drops it");
-    const noHold = leagues.map((l) => (l.leagueId === imag.leagueId ? { ...l, waiverHolds: (l.waiverHolds ?? []).filter((h) => h.add.id !== baker.add.id) } : l));
+    console.log("\n2. A league with no hold of its own: the stale claim gets a line that names the position, the league and the add");
+    const noHold = leagues.map((l) => (l.leagueId === imag.leagueId ? { ...l, waiverHolds: [] } : l));
     const b = compose(noHold, [baker]);
     check("no claim item adds Baker Mayfield", !b.items.some((i) => i.kind === "claim" && i.claim.add.name === "Baker Mayfield"));
     const h2 = b.holds.find((h) => h.leagueId === imag.leagueId && h.changedFrom === "add Baker Mayfield, drop Raheim Sanders");
     check("a hold carries what the brief said", !!h2, b.holds.filter((h) => h.leagueId === imag.leagueId));
-    check("the hold line names the position and league", !!h2 && /QB/.test(h2.line) && h2.line.includes(imag.leagueName), h2?.line);
-    check("the hold shows even when the league has another move", !!h2);
+    check("the hold line names the position, league and add", !!h2 && /QB/.test(h2.line) && h2.line.includes(imag.leagueName.trim()) && h2.line.includes("Baker Mayfield"), h2?.line);
+    const busy = composeWeekDecisions({
+      inputs: { leagues: noHold, resultsWeek }, ownerName: "izzydabomb", tier: "pro", season: ns.season, now,
+      emailedClaims: { sentAt: "2026-12-15T13:00:00Z", claims: [baker] }, emailedTrades: [],
+      lineups: { rows: [{ leagueId: imag.leagueId }] } as never,
+    });
+    check("the hold shows even when the league has a lineup move", busy.holds.some((h) => h.leagueId === imag.leagueId && h.changedFrom === "add Baker Mayfield, drop Raheim Sanders"));
+
+    console.log("\n2b. /home renders the hold while lineups lead the page (no trade card)");
+    const { loadWeekInputs } = await import("../src/lib/decisions/week-decisions");
+    const React = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { DecisionHome } = await import("../src/components/home/decision-feed");
+    console.log = () => {};
+    const inputs = await loadWeekInputs({ username: "izzydabomb", season: ns.season, week: ns.week, seasonType: ns.season_type, now, logTag: "eval" });
+    console.log = log;
+    check("the lineup desk loads", !!inputs.lineups);
+    const home = composeWeekDecisions({
+      inputs, ownerName: "izzydabomb", tier: "pro", season: ns.season, now,
+      emailedClaims: { sentAt: "2026-12-15T13:00:00Z", claims: [baker] }, emailedTrades: [], lineups: inputs.lineups,
+    });
+    const tradeNote = { leagueId: imag.leagueId, leagueName: imag.leagueName, line: "That trade is off in Imaginary Football: X is no longer on your roster.", changedFrom: "trade X to Y for Z", coachHref: "/c", kicker: "Emailed trade" };
+    const hrefs = { offer: () => "/o", coach: () => "/c", lineup: () => "/l", league: () => "/g", item: () => "/i", allLeagues: "/leagues" };
+    const html = renderToStaticMarkup(
+      React.createElement(DecisionHome as never, {
+        digest: home.digest, items: home.items, focusId: null, hrefs, lineups: inputs.lineups,
+        holds: [...home.holds.map((h) => ({ leagueId: h.leagueId, leagueName: h.leagueName, line: h.line, changedFrom: h.changedFrom ?? null, coachHref: "/c" })), tradeNote],
+      }),
+    ).replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+    check("no trade card: lineups lead", !home.items.some((i) => i.kind === "trade"));
+    check("the page says the brief said add Baker Mayfield", html.includes("Updated since the brief, which said add Baker Mayfield, drop Raheim Sanders."));
+    check("the emailed-trade card renders with its kicker and line", html.includes("Emailed trade · Imaginary Football") && html.includes(tradeNote.line));
 
     console.log("\n3. A claim today's check still makes stays pinned as emailed");
     const liveClaim = leagues.flatMap((l) => l.waivers ?? [])[0];
@@ -133,13 +166,19 @@ async function trades() {
 
     const owned = compose(leagues);
     check(`${t.league_name}: owned on both sides, the emailed trade pins`, owned.items.some((i) => i.kind === "trade" && i.id === t.id && "emailed_at" in i));
+    check("no note while it can still be made", owned.tradeNotes.length === 0);
     check("emailedTradeOff reads open", emailedTradeOff(t, lg) === null);
 
     const moved = leagues.map((l) => (l.leagueId === t.league_id ? { ...l, myPlayerIds: (l.myPlayerIds ?? []).filter((id) => id !== leadId) } : l));
     const m = compose(moved);
     check(`${lead} traded away: the emailed trade is dropped`, !m.items.some((i) => i.kind === "trade" && i.id === t.id && "emailed_at" in i));
     check("the league's live read renders instead", m.items.some((i) => i.league_id === t.league_id && (i.kind === "trade" || i.kind === "league_call")));
-    check("the subline says the trade is off and why", m.digest.subline.includes(`The emailed trade for ${lead} is off: ${lead} is no longer on your roster.`), m.digest.subline);
+    check("today's read in that league carries no email chip", m.items.filter((i) => i.league_id === t.league_id && (i.kind === "trade" || i.kind === "league_call")).every((i) => !i.delivery.emailed && !("emailed_at" in i)));
+    const n1 = m.tradeNotes.find((n) => n.leagueId === t.league_id);
+    check("a note names the league and the fact", !!n1 && n1.line.startsWith(`That trade is off in ${t.league_name!.trim()}: ${lead} is no longer on your roster.`), n1?.line);
+    check("the note says what the brief said", !!n1 && n1.changedFrom.startsWith(`trade ${lead} to ${t.manager}`), n1?.changedFrom);
+    const { leagueWeekMoves } = await import("../src/lib/decisions/week-decisions");
+    check("the league page gets the same note", leagueWeekMoves({ items: m.items, holds: m.holds, tradeNotes: m.tradeNotes, lineups: null, leagueId: t.league_id! }).tradeNotes.length === 1);
 
     const rung = (t.ask!.fair ?? t.ask!.great ?? t.ask!.floor)!;
     if (rung.kind !== "pick" && !rung.player_id.startsWith("pick:")) {
@@ -148,12 +187,15 @@ async function trades() {
       );
       const g = compose(gone);
       check(`${rung.name} left ${t.manager}: the emailed trade is dropped`, !g.items.some((i) => i.kind === "trade" && i.id === t.id && "emailed_at" in i));
-      check("the subline names the buyer side", g.digest.subline.includes(`${rung.name} is no longer on ${t.manager}'s roster.`), g.digest.subline);
+      const n2 = g.tradeNotes.find((n) => n.leagueId === t.league_id);
+      check("the note names the buyer side", !!n2 && n2.line.includes(`${rung.name} is no longer on ${t.manager}'s roster.`), n2?.line);
+      const liveSame = g.items.find((i): i is TradeItem => i.kind === "trade" && i.league_id === t.league_id);
+      if (liveSame?.manager === t.manager) check("same buyer today: the note points to today's ask", !!n2 && n2.line.includes(`has today's ask to ${t.manager}`), n2?.line);
     }
 
     const after = new Date(new Date(t.deadline!).getTime() + 60_000);
     const past = composeWeekDecisions({ inputs: { leagues: moved, resultsWeek }, ownerName: "izzydabomb", tier: "pro", season: ns.season, now: after, emailedClaims: null, emailedTrades: saved });
-    check("past the trade-by time nothing changes: no off line", !past.digest.subline.includes("is off"), past.digest.subline);
+    check("past the trade-by time nothing changes: no note", past.tradeNotes.length === 0, past.tradeNotes);
   } finally {
     restore?.();
     console.log = log;
