@@ -18,7 +18,7 @@
 
 import type { ActiveWindow } from "./detect";
 import { buildOpportunitySignal } from "./opportunity-signal";
-import { hadLeadRole, wasTeamWr1 } from "../../players/opportunity-read";
+import { hadLeadRole, hadWr1Season, WR1_FINISH } from "../../players/opportunity-read";
 import {
   AGING_QB_SOURCED,
   AGING_RB_SOURCED,
@@ -459,15 +459,31 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
     observation: "QB tier classification queued for v2.",
   });
 
+  // The finish that decides the upside story, shown so the label is
+  // checkable. Neutral: it names the role, it does not move the odds.
+  const finishes = [
+    p.prev_season_wr_finish != null ? `WR${p.prev_season_wr_finish} last season` : null,
+    p.prev_prev_season_wr_finish != null ? `WR${p.prev_prev_season_wr_finish} the season before` : null,
+  ].filter((x): x is string => x != null);
+  if (finishes.length > 0) {
+    signals.push({
+      name: "Recent WR finish",
+      description: `Finish among NFL wide receivers in PPR points. A top-${WR1_FINISH} finish is a WR1 season.`,
+      confidence: "validated",
+      direction: "neutral",
+      observation: `${finishes.join(", ")} (PPR points).`,
+    });
+  }
+
   const { pA, pB } = blendPrior(0.35, signals, 0.4);
-  // Only a receiver who led his team's WR room in targets in one of the
-  // last two seasons gets "continued WR1 production" as his upside story;
-  // anyone else, or a receiver with no rank data, keeps the role he has
-  // (issue #722, the WR twin of #718).
+  // Only a receiver with a WR1 season (a top-12 WR finish in PPR points)
+  // in one of the last two seasons gets "continued WR1 production" as his
+  // upside story; anyone else, or a receiver with no finish data, keeps
+  // the role he has (issue #722, the WR twin of #718).
   const wr1 =
-    wasTeamWr1([p.prev_season_wr_target_rank, p.prev_prev_season_wr_target_rank]) === true;
+    hadWr1Season([p.prev_season_wr_finish, p.prev_prev_season_wr_finish]) === true;
   const storyA = wr1 ? "Continued WR1 production" : "Keeps his role";
-  // The WR1 comparators are WR1 seasons; a receiver without that role
+  // The WR1 comparators are WR1 seasons; a receiver without one
   // keeps only the cliff side.
   const wrComps = wr1
     ? AGING_WR_COMPARATORS

@@ -1,0 +1,3054 @@
+{
+"source": "nflverse stats_player_reg_<season>.csv (CC-BY 4.0), position WR, fantasy_points_ppr; Sleeper ids matched by name to the izzydabomb real-league snapshot, else nflverse:<gsis id>",
+"seasons": {
+"2024": [
+{
+"id": "7564",
+"name": "Ja'Marr Chase",
+"team": "CIN",
+"pts_ppr": 403.0,
+"targets": 175
+},
+{
+"id": "6794",
+"name": "Justin Jefferson",
+"team": "MIN",
+"pts_ppr": 317.5,
+"targets": 154
+},
+{
+"id": "7547",
+"name": "Amon-Ra St. Brown",
+"team": "DET",
+"pts_ppr": 316.2,
+"targets": 141
+},
+{
+"id": "11631",
+"name": "Brian Thomas Jr.",
+"team": "JAX",
+"pts_ppr": 284.0,
+"targets": 133
+},
+{
+"id": "8112",
+"name": "Drake London",
+"team": "ATL",
+"pts_ppr": 280.8,
+"targets": 158
+},
+{
+"id": "11632",
+"name": "Malik Nabers",
+"team": "NYG",
+"pts_ppr": 273.6,
+"targets": 170
+},
+{
+"id": "5927",
+"name": "Terry McLaurin",
+"team": "WAS",
+"pts_ppr": 267.8,
+"targets": 117
+},
+{
+"id": "6786",
+"name": "CeeDee Lamb",
+"team": "DAL",
+"pts_ppr": 263.4,
+"targets": 152
+},
+{
+"id": "9488",
+"name": "Jaxon Smith-Njigba",
+"team": "SEA",
+"pts_ppr": 253.0,
+"targets": 137
+},
+{
+"id": "8146",
+"name": "Garrett Wilson",
+"team": "NYJ",
+"pts_ppr": 251.9,
+"targets": 154
+},
+{
+"id": "2133",
+"name": "Davante Adams",
+"team": "NYJ",
+"pts_ppr": 241.3,
+"targets": 141
+},
+{
+"id": "6783",
+"name": "Jerry Jeudy",
+"team": "CLE",
+"pts_ppr": 240.9,
+"targets": 145
+},
+{
+"id": "11635",
+"name": "Ladd McConkey",
+"team": "LAC",
+"pts_ppr": 240.9,
+"targets": 112
+},
+{
+"id": "2216",
+"name": "Mike Evans",
+"team": "TB",
+"pts_ppr": 240.4,
+"targets": 110
+},
+{
+"id": "5045",
+"name": "Courtland Sutton",
+"team": "DEN",
+"pts_ppr": 240.3,
+"targets": 135
+},
+{
+"id": "4983",
+"name": "DJ Moore",
+"team": "CHI",
+"pts_ppr": 238.1,
+"targets": 140
+},
+{
+"id": "6801",
+"name": "Tee Higgins",
+"team": "CIN",
+"pts_ppr": 222.1,
+"targets": 109
+},
+{
+"id": "3321",
+"name": "Tyreek Hill",
+"team": "MIA",
+"pts_ppr": 218.2,
+"targets": 123
+},
+{
+"id": "5947",
+"name": "Jakobi Meyers",
+"team": "LV",
+"pts_ppr": 218.0,
+"targets": 129
+},
+{
+"id": "5859",
+"name": "A.J. Brown",
+"team": "PHI",
+"pts_ppr": 216.9,
+"targets": 97
+},
+{
+"id": "9756",
+"name": "Jordan Addison",
+"team": "MIN",
+"pts_ppr": 212.5,
+"targets": 99
+},
+{
+"id": "8148",
+"name": "Jameson Williams",
+"team": "DET",
+"pts_ppr": 212.2,
+"targets": 91
+},
+{
+"id": "7569",
+"name": "Nico Collins",
+"team": "HOU",
+"pts_ppr": 210.6,
+"targets": 99
+},
+{
+"id": "7049",
+"name": "Jauan Jennings",
+"team": "SF",
+"pts_ppr": 210.5,
+"targets": 113
+},
+{
+"id": "9997",
+"name": "Zay Flowers",
+"team": "BAL",
+"pts_ppr": 209.5,
+"targets": 116
+},
+{
+"id": "9493",
+"name": "Puka Nacua",
+"team": "LA",
+"pts_ppr": 206.6,
+"targets": 106
+},
+{
+"id": "7525",
+"name": "DeVonta Smith",
+"team": "PHI",
+"pts_ppr": 199.4,
+"targets": 89
+},
+{
+"id": "4981",
+"name": "Calvin Ridley",
+"team": "TEN",
+"pts_ppr": 199.2,
+"targets": 120
+},
+{
+"id": "10222",
+"name": "Jayden Reed",
+"team": "GB",
+"pts_ppr": 197.0,
+"targets": 75
+},
+{
+"id": "11628",
+"name": "Marvin Harrison Jr.",
+"team": "ARI",
+"pts_ppr": 196.5,
+"targets": 116
+},
+{
+"id": "7090",
+"name": "Darnell Mooney",
+"team": "ATL",
+"pts_ppr": 193.2,
+"targets": 106
+},
+{
+"id": "5846",
+"name": "DK Metcalf",
+"team": "SEA",
+"pts_ppr": 191.2,
+"targets": 108
+},
+{
+"id": "11624",
+"name": "Xavier Worthy",
+"team": "KC",
+"pts_ppr": 187.2,
+"targets": 98
+},
+{
+"id": "1479",
+"name": "Keenan Allen",
+"team": "CHI",
+"pts_ppr": 184.4,
+"targets": 121
+},
+{
+"id": "9500",
+"name": "Josh Downs",
+"team": "IND",
+"pts_ppr": 183.5,
+"targets": 107
+},
+{
+"id": "8126",
+"name": "Wan'Dale Robinson",
+"team": "NYG",
+"pts_ppr": 182.7,
+"targets": 140
+},
+{
+"id": "8134",
+"name": "Khalil Shakir",
+"team": "BUF",
+"pts_ppr": 182.5,
+"targets": 100
+},
+{
+"id": "4039",
+"name": "Cooper Kupp",
+"team": "LA",
+"pts_ppr": 175.0,
+"targets": 100
+},
+{
+"id": "9754",
+"name": "Quentin Johnston",
+"team": "LAC",
+"pts_ppr": 174.7,
+"targets": 91
+},
+{
+"id": "7571",
+"name": "Rashod Bateman",
+"team": "BAL",
+"pts_ppr": 174.6,
+"targets": 72
+},
+{
+"id": "nflverse:00-0036252",
+"name": "Michael Pittman",
+"team": "IND",
+"pts_ppr": 165.8,
+"targets": 111
+},
+{
+"id": "8137",
+"name": "George Pickens",
+"team": "PIT",
+"pts_ppr": 164.4,
+"targets": 103
+},
+{
+"id": "8142",
+"name": "Alec Pierce",
+"team": "IND",
+"pts_ppr": 161.4,
+"targets": 69
+},
+{
+"id": "5872",
+"name": "Deebo Samuel Sr.",
+"team": "SF",
+"pts_ppr": 155.6,
+"targets": 81
+},
+{
+"id": "8117",
+"name": "Jalen Tolbert",
+"team": "DAL",
+"pts_ppr": 152.0,
+"targets": 79
+},
+{
+"id": "7526",
+"name": "Jaylen Waddle",
+"team": "MIA",
+"pts_ppr": 149.6,
+"targets": 83
+},
+{
+"id": "9501",
+"name": "DeMario Douglas",
+"team": "NE",
+"pts_ppr": 147.7,
+"targets": 87
+},
+{
+"id": "nflverse:00-0030564",
+"name": "DeAndre Hopkins",
+"team": "KC",
+"pts_ppr": 147.0,
+"targets": 80
+},
+{
+"id": "11620",
+"name": "Rome Odunze",
+"team": "CHI",
+"pts_ppr": 144.9,
+"targets": 101
+},
+{
+"id": "nflverse:00-0034407",
+"name": "Ray-Ray McCloud",
+"team": "ATL",
+"pts_ppr": 142.5,
+"targets": 87
+},
+{
+"id": "9502",
+"name": "Tank Dell",
+"team": "HOU",
+"pts_ppr": 140.0,
+"targets": 81
+},
+{
+"id": "nflverse:00-0030035",
+"name": "Adam Thielen",
+"team": "CAR",
+"pts_ppr": 139.5,
+"targets": 62
+},
+{
+"id": "4037",
+"name": "Chris Godwin Jr.",
+"team": "TB",
+"pts_ppr": 137.8,
+"targets": 62
+},
+{
+"id": "nflverse:00-0036182",
+"name": "Nick Westbrook-Ikhine",
+"team": "TEN",
+"pts_ppr": 135.7,
+"targets": 60
+},
+{
+"id": "11618",
+"name": "Jalen McMillan",
+"team": "TB",
+"pts_ppr": 135.4,
+"targets": 58
+},
+{
+"id": "8121",
+"name": "Romeo Doubs",
+"team": "GB",
+"pts_ppr": 132.1,
+"targets": 72
+},
+{
+"id": "9494",
+"name": "Marvin Mims Jr.",
+"team": "DEN",
+"pts_ppr": 129.5,
+"targets": 52
+},
+{
+"id": "10213",
+"name": "Tre Tucker",
+"team": "LV",
+"pts_ppr": 129.3,
+"targets": 81
+},
+{
+"id": "nflverse:00-0034521",
+"name": "Allen Lazard",
+"team": "NYJ",
+"pts_ppr": 126.0,
+"targets": 60
+},
+{
+"id": "11626",
+"name": "Xavier Legette",
+"team": "CAR",
+"pts_ppr": 125.1,
+"targets": 84
+},
+{
+"id": "10232",
+"name": "Michael Wilson",
+"team": "ARI",
+"pts_ppr": 124.5,
+"targets": 71
+},
+{
+"id": "3286",
+"name": "Demarcus Robinson",
+"team": "LA",
+"pts_ppr": 123.5,
+"targets": 64
+},
+{
+"id": "nflverse:00-0031544",
+"name": "Amari Cooper",
+"team": "BUF",
+"pts_ppr": 122.7,
+"targets": 85
+},
+{
+"id": "2449",
+"name": "Stefon Diggs",
+"team": "HOU",
+"pts_ppr": 121.9,
+"targets": 64
+},
+{
+"id": "9504",
+"name": "Kayshon Boutte",
+"team": "NE",
+"pts_ppr": 121.9,
+"targets": 68
+},
+{
+"id": "nflverse:00-0032211",
+"name": "Tyler Lockett",
+"team": "SEA",
+"pts_ppr": 121.0,
+"targets": 74
+},
+{
+"id": "7596",
+"name": "Elijah Moore",
+"team": "CLE",
+"pts_ppr": 120.9,
+"targets": 102
+},
+{
+"id": "8125",
+"name": "Calvin Austin III",
+"team": "PIT",
+"pts_ppr": 120.8,
+"targets": 58
+},
+{
+"id": "10226",
+"name": "Andrei Iosivas",
+"team": "CIN",
+"pts_ppr": 119.9,
+"targets": 61
+},
+{
+"id": "6271",
+"name": "Olamide Zaccheaus",
+"team": "WAS",
+"pts_ppr": 114.4,
+"targets": 64
+},
+{
+"id": "11637",
+"name": "Keon Coleman",
+"team": "BUF",
+"pts_ppr": 111.5,
+"targets": 57
+},
+{
+"id": "9486",
+"name": "Dontayvion Wicks",
+"team": "GB",
+"pts_ppr": 110.5,
+"targets": 76
+},
+{
+"id": "6149",
+"name": "Darius Slayton",
+"team": "NYG",
+"pts_ppr": 110.0,
+"targets": 71
+},
+{
+"id": "nflverse:00-0036988",
+"name": "Josh Palmer",
+"team": "LAC",
+"pts_ppr": 107.4,
+"targets": 65
+},
+{
+"id": "11834",
+"name": "Devaughn Vele",
+"team": "DEN",
+"pts_ppr": 106.5,
+"targets": 55
+},
+{
+"id": "8167",
+"name": "Christian Watson",
+"team": "GB",
+"pts_ppr": 105.3,
+"targets": 53
+},
+{
+"id": "8180",
+"name": "Jalen Nailor",
+"team": "MIN",
+"pts_ppr": 105.0,
+"targets": 42
+},
+{
+"id": "8917",
+"name": "KaVontae Turpin",
+"team": "DAL",
+"pts_ppr": 104.2,
+"targets": 52
+},
+{
+"id": "7562",
+"name": "Tutu Atwell",
+"team": "LA",
+"pts_ppr": 98.9,
+"targets": 62
+},
+{
+"id": "4177",
+"name": "Mack Hollins",
+"team": "BUF",
+"pts_ppr": 98.8,
+"targets": 50
+},
+{
+"id": "9487",
+"name": "Parker Washington",
+"team": "JAX",
+"pts_ppr": 97.0,
+"targets": 51
+},
+{
+"id": "11638",
+"name": "Ricky Pearsall",
+"team": "SF",
+"pts_ppr": 93.5,
+"targets": 46
+},
+{
+"id": "11646",
+"name": "Jalen Coker",
+"team": "CAR",
+"pts_ppr": 92.6,
+"targets": 46
+},
+{
+"id": "nflverse:00-0033375",
+"name": "Tim Patrick",
+"team": "DET",
+"pts_ppr": 92.4,
+"targets": 44
+},
+{
+"id": "nflverse:00-0035500",
+"name": "Greg Dortch",
+"team": "ARI",
+"pts_ppr": 90.3,
+"targets": 50
+},
+{
+"id": "nflverse:00-0035216",
+"name": "Diontae Johnson",
+"team": "HOU",
+"pts_ppr": 89.1,
+"targets": 67
+},
+{
+"id": "nflverse:00-0033591",
+"name": "Noah Brown",
+"team": "WAS",
+"pts_ppr": 86.3,
+"targets": 56
+},
+{
+"id": "nflverse:00-0033589",
+"name": "David Moore",
+"team": "CAR",
+"pts_ppr": 85.1,
+"targets": 57
+},
+{
+"id": "nflverse:00-0034272",
+"name": "Marquez Valdes-Scantling",
+"team": "NO",
+"pts_ppr": 84.5,
+"targets": 44
+},
+{
+"id": "8676",
+"name": "Rashid Shaheed",
+"team": "NO",
+"pts_ppr": 81.8,
+"targets": 41
+},
+{
+"id": "10444",
+"name": "Cedric Tillman",
+"team": "CLE",
+"pts_ppr": 80.4,
+"targets": 49
+},
+{
+"id": "nflverse:00-0032385",
+"name": "Sterling Shepard",
+"team": "TB",
+"pts_ppr": 80.3,
+"targets": 51
+},
+{
+"id": "nflverse:00-0033009",
+"name": "Tyler Boyd",
+"team": "TEN",
+"pts_ppr": 78.3,
+"targets": 57
+},
+{
+"id": "8144",
+"name": "Chris Olave",
+"team": "NO",
+"pts_ppr": 76.7,
+"targets": 44
+},
+{
+"id": "4950",
+"name": "Christian Kirk",
+"team": "JAX",
+"pts_ppr": 70.9,
+"targets": 47
+},
+{
+"id": "2197",
+"name": "Brandin Cooks",
+"team": "DAL",
+"pts_ppr": 69.6,
+"targets": 54
+},
+{
+"id": "nflverse:00-0036626",
+"name": "Dyami Brown",
+"team": "WAS",
+"pts_ppr": 67.4,
+"targets": 40
+},
+{
+"id": "11627",
+"name": "Troy Franklin",
+"team": "DEN",
+"pts_ppr": 67.1,
+"targets": 53
+},
+{
+"id": "4454",
+"name": "Kendrick Bourne",
+"team": "NE",
+"pts_ppr": 65.1,
+"targets": 38
+},
+{
+"id": "10229",
+"name": "Rashee Rice",
+"team": "KC",
+"pts_ppr": 64.9,
+"targets": 29
+},
+{
+"id": "nflverse:00-0035406",
+"name": "Lil'Jordan Humphrey",
+"team": "DEN",
+"pts_ppr": 64.3,
+"targets": 45
+},
+{
+"id": "nflverse:00-0033282",
+"name": "Curtis Samuel",
+"team": "BUF",
+"pts_ppr": 63.7,
+"targets": 46
+},
+{
+"id": "nflverse:00-0036415",
+"name": "Van Jefferson",
+"team": "PIT",
+"pts_ppr": 63.6,
+"targets": 40
+},
+{
+"id": "nflverse:00-0034386",
+"name": "Justin Watson",
+"team": "KC",
+"pts_ppr": 62.9,
+"targets": 32
+},
+{
+"id": "6803",
+"name": "Brandon Aiyuk",
+"team": "SF",
+"pts_ppr": 62.4,
+"targets": 47
+},
+{
+"id": "nflverse:00-0036427",
+"name": "Tyler Johnson",
+"team": "LA",
+"pts_ppr": 61.1,
+"targets": 41
+},
+{
+"id": "nflverse:00-0033536",
+"name": "Mike Williams",
+"team": "PIT",
+"pts_ppr": 56.8,
+"targets": 34
+},
+{
+"id": "11610",
+"name": "Malik Washington",
+"team": "MIA",
+"pts_ppr": 56.8,
+"targets": 36
+},
+{
+"id": "3634",
+"name": "Kalif Raymond",
+"team": "DET",
+"pts_ppr": 56.5,
+"targets": 22
+},
+{
+"id": "8147",
+"name": "John Metchie III",
+"team": "HOU",
+"pts_ppr": 55.4,
+"targets": 37
+},
+{
+"id": "nflverse:00-0036196",
+"name": "Gabe Davis",
+"team": "JAX",
+"pts_ppr": 53.9,
+"targets": 42
+},
+{
+"id": "11625",
+"name": "Adonai Mitchell",
+"team": "IND",
+"pts_ppr": 53.8,
+"targets": 55
+},
+{
+"id": "nflverse:00-0033857",
+"name": "JuJu Smith-Schuster",
+"team": "KC",
+"pts_ppr": 53.1,
+"targets": 26
+},
+{
+"id": "nflverse:00-0039751",
+"name": "Jordan Whittington",
+"team": "LA",
+"pts_ppr": 52.5,
+"targets": 28
+},
+{
+"id": "nflverse:00-0034418",
+"name": "Cedrick Wilson Jr.",
+"team": "NO",
+"pts_ppr": 51.9,
+"targets": 27
+},
+{
+"id": "nflverse:00-0031549",
+"name": "Nelson Agholor",
+"team": "BAL",
+"pts_ppr": 49.1,
+"targets": 29
+},
+{
+"id": "nflverse:00-0036527",
+"name": "DJ Turner",
+"team": "LV",
+"pts_ppr": 47.1,
+"targets": 29
+},
+{
+"id": "8119",
+"name": "Jahan Dotson",
+"team": "PHI",
+"pts_ppr": 41.9,
+"targets": 33
+},
+{
+"id": "nflverse:00-0038573",
+"name": "Derius Davis",
+"team": "LAC",
+"pts_ppr": 40.1,
+"targets": 17
+},
+{
+"id": "nflverse:00-0033943",
+"name": "Josh Reynolds",
+"team": "JAX",
+"pts_ppr": 38.4,
+"targets": 24
+},
+{
+"id": "nflverse:00-0030431",
+"name": "Robert Woods",
+"team": "HOU",
+"pts_ppr": 38.3,
+"targets": 30
+},
+{
+"id": "nflverse:00-0038824",
+"name": "Ryan Miller",
+"team": "TB",
+"pts_ppr": 36.8,
+"targets": 20
+},
+{
+"id": "nflverse:00-0036630",
+"name": "Tylan Wallace",
+"team": "BAL",
+"pts_ppr": 36.3,
+"targets": 12
+},
+{
+"id": "nflverse:00-0038640",
+"name": "Jalen Brooks",
+"team": "DAL",
+"pts_ppr": 35.7,
+"targets": 30
+},
+{
+"id": "nflverse:00-0039052",
+"name": "Trey Palmer",
+"team": "TB",
+"pts_ppr": 35.2,
+"targets": 22
+},
+{
+"id": "11650",
+"name": "Luke McCaffrey",
+"team": "WAS",
+"pts_ppr": 34.8,
+"targets": 24
+},
+{
+"id": "nflverse:00-0035140",
+"name": "Mecole Hardman",
+"team": "KC",
+"pts_ppr": 33.2,
+"targets": 14
+},
+{
+"id": "nflverse:00-0039907",
+"name": "Ja'Lynn Polk",
+"team": "NE",
+"pts_ppr": 32.7,
+"targets": 33
+},
+{
+"id": "nflverse:00-0039062",
+"name": "Jonathan Mingo",
+"team": "DAL",
+"pts_ppr": 32.2,
+"targets": 42
+},
+{
+"id": "nflverse:00-0034860",
+"name": "Dante Pettis",
+"team": "NO",
+"pts_ppr": 32.0,
+"targets": 28
+},
+{
+"id": "nflverse:00-0038465",
+"name": "Malik Heath",
+"team": "GB",
+"pts_ppr": 31.7,
+"targets": 13
+},
+{
+"id": "nflverse:00-0038752",
+"name": "Jake Bobo",
+"team": "SEA",
+"pts_ppr": 29.7,
+"targets": 17
+},
+{
+"id": "nflverse:00-0031941",
+"name": "Jamison Crowder",
+"team": "WAS",
+"pts_ppr": 28.2,
+"targets": 13
+},
+{
+"id": "nflverse:00-0037231",
+"name": "Kevin Austin Jr.",
+"team": "NO",
+"pts_ppr": 27.0,
+"targets": 22
+},
+{
+"id": "nflverse:00-0039386",
+"name": "Bub Means",
+"team": "NO",
+"pts_ppr": 26.8,
+"targets": 15
+},
+{
+"id": "nflverse:00-0034854",
+"name": "KhaDarel Hodge",
+"team": "ATL",
+"pts_ppr": 26.1,
+"targets": 12
+},
+{
+"id": "nflverse:00-0039623",
+"name": "Mason Tipton",
+"team": "NO",
+"pts_ppr": 23.9,
+"targets": 26
+},
+{
+"id": "10218",
+"name": "Xavier Hutchinson",
+"team": "HOU",
+"pts_ppr": 23.7,
+"targets": 26
+},
+{
+"id": "nflverse:00-0037091",
+"name": "Bo Melton",
+"team": "GB",
+"pts_ppr": 22.5,
+"targets": 17
+},
+{
+"id": "nflverse:00-0034487",
+"name": "Trent Sherfield",
+"team": "MIN",
+"pts_ppr": 22.3,
+"targets": 9
+},
+{
+"id": "nflverse:00-0038821",
+"name": "Rakim Jarrett",
+"team": "TB",
+"pts_ppr": 21.4,
+"targets": 11
+},
+{
+"id": "6427",
+"name": "Ashton Dulin",
+"team": "IND",
+"pts_ppr": 19.2,
+"targets": 8
+},
+{
+"id": "nflverse:00-0036331",
+"name": "Devin Duvernay",
+"team": "JAX",
+"pts_ppr": 19.2,
+"targets": 16
+},
+{
+"id": "nflverse:00-0036345",
+"name": "K.J. Osborn",
+"team": "WAS",
+"pts_ppr": 18.7,
+"targets": 18
+},
+{
+"id": "11783",
+"name": "Ryan Flournoy",
+"team": "DAL",
+"pts_ppr": 18.2,
+"targets": 14
+},
+{
+"id": "5848",
+"name": "Marquise Brown",
+"team": "KC",
+"pts_ppr": 18.1,
+"targets": 15
+},
+{
+"id": "nflverse:00-0039747",
+"name": "Ainias Smith",
+"team": "PHI",
+"pts_ppr": 17.7,
+"targets": 9
+},
+{
+"id": "7812",
+"name": "Simi Fehoko",
+"team": "LAC",
+"pts_ppr": 16.6,
+"targets": 16
+},
+{
+"id": "nflverse:00-0033891",
+"name": "Zay Jones",
+"team": "ARI",
+"pts_ppr": 16.4,
+"targets": 11
+},
+{
+"id": "nflverse:00-0038496",
+"name": "Xavier Gipson",
+"team": "NYJ",
+"pts_ppr": 16.4,
+"targets": 10
+},
+{
+"id": "nflverse:00-0031763",
+"name": "DeAndre Carter",
+"team": "CHI",
+"pts_ppr": 16.2,
+"targets": 14
+},
+{
+"id": "nflverse:00-0039650",
+"name": "Bryce Oliver",
+"team": "TEN",
+"pts_ppr": 15.5,
+"targets": 9
+},
+{
+"id": "nflverse:00-0035639",
+"name": "Parris Campbell",
+"team": "PHI",
+"pts_ppr": 15.0,
+"targets": 8
+},
+{
+"id": "nflverse:00-0039236",
+"name": "Johnny Wilson",
+"team": "PHI",
+"pts_ppr": 14.8,
+"targets": 15
+},
+{
+"id": "nflverse:00-0036268",
+"name": "Laviska Shenault Jr.",
+"team": "SEA",
+"pts_ppr": 14.7,
+"targets": 5
+},
+{
+"id": "nflverse:00-0036387",
+"name": "Jalen Reagor",
+"team": "LAC",
+"pts_ppr": 14.7,
+"targets": 12
+},
+{
+"id": "nflverse:00-0039810",
+"name": "Jermaine Burton",
+"team": "CIN",
+"pts_ppr": 14.7,
+"targets": 14
+},
+{
+"id": "2078",
+"name": "Odell Beckham Jr.",
+"team": "MIA",
+"pts_ppr": 14.5,
+"targets": 18
+},
+{
+"id": "nflverse:00-0038938",
+"name": "Jalin Hyatt",
+"team": "NYG",
+"pts_ppr": 14.2,
+"targets": 19
+},
+{
+"id": "nflverse:00-0034646",
+"name": "Brandon Powell",
+"team": "MIN",
+"pts_ppr": 14.1,
+"targets": 10
+},
+{
+"id": "nflverse:00-0038679",
+"name": "Tyrell Shavers",
+"team": "BUF",
+"pts_ppr": 13.9,
+"targets": 1
+},
+{
+"id": "nflverse:00-0032128",
+"name": "Chris Conley",
+"team": "SF",
+"pts_ppr": 13.6,
+"targets": 12
+},
+{
+"id": "nflverse:00-0034054",
+"name": "River Cracraft",
+"team": "MIA",
+"pts_ppr": 13.6,
+"targets": 9
+},
+{
+"id": "nflverse:00-0037300",
+"name": "Mike Woods",
+"team": "CLE",
+"pts_ppr": 13.5,
+"targets": 17
+},
+{
+"id": "nflverse:00-0034777",
+"name": "DJ Chark",
+"team": "LAC",
+"pts_ppr": 13.1,
+"targets": 10
+},
+{
+"id": "11616",
+"name": "Jacob Cowing",
+"team": "SF",
+"pts_ppr": 12.7,
+"targets": 6
+},
+{
+"id": "nflverse:00-0035298",
+"name": "Scott Miller",
+"team": "PIT",
+"pts_ppr": 11.9,
+"targets": 9
+},
+{
+"id": "nflverse:00-0036862",
+"name": "Ben Skowronek",
+"team": "PIT",
+"pts_ppr": 11.9,
+"targets": 5
+},
+{
+"id": "nflverse:00-0037524",
+"name": "Tay Martin",
+"team": "TEN",
+"pts_ppr": 11.9,
+"targets": 2
+},
+{
+"id": "nflverse:00-0037132",
+"name": "Britain Covey",
+"team": "PHI",
+"pts_ppr": 10.4,
+"targets": 8
+},
+{
+"id": "nflverse:00-0036183",
+"name": "Kristian Wilkerson",
+"team": "LV",
+"pts_ppr": 9.8,
+"targets": 3
+},
+{
+"id": "11629",
+"name": "Devontez Walker",
+"team": "BAL",
+"pts_ppr": 9.1,
+"targets": 3
+},
+{
+"id": "8188",
+"name": "Tyquan Thornton",
+"team": "NE",
+"pts_ppr": 8.7,
+"targets": 8
+},
+{
+"id": "8135",
+"name": "Treylon Burks",
+"team": "TEN",
+"pts_ppr": 7.5,
+"targets": 8
+},
+{
+"id": "nflverse:00-0038576",
+"name": "Charlie Jones",
+"team": "CIN",
+"pts_ppr": 7.5,
+"targets": 1
+},
+{
+"id": "nflverse:00-0036620",
+"name": "Dee Eskridge",
+"team": "MIA",
+"pts_ppr": 7.4,
+"targets": 3
+},
+{
+"id": "nflverse:00-0036497",
+"name": "Tim Jones",
+"team": "JAX",
+"pts_ppr": 7.1,
+"targets": 5
+},
+{
+"id": "nflverse:00-0036955",
+"name": "Terrace Marshall Jr.",
+"team": "LV",
+"pts_ppr": 7.1,
+"targets": 6
+},
+{
+"id": "nflverse:00-0038519",
+"name": "Nikko Remigio",
+"team": "KC",
+"pts_ppr": 6.8,
+"targets": 6
+},
+{
+"id": "nflverse:00-0035976",
+"name": "Dan Chisena",
+"team": "CAR",
+"pts_ppr": 6.7,
+"targets": 4
+},
+{
+"id": "nflverse:00-0037487",
+"name": "Deven Thompkins",
+"team": "CAR",
+"pts_ppr": 6.7,
+"targets": 4
+},
+{
+"id": "7039",
+"name": "Cody White",
+"team": "SEA",
+"pts_ppr": 6.4,
+"targets": 3
+},
+{
+"id": "11168",
+"name": "Xavier Smith",
+"team": "LA",
+"pts_ppr": 6.2,
+"targets": 2
+},
+{
+"id": "nflverse:00-0035602",
+"name": "Alex Bachman",
+"team": "LV",
+"pts_ppr": 6.1,
+"targets": 3
+},
+{
+"id": "nflverse:00-0031428",
+"name": "Allen Robinson",
+"team": "DET",
+"pts_ppr": 6.0,
+"targets": 7
+},
+{
+"id": "nflverse:00-0036635",
+"name": "Ihmir Smith-Marsette",
+"team": "NYG",
+"pts_ppr": 6.0,
+"targets": 0
+},
+{
+"id": "nflverse:00-0036841",
+"name": "Austin Trammell",
+"team": "JAX",
+"pts_ppr": 6.0,
+"targets": 3
+},
+{
+"id": "nflverse:00-0038477",
+"name": "Bryce Ford-Wheaton",
+"team": "NYG",
+"pts_ppr": 6.0,
+"targets": 0
+},
+{
+"id": "nflverse:00-0037257",
+"name": "David Bell",
+"team": "CLE",
+"pts_ppr": 5.7,
+"targets": 3
+},
+{
+"id": "nflverse:00-0039379",
+"name": "Jamari Thrash",
+"team": "CLE",
+"pts_ppr": 5.2,
+"targets": 7
+},
+{
+"id": "nflverse:00-0039920",
+"name": "Malachi Corley",
+"team": "NYJ",
+"pts_ppr": 5.2,
+"targets": 6
+},
+{
+"id": "nflverse:00-0036133",
+"name": "James Proche",
+"team": "CLE",
+"pts_ppr": 5.1,
+"targets": 3
+},
+{
+"id": "nflverse:00-0035341",
+"name": "Trenton Irwin",
+"team": "CIN",
+"pts_ppr": 4.5,
+"targets": 10
+},
+{
+"id": "nflverse:00-0038647",
+"name": "Ronnie Bell",
+"team": "SF",
+"pts_ppr": 4.2,
+"targets": 6
+},
+{
+"id": "nflverse:00-0036176",
+"name": "Mason Kinsey",
+"team": "TEN",
+"pts_ppr": 3.7,
+"targets": 2
+},
+{
+"id": "11762",
+"name": "Anthony Gould",
+"team": "IND",
+"pts_ppr": 3.3,
+"targets": 1
+},
+{
+"id": "nflverse:00-0036165",
+"name": "Isaiah Hodgins",
+"team": "NYG",
+"pts_ppr": 3.2,
+"targets": 2
+},
+{
+"id": "nflverse:00-0038507",
+"name": "Grant DuBose",
+"team": "MIA",
+"pts_ppr": 3.1,
+"targets": 4
+},
+{
+"id": "nflverse:00-0036463",
+"name": "Chris Blair",
+"team": "ATL",
+"pts_ppr": 2.7,
+"targets": 2
+},
+{
+"id": "nflverse:00-0034353",
+"name": "Anthony Miller",
+"team": "BAL",
+"pts_ppr": 2.6,
+"targets": 1
+},
+{
+"id": "11608",
+"name": "Isaiah Williams",
+"team": "CIN",
+"pts_ppr": 2.6,
+"targets": 3
+},
+{
+"id": "nflverse:00-0039394",
+"name": "Casey Washington",
+"team": "ATL",
+"pts_ppr": 2.4,
+"targets": 2
+},
+{
+"id": "nflverse:00-0039853",
+"name": "Javon Baker",
+"team": "NE",
+"pts_ppr": 2.2,
+"targets": 4
+},
+{
+"id": "nflverse:00-0033292",
+"name": "Trent Taylor",
+"team": "SF",
+"pts_ppr": 2.1,
+"targets": 1
+},
+{
+"id": "nflverse:00-0037382",
+"name": "Brandon Johnson",
+"team": "PIT",
+"pts_ppr": 1.9,
+"targets": 1
+},
+{
+"id": "nflverse:00-0037422",
+"name": "Kendric Pryor",
+"team": "CIN",
+"pts_ppr": 1.9,
+"targets": 1
+},
+{
+"id": "nflverse:00-0039543",
+"name": "Ramel Keyton",
+"team": "LV",
+"pts_ppr": 1.7,
+"targets": 3
+},
+{
+"id": "nflverse:00-0033460",
+"name": "John Ross",
+"team": "PHI",
+"pts_ppr": 1.6,
+"targets": 2
+},
+{
+"id": "nflverse:00-0036254",
+"name": "Collin Johnson",
+"team": "CHI",
+"pts_ppr": 1.6,
+"targets": 2
+},
+{
+"id": "nflverse:00-0036877",
+"name": "Jaelon Darden",
+"team": "SEA",
+"pts_ppr": 1.6,
+"targets": 1
+},
+{
+"id": "nflverse:00-0032688",
+"name": "Robbie Chosen",
+"team": "MIA",
+"pts_ppr": 1.5,
+"targets": 4
+},
+{
+"id": "nflverse:00-0038941",
+"name": "Tyler Scott",
+"team": "CHI",
+"pts_ppr": 1.5,
+"targets": 1
+},
+{
+"id": "nflverse:00-0039392",
+"name": "Jha'Quan Jackson",
+"team": "TEN",
+"pts_ppr": 1.3,
+"targets": 3
+},
+{
+"id": "nflverse:00-0037450",
+"name": "Tyreik McAllister",
+"team": "LV",
+"pts_ppr": 1.1,
+"targets": 0
+},
+{
+"id": "nflverse:00-0039589",
+"name": "Kameron Johnson",
+"team": "TB",
+"pts_ppr": 1.1,
+"targets": 1
+},
+{
+"id": "11157",
+"name": "Brycen Tremayne",
+"team": "WAS",
+"pts_ppr": 0.8,
+"targets": 1
+}
+],
+"2025": [
+{
+"id": "9493",
+"name": "Puka Nacua",
+"team": "LA",
+"pts_ppr": 375.0,
+"targets": 166
+},
+{
+"id": "9488",
+"name": "Jaxon Smith-Njigba",
+"team": "SEA",
+"pts_ppr": 359.9,
+"targets": 163
+},
+{
+"id": "7547",
+"name": "Amon-Ra St. Brown",
+"team": "DET",
+"pts_ppr": 324.0,
+"targets": 172
+},
+{
+"id": "7564",
+"name": "Ja'Marr Chase",
+"team": "CIN",
+"pts_ppr": 313.6,
+"targets": 185
+},
+{
+"id": "8137",
+"name": "George Pickens",
+"team": "DAL",
+"pts_ppr": 291.9,
+"targets": 137
+},
+{
+"id": "8144",
+"name": "Chris Olave",
+"team": "NO",
+"pts_ppr": 268.0,
+"targets": 156
+},
+{
+"id": "9997",
+"name": "Zay Flowers",
+"team": "BAL",
+"pts_ppr": 243.3,
+"targets": 118
+},
+{
+"id": "7569",
+"name": "Nico Collins",
+"team": "HOU",
+"pts_ppr": 226.2,
+"targets": 120
+},
+{
+"id": "2133",
+"name": "Davante Adams",
+"team": "LA",
+"pts_ppr": 222.9,
+"targets": 114
+},
+{
+"id": "10232",
+"name": "Michael Wilson",
+"team": "ARI",
+"pts_ppr": 220.6,
+"targets": 126
+},
+{
+"id": "5859",
+"name": "A.J. Brown",
+"team": "PHI",
+"pts_ppr": 220.3,
+"targets": 121
+},
+{
+"id": "8148",
+"name": "Jameson Williams",
+"team": "DET",
+"pts_ppr": 219.9,
+"targets": 102
+},
+{
+"id": "5045",
+"name": "Courtland Sutton",
+"team": "DEN",
+"pts_ppr": 219.7,
+"targets": 124
+},
+{
+"id": "8126",
+"name": "Wan'Dale Robinson",
+"team": "NYG",
+"pts_ppr": 217.9,
+"targets": 140
+},
+{
+"id": "12526",
+"name": "Tetairoa McMillan",
+"team": "CAR",
+"pts_ppr": 213.4,
+"targets": 122
+},
+{
+"id": "6801",
+"name": "Tee Higgins",
+"team": "CIN",
+"pts_ppr": 211.6,
+"targets": 98
+},
+{
+"id": "2449",
+"name": "Stefon Diggs",
+"team": "NE",
+"pts_ppr": 210.3,
+"targets": 102
+},
+{
+"id": "nflverse:00-0036252",
+"name": "Michael Pittman",
+"team": "IND",
+"pts_ppr": 202.4,
+"targets": 111
+},
+{
+"id": "8112",
+"name": "Drake London",
+"team": "ATL",
+"pts_ppr": 201.9,
+"targets": 112
+},
+{
+"id": "7525",
+"name": "DeVonta Smith",
+"team": "PHI",
+"pts_ppr": 201.8,
+"targets": 113
+},
+{
+"id": "6794",
+"name": "Justin Jefferson",
+"team": "MIN",
+"pts_ppr": 201.5,
+"targets": 141
+},
+{
+"id": "6786",
+"name": "CeeDee Lamb",
+"team": "DAL",
+"pts_ppr": 200.9,
+"targets": 117
+},
+{
+"id": "12514",
+"name": "Emeka Egbuka",
+"team": "TB",
+"pts_ppr": 195.7,
+"targets": 127
+},
+{
+"id": "7526",
+"name": "Jaylen Waddle",
+"team": "MIA",
+"pts_ppr": 194.1,
+"targets": 100
+},
+{
+"id": "5872",
+"name": "Deebo Samuel Sr.",
+"team": "WAS",
+"pts_ppr": 188.2,
+"targets": 99
+},
+{
+"id": "5846",
+"name": "DK Metcalf",
+"team": "PIT",
+"pts_ppr": 187.2,
+"targets": 99
+},
+{
+"id": "9487",
+"name": "Parker Washington",
+"team": "JAX",
+"pts_ppr": 184.7,
+"targets": 95
+},
+{
+"id": "8142",
+"name": "Alec Pierce",
+"team": "IND",
+"pts_ppr": 183.3,
+"targets": 84
+},
+{
+"id": "1479",
+"name": "Keenan Allen",
+"team": "LAC",
+"pts_ppr": 182.7,
+"targets": 122
+},
+{
+"id": "11635",
+"name": "Ladd McConkey",
+"team": "LAC",
+"pts_ppr": 180.9,
+"targets": 106
+},
+{
+"id": "11627",
+"name": "Troy Franklin",
+"team": "DEN",
+"pts_ppr": 177.1,
+"targets": 104
+},
+{
+"id": "5947",
+"name": "Jakobi Meyers",
+"team": "JAX",
+"pts_ppr": 175.8,
+"targets": 110
+},
+{
+"id": "7049",
+"name": "Jauan Jennings",
+"team": "SF",
+"pts_ppr": 173.3,
+"targets": 90
+},
+{
+"id": "4983",
+"name": "DJ Moore",
+"team": "CHI",
+"pts_ppr": 172.2,
+"targets": 85
+},
+{
+"id": "9754",
+"name": "Quentin Johnston",
+"team": "LAC",
+"pts_ppr": 171.2,
+"targets": 84
+},
+{
+"id": "8134",
+"name": "Khalil Shakir",
+"team": "BUF",
+"pts_ppr": 166.4,
+"targets": 95
+},
+{
+"id": "8121",
+"name": "Romeo Doubs",
+"team": "GB",
+"pts_ppr": 165.4,
+"targets": 85
+},
+{
+"id": "10213",
+"name": "Tre Tucker",
+"team": "LV",
+"pts_ppr": 161.7,
+"targets": 92
+},
+{
+"id": "8676",
+"name": "Rashid Shaheed",
+"team": "SEA",
+"pts_ppr": 156.6,
+"targets": 92
+},
+{
+"id": "10229",
+"name": "Rashee Rice",
+"team": "KC",
+"pts_ppr": 150.1,
+"targets": 78
+},
+{
+"id": "11620",
+"name": "Rome Odunze",
+"team": "CHI",
+"pts_ppr": 146.1,
+"targets": 90
+},
+{
+"id": "11631",
+"name": "Brian Thomas Jr.",
+"team": "JAX",
+"pts_ppr": 138.8,
+"targets": 91
+},
+{
+"id": "9500",
+"name": "Josh Downs",
+"team": "IND",
+"pts_ppr": 138.4,
+"targets": 88
+},
+{
+"id": "5848",
+"name": "Marquise Brown",
+"team": "KC",
+"pts_ppr": 137.7,
+"targets": 74
+},
+{
+"id": "9756",
+"name": "Jordan Addison",
+"team": "MIN",
+"pts_ppr": 135.1,
+"targets": 79
+},
+{
+"id": "8167",
+"name": "Christian Watson",
+"team": "GB",
+"pts_ppr": 132.4,
+"targets": 55
+},
+{
+"id": "12484",
+"name": "Jayden Higgins",
+"team": "HOU",
+"pts_ppr": 129.5,
+"targets": 68
+},
+{
+"id": "12540",
+"name": "Chimere Dike",
+"team": "TEN",
+"pts_ppr": 128.1,
+"targets": 74
+},
+{
+"id": "12519",
+"name": "Luther Burden III",
+"team": "CHI",
+"pts_ppr": 127.9,
+"targets": 60
+},
+{
+"id": "11628",
+"name": "Marvin Harrison Jr.",
+"team": "ARI",
+"pts_ppr": 127.8,
+"targets": 73
+},
+{
+"id": "9504",
+"name": "Kayshon Boutte",
+"team": "NE",
+"pts_ppr": 124.1,
+"targets": 46
+},
+{
+"id": "6783",
+"name": "Jerry Jeudy",
+"team": "CLE",
+"pts_ppr": 120.7,
+"targets": 106
+},
+{
+"id": "11610",
+"name": "Malik Washington",
+"team": "MIA",
+"pts_ppr": 116.7,
+"targets": 65
+},
+{
+"id": "12499",
+"name": "Elic Ayomanor",
+"team": "TEN",
+"pts_ppr": 116.5,
+"targets": 89
+},
+{
+"id": "4039",
+"name": "Cooper Kupp",
+"team": "SEA",
+"pts_ppr": 116.3,
+"targets": 70
+},
+{
+"id": "5927",
+"name": "Terry McLaurin",
+"team": "WAS",
+"pts_ppr": 114.2,
+"targets": 60
+},
+{
+"id": "11783",
+"name": "Ryan Flournoy",
+"team": "DAL",
+"pts_ppr": 114.0,
+"targets": 56
+},
+{
+"id": "4177",
+"name": "Mack Hollins",
+"team": "NE",
+"pts_ppr": 113.4,
+"targets": 65
+},
+{
+"id": "11624",
+"name": "Xavier Worthy",
+"team": "KC",
+"pts_ppr": 109.9,
+"targets": 73
+},
+{
+"id": "11637",
+"name": "Keon Coleman",
+"team": "BUF",
+"pts_ppr": 102.4,
+"targets": 59
+},
+{
+"id": "8180",
+"name": "Jalen Nailor",
+"team": "MIN",
+"pts_ppr": 100.7,
+"targets": 53
+},
+{
+"id": "8146",
+"name": "Garrett Wilson",
+"team": "NYJ",
+"pts_ppr": 99.5,
+"targets": 59
+},
+{
+"id": "6149",
+"name": "Darius Slayton",
+"team": "NYG",
+"pts_ppr": 98.8,
+"targets": 63
+},
+{
+"id": "10218",
+"name": "Xavier Hutchinson",
+"team": "HOU",
+"pts_ppr": 98.0,
+"targets": 57
+},
+{
+"id": "9501",
+"name": "DeMario Douglas",
+"team": "NE",
+"pts_ppr": 95.8,
+"targets": 46
+},
+{
+"id": "9494",
+"name": "Marvin Mims Jr.",
+"team": "DEN",
+"pts_ppr": 95.0,
+"targets": 51
+},
+{
+"id": "12485",
+"name": "Tez Johnson",
+"team": "TB",
+"pts_ppr": 92.4,
+"targets": 44
+},
+{
+"id": "4454",
+"name": "Kendrick Bourne",
+"team": "SF",
+"pts_ppr": 92.1,
+"targets": 53
+},
+{
+"id": "11646",
+"name": "Jalen Coker",
+"team": "CAR",
+"pts_ppr": 90.4,
+"targets": 43
+},
+{
+"id": "10226",
+"name": "Andrei Iosivas",
+"team": "CIN",
+"pts_ppr": 89.9,
+"targets": 58
+},
+{
+"id": "11626",
+"name": "Xavier Legette",
+"team": "CAR",
+"pts_ppr": 89.3,
+"targets": 64
+},
+{
+"id": "11638",
+"name": "Ricky Pearsall",
+"team": "SF",
+"pts_ppr": 88.6,
+"targets": 53
+},
+{
+"id": "11625",
+"name": "Adonai Mitchell",
+"team": "NYJ",
+"pts_ppr": 87.9,
+"targets": 74
+},
+{
+"id": "8125",
+"name": "Calvin Austin III",
+"team": "PIT",
+"pts_ppr": 86.2,
+"targets": 55
+},
+{
+"id": "2216",
+"name": "Mike Evans",
+"team": "TB",
+"pts_ppr": 84.8,
+"targets": 62
+},
+{
+"id": "6271",
+"name": "Olamide Zaccheaus",
+"team": "CHI",
+"pts_ppr": 84.8,
+"targets": 65
+},
+{
+"id": "8917",
+"name": "KaVontae Turpin",
+"team": "DAL",
+"pts_ppr": 84.5,
+"targets": 38
+},
+{
+"id": "4037",
+"name": "Chris Godwin Jr.",
+"team": "TB",
+"pts_ppr": 83.0,
+"targets": 51
+},
+{
+"id": "7090",
+"name": "Darnell Mooney",
+"team": "ATL",
+"pts_ppr": 82.3,
+"targets": 72
+},
+{
+"id": "nflverse:00-0032385",
+"name": "Sterling Shepard",
+"team": "TB",
+"pts_ppr": 82.0,
+"targets": 53
+},
+{
+"id": "8188",
+"name": "Tyquan Thornton",
+"team": "KC",
+"pts_ppr": 80.8,
+"targets": 37
+},
+{
+"id": "12535",
+"name": "Isaac TeSlaa",
+"team": "DET",
+"pts_ppr": 75.9,
+"targets": 27
+},
+{
+"id": "9486",
+"name": "Dontayvion Wicks",
+"team": "GB",
+"pts_ppr": 75.8,
+"targets": 46
+},
+{
+"id": "nflverse:00-0035500",
+"name": "Greg Dortch",
+"team": "ARI",
+"pts_ppr": 75.1,
+"targets": 33
+},
+{
+"id": "12492",
+"name": "Pat Bryant",
+"team": "DEN",
+"pts_ppr": 74.8,
+"targets": 49
+},
+{
+"id": "nflverse:00-0033857",
+"name": "JuJu Smith-Schuster",
+"team": "KC",
+"pts_ppr": 73.5,
+"targets": 45
+},
+{
+"id": "8147",
+"name": "John Metchie III",
+"team": "NYJ",
+"pts_ppr": 71.9,
+"targets": 48
+},
+{
+"id": "nflverse:00-0036415",
+"name": "Van Jefferson",
+"team": "TEN",
+"pts_ppr": 70.0,
+"targets": 52
+},
+{
+"id": "12501",
+"name": "Matthew Golden",
+"team": "GB",
+"pts_ppr": 70.0,
+"targets": 44
+},
+{
+"id": "nflverse:00-0040727",
+"name": "Tre Harris",
+"team": "LAC",
+"pts_ppr": 69.4,
+"targets": 43
+},
+{
+"id": "12536",
+"name": "Jaylin Noel",
+"team": "HOU",
+"pts_ppr": 68.4,
+"targets": 35
+},
+{
+"id": "nflverse:00-0032211",
+"name": "Tyler Lockett",
+"team": "LV",
+"pts_ppr": 67.1,
+"targets": 55
+},
+{
+"id": "nflverse:00-0030564",
+"name": "DeAndre Hopkins",
+"team": "BAL",
+"pts_ppr": 67.0,
+"targets": 39
+},
+{
+"id": "3634",
+"name": "Kalif Raymond",
+"team": "DET",
+"pts_ppr": 66.8,
+"targets": 30
+},
+{
+"id": "11834",
+"name": "Devaughn Vele",
+"team": "NO",
+"pts_ppr": 66.3,
+"targets": 39
+},
+{
+"id": "12497",
+"name": "Tory Horton",
+"team": "SEA",
+"pts_ppr": 65.1,
+"targets": 22
+},
+{
+"id": "11608",
+"name": "Isaiah Williams",
+"team": "NYJ",
+"pts_ppr": 60.7,
+"targets": 36
+},
+{
+"id": "10444",
+"name": "Cedric Tillman",
+"team": "CLE",
+"pts_ppr": 60.0,
+"targets": 39
+},
+{
+"id": "3286",
+"name": "Demarcus Robinson",
+"team": "SF",
+"pts_ppr": 58.2,
+"targets": 35
+},
+{
+"id": "4950",
+"name": "Christian Kirk",
+"team": "HOU",
+"pts_ppr": 57.9,
+"targets": 52
+},
+{
+"id": "11632",
+"name": "Malik Nabers",
+"team": "NYG",
+"pts_ppr": 57.1,
+"targets": 35
+},
+{
+"id": "7571",
+"name": "Rashod Bateman",
+"team": "BAL",
+"pts_ppr": 55.4,
+"targets": 38
+},
+{
+"id": "12503",
+"name": "Isaiah Bond",
+"team": "CLE",
+"pts_ppr": 54.7,
+"targets": 44
+},
+{
+"id": "3321",
+"name": "Tyreek Hill",
+"team": "MIA",
+"pts_ppr": 53.5,
+"targets": 29
+},
+{
+"id": "nflverse:00-0036988",
+"name": "Josh Palmer",
+"team": "BUF",
+"pts_ppr": 52.3,
+"targets": 37
+},
+{
+"id": "2197",
+"name": "Brandin Cooks",
+"team": "BUF",
+"pts_ppr": 51.9,
+"targets": 36
+},
+{
+"id": "nflverse:00-0033375",
+"name": "Tim Patrick",
+"team": "JAX",
+"pts_ppr": 51.7,
+"targets": 24
+},
+{
+"id": "11650",
+"name": "Luke McCaffrey",
+"team": "WAS",
+"pts_ppr": 51.3,
+"targets": 15
+},
+{
+"id": "12641",
+"name": "Jaylin Lane",
+"team": "WAS",
+"pts_ppr": 51.2,
+"targets": 32
+},
+{
+"id": "8119",
+"name": "Jahan Dotson",
+"team": "PHI",
+"pts_ppr": 50.2,
+"targets": 36
+},
+{
+"id": "nflverse:00-0036626",
+"name": "Dyami Brown",
+"team": "JAX",
+"pts_ppr": 49.7,
+"targets": 37
+},
+{
+"id": "12547",
+"name": "Kyle Williams",
+"team": "NE",
+"pts_ppr": 49.2,
+"targets": 21
+},
+{
+"id": "nflverse:00-0035359",
+"name": "David Sills",
+"team": "ATL",
+"pts_ppr": 49.1,
+"targets": 36
+},
+{
+"id": "10222",
+"name": "Jayden Reed",
+"team": "GB",
+"pts_ppr": 48.5,
+"targets": 22
+},
+{
+"id": "11168",
+"name": "Xavier Smith",
+"team": "LA",
+"pts_ppr": 48.3,
+"targets": 24
+},
+{
+"id": "4981",
+"name": "Calvin Ridley",
+"team": "TEN",
+"pts_ppr": 47.3,
+"targets": 36
+},
+{
+"id": "8117",
+"name": "Jalen Tolbert",
+"team": "DAL",
+"pts_ppr": 46.3,
+"targets": 34
+},
+{
+"id": "nflverse:00-0038679",
+"name": "Tyrell Shavers",
+"team": "BUF",
+"pts_ppr": 45.5,
+"targets": 23
+},
+{
+"id": "12483",
+"name": "Jack Bech",
+"team": "LV",
+"pts_ppr": 42.4,
+"targets": 29
+},
+{
+"id": "nflverse:00-0030035",
+"name": "Adam Thielen",
+"team": "PIT",
+"pts_ppr": 39.6,
+"targets": 35
+},
+{
+"id": "nflverse:00-0032398",
+"name": "Chris Moore",
+"team": "WAS",
+"pts_ppr": 38.6,
+"targets": 23
+},
+{
+"id": "11630",
+"name": "Roman Wilson",
+"team": "PIT",
+"pts_ppr": 38.6,
+"targets": 21
+},
+{
+"id": "nflverse:00-0036427",
+"name": "Tyler Johnson",
+"team": "NYJ",
+"pts_ppr": 37.7,
+"targets": 18
+},
+{
+"id": "11629",
+"name": "Devontez Walker",
+"team": "BAL",
+"pts_ppr": 37.6,
+"targets": 8
+},
+{
+"id": "nflverse:00-0039751",
+"name": "Jordan Whittington",
+"team": "LA",
+"pts_ppr": 36.3,
+"targets": 25
+},
+{
+"id": "nflverse:00-0034983",
+"name": "Hunter Renfrow",
+"team": "CAR",
+"pts_ppr": 35.9,
+"targets": 26
+},
+{
+"id": "nflverse:00-0035645",
+"name": "Gunner Olszewski",
+"team": "NYG",
+"pts_ppr": 35.8,
+"targets": 13
+},
+{
+"id": "nflverse:00-0035406",
+"name": "Lil'Jordan Humphrey",
+"team": "DEN",
+"pts_ppr": 34.6,
+"targets": 25
+},
+{
+"id": "nflverse:00-0037231",
+"name": "Kevin Austin Jr.",
+"team": "NO",
+"pts_ppr": 33.0,
+"targets": 23
+},
+{
+"id": "nflverse:00-0034272",
+"name": "Marquez Valdes-Scantling",
+"team": "PIT",
+"pts_ppr": 32.0,
+"targets": 29
+},
+{
+"id": "nflverse:00-0038839",
+"name": "Mitchell Tinsley",
+"team": "CIN",
+"pts_ppr": 31.6,
+"targets": 24
+},
+{
+"id": "nflverse:00-0039920",
+"name": "Malachi Corley",
+"team": "CLE",
+"pts_ppr": 31.6,
+"targets": 14
+},
+{
+"id": "7562",
+"name": "Tutu Atwell",
+"team": "LA",
+"pts_ppr": 31.2,
+"targets": 15
+},
+{
+"id": "nflverse:00-0036196",
+"name": "Gabe Davis",
+"team": "BUF",
+"pts_ppr": 30.9,
+"targets": 18
+},
+{
+"id": "nflverse:00-0033891",
+"name": "Zay Jones",
+"team": "ARI",
+"pts_ppr": 30.3,
+"targets": 18
+},
+{
+"id": "11157",
+"name": "Brycen Tremayne",
+"team": "CAR",
+"pts_ppr": 30.0,
+"targets": 18
+},
+{
+"id": "11618",
+"name": "Jalen McMillan",
+"team": "TB",
+"pts_ppr": 29.9,
+"targets": 15
+},
+{
+"id": "8135",
+"name": "Treylon Burks",
+"team": "WAS",
+"pts_ppr": 29.0,
+"targets": 22
+},
+{
+"id": "12523",
+"name": "Jimmy Horn Jr.",
+"team": "CAR",
+"pts_ppr": 28.7,
+"targets": 15
+},
+{
+"id": "7596",
+"name": "Elijah Moore",
+"team": "BUF",
+"pts_ppr": 28.6,
+"targets": 17
+},
+{
+"id": "nflverse:00-0036165",
+"name": "Isaiah Hodgins",
+"team": "NYG",
+"pts_ppr": 27.5,
+"targets": 19
+},
+{
+"id": "nflverse:00-0040277",
+"name": "Jahdae Walker",
+"team": "CHI",
+"pts_ppr": 26.7,
+"targets": 10
+},
+{
+"id": "nflverse:00-0040311",
+"name": "Theo Wease Jr.",
+"team": "MIA",
+"pts_ppr": 25.9,
+"targets": 10
+},
+{
+"id": "12482",
+"name": "Savion Williams",
+"team": "GB",
+"pts_ppr": 25.5,
+"targets": 10
+},
+{
+"id": "12718",
+"name": "Konata Mumpfield",
+"team": "LA",
+"pts_ppr": 25.2,
+"targets": 23
+},
+{
+"id": "nflverse:00-0037091",
+"name": "Bo Melton",
+"team": "GB",
+"pts_ppr": 24.2,
+"targets": 13
+},
+{
+"id": "12541",
+"name": "Dont'e Thornton Jr.",
+"team": "LV",
+"pts_ppr": 23.5,
+"targets": 30
+},
+{
+"id": "nflverse:00-0033943",
+"name": "Josh Reynolds",
+"team": "NYJ",
+"pts_ppr": 23.1,
+"targets": 21
+},
+{
+"id": "nflverse:00-0034521",
+"name": "Allen Lazard",
+"team": "NYJ",
+"pts_ppr": 23.0,
+"targets": 18
+},
+{
+"id": "nflverse:00-0033282",
+"name": "Curtis Samuel",
+"team": "BUF",
+"pts_ppr": 21.1,
+"targets": 9
+},
+{
+"id": "nflverse:00-0039379",
+"name": "Jamari Thrash",
+"team": "CLE",
+"pts_ppr": 20.7,
+"targets": 15
+},
+{
+"id": "nflverse:00-0039623",
+"name": "Mason Tipton",
+"team": "NO",
+"pts_ppr": 20.4,
+"targets": 17
+},
+{
+"id": "6427",
+"name": "Ashton Dulin",
+"team": "IND",
+"pts_ppr": 20.0,
+"targets": 10
+},
+{
+"id": "nflverse:00-0036182",
+"name": "Nick Westbrook-Ikhine",
+"team": "MIA",
+"pts_ppr": 19.9,
+"targets": 20
+},
+{
+"id": "nflverse:00-0034860",
+"name": "Dante Pettis",
+"team": "NO",
+"pts_ppr": 19.7,
+"targets": 11
+},
+{
+"id": "13150",
+"name": "Darius Cooper",
+"team": "PHI",
+"pts_ppr": 18.2,
+"targets": 11
+},
+{
+"id": "7039",
+"name": "Cody White",
+"team": "SEA",
+"pts_ppr": 18.0,
+"targets": 4
+},
+{
+"id": "nflverse:00-0039589",
+"name": "Kameron Johnson",
+"team": "TB",
+"pts_ppr": 17.7,
+"targets": 7
+},
+{
+"id": "nflverse:00-0036862",
+"name": "Ben Skowronek",
+"team": "PIT",
+"pts_ppr": 16.9,
+"targets": 6
+},
+{
+"id": "12542",
+"name": "Efton Chism III",
+"team": "NE",
+"pts_ppr": 16.5,
+"targets": 3
+},
+{
+"id": "12670",
+"name": "KeAndre Lambert-Smith",
+"team": "LAC",
+"pts_ppr": 16.1,
+"targets": 12
+},
+{
+"id": "nflverse:00-0038891",
+"name": "Shedrick Jackson",
+"team": "LV",
+"pts_ppr": 15.9,
+"targets": 5
+},
+{
+"id": "nflverse:00-0039394",
+"name": "Casey Washington",
+"team": "ATL",
+"pts_ppr": 15.4,
+"targets": 14
+},
+{
+"id": "nflverse:00-0035298",
+"name": "Scott Miller",
+"team": "PIT",
+"pts_ppr": 15.2,
+"targets": 14
+},
+{
+"id": "nflverse:00-0036959",
+"name": "Michael Bandy",
+"team": "DEN",
+"pts_ppr": 15.0,
+"targets": 4
+},
+{
+"id": "8168",
+"name": "Skyy Moore",
+"team": "SF",
+"pts_ppr": 14.8,
+"targets": 7
+},
+{
+"id": "nflverse:00-0038465",
+"name": "Malik Heath",
+"team": "GB",
+"pts_ppr": 14.6,
+"targets": 7
+},
+{
+"id": "nflverse:00-0036630",
+"name": "Tylan Wallace",
+"team": "BAL",
+"pts_ppr": 14.5,
+"targets": 8
+},
+{
+"id": "nflverse:00-0040259",
+"name": "Gage Larvadain",
+"team": "CLE",
+"pts_ppr": 14.4,
+"targets": 14
+},
+{
+"id": "nflverse:00-0034407",
+"name": "Ray-Ray McCloud",
+"team": "NYG",
+"pts_ppr": 13.9,
+"targets": 15
+},
+{
+"id": "nflverse:00-0039521",
+"name": "Xavier Weaver",
+"team": "ARI",
+"pts_ppr": 13.7,
+"targets": 13
+},
+{
+"id": "nflverse:00-0040582",
+"name": "Arian Smith",
+"team": "NYJ",
+"pts_ppr": 13.5,
+"targets": 16
+},
+{
+"id": "nflverse:00-0033591",
+"name": "Noah Brown",
+"team": "WAS",
+"pts_ppr": 13.3,
+"targets": 10
+},
+{
+"id": "nflverse:00-0036133",
+"name": "James Proche",
+"team": "TEN",
+"pts_ppr": 12.5,
+"targets": 12
+},
+{
+"id": "nflverse:00-0038824",
+"name": "Ryan Miller",
+"team": "TB",
+"pts_ppr": 11.4,
+"targets": 4
+},
+{
+"id": "nflverse:00-0038953",
+"name": "Dylan Drummond",
+"team": "ATL",
+"pts_ppr": 11.2,
+"targets": 11
+},
+{
+"id": "nflverse:00-0032688",
+"name": "Robbie Chosen",
+"team": "WAS",
+"pts_ppr": 10.3,
+"targets": 9
+},
+{
+"id": "nflverse:00-0038647",
+"name": "Ronnie Bell",
+"team": "NO",
+"pts_ppr": 10.3,
+"targets": 4
+},
+{
+"id": "nflverse:00-0036620",
+"name": "Dee Eskridge",
+"team": "MIA",
+"pts_ppr": 10.2,
+"targets": 7
+},
+{
+"id": "nflverse:00-0034419",
+"name": "Braxton Berrios",
+"team": "HOU",
+"pts_ppr": 9.7,
+"targets": 8
+},
+{
+"id": "nflverse:00-0034418",
+"name": "Cedrick Wilson Jr.",
+"team": "MIA",
+"pts_ppr": 9.4,
+"targets": 9
+},
+{
+"id": "nflverse:00-0038938",
+"name": "Jalin Hyatt",
+"team": "NYG",
+"pts_ppr": 8.5,
+"targets": 14
+},
+{
+"id": "nflverse:00-0038640",
+"name": "Jalen Brooks",
+"team": "ARI",
+"pts_ppr": 8.1,
+"targets": 6
+},
+{
+"id": "nflverse:00-0035544",
+"name": "Tom Kennedy",
+"team": "DET",
+"pts_ppr": 7.6,
+"targets": 4
+},
+{
+"id": "nflverse:00-0036841",
+"name": "Austin Trammell",
+"team": "JAX",
+"pts_ppr": 7.6,
+"targets": 10
+},
+{
+"id": "12520",
+"name": "Xavier Restrepo",
+"team": "TEN",
+"pts_ppr": 7.1,
+"targets": 7
+},
+{
+"id": "nflverse:00-0036176",
+"name": "Mason Kinsey",
+"team": "TEN",
+"pts_ppr": 6.8,
+"targets": 4
+},
+{
+"id": "nflverse:00-0037093",
+"name": "Dareke Young",
+"team": "SEA",
+"pts_ppr": 6.8,
+"targets": 3
+},
+{
+"id": "nflverse:00-0037487",
+"name": "Deven Thompkins",
+"team": "ATL",
+"pts_ppr": 6.2,
+"targets": 3
+},
+{
+"id": "nflverse:00-0034854",
+"name": "KhaDarel Hodge",
+"team": "ATL",
+"pts_ppr": 6.1,
+"targets": 10
+},
+{
+"id": "nflverse:00-0034386",
+"name": "Justin Watson",
+"team": "HOU",
+"pts_ppr": 6.0,
+"targets": 4
+},
+{
+"id": "nflverse:00-0038576",
+"name": "Charlie Jones",
+"team": "CIN",
+"pts_ppr": 6.0,
+"targets": 1
+},
+{
+"id": "12496",
+"name": "Tai Felton",
+"team": "MIN",
+"pts_ppr": 5.5,
+"targets": 3
+},
+{
+"id": "nflverse:00-0034487",
+"name": "Trent Sherfield",
+"team": "ARI",
+"pts_ppr": 5.1,
+"targets": 5
+},
+{
+"id": "nflverse:00-0039884",
+"name": "Tahj Washington",
+"team": "MIA",
+"pts_ppr": 4.7,
+"targets": 5
+},
+{
+"id": "nflverse:00-0036331",
+"name": "Devin Duvernay",
+"team": "CHI",
+"pts_ppr": 4.6,
+"targets": 5
+},
+{
+"id": "12634",
+"name": "Jordan Watkins",
+"team": "SF",
+"pts_ppr": 4.6,
+"targets": 3
+},
+{
+"id": "nflverse:00-0040432",
+"name": "Beaux Collins",
+"team": "NYG",
+"pts_ppr": 4.5,
+"targets": 6
+},
+{
+"id": "nflverse:00-0037524",
+"name": "Tay Martin",
+"team": "WAS",
+"pts_ppr": 4.3,
+"targets": 2
+},
+{
+"id": "nflverse:00-0038519",
+"name": "Nikko Remigio",
+"team": "KC",
+"pts_ppr": 4.2,
+"targets": 1
+},
+{
+"id": "nflverse:00-0037132",
+"name": "Britain Covey",
+"team": "PHI",
+"pts_ppr": 4.0,
+"targets": 4
+},
+{
+"id": "nflverse:00-0038728",
+"name": "Jared Wayne",
+"team": "HOU",
+"pts_ppr": 4.0,
+"targets": 2
+},
+{
+"id": "nflverse:00-0038752",
+"name": "Jake Bobo",
+"team": "SEA",
+"pts_ppr": 4.0,
+"targets": 2
+},
+{
+"id": "nflverse:00-0040406",
+"name": "Quentin Skinner",
+"team": "NYJ",
+"pts_ppr": 4.0,
+"targets": 1
+},
+{
+"id": "nflverse:00-0038573",
+"name": "Derius Davis",
+"team": "LAC",
+"pts_ppr": 3.5,
+"targets": 3
+},
+{
+"id": "nflverse:00-0039062",
+"name": "Jonathan Mingo",
+"team": "DAL",
+"pts_ppr": 3.5,
+"targets": 5
+},
+{
+"id": "nflverse:00-0040317",
+"name": "Jacoby Jones",
+"team": "WAS",
+"pts_ppr": 3.5,
+"targets": 1
+},
+{
+"id": "nflverse:00-0040388",
+"name": "Jakobie Keeney-James",
+"team": "GB",
+"pts_ppr": 3.5,
+"targets": 2
+},
+{
+"id": "nflverse:00-0035602",
+"name": "Alex Bachman",
+"team": "LV",
+"pts_ppr": 3.2,
+"targets": 3
+},
+{
+"id": "nflverse:00-0035876",
+"name": "Andre Baccellia",
+"team": "ARI",
+"pts_ppr": 2.8,
+"targets": 4
+},
+{
+"id": "nflverse:00-0033589",
+"name": "David Moore",
+"team": "CAR",
+"pts_ppr": 2.7,
+"targets": 1
+},
+{
+"id": "nflverse:00-0038496",
+"name": "Xavier Gipson",
+"team": "PHI",
+"pts_ppr": 2.6,
+"targets": 2
+},
+{
+"id": "11762",
+"name": "Anthony Gould",
+"team": "IND",
+"pts_ppr": 2.6,
+"targets": 2
+},
+{
+"id": "nflverse:00-0036497",
+"name": "Tim Jones",
+"team": "JAX",
+"pts_ppr": 2.5,
+"targets": 1
+},
+{
+"id": "nflverse:00-0040534",
+"name": "Ke'Shawn Williams",
+"team": "CIN",
+"pts_ppr": 2.5,
+"targets": 1
+},
+{
+"id": "12505",
+"name": "Jalen Royals",
+"team": "KC",
+"pts_ppr": 2.4,
+"targets": 3
+},
+{
+"id": "nflverse:00-0039650",
+"name": "Bryce Oliver",
+"team": "TEN",
+"pts_ppr": 1.8,
+"targets": 1
+},
+{
+"id": "nflverse:00-0037098",
+"name": "Samori Toure",
+"team": "NO",
+"pts_ppr": 1.3,
+"targets": 3
+},
+{
+"id": "nflverse:00-0038911",
+"name": "Malik Cunningham",
+"team": "DET",
+"pts_ppr": 0.1,
+"targets": 0
+}
+]
+}
+}

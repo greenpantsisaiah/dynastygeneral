@@ -69,52 +69,57 @@ export function hadLeadRole(
 }
 
 /**
- * A receiver's rank in his team's WR room by targets for one season, from
- * the Sleeper /stats rows (season-end team, full-season targets). The
- * stats rows carry no position, so every teammate with targets counts
- * against him unless `positionOf` knows the teammate is not a WR (a TE or
- * back who led the team in targets does not take WR1 from him). Returns
- * null when the season row, its team or its targets are missing.
- *
- * Index the season once with `wrTargetRanker(stats, positionOf)` and call
- * it per player; the index is built on first use.
+ * A WR1 season: a top-12 finish among all NFL wide receivers in PPR
+ * points (`WR1_FINISH`, one starter per team in a 12-team league, the
+ * usual meaning of "WR1" to a fantasy manager). PPR is the ranking basis
+ * whatever the league's scoring; reception scoring moves a few receivers
+ * across the line, not the read.
  */
-export function wrTargetRanker(
+export const WR1_FINISH = 12;
+
+/**
+ * A receiver's finish among NFL wide receivers by PPR points for one
+ * season of Sleeper /stats rows. The rows carry no position, so a row
+ * counts as a WR unless `positionOf` says otherwise (an unknown counts
+ * against him, which errs toward no WR1 claim). Pass `playerPosition`
+ * over the full Sleeper players blob so every league reads the same
+ * finish. Returns null when the season row or its points are missing.
+ * The sorted WR list is built on first use.
+ */
+export function wrFinishRanker(
   stats: Map<string, PlayerSeasonStats> | undefined,
   positionOf: (id: string) => string | null | undefined,
 ): (playerId: string) => number | null {
-  let byTeam: Map<string, Array<{ id: string; targets: number }>> | null = null;
+  let points: number[] | null = null;
   const index = () => {
-    if (byTeam) return byTeam;
-    byTeam = new Map();
+    if (points) return points;
+    points = [];
     for (const row of stats?.values() ?? []) {
-      if (!row.team || row.targets == null || row.targets <= 0) continue;
-      const pos = (positionOf(row.player_id) ?? "").toUpperCase();
-      if (pos && pos !== "WR") continue;
-      const list = byTeam.get(row.team) ?? [];
-      list.push({ id: row.player_id, targets: row.targets });
-      byTeam.set(row.team, list);
+      if (row.pts_ppr == null || row.pts_ppr <= 0) continue;
+      const pos = positionOf(row.player_id);
+      if (pos && pos.toUpperCase() !== "WR") continue;
+      points.push(row.pts_ppr);
     }
-    return byTeam;
+    return points;
   };
   return (playerId) => {
-    const row = stats?.get(playerId);
-    if (!row?.team || row.targets == null) return null;
-    const mates = index().get(row.team) ?? [];
-    return 1 + mates.filter((m) => m.id !== playerId && m.targets > row.targets!).length;
+    const pts = stats?.get(playerId)?.pts_ppr;
+    if (pts == null || pts <= 0) return null;
+    return 1 + index().filter((p) => p > pts).length;
   };
 }
 
 /**
- * True when either of the last two seasons shows the receiver led his
- * team's WR room in targets, false when the rank data shows he did not,
- * null when neither season has a rank (the caller then claims no WR1
- * role; issue #722: Jakobi Meyers was offered "Continued WR1 production").
+ * True when either of the last two seasons was a WR1 finish (top
+ * `WR1_FINISH` WRs in PPR points), false when the finishes show none,
+ * null when neither season has a finish (the caller then claims no WR1
+ * production; issue #722: Jakobi Meyers, WR19 in 2024 and WR32 in 2025,
+ * was offered "Continued WR1 production").
  */
-export function wasTeamWr1(ranks: Array<number | null | undefined>): boolean | null {
-  const known = ranks.filter((r): r is number => r != null);
+export function hadWr1Season(finishes: Array<number | null | undefined>): boolean | null {
+  const known = finishes.filter((r): r is number => r != null);
   if (known.length === 0) return null;
-  return known.some((r) => r === 1);
+  return known.some((r) => r <= WR1_FINISH);
 }
 
 export type OpportunityTrend = "rising" | "falling" | "flat" | "single_season";

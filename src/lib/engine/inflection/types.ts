@@ -176,11 +176,11 @@ export type InflectionInputs = {
   // (buildOpportunitySignal). Null when no prior-season usage is available.
   prev_season_opportunity: OpportunityProfile | null;
   prev_prev_season_opportunity: OpportunityProfile | null;
-  // WR only: rank in his team's WR room by targets for the same two
-  // seasons (wrTargetRanker). Only a receiver who ranked 1st gets the
+  // WR only: finish among NFL WRs by PPR points for the same two seasons
+  // (wrFinishRanker). Only a top-12 finish (a WR1 season) gets the
   // "Continued WR1 production" story (issue #722). Absent or null = unknown.
-  prev_season_wr_target_rank?: number | null;
-  prev_prev_season_wr_target_rank?: number | null;
+  prev_season_wr_finish?: number | null;
+  prev_prev_season_wr_finish?: number | null;
   // Roster signals. The set of player_ids on the same team at the same
   // position, with their ages and years_exp, lets us detect "team drafted
   // a backup RB" or "rookie inheriting a crowded WR room."

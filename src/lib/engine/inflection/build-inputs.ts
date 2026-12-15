@@ -51,8 +51,8 @@ export function buildInflectionInputsFromHumanPlayer(args: {
   prevPrevSeasonTargets?: number | null;
   prevSeasonOpportunity?: OpportunityProfile | null;
   prevPrevSeasonOpportunity?: OpportunityProfile | null;
-  prevSeasonWrTargetRank?: number | null;
-  prevPrevSeasonWrTargetRank?: number | null;
+  prevSeasonWrFinish?: number | null;
+  prevPrevSeasonWrFinish?: number | null;
   compoundingNewsCount?: number | null;
 }): InflectionInputs | null {
   const { player } = args;
@@ -74,8 +74,8 @@ export function buildInflectionInputsFromHumanPlayer(args: {
     prev_prev_season_targets: args.prevPrevSeasonTargets ?? null,
     prev_season_opportunity: args.prevSeasonOpportunity ?? null,
     prev_prev_season_opportunity: args.prevPrevSeasonOpportunity ?? null,
-    prev_season_wr_target_rank: args.prevSeasonWrTargetRank ?? null,
-    prev_prev_season_wr_target_rank: args.prevPrevSeasonWrTargetRank ?? null,
+    prev_season_wr_finish: args.prevSeasonWrFinish ?? null,
+    prev_prev_season_wr_finish: args.prevPrevSeasonWrFinish ?? null,
     same_team_same_position: args.sameTeamSamePosition.map((p) => ({
       player_id: p.id,
       age: p.age,
