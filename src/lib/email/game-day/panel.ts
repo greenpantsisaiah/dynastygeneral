@@ -372,7 +372,9 @@ export function missedLine(l: LeagueLineup): string {
   const empty = m.length ? `${l.leagueName} plays without a ${andList(m.map(slotLabel))}: every bench fit has kicked off.` : "";
   if (!lo.length) return empty;
   const locked = tooLateFacts({ ...l, missedSlots: [] })[0];
-  return empty ? `${empty} ${locked.charAt(0).toUpperCase()}${locked.slice(1)}.` : `${l.leagueName}: ${locked}.`;
+  // One clause per league, so every locked fact sits under its league's name (design-qa on #694: a second
+  // sentence after "Dynasty Disasters plays without a QB" read as nobody's).
+  return empty ? `${empty.slice(0, -1)}; ${locked}.` : `${l.leagueName}: ${locked}.`;
 }
 
 /** The verdict's too-late sentence for one league ("Too late to change: ..."), or "". */
@@ -534,6 +536,8 @@ export function seasonLeaders(l: LeagueLineup): SeasonLeader[] {
     if (lineupMoves(l).some((m) => m.includes(b.name))) continue;
     // A close call already names this bench player with his chance; one pair is said once.
     if (l.closeCalls?.some((c) => c.bench.name === b.name)) continue;
+    // So does a role hold ("Where the analysts split"): the same pair is never also a no-clear-swap line (design-qa on #694).
+    if (l.roleHolds?.some((h) => h.bench.name === b.name)) continue;
     out.push({ bench: b.name, starter: v.starter, benchPpg: b.ppg, starterPpg: v.starterPpg, games: b.games, benchProj: b.proj ?? null, starterProj: v.starterProj ?? null });
   }
   return out.sort((a, b) => b.benchPpg - b.starterPpg - (a.benchPpg - a.starterPpg)).slice(0, 1);
@@ -1234,6 +1238,28 @@ export interface LineupDesk {
   settledRows?: Array<{ leagueId: string; leagueName: string; verb: "Set"; when: string; verdict: string }>;
   /** Holes whose fix passed over the brief's claim add, with the line for that claim's card (claimLineupNote). */
   claimNotes?: Array<{ leagueId: string; addName: string; note: string }>;
+  /** Per league, every player the lineup plays this week (playingThisWeek), so a drop analyst never argues to cut one (OR35). */
+  playing?: Record<string, string[]>;
+}
+
+/**
+ * Who plays this week in one league: Sleeper's starters at send, minus the
+ * starters the lineup moves take out, plus the players those moves start
+ * (bench fits, free agents, Moneyballer swaps, and the fallback for a
+ * game-time call, who may play). The drop analysts read it (lineupVoices).
+ */
+export function playingThisWeek(l: LeagueLineup): string[] {
+  const out = new Set((l.startersAtSend ?? []).map((s) => s.id).filter((id): id is string => !!id));
+  for (const f of l.fixes) {
+    if (f.kind !== "game_time" && f.starter && (f.replacement || f.freeAgent)) out.delete(f.starter.id);
+    if (f.replacement) out.add(f.replacement.id);
+    if (f.freeAgent) out.add(f.freeAgent.id);
+  }
+  for (const sw of l.swaps) {
+    out.delete(sw.starter.id);
+    out.add(sw.bench.id);
+  }
+  return [...out];
 }
 
 /**
@@ -1361,6 +1387,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   );
   return {
     claimNotes,
+    playing: Object.fromEntries(p.leagues.map((l) => [l.leagueId, playingThisWeek(l)])),
     week: p.week,
     count: moves.length,
     countWhen: moves[0] ? (movesWhen(p, moves[0].at) === " today" ? "today" : "this week") : "this week",

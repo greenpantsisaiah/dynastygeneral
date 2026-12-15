@@ -19,7 +19,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/game-day-too-late-and-claims.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
+import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -139,9 +139,118 @@ async function main() {
       const home = lineupLeadHeadline({ lineupMoves: desk?.count ?? 0, when: desk?.countWhen ?? "this week", claims: claims.length }) ?? "";
       const homeN = Number(home.match(/^(\d+) /)?.[1] ?? 0);
       check("/home's headline count equals the subject count (no trade card leads)", trades.length > 0 || homeN === subjectN, { home, subject: email.subject });
+
+      console.log("\n5. The drop analysts never argue to cut a player who plays this week (OR35)");
+      const { lineupVoices } = await import("../src/lib/roster/drop-voices");
+      const playing = desk?.playing ?? {};
+      const withVoices = claims.filter((c) => c.dropVoices);
+      check("the snapshot has a claim with a drop analysts read", withVoices.length > 0, claims.map((c) => c.leagueName));
+      const starters = new Map(snap.leagues.map((L) => [L.league.league_id, new Set((L.rosters.find((r) => String(r.owner_id) === String(snap.user.user_id))?.starters ?? []).map(String))]));
+      for (const c of withVoices) {
+        const callIds = new Set(c.dropVoices!.call.map((d) => d.id));
+        const sl = starters.get(c.leagueId) ?? new Set<string>();
+        const briefBad = c.dropVoices!.voices.flatMap((v) => v.drops).filter((d) => !callIds.has(d.id) && sl.has(d.id)).map((d) => d.name);
+        check(`${c.leagueName}: the brief's dissents name no Sleeper starter`, briefBad.length === 0, briefBad);
+        const play = new Set(playing[c.leagueId] ?? []);
+        const v = lineupVoices(c.dropVoices, play)!;
+        const homeBad = v.voices.flatMap((x) => x.drops).filter((d) => !callIds.has(d.id) && play.has(d.id)).map((d) => d.name);
+        check(`${c.leagueName}: /home's dissents name nobody the lineup plays this week`, homeBad.length === 0, { homeBad, summary: v.summary });
+        check(`${c.leagueName}: the summary matches the re-read`, v.agree ? v.summary === "All three analysts agree." : !homeBad.some((n) => v.summary.includes(n)), v.summary);
+      }
+      // The pinned path: today's brief saved its claims before analysts carried a cut order. Round-trip a
+      // saved claim through JSON with the order stripped and a Gambler dissent on a player who plays, then
+      // compose /home the way production does (composeWeekDecisions with the lineup desk).
+      {
+        const { composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");
+        const c0 = withVoices[0];
+        const play0 = new Set(playing[c0.leagueId] ?? []);
+        const callIds0 = new Set(c0.dropVoices!.call.map((d) => d.id));
+        const starter = [...play0].find((id) => !callIds0.has(id));
+        const starterName = r.panel.leagues.find((l) => l.leagueId === c0.leagueId)?.startersAtSend?.find((x) => x.id === starter)?.name ?? "Playing Starter";
+        const saved = JSON.parse(JSON.stringify(c0)) as typeof c0;
+        saved.dropVoices = {
+          ...saved.dropVoices!,
+          voices: saved.dropVoices!.voices.map(({ order: _o, ...v }) => (v.voice === "gambler" ? { ...v, drops: [{ id: starter!, name: starterName }] } : v)),
+          agree: false,
+          summary: `Gambler would cut ${starterName} instead of ${saved.dropVoices!.call[0].name}.`,
+        };
+        const composed = (live: boolean) =>
+          composeWeekDecisions({
+            inputs: { leagues: live ? bl : bl.map((L) => ({ ...L, waivers: [] })), resultsWeek },
+            ownerName: "izzydabomb", tier: "pro", season: nsb.season, now: new Date(sat),
+            emailedClaims: { sentAt: briefNow.toISOString(), claims: [saved] }, emailedTrades: [], lineups: desk,
+          }).items.find((i) => i.kind === "claim" && i.league_id === c0.leagueId);
+        check("the snapshot has a starter who plays beside a claim", !!starter, [...play0]);
+        for (const live of [true, false]) {
+          const it = composed(live) as { drop_line?: string | null } | undefined;
+          const line = it?.drop_line ?? "";
+          if (process.env.SHOW) console.log("    ", line);
+          check(`pinned claim (${live ? "live read available" : "no live read"}): /home never says to cut a player who plays`, !!it && !line.includes(starterName), line);
+          check(`pinned claim (${live ? "live read available" : "no live read"}): a set-aside dissent never reads as all agree`, !/All three analysts agree/.test(line) || live, line);
+        }
+      }
+      // A re-read on known inputs: the call cuts A (the list's order); the Gambler would cut B (fewest points a
+      // game). With B in this week's lineup, the Gambler moves to his next player, C, and never names B.
+      const { dropVoices } = await import("../src/lib/roster/drop-voices");
+      const mk = (id: string, value: number, ppg: number) => ({ id, name: `Player ${id}`, position: "WR" as const, value, ppg, out: false, lost_role: false, no_return: false });
+      const base = dropVoices([mk("A", 1, 10), mk("B", 2, 1), mk("C", 3, 2)], 1)!;
+      check("known inputs: the Gambler dissents on B", base.voices.find((x) => x.voice === "gambler")!.drops[0].id === "B", base.summary);
+      const re = lineupVoices(base, new Set(["B"]))!;
+      check("with B playing, the Gambler re-picks C from his own order", re.voices.find((x) => x.voice === "gambler")!.drops[0].id === "C" && !re.summary.includes("Player B"), re.summary);
+      const fromBrief = dropVoices([mk("A", 1, 10), mk("B", 2, 1), mk("C", 3, 2)], 1, { lineup: new Set(["B"]) })!;
+      check("the brief's read skips a Sleeper starter the same way", !fromBrief.summary.includes("Player B"), fromBrief.summary);
+    }
+
+    console.log("\n6. Sunday 12:30 PM CT: one clause per league, one line per pair");
+    {
+      for (const l of sun.leagues.filter((x) => P.hasTooLate(x))) {
+        const line = P.missedLine(l);
+        const rest = line.slice(l.leagueName.length);
+        check(`${l.leagueName}: the too-late line opens with the league`, line.startsWith(l.leagueName), line);
+        check(`${l.leagueName}: every too-late fact sits in that league's one sentence`, !/\.\s+[A-Z]/.test(rest), line);
+      }
+      const both = sun.leagues.filter((x) => (x.missedSlots ?? []).length && (x.lockedOut ?? []).length);
+      check("the snapshot has a league with an empty slot and a locked-in Out starter", both.length > 0, sun.leagues.map((x) => x.leagueName));
+      const s6 = movesSummary({ panel: sun } as Parameters<typeof movesSummary>[0]);
+      const held = sun.leagues.flatMap((l) => (l.roleHolds ?? []).map((h) => h.bench.name));
+      check("the snapshot has a role hold (Where the analysts split)", held.length > 0, s6.holds);
+      check("no role-hold pair is repeated under No clear swap", !held.some((n) => s6.noSwap.includes(n)), { holds: s6.holds, noSwap: s6.noSwap });
+      for (const l of sun.leagues) check(`${l.leagueName}: the verdict never repeats a role-hold pair as a season leader`, !P.seasonLeaders(l).some((x) => (l.roleHolds ?? []).some((h) => h.bench.name === x.bench)), P.seasonLeaders(l));
     }
   } finally {
     restore();
+  }
+
+  // The live capture, the next Saturday send after it: every claim /home shows, pinned the way production
+  // pins them (each analyst's order stripped, as a brief saved before this rule), never says to cut a player
+  // the lineup plays (Imaginary Football, Dec 15 capture: "Gambler would cut Caleb Douglas"). A property over
+  // whatever the capture holds, so a weekly refresh keeps it meaningful.
+  console.log("\n7. Live capture, Saturday send: /home's claim cards never cut a player who plays");
+  {
+    const live = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+    const undo = installSnapshotFetch(live, { sleeperWeeks: true });
+    try {
+      const { loadWeekInputs, composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");
+      const nl = live.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
+      const cap = new Date(live.captured_at);
+      const satSend = new Date(Date.UTC(cap.getUTCFullYear(), cap.getUTCMonth(), cap.getUTCDate() + ((6 - cap.getUTCDay() + 7) % 7 || 7), 16));
+      console.log = () => {};
+      const inputs = await loadWeekInputs({ username: "izzydabomb", season: nl.season, week: nl.week, seasonType: nl.season_type, now: satSend, logTag: "eval" });
+      console.log = log;
+      const saved = inputs.leagues.flatMap((l) => l.waivers ?? []).map((c) => JSON.parse(JSON.stringify({ ...c, dropVoices: c.dropVoices ? { ...c.dropVoices, voices: c.dropVoices.voices.map(({ order: _o, ...v }) => v) } : c.dropVoices })));
+      const d = composeWeekDecisions({ inputs, ownerName: "izzydabomb", tier: "pro", season: nl.season, now: satSend, emailedClaims: { sentAt: live.captured_at, claims: saved }, emailedTrades: [], lineups: inputs.lineups });
+      const playing = inputs.lineups?.playing ?? {};
+      const names = new Map(inputs.lineups ? Object.entries(playing).map(([lid, ids]) => [lid, ids]) : []);
+      const panelNames = new Map<string, string>();
+      for (const l of inputs.leagues) for (const c of l.waivers ?? []) for (const v of c.dropVoices?.voices ?? []) for (const x of v.order ?? []) panelNames.set(x.id, x.name);
+      for (const it of d.items.filter((i) => i.kind === "claim") as Array<{ league_id: string; league_name: string; drop_line?: string | null; claim: { drop?: { id: string } | null; extraDrops?: Array<{ id: string }> } }>) {
+        const callIds = new Set([it.claim.drop?.id, ...(it.claim.extraDrops ?? []).map((x) => x.id)]);
+        const bad = (names.get(it.league_id) ?? []).filter((id) => !callIds.has(id)).map((id) => panelNames.get(id)).filter((n): n is string => !!n && (it.drop_line ?? "").includes(`cut ${n}`));
+        check(`${it.league_name}: the claim card never says to cut a player who plays this week`, bad.length === 0, { bad, line: it.drop_line });
+      }
+    } finally {
+      undo();
+    }
   }
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
