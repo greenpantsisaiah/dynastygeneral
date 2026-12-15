@@ -143,7 +143,15 @@ export function closeCallWhy(c: CloseCall, l: LeagueLineup, opts: { chance?: boo
   const sleeper = `Sleeper projects ${B} ${fmt1(c.bench.proj ?? c.benchExp)} and ${S} ${fmt1(c.starter.proj ?? c.starterExp)}.`;
   if (c.playRate < 1) {
     const tens = Math.max(1, Math.round(c.playRate * 10));
-    const check = c.bench.kickoff ? ` Check his status ${atWhen(new Date(c.bench.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000), l.asOf)} CT.` : "";
+    // His inactives come out after the slot locks when the starter kicks off first: a status check then
+    // changes nothing, so say the call is made now (QA 2026-12-15: Nabers locked at 12:00 PM while the
+    // card said check Lamb's status at 1:55 PM).
+    const checkAt = c.bench.kickoff ? new Date(c.bench.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000) : null;
+    const check = !checkAt
+      ? ""
+      : checkAt.getTime() < c.lock.getTime()
+        ? ` Check his status ${atWhen(checkAt, l.asOf)} CT.`
+        : ` ${S} locks ${atWhen(c.lock, l.asOf)} CT, before ${B} is ruled in or out, so this call is made now.`;
     const verdict = c.benchCounted < c.starterExp
       ? `so ${S} stays in`
       : isCoinFlip(c) ? "a coin flip, either is fine" : `${B} ahead ${closeCallPct(c)} of the time, under the ${SWAP_GAP_PTS} points the engine needs for a move`;
@@ -609,8 +617,10 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
   const lead = rs.lead;
   const lastName = namerFor(l, { suffix: false });
   const why = rs.fillInGames >= rs.gamesAll
-    ? `${b.name}'s ${fmt1(rs.rawAll)} points a game came in the ${countNoun(rs.gamesAll, "game")} ${lead} missed`
-    : `${rs.fillInGames} of ${b.name}'s ${rs.gamesAll} games came while ${lead} was out; with ${lead} playing he averages ${fmt1(b.ppg!.raw)} points a game over ${countNoun(rs.gamesAll - rs.fillInGames, "game")}`;
+    // The sample is his games on THIS roster, in this league's scoring: say so, or one email gives one
+    // player two different game counts (QA 2026-12-15: Emmett Johnson "13 games" in 12 Man., "5 games" in 777.).
+    ? `${b.name}'s ${fmt1(rs.rawAll)} points a game for you came in the ${countNoun(rs.gamesAll, "game")} ${lead} missed`
+    : `${rs.fillInGames} of ${b.name}'s ${rs.gamesAll} games for you came while ${lead} was out; with ${lead} playing he averages ${fmt1(b.ppg!.raw)} points a game for you over ${countNoun(rs.gamesAll - rs.fillInGames, "game")}`;
   const tail = rs.leadQuestionableBy
     ? `. ${lastName(lead)} is Questionable: if he is ruled out by ${rs.leadQuestionableBy} CT, start ${b.name} over ${h.starter.name} instead.`
     : `, and ${lastName(lead)} is back this week.`;
