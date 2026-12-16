@@ -61,7 +61,7 @@ export function titleField(args: {
  * THE title-rank clause for both lines of a card (leadLine, fieldLine), one
  * rule for a tie at any place (#773: "you have the tied for the 2nd-best
  * title chance"): "you are tied for the 2nd-best title chance with X; Y has
- * the best", "you have the best title chance; Y is next".
+ * the best", "you have the best title chance; Y has the next best".
  */
 export function titleRankClause(f: TitleField, where?: string): string {
   const words = `${titleRankWords(f.standing).replace(/chance$/, "title chance")}${where ? ` ${where}` : ""}`;
@@ -71,7 +71,7 @@ export function titleRankClause(f: TitleField, where?: string): string {
     ? `you are ${ties.length ? words.replace(/^tied\b/, `tied ${tiedWithWords(ties)}`) : words}`
     : `you have the ${words}`;
   const fav = f.favorite;
-  const rival = !fav || (f.standing.rank === 1 && f.standing.tied > 0) ? "" : f.standing.rank === 1 ? `; ${fav.label} is next` : `; ${fav.label} has the best`;
+  const rival = !fav || (f.standing.rank === 1 && f.standing.tied > 0) ? "" : f.standing.rank === 1 ? `; ${fav.label} has the next best` : `; ${fav.label} has the best`;
   return `${mine}${rival}`;
 }
 
