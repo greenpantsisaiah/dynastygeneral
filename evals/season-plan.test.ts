@@ -164,6 +164,7 @@ async function main() {
       const opp = l.playoff?.opponent;
       if (opp && plan !== "Season over") check(`${phase} · ${lg}: the plan names the week table's opponent`, sec.includes(`vs ${opp}`), opp);
       check(`${phase} · ${lg}: no age map for a one-season reader`, !/HOW YOUR TEAMS ARE BUILT/.test(t) && !/build-map/.test(brief.html));
+      check(`${phase} · ${lg}: the plan never says "ride your starters" (the lineup card can name changes the same week)`, !/ride your starters/i.test(sec), sec);
       check(`${phase} · ${lg}: no banned word in the plan`, !BANNED.some(([re]) => re.test(sec.replace(lg, ""))), sec);
 
       // The league page prints the same plan (unnamed sentences, same plan name, same rooms).
