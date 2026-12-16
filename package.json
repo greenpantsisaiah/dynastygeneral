@@ -92,6 +92,7 @@
     "test:team-signals-history": "tsx --tsconfig tsconfig.json evals/team-signals-history.test.ts",
     "test:historical-ol-grades": "tsx --tsconfig tsconfig.json evals/historical-ol-grades.test.ts",
     "test:weekly-brief": "tsx --tsconfig tsconfig.json evals/weekly-brief.test.ts",
+    "test:offseason-brief": "tsx --tsconfig tsconfig.json evals/offseason-brief.test.ts",
     "test:recent-production": "tsx --tsconfig tsconfig.json evals/recent-production.test.ts",
     "test:seller-line-offers": "tsx --tsconfig tsconfig.json evals/seller-line-offers.test.ts && tsx --tsconfig tsconfig.json evals/seller-line-offers.test.ts --week13",
     "test:game-day": "tsx --tsconfig tsconfig.json evals/game-day.test.ts",

@@ -12,7 +12,7 @@
 
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
-import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
+import { outOfTitleRace, playoffPath } from "@/lib/strategy/verdict/playoff-path";
 import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
 import { formatShare } from "@/lib/strategy/verdict/format-odds";
 
@@ -32,9 +32,11 @@ export interface SeasonStripProps {
   call?: { title: string; label: string | null } | null;
   /** Fantasy playoff weeks: the bracket state the verdict stands down for (the brief's DeskPlayoff, one loader). */
   playoff?: DeskPlayoff | null;
+  /** Anchor of the plan card on this page, linked when the team is out of the title race (#719). */
+  planHref?: string | null;
 }
 
-export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff }: SeasonStripProps) {
+export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff, planHref }: SeasonStripProps) {
   const odds = verdict?.odds ?? null;
   const tw = verdict?.trade_window ?? null;
 
@@ -54,7 +56,7 @@ export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff
     }
   }
 
-  const cells: Array<{ label: string; value: string; note?: string }> = [];
+  const cells: Array<{ label: string; value: string; note?: string; wide?: boolean }> = [];
   if (standing) {
     const record = `${standing.wins}-${standing.losses}${standing.ties ? `-${standing.ties}` : ""}`;
     cells.push({
@@ -77,6 +79,9 @@ export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff
     if (path.gamePct) cells.push({ label: "This game", value: path.gamePct.replace(" to win this game", ""), note: "to win" });
     if (path.titlePct) cells.push({ label: "Win the league", value: path.titlePct.replace(" to win the title", ""), note: "through the bracket" });
   }
+  // Outside the title race (consolation game, eliminated, champion): the brief's line for the team (#719).
+  const out = outOfTitleRace(playoff);
+  if (out) cells.push({ label: "Title race", value: out.value, note: out.note, wide: true });
   if (tradeLine) cells.push({ label: "Trades", value: tw?.open ? "Open" : "Closed", note: tradeLine });
 
   if (cells.length === 0 && !call) return null;
@@ -102,13 +107,20 @@ export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff
       {cells.length > 0 && (
         <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
           {cells.map((c) => (
-            <div key={c.label} className="min-w-0">
+            <div key={c.label} className={c.wide ? "col-span-2 min-w-0 sm:col-span-4" : "min-w-0"}>
               <dt className="text-xs text-muted">{c.label}</dt>
               <dd className="mt-0.5 font-mono text-xl text-foreground">{c.value}</dd>
               {c.note && <dd className="mt-0.5 text-xs text-muted">{c.note}</dd>}
             </div>
           ))}
         </dl>
+      )}
+      {out && out.value === "Out" && planHref && (
+        <p className="mt-3 text-sm">
+          <a href={planHref} className="font-semibold text-accent underline-offset-2 hover:underline">
+            Your plan for next season
+          </a>
+        </p>
       )}
       {odds && verdict && (
         <p className="mt-3 text-xs text-muted-2">
