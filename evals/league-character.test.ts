@@ -165,7 +165,7 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
     const toBuild = before.category === "balanced" && (before.future_capital.league_rank ?? 99) <= 6;
     check(`out of the playoff race (${label}): never "${banned.source}"`, !banned.test(out.headline) && (toBuild || /out of the playoff race now/.test(out.headline)), out.headline);
     check(`out of the playoff race (${label}): the signal says the season is decided, with the printed odds`, out.signals.some((x) => /season is decided: under 2% to make the playoffs/.test(x)), out.signals.join(" | "));
-    check(`out of the playoff race (${label}): ${toBuild ? "Middle with top-half picks reads Patient build, with the season as the reason" : "the plan (category) stays the multi-year read"}`, toBuild ? out.category === "rebuilder" && /out of the playoff race \(under 2% to make it\), so the plan is next season/.test(out.season_reason ?? "") : out.category === before.category, `${before.category} -> ${out.category} (${out.season_reason})`);
+    check(`out of the playoff race (${label}): ${toBuild ? "Middle with top-half picks reads Patient build, with the season as the reason" : "the plan (category) stays the multi-year read"}`, toBuild ? out.category === "rebuilder" && /^this season is decided \(under 2% to make the playoffs\) and you are \d+(st|nd|rd|th) in future picks, so the plan is next season$/.test(out.season_reason ?? "") : out.category === before.category, `${before.category} -> ${out.category} (${out.season_reason})`);
   }
   // Middle with bottom-half picks stays Middle when out of the race: a
   // top-half roster with thin picks has no case for a sell-off.
@@ -182,7 +182,7 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   check("playoff odds printed as under 5%: not called out of the race", !/out of the playoff race/.test(edge.headline), edge.headline);
   for (const kind of ["eliminated", "consolation"] as const) {
     const p = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: 6, totalTeams: 12, season: { bracket: kind } });
-    check(`playoffs, ${kind}, mid-pack value: never mid-pack now`, !banned.test(p.headline) && (p.category === "rebuilder" ? p.season_reason === "out of the title bracket, so the plan is next season" : /out of the title race now/.test(p.headline)), `${p.category}: ${p.headline}`);
+    check(`playoffs, ${kind}, mid-pack value: never mid-pack now`, !banned.test(p.headline) && (p.category === "rebuilder" ? /^this season is decided \(out of the title bracket\) and you are \d+(st|nd|rd|th) in future picks, so the plan is next season$/.test(p.season_reason ?? "") && p.season_decided === true : /out of the title race now/.test(p.headline)), `${p.category}: ${p.headline}`);
   }
   check("postureSeason carries the verdict's playoff odds", (postureSeason({ verdict: { odds: { title_pct: 0.01, playoff_pct: 0.003 } } as never, teams: 12 }) as { playoff_pct?: number } | null)?.playoff_pct === 0.003);
 

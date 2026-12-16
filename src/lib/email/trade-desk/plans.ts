@@ -207,13 +207,20 @@ export function buildPlansSection(args: {
       .filter((x) => x.plan === cell.plan)
       .map((x) => ({ name: x.l.leagueName, dot: dotOf.get(x.l.leagueId)!, note: x.note })),
   }));
-  const seasonMarked = placed.some((x) => x.l.plan.seasonReason && x.note && x.note !== PLAN_NAME.teardown);
+  const marked = placed.filter((x) => x.l.plan.seasonReason && x.note && x.note !== PLAN_NAME.teardown);
+  const seasonMarked = marked.length > 0;
+  // A decided season (#258) sets the plan from the picks, not a title chance.
+  const markWhy = marked.every((x) => x.l.plan.seasonDecided)
+    ? "a team whose season is decided, so its plan is next season's,"
+    : marked.some((x) => x.l.plan.seasonDecided)
+      ? "a team whose title chance this season, or a decided season, sets its plan"
+      : "a team whose title chance this season sets its plan";
 
   return {
     week: args.aheadWeek,
     headline: plansHeadline(planLeagues.map((l) => l.plan)),
     sub: seasonMarked
-      ? "Each team sits where its roster and its picks rank in its own league; a team whose title chance this season sets its plan is marked in brackets:"
+      ? `Each team sits where its roster and its picks rank in its own league; ${markWhy} is marked in brackets:`
       : "Each team's plan comes from where its roster and its picks rank in its own league:",
     map,
     entries,

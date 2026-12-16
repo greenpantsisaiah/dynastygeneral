@@ -308,6 +308,7 @@ export function classifyRosterPosture(args: {
   // pick one direction") would tell a title favorite to hedge, and /home
   // and the league page must give one label for one team.
   let seasonDriven: string | null = null;
+  let seasonDecided = false;
   if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown" || category === "balanced")) {
     category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
     seasonDriven = seasonReason;
@@ -335,9 +336,9 @@ export function classifyRosterPosture(args: {
   // no plan to be on or off" (customer seats, Dec 16, 12 Man.).
   if (outOfRace && season && category === "balanced" && (futureTier === "top_3" || futureTier === "top_half")) {
     category = "rebuilder";
-    seasonDriven = "title_pct" in season
-      ? `out of the playoff race (${formatOdds(season.playoff_pct ?? 0)} to make it), so the plan is next season`
-      : "out of the title bracket, so the plan is next season";
+    const decided = "title_pct" in season ? `${formatOdds(season.playoff_pct ?? 0)} to make the playoffs` : "out of the title bracket";
+    seasonDriven = `this season is decided (${decided})${myFutureRank != null ? ` and you are ${ordinal(myFutureRank)} in future picks` : ""}, so the plan is next season`;
+    seasonDecided = true;
     confidence = 0.7;
   }
   if (outOfRace && season && "title_pct" in season) {
@@ -388,6 +389,7 @@ export function classifyRosterPosture(args: {
     signals,
     recommended_lens: lensFor(category),
     season_reason: seasonDriven,
+    season_decided: seasonDecided,
     out_of_race: outOfRace,
     headline: headlineFor(category, window, {
       valueRank: myCurrentValueRank,
