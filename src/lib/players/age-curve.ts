@@ -154,6 +154,16 @@ function oldShoulder(shape: AgeShape, age: number): number {
 }
 
 /**
+ * The flat peak shelf [peakLow, peakHigh] for a skill position, the
+ * years ageRetention reads 1.0. For surfaces that draw the curve (the
+ * methodology chart), so a band never gets typed twice.
+ */
+export function agePeakBand(position: SkillPosition): [number, number] {
+  const shape = AGE_SHAPES[position];
+  return [shape.peakLow, shape.peakHigh];
+}
+
+/**
  * THE CORE. Position-conditioned production-retention multiplier in
  * [floor, 1.0]. 1.0 across the flat peak shelf; smooth Gaussian
  * shoulders falling toward floorYoung (young) and floorOld (old).
