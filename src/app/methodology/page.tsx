@@ -266,11 +266,11 @@ export default function MethodologyPage() {
                 Peak bands refit when the data says so.
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                Four position-specific curves derived from NFL starter
-                production 2022 to 2025. Refits are dated and
-                traceable. Most products use "RB cliff at 30" as a
-                rule of thumb. We use a band that we update when the
-                cohort moves.
+                Four position-specific curves, each a peak band with
+                smooth shoulders, grounded in published peak-age
+                research. Most products use "RB cliff at 30" as a rule
+                of thumb. The chart below is the curve the engine
+                prices with, drawn from the same code.
               </p>
             </div>
             <AgeCurveChart />
