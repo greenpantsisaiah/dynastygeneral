@@ -26,7 +26,7 @@ import { loadLeagueScout, type LeagueScoutResult } from "@/lib/scout/league-scou
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { SCOUT_PATH, scoutProblemText } from "@/lib/landing/league-scout-copy";
+import { SCOUT_PATH, SCOUT_SLOW_MS, scoutProblemText } from "@/lib/landing/league-scout-copy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -87,6 +87,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
     return <Problem back={back} text={`Too many scouts from this network in a few minutes (${rate.limit} per 10 minutes). Try again in ${Math.ceil(rate.reset_ms / 60000)} minutes.`} />;
   }
 
+  const t0 = Date.now();
   const nfl = await getNflState().catch(() => null);
   if (!nfl) {
     console.error("[league-scout:nfl-state]", "Sleeper /state/nfl did not load");
@@ -106,6 +107,9 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
     console.error("[league-scout:load]", cleaned, err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return <Problem back={back} text={scoutProblemText("sleeper_down", cleaned)} />;
   }
+  // A slow scout costs ad money quietly: over SCOUT_SLOW_MS the tag opens an incident (#758).
+  const loadMs = Date.now() - t0;
+  if (loadMs > SCOUT_SLOW_MS) console.error("[my-league:slow]", `scout took ${loadMs} ms (over ${SCOUT_SLOW_MS} ms)`);
   if (!res.ok) {
     return (
       <Problem
