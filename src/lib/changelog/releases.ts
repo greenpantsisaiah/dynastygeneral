@@ -36,6 +36,58 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-12-15",
+    title: "A season plan for redraft and best ball, and title odds through the playoffs",
+    summary:
+      "Redraft and best-ball teams get a plan for the season on the league page. /home keeps a title chance on every team still alive in the bracket, and waiver claims are checked against Sleeper's projections.",
+    changes: [
+      {
+        tag: "SEASON PLAN",
+        text: "Redraft and best-ball teams get a season plan on the league page: where the team stands in the title race against the closest rival, its strongest and thinnest starting room, and one move for the week.",
+      },
+      {
+        tag: "PLAYOFF ODDS",
+        text: "In the fantasy playoffs, the week table on /home shows each team's chance to win the title from its bracket, the same number as the team tile. Teams out of the race show none.",
+      },
+      {
+        tag: "WAIVERS",
+        text: "A free agent is called a lineup fix only when Sleeper projects him over the weakest player at his position in your lineup, with both numbers printed. Quarterbacks drafted and later dropped are back in the free-agent pool.",
+      },
+      {
+        tag: "EMAILED CALLS",
+        text: "/home re-checks each claim and trade the Tuesday email named against today's rosters. One that no longer holds comes off, with a line saying what changed.",
+      },
+    ],
+  },
+  {
+    version: "2026-12-14",
+    title: "Win your offseason, the playoff path, and close calls shown",
+    summary:
+      "A new offseason read for dynasty and keeper leagues, a playoff path for every team in the bracket, and the start/sit calls that could go either way shown with both numbers.",
+    changes: [
+      {
+        tag: "OFFSEASON",
+        text: "Type your Sleeper username at /offseason and see who holds the top picks in your next rookie draft by current standings, which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.",
+      },
+      {
+        tag: "PLAYOFF PATH",
+        text: "A team in the playoff bracket sees its seed or bye, this round's opponent, its chance to win this game and its chance to win the title on the league page.",
+      },
+      {
+        tag: "CLOSE CALLS",
+        text: "When a start/sit call is held but close, /home and the league page name both players with their expected points and Sleeper's projections, so you can make the call yourself.",
+      },
+      {
+        tag: "OUT OF THE RACE",
+        text: "A team out of the title race is told to build for next season: sell what will not last while trades are open, or wait for the date trades reopen. It is no longer told to choose a direction or spend picks.",
+      },
+      {
+        tag: "TRADE CLOCK",
+        text: "Trades stay open through your league's deadline week, and every trade card names the same trade-by time. Redraft leagues past the deadline no longer read as if offseason trades are coming.",
+      },
+    ],
+  },
+  {
     version: "2026-12-11",
     title: "Scout a league from a username, and Coach on the product's own numbers",
     summary:
