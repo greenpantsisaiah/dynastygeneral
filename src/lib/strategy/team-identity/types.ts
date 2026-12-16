@@ -28,6 +28,12 @@ export type BuildArchetypeReadout = {
   description: string;
   // Phase: "acquisition" or "executing"
   phase: "acquisition" | "executing" | null;
+  // The build line every other surface prints for this team ("Prime, WR-led,
+  // stars, light at RB"): `buildNameLine` via `classifyLeagueBuilds`, handed
+  // in by the caller. Null when the roster has too few valued players to
+  // classify. The archetype names above stay engine-side (rank, phase, Coach)
+  // and never print as the team's build.
+  name_line: string | null;
 };
 
 export type PositionRoomFingerprint = {

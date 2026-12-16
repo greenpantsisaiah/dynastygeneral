@@ -21,6 +21,7 @@ import type {
   PathCompetition,
   SamePathThreats,
 } from "@/lib/strategy/same-path-threats/build";
+import { countNoun } from "@/lib/voice/count-noun";
 
 function seedCoachIntel(opponentName: string, archetypeName: string): void {
   if (typeof window === "undefined") return;
@@ -108,7 +109,7 @@ export function SamePathThreatsCard({
     <section className="mt-8 rounded-lg border-2 border-border-strong bg-surface px-5 py-5">
       <header>
         <div className="font-mono text-xs uppercase tracking-[0.18em] text-accent">
-          Path competition · {totalThreats} threat{totalThreats === 1 ? "" : "s"}
+          Path competition · {countNoun(totalThreats, "threat")}
           {isMulti ? ` across ${competition.paths.length} paths` : ""}
         </div>
         <h2 className="mt-1 text-xl font-semibold text-foreground">

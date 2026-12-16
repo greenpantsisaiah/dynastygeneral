@@ -16,8 +16,11 @@ import {
 export function FounderProCheckout({
   priceLock = false,
   soldOut = false,
+  single,
   where,
 }: {
+  /** One button for one plan, labelled by the surface's pitch (the /home strip: the monthly trial its headline asks about, design-qa on #749). */
+  single?: { plan: "pro_monthly" | "pro_annual"; label: string };
   priceLock?: boolean;
   /** All seats taken (`founderProSoldOut()`): print that instead of buttons. */
   soldOut?: boolean;
@@ -26,6 +29,28 @@ export function FounderProCheckout({
 }) {
   if (soldOut) {
     return <p className="text-sm leading-relaxed text-muted">{FOUNDER_PRO_SOLD_OUT}</p>;
+  }
+  const terms = (
+    <p className="basis-full text-xs leading-relaxed text-muted">
+      {priceLock ? `${FOUNDER_PRO_PRICE_LOCK} ` : ""}
+      {founderProRenewalTerms(where)}
+    </p>
+  );
+  if (single) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <form action="/api/checkout" method="POST" className="contents">
+          <input type="hidden" name="plan" value={single.plan} />
+          <button
+            type="submit"
+            className="inline-flex h-11 items-center rounded-md bg-accent px-5 text-sm font-semibold text-black transition hover:brightness-110"
+          >
+            {single.label}
+          </button>
+        </form>
+        {terms}
+      </div>
+    );
   }
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -47,10 +72,7 @@ export function FounderProCheckout({
           Or monthly · {founderProPrice("pro_monthly")}
         </button>
       </form>
-      <p className="basis-full text-xs leading-relaxed text-muted">
-        {priceLock ? `${FOUNDER_PRO_PRICE_LOCK} ` : ""}
-        {founderProRenewalTerms(where)}
-      </p>
+      {terms}
     </div>
   );
 }

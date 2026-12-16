@@ -11,6 +11,16 @@
  */
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 
+/**
+ * THE decision count: every move a surface lists (named lineup moves, open
+ * waiver claims, trades worth sending). The /home headline and the Game Day
+ * subject both count through it, so the inbox and the page never print two
+ * numbers for one weekend (design-qa on #694).
+ */
+export function decisionTotal({ lineupMoves, claims, trades = 0 }: { lineupMoves: number; claims: number; trades?: number }): number {
+  return lineupMoves + claims + trades;
+}
+
 export interface LineupLeadInput {
   /** Named lineup moves (`LineupDesk.count`). */
   lineupMoves: number;
@@ -29,5 +39,5 @@ export function lineupLeadHeadline({ lineupMoves, when, claims }: LineupLeadInpu
   if (claims === 0) return lineupMoves > 0 ? `${n(lineupMoves, "lineup decision")} ${when}.` : null;
   const claimPart = n(claims, "waiver claim");
   if (lineupMoves === 0) return `${n(claims, "decision")} this week: ${claimPart}.`;
-  return `${n(lineupMoves + claims, "decision")}: ${n(lineupMoves, "lineup change")} ${when} and ${claimPart}.`;
+  return `${n(decisionTotal({ lineupMoves, claims }), "decision")}: ${n(lineupMoves, "lineup change")} ${when} and ${claimPart}.`;
 }

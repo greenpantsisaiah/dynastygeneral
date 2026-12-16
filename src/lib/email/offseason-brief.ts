@@ -137,6 +137,8 @@ export interface ComposedOffseasonBrief {
   compacted: string[];
   items: never[];
   reads: OffseasonLeagueRead[];
+  /** The offseason brief draws no builds map, so there is no map token to save (weekly-brief.ts mapToken). */
+  mapToken: null;
 }
 
 /** League page link that identifies the reader's roster even when signed out (same shape as the weekly brief). */
@@ -205,7 +207,7 @@ ${hero}${leagueCards}${founder}
   html = tagEmailLinks(html, args.appUrl, "email_brief", { html: true });
   text = tagEmailLinks(text, args.appUrl, "email_brief", { html: false });
 
-  return { subject, html, text, lint: lintOffseasonBrief({ html, text, subject, reads, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress }), repaired: [], compacted: [], items: [], reads };
+  return { subject, html, text, lint: lintOffseasonBrief({ html, text, subject, reads, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress }), repaired: [], compacted: [], items: [], reads, mapToken: null };
 }
 
 /**

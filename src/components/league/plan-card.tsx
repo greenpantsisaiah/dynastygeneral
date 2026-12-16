@@ -8,10 +8,10 @@
  */
 
 import Link from "next/link";
-import type { PlanCard as PlanCardData } from "@/lib/strategy/posture/plan-card";
+import type { OtherPlansRead, PlanCard as PlanCardData } from "@/lib/strategy/posture/plan-card";
 import { planLine } from "@/lib/strategy/posture/plan-card";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
-import { PLAN_ORDER, distanceLine, ordinal, planJob, planMeans, planSourceLine, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
+import { PLAN_ORDER, distanceLine, ordinal, planMeans, planSourceLine, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
 import { PlanFeedback } from "./plan-feedback";
 
 const ACCENT = "#a78bfa";
@@ -61,7 +61,7 @@ export function PlanCardView({
   dot: string | null;
   coachHref: string;
   /** The "Your other plans" footer line, built by the page from each league's plan name. */
-  otherPlans: string | null;
+  otherPlans: OtherPlansRead | null;
 }) {
   const facts: Array<[string, string]> = [];
   facts.push([
@@ -96,7 +96,7 @@ export function PlanCardView({
             <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]}
           </>
         )}{" "}
-        {card.ranks} The job: {planJob(plan.category).replace(/^./, (c) => c.toLowerCase())}
+        {card.ranks} {card.jobLine}
       </p>
       <p className="mt-1.5 text-sm text-muted">{card.lineupNote}</p>
       {card.verdict && (
@@ -148,8 +148,23 @@ export function PlanCardView({
       <p className="mt-3 text-xs text-muted-2">
         {planSourceLine(plan.seasonReason)}
         {middle ? " Middle has no verdict: there is no plan to be on or off." : ""}
-        {otherPlans ? ` ${otherPlans}` : ""}
+        {otherPlans ? ` ${otherPlans.line}` : ""}
       </p>
+      {otherPlans && otherPlans.groups.length > 0 ? (
+        <details className="mt-1 text-xs text-muted-2" data-testid="other-plans-list">
+          <summary className="cursor-pointer">Each league</summary>
+          {otherPlans.groups.map((g) => (
+            <div key={g.plan} className="mt-1">
+              <b>{g.plan}</b>
+              <ul className="ml-4 list-disc break-words">
+                {g.leagues.map((n, i) => (
+                  <li key={`${n}-${i}`}>{n}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </details>
+      ) : null}
     </section>
   );
 }

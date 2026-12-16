@@ -97,6 +97,12 @@ export type RosterPosture = {
    */
   season_reason: string | null;
   /**
+   * In-season, this team is out of the race (printed playoff odds under 2%, or
+   * out of the title bracket): the season is decided, so the plan's job is
+   * build or sell whatever the ranks read (planJobFor, #258). Null otherwise.
+   */
+  out_of_race?: "playoff" | "title" | null;
+  /**
    * Plain-English headline framing of the posture, e.g. "Your war is
    * in 2027." Used at the top of the PostureBanner so the user gets
    * the so-what in 1.5 seconds.

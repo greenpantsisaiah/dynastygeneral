@@ -12,7 +12,7 @@
  * reports none of them. The weekly brief had the same miss and was fixed in
  * #548; this locks Game Day to the same one name list (`leagueUserNames`).
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -23,7 +23,7 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   // Every manager gets a team name a real league could hold: a "!" and the word "Push".
   for (const lg of snap.leagues) {
     for (const u of lg.users as Array<{ display_name?: string; metadata?: Record<string, unknown> | null }>) {

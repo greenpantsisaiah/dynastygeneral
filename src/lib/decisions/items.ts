@@ -17,12 +17,14 @@
  * writes every sentence once, with the same copy functions the email uses,
  * so the email and /home cannot word a decision two ways.
  */
+import { endSentence } from "@/lib/voice/end-sentence";
 import type { AskLadder } from "@/lib/strategy/verdict/ask";
 import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { decisionItemId, tradeItemId } from "./ids";
 
 import { holdDissentLine, type Stance, type VoiceName } from "@/lib/strategy/verdict/voices";
-import { MIN_CARD_VALUE_KEPT, STANCE_LABEL, hasNamedAsk, isShortAt, playoffDelta, sellLeaningCount, type DeskLeague, type TradeCard, type TradeDeskModel } from "@/lib/email/trade-desk/model";
+import { dropPointsWords } from "@/lib/strategy/verdict/decay";
+import { MIN_CARD_VALUE_KEPT, STANCE_LABEL, hasNamedAsk, inTitleRace, isShortAt, playoffDelta, sellLeaningCount, type DeskLeague, type TradeCard, type TradeDeskModel } from "@/lib/email/trade-desk/model";
 import { fmtPct, fmtScore, playoffRange as rangeOf, RANGE_LABEL } from "@/lib/email/trade-desk/league-week";
 import {
   allShifts,
@@ -42,6 +44,7 @@ import {
   openingOffer,
   avgTeamLine,
   weekHeadline,
+  playoffHeadline,
   claimTitle,
   claimValue,
   claimDrop,
@@ -49,6 +52,7 @@ import {
   CLAIM_NOTE,
 } from "@/lib/email/trade-desk/render";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type DecisionKind =
   /** A trade worth trying before the league's trade deadline. */
@@ -224,7 +228,16 @@ export interface WeekRowItem extends BaseItem {
   playoffs_change: number | null;
   /** Number of trade and lineup items for this league this week. */
   recs: number;
-  /** When the season sim declined (ok: false), its reason; numbers are then hidden. */
+  /**
+   * Bracket title chance 0-1 once the fantasy playoffs start (title_odds@v3, the
+   * same loader the team tile and the brief print), for a team still in the
+   * title race; null otherwise. The season sim stands down in the playoffs, so
+   * without it the row read "No read" beside a tile printing 30% (QA 2026-12-15).
+   */
+  title_pct?: number | null;
+  /** The bracket line under the row ("Consolation game this week vs X."); set in the playoffs instead of refused_reason. */
+  note?: string | null;
+  /** When the season sim declined (ok: false) in the regular season, its reason; numbers are then hidden. */
   refused_reason: string | null;
 }
 
@@ -265,9 +278,11 @@ export { decisionItemId, decisionItemHref, tradeItemId } from "./ids";
 export interface DecisionDigest {
   /** "izzydabomb · Week 11 is in · Week 12 ahead" */
   kicker: string;
+  /** The week table's title when the clock says the results week is final ("Week 12 final"); absent = "Week 12". */
+  results_week_label?: string;
   headline: string;
   subline: string;
-  /** "3-4 last week. Your playoff chances ..." or null when no league has a result. */
+  /** The email's week-table headline: the bracket line in the playoffs ("Week 15: alive in 2 leagues."), else "3-4 last week. Your playoff chances ...", or null. */
   week_summary: string | null;
   /** "8 teams changed their season. ..." or null when nothing shifted. */
   shifts_summary: string | null;
@@ -284,7 +299,7 @@ function packageNote(v: TradeCard["verdict"]): string | null {
   if (v.candidates.length < 2) return null;
   const names = v.candidates.map((x) => x.player.name).join(" and ");
   const kept = Math.round(v.package.value_kept_by_selling);
-  const keptText = kept < 1 ? "under 1 value point" : `about ${kept} value point${kept === 1 ? "" : "s"}`;
+  const keptText = kept < 1 ? "under 1 value point" : `about ${countNoun(kept, "value point")}`;
   const before = fmtPct(v.odds.title_pct);
   const after = fmtPct(v.package.title_pct_if_sold);
   const near = (x: string) => (x.startsWith("<") ? `under ${x.slice(1)}` : x.startsWith(">") ? `over ${x.slice(1)}` : `near ${x}`);
@@ -364,10 +379,13 @@ function weekRow(l: DeskLeague, m: TradeDeskModel, season: string): WeekRowItem 
     delivery: { emailed: true, email: "tuesday_trade_desk" },
     format_record: [KIND_LABEL[l.kind], rec].filter(Boolean).join(" · "),
     result,
-    playoffs: w?.playoff_now ?? null,
-    playoffs_change: playoffDelta(w),
+    // Once the bracket is set the regular-season playoff chance is settled; the row reads the bracket (title_pct, note).
+    playoffs: l.playoff ? null : w?.playoff_now ?? null,
+    playoffs_change: l.playoff ? null : playoffDelta(w),
     recs: m.recsByLeague[l.leagueId] ?? 0,
-    refused_reason: w?.odds_note ?? (l.verdict ? null : l.note ?? null),
+    title_pct: l.playoff && inTitleRace(l) ? l.playoff.odds?.title_pct ?? null : null,
+    note: l.playoff ? w?.odds_note ?? l.playoff.line : null,
+    refused_reason: l.playoff ? null : w?.odds_note ?? (l.verdict ? null : l.note ?? null),
   };
 }
 
@@ -453,7 +471,7 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       flip = "It becomes a move when a team runs short at a position you can sell into.";
     } else if (n < 2) {
       reason = `${n === 0 ? "None" : "Only one"} of the three analysts would sell ${c.player.name} on his own.`;
-      flip = `It becomes a move when two of the three would sell ${c.player.name}.`;
+      flip = `It becomes a move when two of the three would sell ${endSentence(c.player.name)}`;
     } else if (c.buyers.filter(isShortAt).length === 0) {
       reason = `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
       flip = `It becomes a move when a team runs short at ${c.player.position}, after an injury or a trade.`;
@@ -464,7 +482,7 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       reason = `${c.player.name} is worth under 1 value point on the engine's 0 to 100 scale, too little to trade.`;
       flip = `It becomes a move if his value climbs to 1 point or more.`;
     } else {
-      reason = `Selling ${c.player.name} this week avoids under ${MIN_CARD_VALUE_KEPT} value points of offseason drop, too little to force a deal.`;
+      reason = `Selling ${c.player.name} this week avoids ${dropPointsWords(c.decay.value_lost)} of offseason drop, under the ${MIN_CARD_VALUE_KEPT} it takes to force a deal.`;
       flip = `It becomes a move when selling him saves ${MIN_CARD_VALUE_KEPT} or more value points.`;
     }
     reason = `${reason} ${flip}`;
@@ -573,7 +591,8 @@ export function buildDecisionItems(args: { model: TradeDeskModel; season: string
       kicker: [m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).join(" · "),
       headline: heroHeadline(m),
       subline: heroSub(m),
-      week_summary: m.leagues.length ? weekHeadline(m) : null,
+      // The email's table headline, so a playoff week never reads "playoff chances fell" over title-chance rows.
+      week_summary: m.leagues.length ? (playoffHeadline(m) ?? weekHeadline(m)) || null : null,
       shifts_summary: emailedShifts.length ? shiftsHeadline(emailedShifts, m) : null,
     },
   };
@@ -590,6 +609,6 @@ export function itemSentences(item: DecisionItem): string[] {
   }
   if (item.kind === "shift") out.push(item.cause, ...(item.for_you_line ? [item.for_you_line] : []));
   if (item.kind === "league_call") out.push(item.stance_label, item.context, item.reason, ...item.voices.map((v) => v.line));
-  if (item.kind === "week_row") out.push(item.format_record, item.result ?? "", item.refused_reason ?? "");
+  if (item.kind === "week_row") out.push(item.format_record, item.result ?? "", item.note ?? "", item.refused_reason ?? "");
   return out.filter(Boolean);
 }

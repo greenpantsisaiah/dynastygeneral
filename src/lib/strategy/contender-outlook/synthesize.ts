@@ -31,6 +31,7 @@ import type {
   ContenderYear,
 } from "./types";
 import { deriveConfidenceStage } from "./types";
+import { countNoun } from "@/lib/voice/count-noun";
 
 type TrajectoryShape =
   | "all-rebuild"
@@ -90,7 +91,7 @@ function buildStagedTake(
     const have =
       anchorCount === 0
         ? "no roster anchors yet"
-        : `${anchorCount} roster anchor${anchorCount === 1 ? "" : "s"}`;
+        : `${countNoun(anchorCount, "roster anchor")}`;
     return `Outlook is still forming. With ${have} the 5-year projection is dominated by variance, not signal. Come back after pick 5 for a directional read; pick 13+ earns a provisional tier; pick 25+ earns a conclusive call.`;
   }
   if (stage === "trending") {

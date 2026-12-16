@@ -345,7 +345,7 @@ export function LeagueSpectrum({
                 {isMe ? `${item.owner_name} (you)` : item.owner_name}
               </text>
               <title>
-                {`${item.owner_name}${isMe ? " (you)" : ""} · ${LEAN_LABEL[item.lean]} · ${Math.round(item.confidence * 100)}% confidence · ${item.picks_made} picks · ${item.ev != null ? `Score ${Math.round(item.ev * 100)}/100` : "Score unknown"}`}
+                {`${item.owner_name}${isMe ? " (you)" : ""} · ${LEAN_LABEL[item.lean]} · ${item.picks_made} picks · ${item.ev != null ? `Score ${Math.round(item.ev * 100)}/100` : "Score unknown"}`}
               </title>
             </g>
           );
@@ -407,7 +407,7 @@ export function LeagueSpectrum({
                   fontFamily="var(--font-mono, monospace)"
                   fill="#cbd5e1"
                 >
-                  {`${item.picks_made} picks · ${Math.round(item.confidence * 100)}% conf`}
+                  {`${item.picks_made} picks`}
                 </text>
                 <text
                   x={cardX + 10}

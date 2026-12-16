@@ -10,7 +10,6 @@ type Props = {
   publicUrl: string;
   mode: "incoming" | "outbound";
   headline: string;
-  confidence: number | null;
   viewCount: number;
   createdAt: string;
   expiresAt: string;
@@ -80,11 +79,6 @@ export function SharedVerdictRow(props: Props) {
           >
             {props.mode}
           </span>
-          {props.confidence != null && (
-            <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
-              {props.confidence}% confidence
-            </span>
-          )}
         </div>
         <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-2">
           {props.viewCount} {props.viewCount === 1 ? "view" : "views"}
