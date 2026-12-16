@@ -9,7 +9,7 @@ import { buildTradeDeskModel, STANCE_LABEL, type DeskLeague } from "../src/lib/e
 import { factlessLine } from "../src/lib/copy/actionable";
 import { buildDecisionItems, type LeagueCallItem } from "../src/lib/decisions/items";
 import { convene, holdDissentLine, type Stance } from "../src/lib/strategy/verdict/voices";
-import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -202,8 +202,8 @@ async function realLeague() {
   let sellHolds = 0;
   const lines: string[] = [];
   try {
-    for (const username of listRealLeagueSnapshots()) {
-      const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+    for (const username of [REGULAR_SEASON_PIN.username]) {
+      const snap = loadRegularSeasonSnapshot();
       const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
       if (nfl.season_type !== "regular") continue;
       const restore = installSnapshotFetch(snap);

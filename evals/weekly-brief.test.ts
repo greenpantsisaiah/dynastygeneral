@@ -34,7 +34,7 @@ import { tagEmailLinks, tagUrl, untaggedAppLinks } from "../src/lib/email/link-s
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
 import { owedLandingSignups, WELCOME_LAUNCHED_AT } from "../src/lib/email/welcome-send";
-import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
+import { briefSendKind, emailSendStatus, honorForce, previewRecipients, resolveSendMode, versionDate, HOLD_LEAD_HOURS, OWNER_PREVIEW_EMAIL, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
 import { BRIEF_CRON, GAME_DAY_CRON, GAME_DAY_WEEKDAY, nextWeeklySend } from "../src/lib/email/brief-schedule";
 import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
 import { alreadySentIds, gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
@@ -165,7 +165,7 @@ console.log("\n── zero trades and closed-only states ──");
 const zero = compose(FIXTURES.zero_trades);
 check("0 trades: says so in the headline", zero.text.includes("No trades worth trying this week."));
 check("0 trades: explains the closed leagues", zero.text.includes("past the trade deadline or best ball"));
-check("0 trades: founder ask changes", zero.text.includes("What would you want this email to tell you next Tuesday?"));
+check("0 trades: founder ask is still a decision, never the old survey", !zero.text.includes("What would you want this email to tell you next Tuesday?") && /Reply (yes or no|sell or hold|fix or ride|with its name|with the player)\./.test(zero.text) && !/worth reading/i.test(zero.text));
 check("0 trades: subject is the week, not a card", zero.subject.startsWith("Week 11 is in"));
 check("closed leagues never show sell words", !/Sell now|Lean sell|Open the offer/.test(compose(FIXTURES.best_ball_only).text + compose(FIXTURES.past_deadline_only).text));
 
@@ -389,7 +389,8 @@ const offerHref = card0 ? decisionItemHref("https://dynastygeneral.app", card0.i
 check("Open the offer links to the same item on /home", !!card0 && dated.text.includes(`Open the offer to`) && dated.text.includes(offerHref) && dated.html.includes(offerHref.replace(/&/g, "&amp;")), offerHref);
 check("the email no longer sends the offer to the league trade page", !dated.text.includes("/trade?username") && !dated.html.includes("/trade?username"));
 const oneClosed = compose([FIXTURES.past_deadline_only[0]]);
-check("one closed league reads singular", oneClosed.text.includes("Your 1 league is past the trade deadline") && !oneClosed.text.includes("All 1 league"));
+// One league is named, never counted ("Your 1 league", Isaiah 2026-12-15).
+check("one closed league is named, not counted", oneClosed.text.includes(`${FIXTURES.past_deadline_only[0].leagueName.trim()} is past the trade deadline`) && !/All 1 league|Your 1 league/.test(oneClosed.text), oneClosed.text.split("\n").find((x) => /past the trade deadline/.test(x)));
 
 console.log("\n── mailing address from any env var name ──");
 const SAMPLE = "1 Sample Rd., Springfield, IL 62701";
@@ -422,13 +423,17 @@ const g = (o: Partial<Parameters<typeof resolveSendMode>[0]>) =>
 check("notice went out a day ahead and nobody held: broadcast", g({}).mode === "broadcast");
 check("held: nothing sends", g({ held: true }).mode === "held");
 const noNotice = g({ noticeSentAt: null });
-check("no preview notice: preview to the reply-to inbox only, never a broadcast", noNotice.mode === "preview" && noNotice.to.join() === "owner@dg.app" && noNotice.reason.startsWith("no_preview_notice"));
+check("no preview notice: preview to the owner and the reply-to inbox, never a broadcast", noNotice.mode === "preview" && noNotice.to.join() === `${OWNER_PREVIEW_EMAIL},owner@dg.app` && noNotice.reason.startsWith("no_preview_notice"));
 const tooSoon = g({ noticeSentAt: new Date(NOW.getTime() - (HOLD_LEAD_HOURS - 1) * 3_600_000) });
 check(`notice under ${HOLD_LEAD_HOURS}h old: no broadcast yet`, tooSoon.mode === "preview" && tooSoon.reason.startsWith("preview_too_recent"));
 check(`notice exactly ${HOLD_LEAD_HOURS}h old: broadcast`, g({ noticeSentAt: new Date(NOW.getTime() - HOLD_LEAD_HOURS * 3_600_000) }).mode === "broadcast");
-check("explicit preview list wins over reply-to", (() => { const r = g({ noticeSentAt: null, previewTo: "A@x.com, b@y.com" }); return r.mode === "preview" && r.to.join() === "a@x.com,b@y.com"; })());
+check("explicit preview list wins over reply-to; the owner is always on it", (() => { const r = g({ noticeSentAt: null, previewTo: "A@x.com, b@y.com" }); return r.mode === "preview" && r.to.join() === `${OWNER_PREVIEW_EMAIL},a@x.com,b@y.com`; })());
 check("?mode=preview forces preview even when clear to send", g({ requestedMode: "preview" }).mode === "preview");
-check("no notice and no admin address refuses", g({ noticeSentAt: null, replyTo: undefined }).mode === "refuse");
+// 2026-12-05: with EMAIL_PREVIEW_TO unset, previews went to the team reply-to
+// inbox only, so the Hold button never reached Isaiah. The owner inbox needs no env var.
+check("no env addresses at all: the preview still reaches the owner", (() => { const r = g({ noticeSentAt: null, replyTo: undefined }); return r.mode === "preview" && r.to.join() === OWNER_PREVIEW_EMAIL; })());
+check("owner listed twice is one recipient", previewRecipients({ previewTo: `${OWNER_PREVIEW_EMAIL.toUpperCase()}, x@y.com`, replyTo: undefined }).join() === `${OWNER_PREVIEW_EMAIL},x@y.com`);
+check("every preview sender reads previewRecipients, none builds its own list", ["src/lib/email/welcome-send.ts", "src/app/api/admin/welcome-preview/route.ts"].every((f) => { const t = readFileSync(join(process.cwd(), f), "utf8"); return t.includes("previewRecipients(") && !/parseEmailList\(process\.env\.EMAIL_PREVIEW_TO\)/.test(t); }));
 check("the guard reads no approval env var", !/APPROVED_VERSION/.test(readFileSync(join(process.cwd(), "src/lib/email/send-guard.ts"), "utf8")));
 check("force is ignored on broadcasts", !honorForce(true, "broadcast") && honorForce(true, "preview"));
 check("a new version gets a new broadcast key (deliberate resend)", briefSendKind("wb_w12", "v1", "broadcast") !== briefSendKind("wb_w12", "v2", "broadcast"));

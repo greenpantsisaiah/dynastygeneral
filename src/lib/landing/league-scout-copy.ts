@@ -44,3 +44,32 @@ export function scoutProblemText(reason: "no_user" | "no_leagues" | "sleeper_dow
   if (reason === "no_leagues") return `"${username}" has no Sleeper football leagues this season.`;
   return "Sleeper did not answer. Try again in a minute.";
 }
+
+/**
+ * The sample scouted league under the form (Isaiah 2026-12-15: show what the
+ * scout looks like before asking for a username). Every name is made up; the
+ * rooms and angles come from the real scout code (sample-scout.tsx). Claims
+ * register row C-065. The label names dynasty because the plan chips, plan
+ * lines and value rank are dynasty and keeper only, and a redraft league past
+ * its deadline gets no trade lines (claims steward on #731).
+ */
+export const SCOUT_SAMPLE_LABEL = "Sample · made-up dynasty league";
+export const SCOUT_SAMPLE_LEAGUE = "Cold Tub Dynasty";
+export const SCOUT_SAMPLE_NOTE = "Two of the nine opponents, and how to beat each.";
+
+/**
+ * The line a visitor sees the moment they send a username: on the button and
+ * on the loading screen of the scouted league (issue #758: a cold scout took
+ * 4.3 s to first byte with nothing on screen in Meta's in-app browser).
+ * One line, so the tap and the wait read as one step.
+ */
+export function scoutingLine(username: string): string {
+  const name = username.trim();
+  return name ? `Scouting ${name}'s leagues` : "Scouting your leagues";
+}
+
+/** Under the loading line: what the wait is doing, no promised duration. */
+export const SCOUTING_NOTE = "Reading every roster from Sleeper and ranking each room against the league.";
+
+/** A cold scout slower than this logs `[my-league:slow]` (issue #758). */
+export const SCOUT_SLOW_MS = 3000;

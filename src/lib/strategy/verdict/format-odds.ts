@@ -53,3 +53,23 @@ export function formatOdds(p: number, opts: { style?: "words" | "symbol" } = {})
 export function formatShare(p: number): string {
   return `${Math.round(p * 100)}%`;
 }
+
+/**
+ * The one sentence every surface prints for a team still in the title race
+ * (title_odds@v3, #324): "60% to win this game, 25% to win the title." The
+ * game chance is named only for this week's title-path game
+ * (teamPlayoffOdds.game_win_pct); when both round to the same number (the
+ * title game) it reads "55% to win this game and the title." Null for a team
+ * out of the race or a declined sim.
+ */
+export function playoffOddsSentence(
+  o: { title_pct: number; alive: boolean; game_win_pct: number | null } | null | undefined,
+  opts: { style?: "words" | "symbol" } = {},
+): string | null {
+  if (!o || !o.alive) return null;
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const title = formatOdds(o.title_pct, opts);
+  if (o.game_win_pct == null) return `${cap(title)} to win the title.`;
+  const game = formatOdds(o.game_win_pct, opts);
+  return game === title ? `${cap(game)} to win this game and the title.` : `${cap(game)} to win this game, ${title} to win the title.`;
+}

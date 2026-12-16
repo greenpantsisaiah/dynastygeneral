@@ -21,7 +21,7 @@
  */
 
 import { buildBriefLeagues } from "@/lib/email/build-brief";
-import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
+import { buildTradeDeskModel, type BriefTier, type DeskLeague, type DeskPlayoff } from "@/lib/email/trade-desk/model";
 import {
   buildDecisionItems,
   type ClaimItem,
@@ -31,10 +31,11 @@ import {
   type TradeItem,
 } from "@/lib/decisions/items";
 import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
-import { overlayEmailedTrades } from "@/lib/decisions/emailed";
+import { lineupVoices } from "@/lib/roster/drop-voices";
+import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/lib/decisions/emailed";
 import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
-import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
+import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 
 export interface WeekInputs {
@@ -123,6 +124,19 @@ export async function loadLineupDesk(args: {
   }
 }
 
+const dropKey = (c: WaiverClaim) => [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.id).sort().join();
+
+/**
+ * The analysts' read for a pinned claim: a read the brief saved before each
+ * analyst carried his cut order is taken from the live claim with the same
+ * drop in that league, which has it (design-qa on #745). Otherwise the saved read.
+ */
+function liveVoices(c: WaiverClaim, live: readonly WaiverClaim[]): WaiverClaim["dropVoices"] {
+  if (!c.dropVoices || c.dropVoices.voices.every((v) => v.order)) return c.dropVoices;
+  const same = live.find((l) => l.leagueId === c.leagueId && dropKey(l) === dropKey(c) && l.dropVoices?.voices.every((v) => v.order));
+  return same?.dropVoices ?? c.dropVoices;
+}
+
 export function composeWeekDecisions(args: {
   inputs: Pick<WeekInputs, "leagues" | "resultsWeek">;
   ownerName: string;
@@ -136,7 +150,7 @@ export function composeWeekDecisions(args: {
   emailedTrades: TradeItem[];
   /** The lineup desk, so a "checked waivers" line shows only where nothing else moves. */
   lineups?: LineupDesk | null;
-}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[] } {
+}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[]; tradeNotes: EmailedTradeNote[]; playoffs: Record<string, DeskPlayoff | null> } {
   const model = buildTradeDeskModel({
     ownerName: args.ownerName,
     tier: args.tier,
@@ -146,10 +160,24 @@ export function composeWeekDecisions(args: {
     // Same rule as the email: a trade whose trade-by time has passed is gone.
     now: args.now,
   });
-  const pinned = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  const pinnedRaw = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  // The drop analysts re-read against this week's lineup (OR35): a saved or live
+  // dissent never argues to cut a player the lineup card beside it plays.
+  const playing = args.lineups?.playing;
+  const pinned = playing
+    ? { ...pinnedRaw, claims: (pinnedRaw.claims ?? []).map((c) => (playing[c.leagueId] ? { ...c, dropVoices: lineupVoices(liveVoices(c, model.claims ?? []), new Set(playing[c.leagueId])) } : c)) }
+    : pinnedRaw;
   const live = buildDecisionItems({ model: pinned, season: args.season });
-  const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now });
-  const items = overlaid.items;
+  // Each emailed trade is re-checked against today's rosters (OR35, #727).
+  const leagueById = new Map(args.inputs.leagues.map((l) => [l.leagueId, l]));
+  const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now, offReason: (t) => emailedTradeOff(t, t.league_id ? leagueById.get(t.league_id) : undefined) });
+  // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
+  const notes = args.lineups?.claimNotes ?? [];
+  const items = overlaid.items.map((i) => {
+    if (i.kind !== "claim") return i;
+    const n = notes.find((x) => x.leagueId === i.league_id && x.addName === i.claim.add.name);
+    return n ? { ...i, reason: `${i.reason} ${n.note}` } : i;
+  });
   // The label reads the real clock: on Sunday the "ahead" week is being played (#256).
   const digest: DecisionDigest = {
     ...overlaid.digest,
@@ -161,8 +189,12 @@ export function composeWeekDecisions(args: {
   // other move, where it answers "did you look at waivers" (QA on #395).
   const moved = (leagueId: string) =>
     items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
-  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !moved(h.leagueId));
-  return { items, digest, holds };
+  // A hold that replaces an emailed claim always shows: the email named a move, so /home says it changed.
+  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !!h.changedFrom || !moved(h.leagueId));
+  // Each league's bracket line as the email prints it (the model adds the date trades reopen), so the
+  // league page strip and the brief's week table read one object (#719).
+  const playoffs = Object.fromEntries(model.leagues.map((l) => [l.leagueId, l.playoff ?? null]));
+  return { items, digest, holds, tradeNotes: overlaid.notes, playoffs };
 }
 
 export type LineupRow = LineupDesk["rows"][number];
@@ -179,10 +211,12 @@ export interface LeagueWeekMoves {
   holds: ClaimHold[];
   /** The trade card or the keep-or-sell call for this league. */
   call: TradeItem | LeagueCallItem | null;
+  /** An emailed trade today's rosters rule out: what the brief said and what changed (#727). */
+  tradeNotes: EmailedTradeNote[];
 }
 
 /** One league's slice of the week's decisions, the same objects /home renders. */
-export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold[]; lineups: LineupDesk | null; leagueId: string }): LeagueWeekMoves {
+export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold[]; tradeNotes?: EmailedTradeNote[]; lineups: LineupDesk | null; leagueId: string }): LeagueWeekMoves {
   const lineup = args.lineups?.rows.find((r) => r.leagueId === args.leagueId) ?? null;
   const lineupSet = lineup ? null : (args.lineups?.settledRows?.find((r) => r.leagueId === args.leagueId) ?? null);
   const mine = args.items.filter((i) => i.league_id === args.leagueId);
@@ -196,6 +230,7 @@ export function leagueWeekMoves(args: { items: DecisionItem[]; holds?: ClaimHold
       .map((c, i, all) => ({ ...c, kicker: c.kicker.replace(/ · \d+ of \d+/, all.length > 1 ? ` · ${i + 1} of ${all.length}` : "") })),
     holds: (args.holds ?? []).filter((h) => h.leagueId === args.leagueId),
     call: mine.find((i): i is TradeItem | LeagueCallItem => i.kind === "trade" || i.kind === "league_call") ?? null,
+    tradeNotes: (args.tradeNotes ?? []).filter((n) => n.leagueId === args.leagueId),
   };
 }
 
@@ -216,5 +251,5 @@ export function hasWeekMove(m: LeagueWeekMoves): boolean {
  * and the page still led with "Nothing to trade this week.").
  */
 export function weekLeads(m: LeagueWeekMoves): boolean {
-  return hasWeekMove(m) || m.holds.length > 0 || !!m.lineupSet;
+  return hasWeekMove(m) || m.holds.length > 0 || m.tradeNotes.length > 0 || !!m.lineupSet;
 }

@@ -16,6 +16,7 @@
  * evals/message-test.test.tsx fails when a line and its row disagree.
  * Client-safe: no server imports.
  */
+import { FUNNEL_CLEAN_SINCE } from "@/lib/growth/clean-since";
 
 /** utm_campaign that carries the test. Each ad sets utm_content to its arm id. */
 export const MESSAGE_TEST_CAMPAIGN = "msg-test-1";
@@ -84,8 +85,9 @@ export const MESSAGE_TEST_BUTTON = "Show my teams";
  * had 308 visits against Meta's 40 landing page views. Automated beacons
  * are dropped from then on (`isAutomatedVisit` in lib/growth/funnel.ts), so
  * only rows after this time are people. Midnight Central, Sat Dec 12.
+ * Since #639 it is the funnel-wide cutoff (`FUNNEL_CLEAN_SINCE`).
  */
-export const MESSAGE_TEST_CLEAN_SINCE = "2026-12-12T06:00:00.000Z";
+export const MESSAGE_TEST_CLEAN_SINCE = FUNNEL_CLEAN_SINCE;
 
 /** Visits each arm needs before the test is read (plan pass line). */
 export const MESSAGE_TEST_MIN_VISITS = 60;

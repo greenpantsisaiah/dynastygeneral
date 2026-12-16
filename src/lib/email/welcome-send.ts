@@ -29,10 +29,11 @@ import { buildTradeDeskModel, type BriefTier } from "@/lib/email/trade-desk/mode
 import { buildDecisionItems } from "@/lib/decisions/items";
 import { WELCOME_BRIEF_TEMPLATE_VERSION, composeWelcomeBrief, type ComposedWelcome } from "@/lib/email/welcome-brief";
 import { briefRenderTier } from "@/lib/email/weekly-brief";
-import { parseEmailList, resolveSendMode } from "@/lib/email/send-guard";
+import { previewRecipients, resolveSendMode } from "@/lib/email/send-guard";
 import { WELCOME_SLOT, holdUrl, readSendGate, recordNotice, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { briefFrom } from "@/lib/email/sender";
 import { isDeliverableAddress } from "@/lib/email/recipient";
 import { OPT_OUT, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -147,7 +148,9 @@ export async function buildWelcomeBrief(args: {
     now,
     withCharacter: true,
   });
-  return composeWelcomeFromLeagues({ ...args, leagues, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now });
+  // No pitch for a seat nobody can buy: checkout refuses a full set (409), so the email must not invite it (claims steward on #749).
+  const soldOut = founderProOpen() ? await founderProSoldOut().catch(() => false) : false;
+  return composeWelcomeFromLeagues({ ...args, leagues, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut });
 }
 
 /**
@@ -168,6 +171,8 @@ export function composeWelcomeFromLeagues(args: {
   season: string;
   seasonStartDate?: string | null;
   now: Date;
+  /** Pitch Founder Pro: on sale and seats left. Defaults to `founderProOpen()` (the send path also checks seats). */
+  founderPro?: boolean;
 }): ComposedWelcome {
   const ownerName = briefOwnerName(args.displayName, args.username);
   const model = buildTradeDeskModel({
@@ -188,7 +193,7 @@ export function composeWelcomeFromLeagues(args: {
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
     preview: args.preview,
-    founderPro: founderProOpen(),
+    founderPro: args.founderPro ?? founderProOpen(),
   });
 }
 
@@ -332,7 +337,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
   const mailingAddress = resolveMailingAddress()?.value;
   const replyTo = process.env.EMAIL_REPLY_TO?.trim();
   const appUrl = siteOrigin();
-  const list = new Set(parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(replyTo));
+  const list = new Set(previewRecipients({ previewTo: process.env.EMAIL_PREVIEW_TO, replyTo }));
   if (!apiKey || !mailingAddress || !replyTo || list.size === 0) {
     console.error("[welcome-notice:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, preview_list: list.size === 0 }));
     return { ok: false, note: "email_unconfigured", sent: 0 };
@@ -390,7 +395,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
 export async function sendPendingWelcomes(): Promise<{ waiting: number; sent: number; skipped: number; note: string }> {
   const admin = getAdminClient();
   try {
-    const adminList = parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(process.env.EMAIL_REPLY_TO);
+    const adminList = previewRecipients({ previewTo: process.env.EMAIL_PREVIEW_TO, replyTo: process.env.EMAIL_REPLY_TO });
     const owed: string[] = [];
     for (let page = 1; page <= MAX_USER_PAGES; page++) {
       const { data: u, error: uErr } = await admin.auth.admin.listUsers({ page, perPage: USER_PAGE });

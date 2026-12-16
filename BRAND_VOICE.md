@@ -6,6 +6,21 @@ Library articles, marketing, error messages, email digests, OG-image
 captions. The Sloan-mode toggle is retired: its density (ranges,
 provenance) is always on, and Voice A stays the register.
 
+## Who we write for (Isaiah, 2026-12-15)
+
+The ideal customer is a man between 30 and 50, likely cynical, not into
+mushy stuff. Every seat writes for him: copy, CTAs, emails, ads, Coach.
+
+- Ask for a decision, never a feeling. "Your TE room is 11th of 12 in
+  12 Man. Fixing it or riding it out? Reply fix or ride." not "Which team
+  do you care about most?" (shared rule: `replyAsk`,
+  `src/lib/voice/reply-ask.ts`).
+- Sell straight. Say what is free first, then the price as a plain
+  question tied to his own leagues, then what the money buys, then one
+  action (`founderProPitch`, `src/lib/billing/founder-pro-pitch.ts`).
+- No gushing, no "we'd love to hear," no "journey," no exclamation
+  points. He trusts numbers and a short sentence.
+
 ## Core voice (Voice A)
 
 Plainspoken, decisive, evidence-cited, sophisticated. The reader is

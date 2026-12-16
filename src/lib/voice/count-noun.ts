@@ -36,3 +36,16 @@ export function joinList(items: readonly string[], opts: { max?: number; conjunc
   if (!conjunction) return xs.join(", ");
   return `${xs.slice(0, -1).join(", ")} ${conjunction} ${xs.at(-1)}`;
 }
+
+/**
+ * The reader's leagues as a phrase (Isaiah 2026-12-15, a one-league reader got
+ * "across your 1 league" and "alive in 1 league"): one league is named, more
+ * are counted. `acrossLeagues(["777."])` is "in 777."; three names give
+ * "across your 3 leagues". `yourLeagues` is the bare noun: "777." or "your 3 leagues".
+ */
+export function yourLeagues(names: readonly string[]): string {
+  return names.length === 1 ? names[0].trim() : `your ${countNoun(names.length, "league")}`;
+}
+export function acrossLeagues(names: readonly string[]): string {
+  return names.length === 1 ? `in ${names[0].trim()}` : `across your ${countNoun(names.length, "league")}`;
+}

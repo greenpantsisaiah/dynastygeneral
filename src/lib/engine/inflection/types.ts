@@ -82,6 +82,10 @@ export type RookieSeasonRead = {
   rank_line: string | null;
   // The preseason odds, kept only as provenance ("Preseason read: ...").
   preseason_read: string;
+  // The split once this season's production is counted ("Read now, counting
+  // his season: ..."), or null when he has no rank among this league's
+  // rookies yet. `p_story_a` on the resolution is this read.
+  current_read: string | null;
 };
 
 // One inflection window resolution for a player at decision time.
@@ -132,6 +136,9 @@ export type InflectionResolution = {
   in_season_read?: RookieSeasonRead;
   // 2-3 comparators per story.
   comparators: InflectionComparator[];
+  // Who the examples are for, in reader words ("Day 2 rookie WRs"). A
+  // panel that points to another card's examples names this group.
+  comparator_group?: string;
   // Plain-English summary the LLM and UI lead with.
   // "Player X is in the aging-RB cliff window. The model leans Story B
   // (cliff) at 65% based on signals X, Y. The user should decide..."
@@ -176,6 +183,11 @@ export type InflectionInputs = {
   // (buildOpportunitySignal). Null when no prior-season usage is available.
   prev_season_opportunity: OpportunityProfile | null;
   prev_prev_season_opportunity: OpportunityProfile | null;
+  // WR only: finish among NFL WRs by PPR points for the same two seasons
+  // (wrFinishRanker). Only a top-12 finish (a WR1 season) gets the
+  // "Continued WR1 production" story (issue #722). Absent or null = unknown.
+  prev_season_wr_finish?: number | null;
+  prev_prev_season_wr_finish?: number | null;
   // Roster signals. The set of player_ids on the same team at the same
   // position, with their ages and years_exp, lets us detect "team drafted
   // a backup RB" or "rookie inheriting a crowded WR room."
@@ -196,6 +208,19 @@ export type InflectionInputs = {
     scoring_label: "PPR" | "half-PPR" | "standard";
     role_line: string;
     rank_line: string | null;
+    // His place among this league's rostered rookies at his position by
+    // points a game (1 = best), and how many there are. Null when the pool
+    // is under MIN_ROOKIES_FOR_RANK.
+    rank?: number | null;
+    of?: number | null;
+    // Share of his team's snaps in the games he played, this season.
+    snap_share_in_games?: number | null;
+    // The startable line at his position in this league (`startableLines`):
+    // points a game of the last rostered starter, and which one that is.
+    line_ppg?: number | null;
+    line_slots?: number | null;
+    // Regular-season games he has left (gamesLeftThisSeason).
+    games_left?: number | null;
   } | null;
   // Compounding-news count (RB-specific signal we already extract). Used
   // as a partial proxy for "new role uncertainty." More-developed
