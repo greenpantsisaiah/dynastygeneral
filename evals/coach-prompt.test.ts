@@ -7,7 +7,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -19,7 +19,7 @@ function check(name: string, ok: boolean, detail?: string) {
 }
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error };
   const { buildCoachPrompt, COACH_CONTRACT } = await import("../src/lib/coach/build-prompt");

@@ -121,7 +121,7 @@ async function main() {
     paid: null,
     checkouts: null,
     offerOpen: true,
-    messageTestSinceMs: 0,
+    cleanSinceMs: 0,
   };
   const ev = (hh: string, event: FunnelRow["event"], visit_id: string, extra: { device?: string; in_app?: boolean } = {}) => ({
     created_at: D(hh),
@@ -158,7 +158,14 @@ async function main() {
   check("no-email link fires lookup_click", /onClick=\{\(\) => beacon\("lookup_click"\)\}/.test(form));
   check("form imports the client-safe constant, not the server module", form.includes('from "@/lib/growth/funnel-constants"') && !form.includes('from "@/lib/growth/funnel"'));
   const scout = readFileSync("src/components/scout/scout-username-form.tsx", "utf8");
-  check("scout ad landing (/my-league) fires landing_engaged too", /watchEngagement\(\(\) => beacon\("landing_engaged"\)\)/.test(scout));
+  check("scout ad landing (/my-league) counts through watchLanding", /return watchLanding\(\)/.test(scout));
+  check("homepage form counts through watchLanding", /return watchLanding\(\)/.test(form));
+  // Facebook / Instagram preload ad pages before a tap (2026-12-15: 105 visits
+  // vs Meta's 79 landing page views on scout-test-1). A visit counts only once
+  // the page is visible and not prerendering.
+  const body = form.slice(form.indexOf("export function watchLanding"), form.indexOf("export function watchEngagement"));
+  check("landing_view sent only from watchLanding", (form.match(/beacon\("landing_view"\)/g) ?? []).length === 1 && body.includes('beacon("landing_view")') && !scout.includes('beacon("landing_view")'));
+  check("watchLanding waits for a visible, non-prerendered page", body.includes('visibilityState === "visible"') && body.includes("prerendering") && body.includes('"visibilitychange"') && body.includes('"prerenderingchange"'));
   check("a link tap inside the form is not a form start", form.includes("e.target instanceof HTMLInputElement) onFormStart()"));
   const route = readFileSync("src/app/api/funnel/route.ts", "utf8");
   check("route passes the user agent for the device class", route.includes('req.headers.get("user-agent")'));

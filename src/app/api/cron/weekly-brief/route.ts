@@ -52,7 +52,7 @@ import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, send
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
-import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
+import { mapTokenRow, emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
 import { briefItemRows } from "@/lib/decisions/emailed-calls";
 import { markForAudience } from "@/lib/email/audience";
 import { loadAudiencePlan } from "@/lib/email/audience-load";
@@ -376,6 +376,11 @@ async function handleCron(request: Request): Promise<Response> {
       : { html: brief.html, text: brief.text };
     const marked = markForAudience({ subject: brief.subject, ...body }, { audience: plan?.audience ?? "customer", email, sleeperUsername: username });
     if (plan?.audience === "test") result.test_accounts++;
+    // Size fallback step 5 (#534): the link carries a short token, so the map
+    // it opens is saved BEFORE the send (a failed save logs and incidents).
+    if (brief.mapToken) {
+      await saveEmailedTrades(admin, [mapTokenRow({ userId, token: brief.mapToken.token, payload: brief.mapToken.payload, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt: new Date() })], "[build-map:token-save]");
+    }
     const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from,
       to: email,

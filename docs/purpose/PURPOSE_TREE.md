@@ -124,9 +124,11 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - Says something the app or Coach contradicts.
 - Leads with filler instead of the move.
 - Shows a league the manager left, or misses one.
+- Gives a reader with one to three leagues counts instead of a read: "your 1 league", a builds map with no plan, no season plan for a redraft or best-ball team.
 
 **Journeys.**
 
+- `brief-one-league-season-plan` (checked in CI, `evals/season-plan.test.ts`): A manager with only one redraft or best-ball league (Isaiah's 777. test account, Dec 15) opens the Tuesday brief in the regular season and in a bracket week. Passes when: The league is named, never counted; it gets a season plan (plan name, where it stands in the title race, its strongest and thinnest room, one move or one hold) and the league page prints the same plan; no age map for a one-season reader; the content lint is clean.
 - `brief-every-league` (partly checked, `evals/weekly-brief.test.ts`): Isaiah's Tuesday brief, all his real leagues, at 390px and 680px. Passes when: Every active league appears, each item is a move or a hold, every link opens that league, and nothing fails the content lint. Gap: Renders one user's snapshot as HTML; nobody's brief is opened in a phone-width browser in CI, and only one user is covered.
 - `brief-look-back` (checked in CI, `evals/look-back.test.ts`): The brief grades last week's calls. Passes when: Only final scores are graded, and a tied call reads as a tie.
 
@@ -161,6 +163,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - A test account's email looks like a customer's, so the owner cannot tell a test from a real send (2026-12-08).
 - Two accounts that are one person (same inbox, same Sleeper user) each get a copy.
 - Needs Isaiah to act to go out.
+- A preview, with its Hold button, misses Isaiah's own inbox (previewRecipients always includes it, no env var; 2026-12-05).
 - Bounces, clicks and replies are not reported, so nobody knows who stopped reading or what readers want changed.
 
 **Journeys.**
@@ -234,7 +237,8 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - `coach-mobile-ask` (partly checked, `scripts/journeys/run.cjs`): Isaiah opens Coach on his phone, types a question, edits it, and sends. Passes when: At 390px the input is visible above the keyboard, editable, and sends; the answer renders. Gap: Signed-in journey `coach-knows-home-move` types and sends at 390px nightly on production (box visible, uncovered, 16px+, typing lands, answer within 30 s). The on-screen keyboard is not simulated.
 - `coach-matches-engine` (partly checked, `evals/coach-league-identity.test.ts`): Isaiah asks Coach 'who should I drop for the TE add?' in 12 Man. Passes when: Coach's answer names the engine's add and drop, and a post-answer check flags any contradiction. Gap: Ownership contradictions are checked after the answer; move contradictions (drop, add, trade, deadline) are not.
 - `coach-connection-drops` (partly checked, `scripts/journeys/run.cjs`): Isaiah sends Coach a trade question and the connection drops before the answer comes back (Dec 11, Dynasty Disasters: a red "Failed to fetch" and no reply). Passes when: At 390px and desktop the page never shows the browser's raw error. If the server saved the reply, it appears; otherwise a plain sentence says the connection dropped and the question is back in the box. Gap: The journey simulates the dropped connection in the browser (no model call); evals/fetch-error.test.ts locks the server time budget and every client fetch error. Why a given connection dropped is not visible without Vercel logs; slow turns now log [coach:slow].
-- `coach-knows-home-move` (partly checked, `scripts/journeys/run.cjs`): On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged. Passes when: Coach names the same start and sit /home shows, and never says lineup data is not in its context. Gap: Fixed by #392 (Dec 4: Coach opens with LeQuint Allen Jr. over Tank Bigsby). Runs nightly on production only; previews run signed out.
+- `coach-knows-home-move` (partly checked, `scripts/journeys/run.cjs`): On a phone, Isaiah asks Coach what lineup change to make in the league /home flagged. Passes when: Coach names the same start and sit /home shows, and never says lineup data is not in its context. Gap: Fixed by #392 (Dec 4: Coach opens with LeQuint Allen Jr. over Tank Bigsby). The real Coach answer is checked nightly on production only; every deployment stubs the answer, so no deployment spends model budget (Dec 15: one real question per deployment spent the whole $30 daily cap by 10 AM CT).
+- `coach-budget-paused` (partly checked, `scripts/journeys/run.cjs`): Isaiah asks Coach a question after the day's model budget ran out (Dec 15: the route answered the raw code "budget_exceeded"). Passes when: At 390px and desktop the page says Coach is paused and the time it reopens, never a code, and the question is back in the box. Gap: The journey stubs the 503 in the browser (no model call); evals/budget-paused.test.ts locks that every LLM route answers through budgetPausedBody and that the cap opens one incident instead of emailing the owner.
 
 **Code.** `src/app/api/coach/**`, `src/lib/coach/**`, `src/components/league/coach-chat.tsx`, `src/components/league/ask-coach-button.tsx`
 

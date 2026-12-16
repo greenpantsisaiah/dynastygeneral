@@ -148,12 +148,21 @@ async function run() {
         const n = html.split(`${comp.player} ${comp.year}</span>`).length - 1;
         check(`${label}: comparator ${comp.player} ${comp.year} prints at most once`, n <= 1, String(n));
       }
-      const byPos = new Map<string, number>();
-      for (const c of rookies) byPos.set(c.position, (byPos.get(c.position) ?? 0) + 1);
-      for (const [pos, n] of byPos) {
+      // Rookies with the same examples (position, draft tier, lean) share one
+      // block; the rest of that group point to it.
+      const byPos = new Map<string, { n: number; lists: Set<string> }>();
+      for (const c of rookies) {
+        const r = c.resolutions.find((x) => x.window === "rookie_debut");
+        if (!r || r.comparators.length === 0) continue;
+        const e = byPos.get(c.position) ?? { n: 0, lists: new Set<string>() };
+        e.n++;
+        e.lists.add(r.comparators.map((x) => x.player).sort().join("|"));
+        byPos.set(c.position, e);
+      }
+      for (const [pos, { n, lists }] of byPos) {
         if (n < 2) continue;
-        const pointers = html.split(`Comparators for rookie ${pos}s: see `).length - 1;
-        check(`${label}: ${n} rookie ${pos}s share one block and ${n - 1} point to it`, pointers === n - 1, String(pointers));
+        const pointers = (html.match(new RegExp(`Examples for (1st-round|Day 2|Day 3 and undrafted) rookie ${pos}s: see `, "g")) ?? []).length;
+        check(`${label}: ${n} rookie ${pos}s with ${lists.size} distinct example lists, ${n - lists.size} point to a block`, pointers === n - lists.size, String(pointers));
       }
       check(`${label}: week-14 rookie cards print no preseason odds bar`, !/Model leans|% Year-1 breakout<|% Slow start/.test(html.replace(/<details.*?<\/details>/gs, "")));
       check(`${label}: no "no data yet" or "queued for" on a rookie card`, !/no data yet|queued for|V1 PROTOTYPE|[a-z]+_[a-z_]+rate/i.test(html.replace(/<details.*?<\/details>/gs, "")));
@@ -196,6 +205,71 @@ async function run() {
         check(`${label}: IR rookie with no games says he is on IR`, r?.in_season_read?.line === "On IR, no games played this season.", r?.in_season_read?.line);
         const irHtml = renderToStaticMarkup(<InflectionPanel items={c ? [c] : []} />);
         check(`${label}: IR rookie card prints "On IR"`, irHtml.includes("On IR, no games played this season."));
+      }
+    }
+  }
+
+  // Issue #718: aging-cliff workload and target trends on the real rosters
+  // the customer seats read (Justice Hill, The Final Countdown; Jakobi
+  // Meyers, Smells like jabroni spirit), with the two prior seasons the
+  // cards printed. The fixture holds no prior-season snaps, so no role data
+  // is invented: the card must claim no lead role.
+  console.log("\n── #718 aging-cliff trends on real rosters ──");
+  {
+    const snap = loadRealLeagueSnapshot(names.includes("izzydabomb") ? "izzydabomb" : names[0]);
+    const playersMap = new Map<string, SleeperPlayer>(
+      Object.entries(snap.players).map(([id, p]) => [id, p as unknown as SleeperPlayer]),
+    );
+    const prior = (id: string, carries: number | null, targets: number | null): PlayerSeasonStats =>
+      ({
+        player_id: id, pts_ppr: null, pts_half_ppr: null, pts_std: null, games_played: 17,
+        carries, targets, receptions: null, rec_yards: null, rec_tds: null,
+        air_yards: null, drops: null, rz_targets: null, off_snaps: null, team_off_snaps: null,
+      }) as PlayerSeasonStats;
+    const cases = [
+      { name: "Justice Hill", prevPrev: prior("", 47, null), prev: prior("", 18, null), window: "aging_cliff_rb", signal: "Workload trend", want: "Carries 47 to 18, down 62%." },
+      { name: "Jakobi Meyers", prevPrev: prior("", null, 129), prev: prior("", null, 110), window: "aging_cliff_wr", signal: "Target trend", want: "Targets 129 to 110, down 15%." },
+    ];
+    for (const c of cases) {
+      const id = Object.entries(snap.players).find(([, p]) => (p as { full_name?: string }).full_name === c.name)?.[0];
+      const entry = id ? snap.leagues.find((e) => e.rosters.some((r) => ((r.players as string[]) ?? []).includes(id))) : undefined;
+      check(`${c.name} is on a roster in the real-league snapshot`, id != null && entry != null);
+      if (!id || !entry) continue;
+      const lsnap = {
+        season: "2026",
+        scoring: ["PPR"],
+        rosters: entry.rosters.map((r) => ({
+          is_me: ((r.players as string[]) ?? []).includes(id),
+          player_ids: (r.players as string[]) ?? [],
+        })),
+      } as unknown as LeagueSnapshot;
+      const cards = await buildInflectionsFromSnapshot({
+        snap: lsnap,
+        playersMap,
+        playerSignalsMap: new Map(),
+        teamSignalsMap: new Map(),
+        playerHealthMap: new Map(),
+        prevSeasonStats: new Map([[id, { ...c.prev, player_id: id }]]),
+        prevPrevSeasonStats: new Map([[id, { ...c.prevPrev, player_id: id }]]),
+      });
+      const card = cards.find((x) => x.player_id === id);
+      const res = card?.resolutions.find((r) => r.window === c.window);
+      const sig = res?.signals.find((x) => x.name === c.signal);
+      check(`${c.name}: ${c.signal} says what was measured and by how much`, sig?.observation === c.want, sig?.observation);
+      check(`${c.name}: a drop past the band reads as the cliff story, not neutral`, sig?.direction === "story_b", sig?.direction);
+      const html = card ? renderToStaticMarkup(<InflectionPanel items={[card]} />) : "";
+      check(`${c.name}: card prints no "Stable" trend and no "target share"`, html.length > 0 && !/Stable (workload|target)|target share \(/i.test(html));
+      if (c.window === "aging_cliff_rb") {
+        check(`${c.name}: no role data, so no "continued lead role" story`, res?.story_a_label === "Keeps his role" && !/Continued lead role/.test(html), res?.story_a_label);
+        check(`${c.name}: no comparator header over an empty list`, !html.includes(">Keeps his role</div><ul class=\"mt-1 space-y-0.5 text-muted\"></ul>"));
+        check(`${c.name}: chat text has no double period and no "(s)"`, !/\.\.|\.\)|\(s\)/.test(res?.league_chat_framing ?? ""), res?.league_chat_framing);
+        check(`${c.name}: nothing on a "Keeps his role" card claims a lead role`, !/lead role|retains|behind him|Rushing title/i.test(html + (res?.league_chat_framing ?? "")));
+      }
+      if (c.window === "aging_cliff_wr") {
+        // Issue #722: these rows carry no team, so there is no WR-room rank,
+        // and a receiver without a WR1 rank is not offered WR1 production.
+        check(`${c.name}: no WR1 rank, so no "Continued WR1 production" story`, res?.story_a_label === "Keeps his role" && !/WR1/.test(html + (res?.league_chat_framing ?? "")), res?.story_a_label);
+        check(`${c.name}: only cliff-side comparators under "Keeps his role"`, (res?.comparators ?? []).every((x) => x.story === "b"));
       }
     }
   }

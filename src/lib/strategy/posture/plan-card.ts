@@ -44,6 +44,11 @@ export interface PlanClock {
   noSaleRead?: boolean;
   /** Playoff weeks: this team is out of the title race (eliminated or in a consolation game), so its picks are the stake. */
   outOfRace?: boolean;
+  /**
+   * Playoff weeks: a team still alive with no game this week (a bye, with its next game) or a champion whose season is
+   * over. Neither has a lineup or a bracket game to call "this week's test" (#717; #676 was the eliminated case).
+   */
+  noGame?: { kind: "bye"; next: { round: number; week: number; final: boolean } | null } | { kind: "champion" } | null;
   /** The league's playoff chance now (0..1), null when the simulator declined. */
   playoffPct: number | null;
   /** A trade this week's card or call names: a sale the user can make now. */
@@ -158,7 +163,12 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
       case "on_plan":
         verdictLine = build
           ? `The picks are in place: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
-          : clock.inBracket && !clock.outOfRace
+          : clock.noGame?.kind === "champion"
+            ? `Built to win, and won the title${inLeague}.`
+            : clock.noGame?.kind === "bye"
+              ? // The hold's path line names the next game ("first-round bye (round 2 is week 16)"); without one, the verdict does.
+                `Built to win: no game this week${inLeague}${clock.noGame.next && !clock.pathLine ? `; your ${clock.noGame.next.final ? "title game" : `round ${clock.noGame.next.round} game`} is week ${clock.noGame.next.week}` : ""}, so no lineup to set.`
+              : clock.inBracket && !clock.outOfRace
             ? `Built to win: the bracket${clock.leagueName ? ` in ${clock.leagueName.trim()}` : ""} is this week's test.`
             : share === "level" && p.title?.rival
               ? // Odds that print the same are a tie, never "2nd best" or "not yet the favorite" (#531).
@@ -200,7 +210,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     // OR7: deadline week and reopen date, no restated reason (design-qa #598).
     const reopen = clock.reopenLabel ? ` and reopen about ${clock.reopenLabel}` : "";
     // A team out of the title race has no lineup lever left this season; its picks are the stake (pick-slot line below).
-    const lever = !build && !clock.outOfRace ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
+    // No game this week (a bye, or the title already won): no lineup lever either (#717).
+    const lever = !build && !clock.outOfRace && !clock.noGame ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
     // Trades closed: the picks are the plan's stake until they reopen, so name where they land (#258 AC 3).
     // A contender's own late 1st is not the story; a build, a team out of the race, or a team holding another team's 1st is.
     const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02) || !!clock.outOfRace;

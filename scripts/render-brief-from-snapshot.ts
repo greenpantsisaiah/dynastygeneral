@@ -16,7 +16,7 @@ async function main() {
   if (!username) throw new Error("usage: render-brief-from-snapshot.ts <username> <outDir> [--tier=free|pro]");
   const snapFile = process.argv.find((a) => a.startsWith("--snapshot="))?.split("=")[1];
   const snap = snapFile ? (JSON.parse(readFileSync(snapFile, "utf8")) as ReturnType<typeof loadRealLeagueSnapshot>) : loadRealLeagueSnapshot(username);
-  installSnapshotFetch(snap);
+  installSnapshotFetch(snap, { sleeperWeeks: true }); // serve the captured projections, as production reads them (QA on #739)
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };

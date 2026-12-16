@@ -44,3 +44,15 @@ export function scoutProblemText(reason: "no_user" | "no_leagues" | "sleeper_dow
   if (reason === "no_leagues") return `"${username}" has no Sleeper football leagues this season.`;
   return "Sleeper did not answer. Try again in a minute.";
 }
+
+/**
+ * The sample scouted league under the form (Isaiah 2026-12-15: show what the
+ * scout looks like before asking for a username). Every name is made up; the
+ * rooms and angles come from the real scout code (sample-scout.tsx). Claims
+ * register row C-065. The label names dynasty because the plan chips, plan
+ * lines and value rank are dynasty and keeper only, and a redraft league past
+ * its deadline gets no trade lines (claims steward on #731).
+ */
+export const SCOUT_SAMPLE_LABEL = "Sample · made-up dynasty league";
+export const SCOUT_SAMPLE_LEAGUE = "Cold Tub Dynasty";
+export const SCOUT_SAMPLE_NOTE = "Two of the nine opponents, and how to beat each.";

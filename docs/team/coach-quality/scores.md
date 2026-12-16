@@ -8,6 +8,7 @@
 | 2026-12-06 | 46 | 6 | 1 | 39 | 55% (41% to 69%) | claude-sonnet-4-6, judge claude-opus-5-5 | a103c6aae18b | $19.37 |
 | 2026-12-08 | 46 | 8 | 1 | 37 | 58% (43% to 71%) | claude-sonnet-4-6, judge claude-opus-5-5, layout legacy | f7fc3b4d5bc8 | $19.46 |
 | 2026-12-13 | 5 | 3 | 2 | 0 | 60% (23% to 88%) | Max-plan team run (subagent answers and judge, a proxy for the route's model) | ab312aaffb27 | $0.00 |
+| 2026-12-15 | 8 | 6 | 2 | 0 | 75% (41% to 93%) | Max-plan team run (subagent answers and judge, a proxy for the route's model) | a1c1e7bf71c3 | $0.00 |
 
 2026-12-04: first scored run (baseline), CI run 47365614822, note in `runs/2026-12-04.md`. 39 of 48 ties: the judge rarely separates the two answers, so the next step is a sharper rubric, not more questions. The two hard fails (field names `adp_variant`, `player_id`) also had judge replies that were not JSON. 2026-12-01: test set at 84 questions (59 from Isaiah, 25 synthetic); not scored, no harness on main and no API key in the routine (decision #96, harness request in the 2026-12-01 run note). First target: 50 questions scored by 2026-12-05.
 
