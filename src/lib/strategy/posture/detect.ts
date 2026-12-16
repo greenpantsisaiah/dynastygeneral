@@ -389,7 +389,8 @@ export function classifyRosterPosture(args: {
     signals,
     recommended_lens: lensFor(category),
     season_reason: seasonDriven,
-    season_decided: seasonDecided,
+    // Only set when true, so a team the flip does not touch carries no new field (Coach context unchanged).
+    ...(seasonDecided ? { season_decided: true as const } : {}),
     out_of_race: outOfRace,
     headline: headlineFor(category, window, {
       valueRank: myCurrentValueRank,
