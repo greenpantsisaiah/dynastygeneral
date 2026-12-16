@@ -85,6 +85,12 @@ async function main() {
     "You asked about Pollard too: hold him.",
     "Great question, and the answer is no: Chris holds your 1st.",
     "C.J. Stroud is on Chris's roster now. LeQuint Allen Jr. (3.9) stays in the offer.",
+    // design-qa round 1 on #662, verbatim must-not-change replies
+    "Start Barkley. The real question is whether Barkley's 10.3 points beat Cameron's 8.5, and they do. Check his status at 10:30 AM CT.",
+    "Here's both offers in 12 Man.: Taylor for Nabers, or Taylor plus a 2nd for Chase.",
+    "Sell Taylor. You asked about Pollard too: hold him, he has 4 of 21 value points to lose.",
+    "In 777. you are 6-8 and out. Sell Henry before the offseason.",
+    "Start Brian Thomas Jr. at FLEX. Marvin Harrison Jr. sits.",
   ];
   for (const p of plain) {
     const out = stripStockFraming(p);
