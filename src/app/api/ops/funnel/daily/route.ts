@@ -17,6 +17,7 @@ import { readActiveDays } from "@/lib/growth/activity";
 import { buildDailyFunnel, dayWindows, renderDailyMarkdown } from "@/lib/growth/daily-funnel";
 import {
   loadCoach,
+  loadEmailClicks,
   loadEvents,
   loadResendEmails,
   loadSends,
@@ -51,7 +52,7 @@ export async function GET(req: Request) {
 
   try {
     const admin = getAdminClient();
-    const [users, events, coach, sends, activeU, resend, tracking, paid, checkouts] = await Promise.all([
+    const [users, events, coach, sends, activeU, resend, tracking, paid, checkouts, emailClicks] = await Promise.all([
       loadUsers(admin),
       loadEvents(admin, since),
       loadCoach(admin, since),
@@ -61,6 +62,8 @@ export async function GET(req: Request) {
       readResendTracking({ ensure: false }),
       loadStripePaid(),
       loadStripeCheckouts(sinceMs),
+      // Our own email-arrival count (#635); a failed read prints "not collecting", never 0.
+      loadEmailClicks(admin, since).catch((err) => (logFunnelErr("[ops:funnel-daily:email-clicks]", err), null)),
     ]);
     const funnel = buildDailyFunnel({
       nowMs,
@@ -76,6 +79,7 @@ export async function GET(req: Request) {
       paid,
       checkouts,
       offerOpen: founderProOpen(),
+      emailClicks,
     });
     // #365 detection: signed-in accounts loaded pages in the last day (the
     // activity sets saw them) but product_events wrote nothing, so tracking
