@@ -21,6 +21,12 @@ const { join } = require("node:path");
 const BASE = (process.env.BASE_URL || "https://www.dynastygeneral.app").replace(/\/$/, "");
 const BYPASS = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
 const OUT = process.env.JOURNEYS_OUT || "journeys-out";
+// Real model calls (a paid Anthropic request through production's key) only
+// when the workflow says so: the nightly run and a manual dispatch. Every
+// deployment (preview or production, about 100 a day) stubs Coach's answer.
+// Dec 15: a real Coach question on every deployment spent the whole $30
+// daily budget by 10 AM CT and paused Coach and scout for real users.
+const MODEL_CALLS = process.env.JOURNEY_MODEL_CALLS === "1";
 // Real leagues from evals/fixtures/real-leagues/izzydabomb.json.
 const FIXTURE_USER = "izzydabomb";
 const FIXTURE_LEAGUES = ["1360709342365519872", "1392780792911888384"];
@@ -276,20 +282,41 @@ const HEALTH_TOKEN = process.env.HEALTH_TOKEN || process.env.JOURNEY_SIGNIN_TOKE
 // Local runs can reuse a saved signed-in browser state instead.
 const STORAGE_STATE = process.env.JOURNEY_STORAGE_STATE || "";
 const CAN_SIGN_IN = Boolean(HEALTH_TOKEN || STORAGE_STATE);
+// A one-time link another run spent (see signIn). Matches the /auth/confirm
+// error text "That sign-in link expired or was already used."
+const SPENT_LINK = /expired or was already used/i;
+const SIGNIN_TRIES = 4;
 
 async function signIn(page) {
   if (STORAGE_STATE) {
     await open(page, "/home", { waitUntil: "networkidle", timeout: 90_000 });
     return;
   }
-  const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
-    headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
-  });
-  if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
-  const { confirm_url } = await res.json();
-  await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  await page.locator("button, input[type=submit]").first().click();
-  await page.waitForURL(/\/home/, { timeout: 60_000 });
+  // Every journey run signs in the same test account, and minting a new
+  // one-time link spends the one before it. Runs overlap (main merges land
+  // three deployments inside a minute, PR previews build in parallel), so a
+  // run can click a link another run just spent and land on /login with
+  // "expired or was already used" (main 2f47261 and 967d58a, 2026-12-14).
+  // That is not a product fault: mint a fresh link and try again. Any other
+  // /login error still fails the journey.
+  for (let attempt = 1; ; attempt++) {
+    const res = await page.request.post(url("/api/ops/journey-signin?next=/home"), {
+      headers: { authorization: `Bearer ${HEALTH_TOKEN}` },
+    });
+    if (!res.ok()) throw new Error(`journey sign-in returned ${res.status()}`);
+    const { confirm_url } = await res.json();
+    await page.goto(BYPASS ? url(new URL(confirm_url).pathname + new URL(confirm_url).search) : confirm_url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator("button, input[type=submit]").first().click();
+    await page.waitForURL((u) => /^\/(home|login)\b/.test(u.pathname), { timeout: 60_000 });
+    const landed = new URL(page.url());
+    if (landed.pathname.startsWith("/home")) break;
+    const reason = landed.searchParams.get("error") || "no reason given";
+    if (attempt >= SIGNIN_TRIES || !SPENT_LINK.test(reason)) {
+      throw new Error(`journey sign-in landed on /login after ${attempt} link(s): ${reason}`);
+    }
+    console.log(`[journeys] sign-in link spent by a parallel run (try ${attempt} of ${SIGNIN_TRIES}); minting a new one`);
+    await page.waitForTimeout(1500 + Math.floor(Math.random() * 3500));
+  }
   await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
   const b = await built(page);
   if (b) throw new Error(`/home: ${b}`);
@@ -573,6 +600,20 @@ const JOURNEYS = [
       const font = await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
       if (font < 16) problems.push(`Coach box font is ${font}px, so iOS zooms on tap`);
       const q = "What lineup change should I make this week?";
+      const names = namesIn(t.move);
+      if (!MODEL_CALLS) {
+        // No paid model call here: the box, typing and the reply render are
+        // checked against a stubbed answer. The nightly run asks the real
+        // Coach and checks it names the move.
+        await page.route(/\/api\/coach\/\d+(\?|$)/, async (route) => {
+          if (route.request().method() !== "POST") return route.continue();
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ reply: `Stubbed answer for the journey check, no model call: ${t.move}` }),
+          });
+        });
+      }
       await box.tap();
       await box.fill("");
       await page.keyboard.type(q);
@@ -585,7 +626,7 @@ const JOURNEYS = [
       const reply = body.slice(Math.max(0, body.lastIndexOf(q) + q.length));
       if (body.lastIndexOf(q) < 0 || reply.trim().length < 40) problems.push("no Coach reply appeared under the question");
       if (secs > 30) problems.push(`Coach took ${secs.toFixed(1)} s to answer`);
-      const names = namesIn(t.move);
+      if (!MODEL_CALLS) return problems;
       if (/(not|aren't|isn't) in my context|don't have (your|the) (lineup|matchup)/i.test(reply)) {
         problems.push(`${t.league}: KNOWN_OPEN#393 Coach says lineup data is not in its context`);
       } else if (names.length && !names.some((n) => reply.includes(n))) {
@@ -647,6 +688,49 @@ const JOURNEYS = [
         }
         await page.unrouteAll({ behavior: "ignoreErrors" });
       }
+      return problems;
+    },
+  },
+  {
+    id: "coach-budget-paused",
+    pillar: "coach",
+    signedIn: true,
+    story: "Isaiah asks Coach a question after the day's model budget ran out (Dec 15: the route answered the raw code \"budget_exceeded\").",
+    async run(page) {
+      const problems = [];
+      await signIn(page);
+      const q = "Should I start Kincaid or Kraft this week?";
+      // No model call: the route's 503 is stubbed in the shape budgetPausedBody
+      // returns (evals/budget-paused.test.ts locks the server side).
+      const sentence = "Coach is paused until 6:00 PM CT. Today's analysis budget is used up.";
+      await page.route(/\/api\/coach\/\d+(\?|$)/, async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: false, error: sentence, message: sentence, code: "budget_exceeded", reopens_at: new Date().toISOString() }),
+        });
+      });
+      await open(page, `/leagues/${LEAGUES[0]}/coach?username=${USER}`, { waitUntil: "networkidle", timeout: 90_000 });
+      await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/coach/i.test(k)) localStorage.removeItem(k); });
+      await page.reload({ waitUntil: "networkidle", timeout: 90_000 });
+      const box = page.locator("textarea").first();
+      await box.waitFor({ state: "visible", timeout: 60_000 });
+      await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 90_000 });
+      await box.fill(q);
+      await page.getByRole("button", { name: /^send$/i }).first().click();
+      await page.waitForFunction(() => { const el = document.querySelector("textarea"); return el && !el.disabled; }, null, { timeout: 30_000 })
+        .catch(() => problems.push("Coach stayed busy after the budget pause"));
+      const body = await page.locator("body").innerText();
+      if (/budget_exceeded/.test(body)) problems.push("the page shows the raw code budget_exceeded");
+      if (!body.includes("paused until")) problems.push("no plain sentence saying Coach is paused and when it reopens");
+      if ((await box.inputValue()) !== q) problems.push("the question is not back in the box");
+      const err = page.getByText(/paused until/i).first();
+      if (await err.count()) {
+        const cover = await uncovered(page, err, "Coach budget message");
+        if (cover) problems.push(cover);
+      }
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       return problems;
     },
   },
@@ -782,6 +866,44 @@ const JOURNEYS = [
           const imgOk = await page.locator('[data-question="plan"] img').evaluate((el) => el.complete && el.naturalWidth > 0).catch(() => false);
           if (!imgOk) problems.push("arm-d: the plan card image did not load");
         }
+      }
+      return problems;
+    },
+  },
+  {
+    id: "scout-ad-lands",
+    pillar: "marketing-site",
+    story: "A manager taps the 'Scout every team' ad in Meta's in-app browser, types a Sleeper username, and sees an answer right away, then every team in the league (#591, #758).",
+    async run(page) {
+      const problems = [];
+      // The scout ad's visitors arrive in Facebook's in-app browser (99 of 105 on Dec 15).
+      await page.setExtraHTTPHeaders({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0.0.0;FBBV/0;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBSS/3;FBLC/en_US]" });
+      // Load, not networkidle: networkidle never came on the preview in CI (run 49675226265), and the tap below only needs a hydrated form.
+      await open(page, "/my-league?utm_source=journey&utm_campaign=scout-check", { waitUntil: "load", timeout: 60_000 });
+      // Tap only once React owns the form, as a person on a slow phone would after the button responds.
+      await page.waitForFunction(() => { const f = document.querySelector("form"); return !!f && Object.keys(f).some((k) => k.startsWith("__reactProps")); }, null, { timeout: 30_000 });
+      const form = page.locator("form").first();
+      await form.locator("input[name=username]").fill(USER);
+      const button = form.locator("button[type=submit]");
+      await Promise.all([page.waitForURL(/\/my-league\/[^/?]+/, { waitUntil: "commit", timeout: 30_000 }).catch(() => {}), button.click()]);
+      // Within a second of the tap the visitor sees the scouting line or the scouted league, never the frozen form.
+      const shown = await page
+        .waitForFunction(
+          () => /^Scouting .+'s leagues$/.test(document.querySelector('[data-testid="scouting-line"]')?.textContent?.trim() || "") || /, scouted\.$/.test(document.querySelector("h1")?.textContent?.trim() || ""),
+          null,
+          { timeout: 1_500 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      if (!shown) problems.push("1.5 s after the tap there is no scouting line and no scouted league on screen");
+      const b = await built(page);
+      if (b) problems.push(`/my-league/${USER}: ${b}`);
+      const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+      if (!/, scouted\.$/.test(h1)) problems.push(`scouted page headline reads "${h1}"`);
+      if (new URL(page.url()).searchParams.get("utm_campaign") !== "scout-check") problems.push("utm tags dropped on the way to the scouted league");
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(p);
       }
       return problems;
     },

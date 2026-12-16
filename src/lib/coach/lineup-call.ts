@@ -12,7 +12,7 @@
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { ctWhen } from "@/lib/email/game-day/lineup";
-import { actionVerb, lineupMoves, rowLine } from "@/lib/email/game-day/panel";
+import { actionVerb, closeCallShort, closeCallWhy, isCoinFlip, lineupMoves, rowLine, slotName } from "@/lib/email/game-day/panel";
 import { bareSurname } from "@/lib/players/short-name";
 
 export interface CoachLineupCall {
@@ -34,12 +34,33 @@ export interface CoachLineupCall {
   starters: Array<{ slot: string; name: string | null; injury_status: string | null; cannot_play: string | null }>;
   /**
    * Everyone else on the active roster: the bench. A name here is NOT
-   * starting. `ppg` is his points a game this season; `vs` is the engine's
+   * starting. `ppg` is his points a game FOR THIS ROSTER: league scoring,
+   * over the `ppg_games` weeks he scored on this roster (a zero week is
+   * skipped), the rate the start/sit reads (`seasonPpg`). It is not the
+   * inflection card's season average, which counts every NFL game he played
+   * this season, on any team (2026-12-15: Malachi Fields 4.4 here, 7.4 on
+   * his card). `PPG_BASIS` is the sentence Coach cites. `vs` is the engine's
    * read against the weakest unlocked starter he fits (`clears` true only
    * when the gap reaches the swap bar, which is when `moves` names him).
    */
-  bench: Array<{ name: string; injury_status: string | null; cannot_play: string | null; ppg: number | null; vs: { slot: string; starter: string; starter_ppg: number | null; clears: boolean } | null }>;
+  bench: Array<{ name: string; injury_status: string | null; cannot_play: string | null; ppg: number | null; ppg_games: number; vs: { slot: string; starter: string; starter_ppg: number | null; starter_ppg_games: number; clears: boolean } | null }>;
+  /** What `ppg` and `starter_ppg` count, in one sentence (PPG_BASIS). */
+  ppg_basis: string;
+  /**
+   * Start/sits the engine compared and held (closeCallsFor), the same calls the Game Day email prints under
+   * "Close calls". `line` is the /home sentence, `why` the email's reason; the numbers are the ones compared.
+   * A close call is the user's call, never a move: Coach gives both numbers and says either is defensible.
+   */
+  close_calls: Array<{ slot: string; bench: string; starter: string; bench_expected: number; starter_expected: number; bench_sleeper: number | null; starter_sleeper: number | null; bench_status: string | null; coin_flip: boolean; line: string; why: string }>;
 }
+
+/**
+ * What a lineup points-a-game number counts. The inflection card's "Averaging
+ * N PPR points a game over G games" is his whole NFL season; this one is his
+ * games for this roster.
+ */
+export const PPG_BASIS =
+  "ppg and starter_ppg are points a game in this league's scoring over the weeks he scored for this roster (ppg_games), not his season average on the inflection card, which counts every NFL game he played this season.";
 
 export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall {
   return {
@@ -54,7 +75,22 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
       injury_status: b.injury,
       cannot_play: b.offRoster,
       ppg: b.ppg,
-      vs: b.vs ? { slot: b.vs.slot, starter: b.vs.starter, starter_ppg: b.vs.starterPpg, clears: b.vs.clears } : null,
+      ppg_games: b.games,
+      vs: b.vs ? { slot: b.vs.slot, starter: b.vs.starter, starter_ppg: b.vs.starterPpg, starter_ppg_games: b.vs.starterGames ?? 0, clears: b.vs.clears } : null,
+    })),
+    ppg_basis: PPG_BASIS,
+    close_calls: (l.closeCalls ?? []).map((c) => ({
+      slot: slotName(c.slot),
+      bench: c.bench.name,
+      starter: c.starter.name,
+      bench_expected: Math.round(c.benchExp * 10) / 10,
+      starter_expected: Math.round(c.starterExp * 10) / 10,
+      bench_sleeper: c.bench.proj != null ? Math.round(c.bench.proj * 10) / 10 : null,
+      starter_sleeper: c.starter.proj != null ? Math.round(c.starter.proj * 10) / 10 : null,
+      bench_status: c.bench.injury,
+      coin_flip: isCoinFlip(c),
+      line: closeCallShort(c, l, (n) => n),
+      why: closeCallWhy(c, l),
     })),
   };
 }
@@ -74,6 +110,8 @@ export async function loadCoachLineupCall(args: {
   week: number | null;
   seasonType: string | null;
   budgetMs?: number;
+  /** The lineup clock; the real time unless a caller (the Coach eval) pins one. */
+  now?: Date;
 }): Promise<{ call: CoachLineupCall | null; skipped: string | null }> {
   if (!args.username || !args.season || args.week == null || args.seasonType !== "regular") {
     return { call: null, skipped: null };
@@ -91,7 +129,7 @@ export async function loadCoachLineupCall(args: {
         username: args.username,
         season: args.season!,
         week: args.week!,
-        now: new Date(),
+        now: args.now ?? new Date(),
         logTag: "coach:lineup",
         onlyLeagueId: args.leagueId,
       });
@@ -144,8 +182,8 @@ export function findLineupContradictions(reply: string, call: CoachLineupCall | 
         ? v.clears
           ? ` The engine's call is to start him over ${v.starter} at ${v.slot}.`
           : b.ppg != null && v.starter_ppg != null && b.ppg <= v.starter_ppg
-            ? ` ${v.starter} stays in at ${v.slot}: he averages ${v.starter_ppg} points a game, ${surname(b.name)} ${b.ppg}.`
-            : ` ${v.starter} stays in at ${v.slot}: ${surname(b.name)}'s ${b.ppg ?? "unknown"} points a game against ${surname(v.starter)}'s ${v.starter_ppg ?? "unknown"} is not a clear enough gap to swap.`
+            ? ` ${v.starter} stays in at ${v.slot}: he averages ${v.starter_ppg} points a game for this roster, ${surname(b.name)} ${b.ppg}.`
+            : ` ${v.starter} stays in at ${v.slot}: ${surname(b.name)}'s ${b.ppg ?? "unknown"} points a game for this roster against ${surname(v.starter)}'s ${v.starter_ppg ?? "unknown"} is not a clear enough gap to swap.`
         : "";
       out.push({ name: b.name, detail: `${b.name} is on your bench in Sleeper, not in your starting lineup.${why}` });
     }

@@ -40,6 +40,7 @@ check("weekly stats fill weeks he was not rostered; an empty stats week stays un
 check("a week with stats but no line for him is a zero (he did not play)", r2("b")?.known === 3 && r2("b")?.avg === (0.4 + 0 + 1.0) / 3, JSON.stringify(r2("b")));
 check("league rows win over stats for the same week", r2("a")?.last === 21.8);
 check("per game skips zero weeks (a bye is not a bad game)", r2("b")?.perGame === 0.7 && r("a")?.perGame === 12.7);
+check("games counts the weeks behind perGame, not the weeks read (a pickup has his own window)", r2("b")?.games === 2 && r("a")?.games === 4 && r2("b")?.known === 3, JSON.stringify([r("a"), r2("b")]));
 
 console.log(`\n${passed} passed · ${failed} failed`);
 if (failed) process.exit(1);

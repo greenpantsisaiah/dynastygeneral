@@ -15,11 +15,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import * as React from "react";
 (globalThis as { React?: unknown }).React = React;
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { postureFromRanks } from "../src/lib/strategy/posture/rules";
 import {
-  PLAN_NAME, PLAN_ORDER, distanceLine, distanceToNextPlan, planDefinition, planJob, planLineupNote, planMap, planMeans, planName, planVerdict, rankBar,
+  PLAN_NAME, PLAN_ORDER, distanceLine, isBuildPlan, distanceToNextPlan, planDefinition, planJob, planLineupNote, planMap, planMeans, planName, planVerdict, rankBar,
 } from "../src/lib/strategy/posture/plan";
 import { tradeReopens } from "../src/lib/strategy/verdict/trade-window";
 import type { PostureCategory } from "../src/lib/strategy/posture/types";
@@ -115,6 +115,8 @@ async function main() {
   check("a contender that leads the title race is ahead", planVerdict({ ...base, category: "contender", titleRace: "lead" })?.label === "Ahead of plan");
   check("a contender under an average team's share is behind", planVerdict({ ...base, category: "contender", contending: false })?.label === "Behind plan");
   check("a contender otherwise is on plan", planVerdict({ ...base, category: "contender" })?.label === "On plan");
+  check("a win-now push out of the title race is behind, never on plan (#676)", planVerdict({ ...base, category: "win_now", outOfRace: true })?.kind === "behind");
+  check("a build plan out of the title race keeps its build verdict", planVerdict({ ...base, category: "rebuilder", outOfRace: true })?.label === "On plan");
 
   console.log("5. When trades reopen");
   const r = tradeReopens({ playoffWeekStart: 15, playoffTeams: 6, seasonStartDate: "2026-09-09" });
@@ -124,7 +126,7 @@ async function main() {
   check("no season start date, no date", tradeReopens({ playoffWeekStart: 15, playoffTeams: 6, seasonStartDate: null }) === null);
 
   console.log("6. The real-league snapshot (izzydabomb)");
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadRegularSeasonSnapshot();
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error, log: console.log };
   console.warn = () => {};
@@ -146,7 +148,7 @@ async function main() {
 
   const byName = (n: string) => leagues.find((l) => l.leagueName.startsWith(n));
   // Pinned to the committed snapshot (refreshed 2026-12-12: Finders Keepers is 3rd in roster value, so it reads
-  // Win-now push off the ranks, whatever its 3-10 record). Update on each refresh.
+  // Win-now push off the ranks, whatever its 3-10 record). Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
   const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]];
   for (const [name, plan] of want) {
     const l = byName(name);
@@ -156,16 +158,18 @@ async function main() {
   check("redraft and best ball leagues get no plan", oneSeason.length >= 3 && oneSeason.every((l) => !l.plan), oneSeason.map((l) => `${l.leagueName}:${l.plan ? "plan" : "none"}`).join(", "));
   check("each plan's distance reads the classifier it came from", leagues.filter((l) => l.plan).every((l) => l.plan!.distance.current === l.plan!.category));
 
-  const after = brief.html.slice(brief.html.indexOf("Your dynasty plans"));
+  // The izzydabomb account has dynasty and one-season leagues, so the section reads "Your plans" (Isaiah, 2026-12-15).
+  const after = brief.html.slice(brief.html.indexOf("Your plans"));
   const sec = after.slice(0, after.indexOf(`Week ${resultsWeek} across`) > 0 ? after.indexOf(`Week ${resultsWeek} across`) : undefined);
-  check("the brief carries a Your dynasty plans section", brief.html.includes("Your dynasty plans") && brief.text.includes("YOUR DYNASTY PLANS"));
+  check("the brief carries a Your plans section (dynasty and one-season leagues)", brief.html.includes("Your plans") && brief.text.includes("YOUR PLANS"));
   check("no raw category id or old label reaches the brief", !/REBUILDER|\brebuilder\b|win_now|\bbalanced\b|BALANCED/.test(brief.html + brief.text));
   const chips = [...sec.matchAll(/padding:2px 8px;border-radius:10px;background-color:#6D28D9;[^>]*>([^<]+)</g)].map((m) => m[1].replace(/&middot;/g, "·").replace(/&#39;/g, "'"));
-  check("every plan chip in the brief starts with a planName", chips.length >= 4 && chips.every((c) => Object.values(PLAN_NAME).some((n) => c.startsWith(n))), chips.join(" | "));
-  check("the brief maps one-season leagues out", /one-season leagues, so there is no plan to track/.test(brief.text));
+  const seasonNames = ["Title run", "Title game", "Champion", "Playoff team", "Bubble", "Long shot", "Season over"];
+  check("every plan chip in the brief starts with a planName or a season plan name", chips.length >= 4 && chips.every((c) => Object.values(PLAN_NAME).some((n) => c.startsWith(n)) || seasonNames.includes(c)), chips.join(" | "));
+  check("every one-season league gets a season plan, never 'no plan to track'", !/no plan to track/.test(brief.text) && oneSeason.every((l) => brief.text.includes(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `)));
   check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb&amp;src=email_brief#plan`)));
   check("every map and card cell with a background carries bgcolor", (sec.match(/<td[^>]*background-color/g) ?? []).every((t) => /bgcolor=/.test(t)) || !(sec.match(/<td[^>]*background-color/g) ?? []).length);
-  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-13.desk-playoff-odds-eliminated-stash-count-bracket-contending");
+  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-15.desk-season-plans-reply-ask");
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));
   check("no posture percent reaches the brief", !/confidence/i.test(sec));
 
@@ -194,10 +198,18 @@ async function main() {
   const tue = new Date("2026-12-08T13:00:00Z");
   const ddLast = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: tue });
   if (ddTw?.open && ddTw.deadline_week === 14) {
-    check("Dynasty Disasters on the Tue Dec 8 brief: trades close Thu Dec 10, so no 'next brief' check", ddLast.move.text.includes("trades close Thu Dec 10") && !/next check/.test(ddLast.move.text), ddLast.move.text);
+    check("Dynasty Disasters on the Tue Dec 8 brief: trades close Mon Dec 14, so no 'next brief' check", ddLast.move.text.includes("trades close Mon Dec 14, 12:00 PM CT") && !/next check/.test(ddLast.move.text), ddLast.move.text);
     // Pinned to a send before Tue Dec 8, not the snapshot's capture time (which is past it from Dec 9 on).
     const ddEarly = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-04T18:00:00Z") });
     check("before that, the hold names the next brief's day", /the next check is the brief on Tue Dec 8\./.test(ddEarly.move.text), ddEarly.move.text);
+    // #620: on Sat Dec 12 the card printed "trades close Thu Dec 10" beside an open window, and a trade had gone
+    // through Fri Dec 11. Trades stay open through the deadline week: the card names its Monday until then.
+    const ddSat = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-12T13:00:00Z") });
+    check("on Sat Dec 12 the hold still names Mon Dec 14 as ahead, never a past Thursday (#620)", ddSat.move.text.includes("trades close Mon Dec 14, 12:00 PM CT") && !/Thu Dec 10/.test(ddSat.move.text), ddSat.move.text);
+    const ddAfter = planCardFor(dd, dd.plan!, ns.season_start_date ?? null, null, true, { now: new Date("2026-12-14T19:00:00Z") });
+    check("after Mon Dec 14, noon CT the hold says the safe trade time has passed", /the safe time to trade, Mon Dec 14, 12:00 PM CT, has passed/.test(ddAfter.move.text) && !/trades close/.test(ddAfter.move.text), ddAfter.move.text);
+    // design-qa on #628: a dynasty card keeps its reopen date through the passed day (no lose-then-regain flicker).
+    check("after Mon Dec 14, noon CT the dynasty hold still names when trades reopen", /trades reopen about \w{3} \w{3} \d+/.test(ddAfter.move.text), ddAfter.move.text);
   } else {
     check("Dynasty Disasters' trade window is open through week 14 in the snapshot", false, JSON.stringify(ddTw));
   }
@@ -288,6 +300,68 @@ async function main() {
   const fk = byName("Finders Keepers")!;
   const fkCard = planCardFor(fk, fk.plan!, ns.season_start_date ?? null, null, false, { now });
   check("Finders Keepers (3-10, trades closed): the hold names its 1st at 1.01, labelled by current standings", fkCard.pickSlots === "By current standings, your 2027 1st projects 1.01 (your own, 3-10)." && fkCard.move.kind === "hold" && fk.plan!.record.wins === 3, fkCard.pickSlots ?? "none");
+  // #676: a team out of the title race (eliminated or consolation) never reads a bracket line, on the brief or the page.
+  // The committed snapshot is captured before week 15; the Tue Dec 15 send reads the posted bracket (week 14 final).
+  const sendDec15 = new Date("2026-12-15T13:00:00Z");
+  Object.assign(console, { warn: () => {}, error: () => {}, log: () => {} });
+  const wk15 = await buildBriefLeagues({ username: "izzydabomb", season: ns.season, nflWeek: 15, seasonType: ns.season_type, logTag: "eval", now: sendDec15 });
+  const brief15 = composeWeeklyBrief({
+    ownerName: briefOwnerName(snap.user.display_name, snap.user.username),
+    sleeperUsername: snap.user.username, tier: "pro", leagues: wk15.leagues, resultsWeek: wk15.resultsWeek, nflWeek: 15, seasonStartDate: ns.season_start_date, season: ns.season,
+    appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/u", mailingAddress: "1 Sample Street (eval)", sendDate: sendDec15, preview: true,
+  });
+  Object.assign(console, quiet);
+  const outLeagues = wk15.leagues.filter((l) => l.plan && (l.playoff?.status.kind === "eliminated" || l.playoff?.status.kind === "consolation"));
+  check("week 15: Finders Keepers is a win plan out of the title race", outLeagues.some((l) => l.leagueName.startsWith("Finders Keepers") && l.plan!.category === "win_now" && l.playoff!.status.kind === "eliminated"), outLeagues.map((l) => `${l.leagueName}:${l.playoff!.status.kind}`).join(", "));
+  for (const l of outLeagues) {
+    for (const named of [true, false]) {
+      const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, named, { now: sendDec15 });
+      const words = [c.verdictLine ?? "", c.statLine, c.move.text, c.rootLine ?? "", c.pickSlots ?? ""].join(" ");
+      check(`week 15, ${l.leagueName.trim()} (${l.playoff!.status.kind}, ${named ? "brief" : "page"}): no bracket line, and a win plan is not On plan`, !/bracket|this week's test/.test(words) && (isBuildPlan(l.plan!.category) || c.verdict?.kind !== "on_plan"), `${c.verdict?.label}: ${words}`);
+    }
+  }
+  // #258: a team out of the race reads a build or sell job and lineup note, never Middle's "choose a direction" or Win-now's "spend picks".
+  for (const l of new Set([...outLeagues, ...wk15.leagues.filter((x) => x.plan?.outOfRace)])) {
+    {
+      const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now: sendDec15 });
+      const text = `${c.job} ${c.lineupNote}`;
+      check(`#258 ${l.leagueName.trim()} (${l.plan!.name}, out of the race): job is build or sell, not choose a direction or spend picks`, /^(Sell|Build|Grow|Collect|This season is decided, so the job is to (sell|build))\b/.test(c.job) && !/choose a direction|spend picks|does not ask for a sale/i.test(text), text);
+    }
+  }
+  // The snapshot's 12 Man. is 7-6; replay the live 0-13 Middle read on the same league (Middle out of the race, trades open and closed).
+  {
+    const twl = wk15.leagues.find((x) => x.leagueName.startsWith("12 Man."))!;
+    for (const open of [true, false]) {
+      const asMiddle = { ...twl.plan!, category: "balanced" as const, name: "Middle", outOfRace: "title" as const };
+      const lg = { ...twl, tradeWindow: twl.tradeWindow ? { ...twl.tradeWindow, open } : twl.tradeWindow } as typeof twl;
+      const c = planCardFor(lg, asMiddle, ns.season_start_date ?? null, null, true, { now: sendDec15 });
+      check(`#258 Middle out of the race (trades ${open ? "open" : "closed"}): build or sell job, no "choose a direction"`, /^This season is decided, so the job is to (sell|build)/.test(c.job) && !/::/.test(c.jobLine) && (open || /Trades reopen about [A-Z][a-z]{2} [A-Z][a-z]{2} \d+\./.test(c.job) || !lg.tradeWindow) && !/choose a direction|does not ask for a sale|while you choose/i.test(`${c.job} ${c.lineupNote}`) && c.name === "Middle", `${c.job} ${c.lineupNote}`);
+    }
+    const { planJobFor } = await import("../src/lib/strategy/posture/plan");
+    check("#258 Middle still in the race keeps 'Choose a direction'", /Choose a direction/.test(planJobFor("balanced", { outOfRace: false })));
+  }
+  const outMid = outLeagues.filter((l) => l.plan!.category === "balanced" || l.plan!.category === "win_now" || l.plan!.category === "contender");
+  check("#258 week 15: at least one out-of-race win or Middle plan is covered (Finders Keepers)", outMid.some((l) => l.leagueName.startsWith("Finders Keepers")), outMid.map((l) => l.leagueName).join(", "));
+  check("#258 week 15: out-of-race plan keeps its plan name (vocabulary unchanged)", outMid.every((l) => planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now: sendDec15 }).name === l.plan!.name));
+  check("week 15 brief: no plan tells an out-of-race team the bracket is this week's test", !/bracket in (Finders Keepers|Europa|12 Man\.|Dynasty Disasters)/.test(brief15.text), brief15.text.match(/Built to win[^\n]*/g)?.join(" | "));
+  check("week 15 brief: Finders Keepers' plan says it is out of the title race, as its week line does", /Built to win, but out of the title race in Finders Keepers/.test(brief15.text) && /Finders Keepers[^\n]*Out of the playoffs/.test(brief15.text));
+  const fcIn = wk15.leagues.find((l) => l.leagueName.startsWith("The Final Countdown"))!;
+  check("week 15: a contender still in the bracket keeps its bracket line", /bracket in The Final Countdown is this week's test/.test(brief15.text) || fcIn.playoff?.status.kind === "bye", fcIn.playoff?.status.kind);
+  // #717: a team on a first-round bye (The Final Countdown, seed 2) has no game this week, so its plan never calls the bracket
+  // this week's test or the lineup this week's lever; it names the next game, as the week table does. Brief, text twin and page.
+  const byeLeagues = wk15.leagues.filter((l) => l.plan && l.playoff?.status.kind === "bye");
+  check("#717 week 15: The Final Countdown is on a first-round bye", byeLeagues.some((l) => l.leagueName.startsWith("The Final Countdown")), byeLeagues.map((l) => l.leagueName).join(", "));
+  for (const l of byeLeagues) {
+    for (const named of [true, false]) {
+      const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, named, { now: sendDec15 });
+      const words = [c.verdictLine ?? "", c.statLine, c.move.text, c.rootLine ?? "", c.pickSlots ?? ""].join(" ");
+      const next = l.playoff!.status.next;
+      check(`#717 week 15, ${l.leagueName.trim()} (bye, ${named ? "brief" : "page"}): no "this week's test" or lineup lever`, !/this week's test|lever is the lineup/.test(words), words);
+      if (!isBuildPlan(l.plan!.category) && c.verdict?.kind === "on_plan") check(`#717 week 15, ${l.leagueName.trim()} (bye, ${named ? "brief" : "page"}): the card says no game this week and names the next one`, !!next && /no game this week[^.]*, so no lineup to set\./.test(c.verdictLine ?? "") && new RegExp(`(round ${next.round}|title game)[^.]*week ${next.week}`).test(words), words);
+    }
+  }
+  for (const l of byeLeagues) check(`#717 week 15 brief, ${l.leagueName.trim()}: no plan line calls a bye week this week's test`, !new RegExp(`bracket in ${l.leagueName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is this week's test`).test(brief15.text) && !new RegExp(`bracket in ${l.leagueName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is this week's test`).test(brief15.html ?? ""));
+  check("#717 week 15 brief: the lineup lever never sits in a bye league's plan", byeLeagues.every((l) => !new RegExp(`${l.leagueName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^\n]*lever is the lineup`).test(brief15.text)));
   const euCard = planCardFor(eu, eu.plan!, ns.season_start_date ?? null, null, true, { now });
   check("Europa (Tank, trades closed): the hold names the 1st's projected slot", /By current standings in Europa, your 2027 1st projects 1\.\d\d/.test(euCard.pickSlots ?? ""), euCard.pickSlots ?? "none");
   const tw = byName("12 Man.")!;

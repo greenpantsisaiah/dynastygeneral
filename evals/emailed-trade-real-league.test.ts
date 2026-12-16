@@ -10,7 +10,7 @@
  * reason with a number that contradicts the email (design-qa, PR #161).
  */
 
-import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -33,8 +33,8 @@ async function main() {
   type TradeItem = import("../src/lib/decisions/items").TradeItem;
   type LeagueCallItem = import("../src/lib/decisions/items").LeagueCallItem;
   let sawTrade = 0;
-  for (const username of listRealLeagueSnapshots()) {
-    const snap = loadRealLeagueSnapshot(username);
+  for (const username of [REGULAR_SEASON_PIN.username]) {
+    const snap = loadRegularSeasonSnapshot();
     // Trade deadlines pass as the season goes (2026-12-04: every dynasty league but one is past week 12, and that one
     // has under 3 points of drop to sell), so no real league would email a trade and the lifecycle below would go
     // untested. Keep every dynasty league's window open for this replay; the deadline-passed copy has its own tests.

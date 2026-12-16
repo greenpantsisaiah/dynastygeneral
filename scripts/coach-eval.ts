@@ -43,7 +43,12 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
-import { loadRealLeagueSnapshot, type RealLeagueEntry, type RealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
+import {
+  loadRealLeagueSnapshot,
+  loadRegularSeasonSnapshot,
+  type RealLeagueEntry,
+  type RealLeagueSnapshot,
+} from "../evals/fixtures/real-leagues/load";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
 
 const ROOT = join(__dirname, "..");
@@ -70,7 +75,7 @@ interface Row {
   must_include?: string[];
   must_not?: string[];
   prior_answer_fault?: string;
-  /** Earlier turns of a real conversation, replayed verbatim before the question. */
+  /** Earlier turns of the same conversation, verbatim, for multi-turn reports. */
   history?: { role: "user" | "assistant"; content: string }[];
   fixture_note?: string;
 }
@@ -188,12 +193,28 @@ async function main() {
   const ids = arg("ids")?.split(",").filter(Boolean) ?? null;
   const layout = arg("layout") === "cached" ? "cached" : "legacy";
 
-  const snap = loadRealLeagueSnapshot(SNAPSHOT_USER, { allowStale: true });
+  // Which izzydabomb capture the rows replay on. Every row is an in-season
+  // regular-season question (trades open, games left), so the default is the
+  // week-14 pin (evals/fixtures/pinned, loadRegularSeasonSnapshot). The live
+  // snapshot moved into the playoffs on Dec 15, where every trade question
+  // reads "trades are closed" and no row asks what it was written to ask.
+  // `--snapshot live` replays the weekly refresh instead.
+  const snapshotKind = arg("snapshot") === "live" ? "live" : "pin";
+  const snap = snapshotKind === "live" ? loadRealLeagueSnapshot(SNAPSHOT_USER, { allowStale: true }) : loadRegularSeasonSnapshot();
   // The model calls go to the network; only Sleeper and the other league reads
   // replay from the snapshot. The replay throws on any uncaptured URL, so the
   // client keeps the real fetch (first CI run, Dec 4: "Connection error").
   const liveFetch = globalThis.fetch;
-  installSnapshotFetch(snap);
+  // Weekly stats and Sleeper projections replay too, as the route reads them live:
+  // without projections the lineup engine falls back to season rates and never
+  // holds a close call (PR #661 check: close_calls was empty on every row).
+  installSnapshotFetch(snap, { sleeperWeeks: true });
+  // The lineup clock: the Saturday 10 AM CT Game Day send after the capture, the
+  // same clock evals/game-day-close-calls.test.ts guards. The wall clock made the
+  // lineup context depend on the day the eval ran (after kickoff, all locked).
+  const lineupNow = new Date(snap.captured_at);
+  while (lineupNow.getUTCDay() !== 6) lineupNow.setUTCDate(lineupNow.getUTCDate() + 1);
+  lineupNow.setUTCHours(16, 0, 0, 0);
   const quiet = { warn: console.warn, error: console.error };
   const { buildCoachPrompt, COACH_CONTRACT } = await import("../src/lib/coach/build-prompt");
   const { SYSTEM_PROMPT } = await import("../src/lib/engine/system-prompt");
@@ -215,7 +236,7 @@ async function main() {
   const skipped = all.length - runnable.length;
   const promptHash = createHash("sha256").update(`${SYSTEM_PROMPT}${COACH_CONTRACT}`).digest("hex").slice(0, 12);
   console.log(
-    `Coach eval: ${runnable.length} questions on the ${snap.captured_at.slice(0, 10)} snapshot, ${skipped} skipped (synthetic or filtered). Prompt ${promptHash}, layout ${layout}.`,
+    `Coach eval: ${runnable.length} questions on the ${snap.captured_at.slice(0, 10)} ${snapshotKind === "pin" ? "pinned" : "live"} snapshot, ${skipped} skipped (synthetic or filtered). Prompt ${promptHash}, layout ${layout}.`,
   );
 
   const client = dryRun ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, fetch: liveFetch });
@@ -228,7 +249,7 @@ async function main() {
     const entry = leagues.get(leagueId);
     if (!entry) throw new Error(`${row.id}: league ${leagueId} is not in the snapshot`);
     const history = row.history?.length
-      ? row.history
+      ? row.history.map((t) => ({ role: t.role, content: t.content }))
       : row.prior_answer_fault
       ? [
           { role: "user" as const, content: "(an earlier question in this conversation)" },
@@ -244,6 +265,7 @@ async function main() {
       activePlays: [],
       companionBeat: null,
       userId: "anonymous-dev",
+      now: lineupNow,
     }).finally(() => Object.assign(console, quiet));
     if (!prompt.ok) throw new Error(`${row.id}: Coach prompt failed (${prompt.status} ${prompt.error})`);
     built++;

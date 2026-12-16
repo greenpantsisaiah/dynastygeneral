@@ -18,6 +18,7 @@
  */
 
 import type { DraftPickRecord } from "@/lib/strategy/league-state/snapshot";
+import { countNoun } from "@/lib/voice/count-noun";
 
 /**
  * Pick-quality / sophistication tier thresholds. These are
@@ -156,7 +157,7 @@ export function analyzeOpponentPickQuality(args: {
       );
     } else if (sophistication_tier === "low") {
       signals.push(
-        `Drafting tier: LOW. ${reach_count} reach pick${reach_count === 1 ? "" : "s"} of 15+ before consensus${avg_delta != null ? `, avg ${avg_delta.toFixed(1)} picks delta` : ""}. Higher leverage; they may overpay in trades the same way.`,
+        `Drafting tier: LOW. ${countNoun(reach_count, "reach pick")} of 15+ before consensus${avg_delta != null ? `, avg ${avg_delta.toFixed(1)} picks delta` : ""}. Higher leverage; they may overpay in trades the same way.`,
       );
     } else if (sophistication_tier === "mid") {
       signals.push(

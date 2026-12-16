@@ -6,15 +6,19 @@
  * formatOdds); this file only gathers the leagues and orders them.
  */
 
+import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
-import { buildPlanCard, planLine, ranksLine, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
+import { buildPlanCard, otherPlansRead, planLine, ranksLine, type OtherPlansRead, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
 import { PLAN_NAME, PLAN_ORDER, isBuildPlan, mapPlacement, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import { nextBriefDayLabel, nextBriefSend } from "@/lib/email/brief-schedule";
-import { tradeBy } from "./deadline";
+import { tradeByAt } from "./deadline";
 import type { DeskLeague, LeagueKind, TradeCard } from "./model";
 import type { WaiverClaim } from "./waivers";
+import { countNoun, joinList } from "@/lib/voice/count-noun";
+import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
+import { buildSeasonPlan, seasonPlanHold, isOneSeasonKind, type SeasonPlanCard } from "@/lib/strategy/posture/season-plan";
 
 /** League dot colors in the map and on each plan card, by order of appearance. */
 /** One palette for the plan and build sections, so a league keeps its color (geometry.ts). */
@@ -45,13 +49,29 @@ export interface PlansSection {
   /** Middle teams: no plan to be on or off, so one line each. */
   /** `slots` is the plan's projected-slot line, dropped when the email is shortened to fit. */
   middles: Array<{ leagueName: string; kind: LeagueKind; line: string; slots: string | null }>;
-  /** "777., Imaginary Football and Smells like jabroni spirit are one-season leagues, so there is no plan to track." */
-  oneSeasonLine: string | null;
+  /**
+   * One-season leagues (redraft, best ball): this season's plan for each
+   * (season-plan.ts). They replaced "is a one-season league, so there is no
+   * plan to track" (Isaiah, 2026-12-15: a one-league redraft reader got no
+   * strategy at all).
+   */
+  seasons: SeasonEntry[];
+  /** "Your dynasty plans", "Your season plan" or "Your plans" (both kinds). */
+  kicker: string;
+}
+
+export interface SeasonEntry {
+  leagueId: string;
+  leagueName: string;
+  kind: LeagueKind;
+  card: SeasonPlanCard;
 }
 
 export const PLANS_KICKER = "Your dynasty plans";
+const SEASON_KICKER = (n: number) => (n === 1 ? "Your season plan" : "Your season plans");
+const MIXED_KICKER = "Your plans";
 
-const list = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+const list = (xs: string[]): string => joinList(xs);
 const isPlanLeague = (l: DeskLeague): l is DeskLeague & { plan: PlanRead } => (l.kind === "dynasty" || l.kind === "keeper") && !!l.plan;
 
 /**
@@ -69,11 +89,13 @@ export function plansHeadline(plans: PlanRead[]): string {
   const win = plans.filter((p) => p.category === "contender" || p.category === "win_now").length;
   const lead = build > win ? "You're building" : win > build ? "You're winning now" : "Your plans split";
   const counts = PLAN_ORDER.map((c) => ({ c, n: plans.filter((p) => p.category === c).length })).filter((x) => x.n > 0);
-  const reads = counts.map((x, i) => (i === 0 ? `${x.n} read${x.n === 1 ? "s" : ""} ${planName(x.c)}` : `${x.n} ${planName(x.c)}`));
+  const reads = counts.map((x, i) => (i === 0 ? `${x.n} ${x.n === 1 ? "reads" : "read"} ${planName(x.c)}` : `${x.n} ${planName(x.c)}`));
   const firsts = plans.reduce((n, p) => n + p.firsts, 0);
   const through = plans.map((p) => p.firstsThrough).filter((s): s is string => !!s).sort().at(-1);
-  const noun = plans.length === 1 ? "dynasty or keeper team" : "dynasty and keeper teams";
-  return `${lead}: of your ${plans.length} ${noun}, ${list(reads)}. They hold ${firsts} future 1st${firsts === 1 ? "" : "s"}${through ? ` through ${through}` : ""}.`;
+  const hold = `${countNoun(firsts, "future 1st")}${through ? ` through ${through}` : ""}`;
+  // One team reads as one team, never "of your 1 dynasty or keeper team, 1 reads" (Isaiah, 2026-12-15).
+  if (plans.length === 1) return `${lead}: your team reads ${planName(plans[0].category)} and holds ${hold}.`;
+  return `${lead}: of your ${plans.length} dynasty and keeper teams, ${list(reads)}. They hold ${hold}.`;
 }
 
 
@@ -101,10 +123,10 @@ export function planCardFor(
   const tw = l.tradeWindow ?? null;
   const rules = l.playoffRules;
   const reopen = rules ? tradeReopens({ playoffWeekStart: rules.playoffWeekStart, playoffTeams: rules.playoffTeams, playoffRoundType: rules.playoffRoundType, seasonStartDate }) : null;
-  const by = tw?.open ? tradeBy(tw.deadline_week, seasonStartDate) : null;
   const now = opts.now ?? null;
+  const by = tw?.open ? tradeByAt(tw.deadline_week, seasonStartDate, now) : null;
   return buildPlanCard(plan, {
-    tradeBy: by ? { label: by.label, iso: by.iso } : null,
+    tradeBy: by ? { label: by.label, iso: by.iso, passed: by.passed } : null,
     nextBrief: now ? { label: nextBriefDayLabel(now), iso: nextBriefSend(now).toISOString() } : null,
     claim: opts.claim ?? null,
     leagueName: named ? l.leagueName : null,
@@ -117,6 +139,8 @@ export function planCardFor(
     playoffWeekStart: rules?.playoffWeekStart ?? null,
     playoffPct: v?.odds.playoff_pct ?? null,
     inBracket: !!l.playoff,
+    noGame: l.playoff?.status.kind === "bye" ? { kind: "bye", next: l.playoff.status.next ?? null } : l.playoff?.status.kind === "champion" ? { kind: "champion" } : null,
+    pathLine: playoffPath(l.playoff, { numbers: !named })?.line ?? null,
     sale,
   });
 }
@@ -130,9 +154,27 @@ export function buildPlansSection(args: {
   now?: Date | null;
   /** The email's claims (topClaims), so a plan names its league's add instead of "nothing to do" (OR16). */
   claims?: WaiverClaim[];
+  /** Claims the cross-league cap left out (rankedOutHolds), so a season plan names its league's add instead of "no claim". */
+  rankedOut?: ClaimHold[];
 }): PlansSection | null {
   const planLeagues = args.leagues.filter(isPlanLeague);
-  if (planLeagues.length === 0) return null;
+  const seasonLeagues = args.leagues.filter((l) => isOneSeasonKind(l.kind));
+  if (planLeagues.length === 0 && seasonLeagues.length === 0) return null;
+  const seasons: SeasonEntry[] = seasonLeagues.map((l) => ({
+    leagueId: l.leagueId,
+    leagueName: l.leagueName,
+    kind: l.kind,
+    card: buildSeasonPlan(l, {
+      claim: args.claims?.find((c) => c.leagueId === l.leagueId) ?? null,
+      hold: seasonPlanHold(l),
+      rankedOut: args.rankedOut?.find((h) => h.leagueId === l.leagueId) ?? null,
+      named: true,
+    }),
+  }));
+  const kicker = planLeagues.length && seasons.length ? MIXED_KICKER : planLeagues.length ? PLANS_KICKER : SEASON_KICKER(seasons.length);
+  if (planLeagues.length === 0) {
+    return { week: args.aheadWeek, headline: seasonsHeadline(seasons), sub: "", map: [], entries: [], middles: [], seasons, kicker };
+  }
   const n = Math.max(...planLeagues.map((l) => l.plan.totalTeams));
   const dotOf = planDots(args.leagues);
 
@@ -165,20 +207,47 @@ export function buildPlansSection(args: {
       .filter((x) => x.plan === cell.plan)
       .map((x) => ({ name: x.l.leagueName, dot: dotOf.get(x.l.leagueId)!, note: x.note })),
   }));
-  const seasonMarked = placed.some((x) => x.l.plan.seasonReason && x.note && x.note !== PLAN_NAME.teardown);
+  const marked = placed.filter((x) => x.l.plan.seasonReason && x.note && x.note !== PLAN_NAME.teardown);
+  const seasonMarked = marked.length > 0;
+  // A decided season (#258) sets the plan from the picks, not a title chance.
+  const markWhy = marked.every((x) => x.l.plan.seasonDecided)
+    ? "a team whose season is decided"
+    : marked.some((x) => x.l.plan.seasonDecided)
+      ? "a team whose title chance or decided season sets its plan"
+      : "a team whose title chance this season sets its plan";
 
-  const oneSeason = args.leagues.filter((l) => l.kind === "redraft" || l.kind === "best_ball").map((l) => l.leagueName);
   return {
     week: args.aheadWeek,
     headline: plansHeadline(planLeagues.map((l) => l.plan)),
     sub: seasonMarked
-      ? "Each team sits where its roster and its picks rank in its own league; a team whose title chance this season sets its plan is marked in brackets:"
+      ? `Each team sits where its roster and its picks rank in its own league; ${markWhy} is marked in brackets:`
       : "Each team's plan comes from where its roster and its picks rank in its own league:",
     map,
     entries,
     middles,
-    oneSeasonLine: oneSeason.length ? `${list(oneSeason)} ${oneSeason.length === 1 ? "is a one-season league" : "are one-season leagues"}, so there is no plan to track.` : null,
+    seasons,
+    kicker,
   };
 }
 
+/** The headline when every plan is a one-season plan: the league and its plan when there is one, counts otherwise. */
+export function seasonsHeadline(seasons: SeasonEntry[]): string {
+  if (seasons.length === 1) {
+    // A fact, never the chip repeated (design-qa on #739: "777.: title run. All in on this title.").
+    return seasons[0].card.lead;
+  }
+  const names = [...new Set(seasons.map((s) => s.card.name))];
+  return `Your ${countNoun(seasons.length, "one-season league")}: ${list(names.map((n) => `${seasons.filter((s) => s.card.name === n).length} ${n.toLowerCase()}`))}.`;
+}
+
 export { planLine, ranksLine };
+
+/**
+ * The "Your other plans" footer for one league's page (issue #572): every other
+ * league of the reader's that has a plan other than Middle, as `otherPlansRead`
+ * words it. The page and the tests read this one function.
+ */
+export function otherPlansForLeague(leagues: DeskLeague[], leagueId: string): OtherPlansRead | null {
+  const others = leagues.filter((l) => l.leagueId !== leagueId && l.plan && l.plan.category !== "balanced");
+  return otherPlansRead(others.map((l) => ({ leagueName: l.leagueName, planName: l.plan!.name })));
+}

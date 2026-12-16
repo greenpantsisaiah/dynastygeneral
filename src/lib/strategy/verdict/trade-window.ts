@@ -22,13 +22,13 @@ export type TradeWindowClosedReason = "best_ball" | "deadline_passed";
 
 export type TradeWindow =
   | { open: true; deadline_week: number | null }
-  | { open: false; reason: TradeWindowClosedReason; deadline_week: number | null; label: string };
+  | { open: false; reason: TradeWindowClosedReason; deadline_week: number | null; label: string; league_type?: FormatRules["league_type"] };
 
 /** Sleeper's "no trade deadline" sentinel is 99; anything past week 18 means none. */
 const LAST_REAL_WEEK = 18;
 
 export function tradeWindow(
-  rules: Pick<FormatRules, "best_ball" | "trade_deadline_week">,
+  rules: Pick<FormatRules, "best_ball" | "trade_deadline_week"> & Partial<Pick<FormatRules, "league_type">>,
   nflWeek: number | null | undefined,
 ): TradeWindow {
   const deadline =
@@ -48,7 +48,12 @@ export function tradeWindow(
       open: false,
       reason: "deadline_passed",
       deadline_week: deadline,
-      label: `Trade deadline passed after week ${deadline}, so there is nothing to buy or sell until the offseason.`,
+      league_type: rules.league_type,
+      // Redraft rosters reset, so there is no offseason trading to promise (#580). Unknown type keeps the old line.
+      label:
+        rules.league_type === "redraft"
+          ? `Trade deadline passed after week ${deadline}. Trades are done for this season.`
+          : `Trade deadline passed after week ${deadline}, so there is nothing to buy or sell until the offseason.`,
     };
   }
   return { open: true, deadline_week: deadline };

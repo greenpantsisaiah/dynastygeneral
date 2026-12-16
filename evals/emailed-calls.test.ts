@@ -10,7 +10,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -40,8 +40,8 @@ async function main() {
   let sawGd = 0;
   let sawBrief = 0;
 
-  for (const username of listRealLeagueSnapshots()) {
-    const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+  for (const username of [REGULAR_SEASON_PIN.username]) {
+    const snap = loadRegularSeasonSnapshot();
     const restore = installSnapshotFetch(snap);
     const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
     const now = new Date(snap.captured_at);
@@ -78,7 +78,7 @@ async function main() {
         const v = rows.find((r) => r.kind === "lineup_verdict" && r.league_id === l.leagueId)!;
         const it = v.item as { verdict: string; status: string; starters: unknown[] };
         check(`${l.leagueName}: verdict text and starters at send saved`, it.verdict.length > 0 && Array.isArray(it.starters) && it.starters.length > 0 && !/—/.test(it.verdict), it.status);
-        check(`${l.leagueName}: status matches the verdict`, lineupStatus(l).status !== "optimal" || it.verdict.startsWith("Already optimal"), it.status);
+        check(`${l.leagueName}: status matches the verdict`, lineupStatus(l).status !== "optimal" || it.verdict.startsWith("Already optimal") || it.verdict.startsWith("No clear swap"), it.status);
         if (l.game && l.game.win_pct != null) {
           const f = rows.find((r) => r.kind === "matchup_forecast" && r.league_id === l.leagueId);
           check(`${l.leagueName}: the win % shown is saved`, !!f && (f.item as { win_pct: number }).win_pct === l.game.win_pct);
