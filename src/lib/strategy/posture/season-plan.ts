@@ -22,7 +22,6 @@ import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { BUILD_POSITIONS, type TeamBuild } from "@/lib/strategy/build/bands";
 import { ordinal } from "@/lib/strategy/posture/plan";
 import { endSentence } from "@/lib/voice/end-sentence";
-import { joinList } from "@/lib/voice/count-noun";
 import type { DeskLeague, LeagueKind } from "@/lib/email/trade-desk/model";
 import type { WaiverClaim, ClaimHold } from "@/lib/email/trade-desk/waivers";
 
@@ -66,14 +65,26 @@ export function titleField(args: {
  */
 export function titleRankClause(f: TitleField, where?: string): string {
   const words = `${titleRankWords(f.standing).replace(/chance$/, "title chance")}${where ? ` ${where}` : ""}`;
-  // Manager labels can contain "and", so a list of tied teams takes plain commas (joinList).
   const ties = f.standing.tied > 0 ? (f.tiedWith ?? []) : [];
+  // The tie comes first, right after "tied" (design-qa on #777): "you are tied with X for the 2nd-best title chance".
   const mine = f.standing.tied > 0
-    ? `you are ${words}${ties.length && ties.length <= 3 ? ` with ${joinList(ties, { conjunction: null })}` : ""}`
+    ? `you are ${ties.length ? words.replace(/^tied\b/, `tied ${tiedWithWords(ties)}`) : words}`
     : `you have the ${words}`;
   const fav = f.favorite;
   const rival = !fav || (f.standing.rank === 1 && f.standing.tied > 0) ? "" : f.standing.rank === 1 ? `; ${fav.label} is next` : `; ${fav.label} has the best`;
   return `${mine}${rival}`;
+}
+
+/**
+ * "with X", "with X and Y", or, when a manager label holds its own "and"
+ * (so "X and Y and Z" would misread) or more than two teams tie,
+ * "with 2 other teams (X; Y)" / "with 4 other teams".
+ */
+function tiedWithWords(ties: string[]): string {
+  if (ties.length === 1) return `with ${ties[0]}`;
+  if (ties.length === 2 && !ties.some((t) => /\band\b/i.test(t))) return `with ${ties[0]} and ${ties[1]}`;
+  const n = `with ${ties.length} other teams`;
+  return ties.length <= 3 ? `${n} (${ties.join("; ")})` : n;
 }
 
 /** Playoff chance at or above this reads as a playoff team; below LONG_SHOT it is a long shot. Same cutoffs as the /home tile (character.ts). */

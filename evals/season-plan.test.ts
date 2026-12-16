@@ -235,14 +235,18 @@ async function main() {
       const realF = imag.titleField!;
       const fav = realF.favorite!;
       const tie2 = titleField({ myTitlePct: 0.2, others: [{ label: fav.label, title_pct: 0.4 }, { label: "Shhhh777", title_pct: 0.2 }, { label: "Other", title_pct: 0.05 }] });
-      check("a tie at 2nd names the tied team and the favorite", titleRankClause(tie2) === `you are tied for the 2nd-best title chance with Shhhh777; ${fav.label} has the best`, titleRankClause(tie2));
+      check("a tie at 2nd names the tied team and the favorite", titleRankClause(tie2) === `you are tied with Shhhh777 for the 2nd-best title chance; ${fav.label} has the best`, titleRankClause(tie2));
       const tie1 = titleField({ myTitlePct: 0.35, others: [{ label: fav.label, title_pct: 0.35 }, { label: "Other", title_pct: 0.1 }] });
-      check("a tie at 1st names the tied team once", titleRankClause(tie1) === `you are tied for the best title chance with ${fav.label}`, titleRankClause(tie1));
+      check("a tie at 1st names the tied team once", titleRankClause(tie1) === `you are tied with ${fav.label} for the best title chance`, titleRankClause(tie1));
+      const three = titleField({ myTitlePct: 0.2, others: [{ label: fav.label, title_pct: 0.4 }, { label: "Shhhh777", title_pct: 0.2 }, { label: "Bo", title_pct: 0.2 }] });
+      check("two tied names join with \"and\"", titleRankClause(three) === `you are tied with Shhhh777 and Bo for the 2nd-best title chance; ${fav.label} has the best`, titleRankClause(three));
+      const andName = titleField({ myTitlePct: 0.2, others: [{ label: fav.label, title_pct: 0.4 }, { label: "Salt and Pepper", title_pct: 0.2 }, { label: "Bo", title_pct: 0.2 }] });
+      check("a tied name holding \"and\" gets a count and semicolons", titleRankClause(andName) === `you are tied with 2 other teams (Salt and Pepper; Bo) for the 2nd-best title chance; ${fav.label} has the best`, titleRankClause(andName));
       const solo2 = titleField({ myTitlePct: 0.2, others: [{ label: fav.label, title_pct: 0.4 }, { label: "Other", title_pct: 0.05 }] });
       check("no tie at 2nd: \"you have the 2nd-best\"", titleRankClause(solo2) === `you have the 2nd-best title chance; ${fav.label} has the best`, titleRankClause(solo2));
       const tiedCard = buildSeasonPlan({ ...imag, titleField: tie2 }, { named: true, claim: null, hold: seasonPlanHold(imag), rankedOut: null });
-      check("Imaginary Football with a tie at 2nd: the headline names the tie", /^You are tied for the 2nd-best title chance of the 4 teams still alive in Imaginary Football with Shhhh777; .+ has the best\.$/.test(tiedCard.lead), tiedCard.lead);
-      check("Imaginary Football with a tie at 2nd: the standing line names the tie", (tiedCard.standing ?? "").includes(`you are tied for the 2nd-best title chance with Shhhh777; ${fav.label} has the best.`), tiedCard.standing ?? "");
+      check("Imaginary Football with a tie at 2nd: the headline names the tie", /^You are tied with Shhhh777 for the 2nd-best title chance of the 4 teams still alive in Imaginary Football; .+ has the best\.$/.test(tiedCard.lead), tiedCard.lead);
+      check("Imaginary Football with a tie at 2nd: the standing line names the tie", (tiedCard.standing ?? "").includes(`you are tied with Shhhh777 for the 2nd-best title chance; ${fav.label} has the best.`), tiedCard.standing ?? "");
     } finally {
       [console.error, console.warn] = quiet;
       restore?.();
