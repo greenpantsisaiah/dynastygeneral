@@ -263,14 +263,15 @@ export default function MethodologyPage() {
                 Receipt 7 · age curves
               </div>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                One smooth age curve per position, the one the engine prices with.
+                One smooth age curve per position, drawn from the engine's own code.
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 Four position-specific curves, each a peak band with
                 smooth shoulders, grounded in published peak-age
                 research. Most products use "RB cliff at 30" as a rule
-                of thumb. The chart below is the curve the engine
-                prices with, drawn from the same code.
+                of thumb. The chart below is drawn from the same code the
+                engine runs. A quarterback&apos;s value also reads his
+                tier, because elite starters age more slowly.
               </p>
             </div>
             <AgeCurveChart />

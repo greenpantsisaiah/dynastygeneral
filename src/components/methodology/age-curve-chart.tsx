@@ -67,11 +67,13 @@ export function AgeCurveChart() {
         ))}
       </div>
       <p className="mt-5 text-xs leading-relaxed text-muted">
-        Two reads to check against any player card: {readout("RB", 28)};{" "}
-        {readout("RB", 29)}. Peak windows follow the Apex per-position
-        peak-age series; the RB drop from 28 to 29 is calibrated to
-        Northwestern Sports Analytics (2020), about a quarter of PPR
-        points a game.
+        Two reads from the curve: {readout("RB", 28)};{" "}
+        {readout("RB", 29)}. The RB, WR and TE peak windows follow the
+        Apex per-position peak-age series; the RB drop from 28 to 29 is
+        calibrated to Northwestern Sports Analytics (2020), which measured
+        about a quarter of PPR points a game. The QB line is the base
+        curve; elite quarterbacks age more slowly, so a quarterback&apos;s
+        value also reads his tier.
       </p>
     </div>
   );
