@@ -1,4 +1,4 @@
--- Prediction ledger (stats-steward). RED TIER: do NOT apply until Isaiah approves.
+-- Prediction ledger (stats-steward). Additive table; applies on merge under the Dec 3 auto-apply approval (decisions-log row 27).
 --
 -- Append-only log of model predictions made BEFORE the outcome is known,
 -- with a baseline prediction alongside so the model can be scored against
