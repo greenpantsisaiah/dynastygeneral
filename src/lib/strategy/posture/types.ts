@@ -96,7 +96,7 @@ export type RosterPosture = {
    * ranks contradict (#615). Null when the plan is the ranks read.
    */
   season_reason: string | null;
-  /** True when season_reason is a decided season (out of the race), not a title race (#258): surfaces print "Patient build: this season is decided ...", never "this season: out of". */
+  /** True when season_reason is a decided season (out of the race), not a title race (#258): surfaces print the plan name then "this season is decided ...", never "this season: out of". */
   season_decided?: boolean;
   /**
    * In-season, this team is out of the race (printed playoff odds under 2%, or
