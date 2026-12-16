@@ -59,6 +59,9 @@ async function main() {
     "Counter by asking for your own 1st back.",
     "The realistic ask: Stroud for Jaxon Smith-Njigba and your 2027 1st.",
     "Get your 1st back and you're set.",
+    "Ask Tight Cheeks Shop for your 2027 1st.",
+    "Ask Chris for your 1st back.",
+    "Ask for your 1st back. He won't trade it easily, so add a 2nd.",
   ];
   for (const r of bad) check(`flags: "${r}"`, findOwnPickAsks(r, stakes).length === 1);
   const good = [
@@ -75,6 +78,12 @@ async function main() {
     "Never ask Chris to return your 1st.",
     "Skip asking for your own 1st back: he will not move it.",
     "Instead of asking for your 2027 1st back, ask for his 2028 1st.",
+    // design-qa round 2 on #611: negated inside the frame, and already said
+    "Don't ask for your 2027 1st back; Chris won't move it.",
+    "Request Loveland, not your 1st back.",
+    "Ask for Henderson and a 2nd, not your 1st.",
+    "Ask Chris for his 2028 1st, not your 2027 1st.",
+    "Asking for your 2027 1st back is tempting. Chris will not give it back: he gains when you lose.",
   ];
   for (const r of good) check(`does not flag: "${r}"`, findOwnPickAsks(r, stakes).length === 0);
   check("flags: \"Get your 2027 first back in the deal.\"", findOwnPickAsks("Get your 2027 first back in the deal.", stakes).length === 1);

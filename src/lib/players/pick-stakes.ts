@@ -126,7 +126,7 @@ const YOUR_PICK = `\\byour (?:own )?(?:20\\d\\d )?${ROUND_WORD}`;
  * prompt asks Coach to state, and "add / plus / include your 1st" gives a
  * pick away; neither asks for one back (design-qa on #611, 2026-12-11).
  */
-const ASK_FRAME = new RegExp(`\\b(?:ask(?:ing)?(?: \\w+)? for|ask(?:ing)? \\w+ (?:to send|to return|to give)|request(?:ing)?|demand(?:ing)?|insist(?:ing)? on)\\b[^.\\n]{0,60}${YOUR_PICK}\\b|\\b(?:ask|counter)\\s*:[^.\\n]{0,40}\\bfor\\b[^.\\n]{0,60}${YOUR_PICK}\\b`, "i");
+const ASK_FRAME = new RegExp(`\\b(?:ask(?:ing)?(?: [\\w'.()-]+){0,4} for|ask(?:ing)? \\w+ (?:to send|to return|to give)|request(?:ing)?|demand(?:ing)?|insist(?:ing)? on)\\b[^.\\n]{0,60}${YOUR_PICK}\\b|\\b(?:ask|counter)\\s*:[^.\\n]{0,40}\\bfor\\b[^.\\n]{0,60}${YOUR_PICK}\\b`, "i");
 /** "...your 1st back" or "...pick back": a pick only comes back from whoever holds it. */
 const BACK_FRAME = new RegExp(
   [
@@ -166,11 +166,15 @@ export function findOwnPickAsks(reply: string, stakes: Map<number, HolderStake>,
     const m = back ?? ask;
     if (!m) continue;
     const at = m.index ?? 0;
-    if (NEGATED_BEFORE.test(sentence.slice(0, at)) || NEGATED_AFTER.test(sentence.slice(at + m[0].length))) continue;
     const parts = m[0].match(YOUR_PICK_PARTS);
+    // Negation can sit inside the frame too: "Ask for Henderson and a 2nd,
+    // not your 1st" (design-qa round 2 on #611).
+    const pickAt = at + (parts?.index ?? 0);
+    if (NEGATED_BEFORE.test(sentence.slice(0, pickAt)) || NEGATED_AFTER.test(sentence.slice(at + m[0].length))) continue;
     const round = parts ? ROUND_OF[parts[2].toLowerCase()] ?? 1 : 1;
     const year = parts?.[1]?.trim() || null;
     if (ask && !year && roundsYouHold.has(round)) continue;
+    if (saysHolderKeepsIt(reply, round)) continue;
     for (const p of held) {
       if (p.round !== round) continue;
       if (year && p.season !== year) continue;
@@ -178,6 +182,27 @@ export function findOwnPickAsks(reply: string, stakes: Map<number, HolderStake>,
     }
   }
   return hits;
+}
+
+/**
+ * The reply already says the holder keeps the pick ("Chris won't move it",
+ * "he will not give your 1st back"). A correction would only repeat it, and
+ * Coach would read as arguing with itself (design-qa round 2 on #611, fix 3).
+ * "won't trade it easily / cheaply" is a price, not a refusal, so it does not count.
+ */
+const KEEPS_IT = /\b(?:won'?t|will not|would not|wouldn'?t|is not going to|isn'?t going to|never)\s+(?:\w+\s+){0,2}?(?:trade|move|give|send|return|hand|part with)\b([^.\n]{0,40})/i;
+function saysHolderKeepsIt(reply: string, round: number): boolean {
+  for (const sentence of reply.split(/(?<=[.!?;])\s+|\n+/)) {
+    const k = sentence.match(KEEPS_IT);
+    if (!k) continue;
+    const tail = k[1] ?? "";
+    if (/\b(?:easily|cheap(?:ly)?|without|unless|for less|for nothing)\b/i.test(tail)) continue;
+    if (ASK_FRAME.test(sentence) && !/\b(?:don'?t|do not|never)\b/i.test(sentence)) continue;
+    const pick = sentence.match(YOUR_PICK_PARTS);
+    if (pick && ROUND_OF[pick[2].toLowerCase()] !== round) continue;
+    if (pick || /\b(?:it|that pick|the pick|that 1st|that first)\b/i.test(tail)) return true;
+  }
+  return false;
 }
 
 /** Rounds the user still owns at least one pick of, across the seasons Sleeper trades. */
