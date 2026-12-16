@@ -90,7 +90,7 @@ export type RosterPosture = {
   recommended_lens: RecommendedLens;
   /**
    * Set when this season's title odds moved the plan off its ranks read
-   * (a title-race team that ranks as a build): the clause that says why,
+   * (a title-race team that ranks as a build, or an out-of-race Middle with top-half picks, #258): the clause that says why,
    * e.g. "25% to win the league, against an average team's 8%". Surfaces
    * print it in place of the ranks definition, which the flipped plan's
    * ranks contradict (#615). Null when the plan is the ranks read.

@@ -326,6 +326,20 @@ export function classifyRosterPosture(args: {
     : "title_pct" in season
       ? season.playoff_pct != null && printedPct(season.playoff_pct) < 0.02 ? "playoff" : null
       : season.bracket === "eliminated" || season.bracket === "consolation" ? "title" : null;
+  // Middle out of the race (#258): Middle's job is "pick a direction", and a
+  // decided season has already picked it. The mirror of the contending flip
+  // above: with top-half future picks the plan reads as next season's
+  // build (Patient build). With bottom-half picks it stays Middle: a top-half
+  // roster with thin picks has no case for a sell-off (Finders Keepers, 4th
+  // in value, 8th in picks). A 0-14 team holding the 1.01 read "Middle ...
+  // no plan to be on or off" (customer seats, Dec 16, 12 Man.).
+  if (outOfRace && season && category === "balanced" && (futureTier === "top_3" || futureTier === "top_half")) {
+    category = "rebuilder";
+    seasonDriven = "title_pct" in season
+      ? `out of the playoff race (${formatOdds(season.playoff_pct ?? 0)} to make it), so the plan is next season`
+      : "out of the title bracket, so the plan is next season";
+    confidence = 0.7;
+  }
   if (outOfRace && season && "title_pct" in season) {
     signals.push(`This season is decided: ${formatOdds(season.playoff_pct ?? 0)} to make the playoffs. The roster value read is for next season.`);
   } else if (outOfRace) {
