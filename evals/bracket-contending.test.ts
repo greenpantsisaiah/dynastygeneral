@@ -82,15 +82,18 @@ async function main() {
     const pct = l.playoff?.odds?.title_pct ?? null;
     const teams = plan.totalTeams;
     console.log(`     ${name}: ${before?.name ?? "?"} -> ${plan.name}, bracket ${l.playoff?.status.kind ?? "none"}, title ${pct == null ? "n/a" : (pct * 100).toFixed(1) + "%"}`);
-    if (plan.seasonReason) {
+    // An out-of-race Middle with top-half picks reads Patient build (#258):
+    // a season-set plan of the other direction, checked in section 4b.
+    const outOfRaceBuild = !!plan.seasonReason && /so the plan is next season/.test(plan.seasonReason);
+    if (plan.seasonReason && !outOfRaceBuild) {
       flips++;
       check(`${name}: a season-moved plan clears an average team's title share`, pct == null ? l.playoff?.status.kind === "champion" : isContending(pct, teams), `${pct} of ${teams}`);
     }
-    if (pct != null && !isContending(pct, teams) && before && !before.seasonReason) {
+    if (pct != null && !isContending(pct, teams) && before && !before.seasonReason && !outOfRaceBuild) {
       check(`${name}: under an average team's share, the plan stays ${before.name}`, plan.name === before.name, `${before.name} -> ${plan.name}`);
     }
     const card = planCardFor(l, plan, ns.season_start_date ?? null, null, true, { now });
-    if (plan.seasonReason) {
+    if (plan.seasonReason && !outOfRaceBuild) {
       check(`${name}: the card says why the season decides it`, card.definitionLine.startsWith(`${plan.name} this season: `) && /chance to win the title|to win the league|champion/.test(card.definitionLine), card.definitionLine);
     }
     // Never "means top 3 in roster value" beside a roster-value rank outside the top 3.
@@ -219,7 +222,7 @@ async function main() {
   check("a season-set plan's footer does not say it was read from ranks", !/^Read from your roster value rank/.test(planSourceLine("25% to win the league")) && /chance to win the title/.test(planSourceLine("25% to win the league")));
   check("an unmoved plan's footer still says ranks", /^Read from your roster value rank/.test(planSourceLine(null)));
   const { readFileSync } = await import("node:fs");
-  check("the league page plan card prints planSourceLine", /planSourceLine\(plan\.seasonReason\)/.test(readFileSync("src/components/league/plan-card.tsx", "utf8")));
+  check("the league page plan card prints planSourceLine", /planSourceLine\(plan\.seasonReason(, plan\.seasonDecided)?\)/.test(readFileSync("src/components/league/plan-card.tsx", "utf8")));
 
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed) process.exit(1);

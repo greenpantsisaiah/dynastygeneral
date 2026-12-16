@@ -34,6 +34,8 @@ export interface PlanRead {
   definition: string;
   /** Why this season moved the plan off its ranks read (posture season_reason), else null (#615). */
   seasonReason: string | null;
+  /** seasonReason is a decided season (posture season_decided, #258), not a title race. */
+  seasonDecided?: boolean;
   /** Out of the race this season (posture out_of_race): the plan's job is build or sell (planJobFor). */
   outOfRace?: "playoff" | "title" | null;
   valueRank: number | null;
@@ -186,6 +188,7 @@ export function buildPlanRead(args: {
     name: planName(posture.category),
     definition: planDefinition(posture.category),
     seasonReason: posture.season_reason ?? null,
+    seasonDecided: !!posture.season_decided,
     outOfRace: posture.out_of_race ?? null,
     valueRank: args.valueRank,
     futureRank,
