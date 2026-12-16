@@ -141,7 +141,14 @@ export function stripStockFraming(reply: string): { text: string; removed: strin
   const removed: string[] = [];
   const paragraphs = reply.split(/\n{2,}/).map((para) => {
     const lines = para.split("\n").map((line) => {
-      const sentences = splitSentences(line);
+      // "The question behind the question: is X worth more to Y? He is." keeps
+      // the plain question, so the short answer after it still has a subject.
+      const sentences = splitSentences(line).map((s) => {
+        const q = s.match(/^([^:]*):\s*([^:]+\?["')\]]*\s*)$/);
+        if (!q || !isStockFraming(s)) return s;
+        removed.push(q[1].trim());
+        return q[2].charAt(0).toUpperCase() + q[2].slice(1);
+      });
       const kept = sentences.filter((s) => {
         if (!s.trim()) return true;
         if (isStockFraming(s)) {

@@ -37,7 +37,7 @@ const CASES: Array<{ q: string; reply: string; keep: string }> = [
     q: "Sweat91 just put his 2028 1st pick on the block. Im thinking we get that and young talent for woody marks maybe",
     reply:
       "The question behind the question: is Woody Marks worth more to a contender than to you right now? He is. Montgomery is on IR, so Marks is Houston's lead back.\n\nAsk for the 2028 1st plus a young WR.",
-    keep: "He is. Montgomery is on IR, so Marks is Houston's lead back.",
+    keep: "Is Woody Marks worth more to a contender than to you right now? He is. Montgomery is on IR, so Marks is Houston's lead back.",
   },
   {
     q: "Chris wants Stroud. What should I ask for?",
