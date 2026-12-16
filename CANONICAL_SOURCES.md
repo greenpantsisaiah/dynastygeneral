@@ -790,6 +790,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: "nothing to set until next season" (or any no-move line) for an eliminated dynasty or keeper team; a second decay ranking for offseason sells.
 - **Bug class avoided**: issue #265 (2026-11-30 gap review): every eliminated team, most accounts by Jan 4, read "nothing to set until next season" right when dynasty selling season starts. Locked by `evals/scenario-matrix.test.ts` (`playoffs_all_out`, real-league snapshot).
 
+### Offseason brief (after the NFL regular season)
+
+- **Canonical**: `offseasonFacts(args)` in `src/lib/email/build-brief.ts` (sets `DeskLeague.offseason` when `isOffseasonType(seasonType)`), `offseasonLeagueRead(league)` and `composeOffseasonBrief(args)` in `src/lib/email/offseason-brief.ts`.
+- **Returns**: per league the final record and place (`calcStanding`), the champion (the winners bracket's p 1 game, `managerLabel`), the veterans to shop (`offseasonDrops`), trades open (`tradeWindow` with no NFL week) and the user's own next 1st with its slot (`projectedDraftSlots`); the read adds the plan (`planJob`, `ranksLine`), the next draft's 1sts held (`PlanRead.nextFirsts`) and the move or hold (`eliminatedRead`).
+- **Rule**: the weekly brief cron sends this when Sleeper's season type is "post" or "off" (issue #264), under `OFFSEASON_BRIEF_TEMPLATE_VERSION` with the same notice and Hold flow. Dynasty and keeper readers get it every Tuesday; a reader whose leagues all reset gets it once a season. Game Day exits before its send gate outside the regular season. Slots always say "by final record".
+- **Anti-pattern**: a cron that exits silently outside the regular season, or offseason copy that computes its own standings, slots or sells.
+- **Bug class avoided**: issue #264 (gap review 2026-11-30): both email crons exited on any season type but "regular", so every account went silent from mid-January to September. Locked by `evals/offseason-brief.test.ts` (real-league snapshot, post and off).
+
 ### Keep-or-sell card under a hold (league page)
 
 - **Canonical**: `keepOrSellView({ verdict, call, seasonStartDate })` in `src/lib/decisions/keep-or-sell-view.ts`, rendered by `ContendOrSellCard` (`components/league/contend-or-sell-card.tsx`, prop `view`).
