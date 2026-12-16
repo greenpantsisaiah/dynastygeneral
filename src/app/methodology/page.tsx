@@ -21,7 +21,7 @@ import type { LaneMembership } from "@/lib/strategy/lane-identity";
 export const metadata: Metadata = {
   title: "Methodology · Dynasty General",
   description:
-    "The receipts behind the model. Backtest comparison against KTC and FantasyPros, the 82-roster cohort that calibrates our lane identity thresholds, position-specific age curves with refit history, and the engineering rigor behind every fix.",
+    "The receipts behind the model. Backtest comparison against KTC and FantasyPros, the 82-roster cohort that calibrates our lane identity thresholds, position-specific age curves drawn from the engine's own code, and the engineering rigor behind every fix.",
   alternates: { canonical: "/methodology" },
 };
 
@@ -263,7 +263,7 @@ export default function MethodologyPage() {
                 Receipt 7 · age curves
               </div>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                Peak bands refit when the data says so.
+                One smooth age curve per position, the one the engine prices with.
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 Four position-specific curves, each a peak band with

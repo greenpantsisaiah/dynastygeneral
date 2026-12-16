@@ -29,7 +29,7 @@ export function ageCurves(): PositionCurve[] {
   });
 }
 
-/** "RB at 29: 74% of peak production" for the line a reader can check against a player card. */
+/** "RB at 29: 59% of peak production" for the line a reader can check against a player card. */
 function readout(position: SkillPosition, age: number): string {
   return `${position} at ${age}: ${Math.round(ageRetention(position, age) * 100)}% of peak production`;
 }
@@ -148,7 +148,7 @@ function PositionPanel({ curve }: { curve: PositionCurve }) {
         </text>
         <text
           x={PAD_X}
-          y={multToY(0) + 8}
+          y={multToY(0) - 3}
           fontSize={8}
           fill="var(--muted-2)"
           fontFamily="ui-monospace, monospace"
