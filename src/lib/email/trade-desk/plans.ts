@@ -211,9 +211,9 @@ export function buildPlansSection(args: {
   const seasonMarked = marked.length > 0;
   // A decided season (#258) sets the plan from the picks, not a title chance.
   const markWhy = marked.every((x) => x.l.plan.seasonDecided)
-    ? "a team whose season is decided, so its plan is next season's,"
+    ? "a team whose season is decided"
     : marked.some((x) => x.l.plan.seasonDecided)
-      ? "a team whose title chance this season, or a decided season, sets its plan"
+      ? "a team whose title chance or decided season sets its plan"
       : "a team whose title chance this season sets its plan";
 
   return {

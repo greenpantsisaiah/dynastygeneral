@@ -61,14 +61,17 @@ async function main() {
   check("no Middle footnote on a Patient build card", !text.includes("Middle has no verdict"));
   const section = buildPlansSection ? (() => {
     try {
-      return (buildPlansSection as unknown as (a: unknown) => { map: Array<{ leagues: Array<{ note: string | null }> }>; sub: string } | null)({ leagues, aheadWeek: ns.week, seasonStartDate: ns.season_start_date ?? null, now, tradeCards: [], claims: [] });
-    } catch {
+      return (buildPlansSection as unknown as (a: unknown) => { map: Array<{ leagues: Array<{ note: string | null }> }>; sub: string } | null)({ leagues, aheadWeek: ns.week, seasonStartDate: ns.season_start_date ?? null, now, cards: [], claims: [] });
+    } catch (e) {
+      check("the plans section builds", false, e instanceof Error ? e.message : e);
       return null;
     }
   })() : null;
+  check("the plans section built", !!section);
   if (section) {
     const notes = section.map.flatMap((c) => c.leagues.map((x) => x.note)).filter(Boolean);
     check("the plans map note reads \"for next season\", never \"this season\"", notes.includes("Patient build for next season") && !notes.includes("Patient build this season"), notes.join(" | "));
+    check("the map intro stays short and names the decided season", /a team whose season is decided is marked in brackets:$/.test(section.sub), section.sub);
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);
