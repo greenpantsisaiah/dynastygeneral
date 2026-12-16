@@ -88,11 +88,34 @@ export interface DeskLeague {
    */
   tradeWindow?: TradeWindow | null;
   /**
+   * After the NFL regular season (nfl_state season_type "post" or "off"): the
+   * season's result and next season's facts, read by the offseason brief
+   * (offseason-brief.ts, issue #264). Null during the regular season.
+   */
+  offseason?: DeskOffseason | null;
+  /**
    * Where this team's title chance ranks among the teams still able to win,
    * and who leads the rest (season-plan.ts titleField): the bracket sim in the
    * playoffs, the season sim before them. The one-season plan reads it.
    */
   titleField?: TitleField | null;
+}
+
+/** One league after the regular season: how it ended and what is next (issue #264). */
+export interface DeskOffseason {
+  /** Final regular-season record ("0-13"); null when no game was played (a renewed league). */
+  record: string | null;
+  /** Place by the canonical standings sort (sortedStandings), null with no games. */
+  standing: number | null;
+  teams: number;
+  /** The title game's winner from the Sleeper winners bracket (p 1), null until it is played. */
+  champion: { label: string; isMe: boolean } | null;
+  /** Dynasty and keeper: veterans with the largest drop by August (offseasonDrops). Empty otherwise. */
+  drops: OffseasonDrop[];
+  /** tradeWindow over the league's rules with no NFL week: open unless best ball. */
+  tradesOpen: boolean;
+  /** Your own next 1st: where it projects by final record and who holds it (null holder = you). */
+  ownFirst: { season: string; holder: string | null; slot: { lo: number; hi: number } | null } | null;
 }
 
 export interface DeskLookBack {

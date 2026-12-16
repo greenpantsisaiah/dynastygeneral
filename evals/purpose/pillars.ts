@@ -298,6 +298,7 @@ export const PILLARS: Pillar[] = [
     paths: [
       "src/lib/email/build-brief.ts",
       "src/lib/email/weekly-brief.ts",
+      "src/lib/email/offseason-brief.ts",
       "src/lib/email/trade-desk/**",
       "src/app/api/cron/weekly-brief/**",
     ],
@@ -322,6 +323,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/weekly-brief.test.ts",
         gap: "Renders one user's snapshot as HTML; nobody's brief is opened in a phone-width browser in CI, and only one user is covered.",
+      },
+      {
+        id: "brief-offseason",
+        story: "After the NFL regular season (Sleeper season_type post or off), Isaiah's Tuesday brief, all his real leagues.",
+        passes_when: "The cron sends the offseason brief instead of exiting; every league prints how it finished and a move or an honest hold; dynasty leagues name the next draft's 1sts with slots by final record and who holds the user's own 1st; reset leagues invent no move; an unreadable NFL state opens an incident.",
+        status: "partial",
+        test: "evals/offseason-brief.test.ts",
+        gap: "Renders the snapshot with the season type set by hand: no captured offseason Sleeper state yet, and a league renewed for the next season (0-0 records) prints no result until slice 2 reads previous_league_id.",
       },
       {
         id: "brief-look-back",
@@ -597,7 +606,7 @@ export const PILLARS: Pillar[] = [
         passes_when: "The landing asks only for a Sleeper username; the result shows every roster with yours first, the builds map, the room grid, and per opponent only angles backed by a room rank or the plan; no title-race team reads as a seller; trade moves never read as now after the deadline; the email ask comes after the read and keeps the ad's utm tags.",
         status: "partial",
         test: "evals/league-scout.test.tsx",
-        gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; no browser journey walks /my-league at 390px on production yet.",
+        gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; the browser journey (scripts/journeys/run.cjs, scout-ad-lands) types a username at 390px and desktop with Facebook's in-app user agent and checks the scouting line shows within 1.5 s of the tap (#758), but does not check the room grid or angles in the browser.",
       },
       {
         id: "offseason-ad-lands",

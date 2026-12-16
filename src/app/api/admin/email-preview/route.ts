@@ -5,6 +5,8 @@
  *   ?user=<auth user id>      the brief for that account (its tier, name, leagues)
  *   ?username=<sleeper name>  any Sleeper username (pairs with ?tier=free|pro)
  *   ?format=html|text|json    default html (opens in the browser as the email)
+ *   ?season_type=post|off     render the offseason brief now (issue #264), as the
+ *                             cron will once the regular season ends
  *
  * Admin-only: ADMIN_EMAILS session (Isaiah in a browser) or the
  * CRON_SECRET bearer (ops scripts). Exists because the first weekly brief
@@ -21,6 +23,7 @@ import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
 import { loadPreviousEmailedTrades, loadPreviousGameDayCalls } from "@/lib/decisions/emailed";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type BriefTier } from "@/lib/email/weekly-brief";
 import { flagOn } from "@/lib/flags/server";
+import { OFFSEASON_BRIEF_TEMPLATE_VERSION, composeOffseasonBrief, isOffseasonType } from "@/lib/email/offseason-brief";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { siteOrigin } from "@/lib/site-url";
 
@@ -65,7 +68,31 @@ export async function GET(request: Request): Promise<Response> {
   if (!tierParam) tier = briefRenderTier(tier, flagOn("brief_pro_split", userId ?? username));
 
   const nfl = await getNflState();
-  if (!nfl || !nfl.week) return NextResponse.json({ ok: false, error: "nfl_state_unavailable" }, { status: 502 });
+  const seasonTypeParam = url.searchParams.get("season_type");
+  const seasonType = isOffseasonType(seasonTypeParam) ? (seasonTypeParam as string) : nfl?.season_type;
+  const offseason = isOffseasonType(seasonType);
+  if (!nfl || (!nfl.week && !offseason)) return NextResponse.json({ ok: false, error: "nfl_state_unavailable" }, { status: 502 });
+  const appUrlEarly = siteOrigin();
+  if (offseason) {
+    const { leagues } = username
+      ? await buildBriefLeagues({ username, season: nfl.season, nflWeek: nfl.week ?? 0, seasonType: seasonType as string, logTag: "admin:email-preview" })
+      : { leagues: [] };
+    const address = resolveMailingAddress();
+    const off = composeOffseasonBrief({
+      ownerName: briefOwnerName(displayName, username),
+      sleeperUsername: username,
+      leagues,
+      appUrl: appUrlEarly,
+      unsubscribeUrl: `${appUrlEarly}/api/email/unsubscribe?preview=1`,
+      mailingAddress: address?.value || "(mailing address)",
+    });
+    if (format === "text") return new Response(off.text, { headers: { "content-type": "text/plain; charset=utf-8" } });
+    if (format === "json") {
+      return NextResponse.json({ ok: true, template: OFFSEASON_BRIEF_TEMPLATE_VERSION, subject: off.subject, lint: off.lint, reads: off.reads.map(({ offseason: _o, ...r }) => r) });
+    }
+    return new Response(off.html, { headers: { "content-type": "text/html; charset=utf-8", "x-template-version": OFFSEASON_BRIEF_TEMPLATE_VERSION } });
+  }
+  if (!nfl.week) return NextResponse.json({ ok: false, error: "nfl_state_unavailable" }, { status: 502 });
 
   const { leagues, resultsWeek } = username
     ? await buildBriefLeagues({
