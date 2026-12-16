@@ -9,6 +9,7 @@ import type { Metadata } from "next";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { ScoutUsernameForm } from "@/components/scout/scout-username-form";
+import { SampleScout } from "@/components/landing/sample-scout";
 import { SCOUT_BUTTON, SCOUT_HEADLINE, SCOUT_SUBHEAD } from "@/lib/landing/league-scout-copy";
 
 export const metadata: Metadata = {
@@ -26,6 +27,11 @@ export default function MyLeaguePage() {
           <Ticker label="Sleeper · every team in your league" />
           <h1 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl">{SCOUT_HEADLINE}</h1>
           <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">{SCOUT_SUBHEAD}</p>
+          <ScoutUsernameForm submitLabel={SCOUT_BUTTON} />
+          <div className="mt-6">
+            <SampleScout />
+          </div>
+          {/* Ask again after the sample: in an in-app browser the first form is far back up (design-qa #731). */}
           <ScoutUsernameForm submitLabel={SCOUT_BUTTON} />
         </div>
       </main>

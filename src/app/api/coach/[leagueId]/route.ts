@@ -15,7 +15,7 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
-import { checkBudget, recordSpend } from "@/lib/budget";
+import { budgetPausedBody, checkBudget, recordSpend } from "@/lib/budget";
 import { coachModelTimeoutMs, COACH_SLOW_TURN_MS } from "@/lib/coach/time-budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { findInjuredStarterClaims, injuredStarterCorrection } from "@/lib/coach/injured-starter";
@@ -116,13 +116,7 @@ export async function POST(
 
   const budget = await checkBudget();
   if (!budget.allowed) {
-    return NextResponse.json(
-      {
-        error: "budget_exceeded",
-        message: `Daily coach capacity reached. Try again tomorrow.`,
-      },
-      { status: 503 },
-    );
+    return NextResponse.json(budgetPausedBody("Coach"), { status: 503 });
   }
 
   const { leagueId } = await params;

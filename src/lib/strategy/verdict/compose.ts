@@ -203,6 +203,7 @@ export function buildContendOrSellVerdict(args: {
     playoff_pct: mine.playoff_pct,
     title_delta: pkgOdds.title_pct - mine.title_pct,
     value_kept_by_selling: valueKept,
+    sold: pool.length ? pool.map((p) => p.name).join(" and ") : undefined,
     roster_retained_share: retained,
     horizon,
     record: record || undefined,

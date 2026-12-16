@@ -25,7 +25,7 @@ import { TrackEvent } from "@/components/track-event";
 import { Ticker } from "@/components/ui/ticker";
 import { ShareButton } from "@/components/share/share-button";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
-import { checkBudget } from "@/lib/budget";
+import { budgetPausedMessage, checkBudget } from "@/lib/budget";
 import { isLlmEnforcementDown } from "@/lib/ops/llm-guard";
 import {
   getLeaguesForUser,
@@ -154,9 +154,7 @@ export default async function ScoutPage({ params, searchParams }: PageProps) {
   if (!budget.allowed) {
     return (
       <ScoutShell username={cleaned}>
-        <p className="mt-6 text-muted">
-          Daily scout capacity reached. Try again tomorrow.
-        </p>
+        <p className="mt-6 text-muted">{budgetPausedMessage("Scouting")}</p>
       </ScoutShell>
     );
   }

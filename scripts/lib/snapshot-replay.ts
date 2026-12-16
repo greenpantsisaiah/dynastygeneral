@@ -18,14 +18,61 @@ function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 }
 
-const weeksCache = new Map<string, { stats?: Record<string, unknown[]>; projections?: Record<string, unknown[]> } | null>();
-/** The captured Sleeper weeks for a season, or null when none were captured. */
-function sleeperWeeks(season: string) {
-  if (!weeksCache.has(season)) {
-    const path = join(__dirname, `../../evals/fixtures/real-leagues/sleeper-weeks-${season}.json`);
-    weeksCache.set(season, existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
+/** Captured rubric signal tables (capture-rubric-signals.sh), served for the Supabase reads (#738). */
+export const RUBRIC_SIGNALS = join(__dirname, "../../evals/fixtures/real-leagues/signals/rubric-signals.json");
+/** The host replayed Supabase reads go to. Never a real project. */
+export const REPLAY_SUPABASE_URL = "http://snapshot.invalid";
+const SIGNAL_TABLES = ["player_signals", "team_signals", "player_health"] as const;
+let signalsCache: Record<string, Array<Record<string, unknown>>> | null | undefined;
+function rubricSignals() {
+  if (signalsCache === undefined) signalsCache = existsSync(RUBRIC_SIGNALS) ? JSON.parse(readFileSync(RUBRIC_SIGNALS, "utf8")) : null;
+  return signalsCache;
+}
+
+/**
+ * A PostgREST GET over a captured table: `select` (columns or *), `col=not.is.null`,
+ * `col=eq.x`, `col=in.(a,b)`, `offset` and `limit`. Any other filter throws, so a
+ * reader the replay does not understand fails loudly instead of reading wrong rows.
+ */
+function postgrestRows(rows: Array<Record<string, unknown>>, params: URLSearchParams): unknown[] {
+  let out = rows;
+  for (const [key, value] of params) {
+    if (key === "select" || key === "offset" || key === "limit" || key === "order") continue;
+    let m: RegExpMatchArray | null;
+    if (value === "not.is.null") out = out.filter((r) => r[key] != null);
+    else if (value === "is.null") out = out.filter((r) => r[key] == null);
+    else if ((m = value.match(/^eq\.(.*)$/))) out = out.filter((r) => String(r[key]) === m![1]);
+    else if ((m = value.match(/^in\.\((.*)\)$/))) {
+      const set = new Set(m[1].split(",").map((v) => v.replace(/^"|"$/g, "")));
+      out = out.filter((r) => set.has(String(r[key])));
+    } else throw new Error(`snapshot-replay: filter ${key}=${value} is not replayed`);
   }
-  return weeksCache.get(season) ?? null;
+  const offset = Number(params.get("offset") ?? 0);
+  const limit = params.has("limit") ? Number(params.get("limit")) : out.length;
+  out = out.slice(offset, offset + limit);
+  const select = params.get("select") ?? "*";
+  if (select === "*") return out;
+  const cols = select.split(",").map((c) => c.trim());
+  return out.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? null])));
+}
+
+/** Sleeper season stats captured with the snapshot (scripts/capture-season-stats.ts). */
+export const SEASON_STATS = join(__dirname, "../../evals/fixtures/real-leagues/seasons/season-stats.json");
+let seasonStatsCache: { seasons: Record<string, unknown[]> } | null | undefined;
+function seasonStats(): { seasons: Record<string, unknown[]> } | null {
+  if (seasonStatsCache === undefined) seasonStatsCache = existsSync(SEASON_STATS) ? JSON.parse(readFileSync(SEASON_STATS, "utf8")) : null;
+  return seasonStatsCache ?? null;
+}
+
+const weeksCache = new Map<string, { stats?: Record<string, unknown[]>; projections?: Record<string, unknown[]> } | null>();
+/**
+ * The captured Sleeper weeks for a season, or null when none were captured. A pinned
+ * snapshot (loadRegularSeasonSnapshot) names its own weeks file, captured with it.
+ */
+function sleeperWeeks(season: string, pinnedPath?: string) {
+  const path = pinnedPath ?? join(__dirname, `../../evals/fixtures/real-leagues/sleeper-weeks-${season}.json`);
+  if (!weeksCache.has(path)) weeksCache.set(path, existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
+  return weeksCache.get(path) ?? null;
 }
 
 /**
@@ -33,8 +80,22 @@ function sleeperWeeks(season: string) {
  * existing evals keep their [] baseline until they are moved over on purpose; renders turn it on
  * (or SNAPSHOT_SLEEPER_WEEKS=1).
  */
-export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWeeks?: boolean | "stats-only" } = {}): () => void {
+/**
+ * `rubricSignals` (default on when rubric-signals.json is committed): point the Supabase
+ * admin client at the replay host and serve the captured player_signals, team_signals and
+ * player_health rows, so the priced pool and Coach price players with the rubric the way
+ * production does instead of falling back to market values (#738). Other tables still throw.
+ * `seasonStats` (default on when seasons/season-stats.json is committed): serve Sleeper season
+ * stats, so Coach's aging and rookie cards carry the usage production prints.
+ */
+export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWeeks?: boolean | "stats-only"; rubricSignals?: boolean; seasonStats?: boolean } = {}): () => void {
   const withWeeks = opts.sleeperWeeks ?? process.env.SNAPSHOT_SLEEPER_WEEKS === "1";
+  const signals = opts.rubricSignals === false ? null : rubricSignals();
+  if (signals) {
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??= REPLAY_SUPABASE_URL;
+    process.env.SUPABASE_SERVICE_ROLE_KEY ??= "snapshot";
+  }
+  const seasonStatsOn = opts.seasonStats !== false;
   const original = globalThis.fetch;
   const leagues = new Map(snap.leagues.map((l) => [l.league.league_id, l]));
   const drafts = new Map<string, Record<string, unknown>>();
@@ -47,9 +108,13 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
   const replay = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     if (url.hostname === "api.sleeper.com") {
+      // Season stats from seasons/season-stats.json (capture-season-stats.ts): the aging and rookie
+      // cards' workload, snap share, WR finish, career mileage and this season's rookie line.
+      const sm = url.pathname.match(/^\/stats\/nfl\/(\d{4})$/);
+      if (sm) return json(seasonStatsOn ? (seasonStats()?.seasons[sm[1]] ?? []) : []);
       // Weekly stats + projections from sleeper-weeks-<season>.json (capture-sleeper-weeks.ts); [] when a week was not captured.
       const m = url.pathname.match(/^\/(stats|projections)\/nfl\/([^/]+)\/(\d+)$/);
-      const wk = m && withWeeks && !(withWeeks === "stats-only" && m[1] === "projections") ? sleeperWeeks(m[2])?.[m[1] as "stats" | "projections"]?.[m[3]] : null;
+      const wk = m && withWeeks && !(withWeeks === "stats-only" && m[1] === "projections") ? sleeperWeeks(m[2], snap.sleeper_weeks_file)?.[m[1] as "stats" | "projections"]?.[m[3]] : null;
       return json(wk ?? []);
     }
     if (url.hostname === "api.sleeper.app") {
@@ -94,6 +159,10 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
       const key = `${url.searchParams.get("numQbs")}:${url.searchParams.get("ppr")}`;
       const v = (snap.fantasycalc as Record<string, unknown>)[key];
       if (v) return json(v);
+    }
+    if (signals && url.origin === REPLAY_SUPABASE_URL && (init?.method ?? "GET").toUpperCase() === "GET") {
+      const table = url.pathname.replace(/^\/rest\/v1\//, "");
+      if ((SIGNAL_TABLES as readonly string[]).includes(table)) return json(postgrestRows(signals[table] ?? [], url.searchParams));
     }
     if (process.env.SNAPSHOT_REPLAY_ALLOW_NETWORK === "1") return original(input, init);
     throw new Error(`snapshot-replay: no captured response for ${url.href}`);

@@ -134,6 +134,7 @@ async function main() {
     paid: null,
     checkouts: null,
     offerOpen: true,
+    cleanSinceMs: 0,
   };
   const f = buildDailyFunnel(input);
   check("daily stats: the held real account is counted, the team account is not", f.held_without_send.game_day === 1 && f.held_without_send.weekly_brief === 0, f.held_without_send);

@@ -21,7 +21,7 @@
  * to "push", never to sell.
  */
 
-import type { VerdictHorizon } from "./decay";
+import { dropPointsWords, type VerdictHorizon } from "./decay";
 import { formatOdds, formatShare, printedPct } from "./format-odds";
 
 /**
@@ -63,6 +63,8 @@ export interface VoiceFacts {
   title_delta: number;
   /** Value points kept by selling before the offseason (sum of package decay). */
   value_kept_by_selling: number;
+  /** Who the sale names on the card's own panel ("Jordan Mason and Kalif Raymond"); the Moneyballer line says what it counts. */
+  sold?: string;
   /** Value-weighted share of the whole roster's value kept through the offseason. */
   roster_retained_share: number;
   /** "this_season" in redraft. Absent means multi-year (keeper, dynasty). */
@@ -148,11 +150,12 @@ export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?:
   // value (2026-11-26: "keeps about 4" read against "worth about 24").
   const keptClause = Math.round(gain) < 1
     ? "avoids almost no offseason value drop"
-    : `avoids about ${pts(gain)} value point${Math.round(gain) === 1 ? "" : "s"} of offseason drop`;
+    : `avoids ${dropPointsWords(gain)} of offseason drop`;
   return {
     voice: "moneyball",
     stance,
-    line: `Selling ${ctx ? `${ctx.player} ` : ""}${keptClause} and ${oddsClause}.`,
+    // The sale named: one player on a per-player panel, the whole package on the card's panel (#570).
+    line: `Selling ${ctx ? `${ctx.player} ` : f.sold ? `${f.sold} ` : ""}${keptClause} and ${oddsClause}.`,
   };
 }
 

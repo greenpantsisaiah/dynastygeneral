@@ -243,7 +243,7 @@ async function main() {
     const nowMs = Date.parse("2026-12-08T15:00:00.000Z");
     const weekly = buildWeeklyFunnel({
       nowMs, weeks: 3, excluded, users, events, coach: [], sends: [], subscriptions: [],
-      activeUsersByDay: new Map(), previewByDay: new Map(), resend: null, billingLive: true,
+      activeUsersByDay: new Map(), previewByDay: new Map(), resend: null, billingLive: true, cleanSinceMs: 0,
     });
     const wk = weekly.weeks.find((w) => w.week === "2026-11-30")!;
     check("weekly 2026-11-30: raw ok results still 7", wk.visits?.signup_ok === 7, `${wk.visits?.signup_ok}`);
@@ -255,7 +255,7 @@ async function main() {
 
     const daily = buildDailyFunnel({
       nowMs: Date.parse("2026-12-03T15:00:00.000Z"), days: 3, excluded, users, events, coach: [], sends: [],
-      activeUsersByDay: null, resend: null, tracking: null, paid: null, checkouts: null, offerOpen: true,
+      activeUsersByDay: null, resend: null, tracking: null, paid: null, checkouts: null, offerOpen: true, cleanSinceMs: 0,
     });
     const d2 = daily.days.find((d) => d.day === "2026-12-02")!;
     check("daily Dec 2: 1 real form account of 2 submits, 6 excluded", d2.form_accounts?.accounts === 1 && d2.form_accounts?.submits === 2 && d2.form_accounts?.internal_excluded === 6, JSON.stringify(d2.form_accounts));

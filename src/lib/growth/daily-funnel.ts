@@ -29,17 +29,17 @@ import {
   type FunnelEventRow,
   type FunnelUser,
 } from "./weekly-funnel";
-import { ENGAGED_SECONDS, FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
+import { ENGAGED_SECONDS, FUNNEL_CLEAN_SINCE_MS, FUNNEL_OUTCOMES, cleanFunnelEvents, submitToAccount, tallyFunnel, type FunnelOutcome, type FunnelTally, type SubmitToAccount } from "./funnel";
 import {
   MESSAGE_ARMS,
   MESSAGE_ARM_IDS,
   MESSAGE_TEST_CAMPAIGN,
-  MESSAGE_TEST_CLEAN_SINCE,
   armRateText,
   messageTestVerdict,
   type ArmReadout,
 } from "../landing/message-test";
 import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, dollarsOf, PAYING_STATUSES, TRIAL_STATUSES, type PaidRow, type PaidSummary } from "./paid";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const DAY_MS = 86_400_000;
 /** A Resend row belongs to the notifications row for the same person sent within this window. */
@@ -102,13 +102,18 @@ export type DailyFunnelInput = {
   paid: PaidRow[] | null;
   checkouts: CheckoutRow[] | null;
   offerOpen: boolean;
-  /** First moment the message-test arms count (default MESSAGE_TEST_CLEAN_SINCE). Tests pass 0. */
-  messageTestSinceMs?: number;
+  /**
+   * First moment funnel visits, form steps, campaigns and message-test arms
+   * count (default FUNNEL_CLEAN_SINCE, issue #639). Tests pass 0.
+   */
+  cleanSinceMs?: number;
 };
 
 export type DayStats = {
   day: string;
   partial: boolean;
+  /** False when the whole day is before the clean cutoff: its visit and form counts are null and print "not clean" (#639). */
+  clean: boolean;
   visits: number | null;
   form_starts: number | null;
   /** Distinct visits that pressed submit; null when not collecting. */
@@ -156,6 +161,8 @@ export type DailyFunnel = {
   message_test: ArmReadout[] | null;
   /** Central day the arm counts start (the later of the window start and the clean-data cutoff). */
   message_test_since: string;
+  /** Central day visits count from when the clean cutoff falls inside the report window, else null (#639). */
+  clean_since: string | null;
   email: EmailEngagement[];
   /** `paying` / `monthly_revenue_cents` exclude free trials; `paid` is the full canonical summary (null = Stripe unreadable). */
   totals: { accounts: number; paying: number | null; monthly_revenue_cents: number | null; paid: PaidSummary | null };
@@ -219,9 +226,16 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   const sends = input.sends.filter((s) => realIds.has(s.user_id) && s.status === "sent" && asType(s.kind));
   const internalSends = input.sends.filter((s) => !realIds.has(s.user_id) && s.status === "sent" && asType(s.kind));
 
+  // Visits count only from the clean cutoff (#639): one rule for the visits
+  // line, the form steps, the trend, the campaign table and the arms.
+  const cleanSince = input.cleanSinceMs ?? FUNNEL_CLEAN_SINCE_MS;
+  const cleanEvents = input.events ? cleanFunnelEvents(input.events, cleanSince) : null;
+
   const days: DayStats[] = windows.map((w) => {
+    const clean = w.end > cleanSince;
+    const cw = { start: Math.max(w.start, cleanSince), end: w.end };
     // One step count for the admin page and this report (tallyFunnel).
-    const tally = input.events ? tallyFunnel(input.events.filter((e) => inWin(Date.parse(e.created_at), w))) : null;
+    const tally = cleanEvents && clean ? tallyFunnel(cleanEvents.filter((e) => inWin(Date.parse(e.created_at), cw))) : null;
     const created = real.filter((u) => inWin(Date.parse(u.created_at), w));
     const paidDay = paid ? paidStarts(paid, w) : null;
     let active: number | null = null;
@@ -235,12 +249,13 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     return {
       day: w.label,
       partial: w.partial,
+      clean,
       visits: tally ? tally.visits : null,
       form_starts: tally ? tally.form_starts : null,
       submits: tally ? tally.submits : null,
       results: tally ? tally.results : null,
       form_accounts: tally
-        ? submitToAccount({ submits: tally.submits, users: input.users, inWindow: (ms) => inWin(ms, w), isInternal: (e) => isInternalAccount(e, input.excluded) })
+        ? submitToAccount({ submits: tally.submits, users: input.users, inWindow: (ms) => inWin(ms, cw), isInternal: (e) => isInternalAccount(e, input.excluded) })
         : null,
       signups: created.length,
       signups_with_sleeper: created.filter((u) => u.has_sleeper).length,
@@ -317,9 +332,9 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
 
   // Per campaign over the full span (the ad-test readout, #461).
   let campaigns: CampaignFunnel[] | null = null;
-  if (input.events) {
+  if (cleanEvents) {
     const byCampaign = new Map<string, FunnelEventRow[]>();
-    for (const e of input.events) {
+    for (const e of cleanEvents) {
       if (!inWin(Date.parse(e.created_at), span)) continue;
       const c = e.utm_campaign || NO_CAMPAIGN;
       const list = byCampaign.get(c) ?? [];
@@ -333,11 +348,11 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
 
   // Homepage message test (bet 1): the same step count, split by arm.
   let message_test: ArmReadout[] | null = null;
-  const armSinceMs = Math.max(span.start, input.messageTestSinceMs ?? Date.parse(MESSAGE_TEST_CLEAN_SINCE));
-  if (input.events) {
+  const armSinceMs = Math.max(span.start, cleanSince);
+  if (cleanEvents) {
     message_test = [];
     for (const id of MESSAGE_ARM_IDS) {
-      const evs = input.events.filter(
+      const evs = cleanEvents.filter(
         (e) =>
           inWin(Date.parse(e.created_at), { start: armSinceMs, end: span.end }) &&
           e.utm_campaign === MESSAGE_TEST_CAMPAIGN &&
@@ -382,7 +397,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
   ] as const) {
     if (!w) continue;
     const k = internalSends.filter((s) => inWin(Date.parse(s.sent_at), w)).length;
-    if (k) notes.push(`${k} email${k === 1 ? "" : "s"} to team or test accounts ${label}, not counted.`);
+    if (k) notes.push(`${countNoun(k, "email")} to team or test accounts ${label}, not counted.`);
   }
   if (!input.offerOpen) notes.push("Founder Pro checkout is closed (flag off), so no conversions are possible.");
 
@@ -397,6 +412,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     campaigns,
     message_test,
     message_test_since: centralDay(armSinceMs),
+    clean_since: cleanSince > span.start ? centralDay(cleanSince + 3_600_000) : null,
     email,
     totals: {
       accounts: real.length,
@@ -476,6 +492,31 @@ function change(cur: number | null, prev: number | null): string {
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "n/a");
 
 /**
+ * The Visits line (issue #639). Counts only clean days: a day before the
+ * cutoff says so instead of printing our own test visits; the 7-day total
+ * says how many clean days it covers; a zero day names the stall.
+ */
+export function visitsLine(f: Pick<DailyFunnel, "clean_since">, y: DayStats, before: DayStats | null, last7: DayStats[]): string {
+  const from = f.clean_since ? dayName(f.clean_since) : null;
+  let yLine: string;
+  if (!y.clean) yLine = `not counted for this day (visits count from ${from ?? "the clean cutoff"}, after our own test visits were removed)`;
+  else if (y.visits == null) yLine = "not collecting";
+  else if (y.visits === 0)
+    yLine = `0 homepage visits, so no ad or campaign traffic reached the page: the signup bets are stalled until traffic runs again`;
+  else yLine = `${y.visits}${before?.clean ? change(y.visits, before.visits) : ""} homepage visits, ${formSteps(y)}`;
+  const cleanDays = last7.filter((d) => d.clean);
+  const label = cleanDays.length < last7.length && from ? `7 days (clean since ${from}, ${countNoun(cleanDays.length, "day")})` : "7 days";
+  const total = sum(cleanDays, (d) => d.visits);
+  const week =
+    cleanDays.length === 0
+      ? `${label}: not counted yet`
+      : total == null
+        ? `${label}: ${n(total)}`
+        : `${label}: ${total} visits, ${formSteps(sumSteps(cleanDays))}`;
+  return `${yLine}. ${week}.`;
+}
+
+/**
  * The morning report. Leads with yesterday (the last full Central day)
  * against the day before, then the 7-day trend. Voice A, no em dashes,
  * counts only.
@@ -514,9 +555,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
       ? "not readable from Stripe today"
       : `${y.paid_new} new${y.paid_new ? ` (${y.paid_monthly} monthly, ${y.paid_yearly} yearly)` : ""}${y.checkouts_started != null ? ` from ${y.checkouts_started} checkouts opened` : ""}`;
   L.push(`- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}.`);
-  L.push(
-    `- **Visits:** ${y.visits == null ? "not collecting" : `${y.visits}${change(y.visits, before?.visits ?? null)} homepage visits, ${formSteps(y)}`}. 7 days: ${y.visits == null ? n(sum(last7, (d) => d.visits)) : `${n(sum(last7, (d) => d.visits))} visits, ${formSteps(sumSteps(last7))}`}.`,
-  );
+  L.push(`- **Visits:** ${visitsLine(f, y, before, last7)}`);
   if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
   else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
   const heldTotal = EMAIL_TYPES.reduce((a, t) => a + (f.held_without_send?.[t] ?? 0), 0);
@@ -526,7 +565,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   L.push(`- **Emails sent:** ${sentOf(y)} (${EMAIL_TYPES.map((t) => `${y.sent[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}).`);
   if (f.campaigns && f.campaigns.some((c) => c.visits || c.form_starts || c.submits)) {
     L.push("");
-    L.push(`**Signup form by campaign, since ${dayName(f.days[0].day)}**`);
+    L.push(`**Signup form by campaign, since ${dayName(f.clean_since ?? f.days[0].day)}**`);
     L.push("");
     // Where a visit stops before the form (2026-12-12): did it stay, on what
     // device, inside an app's browser, and did it take the no-email path.
@@ -566,7 +605,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     // still holds our own browser-test visits from before the cutoff.
     L.push("");
     L.push(
-      `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. Arms count only from then, after our own test visits were removed; the ${MESSAGE_TEST_CAMPAIGN} row above is mostly those test visits. It stays empty until an arm ad runs again.`,
+      `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. The ${MESSAGE_TEST_CAMPAIGN} visits above carry no arm tag; the table fills once an arm ad runs again.`,
     );
   }
   L.push("");
@@ -585,7 +624,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   L.push("| Day | Visits | Signups | Paid | Emails |");
   L.push("|---|---|---|---|---|");
   for (const d of [...last7, ...(today ? [today] : [])]) {
-    L.push(`| ${dayName(d.day)}${d.partial ? " (so far)" : ""} | ${n(d.visits)} | ${d.signups} | ${n(d.paid_new)} | ${sentOf(d)} |`);
+    L.push(`| ${dayName(d.day)}${d.partial ? " (so far)" : ""} | ${d.clean ? n(d.visits) : "not clean"} | ${d.signups} | ${n(d.paid_new)} | ${sentOf(d)} |`);
   }
   if (f.notes.length) {
     L.push("");

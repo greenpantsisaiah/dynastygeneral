@@ -18,9 +18,10 @@ import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
-import { byLock, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { byLock, ctWhen, type CloseCall, type LeagueLineup, type LineupPanel } from "./lineup";
+import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", gold: "#F2A93B", goldBg: "#FFF3DB", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -52,7 +53,6 @@ export interface MovesArgs {
   appUrl?: string;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const ctTime = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(d);
 
@@ -102,6 +102,11 @@ export function autoSubLeagues(p: LineupPanel): Set<string> {
   return new Set(p.leagues.filter((l) => l.autoSub).map((l) => l.leagueName));
 }
 
+/** No free agent named: the fact, as the table's action ("add no one: no free-agent RB has a role"). */
+function noFaAct(c: PendingCheck): string {
+  return c.faNone ? `add no one, ${noFaFact(c.faNone)}` : `add the best free-agent ${c.pos ?? "player"}, start him`;
+}
+
 export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set()): Array<{ starter: string; by: string; acts: Array<{ league: string; act: string }> }> {
   const rows: Array<{ starter: string; by: string; acts: Array<{ league: string; act: string }> }> = [];
   for (const c of checks) {
@@ -110,7 +115,7 @@ export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set
           ? `start ${c.replacement} (auto-subs are on, so Sleeper can swap him in if ${c.starter} is ruled inactive)`
           : `start ${c.replacement}`
         : // The mockup's table verb: "add free agent DeMario Douglas (NE WR1), start him".
-          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : `add the best free-agent ${c.pos ?? "player"}, start him`;
+          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : noFaAct(c);
     const row = rows.find((r) => r.starter === c.starter && r.by === c.by);
     if (row) row.acts.push({ league: c.league, act });
     else rows.push({ starter: c.starter, by: c.by, acts: [{ league: c.league, act }] });
@@ -118,14 +123,33 @@ export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set
   return rows;
 }
 
-/** Google Calendar link for the inactives check: one 15-minute event at the earliest check, the table in its notes. */
+/**
+ * The checks grouped by their own clock (the starter's inactives time), earliest first. A Monday 5:45 PM
+ * check is not part of the Sunday 10:30 AM one: each group has its own count, its own table and its own
+ * calendar event (#695).
+ */
+export function checkGroups(checks: PendingCheck[]): Array<{ by: string; at: number; checks: PendingCheck[]; rows: ReturnType<typeof ifOutRows> }> {
+  const groups: Array<{ by: string; at: number; checks: PendingCheck[]; rows: ReturnType<typeof ifOutRows> }> = [];
+  for (const c of checks) {
+    const g = groups.find((x) => x.by === c.by);
+    if (g) {
+      g.checks.push(c);
+      g.at = Math.min(g.at, c.at);
+    } else groups.push({ by: c.by, at: c.at, checks: [c], rows: [] });
+  }
+  groups.sort((a, b) => a.at - b.at);
+  for (const g of groups) g.rows = ifOutRows(g.checks);
+  return groups;
+}
+
+/** Google Calendar link for one inactives check: one 15-minute event at this clock, the table in its notes. Pass one `checkGroups` group's checks. */
 export function calendarHref(checks: PendingCheck[], week: number): string | null {
   if (!checks.length) return null;
   const at = new Date(checks[0].at);
   const end = new Date(at.getTime() + 15 * 60_000);
   const z = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const notes = ifOutRows(checks)
-    .map((r) => `If ${r.starter} is ruled out: ${r.acts.map((a) => `${tidy(a.league.trim())}, ${a.act}`).join("; ")}.`)
+    .map((r) => `If ${r.starter} is ruled out: ${endSentence(r.acts.map((a) => `${tidy(a.league.trim())}, ${a.act}`).join("; "))}`)
     .join("\n");
   const q = new URLSearchParams({ action: "TEMPLATE", text: `Week ${week} inactives check (Dynasty General)`, dates: `${z(at)}/${z(end)}`, details: tidy(notes) });
   return `https://calendar.google.com/calendar/render?${q.toString()}`;
@@ -160,8 +184,13 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   const moved = new Set(moves.map((m) => m.leagueId));
   const waiting = new Set(checks.map((c) => c.league));
   // A league with a call held before the news is not "already optimal": the call is listed under "Decided before the news" (design-qa on #468).
-  const done = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold));
-  const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName));
+  // A league with a close call is covered by its close-call row, never called "already optimal" right under it (design-qa on #661).
+  const close = (l: LeagueLineup) => !!l.closeCalls?.length;
+  // A league with a slot too late to change is not "already optimal" either (#293, #474): it is said under the missed lines.
+  const quiet = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !close(l) && !hasTooLate(l));
+  // A league with a bench player averaging more than a starter is "no clear swap", never "optimal" (#293, OR11).
+  const done = quiet.filter((l) => !seasonLeaders(l).length);
+  const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName) && !close(l) && !hasTooLate(l));
   const all = p.leagues.map((l) => l.leagueName);
   const names = (ls: LeagueLineup[]) => andList(ls.map((l) => shortLeague(l.leagueName, all)));
   // "Already optimal", not the mockup's bare "Set:" label: owner rule OR5 (Isaiah, 2026-11-28, twice) bans "Set:".
@@ -172,11 +201,22 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   return tidy(parts.join(" "));
 }
 
-function claimRow(c: WaiverClaim): { title: string; why: string } {
+/** Leagues left alone with a bench player averaging more than a starter: "no clear swap" and why, never "optimal" (#293, OR11). */
+function noSwapLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string {
+  const moved = new Set(moves.map((m) => m.leagueId));
+  const waiting = new Set(checks.map((c) => c.league));
+  const ls = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && seasonLeaders(l).length);
+  const all = p.leagues.map((l) => l.leagueName);
+  return tidy(ls.map((l) => `${shortLeague(l.leagueName, all)}: ${seasonLeaders(l).map((x) => seasonLeaderLine(x, l)).join(". ")}.`).join(" "));
+}
+
+function claimRow(c: WaiverClaim, leagues: readonly LeagueLineup[] = []): { title: string; why: string } {
   const drops = [c.drop, ...(c.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => !!d).map((d) => d.name);
   const title = drops.length ? `Add ${c.add.name}, drop ${andList(drops)}` : `Add ${c.add.name}`;
   // openClaims kept only claims that can still be made, so the row says so first (option A).
-  return { title: tidy(title), why: tidy(`Still a free agent. ${c.reason}`) };
+  // One hole, one player: when this week's lineup fix passed over this add, the row says who and why (#476).
+  const note = claimLineupNote(c, leagues);
+  return { title: tidy(title), why: tidy(`Still a free agent. ${c.reason}${note ? ` ${note}` : ""}`) };
 }
 
 /** Summaries for each part, shared by the HTML and the text twin. */
@@ -190,6 +230,8 @@ export function movesSummary(a: MovesArgs) {
   const missed = missedLeagues(p.leagues).map(missedLine);
   // A game-time call made before the news and kept: a decision with both numbers, never an if-out row (design-qa on #468).
   const decided = byLock(p.leagues).flatMap((l) => l.fixes.filter(isEarlyHold).map((f) => earlyHoldLine(f, l)));
+  // Held start/sits with both numbers (closeCallsFor): a close call is never silent (Isaiah, 2026-12-06, 12 Man.).
+  const close = closeCallsOf(p);
   const claims = a.claims ?? [];
   const trades = a.trades ?? [];
   const states = a.tradeStates ?? [];
@@ -197,12 +239,12 @@ export function movesSummary(a: MovesArgs) {
   const open = states.filter((s) => s.open);
   // The check count is the inactives table's rows (one per starter and deadline), never a literal (#495, AI3).
   const checkCount = ifOutRows(checks).length;
-  const checkPart = checkCount === 1 ? `1 check at ${checks[0].by}` : checkCount > 1 ? `${plural(checkCount, "check")}, first at ${checks[0].by}` : "";
+  const checkPart = checkCount === 1 ? `1 check at ${checks[0].by}` : checkCount > 1 ? `${countNoun(checkCount, "check")}, first at ${checks[0].by}` : "";
   const lineupSummary = moves.length || checks.length
-    ? [moves.length ? `${plural(moves.length, "move")} now` : "", checkPart].filter(Boolean).join(", ")
+    ? [moves.length ? `${countNoun(moves.length, "move")} now` : "", checkPart].filter(Boolean).join(", ")
     : missed.length ? "nothing left to change" : "every lineup is set";
-  const waiverSummary = claims.length ? `${plural(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
-  const offers = trades.length ? `${plural(trades.length, "offer")} worth sending` : "nothing worth sending";
+  const waiverSummary = claims.length ? `${countNoun(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
+  const offers = trades.length ? `${countNoun(trades.length, "offer")} worth sending` : "nothing worth sending";
   const tradeSummary = open.length ? `open in ${open.length} of ${states.length} leagues, ${offers}` : states.length ? "closed in every league" : offers;
   const tradeNote = (() => {
     const lines: string[] = [];
@@ -215,8 +257,18 @@ export function movesSummary(a: MovesArgs) {
     return lines.join(" ");
   })();
   // The panel's kicker: the analysts are shown only where they split (option A).
-  const agree = moves.length ? (holds.length ? `Analysts split on ${plural(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : `all ${moves.length}`}`) : "";
-  return { moves, checks, holds, decided, missed, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks) };
+  const agree = moves.length ? (holds.length ? `Analysts split on ${countNoun(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : `all ${moves.length}`}`) : "";
+  return { moves, checks, holds, decided, close, missed, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks), noSwap: noSwapLine(p, moves, checks) };
+}
+
+/** Every league's close calls, real leans before coin flips, then earliest lock, each with its league. */
+export function closeCallsOf(p: LineupPanel): Array<{ c: CloseCall; l: LeagueLineup }> {
+  return p.leagues.flatMap((l) => (l.closeCalls ?? []).map((c) => ({ c, l }))).sort((a, b) => Number(isCoinFlip(a.c)) - Number(isCoinFlip(b.c)) || a.c.lock.getTime() - b.c.lock.getTime() || a.l.leagueName.localeCompare(b.l.leagueName));
+}
+/** The chance bar under a close call that is not a coin flip: the printed chance, nothing finer. */
+function chanceBar(c: CloseCall, who: string): string {
+  const pct = Math.round(Math.min(0.95, Math.max(0.05, c.p_higher)) * 20) * 5;
+  return `<table role="presentation" width="70%" cellpadding="0" cellspacing="0" style="margin-top:8px;"><tr><td width="${pct}%" height="6" bgcolor="${C.gold}" style="background-color:${C.gold};font-size:0;line-height:0;border-radius:3px 0 0 3px;">&nbsp;</td><td height="6" bgcolor="${C.rule}" style="background-color:${C.rule};font-size:0;line-height:0;border-radius:0 3px 3px 0;">&nbsp;</td></tr></table><div style="margin-top:3px;font:12px ${SANS};color:${C.mute};">${esc(who)} ahead ${esc(closeCallPct(c))} of the time</div>`;
 }
 
 /** One numbered card row (a lineup move or a trade), the option A mockup's layout. */
@@ -240,34 +292,46 @@ export function renderMovesHtml(a: MovesArgs): string {
       return cardRow(String(i + 1), `${leagueTag(m.league ?? "", colorOf(p, m.leagueId))}${clockTag(`by ${clock(m, p)}`)}`, m.row, m.why, btn);
     })
     .join("");
-  const rows = ifOutRows(s.checks, autoSubLeagues(p));
-  const firstBy = s.checks[0]?.by;
+  const autoSub = autoSubLeagues(p);
   const tag = (league: string) => leagueTag(shortLeague(league, allNames), colorOf(p, p.leagues.find((l) => l.leagueName === league)?.leagueId));
-  const ifOut = rows.length
-    ? `<div style="margin-top:14px;font:700 13px ${SANS};color:${C.ink};">Inactives check, ${esc(firstBy!)} CT <span style="font-weight:400;color:${C.ink2};">&middot; only act if a player is ruled out</span></div>
+  const ifOut = checkGroups(s.checks)
+    .map((g) => {
+      const rows = ifOutRows(g.checks, autoSub);
+      if (!rows.length) return "";
+      const cal = calendarHref(g.checks, p.week);
+      const ics = a.appUrl ? icsHref(a.appUrl, g.checks, p.week) : null;
+      return `<div style="margin-top:14px;font:700 13px ${SANS};color:${C.ink};">Inactives check, ${esc(g.by)} CT <span style="font-weight:400;color:${C.ink2};">&middot; only act if a player is ruled out</span></div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;"><tr><td style="font:10px ${MONO};letter-spacing:.1em;color:${C.mute};padding-bottom:2px;">RULED OUT?</td><td style="font:10px ${MONO};letter-spacing:.1em;color:${C.mute};padding-bottom:2px;">DO THIS</td></tr>${rows
         .map(
-          (r) => `<tr><td valign="top" style="padding:8px 8px 8px 0;border-bottom:1px solid ${C.rule};font:600 14px/1.35 ${SANS};color:${C.ink};width:40%;">&#9744; ${esc(r.starter)}${r.by !== firstBy ? `<div style="font:11px ${MONO};color:${C.mute};font-weight:400;">late game: ${esc(r.by)}</div>` : ""}</td><td valign="top" style="padding:8px 0;border-bottom:1px solid ${C.rule};">${r.acts.map((x) => `<div style="margin:1px 0;">${tag(x.league)} <span style="font:14px ${SANS};color:${C.ink};">${esc(tidy(x.act))}</span></div>`).join("")}</td></tr>`,
+          (r) => `<tr><td valign="top" style="padding:8px 8px 8px 0;border-bottom:1px solid ${C.rule};font:600 14px/1.35 ${SANS};color:${C.ink};width:40%;">&#9744; ${esc(r.starter)}</td><td valign="top" style="padding:8px 0;border-bottom:1px solid ${C.rule};">${r.acts.map((x) => `<div style="margin:1px 0;">${tag(x.league)} <span style="font:14px ${SANS};color:${C.ink};">${esc(tidy(x.act))}</span></div>`).join("")}</td></tr>`,
         )
-        .join("")}</table>${(() => {
-        const cal = calendarHref(s.checks, p.week);
-        const ics = a.appUrl ? icsHref(a.appUrl, s.checks, p.week) : null;
-        return cal ? `<div style="margin-top:10px;">${button(`&#128197; Add ${esc(firstBy!)} check to Google Calendar`, cal, false)}${ics ? ` <span style="font:13px ${SANS};color:${C.mute};">&nbsp;or <a href="${esc(ics)}" style="color:${C.mute};">Apple / Outlook</a></span>` : ""}</div>` : "";
-      })()}`
-    : "";
+        .join("")}</table>${cal ? `<div style="margin-top:10px;">${button(`&#128197; Add ${esc(g.by)} check to Google Calendar`, cal, false)}${ics ? ` <span style="font:13px ${SANS};color:${C.mute};">&nbsp;or <a href="${esc(ics)}" style="color:${C.mute};">Apple / Outlook</a></span>` : ""}</div>` : ""}`;
+    })
+    .join("");
   const decided = s.decided.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Decided before the news:</b> ${s.decided.map(esc).join(" ")}</div>` : "";
+  const closeRows = s.close
+    .map(({ c, l }) => {
+      const head = `${tag(l.leagueName)}${clockTag(`${slotName(c.slot)} \u00b7 locks ${ctWhen(c.lock, l.asOf)}`)}`;
+      const bar = !isCoinFlip(c) && c.playRate === 1 && c.benchCounted > c.starterExp ? chanceBar(c, namerFor(l)(c.bench.name)) : "";
+      return `<tr><td style="padding:10px 0;border-bottom:1px solid ${C.rule};">${head}<div style="margin-top:3px;font:600 15px/1.4 ${SANS};color:${C.ink};">${esc(closeCallTitle(c, l))}</div><div style="margin-top:2px;font:13px/1.45 ${SANS};color:${C.ink2};">${esc(closeCallWhy(c, l, { chance: !bar }))}</div>${bar}</td></tr>`;
+    })
+    .join("");
+  const close = closeRows
+    ? `<div style="margin-top:14px;font:700 13px ${SANS};color:${C.ink};">Close calls <span style="font-weight:400;color:${C.ink2};">&middot; your call, not a move</span></div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:2px;">${closeRows}</table>`
+    : "";
   const holds = s.holds.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Where the analysts split:</b> ${s.holds.map(esc).join(" ")}</div>` : "";
   const set = s.set ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Already optimal:</b> ${esc(s.set)}</div>` : "";
-  const tooLate = s.missed.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Too late to fill:</b> ${s.missed.map(esc).join(" ")}</div>` : "";
+  const noSwap = s.noSwap ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">No clear swap:</b> ${esc(s.noSwap)}</div>` : "";
+  const tooLate = s.missed.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Too late to change:</b> ${s.missed.map(esc).join(" ")}</div>` : "";
   const stakes = playoffStakes(p);
   const stakesHtml = stakes
     ? `<div style="margin-top:10px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">${esc(stakes.title)}.</b> ${esc(stakes.line)}</div>${stakes.rows.map((r) => `<div style="margin-top:4px;">${leagueTag(r.league, colorOf(p, r.leagueId))} <span style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(r.stakes)}</span></div>`).join("")}`
     : "";
-  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${tooLate}${set}`;
+  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${close}${tooLate}${set}${noSwap}`;
 
   const claimRows = s.claims
     .map((c) => {
-      const r = claimRow(c);
+      const r = claimRow(c, p.leagues);
       return `<tr><td style="padding:9px 0;border-bottom:1px solid ${C.rule};">${leagueTag(c.leagueName, colorOf(p, c.leagueId))}<div style="margin-top:3px;font:600 15px/1.4 ${SANS};color:${C.ink};">${esc(r.title)}</div><div style="margin-top:2px;font:13px/1.4 ${SANS};color:${C.ink2};">${esc(r.why)}</div></td></tr>`;
     })
     .join("");
@@ -299,22 +363,29 @@ export function renderMovesText(a: MovesArgs): string {
     out.push(tidy(`  ${i + 1}) ${(m.league ?? "").trim()}, by ${clock(m, a.panel)}: ${m.row}. ${m.why}`));
     if (m.leagueId) out.push(`     Fix ${buttonLeagueName(m.league ?? "")}: ${a.lineupHref(m.leagueId)}`);
   });
-  const rows = ifOutRows(s.checks, autoSubLeagues(a.panel));
-  if (rows.length) {
-    out.push(`  Inactives check, ${s.checks[0].by} CT (only act if a player is ruled out):`);
-    for (const r of rows) out.push(`    If ${r.starter} is ruled out${r.by !== s.checks[0].by ? ` (by ${r.by} CT)` : ""}: ${r.acts.map((x) => `${tidy(x.league.trim())}, ${tidy(x.act)}`).join("; ")}.`);
-    const cal = calendarHref(s.checks, a.panel.week);
-    if (cal) out.push(`    Add the check to Google Calendar: ${cal}`);
-    const ics = a.appUrl ? icsHref(a.appUrl, s.checks, a.panel.week) : null;
+  const autoSub = autoSubLeagues(a.panel);
+  for (const g of checkGroups(s.checks)) {
+    const rows = ifOutRows(g.checks, autoSub);
+    if (!rows.length) continue;
+    out.push(`  Inactives check, ${g.by} CT (only act if a player is ruled out):`);
+    for (const r of rows) out.push(`    If ${r.starter} is ruled out: ${endSentence(r.acts.map((x) => `${tidy(x.league.trim())}, ${tidy(x.act)}`).join("; "))}`);
+    const cal = calendarHref(g.checks, a.panel.week);
+    if (cal) out.push(`    Add the ${g.by} check to Google Calendar: ${cal}`);
+    const ics = a.appUrl ? icsHref(a.appUrl, g.checks, a.panel.week) : null;
     if (ics) out.push(`    Apple / Outlook: ${ics}`);
   }
   if (s.decided.length) out.push(`  Decided before the news: ${s.decided.join(" ")}`);
   if (s.holds.length) out.push(`  Where the analysts split: ${s.holds.join(" ")}`);
-  if (s.missed.length) out.push(`  Too late to fill: ${s.missed.join(" ")}`);
+  if (s.close.length) {
+    out.push("  Close calls (your call, not a move):");
+    for (const { c, l } of s.close) out.push(tidy(`    ${l.leagueName.trim()}, ${slotName(c.slot)}, locks ${ctWhen(c.lock, l.asOf)}: ${closeCallTitle(c, l)}. ${closeCallWhy(c, l)}`));
+  }
+  if (s.missed.length) out.push(`  Too late to change: ${s.missed.join(" ")}`);
   if (s.set) out.push(`  Already optimal: ${s.set}`);
+  if (s.noSwap) out.push(`  No clear swap: ${s.noSwap}`);
   out.push("", `2. WAIVERS: ${s.waiverSummary}`);
   for (const c of s.claims) {
-    const r = claimRow(c);
+    const r = claimRow(c, a.panel.leagues);
     out.push(`  ${tidy(c.leagueName.trim())}: ${r.title}. ${r.why}`);
   }
   out.push(`  ${s.claims.length ? WAIVER_NOTE : `${NO_CLAIM_NOTE} ${WAIVER_NOTE}`}`);

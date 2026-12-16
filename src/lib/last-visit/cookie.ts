@@ -30,6 +30,11 @@ const LAST_VISIT_MAX_AGE_S = 60 * 60 * 24 * 30; // 30 days; expires gracefully
 export type LastVisitFingerprint = {
   v: 1;
   ts: string; // ISO timestamp
+  // The roster this fingerprint describes (the roster being VIEWED, not
+  // necessarily the signed-in user's). A fingerprint without it (cookies
+  // written before 2026-12-14) never produces a digest: there is no way
+  // to know whose roster it measured (issue #216).
+  roster_id?: number;
   // Total picks made across the entire draft (lets us compute "N
   // picks made since you were last here").
   total_picks_made: number;
@@ -66,19 +71,38 @@ export type LastVisitFingerprint = {
   my_league_rank?: number | null;
 };
 
-function cookieNameFor(leagueId: string): string {
-  return `${LAST_VISIT_COOKIE_PREFIX}${leagueId}`;
+/**
+ * One cookie per league AND viewed roster. Keyed by league alone, viewing
+ * another manager (?username=) then your own team read as a change in your
+ * numbers (issue #216). The old league-only name is never read again.
+ */
+export function cookieNameFor(leagueId: string, rosterId: number): string {
+  return `${LAST_VISIT_COOKIE_PREFIX}${leagueId}_r${rosterId}`;
+}
+
+/**
+ * The prior fingerprint is usable only when it describes the roster now
+ * being viewed. Any other shape (no roster id, another roster) is no prior.
+ */
+export function priorForRoster(
+  prior: LastVisitFingerprint | null,
+  rosterId: number | null,
+): LastVisitFingerprint | null {
+  if (!prior || rosterId == null) return null;
+  return prior.roster_id === rosterId ? prior : null;
 }
 
 export async function readLastVisit(
   leagueId: string,
+  rosterId: number | null,
 ): Promise<LastVisitFingerprint | null> {
+  if (rosterId == null) return null;
   try {
     const store = await cookies();
-    const raw = store.get(cookieNameFor(leagueId))?.value;
+    const raw = store.get(cookieNameFor(leagueId, rosterId))?.value;
     if (!raw) return null;
     const parsed = JSON.parse(decodeURIComponent(raw));
-    if (parsed?.v === 1) return parsed as LastVisitFingerprint;
+    if (parsed?.v === 1) return priorForRoster(parsed as LastVisitFingerprint, rosterId);
   } catch {
     // Malformed cookie; treat as no last visit.
   }
@@ -92,7 +116,7 @@ export async function readLastVisit(
  */
 export function buildLastVisitCookie(
   leagueId: string,
-  fingerprint: LastVisitFingerprint,
+  fingerprint: LastVisitFingerprint & { roster_id: number },
 ): {
   name: string;
   value: string;
@@ -105,7 +129,7 @@ export function buildLastVisitCookie(
   };
 } {
   return {
-    name: cookieNameFor(leagueId),
+    name: cookieNameFor(leagueId, fingerprint.roster_id),
     value: encodeURIComponent(JSON.stringify(fingerprint)),
     options: {
       httpOnly: false,

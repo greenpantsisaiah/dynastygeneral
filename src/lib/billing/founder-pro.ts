@@ -54,8 +54,15 @@ export function checkoutRefusal(v: string | undefined): string | null {
 export const FOUNDER_PRO_PRICE_LOCK = "Your price stays the same for as long as you keep it.";
 
 /** /account note while the offer is open (claims steward 2026-12-05, replaces the beta note). */
+/**
+ * What paying adds today. Coach chats left this line on 2026-12-15: every
+ * signed-in account reads and writes its Coach history server-side
+ * (`/api/coach/[leagueId]/history`, opened to all accounts 2026-12-11), so "your Coach chats on every device" was no longer a Pro
+ * difference. War Room pins still sync server-side for Pro only
+ * (`/api/briefings/[leagueId]/pinned`). Claims register C-068.
+ */
 export const FOUNDER_PRO_ADDS =
-  "Founder Pro adds your Coach chats and War Room pins on every device, and pays for hosting and the AI engine.";
+  "Founder Pro pays for hosting and the AI engine, and syncs your War Room pins on every device.";
 export const FOUNDER_PRO_ACCOUNT_NOTE = `Everything you use today stays free. ${FOUNDER_PRO_ADDS}`;
 
 /** Printed in place of the checkout buttons once every seat is taken. */
