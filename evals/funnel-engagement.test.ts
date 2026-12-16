@@ -144,13 +144,32 @@ async function main() {
     ],
   });
   const md = renderDailyMarkdown(withDetail);
-  check("detail table header", md.includes("| Campaign | Visits | Stayed 10s or scrolled | On a phone | In an app's browser | Started form | Tapped sign up | Looked up, no email | Results |"), md);
-  check("detail row: 3 visits, 2 stayed, 2 phone, 1 in-app, 1 start, 1 lookup", md.includes("| scout-test-1 | 3 | 2 | 2 | 1 | 1 | 0 | 1 | none |"), md);
+  check("detail table header", md.includes("| Campaign | Visits | Stayed 10s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Tapped sign up | Looked up, no email | Results |"), md);
+  check("detail row: 3 visits, 2 stayed, 2 phone, 1 in-app, 1 start, 1 lookup", md.includes("| scout-test-1 | 3 | 2 | 2 | 1 | 1 | 0 | 0 | 0 | 1 | none |"), md);
   const oldRows = renderDailyMarkdown(
     buildDailyFunnel({ ...base, events: [ev("17:00", "landing_view", "a1"), ev("17:01", "signup_form_start", "a1")] }),
   );
   check("before migration 0023: old table, no column of zeros", oldRows.includes("| Campaign | Visits | Started form | Tapped sign up | Results |") && !oldRows.includes("Stayed"), oldRows);
-  check("no em dash", !md.includes("—"));
+  check("no em dash", !md.includes("\u2014"));
+
+  // #778: where the scout ad leaks, before the lookup or after the league rendered.
+  const scoutMd = renderDailyMarkdown(
+    buildDailyFunnel({
+      ...base,
+      events: [
+        ev("17:00", "landing_view", "s1"),
+        ev("17:00", "landing_view", "s2"),
+        ev("17:00", "landing_view", "s3"),
+        ev("17:01", "signup_form_start", "s1"),
+        ev("17:01", "signup_form_start", "s2"),
+        ev("17:02", "scout_submit", "s1"),
+        ev("17:02", "scout_submit", "s2"),
+        ev("17:02", "scout_submit", "s2"),
+        ev("17:03", "scout_result_view", "s1"),
+      ],
+    }),
+  );
+  check("scout row: 3 visits, 2 starts, 2 scouted (one per visit), 1 saw the email ask", scoutMd.includes("| scout-test-1 | 3 | 0 | 0 | 0 | 2 | 2 | 1 | 0 | 0 | none |"), scoutMd);
 
   console.log("\n── wiring ──");
   const form = readFileSync("src/components/landing/brief-signup-form.tsx", "utf8");
@@ -167,6 +186,12 @@ async function main() {
   check("landing_view sent only from watchLanding", (form.match(/beacon\("landing_view"\)/g) ?? []).length === 1 && body.includes('beacon("landing_view")') && !scout.includes('beacon("landing_view")'));
   check("watchLanding waits for a visible, non-prerendered page", body.includes('visibilityState === "visible"') && body.includes("prerendering") && body.includes('"visibilitychange"') && body.includes('"prerenderingchange"'));
   check("a link tap inside the form is not a form start", form.includes("e.target instanceof HTMLInputElement) onFormStart()"));
+  check("scout form beacons scout_submit before it navigates", scout.indexOf('beacon("scout_submit")') > 0 && scout.indexOf('beacon("scout_submit")') < scout.indexOf("window.location.assign"));
+  const resultPage = readFileSync("src/app/my-league/[username]/page.tsx", "utf8");
+  const resultBeacon = readFileSync("src/components/scout/scout-result-beacon.tsx", "utf8");
+  check("scouted league page counts the result view only when a league rendered", resultPage.includes("<ScoutResultBeacon />") && resultPage.indexOf("<ScoutResultBeacon />") > resultPage.indexOf("!scout ?") && resultBeacon.includes('beacon("scout_result_view")') && resultBeacon.includes("sessionStorage"));
+  const mig25 = readFileSync("supabase/migrations/0025_funnel_scout.sql", "utf8");
+  check("migration 0025 keeps every event and adds the two scout steps", ["landing_view", "landing_engaged", "lookup_click", "signup_form_start", "signup_submit", "signup_result", "scout_submit", "scout_result_view"].every((e) => mig25.includes(`'${e}'`)));
   const route = readFileSync("src/app/api/funnel/route.ts", "utf8");
   check("route passes the user agent for the device class", route.includes('req.headers.get("user-agent")'));
   const mig = readFileSync("supabase/migrations/0023_funnel_engagement.sql", "utf8");
