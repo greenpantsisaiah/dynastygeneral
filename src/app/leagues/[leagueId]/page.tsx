@@ -1200,6 +1200,7 @@ async function LeagueHub({
           seasonType: nflState?.season_type ?? null,
           week: nflState?.week != null ? Number(nflState.week) : null,
         },
+        thisSeasonOnly,
       });
 
       // Rubric projection on rookie cards (Phase 3c). Run evaluate()
