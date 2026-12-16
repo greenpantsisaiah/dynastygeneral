@@ -298,6 +298,7 @@ export const PILLARS: Pillar[] = [
     paths: [
       "src/lib/email/build-brief.ts",
       "src/lib/email/weekly-brief.ts",
+      "src/lib/email/offseason-brief.ts",
       "src/lib/email/trade-desk/**",
       "src/app/api/cron/weekly-brief/**",
     ],
@@ -322,6 +323,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/weekly-brief.test.ts",
         gap: "Renders one user's snapshot as HTML; nobody's brief is opened in a phone-width browser in CI, and only one user is covered.",
+      },
+      {
+        id: "brief-offseason",
+        story: "After the NFL regular season (Sleeper season_type post or off), Isaiah's Tuesday brief, all his real leagues.",
+        passes_when: "The cron sends the offseason brief instead of exiting; every league prints how it finished and a move or an honest hold; dynasty leagues name the next draft's 1sts with slots by final record and who holds the user's own 1st; reset leagues invent no move; an unreadable NFL state opens an incident.",
+        status: "partial",
+        test: "evals/offseason-brief.test.ts",
+        gap: "Renders the snapshot with the season type set by hand: no captured offseason Sleeper state yet, and a league renewed for the next season (0-0 records) prints no result until slice 2 reads previous_league_id.",
       },
       {
         id: "brief-look-back",
