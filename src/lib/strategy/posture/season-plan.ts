@@ -22,6 +22,7 @@ import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { BUILD_POSITIONS, type TeamBuild } from "@/lib/strategy/build/bands";
 import { ordinal } from "@/lib/strategy/posture/plan";
 import { endSentence } from "@/lib/voice/end-sentence";
+import { joinList } from "@/lib/voice/count-noun";
 import type { DeskLeague, LeagueKind } from "@/lib/email/trade-desk/model";
 import type { WaiverClaim, ClaimHold } from "@/lib/email/trade-desk/waivers";
 
@@ -34,6 +35,8 @@ export interface TitleField {
   standing: TitleStanding;
   /** The other team with the best title chance, as managerLabel prints it. */
   favorite: { label: string; title_pct: number } | null;
+  /** The other live teams whose printed title chance equals this team's (titleStanding's tie), as managerLabel prints them. */
+  tiedWith?: string[];
 }
 
 /**
@@ -51,7 +54,26 @@ export function titleField(args: {
     teams: live.length + 1,
     standing: titleStanding(args.myTitlePct, live.map((o) => o.title_pct)),
     favorite: favorite ? { label: favorite.label, title_pct: favorite.title_pct } : null,
+    tiedWith: live.filter((o) => printedPct(o.title_pct) === printedPct(args.myTitlePct)).map((o) => o.label),
   };
+}
+
+/**
+ * THE title-rank clause for both lines of a card (leadLine, fieldLine), one
+ * rule for a tie at any place (#773: "you have the tied for the 2nd-best
+ * title chance"): "you are tied for the 2nd-best title chance with X; Y has
+ * the best", "you have the best title chance; Y is next".
+ */
+export function titleRankClause(f: TitleField, where?: string): string {
+  const words = `${titleRankWords(f.standing).replace(/chance$/, "title chance")}${where ? ` ${where}` : ""}`;
+  // Manager labels can contain "and", so a list of tied teams takes plain commas (joinList).
+  const ties = f.standing.tied > 0 ? (f.tiedWith ?? []) : [];
+  const mine = f.standing.tied > 0
+    ? `you are ${words}${ties.length && ties.length <= 3 ? ` with ${joinList(ties, { conjunction: null })}` : ""}`
+    : `you have the ${words}`;
+  const fav = f.favorite;
+  const rival = !fav || (f.standing.rank === 1 && f.standing.tied > 0) ? "" : f.standing.rank === 1 ? `; ${fav.label} is next` : `; ${fav.label} has the best`;
+  return `${mine}${rival}`;
 }
 
 /** Playoff chance at or above this reads as a playoff team; below LONG_SHOT it is a long shot. Same cutoffs as the /home tile (character.ts). */
@@ -155,14 +177,11 @@ function leadLine(l: SeasonLeague, name: SeasonPlanName): string {
   }
   const f = l.titleField;
   if (f && f.teams >= 2) {
-    const words = titleRankWords(f.standing).replace(/chance$/, "title chance");
     const who = `of the ${f.teams} teams${l.playoff ? " still alive" : ""} in ${league}`;
     // Before the bracket the card prints no path, so the record rides in the headline.
     const rec = !l.playoff && l.week ? `At ${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}, ` : "";
-    const you = f.standing.tied > 0 ? "you are" : "you have the";
-    const fav = f.favorite;
-    const rival = !fav ? "" : f.standing.rank === 1 && f.standing.tied === 1 ? `, with ${fav.label}` : f.standing.rank === 1 && f.standing.tied === 0 ? `; ${fav.label} is next` : f.standing.rank > 1 ? `; ${fav.label} has the best` : "";
-    return endSentence(`${rec ? rec + you : you.charAt(0).toUpperCase() + you.slice(1)} ${words} ${who}${rival}`);
+    const clause = titleRankClause(f, who);
+    return endSentence(rec ? rec + clause : clause.charAt(0).toUpperCase() + clause.slice(1));
   }
   return endSentence(`${name} in ${league}`);
 }
@@ -174,12 +193,7 @@ function leadLine(l: SeasonLeague, name: SeasonPlanName): string {
 function fieldLine(f: TitleField | null | undefined, inBracket: boolean): string | null {
   if (!f || f.teams < 2) return null;
   const who = inBracket ? `Of the ${f.teams} teams still alive` : `Of the ${f.teams} teams`;
-  const words = titleRankWords(f.standing).replace(/chance$/, "title chance");
-  const fav = f.favorite;
-  if (f.standing.rank === 1 && f.standing.tied > 0) return `${who}, you are ${words}${fav && f.standing.tied === 1 ? ` with ${fav.label}` : ""}.`;
-  const mine = `you have the ${words}`;
-  if (!fav) return `${who}, ${mine}.`;
-  return `${who}, ${mine}; ${f.standing.rank === 1 ? `${fav.label} is next` : `${fav.label} has the best`}.`;
+  return `${who}, ${titleRankClause(f)}.`;
 }
 
 function standingLine(l: SeasonLeague, named: boolean): string | null {
