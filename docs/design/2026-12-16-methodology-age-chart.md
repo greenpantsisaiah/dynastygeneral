@@ -1,0 +1,9 @@
+# Design note: methodology age chart from the canonical curve (#765)
+
+- **Pillar and purpose.** decision-engine ("win the decision in front of you": one engine, one number) and marketing-site ("show a visitor, with true examples, what they will get"). Parent: help dynasty managers win the decision in front of them.
+- **The user problem.** A sharp visitor on /methodology reads "the engine's age multiplier" off a chart that drew hand-typed steps from a retired lane curve (RB 0.8 at 28, 0.5 at 29). The product's own cards use the smooth `ageRetention` (RB 77% at 28, 59% at 29). Two numbers for one claim; the page also advertised "refits" of bands the engine no longer uses.
+- **Designed from the purpose.** An evidence chart plots the function the engine calls, not a copy of it. Keep the panel layout; replace the data with `ageRetention(position, age)` and the shaded band with a new `agePeakBand(position)` export, so nothing about the curve is typed twice. Print two reads (RB 28 and 29) a reader can check against a card. Drop every "refit" claim (headline, metadata, comparison table) that described the retired curve.
+- **One source of truth.** `ageRetention` / `AGE_SHAPES` in `src/lib/players/age-curve.ts` (CANONICAL_SOURCES "Age effect"). `agePeakBand` reads `AGE_SHAPES`; the chart computes nothing of its own.
+- **Failure modes.** Stale: impossible while the chart calls the canonical. Contradictory: the /rankings lab still prints the retired lane curve's bands and refits (follow-up #782). Unreadable: axis labels checked at 390 and 1280 (design-qa 8/8).
+- **What breaks at scale.** Nothing: a static page, no fetch.
+- **How we will know it works.** `evals/age-curve-chart.test.tsx` fails if any plotted point or band differs from the canonical, or a typed curve value returns to the chart source.
