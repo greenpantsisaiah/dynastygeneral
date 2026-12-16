@@ -48,3 +48,18 @@ export function playoffPath(p: DeskPlayoff | null | undefined, opts: { numbers?:
   const nums = [gamePct, titlePct].filter(Boolean).join(", ");
   return { seed, bye: st.kind === "bye", game, gamePct, titlePct, line: `${parts}${nums ? `: ${nums}` : ""}.` };
 }
+
+/**
+ * A team outside the title race in a playoff week (issue #719): consolation,
+ * placement, eliminated or champion. The note is the brief's own line for
+ * the team (`DeskPlayoff.line`: `playoffStatusLine`, or the next-season read
+ * for an eliminated team), so the league page and the email say one thing.
+ * Null for a team still in the title race (`playoffPath`) or an unposted bracket.
+ */
+export function outOfTitleRace(p: DeskPlayoff | null | undefined): { value: string; note: string } | null {
+  if (!p) return null;
+  const k = p.status.kind;
+  if (k === "champion") return { value: "Won", note: p.line };
+  if (k !== "consolation" && k !== "eliminated") return null;
+  return { value: "Out", note: p.line };
+}

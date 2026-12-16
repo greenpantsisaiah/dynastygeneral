@@ -81,6 +81,7 @@ import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import type { LeagueCallItem, TradeItem } from "@/lib/decisions/items";
 import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, weekLeads, type LeagueWeekMoves } from "@/lib/decisions/week-decisions";
+import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { holdAsk } from "@/lib/email/trade-desk/render";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
@@ -2183,6 +2184,8 @@ async function LeagueHub({
   // this league's brief inputs), the email's claims and trades overlaid the
   // same way, then this league's slice in page order.
   let weekMoves: LeagueWeekMoves | null = null;
+  // This league's bracket line as the brief prints it (#719); null until composed.
+  let weekPlayoff: DeskPlayoff | null | undefined;
   const weekInputs = await weekInputsPromise;
   if (weekInputs && weekInputs.leagues.some((l) => l.leagueId === leagueId)) {
     try {
@@ -2201,6 +2204,7 @@ async function LeagueHub({
         lineups: weekInputs.lineups,
       });
       weekMoves = leagueWeekMoves({ items: composed.items, holds: composed.holds, tradeNotes: composed.tradeNotes, lineups: weekInputs.lineups, leagueId });
+      weekPlayoff = composed.playoffs[leagueId];
     } catch (err) {
       captureError(issues, "hub:week", err);
     }
@@ -2674,7 +2678,8 @@ async function LeagueHub({
               standing={standing}
               totalTeams={totalRosters}
               verdict={contendOrSell}
-              playoff={weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null}
+              playoff={weekPlayoff !== undefined ? weekPlayoff : (weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null)}
+              planHref={planCard ? "#plan" : null}
               call={
                 weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
