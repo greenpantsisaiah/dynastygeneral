@@ -32,7 +32,7 @@ function visitId(): string | null {
 
 /** First-party funnel beacon (issue #231). Never throws, never awaited. */
 export function beacon(
-  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit",
+  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit" | "scout_submit" | "scout_result_view",
 ) {
   try {
     void fetch("/api/funnel", {
