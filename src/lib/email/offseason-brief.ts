@@ -27,6 +27,7 @@ import { ordinal, planJob } from "@/lib/strategy/posture/plan";
 import { ranksLine } from "@/lib/strategy/posture/plan-card";
 import { tagEmailLinks } from "@/lib/email/link-source";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
+import { countNoun, pluralize } from "@/lib/voice/count-noun";
 
 /**
  * Version of this template. Bump it on ANY change to the rendered email. The
@@ -78,7 +79,7 @@ export function offseasonLeagueRead(l: DeskLeague): OffseasonLeagueRead {
   if (dynastyLike && l.plan && l.plan.nextFirsts.length) {
     const nf = l.plan.nextFirsts;
     const items = nf.map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.record})`);
-    picks = `Your ${nf[0].season} 1st${nf.length === 1 ? "" : "s"} by final record: ${list(items)}.`;
+    picks = `Your ${nf[0].season} ${pluralize(nf.length, "1st")} by final record: ${list(items)}.`;
   } else if (dynastyLike && l.plan && l.plan.firsts === 0) {
     picks = "You hold no 1st in the next draft.";
   }
@@ -113,7 +114,7 @@ export function offseasonHeadline(reads: OffseasonLeagueRead[], leagues: DeskLea
     const best = [...firsts].sort((a, b) => a.x.slot.lo - b.x.slot.lo)[0];
     const n = firsts.length;
     const where = new Set(firsts.map((f) => f.league)).size;
-    return `You hold ${n} first-round pick${n === 1 ? "" : "s"} in ${where} league${where === 1 ? "" : "s"}; the earliest projects ${slotLabel(best.x.slot)} in ${best.league}`;
+    return `You hold ${countNoun(n, "first-round pick")} in ${countNoun(where, "league")}; the earliest projects ${slotLabel(best.x.slot)} in ${best.league}`;
   }
   const move = firstOffseasonMove(reads.map((r) => ({ leagueName: r.leagueName, drops: r.offseason?.drops ?? [], when: r.when })));
   if (move) return move.replace(/\.$/, "");
