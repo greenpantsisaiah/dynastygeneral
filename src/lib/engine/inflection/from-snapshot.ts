@@ -52,6 +52,11 @@ export async function buildInflectionsFromSnapshot(args: {
   // rookie has done instead of the preseason odds (issue #650).
   currentSeasonStats?: Map<string, PlayerSeasonStats>;
   seasonClock?: SeasonClock | null;
+  // Redraft or best ball (isThisSeasonOnly). Once the season is under way,
+  // a career aging-cliff card informs no decision in a league that resets,
+  // so those windows are dropped; rookie cards (this season's read) stay
+  // (issue #770, same class as #596).
+  thisSeasonOnly?: boolean;
   // Optional pre-fetched canonical maps. The resolver itself short-
   // circuits to the 24h cache in production; tests pass empty Maps
   // to avoid the Supabase env-var requirement.
@@ -68,6 +73,7 @@ export async function buildInflectionsFromSnapshot(args: {
     draftPickByPlayerId,
     currentSeasonStats,
     seasonClock,
+    thisSeasonOnly,
     playerSignalsMap,
     teamSignalsMap,
     playerHealthMap,
@@ -169,10 +175,31 @@ export async function buildInflectionsFromSnapshot(args: {
         };
       }
     }
-    const resolved = resolveInflections(inputs);
+    const resolved = keepForLeague(resolveInflections(inputs), { thisSeasonOnly, seasonClock });
     if (resolved) out.push(resolved);
   }
   return out;
+}
+
+/**
+ * True when a career aging-cliff read can no longer inform a decision: a
+ * league that resets after this season (redraft or best ball) once the
+ * regular season or playoffs are under way. Preseason, the cliff is this
+ * season's draft question, so the cards stay (issue #770).
+ */
+export function dropsAgingCliffs(args: { thisSeasonOnly?: boolean; seasonClock?: SeasonClock | null }): boolean {
+  const t = args.seasonClock?.seasonType;
+  return !!args.thisSeasonOnly && (t === "regular" || t === "post");
+}
+
+/** One player's windows for this league: aging-cliff windows go when `dropsAgingCliffs`; a player left with none is dropped. */
+export function keepForLeague(
+  ctx: InflectionContext | null,
+  args: { thisSeasonOnly?: boolean; seasonClock?: SeasonClock | null },
+): InflectionContext | null {
+  if (!ctx || !dropsAgingCliffs(args)) return ctx;
+  const resolutions = ctx.resolutions.filter((r) => !r.window.startsWith("aging_cliff_"));
+  return resolutions.length ? { ...ctx, resolutions } : null;
 }
 
 /** The league's reception scoring as the rookie card labels it. */

@@ -287,6 +287,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: re-deriving an opportunity direction inline in a resolver, or re-implementing the snap-share / target trend (use `readOpportunity`). One signal builder, consumed by every aging window.
 - **Bug class avoided**: aging-cliff cards that rendered `data_missing` for role even though the snap-share / target data was sitting in the `/stats` feed we already fetch (the "data right" Stage 1 gap). Locked by `evals/inflection.test.ts`.
 
+### Inflection cards by league type (one-season leagues drop aging cards in-season)
+
+- **Canonical**: `keepForLeague(ctx, { thisSeasonOnly, seasonClock })` and `dropsAgingCliffs(args)` in `src/lib/engine/inflection/from-snapshot.ts`, applied inside `buildInflectionsFromSnapshot` (arg `thisSeasonOnly`, from `isThisSeasonOnly(league)`).
+- **Rule**: in a redraft or best-ball league during the regular season or playoffs, `aging_cliff_*` windows are dropped (a career age curve answers a dynasty question). Rookie and injury windows stay. Preseason, offseason and every dynasty or keeper league keep all windows.
+- **Consumers**: the league page and Coach (`coach/build-prompt.ts`), so both show the same cards.
+- **Anti-pattern**: filtering inflection cards by league type in a surface.
+- **Bug class avoided**: issue #770 (2026-12-15): Imaginary Football (redraft, week 15) showed career aging-cliff cards. Locked by `evals/one-season-aging-cards.test.ts` (real-league snapshot).
+
 ### Route participation (WR / TE, per-season nflverse proxy)
 
 - **Canonical**: `buildRouteParticipation(season, xwalk)` (fetch + aggregate) and `aggregateRouteParticipation(rows, xwalk, minTeamDropbacks?)` (the pure half) in `src/lib/signals/nflverse.ts`.
