@@ -43,7 +43,7 @@ const CASES: Array<{ q: string; reply: string; keep: string }> = [
     q: "Chris wants Stroud. What should I ask for?",
     reply:
       "You're really asking whether Stroud is worth more to Chris than to you. Yes: Chris holds your 2027 1st, so every loss you take helps him.\n\nAsk for his 2028 1st and a starter.",
-    keep: "Yes: Chris holds your 2027 1st, so every loss you take helps him.",
+    keep: "Is Stroud worth more to Chris than to you? Yes: Chris holds your 2027 1st, so every loss you take helps him.",
   },
   {
     q: "Should I start Barkley over Cameron?",
@@ -58,7 +58,7 @@ const CASES: Array<{ q: string; reply: string; keep: string }> = [
   {
     q: "Is this trade fair?",
     reply: "**The real question is** whether you are contending. You are not, so sell.",
-    keep: "You are not, so sell.",
+    keep: "Are you contending? You are not, so sell.",
   },
 ];
 
@@ -101,6 +101,17 @@ async function main() {
   check("QA case: only the framing sentence goes, 10.3 and the Pollard answer stay", mixedOut.removed.length === 1 && mixedOut.text === "Barkley projects 10.3 points; start him.\n\nYou asked about Pollard too: hold him.", JSON.stringify(mixedOut));
   check("a framing sentence with a number is left alone", !isStockFraming("The real question is whether 10.3 points beats 8.4."));
   check("a reply that is only a framing line is returned as is (never empty)", stripStockFraming("The question behind the question is timing.").text.length > 0);
+  // design-qa on #792: cutting the frame must never leave a bare answer with no subject.
+  for (const [inp, out] of [
+    ["You're really asking whether Stroud is worth more to Chris than to you. Yes: Chris holds your 2027 1st, so every loss you take helps him.", "Is Stroud worth more to Chris than to you? Yes: Chris holds your 2027 1st, so every loss you take helps him."],
+    ["**The real question is** whether you are contending. You are not, so sell.", "Are you contending? You are not, so sell."],
+  ] as const) {
+    check(`orphaned answer keeps its question: "${out.slice(0, 40)}"`, stripStockFraming(inp).text === out, stripStockFraming(inp).text);
+  }
+  const noForm = "Underneath, you're asking whether to sell now. No: hold until the offseason.";
+  const noFormOut = stripStockFraming(noForm);
+  check("no clean question form: reply left as written, still logged", noFormOut.text === noForm && noFormOut.removed.length === 1, JSON.stringify(noFormOut));
+  check("no reply opens with a bare answer after the strip", CASES.every((c) => !/^[*_\s]*(?:yes|no|you are not|he is)\b/i.test(stripStockFraming(c.reply).text) || /^He is/.test(c.keep)));
   check("isStockFraming on the reported phrase", isStockFraming("The question behind the question is whether you need a QB."));
 
   console.log("\n3. The shipped prompt no longer asks for it");
