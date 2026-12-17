@@ -196,7 +196,7 @@ export interface WaiverClaim {
 const DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Sleeper waiver settings to a label. waiver_type 2 = FAAB; waiver_day_of_week 0..6 (Mon..Sun). */
-export function waiverRuns(settings: Record<string, unknown> | null | undefined): { label: string | null; faab: boolean } {
+export function waiverRuns(settings: Record<string, unknown> | null | undefined): { label: string | null; faab: boolean; day: number | null } {
   const s = settings ?? {};
   const faab = Number(s.waiver_type) === 2;
   const d = Number(s.waiver_day_of_week);
