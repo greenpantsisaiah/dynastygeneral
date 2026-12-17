@@ -154,7 +154,9 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     : name === "Bubble" ? "The playoff cut is in doubt, so this week's result outweighs any long-term add."
     : "Only wins in the weeks left reach the playoffs; there is no next year to build for here.";
   const thin = thinRoom(l.builds?.find((b) => b.isMe));
-  const lever = l.kind === "best_ball" ? "Sleeper starts your top scorers, so the only lever is adding one" : "this week's lever is the lineup";
+  // A bye has no game and no lineup this week (#717, #780): the lever is the roster for the next game.
+  const bye = l.playoff?.status.kind === "bye";
+  const lever = l.kind === "best_ball" ? "Sleeper starts your top scorers, so the only lever is adding one" : bye ? "the roster is the lever this week, not the lineup" : "this week's lever is the lineup";
   let room: string;
   if (claim) {
     room = thin && claim.position === thin.pos
@@ -168,8 +170,9 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     // so the read claims only what that check proves: no claim clears the bar. Never "no free agent would
     // start" (design-qa on #759: Imaginary Football read that above Geno Smith 1.0 over Bryce Young).
     // Never "ride your starters": the lineup card above this plan can name start/sit changes the same week
-    // (QA 2026-12-16, Imaginary Football read "ride your starters" under "Make 2 changes").
-    room = `No waiver claim clears the bar this week${thin ? `, ${thin.pos} included` : ""}, so ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : "this week's lever is the lineup, not waivers"}.`;
+    // (QA 2026-12-16, Imaginary Football read "ride your starters" under "Make 2 changes"). A bye week has no
+    // lineup to set, so it says when the next game is instead (#780).
+    room = `No waiver claim clears the bar this week${thin ? `, ${thin.pos} included` : ""}, so ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : bye ? "your roster carries into your next game" : "this week's lever is the lineup, not waivers"}.`;
   } else {
     // No claim and no checked line: say only the lever, never a waiver fact the brief did not check.
     room = thin ? `${thin.pos} is your thinnest room; ${lever}${l.kind === "best_ball" ? " there" : ""}.` : `${lever.charAt(0).toUpperCase()}${lever.slice(1)}.`;
@@ -248,7 +251,11 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
   const opp = l.playoff?.opponent;
   // Named in the email, so two leagues never print one sentence twice.
   const where = named ? ` ${here}` : "";
-  const lineup = l.kind === "best_ball"
+  // A bye has no lineup to set this week (#717, #780); name the next game instead.
+  const next = l.playoff?.status.kind === "bye" ? (l.playoff.status.next ?? null) : null;
+  const lineup = l.playoff?.status.kind === "bye"
+    ? endSentence(`No lineup to set${where} this week${next ? `; your next game is ${next.final ? "the title game" : `round ${next.round}`}, week ${next.week}` : ""}`)
+    : l.kind === "best_ball"
     ? endSentence(`Sleeper sets your lineup${where}`)
     : endSentence(`${GAME_DAY_WEEKDAY}'s game-day email sets your lineup${opp ? ` against ${opp}` : where}`);
   if (hold) {
