@@ -31,6 +31,7 @@ import { countNoun } from "@/lib/voice/count-noun";
 import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
 import { SWAP_GAP_PTS } from "@/lib/email/game-day/lineup";
 import { ordinal } from "@/lib/strategy/posture/plan";
+import { chicagoParts } from "@/lib/decisions/week-clock";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -181,9 +182,14 @@ export interface WaiverClaim {
   startsThisWeek?: boolean;
   /** Value the add has over the drop (0-100 scale). */
   gain: number;
-  /** "Waivers run Wed" style label, or null when the league does not say. */
+  /** "Waivers run Wed" style label, or null when the league does not say. After this week's run (claimTiming): "Waivers ran Wed". */
   runsLabel: string | null;
+  /** FAAB league and the bid still counts for this week (false once this week's run is over). */
   faab: boolean;
+  /** Sleeper waiver_day_of_week (0..6, Mon..Sun), null for daily or unknown. Older saved claims lack it (waiverDayOf reads the label). */
+  waiverDay?: number | null;
+  /** This week's waiver run is over: the add is a free-agent add now, not a bid (claimTiming, issue #796). */
+  addNow?: boolean;
 }
 
 // Sleeper counts waiver_day_of_week from Monday: its default 2 clears Wednesday.
@@ -195,8 +201,54 @@ export function waiverRuns(settings: Record<string, unknown> | null | undefined)
   const faab = Number(s.waiver_type) === 2;
   const d = Number(s.waiver_day_of_week);
   const daily = Number(s.daily_waivers) === 1;
-  if (daily) return { label: "Waivers run daily", faab };
-  return { label: Number.isInteger(d) && d >= 0 && d <= 6 ? `Waivers run ${DAY[d]}` : null, faab };
+  if (daily) return { label: "Waivers run daily", faab, day: null };
+  const known = Number.isInteger(d) && d >= 0 && d <= 6;
+  return { label: known ? `Waivers run ${DAY[d]}` : null, faab, day: known ? d : null };
+}
+
+/**
+ * Sleeper processes a league's waivers overnight on its waiver day; by this
+ * hour (Chicago time) that day the run is over. A schedule fact, not a model.
+ */
+export const WAIVER_RUN_DONE_HOUR_CT = 6;
+
+/** The claim's waiver day: the stored field, else read back from its label (claims saved before #796). */
+export function waiverDayOf(c: Pick<WaiverClaim, "waiverDay" | "runsLabel">): number | null {
+  if (c.waiverDay != null) return c.waiverDay;
+  const m = /^Waivers run (\w{3})$/.exec(c.runsLabel ?? "");
+  const i = m ? DAY.indexOf(m[1]) : -1;
+  return i >= 0 ? i : null;
+}
+
+/**
+ * THE claim clock (issue #796): is this week's claim still a waiver bid, or
+ * has this week's run already happened, so the add is a free agent now?
+ *
+ * The claim week starts Tuesday (the brief's day, Chicago time). A weekly
+ * run on day d is over once the clock passes d at WAIVER_RUN_DONE_HOUR_CT
+ * inside that week (Tuesday through Monday). After the run a bid would
+ * process next week, so every surface says "add now" instead of "bid". Daily or
+ * unknown waivers keep the claim as it is. Idempotent.
+ */
+export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel" | "faab" | "addNow">>(c: C, now: Date | null | undefined): C {
+  if (!now || c.addNow) return c;
+  const d = waiverDayOf(c);
+  if (d == null) return c;
+  const { weekday, hour } = chicagoParts(now);
+  const today = DAY.indexOf(weekday);
+  if (today < 0) return c;
+  // Offsets from Tuesday (0) through Monday (6).
+  const sinceTue = (today - 1 + 7) % 7;
+  const runAt = (d - 1 + 7) % 7;
+  const over = runAt < sinceTue || (runAt === sinceTue && hour >= WAIVER_RUN_DONE_HOUR_CT);
+  if (!over) return c;
+  return { ...c, waiverDay: d, runsLabel: `Waivers ran ${DAY[d]}`, faab: false, addNow: true };
+}
+
+/** The action chip a claim card prints beside its waiver label: a bid before the run, an add after it. */
+export function claimActionChip(c: Pick<WaiverClaim, "faab" | "addNow">): string | null {
+  if (c.addNow) return "Free agent: add now";
+  return c.faab ? "Bid: your call" : null;
 }
 
 export function waiverClaims(args: {
@@ -429,6 +481,7 @@ export function waiverClaims(args: {
         pickReason: hole?.c.id === add.id ? hole.reason : null,
         runsLabel: runs.label,
         faab: runs.faab,
+        waiverDay: runs.day,
       },
       pool,
       addV,

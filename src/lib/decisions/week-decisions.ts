@@ -35,7 +35,7 @@ import { lineupVoices } from "@/lib/roster/drop-voices";
 import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/lib/decisions/emailed";
 import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
-import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { claimTiming, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 
 export interface WeekInputs {
@@ -160,7 +160,9 @@ export function composeWeekDecisions(args: {
     // Same rule as the email: a trade whose trade-by time has passed is gone.
     now: args.now,
   });
-  const pinnedRaw = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  const pinnedEmailed = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  // An emailed claim was timed on Tuesday; read on Thursday it is an add now, not a bid (#796).
+  const pinnedRaw = { ...pinnedEmailed, claims: (pinnedEmailed.claims ?? []).map((c) => claimTiming(c, args.now)) };
   // The drop analysts re-read against this week's lineup (OR35): a saved or live
   // dissent never argues to cut a player the lineup card beside it plays.
   const playing = args.lineups?.playing;
