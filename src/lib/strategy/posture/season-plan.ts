@@ -61,7 +61,7 @@ export function titleField(args: {
  * THE title-rank clause for both lines of a card (leadLine, fieldLine), one
  * rule for a tie at any place (#773: "you have the tied for the 2nd-best
  * title chance"): "you are tied for the 2nd-best title chance with X; Y has
- * the best", "you have the best title chance; Y is next".
+ * the best", "you have the best title chance; Y has the next best".
  */
 export function titleRankClause(f: TitleField, where?: string): string {
   const words = `${titleRankWords(f.standing).replace(/chance$/, "title chance")}${where ? ` ${where}` : ""}`;
@@ -71,7 +71,7 @@ export function titleRankClause(f: TitleField, where?: string): string {
     ? `you are ${ties.length ? words.replace(/^tied\b/, `tied ${tiedWithWords(ties)}`) : words}`
     : `you have the ${words}`;
   const fav = f.favorite;
-  const rival = !fav || (f.standing.rank === 1 && f.standing.tied > 0) ? "" : f.standing.rank === 1 ? `; ${fav.label} is next` : `; ${fav.label} has the best`;
+  const rival = !fav || (f.standing.rank === 1 && f.standing.tied > 0) ? "" : f.standing.rank === 1 ? `; ${fav.label} has the next best` : `; ${fav.label} has the best`;
   return `${mine}${rival}`;
 }
 
@@ -169,7 +169,10 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     // The checked line says what waivers hold (often a free agent just under the 2-point projection edge),
     // so the read claims only what that check proves: no claim clears the bar. Never "no free agent would
     // start" (design-qa on #759: Imaginary Football read that above Geno Smith 1.0 over Bryce Young).
-    room = `No waiver claim clears the bar this week${thin ? `, ${thin.pos} included` : ""}, so ride your starters: ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : bye ? "they carry into your next game" : "this week's lever is the lineup, not waivers"}.`;
+    // Never "ride your starters": the lineup card above this plan can name start/sit changes the same week
+    // (QA 2026-12-16, Imaginary Football read "ride your starters" under "Make 2 changes"). A bye week has no
+    // lineup to set, so it says when the next game is instead (#780).
+    room = `No waiver claim clears the bar this week${thin ? `, ${thin.pos} included` : ""}, so ${l.kind === "best_ball" ? "Sleeper starts your top scorers each week" : bye ? "your roster carries into your next game" : "this week's lever is the lineup, not waivers"}.`;
   } else {
     // No claim and no checked line: say only the lever, never a waiver fact the brief did not check.
     room = thin ? `${thin.pos} is your thinnest room; ${lever}${l.kind === "best_ball" ? " there" : ""}.` : `${lever.charAt(0).toUpperCase()}${lever.slice(1)}.`;

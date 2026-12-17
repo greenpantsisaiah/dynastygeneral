@@ -7,6 +7,7 @@
  * Moved verbatim from src/app/api/coach/[leagueId]/route.ts (2026-12-04).
  */
 
+import { isThisSeasonOnly } from "@/lib/email/build-brief";
 import { recordLabel, sortedStandings, standingLabel } from "@/lib/strategy/standings";
 import { flagOn } from "@/lib/flags/server";
 import { __dumpAllPlayers, humanize, resolvePlayers } from "@/lib/players/cache";
@@ -1464,6 +1465,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           seasonType: coachNflState?.season_type ?? null,
           week: coachNflState?.week != null ? Number(coachNflState.week) : null,
         },
+        thisSeasonOnly: isThisSeasonOnly(league),
       });
     } catch (err) {
       console.error("[coach:inflections]", err);

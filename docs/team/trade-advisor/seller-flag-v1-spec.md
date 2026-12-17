@@ -39,7 +39,7 @@ v1 combines these with a hand-set logistic (weights written here before data, th
 
 ## Logging
 
-`shadow_weekly` only until provisional. Rows go to the `prediction_log` ledger (migration 0019, decision #93). No user sees a seller flag until provisional.
+`shadow_weekly` only until provisional. Rows go to the `prediction_log` ledger (migration 0024, decision #93). No user sees a seller flag until provisional.
 
 ## What the user sees, once provisional (behind a flag)
 

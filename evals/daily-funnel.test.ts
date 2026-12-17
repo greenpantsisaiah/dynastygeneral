@@ -200,7 +200,32 @@ check("no Stripe -> paid null + note", noStripe.days.every((d) => d.paid_new == 
 const md = renderDailyMarkdown(f);
 check("leads with yesterday", md.startsWith("**Daily growth stats, Fri Dec 4**"), md.slice(0, 60));
 check("names signups, Pro starts, visits, email", ["Signups:", "Pro starts:", "Visits:", "Email performance"].every((s) => md.includes(s)));
-check("brief open rate printed", md.includes("| Tuesday brief | 2 | 1 (50%) | 1 (50%) |"), md);
+check("brief open rate printed", md.includes("| Tuesday brief | 2 | 1 (50%) | 1 (50%) | not collecting |"), md);
+
+// --- issue #635: our own arrivals count beside Resend's clicks, and the tracking line
+const clickRow = (user_id: string, source: string, day = "2026-12-01", hh = "14:00") => ({ created_at: D(day, hh), user_id, event: "email_open_click", source });
+const withClicks = buildDailyFunnel({
+  ...base,
+  emailClicks: [
+    clickRow("u3", "email_brief"),
+    clickRow("u3", "email_brief", "2026-12-02"), // same person twice: counted once
+    clickRow("old", "email_brief"),
+    clickRow("t1", "email_brief"), // test account: excluded
+    clickRow("u1", "email_welcome", "2026-12-04", "18:30"),
+    { created_at: D("2026-12-04", "18:40"), user_id: "u1", event: "home_view", source: "email_welcome" }, // not a click
+  ],
+});
+const cBrief = withClicks.email.find((e) => e.type === "weekly_brief")!;
+check("our count: brief arrivals are distinct real people", cBrief.came_to_app === 2, cBrief);
+check("our count: welcome arrival counted, game day 0", withClicks.email.find((e) => e.type === "welcome")!.came_to_app === 1 && withClicks.email.find((e) => e.type === "game_day")!.came_to_app === 0, withClicks.email);
+const mdClicks = renderDailyMarkdown(withClicks);
+check("report prints both click counts side by side", mdClicks.includes("| Email | Sent | Opened | Clicked (Resend) | Came to the app (our pages) |") && mdClicks.includes("| Tuesday brief | 2 | 1 (50%) | 1 (50%) | 2 (100% of sent) |"), mdClicks);
+check("report says Resend tracking is verified when it is", mdClicks.includes("Resend click tracking: verified"), mdClicks);
+check("unreadable product_events prints not collecting, never 0", buildDailyFunnel({ ...base, emailClicks: null }).email.every((e) => e.came_to_app == null));
+check("missing table renders not collecting", renderDailyMarkdown(buildDailyFunnel({ ...base, emailClicks: null })).includes("| not collecting |"));
+const mdPendClicks = renderDailyMarkdown(buildDailyFunnel({ ...base, tracking: pend.tracking, emailClicks: [clickRow("u3", "email_brief")] }));
+check("unverified tracking: says so, Resend column not tracked, our count still printed", mdPendClicks.includes("Resend clicks not tracked until links DNS verifies.") && /\| Tuesday brief \| 2 \| not tracked \| not tracked \| 1 \(50% of sent\) \|/.test(mdPendClicks) && !mdPendClicks.includes("(0%)"), mdPendClicks);
+check("unreadable tracking status is named", renderDailyMarkdown(buildDailyFunnel({ ...base, tracking: null })).includes("Resend click tracking: status could not be read today."));
 check("today so far row", md.includes("Sat Dec 5 (so far)"));
 check("no email address or id in report", !/@/.test(md) && !md.includes("u1"));
 check("no em dash", !md.includes("—"));

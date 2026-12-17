@@ -43,8 +43,6 @@ const GAMES_CSV = join(__dirname, "fixtures", "real-leagues", "nflverse-games-20
 const KNOWN_OPEN: Record<string, string> = {
   // #780: Coach has no bracket field, so it cannot say what the brief, /home and the league page say in a bracket week.
   "playoff weeks: Coach carries the brief's bracket state (status and title odds)": "#324 (Coach slice, not yet built)",
-  // #770: redraft and best-ball teams still get career aging-cliff cards in the playoffs.
-  "playoff weeks: a one-season league gets no career aging card in Coach (page shares the builder)": "PR #775",
 };
 
 let passed = 0;

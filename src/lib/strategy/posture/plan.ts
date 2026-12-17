@@ -87,8 +87,19 @@ export function planMeans(category: PostureCategory): string {
  * win the league, against an average team's 8%."). A flipped plan never
  * prints the ranks definition beside ranks that contradict it (#615).
  */
-export function planMeansFor(posture: { category: PostureCategory; season_reason?: string | null }): string {
-  return posture.season_reason ? `${planName(posture.category)} this season: ${posture.season_reason}.` : planMeans(posture.category);
+export function planMeansFor(posture: { category: PostureCategory; season_reason?: string | null; season_decided?: boolean }): string {
+  return posture.season_reason ? `${seasonSetLine(posture.category, posture.season_reason, posture.season_decided)}.` : planMeans(posture.category);
+}
+
+/**
+ * THE lead for a plan this season set, no closing period. A title race:
+ * "Contender this season: 25% to win the league ...". A decided season
+ * (#258): "Patient build: this season is decided (out of the title bracket)
+ * and you are 2nd in future picks, so the plan is next season" (design-qa on
+ * #776: "Patient build this season: out of ..." read as this season's plan).
+ */
+export function seasonSetLine(category: PostureCategory, reason: string, decided?: boolean): string {
+  return decided ? `${planName(category)}: ${reason}` : `${planName(category)} this season: ${reason}`;
 }
 export function planJob(category: PostureCategory): string {
   return PLAN_JOB[category];
@@ -263,6 +274,7 @@ export function planMap(totalTeams: number): PlanMapCell[] {
 export function mapPlacement(p: {
   category: PostureCategory;
   seasonReason: string | null;
+  seasonDecided?: boolean;
   valueRank: number | null;
   futureRank: number | null;
   totalTeams: number;
@@ -271,13 +283,14 @@ export function mapPlacement(p: {
   const cellOf = (c: PostureCategory): PostureCategory => (c === "teardown" ? "rebuilder" : c);
   if (p.seasonReason && p.valueRank != null && p.futureRank != null) {
     const ranks = postureFromRanks({ valueRank: p.valueRank, futureRank: p.futureRank, totalTeams: p.totalTeams, recentChampion: p.recentChampion }).category;
-    if (cellOf(ranks) !== cellOf(p.category)) return { plan: cellOf(ranks), note: `${planName(p.category)} this season` };
+    if (cellOf(ranks) !== cellOf(p.category)) return { plan: cellOf(ranks), note: `${planName(p.category)} ${p.seasonDecided ? "for next season" : "this season"}` };
   }
   return { plan: cellOf(p.category), note: p.category === "teardown" ? planName("teardown") : null };
 }
 
 /** What a plan is read from, printed under the plan (league page card footer). */
-export function planSourceLine(seasonReason: string | null): string {
+export function planSourceLine(seasonReason: string | null, decided?: boolean): string {
+  if (seasonReason && decided) return "This season is decided, so your future pick rank sets this plan; your roster value rank is shown for reference. Recomputed weekly.";
   return seasonReason
     ? "This season's chance to win the title sets this plan; your roster value and pick ranks are shown for reference. Recomputed weekly."
     : "Read from your roster value rank and future pick rank, recomputed weekly.";

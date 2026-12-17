@@ -40,6 +40,7 @@ import {
 } from "../landing/message-test";
 import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, dollarsOf, PAYING_STATUSES, TRIAL_STATUSES, type PaidRow, type PaidSummary } from "./paid";
 import { countNoun } from "@/lib/voice/count-noun";
+import type { EmailSource, ProductEventRead } from "./product-events";
 
 const DAY_MS = 86_400_000;
 /** A Resend row belongs to the notifications row for the same person sent within this window. */
@@ -47,6 +48,12 @@ export const MATCH_WINDOW_MS = 10 * 60_000;
 
 export type EmailType = "weekly_brief" | "game_day" | "welcome";
 export const EMAIL_TYPES: EmailType[] = ["weekly_brief", "game_day", "welcome"];
+/** The `src=` tag each email puts on its links (link-source.ts), so our own pages can count arrivals from it. */
+export const EMAIL_SOURCE: Record<EmailType, EmailSource> = {
+  weekly_brief: "email_brief",
+  game_day: "email_game_day",
+  welcome: "email_welcome",
+};
 const EMAIL_LABEL: Record<EmailType, string> = {
   weekly_brief: "Tuesday brief",
   game_day: "Game day",
@@ -103,6 +110,13 @@ export type DailyFunnelInput = {
   checkouts: CheckoutRow[] | null;
   offerOpen: boolean;
   /**
+   * `product_events` rows with event `email_open_click` over the span (issue
+   * #635): our own count of people who reached a signed-in page from an email
+   * link, independent of Resend's click tracking. null = table unreadable;
+   * omitted = not loaded.
+   */
+  emailClicks?: ProductEventRead[] | null;
+  /**
    * First moment funnel visits, form steps, campaigns and message-test arms
    * count (default FUNNEL_CLEAN_SINCE, issue #639). Tests pass 0.
    */
@@ -140,6 +154,12 @@ export type EmailEngagement = {
   tracked: number;
   opened: number | null;
   clicked: number | null;
+  /**
+   * Real accounts our own pages saw arrive from this email's links
+   * (`product_events` email_open_click by `src`, issue #635). Distinct
+   * people, not page loads. null = not collecting.
+   */
+  came_to_app: number | null;
 };
 
 /** One campaign's form steps over the report span (issue #461). */
@@ -298,6 +318,15 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     if (r.last_event && OPENED.has(r.last_event)) e.opened++;
     if (r.last_event === "clicked") e.clicked++;
   }
+  // Our own arrivals count (#635): one row per person per email type.
+  const arrivals = new Map<string, Set<string>>();
+  for (const c of input.emailClicks ?? []) {
+    if (c.event !== "email_open_click" || !c.user_id || !c.source || !realIds.has(c.user_id)) continue;
+    if (!inWin(Date.parse(c.created_at), span)) continue;
+    const set = arrivals.get(c.source) ?? new Set<string>();
+    set.add(c.user_id);
+    arrivals.set(c.source, set);
+  }
   const email: EmailEngagement[] = EMAIL_TYPES.map((type) => {
     const e = eng.get(type)!;
     const known = input.resend != null && trackingLive;
@@ -307,6 +336,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       tracked: e.tracked,
       opened: known ? e.opened : null,
       clicked: known && input.tracking?.click ? e.clicked : null,
+      came_to_app: input.emailClicks ? (arrivals.get(EMAIL_SOURCE[type])?.size ?? 0) : null,
     };
   });
 
@@ -434,6 +464,13 @@ const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"
 /** "2026-12-04" -> "Fri Dec 4". */
 /** What a live subscription's status adds after its plan in "Who is paying"; a paid-up one adds nothing. */
 const STATUS_NOTE: Record<string, string> = { trialing: ", in free trial", past_due: ", past due" };
+
+/** Whether Resend's click column can be read at all (#635). */
+export function trackingLine(t: TrackingStatus | null): string {
+  if (!t) return "Resend click tracking: status could not be read today.";
+  if (t.subdomain_status === "verified" && t.click) return "Resend click tracking: verified, so the Clicked column is real.";
+  return "Resend clicks not tracked until links DNS verifies.";
+}
 
 export function dayName(day: string): string {
   const d = new Date(`${day}T12:00:00Z`);
@@ -571,10 +608,12 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     // device, inside an app's browser, and did it take the no-email path.
     // Shown once migration 0023 rows exist, so an old database never prints
     // a column of zeros that reads as "nobody stayed".
-    const detail = f.campaigns.some((c) => c.engaged || c.phone || c.in_app || c.lookups);
+    const detail = f.campaigns.some((c) => c.engaged || c.phone || c.in_app || c.lookups || c.scouted || c.scout_results);
     if (detail) {
-      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Tapped sign up | Looked up, no email | Results |`);
-      L.push("|---|---|---|---|---|---|---|---|---|");
+      // Scouted a league / Saw the email ask (#778): where the scout ad leaks,
+      // before the username lookup or after the scouted league rendered.
+      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Tapped sign up | Looked up, no email | Results |`);
+      L.push("|---|---|---|---|---|---|---|---|---|---|---|");
     } else {
       L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
       L.push("|---|---|---|---|---|");
@@ -582,7 +621,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
       L.push(
         detail
-          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
+          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.scouted} | ${c.scout_results} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
           : `| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`,
       );
     }
@@ -611,13 +650,20 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   L.push("");
   L.push("**Email performance, last 7 days**");
   L.push("");
-  L.push("| Email | Sent | Opened | Clicked |");
-  L.push("|---|---|---|---|");
+  L.push(trackingLine(f.tracking));
+  L.push("");
+  // Two independent counts side by side (#635): Resend's click, and people our
+  // own signed-in pages saw arrive from that email's links.
+  L.push("| Email | Sent | Opened | Clicked (Resend) | Came to the app (our pages) |");
+  L.push("|---|---|---|---|---|");
   for (const e of f.email) {
     const opened = e.opened == null ? "not tracked" : `${e.opened} (${pct(e.opened, e.tracked)})`;
     const clicked = e.clicked == null ? "not tracked" : `${e.clicked} (${pct(e.clicked, e.tracked)})`;
-    L.push(`| ${EMAIL_LABEL[e.type]} | ${e.sent} | ${opened} | ${clicked} |`);
+    const came = e.came_to_app == null ? "not collecting" : `${e.came_to_app} (${pct(e.came_to_app, e.sent)} of sent)`;
+    L.push(`| ${EMAIL_LABEL[e.type]} | ${e.sent} | ${opened} | ${clicked} | ${came} |`);
   }
+  L.push("");
+  L.push("Came to the app counts people, once each, who reached a signed-in page from that email's links; a reader who taps and never signs in is not in it.");
   L.push("");
   L.push("**7-day trend**");
   L.push("");

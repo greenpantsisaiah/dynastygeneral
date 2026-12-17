@@ -19,6 +19,7 @@ import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { BuildMap } from "@/components/home/build-map";
 import { ScoutEmailAsk } from "@/components/scout/scout-email-ask";
+import { ScoutResultBeacon } from "@/components/scout/scout-result-beacon";
 import { OffseasonCard, RoomGrid, ScoutOpponents, ScoutProblem, TeamScoutCard } from "@/components/scout/league-scout-view";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { getNflState } from "@/lib/sleeper";
@@ -144,6 +145,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
         <p className="text-base text-muted">This league did not load. Pick another above, or try again in a minute.</p>
       ) : (
         <>
+          <ScoutResultBeacon />
           <p className="text-sm text-muted">
             Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
           </p>
