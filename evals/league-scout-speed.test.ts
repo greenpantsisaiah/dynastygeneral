@@ -61,7 +61,9 @@ async function main() {
   if (!res.ok || !res.scout) throw new Error("scout did not load");
   const id = res.picked;
   const rosters = starts.find((s) => s.path === `/league/${id}/rosters`);
-  const history = starts.find((s) => s.path === `/league/${id}`);
+  // getLeague(id) is read twice: by the draft state (early on main too) and by the
+  // champion-history walk. The last one is the walk's.
+  const history = starts.filter((s) => s.path === `/league/${id}`).at(-1);
   check("the roster fetch ran", !!rosters);
   check("the champion-history walk ran", !!history);
   if (rosters && history) {
