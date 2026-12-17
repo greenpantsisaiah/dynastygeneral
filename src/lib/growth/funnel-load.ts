@@ -10,6 +10,7 @@ import { isMissingTableError, isSchemaBehindError } from "@/lib/growth/funnel";
 import { getStripe } from "@/lib/stripe/client";
 import type { CheckoutRow, ResendRow } from "./daily-funnel";
 import type { PaidRow } from "./paid";
+import type { ProductEventRead } from "./product-events";
 import type { CoachMessage, EmailSendRow, FunnelEventRow, FunnelUser } from "./weekly-funnel";
 
 const PAGE = 1000;
@@ -89,6 +90,22 @@ export function loadCoach(admin: Admin, since: string) {
 export function loadSends(admin: Admin, since: string) {
   return fetchAll<EmailSendRow>((a, b) =>
     admin.from("notifications").select("user_id, kind, status, sent_at").gte("sent_at", since).order("sent_at").range(a, b),
+  );
+}
+
+/**
+ * Arrivals from email links on our own pages (`product_events`
+ * email_open_click, issue #635). null when the table is missing.
+ */
+export function loadEmailClicks(admin: Admin, since: string) {
+  return fetchAll<ProductEventRead>((a, b) =>
+    admin
+      .from("product_events")
+      .select("created_at, user_id, event, source")
+      .eq("event", "email_open_click")
+      .gte("created_at", since)
+      .order("created_at")
+      .range(a, b),
   );
 }
 
