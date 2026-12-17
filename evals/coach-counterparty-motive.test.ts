@@ -52,7 +52,7 @@ async function main() {
   check("the pick is the 2027 1st at 1.01 by current standings", chris?.picks[0]?.pick === "2027 1st" && chris?.picks[0]?.projected_slot === "1.01", JSON.stringify(chris?.picks[0]));
   check("priced at the early band", chris?.picks[0]?.value_now === 40);
   check("the motive names the gain per loss and says asks come from other assets", !!chris && /early instead of mid is worth about 12/.test(chris.motive) && /other assets/.test(chris.motive), chris?.motive);
-  check("the motive has no em dash", !chris?.motive.includes("—"));
+  check("the motive has no em dash", !chris?.motive.includes("\u2014"));
 
   const bad = [
     "Ask Chris for your 2027 1st back plus a 2nd.",

@@ -227,7 +227,7 @@ export function roundsYouHold(args: {
 export function ownPickAskCorrection(hits: PickStake[], holderName: (pick: PickStake) => string): string {
   if (hits.length === 0) return "";
   const lines = hits.map(
-    (p) => `${holderName(p)} holds your ${p.pick}${p.projected_slot ? ` (${p.projected_slot} by current standings)` : ""} and gains when you lose, so they will not trade it back.`,
+    (p) => `${holderName(p)} holds your ${p.pick}${p.projected_slot ? ` (${p.projected_slot} by current standings)` : ""} and gains when you lose, so getting it back costs more than it is worth to you.`,
   );
-  return `\n\nCorrection: ${lines.join(" ")} Ask from their other players and picks instead, and price in that a deal that costs you points this season is worth more to them.`;
+  return `\n\nCorrection: ${lines.join(" ")} Ask from their other players and picks; a deal that costs you points this season is worth more to them than its player value.`;
 }
