@@ -191,6 +191,13 @@ export type EnrichedPlayerOptions = {
    */
   rosterContext?: HumanPlayer[];
   /**
+   * Every NFL player with a depth-chart slot (`nflRoomContext`). The rookie
+   * card counts the established players in his NFL room from this, the same
+   * count in every league (#797). Absent = the rookie room falls back to
+   * `rosterContext`.
+   */
+  nflRoomContext?: HumanPlayer[];
+  /**
    * FantasyCalc format args used to fetch `valueMap` when no map / lookup
    * is provided. Optional: when absent and no other value source is set,
    * `value` resolves to null with a `not_provided` flag.
@@ -307,6 +314,9 @@ export async function resolveEnrichedPlayers(
   const teamPosIndex = args.rosterContext
     ? buildTeamPosIndex(args.rosterContext)
     : null;
+  const nflRoomIndex = args.nflRoomContext
+    ? buildTeamPosIndex(args.nflRoomContext)
+    : null;
 
   for (const id of ids) {
     const sp = playersMap.get(id);
@@ -414,6 +424,9 @@ export async function resolveEnrichedPlayers(
             teamPosIndex.get(`${human.team ?? ""}:${position}`) ?? []
           ).filter((p) => p.id !== human.id)
         : [];
+      const nflRoom = nflRoomIndex
+        ? (nflRoomIndex.get(`${human.team ?? ""}:${position}`) ?? []).filter((p) => p.id !== human.id)
+        : null;
       const prevStat = args.prevSeasonStats?.get(id);
       const prevPrevStat = args.prevPrevSeasonStats?.get(id);
       const career = args.careerUsage?.get(id);
@@ -428,6 +441,7 @@ export async function resolveEnrichedPlayers(
       inflectionInputs = buildInflectionInputsFromHumanPlayer({
         player: human,
         sameTeamSamePosition,
+        nflRoom,
         prevSeasonCarries: prevStat?.carries ?? null,
         prevSeasonTargets: prevStat?.targets ?? null,
         prevPrevSeasonCarries: prevPrevStat?.carries ?? null,

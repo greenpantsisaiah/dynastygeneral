@@ -197,6 +197,12 @@ export type InflectionInputs = {
     years_exp: number | null;
     is_rookie: boolean;
   }>;
+  // The NFL room from Sleeper's depth charts (same team, same position,
+  // every player with a depth slot, rostered in this league or not). The
+  // rookie card counts established players ahead of him from this, so one
+  // rookie reads one room in every league (#797). Absent = fall back to
+  // same_team_same_position.
+  nfl_room?: Array<{ player_id: string; years_exp: number | null }> | null;
   // Draft pick number (overall, 1-262) when available. Surfaces draft
   // capital for rookies.
   draft_pick_overall: number | null;

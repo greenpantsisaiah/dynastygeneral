@@ -6,7 +6,7 @@
  */
 
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
-import { humanize, type HumanPlayer } from "@/lib/players/cache";
+import { humanize, nflRoomContextOrNone, type HumanPlayer } from "@/lib/players/cache";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 import type { PlayerSeasonStats } from "@/lib/players/season-stats";
 import { resolveInflections } from "./index";
@@ -137,6 +137,8 @@ export async function buildInflectionsFromSnapshot(args: {
     careerUsage,
     draftPickByPlayerId: draftPickByPlayerId ?? new Map(),
     rosterContext: allHumans,
+    // The rookie room count reads the NFL depth chart, not this league (#797).
+    nflRoomContext: await nflRoomContextOrNone(),
     // The cards read Sleeper usage first; the signal tables only refine a
     // few rows. A table that can't be read (no Supabase client in an eval
     // or a test, an outage) reads as no rows here instead of throwing the

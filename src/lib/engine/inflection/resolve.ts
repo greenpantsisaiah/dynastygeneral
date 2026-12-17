@@ -46,7 +46,7 @@ const AGING_QB_COMPARATORS = stripSource(AGING_QB_SOURCED);
 const POST_INJURY_COMPARATORS = stripSource(POST_INJURY_SOURCED);
 
 import { splitPcts } from "./split-pct";
-import { ordinal as ordinalOf, productionSplit, ROLE_SNAP_SHARE, SMALL_ROLE_SNAP_SHARE } from "./rookie-season";
+import { ordinal as ordinalOf, productionSplit, ROLE_SNAP_SHARE, seasonDecidedRead, SMALL_ROLE_SNAP_SHARE } from "./rookie-season";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -765,7 +765,9 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     });
   }
 
-  const established = p.same_team_same_position.filter(
+  // The NFL room, one count in every league (#797); the league's rosters only
+  // when no depth-chart read reached the card.
+  const established = (p.nfl_room ?? p.same_team_same_position).filter(
     (other) =>
       other.player_id !== p.player_id &&
       other.years_exp != null &&
@@ -850,7 +852,8 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   const pB = 1 - pA;
   // Comparators are keyed by the rookie's own position and draft tier; a
   // position or tier with none curated shows none (never the WR list).
-  const rookieComps = compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
+  // A decided season is no breakout-or-bust race: no examples of one (#797).
+  const rookieComps = prod?.decided ? [] : compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
   const preSplit = splitPcts(pre.pA, pre.pB);
   const nowSplit = splitPcts(pA, pB);
   const inSeasonRead = season
@@ -860,7 +863,16 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
         rank_line: season.rank_line,
         preseason_read: `Preseason read: ${preSplit.a}% Year-1 breakout, ${preSplit.b}% slow start / bust.`,
         current_read: prod
-          ? `Read now, counting his season: ${nowSplit.a}% Year-1 breakout, ${nowSplit.b}% slow start / bust.`
+          ? prod.decided
+            ? seasonDecidedRead({
+                gamesPlayed: season.games_played,
+                ppg: season.ppg,
+                line: season.line_ppg,
+                lineSlots: season.line_slots,
+                position: p.position,
+                why: p.injury_status && UNAVAILABLE_STATUSES.has(p.injury_status) ? statusPhrase(p.injury_status) : null,
+              })
+            : `Read now, counting his season: ${nowSplit.a}% Year-1 breakout, ${nowSplit.b}% slow start / bust.`
           : null,
       }
     : undefined;
@@ -877,7 +889,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       comparator_group: rookieGroupLabel(p.position, p.draft_pick_overall),
       in_season_read: inSeasonRead,
       headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read}`,
-      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
+      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read}${prod?.decided ? "" : " What would change the read: a change in his snap share or target volume."}`,
     };
   }
   return {

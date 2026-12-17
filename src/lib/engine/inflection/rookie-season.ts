@@ -246,7 +246,7 @@ export function productionSplit(
   },
   position: string,
   preseasonA: number,
-): { pA: number; pProd: number } | null {
+): { pA: number; pProd: number; decided: boolean } | null {
   const g = Math.max(0, season.games_played);
   const line = season.line_ppg;
   if (line == null) return null;
@@ -256,7 +256,7 @@ export function productionSplit(
   // Fewer than 3 games possible for the season resolves 0 as registered,
   // played or not (design-qa round 4: Ty Simpson, Out with no games, kept
   // his 39% preseason chance).
-  if (g + left < LINE_MIN_GAMES) return { pA: ODDS_FLOOR, pProd: ODDS_FLOOR };
+  if (g + left < LINE_MIN_GAMES) return { pA: ODDS_FLOOR, pProd: ODDS_FLOOR, decided: true };
   const x = g > 0 ? season.ppg : 0;
   if (x == null) return null;
   const m0 = line + (prior.sd / Math.sqrt(prior.k)) * probit(preseasonA);
@@ -275,7 +275,37 @@ export function productionSplit(
   // and games left ignore byes and injuries Sleeper has not listed yet, so
   // no read is a lock.
   const held = Math.min(Math.max(p, ODDS_FLOOR), 1 - ODDS_FLOOR);
-  return { pA: held, pProd: held };
+  // No games left (IR, or the regular season is over): the outcome is a fact,
+  // not a chance. The card says it in words (seasonDecidedRead), never as
+  // 5% / 95% odds that flip on a 0.1-point gap to one league's line (#797).
+  return { pA: held, pProd: held, decided: left === 0 };
+}
+
+/**
+ * The words for a rookie whose season is decided (`productionSplit` decided):
+ * where his season ends against this league's startable line, with the gap,
+ * and why nothing is left to play. Issue #797: Jadarian Price, IR at 6.8 a
+ * game, read "95% Year-1 breakout" in 777. (line 6.7) and "5%" in Finders
+ * Keepers (line 6.9) on the same frozen season.
+ */
+export function seasonDecidedRead(args: {
+  gamesPlayed: number;
+  ppg: number | null | undefined;
+  line: number | null | undefined;
+  lineSlots: number | null | undefined;
+  position: string;
+  /** "On IR", "Out": why no games are left; null once the regular season is over. */
+  why: string | null;
+}): string {
+  const lead = args.why ? `His season is decided (${args.why}, no games left)` : "His regular season is over";
+  const g = Math.max(0, args.gamesPlayed);
+  if (g < LINE_MIN_GAMES || args.ppg == null || args.line == null) {
+    return `${lead}: ${g === 0 ? "no games played" : `${g} ${g === 1 ? "game" : "games"} played`}, under the ${LINE_MIN_GAMES} a season read needs.`;
+  }
+  const gap = Math.round((args.ppg - args.line) * 10) / 10;
+  const where = args.lineSlots != null ? ` (the ${ordinal(args.lineSlots)} best rostered ${args.position})` : "";
+  const rel = gap === 0 ? "on" : `${Math.abs(gap).toFixed(1)} ${gap > 0 ? "over" : "under"}`;
+  return `${lead}: ${args.ppg.toFixed(1)} points a game ends ${rel} this league's startable line of ${args.line.toFixed(1)}${where}.`;
 }
 
 /**
