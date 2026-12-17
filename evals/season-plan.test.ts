@@ -174,6 +174,16 @@ async function main() {
       check(`${phase} · ${lg}: the league page card prints the email's plan name and rooms`, page.name === card.name && html.includes(page.name) && (!card.rooms || html.includes(card.rooms)) && html.includes('id="plan"'));
       check(`${phase} · ${lg}: the league page's move matches the brief's (same kind, same checked-waivers fact)`, page.move.kind === card.move.kind && (!seasonPlanHold(l) || claim || (page.move.text.includes("best unrostered") === card.move.text.includes("best unrostered"))), `${page.move.text} | ${card.move.text}`);
       check(`${phase} · ${lg}: the league page card has no Coach button (Coach does not read the season plan yet)`, !/Ask Coach/.test(html));
+      // QA 2026-12-16 (777., week 15): the page printed the checked-waivers card and then the plan's
+      // hold with the same paragraph, one above the other. When the page already shows the hold as a
+      // card, the plan names the call and the lineup, never the hold's reasoning again.
+      const hold = seasonPlanHold(l);
+      if (hold && !claim) {
+        const shown = buildSeasonPlan(l, { claim, hold, holdShown: true });
+        const why = /^No claim in .+?: ([\s\S]*)$/.exec(hold.line)?.[1] ?? hold.line;
+        const firstWhy = why.split(/[.;]/)[0].trim();
+        check(`${phase} · ${lg}: with the hold card on the page, the plan does not repeat its paragraph`, shown.move.kind === "hold" && !shown.move.text.includes(firstWhy) && /^Hold: no waiver claim/.test(shown.move.text) && !/this week this week/.test(shown.move.text), shown.move.text);
+      }
     }
   }
 
