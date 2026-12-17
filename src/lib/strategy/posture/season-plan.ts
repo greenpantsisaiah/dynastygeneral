@@ -241,7 +241,7 @@ export function roomsLine(build: Pick<TeamBuild, "rooms"> | null | undefined): s
   return `Strongest room: ${best.pos}, ${ordinal(best.rank)} of ${best.of}. Thinnest: ${thin.pos}, ${ordinal(thin.rank)} of ${thin.of}.`;
 }
 
-function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, named: boolean): SeasonPlanCard["move"] {
+function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, named: boolean, holdShown = false): SeasonPlanCard["move"] {
   const here = named ? `in ${l.leagueName.trim()}` : "in this league";
   if (isOver(name)) return { kind: "hold", text: `Hold: no move left ${here} this season.` };
   if (claim) {
@@ -262,6 +262,9 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     // One colon per sentence (design-qa on #759: "Hold: no claim in X: checked ..."): the hold's own
     // "No claim in X: why" becomes "no claim in X. Why".
     const m = /^No claim in (.+?): ([\s\S]*)$/.exec(hold.line);
+    // The league page already prints this hold as its own card: say the call, not the paragraph again
+    // (QA 2026-12-16: 777. printed the same Mendoza / Parkinson paragraph twice, one above the other).
+    if (holdShown) return { kind: "hold", text: `Hold: no waiver claim ${m ? `in ${m[1].replace(/ this week$/, "")}` : here} this week. ${lineup}` };
     const body = m ? `no claim in ${m[1]}. ${m[2].charAt(0).toUpperCase()}${m[2].slice(1)}` : `${hold.line.charAt(0).toLowerCase()}${hold.line.slice(1)}`;
     return { kind: "hold", text: `Hold: ${body.replace(/\.$/, "")}. ${lineup}` };
   }
@@ -273,7 +276,7 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
  * the email (topClaims) and `hold` its checked-waivers line, so the plan, the
  * claim card and /home name the same move.
  */
-export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | null; hold?: ClaimHold | null; /** This league's best claim when the cross-league cap left it out (rankedOutHolds): named as the hold. */ rankedOut?: ClaimHold | null; /** The email: generic sentences name the league, so two leagues never print one sentence twice. */ named?: boolean } = {}): SeasonPlanCard {
+export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | null; hold?: ClaimHold | null; /** This league's best claim when the cross-league cap left it out (rankedOutHolds): named as the hold. */ rankedOut?: ClaimHold | null; /** The email: generic sentences name the league, so two leagues never print one sentence twice. */ named?: boolean; /** The page already renders `hold` as its own card (HoldCard), so the move names the call without repeating the paragraph. */ holdShown?: boolean } = {}): SeasonPlanCard {
   const named = opts.named ?? false;
   const name = planName(l);
   return {
@@ -284,7 +287,7 @@ export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | n
     path: playoffPath(l.playoff, { numbers: false })?.line ?? null,
     rooms: isOver(name) ? null : roomsLine(l.builds?.find((b) => b.isMe)),
     // A claim the cross-league cap left out is this league's hold: it names the add and why it waits.
-    move: moveLine(l, name, opts.claim ?? null, opts.rankedOut ?? opts.hold ?? null, named),
+    move: moveLine(l, name, opts.claim ?? null, opts.rankedOut ?? opts.hold ?? null, named, !!opts.holdShown && !opts.rankedOut),
   };
 }
 
