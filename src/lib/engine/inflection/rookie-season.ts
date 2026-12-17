@@ -15,6 +15,7 @@ import {
 } from "@/lib/players/season-stats";
 import { describeRole } from "@/lib/players/opportunity-read";
 import { normCdf, PPG_PRIOR } from "@/lib/email/game-day/lineup";
+import { knownAbsenceGames } from "@/lib/strategy/verdict/from-sleeper";
 import type { InflectionInputs } from "./types";
 
 export type SeasonClock = {
@@ -182,14 +183,22 @@ export const NFL_REGULAR_WEEKS = 18;
  * a third of a game more, not all of them (design-qa round 3 on #743:
  * Robert Henry Jr., 0% of snaps, read 18%). Zero once the regular season is
  * over. Byes are not counted (slightly generous).
+ *
+ * A player Sleeper lists as IR, PUP, Out or suspended loses the games the
+ * known-absence rule says he misses (`knownAbsenceGames`, the season
+ * simulator's rule), before the played share. Incident #772: Jadarian Price,
+ * IR in week 15 at 6.8 points a game against a 6.9 line, read a 44% breakout
+ * because his four weeks left still counted.
  */
 export function gamesLeftThisSeason(
   clock: SeasonClock | null | undefined,
   gamesPlayed: number,
   teamGames?: number | null,
+  injuryStatus?: string | null,
 ): number {
   if (!clock || clock.seasonType !== "regular" || clock.week == null) return 0;
-  const weeks = Math.max(0, Math.min(NFL_REGULAR_WEEKS - clock.week + 1, 17 - gamesPlayed));
+  const open = Math.max(0, Math.min(NFL_REGULAR_WEEKS - clock.week + 1, 17 - gamesPlayed));
+  const weeks = Math.max(0, open - knownAbsenceGames(injuryStatus));
   const played = teamGames != null && teamGames > 0 ? Math.min(gamesPlayed / teamGames, 1) : 1;
   return weeks * played;
 }
@@ -263,7 +272,8 @@ export function productionSplit(
     p = 1 - normCdf((need - mu) / sd);
   }
   // Held inside 5..95: the card prints whole percents through splitPcts,
-  // and games left ignore byes and new injuries, so no read is a lock.
+  // and games left ignore byes and injuries Sleeper has not listed yet, so
+  // no read is a lock.
   const held = Math.min(Math.max(p, ODDS_FLOOR), 1 - ODDS_FLOOR);
   return { pA: held, pProd: held };
 }

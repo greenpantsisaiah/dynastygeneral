@@ -10,7 +10,7 @@
  */
 
 import type { PlanRead } from "./plan-read";
-import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, type PlanVerdict } from "./plan";
+import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, seasonSetLine, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotLabel } from "@/lib/players/future-picks";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
@@ -191,7 +191,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     stat.push(p.heldFirsts.length === 1 ? "One comes from another team, so its losses help you." : `${p.heldFirsts.length} come from other teams, so their losses help you.`);
   }
   if (category === "rebuilder" && p.keep.length) stat.push(`Young core: ${list(p.keep.map(person))}.`);
-  if (build && category !== "rebuilder" && p.strongest) stat.push(`Your ${p.strongest.position} room is ${ordinal(p.strongest.rank)} in the league: that is what you sell.`);
+  // The room is trade capital; the sell list below is past-peak players from any room, so never "that is what you sell" ahead of an RB (QA 2026-12-15, Europa).
+  if (build && category !== "rebuilder" && p.strongest) stat.push(`Your ${p.strongest.position} room is ${ordinal(p.strongest.rank)} in the league, your best trade capital.`);
   if (!build && p.weakest) stat.push(`Weakest room: ${p.weakest.position}, ${nth(p.weakest.rank, p.weakest.total)}.`);
 
   // Move or hold.
@@ -247,11 +248,11 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   return {
     name: planName(category),
     chip: p.windowYear ? `${planName(category)} · window ${p.windowYear}` : planName(category),
-    means: planMeansFor({ category, season_reason: p.seasonReason }),
+    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided }),
     ranks: ranksLine(p),
     // A plan the season moved prints why the season decides it, never the ranks definition its ranks contradict (#615).
     definitionLine: p.seasonReason
-      ? `${planName(category)} this season: ${p.seasonReason}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
+      ? `${seasonSetLine(category, p.seasonReason, p.seasonDecided)}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
       : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
     lineupNote: planLineupNoteFor(category, { outOfRace: outNow }),
     job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),

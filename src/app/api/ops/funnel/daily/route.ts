@@ -27,7 +27,7 @@ import {
 } from "@/lib/growth/funnel-load";
 import { readResendTracking } from "@/lib/growth/resend-tracking";
 import { excludedEmails } from "@/lib/growth/weekly-funnel";
-import { isMissingTableError } from "@/lib/growth/funnel";
+import { isMissingTableError, scoutSilentDays } from "@/lib/growth/funnel";
 import { flagOn } from "@/lib/flags/server";
 import { productEventsSilent, purgeProductEvents } from "@/lib/growth/product-events";
 
@@ -98,6 +98,15 @@ export async function GET(req: Request) {
       await purgeProductEvents(admin as never, nowMs);
     } catch (err) {
       logFunnelErr("[product-events:check]", err);
+    }
+    // #778 detection: a scout campaign had username-field starts but the
+    // scout_submit beacon wrote nothing that day. Opens an incident.
+    try {
+      const centralDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+      const silent = scoutSilentDays(events ?? [], centralDay);
+      if (silent.length) console.error("[funnel:scout-silent]", `scout campaign form starts with no scout_submit on ${silent.join(", ")}`);
+    } catch (err) {
+      logFunnelErr("[funnel:scout-silent-check]", err);
     }
     if (url.searchParams.get("format") === "md") {
       return new Response(renderDailyMarkdown(funnel), {

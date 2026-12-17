@@ -164,6 +164,7 @@ async function main() {
       const opp = l.playoff?.opponent;
       if (opp && plan !== "Season over") check(`${phase} · ${lg}: the plan names the week table's opponent`, sec.includes(`vs ${opp}`), opp);
       check(`${phase} · ${lg}: no age map for a one-season reader`, !/HOW YOUR TEAMS ARE BUILT/.test(t) && !/build-map/.test(brief.html));
+      check(`${phase} · ${lg}: the plan never says "ride your starters" (the lineup card can name changes the same week)`, !/ride your starters/i.test(sec), sec);
       check(`${phase} · ${lg}: no banned word in the plan`, !BANNED.some(([re]) => re.test(sec.replace(lg, ""))), sec);
 
       // The league page prints the same plan (unnamed sentences, same plan name, same rooms).
@@ -224,6 +225,34 @@ async function main() {
       check("Dec 15 brief: a hold move has one colon per sentence (never \"Hold: no claim in X: ...\")", !/Hold: no claim in [^.\n]*: /.test(brief.text), brief.text.split("\n").find((x) => /Hold: no claim in [^.]*: /.test(x)));
       check("Imaginary Football: Raheim Sanders is never the drop", !(imag.waivers ?? []).some((c) => c.drop?.name === "Raheim Sanders"));
       check("Dec 15 brief: lint clean", brief.lint.length === 0, brief.lint.join(" | "));
+
+      // #773 (customer seats, Dec 16): a tie below 1st read "you have the tied for the 2nd-best title chance"
+      // and never named the tied team. One clause (titleRankClause) for both lines, any place.
+      console.log("\nTied title chances (#773): one wording at any place, naming the tied team");
+      const { titleRankClause, titleField } = await import("../src/lib/strategy/posture/season-plan");
+      const cards = leagues.map((l) => buildSeasonPlan(l, { named: true, claim: null, hold: seasonPlanHold(l), rankedOut: null }));
+      const lines = [brief.text, ...cards.flatMap((c) => [c.lead, c.standing ?? ""])].join("\n");
+      check("Dec 15 brief and every season card: never \"have the tied\"", !/have the tied/.test(lines), lines.split("\n").find((x) => /have the tied/.test(x)));
+      const realF = imag.titleField!;
+      const fav = realF.favorite!;
+      const tie2 = titleField({ myTitlePct: 0.2, others: [{ label: fav.label, title_pct: 0.4 }, { label: "Shhhh777", title_pct: 0.2 }, { label: "Other", title_pct: 0.05 }] });
+      check("a tie at 2nd names the tied team and the favorite", titleRankClause(tie2) === `you are tied with Shhhh777 for the 2nd-best title chance; ${fav.label} has the best`, titleRankClause(tie2));
+      const tie1 = titleField({ myTitlePct: 0.35, others: [{ label: fav.label, title_pct: 0.35 }, { label: "Other", title_pct: 0.1 }] });
+      check("a tie at 1st names the tied team once", titleRankClause(tie1) === `you are tied with ${fav.label} for the best title chance`, titleRankClause(tie1));
+      const three = titleField({ myTitlePct: 0.2, others: [{ label: fav.label, title_pct: 0.4 }, { label: "Shhhh777", title_pct: 0.2 }, { label: "Bo", title_pct: 0.2 }] });
+      check("two tied names join with \"and\"", titleRankClause(three) === `you are tied with Shhhh777 and Bo for the 2nd-best title chance; ${fav.label} has the best`, titleRankClause(three));
+      const andName = titleField({ myTitlePct: 0.2, others: [{ label: fav.label, title_pct: 0.4 }, { label: "Salt and Pepper", title_pct: 0.2 }, { label: "Bo", title_pct: 0.2 }] });
+      check("a tied name holding \"and\" gets a count and semicolons", titleRankClause(andName) === `you are tied with 2 other teams (Salt and Pepper; Bo) for the 2nd-best title chance; ${fav.label} has the best`, titleRankClause(andName));
+      const solo2 = titleField({ myTitlePct: 0.2, others: [{ label: fav.label, title_pct: 0.4 }, { label: "Other", title_pct: 0.05 }] });
+      check("no tie at 2nd: \"you have the 2nd-best\"", titleRankClause(solo2) === `you have the 2nd-best title chance; ${fav.label} has the best`, titleRankClause(solo2));
+      // QA 2026-12-16: at 1st the runner-up read "Y is next", which on a bye week, right after
+      // "round 2 is week 16", reads as the next opponent. The clause names a title rank, never a matchup.
+      const solo1 = titleField({ myTitlePct: 0.4, others: [{ label: fav.label, title_pct: 0.2 }, { label: "Other", title_pct: 0.05 }] });
+      check("best alone: the runner-up \"has the next best\", never \"is next\"", titleRankClause(solo1) === `you have the best title chance; ${fav.label} has the next best`, titleRankClause(solo1));
+      check("no season card or brief line says a rival \"is next\"", !/ is next\b/.test(lines), lines.split("\n").find((x) => / is next\b/.test(x)));
+      const tiedCard = buildSeasonPlan({ ...imag, titleField: tie2 }, { named: true, claim: null, hold: seasonPlanHold(imag), rankedOut: null });
+      check("Imaginary Football with a tie at 2nd: the headline names the tie", /^You are tied with Shhhh777 for the 2nd-best title chance of the 4 teams still alive in Imaginary Football; .+ has the best\.$/.test(tiedCard.lead), tiedCard.lead);
+      check("Imaginary Football with a tie at 2nd: the standing line names the tie", (tiedCard.standing ?? "").includes(`you are tied with Shhhh777 for the 2nd-best title chance; ${fav.label} has the best.`), tiedCard.standing ?? "");
     } finally {
       [console.error, console.warn] = quiet;
       restore?.();

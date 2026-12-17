@@ -571,10 +571,12 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     // device, inside an app's browser, and did it take the no-email path.
     // Shown once migration 0023 rows exist, so an old database never prints
     // a column of zeros that reads as "nobody stayed".
-    const detail = f.campaigns.some((c) => c.engaged || c.phone || c.in_app || c.lookups);
+    const detail = f.campaigns.some((c) => c.engaged || c.phone || c.in_app || c.lookups || c.scouted || c.scout_results);
     if (detail) {
-      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Tapped sign up | Looked up, no email | Results |`);
-      L.push("|---|---|---|---|---|---|---|---|---|");
+      // Scouted a league / Saw the email ask (#778): where the scout ad leaks,
+      // before the username lookup or after the scouted league rendered.
+      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Tapped sign up | Looked up, no email | Results |`);
+      L.push("|---|---|---|---|---|---|---|---|---|---|---|");
     } else {
       L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
       L.push("|---|---|---|---|---|");
@@ -582,7 +584,7 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
       L.push(
         detail
-          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
+          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.scouted} | ${c.scout_results} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
           : `| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`,
       );
     }

@@ -10,12 +10,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { beacon, watchLanding } from "@/components/landing/brief-signup-form";
+import { scoutingLine } from "@/lib/landing/league-scout-copy";
 
 /** `hash`: the section of the result page to open at (the /offseason landing opens "#offseason"). */
 export function ScoutUsernameForm({ submitLabel, hash }: { submitLabel: string; hash?: string }) {
   const started = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [going, setGoing] = useState(false);
+  // The username being scouted: the button says so and stays disabled, so a second tap sends nothing (#758).
+  const [going, setGoing] = useState<string | null>(null);
 
   useEffect(() => {
     // Counted once visible; stayed or bounced (2026-12-12): the scout ad lands here.
@@ -30,12 +32,16 @@ export function ScoutUsernameForm({ submitLabel, hash }: { submitLabel: string; 
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (going) return;
     const raw = String(new FormData(e.currentTarget).get("username") ?? "").trim().replace(/^@/, "");
     if (!raw) {
       setProblem("Type your Sleeper username.");
       return;
     }
-    setGoing(true);
+    setGoing(raw);
+    // Counted before the page leaves (#778): keepalive carries it across the
+    // navigation, and a failed beacon never holds the visitor back.
+    beacon("scout_submit");
     const qs = window.location.search;
     window.location.assign(`/my-league/${encodeURIComponent(raw)}${qs}${hash ? `#${hash}` : ""}`);
   }
@@ -56,10 +62,11 @@ export function ScoutUsernameForm({ submitLabel, hash }: { submitLabel: string; 
       </label>
       <button
         type="submit"
-        disabled={going}
+        disabled={going != null}
+        aria-busy={going != null}
         className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-60"
       >
-        {going ? "Scouting your league…" : submitLabel}
+        {going != null ? scoutingLine(going) : submitLabel}
       </button>
       {problem && (
         <p role="alert" className="mt-3 text-sm text-danger">

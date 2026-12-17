@@ -95,6 +95,13 @@ async function main() {
   check("every league scouts", first.ok && scouts.length === first.leagues.length, `${scouts.length} of ${first.ok ? first.leagues.length : 0}`);
   check("no [league-scout] errors on the snapshot", !errors.some((e) => e.includes("[league-scout")), errors.filter((e) => e.includes("[league-scout")).join(" | "));
 
+  // #258 (customer seats, Dec 16): lincolnenglish in 12 Man. is 0-14, out of
+  // the bracket, 5th in roster value and holds the 1.01. A decided season
+  // with top-half picks reads Patient build, never Middle.
+  const twelve = scouts.find((s) => s.leagueName === "12 Man.");
+  const tanker = twelve?.teams.find((t) => t.label === "lincolnenglish");
+  check("12 Man.: lincolnenglish (0-14, out of the bracket, top-half picks) reads Patient build, not Middle", tanker?.plan === "rebuilder", `${tanker?.label}: ${tanker?.plan}`);
+
   for (const s of scouts) {
     const b = brief.leagues.find((l) => l.leagueId === s.leagueId);
     const teams = s.teams;
