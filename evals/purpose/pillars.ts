@@ -227,6 +227,13 @@ export const PILLARS: Pillar[] = [
         status: "live",
         test: "evals/waiver-hold-line.test.ts",
       },
+      {
+        id: "superflex-cover-not-empty",
+        story: "12 Man.: one healthy QB, George Pickens (WR) in the superflex, Mason Rudolph on waivers. Isaiah reads the lineup card (no change) and the claim card under it.",
+        passes_when: "No claim says a QB spot is empty or that an empty spot scores 0 while a healthy RB, WR or TE holds the superflex; in a week that counts the QB add is measured against that player by Sleeper's projection and claimed only past the 2-point edge, and that player is never the drop.",
+        status: "live",
+        test: "evals/superflex-cover-claims.test.ts",
+      },
     ],
   },
   {
