@@ -220,6 +220,13 @@ export const PILLARS: Pillar[] = [
         test: "evals/lineup-landing-in-app.test.ts",
         gap: "The browser journey (scripts/journeys/run.cjs, fix-lands-on-fix) runs on live data, so it checks the fix layout only in weeks Finders Keepers has a change; the eval pins Isaiah's Monangai-for-Price case on the real-league snapshot every run.",
       },
+      {
+        id: "checked-waivers-closest",
+        story: "Playoff week, no claim fires in Europa (Shhhh777). The brief's \"Checked waivers\" line must say which free agent came closest to his lineup and by how much, not lead with a backup QB who has no projection, and must not tell him to keep a bench player nobody proposed cutting.",
+        passes_when: "From three managers' seats on the real-league snapshot, a projected week names the free agent closest to the lineup with both numbers, never a no-projection free agent while a projected one exists, and a keep appears only as \"Keep X, the would-be drop\".",
+        status: "live",
+        test: "evals/waiver-hold-line.test.ts",
+      },
     ],
   },
   {
