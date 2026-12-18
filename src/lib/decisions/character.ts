@@ -356,6 +356,13 @@ export interface TeamTile {
   title: { pct: number; label: string } | null;
   best: RoomRead | null;
   thinnest: RoomRead | null;
+  /**
+   * Which of `best` / `thinnest` the note's sentence already names
+   * (`characterSentence`), so a text surface under the note does not print
+   * the same room rank twice ("Best WR room in the league" then "Strongest
+   * WR, 1st of 10").
+   */
+  noteRooms?: { best: boolean; thinnest: boolean };
   /** The team can still act on its rooms (`roomsActionable`): the reply ask may name its thinnest room. */
   roomsActionable?: boolean;
   rival: {
@@ -404,6 +411,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
     title: me ? pct(me.title_pct) : bracketTitle != null ? pct(bracketTitle) : null,
     best: c.strongest,
     thinnest: c.weakest,
+    noteRooms: { best: !!c.strongest, thinnest: !!c.weakest && weakPhrase(c.weakest) != null },
     roomsActionable: roomsActionable(c),
     rival:
       me && r

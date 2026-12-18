@@ -31,7 +31,7 @@ import { tagEmailLinks } from "@/lib/email/link-source";
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-15.welcome9${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-18.welcome10${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -71,6 +71,16 @@ export function welcomeTiles(leagues: DeskLeague[]): TeamTile[] {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const room = (r: { position: string; rank: number; total: number }) => `${r.position}, ${ordinal(r.rank)} of ${r.total}`;
+
+/**
+ * The rooms line under a tile adds only the rooms its note does not already
+ * name (`TeamTile.noteRooms`). Europa read "Best WR room in the league, thin
+ * at RB (9th of 10)" and then "Strongest WR, 1st of 10. Thinnest RB, 9th of 10."
+ */
+export function roomsNotInNote(t: TeamTile): { best: TeamTile["best"]; thinnest: TeamTile["thinnest"] } {
+  const inNote = t.note ? t.noteRooms : undefined;
+  return { best: inNote?.best ? null : t.best, thinnest: inNote?.thinnest ? null : t.thinnest };
+}
 
 /** One plain line about the top rival, the same facts the /home tile shows. */
 export function rivalSentence(t: TeamTile): string | null {
@@ -203,7 +213,8 @@ function metersHtml(t: TeamTile): string {
 }
 
 function tileHtml(t: TeamTile, first: boolean): string {
-  const rooms = [t.best ? `<b style="color:${C.ink};">Strongest</b> ${esc(room(t.best))}` : null, t.thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(t.thinnest))}` : null]
+  const { best, thinnest } = roomsNotInNote(t);
+  const rooms = [best ? `<b style="color:${C.ink};">Strongest</b> ${esc(room(best))}` : null, thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(thinnest))}` : null]
     .filter(Boolean)
     .join(` <span style="color:${C.mute};">·</span> `);
   const rival = rivalSentence(t);
@@ -333,7 +344,8 @@ ${hero}${teams}${call}${founder}
       if (!t.inBracket) out.push(`  Playoffs ${t.playoff?.label ?? "no odds yet"}. Win the league ${t.title?.label ?? "no odds yet"}.`);
       else if (t.title) out.push(`  Win the league: ${t.title.label}.`);
       if (t.game) out.push(`  ${t.game}`);
-      const rooms = [t.best ? `Strongest ${room(t.best)}` : null, t.thinnest ? `Thinnest ${room(t.thinnest)}` : null].filter(Boolean).join(". ");
+      const nr = roomsNotInNote(t);
+      const rooms = [nr.best ? `Strongest ${room(nr.best)}` : null, nr.thinnest ? `Thinnest ${room(nr.thinnest)}` : null].filter(Boolean).join(". ");
       if (rooms) out.push(`  ${rooms}.`);
       const rival = rivalSentence(t);
       if (rival) out.push(`  ${rival}`);
