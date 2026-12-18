@@ -138,7 +138,7 @@ async function main() {
       check(`${username}: characterizes every league with a read`, b.tiles.length >= Math.min(snap.leagues.length - 1, 1) && b.tiles.length > 0, `${b.tiles.length} tiles`);
       check(`${username}: shows at most ${WELCOME_TEAMS_SHOWN} rows, names the rest`, b.tiles.slice(WELCOME_TEAMS_SHOWN).every((t) => b.text.includes(t.leagueName)));
       check(`${username}: a first call links to its /home item`, !!b.firstCall && b.html.includes(encodeURIComponent(b.firstCall.id).replace(/'/g, "&#39;")));
-      check(`${username}: subject leads with a move or the teams`, (/^First move( by .+?)? in .+?: [a-z]/.test(b.subject) || /(^Your best shot: |^)[^]*Where your \d+ teams stand$/.test(b.subject)) && !SUBJECT_BANNED_STANCES.some((st) => b.subject.includes(st)), b.subject);
+      check(`${username}: subject leads with a move, the lineup changes, or the teams`, (/^First move( by .+?)? in .+?: [a-z]/.test(b.subject) || /^\d+ lineup changes? this week\. First: [a-z]/.test(b.subject) || /(^Your best shot: |^)[^]*Where your \d+ teams stand$/.test(b.subject)) && !SUBJECT_BANNED_STANCES.some((st) => b.subject.includes(st)), b.subject);
       if (b.firstCall?.kind === "trade") check(`${username}: trade subject names the league and the clock`, b.subject.includes(` in ${b.firstCall.league_name ?? "\u0000"}: `) && (!b.firstCall.deadline_label?.startsWith("Trade before ") || / by \w{3} \d{1,2}:\d{2} [AP]M CT in /.test(b.subject)) && b.subject.indexOf(" by ") < 45, b.subject);
       // One-league accounts (most signups): every league of the snapshot alone, through the signup path.
       const nfl = (await getNflState())!;
