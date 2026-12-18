@@ -29,7 +29,7 @@ import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 import { evenGap } from "@/lib/strategy/verdict/ask";
 import { countNoun } from "@/lib/voice/count-noun";
 import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
-import { SWAP_GAP_PTS } from "@/lib/email/game-day/lineup";
+import { SLOT_ELIGIBLE, SLOT_LABEL, SWAP_GAP_PTS } from "@/lib/email/game-day/lineup";
 import { ordinal } from "@/lib/strategy/posture/plan";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
@@ -112,12 +112,19 @@ const pts1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
  * the brief said no free agent would start while Geno Smith projected 20.1 over Kirk Cousins's 18.3).
  */
 /** `vs` is the weakest of the best healthy players at the position by Sleeper's projection this week. */
-export type StartEdge = { addPts: number | null; vs: { id: string; name: string; pts: number; rank: number }; gap: number };
+export type StartEdge = {
+  addPts: number | null;
+  /** `slot` / `pos` when the weakest spot is a flex spot another position holds ("superflex", "WR"). */
+  vs: { id: string; name: string; pts: number; rank: number; slot?: string; pos?: string };
+  gap: number;
+};
 /** "projects 8.6 Sleeper points this week, under your best TE by Sleeper's projection, Chig Okonkwo (9.3), so he would not start for you". */
 export function startWords(e: StartEdge, pos: string): string {
   // Never "your starting": the bar is the projection lineup, which can differ from the lineup the user set
   // (design-qa round 2: Bryce Young read as "your starting QB" while Kirk Cousins started).
-  const vs = `your ${e.vs.rank > 1 ? `${ordinal(e.vs.rank)}-best` : "best"} ${pos} by Sleeper's projection, ${e.vs.name} (${pts1(e.vs.pts)})`;
+  const vs = e.vs.slot
+    ? `your ${e.vs.slot} by Sleeper's projection, ${e.vs.name} (${e.vs.pos ? `${e.vs.pos}, ` : ""}${pts1(e.vs.pts)})`
+    : `your ${e.vs.rank > 1 ? `${ordinal(e.vs.rank)}-best` : "best"} ${pos} by Sleeper's projection, ${e.vs.name} (${pts1(e.vs.pts)})`;
   if (e.addPts == null) return `has no Sleeper projection this week, against ${vs}, so he would not start for you`;
   const proj = `projects ${pts1(e.addPts)} Sleeper points this week`;
   if (e.gap <= 0) return `${proj}, under ${vs}, so he would not start for you`;
@@ -204,6 +211,53 @@ export function waiverRuns(settings: Record<string, unknown> | null | undefined)
   return { label: Number.isInteger(d) && d >= 0 && d <= 6 ? `Waivers run ${DAY[d]}` : null, faab };
 }
 
+/** A player of another position holding a flex spot that a position's starter count includes. */
+export type FlexCover<T> = { player: T; slot: string };
+
+/**
+ * Who holds the flex spots a position's starter count includes (getHardStarterReqs counts a
+ * SUPER_FLEX as a QB spot) when that position is short of healthy players. Fills the league's
+ * lineup slots (league.roster_positions) the way a lineup is set: single-position slots first, then
+ * the narrowest flex first, each with the best remaining eligible player by `order`. Returns, per
+ * position, the players of OTHER positions in those spots. A spot one of them holds is not empty
+ * (#817, 12 Man.: George Pickens held the superflex while the brief said "a QB spot in your lineup
+ * is empty, and an empty spot scores 0").
+ */
+export function flexCovers<T>(args: {
+  rosterPositions: readonly string[];
+  /** Healthy players who can start this week. */
+  players: readonly T[];
+  posOf: (p: T) => Position | null | undefined;
+  idOf: (p: T) => string;
+  need: Partial<Record<Position, number>>;
+  /** Higher starts first (this week's projection when known, else value). */
+  order: (p: T) => number;
+}): Partial<Record<Position, FlexCover<T>[]>> {
+  const slots = args.rosterPositions.map((s) => (s === "DEF" ? "DST" : s)).filter((s) => (SLOT_ELIGIBLE[s]?.length ?? 0) > 0);
+  const sorted = [...args.players].sort((a, b) => args.order(b) - args.order(a));
+  const used = new Set<string>();
+  const take = (eligible: readonly Position[]) => {
+    const p = sorted.find((x) => !used.has(args.idOf(x)) && eligible.includes(args.posOf(x) as Position));
+    if (p) used.add(args.idOf(p));
+    return p ?? null;
+  };
+  const hard = slots.filter((s) => SLOT_ELIGIBLE[s].length === 1);
+  hard.forEach((s) => take(SLOT_ELIGIBLE[s]));
+  // Narrowest flex first (FLEX before SUPER_FLEX), so a QB-eligible spot is filled last.
+  const flex = slots.filter((s) => SLOT_ELIGIBLE[s].length > 1).sort((a, b) => SLOT_ELIGIBLE[a].length - SLOT_ELIGIBLE[b].length);
+  const filled = flex.map((slot) => ({ slot, player: take(SLOT_ELIGIBLE[slot]) }));
+  const out: Partial<Record<Position, FlexCover<T>[]>> = {};
+  for (const pos of WAIVER_POSITIONS) {
+    const extra = (args.need[pos] ?? 0) - hard.filter((s) => SLOT_ELIGIBLE[s][0] === pos).length;
+    if (extra <= 0) continue;
+    // The spots the count includes: the widest flex spots that take this position (SUPER_FLEX for QB).
+    const counted = filled.filter((f) => SLOT_ELIGIBLE[f.slot].includes(pos)).sort((a, b) => SLOT_ELIGIBLE[b.slot].length - SLOT_ELIGIBLE[a.slot].length).slice(0, extra);
+    const covers: FlexCover<T>[] = counted.flatMap((f) => (f.player != null && args.posOf(f.player) !== pos ? [{ slot: f.slot, player: f.player }] : []));
+    if (covers.length) out[pos] = covers;
+  }
+  return out;
+}
+
 export function waiverClaims(args: {
   leagueId: string;
   leagueName: string;
@@ -237,6 +291,11 @@ export function waiverClaims(args: {
    * this-week comparison then (design-qa: The Final Countdown was compared on its bye week).
    */
   thisWeekCounts?: boolean;
+  /**
+   * The league's lineup slots (league.roster_positions). With them, a flex spot a position's count
+   * includes (a SUPER_FLEX in the QB count) that another healthy player holds is not empty (#817).
+   */
+  rosterPositions?: readonly string[] | null;
 }): WaiverClaim[] {
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
@@ -246,12 +305,29 @@ export function waiverClaims(args: {
     return { id, f, v: args.valueOf(id) ?? 0, ...dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, projected: args.projectedOf?.(id), recent: args.recentOf?.(id) }) };
   });
   const healthy = (p: (typeof all)[number]) => !isOut(p.f?.injury) && !reserve.has(p.id) && !taxi.has(p.id);
+  // This week's projection read answered (projectedReader.next): the hole picker ranks on it.
+  const weekProjKnown = !!args.projectedOf && args.available.some((p) => args.projectedOf!(p.id)?.next != null);
+  const projNext = (id: string) => args.projectedOf?.(id)?.next ?? 0;
+  // Flex spots a position's count includes that a healthy player of another position holds (#817).
+  const coversBy = args.rosterPositions?.length
+    ? flexCovers({
+        rosterPositions: args.rosterPositions,
+        players: all.filter(healthy),
+        posOf: (p) => p.f?.position,
+        idOf: (p) => p.id,
+        need: args.starterReqs,
+        order: (p) => (weekProjKnown ? projNext(p.id) : p.v),
+      })
+    : {};
+  const coverIds = Object.values(coversBy).flatMap((cs) => (cs ?? []).map((c) => c.player.id));
   // Players a lineup needs this week: the best healthy ones up to the starter count at each position.
   const needed = new Set<string>();
   for (const pos of WAIVER_POSITIONS) {
     const n = args.starterReqs[pos] ?? 0;
     all.filter((p) => p.f?.position === pos && healthy(p)).sort((a, b) => b.v - a.v).slice(0, n).forEach((p) => needed.add(p.id));
   }
+  // A player holding a flex spot the count includes starts this week too: never the drop.
+  coverIds.forEach((id) => needed.add(id));
   // The drop comes from anywhere on the bench (2026-12-01: in 12 Man. both TEs were Out, so a
   // TE-only drop would cut the other hurt TE or nobody). K / DST carry no value scale, so they never drop.
   const droppable = all
@@ -269,9 +345,6 @@ export function waiverClaims(args: {
   const holds: ClaimHold[] = [];
   const holdPools: P[][] = [];
   const holdKeeps: (P | undefined)[] = [];
-  // This week's projection read answered (projectedReader.next): the hole picker ranks on it.
-  const weekProjKnown = !!args.projectedOf && args.available.some((p) => args.projectedOf!(p.id)?.next != null);
-  const projNext = (id: string) => args.projectedOf?.(id)?.next ?? 0;
   // No row in this week's projections is "no projection", never 0.0 (design-qa: Mac Jones printed as projecting 0.0).
   const projListed = (id: string) => {
     const pj = args.projectedOf?.(id);
@@ -286,12 +359,18 @@ export function waiverClaims(args: {
     const need = args.starterReqs[pos] ?? 0;
     // The lineup Sleeper's projections would set at his position. The lineup the user has set can be
     // wrong this week (the lineup card fixes it), so it is never the bar, and the label says which it is.
-    const lineup = projLineupAt(pos);
+    // A flex spot the count includes that another position holds is part of that lineup (#817: the
+    // add is measured against George Pickens in the superflex, never against an "empty" spot).
+    const covers = (coversBy[pos] ?? []).slice(0, Math.max(0, need - projLineupAt(pos).length));
+    const lineup = [...projLineupAt(pos).map((p) => ({ p, slot: null as string | null })), ...covers.map((c) => ({ p: c.player, slot: c.slot }))].sort(
+      (a, b) => projNext(b.p.id) - projNext(a.p.id),
+    );
     const low = lineup[lineup.length - 1];
     if (!low || lineup.length < need) return null;
     const addPts = projListed(addId) ? projNext(addId) : null;
-    const vsPts = projNext(low.id);
-    return { addPts, vs: { id: low.id, name: low.f?.name ?? low.id, pts: vsPts, rank: lineup.length }, gap: addPts == null ? -Infinity : printedGap(addPts, vsPts) };
+    const vsPts = projNext(low.p.id);
+    const vs = { id: low.p.id, name: low.p.f?.name ?? low.p.id, pts: vsPts, rank: lineup.length, ...(low.slot ? { slot: SLOT_LABEL[low.slot] ?? low.slot, pos: low.p.f?.position ?? undefined } : {}) };
+    return { addPts, vs, gap: addPts == null ? -Infinity : printedGap(addPts, vsPts) };
   };
   const holdStart = (id: string, pos: Position) => {
     const e = startEdge(id, pos);
@@ -304,14 +383,17 @@ export function waiverClaims(args: {
     if (need <= 0) continue;
     const mine = all.filter((p) => p.f?.position === pos).sort((a, b) => b.v - a.v);
     const fit = mine.filter(healthy);
-    const empty = Math.max(0, need - fit.length);
+    // A flex spot the count includes that another healthy player holds is not empty (#817).
+    const cover = fit.length < need ? coversBy[pos] ?? [] : [];
+    const empty = Math.max(0, need - fit.length - cover.length);
     const starters = mine.slice(0, need);
     const hurt = starters.find((p) => isOut(p.f?.injury) || reserve.has(p.id));
     const startable = args.startable?.[pos];
     const thin = startable != null && startable < need;
     // A free agent Sleeper projects at least SWAP_GAP_PTS over a lineup starter here is a lineup
     // upgrade this week, whatever his trade value (QA on #739: "would not start" was never checked).
-    const projUp = !empty && !hurt && !thin && weekProjKnown
+    // With a flex cover the lineup question is the add against him, hurt starter or not (#817).
+    const projUp = !empty && (cover.length > 0 || (!hurt && !thin)) && weekProjKnown
       ? args.available
           .filter((p) => p.position === pos && healthyFa(p) && !usedAdds.has(p.id))
           .map((p) => ({ p, e: startEdge(p.id, pos) }))
@@ -325,7 +407,7 @@ export function waiverClaims(args: {
     let pool = [...new Map([...candidates, ...sameSpot].map((p) => [p.id, p])).values()].sort((a, b) => a.v - b.v);
     // A claim made for this week's lineup never cuts a player who starts this week, in the lineup the user set
     // or the one projections would set (the replay once cut Kirk Cousins, Imaginary Football's starting QB).
-    const playing = () => new Set([...(args.lineupIds ?? []), ...WAIVER_POSITIONS.flatMap((q) => projLineupAt(q).map((p) => p.id))]);
+    const playing = () => new Set([...(args.lineupIds ?? []), ...coverIds, ...WAIVER_POSITIONS.flatMap((q) => projLineupAt(q).map((p) => p.id))]);
     if (projUp) {
       const on = playing();
       pool = pool.filter((p) => !on.has(p.id));
@@ -372,7 +454,7 @@ export function waiverClaims(args: {
       pool = pool.filter((p) => !on.has(p.id));
       if (!pool.length && startSlack < 1) continue; // no drop that keeps this week's lineup: no claim
     }
-    const stash = !empty && (!!hurt || (thin && !startsNow));
+    const stash = !empty && !projUp && (!!hurt || (thin && !startsNow));
     const projKnown = pool.some((p) => p.projected && p.projected.of > 0);
     if (stash && projKnown && startSlack < 1) {
       const idlePool = pool.filter((p) => (p.lost_role || p.no_return) && p.v < addV);
@@ -416,16 +498,19 @@ export function waiverClaims(args: {
         : `${out_.map((p, i) => `${names[i]} (${statusOf(p)})`).join(out_.length === 2 ? " and " : ", ")} can't start.`;
     const reason = empty
       ? `${empty === need ? "No healthy" : `Only ${fit.length} healthy`} ${pos}${empty === need ? `${need > 1 ? "s" : ""} to start` : `${fit.length !== 1 ? "s" : ""} for ${need} starting spots`}${hurtText ? `: ${hurtText}` : "."}`
-      : hurt
+      : projUp
+        ? `${add.name} ${startWords(projUp.e, pos)}, so he starts for you this week.`
+        : hurt && cover.length
+        ? // A flex cover holds the spot: it is not empty, and the add did not clear the lineup edge over him (#817).
+          `${hurtText ? `${hurtText} ` : ""}${joinNames(cover.map((c) => `${c.player.f?.name ?? c.player.id} (${c.player.f?.position})`))} ${cover.length > 1 ? "hold" : "holds"} your ${SLOT_LABEL[cover[0].slot] ?? cover[0].slot}, so ${add.name} is a value stash, not a lineup fix.`
+        : hurt
         ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317).
           // The reason counts the cover and names no one: who starts is the lineup engine's call
           // (projection blend), and naming the top-value players here contradicted it (#626,
           // Dynasty Disasters Game Day Dec 12: "Marks and Washington Jr. start either way" while
           // the same email benched both).
           `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but you still have ${countNoun(fit.length, "healthy " + pos)} for ${countNoun(need, "starting spot")}, so ${add.name} is a value stash, not a lineup fix.`
-        : projUp
-          ? `${add.name} ${startWords(projUp.e, pos)}, so he starts for you this week.`
-          : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
+        : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
     drafts.push({
       claim: {
         leagueId: args.leagueId,
@@ -433,8 +518,8 @@ export function waiverClaims(args: {
         position: pos,
         add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
         reason,
-        reasonKind: empty ? "empty_slot" : hurt ? "stash" : "thin",
-        startsThisWeek: !empty && !hurt && ((thin && startsNow) || !!projUp),
+        reasonKind: empty ? "empty_slot" : projUp ? "thin" : hurt ? "stash" : "thin",
+        startsThisWeek: !empty && (!!projUp || (!hurt && thin && startsNow)),
         pickReason: hole?.c.id === add.id ? hole.reason : null,
         runsLabel: runs.label,
         faab: runs.faab,
@@ -463,7 +548,9 @@ export function waiverClaims(args: {
   const costsADrop = (d: (typeof drafts)[number]) => !d.empty && startSlack < 1;
   // A projection upgrade clears on this week's points (SWAP_GAP_PTS), not on trade value.
   const clears = (d: (typeof drafts)[number]) => !!d.proj || !costsADrop(d) || gainOf(d) >= minClaimGain(d.addV);
-  const upgrades = [...drafts].sort((a, b) => gainOf(b) - gainOf(a));
+  // A claim that starts this week (it clears the lineup edge) goes before a value upgrade, the same order
+  // claimRank uses across leagues (#817: Mason Rudolph over a WR in the superflex lost to a TE stash).
+  const upgrades = [...drafts].sort((a, b) => Number(!!b.proj) - Number(!!a.proj) || gainOf(b) - gainOf(a));
   const picked = emptyDrafts.length ? emptyDrafts : upgrades.filter(clears).slice(0, 1);
   const tooClose = picked.length ? undefined : upgrades.find((d) => !clears(d));
   let slack = startSlack;

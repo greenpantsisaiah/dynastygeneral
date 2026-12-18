@@ -256,6 +256,7 @@ export async function buildBriefLeagues(args: {
             onHold: (h) => waiverHolds.push(h),
             lineupIds: me.starter_player_ids ?? [],
             thisWeekCounts,
+            rosterPositions: Array.isArray(lg.roster_positions) ? (lg.roster_positions as string[]) : null,
           });
           waiversChecked = true;
         }
