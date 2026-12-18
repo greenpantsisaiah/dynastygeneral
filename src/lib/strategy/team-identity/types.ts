@@ -55,6 +55,9 @@ export type PositionRoomFingerprint = {
     count: number;
     // Required starters at this position per format_rules.
     required: number;
+    // How many of them sit in the league's startable tier (startable_counts, buildPositionDepth);
+    // null when the snapshot was not annotated. Depth is startable quality, not headcount.
+    startable: number | null;
   } | null;
 };
 
