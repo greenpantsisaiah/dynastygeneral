@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { untaggedAppLinks } from "../src/lib/email/link-source";
+import { visibleText } from "../src/lib/email/trade-desk/lint";
 
 let passed = 0;
 let failed = 0;
@@ -225,6 +226,20 @@ async function main() {
         check(`${tag}: no trade promise to a playoff-week signup`, !w.text.includes("trades worth trying"));
         const rec = `${one.character?.bracket?.wins}-${one.character?.bracket?.losses}`;
         check(`${tag}: the note carries the record`, !!t?.note && t.note.includes(rec), t?.note ?? "none");
+        // A room the note names is not printed again under it (Europa:
+        // "Best WR room in the league, thin at RB (9th of 10)" then
+        // "Strongest WR, 1st of 10. Thinnest RB, 9th of 10.").
+        const block = (w.text.split(/YOUR TEAMS?[^\n]*\n/)[1] ?? "").split("\n\n")[0];
+        for (const r of [t?.best, t?.thinnest]) {
+          if (!r) continue;
+          const n = (block.match(new RegExp(`\\b${r.position}\\b`, "g")) ?? []).length;
+          check(`${tag}: the ${r.position} room is said once in the tile`, n <= 1, block);
+        }
+        const htmlTile = visibleText(w.html);
+        for (const r of [t?.best, t?.thinnest]) {
+          if (!r || !t?.note?.includes(r.position)) continue;
+          check(`${tag}: html: no "Strongest/Thinnest ${r.position}" under a note that names it`, !new RegExp(`(Strongest|Thinnest) ${r.position},`).test(htmlTile), htmlTile.slice(0, 400));
+        }
       }
     } finally {
       restore();
