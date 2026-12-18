@@ -589,7 +589,8 @@ export function waiverClaims(args: {
                   // Spann-Ford was benched behind Darren Waller, Out, whom Game Day replaces).
                   new Set(args.lineupIds ?? []).has(drop.id)
                   ? `${why(drop)} is the player ${d.claim.add.name} replaces in your lineup, and the lowest-value one you can drop.`
-                  : `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}, and the ${d.claim.position} ${d.claim.add.name} moves ahead of by Sleeper's projection, so cutting him costs this week's lineup nothing.`
+                  : // Built from parts, not spliced into why(): the splice lost "ahead of"'s object (design-qa round 3).
+                    `${why(drop)} is your lowest-value bench player, and ${d.claim.add.name} passes him at ${d.claim.position} by Sleeper's projection, so cutting him costs this week's lineup nothing.`
               : drop
                 ? [
                     `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`,

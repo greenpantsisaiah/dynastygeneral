@@ -74,7 +74,8 @@ async function main() {
   // Spann-Ford sits on the bench in the lineup thomas798354 set (Darren Waller, Out, holds the TE spot and
   // Game Day replaces Waller), so the drop line words the spot by Sleeper's projection (reviewer on #812).
   check("Spann-Ford is not a set starter in this snapshot", !!te?.drop && !starters777.has(te.drop.id), [...starters777]);
-  check("the drop line names him as a bench player Okonkwo moves ahead of by Sleeper's projection", /Brevyn Spann-Ford is the lowest-value player on your 777\. bench \(1 value point\), and the TE Chig Okonkwo moves ahead of by Sleeper's projection/.test(te?.dropWhy ?? ""), te?.dropWhy);
+  check("the drop line names him as a bench player Okonkwo passes by Sleeper's projection", /Brevyn Spann-Ford \(1 value point\) is your lowest-value bench player, and Chig Okonkwo passes him at TE by Sleeper's projection, so cutting him costs this week's lineup nothing\./.test(te?.dropWhy ?? ""), te?.dropWhy);
+  check('the drop line parses in one read: "passes him", no "ahead of by", no league name mid-sentence', /passes him/.test(te?.dropWhy ?? "") && !/ahead of by/.test(te?.dropWhy ?? "") && !/777\. bench/.test(te?.dropWhy ?? ""), te?.dropWhy);
   check('the drop line never says "in your lineup" for a player who is not a set starter', !(te?.drop && !starters777.has(te.drop.id) && /in your lineup/.test(te?.dropWhy ?? "")), te?.dropWhy);
   console.log(`    claim: ${te?.reason} Drop: ${te?.drop?.name ?? "none"} (${te?.drop?.value ?? "-"}). ${te?.dropWhy ?? ""}`);
   const holds = (lg?.waiverHolds ?? []).map((h) => h.line);
@@ -150,7 +151,7 @@ async function main() {
       lineupIds: ["t1", "w1", "w2"],
     });
     const why = benchCover[0]?.dropWhy ?? "";
-    check('a benched cover never reads "in your lineup"; it reads as a bench player by Sleeper\'s projection', benchCover[0]?.drop?.name === "Cover TE" && !/in your lineup/.test(why) && /lowest-value player on your Lg bench/.test(why) && /by Sleeper's projection/.test(why), why);
+    check('a benched cover never reads "in your lineup"; it reads as a bench player by Sleeper\'s projection', benchCover[0]?.drop?.name === "Cover TE" && !/in your lineup/.test(why) && /is your lowest-value bench player, and Free TE passes him at TE/.test(why) && !/ahead of by/.test(why) && /by Sleeper's projection/.test(why), why);
   }
   const full = run({ faPts: 9, wrNeed: 3 });
   check("every WR starts this week: still a claim, and the drop is the benched cover", full.claims.length === 1 && full.claims[0].drop?.name === "Cover TE", names(full));
