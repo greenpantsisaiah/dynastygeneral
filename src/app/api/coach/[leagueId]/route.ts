@@ -27,7 +27,7 @@ import { flagOn } from "@/lib/flags/server";
 import { isPlanAvailable } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
 import { replyRecommendsClosedTrade, tradeClosedCorrection } from "@/lib/coach/trade-closed";
-import { bannedPhrasesIn, contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
+import { bannedPhrasesIn, contextKeys, scrubFieldNames, stripStockFraming } from "@/lib/coach/reply-hygiene";
 import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
 import { findLineupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
@@ -330,10 +330,17 @@ export async function POST(
     );
   }
   // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
-  const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
-  if (scrubbed.leaked.length > 0) {
-    console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: scrubbed.leaked }));
+  const fieldScrub = scrubFieldNames(rawText, contextKeys(contextPayload));
+  if (fieldScrub.leaked.length > 0) {
+    console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: fieldScrub.leaked }));
   }
+  // Stock framing lines ("The question behind the question is...") come out
+  // before the reply ships; each one logged opens an incident.
+  const framing = stripStockFraming(fieldScrub.text);
+  if (framing.removed.length > 0) {
+    console.error("[coach:stock-opener]", JSON.stringify({ leagueId, removed: framing.removed.map((r) => r.slice(0, 80)) }));
+  }
+  const scrubbed = { ...fieldScrub, text: framing.text };
   const voiceMisses = bannedPhrasesIn(scrubbed.text);
   if (voiceMisses.length > 0) {
     console.error("[coach:voice]", JSON.stringify({ leagueId, phrases: voiceMisses }));
