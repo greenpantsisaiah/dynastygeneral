@@ -165,7 +165,7 @@ console.log("\n── zero trades and closed-only states ──");
 const zero = compose(FIXTURES.zero_trades);
 check("0 trades: says so in the headline", zero.text.includes("No trades worth trying this week."));
 check("0 trades: explains the closed leagues", zero.text.includes("past the trade deadline or best ball"));
-check("0 trades: founder ask is still a decision, never the old survey", !zero.text.includes("What would you want this email to tell you next Tuesday?") && /Reply (yes or no|sell or hold|fix or ride|with its name|with the player)\./.test(zero.text) && !/worth reading/i.test(zero.text));
+check("0 trades: the close is the founder line, never the old survey or a reply prompt", !zero.text.includes("What would you want this email to tell you next Tuesday?") && zero.text.includes("Reply to this email. It comes straight to me.") && !/Reply (yes or no|sell or hold|fix or ride)\./.test(zero.text) && !/worth reading/i.test(zero.text));
 check("0 trades: subject is the week, not a card", zero.subject.startsWith("Week 11 is in"));
 check("closed leagues never show sell words", !/Sell now|Lean sell|Open the offer/.test(compose(FIXTURES.best_ball_only).text + compose(FIXTURES.past_deadline_only).text));
 
