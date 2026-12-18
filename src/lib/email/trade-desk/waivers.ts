@@ -584,7 +584,12 @@ export function waiverClaims(args: {
             : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
               ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
               : drop && drop.id === d.benched
-                ? `${why(drop)} is the player ${d.claim.add.name} replaces in your lineup, and the lowest-value one you can drop.`
+                ? // "In your lineup" only for a player the user has set to start; otherwise the spot he loses is
+                  // in Sleeper's projection lineup, and he already sits on the bench (reviewer on #812, 777.:
+                  // Spann-Ford was benched behind Darren Waller, Out, whom Game Day replaces).
+                  new Set(args.lineupIds ?? []).has(drop.id)
+                  ? `${why(drop)} is the player ${d.claim.add.name} replaces in your lineup, and the lowest-value one you can drop.`
+                  : `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}, and the ${d.claim.position} ${d.claim.add.name} moves ahead of by Sleeper's projection, so cutting him costs this week's lineup nothing.`
               : drop
                 ? [
                     `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`,

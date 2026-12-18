@@ -71,7 +71,11 @@ async function main() {
   check("the reason names the hurt TEs (Jake Ferguson and Darren Waller, the set starter)", /Jake Ferguson/.test(te?.reason ?? "") && /Darren Waller/.test(te?.reason ?? ""), te?.reason);
   const starters777 = new Set(snap.leagues.find((x: { league: { name: string } }) => String(x.league.name).trim().startsWith("777"))?.rosters.flatMap((r) => (r.owner_id === THOMAS.uid ? ((r.starters as string[] | undefined) ?? []) : [])) ?? []);
   check("the drop is no other starter this week (Spann-Ford, the cover Okonkwo benches, may go)", !!te && (te.drop == null || te.drop.name === "Brevyn Spann-Ford" || !starters777.has(te.drop.id)), te?.drop);
-  check("the drop line says he is the player Okonkwo replaces, not a bench player", /Brevyn Spann-Ford \(1 value point\) is the player Chig Okonkwo replaces in your lineup/.test(te?.dropWhy ?? ""), te?.dropWhy);
+  // Spann-Ford sits on the bench in the lineup thomas798354 set (Darren Waller, Out, holds the TE spot and
+  // Game Day replaces Waller), so the drop line words the spot by Sleeper's projection (reviewer on #812).
+  check("Spann-Ford is not a set starter in this snapshot", !!te?.drop && !starters777.has(te.drop.id), [...starters777]);
+  check("the drop line names him as a bench player Okonkwo moves ahead of by Sleeper's projection", /Brevyn Spann-Ford is the lowest-value player on your 777\. bench \(1 value point\), and the TE Chig Okonkwo moves ahead of by Sleeper's projection/.test(te?.dropWhy ?? ""), te?.dropWhy);
+  check('the drop line never says "in your lineup" for a player who is not a set starter', !(te?.drop && !starters777.has(te.drop.id) && /in your lineup/.test(te?.dropWhy ?? "")), te?.dropWhy);
   console.log(`    claim: ${te?.reason} Drop: ${te?.drop?.name ?? "none"} (${te?.drop?.value ?? "-"}). ${te?.dropWhy ?? ""}`);
   const holds = (lg?.waiverHolds ?? []).map((h) => h.line);
   check('no "No claim ... over your best TE" line in 777.', !holds.some((l) => /No claim/.test(l) && /over your best TE/.test(l)), holds);
@@ -135,6 +139,19 @@ async function main() {
   const fix = run({ faPts: 9, wrNeed: 2 });
   check("TE1 on IR, covered by a 1-point player, free agent at 9: a lineup claim", fix.claims.length === 1 && fix.claims[0].add.name === "Free TE" && fix.claims[0].reasonKind === "thin" && fix.claims[0].startsThisWeek === true, names(fix));
   check("its drop is the cover the add replaces (lowest value), never a WR in this week's lineup", fix.claims[0]?.drop?.name === "Cover TE", names(fix));
+  check('a cover the user set to start reads "replaces in your lineup"', /Cover TE \(6 value points\) is the player Free TE replaces in your lineup/.test(fix.claims[0]?.dropWhy ?? ""), fix.claims[0]?.dropWhy);
+  {
+    // Same roster, but the user left the cover on the bench (the hurt TE still holds the spot, as in 777.).
+    const benchCover = waiverClaims({
+      leagueId: "L", leagueName: "Lg", settings: {}, myPlayerIds: ["t1", "t2", "w1", "w2", "w3"], reserveIds: [], taxiIds: [],
+      starterReqs: { TE: 1, WR: 2 }, startable: { TE: 1, WR: 2 }, available: [facts.get("fa")!],
+      facts: (id) => (id === "t1" ? { ...facts.get("t1")!, injury: "Out" } : facts.get(id)), valueOf: (id) => ({ t1: 40, t2: 6, w1: 50, w2: 30, w3: 10, fa: 8 })[id],
+      projectedOf: (id) => { const pts = ({ t1: 0, t2: 1, w1: 15, w2: 12, w3: 8, fa: 9 } as Record<string, number>)[id] ?? 0; return { of: 2, weeks: pts > 0 ? 2 : 0, perWeek: pts, next: pts }; },
+      lineupIds: ["t1", "w1", "w2"],
+    });
+    const why = benchCover[0]?.dropWhy ?? "";
+    check('a benched cover never reads "in your lineup"; it reads as a bench player by Sleeper\'s projection', benchCover[0]?.drop?.name === "Cover TE" && !/in your lineup/.test(why) && /lowest-value player on your Lg bench/.test(why) && /by Sleeper's projection/.test(why), why);
+  }
   const full = run({ faPts: 9, wrNeed: 3 });
   check("every WR starts this week: still a claim, and the drop is the benched cover", full.claims.length === 1 && full.claims[0].drop?.name === "Cover TE", names(full));
   const out = run({ faPts: 9, wrNeed: 3, hurt: "out" });
