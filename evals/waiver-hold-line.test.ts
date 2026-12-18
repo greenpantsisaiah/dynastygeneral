@@ -57,7 +57,11 @@ async function main() {
     }
   }
   (snap as { user: typeof own }).user = own;
-  check("the replay produced hold lines from all three seats", SEATS.every(([s]) => [...lines.keys()].some((k) => k.startsWith(`${s} ·`))), [...lines.keys()]);
+  // thomas798354's 777. gets a claim since #805 (Chig Okonkwo for the hurt TE), not a hold line;
+  // evals/waiver-hurt-starter-projection.test.ts locks that claim.
+  const holdSeats = SEATS.filter(([s]) => s !== "thomas798354");
+  check("the replay produced hold lines from izzydabomb's and Shhhh777's seats", holdSeats.every(([s]) => [...lines.keys()].some((k) => k.startsWith(`${s} ·`))), [...lines.keys()]);
+  check("thomas798354 · 777.: no hold line, the hurt TE gets a claim (#805)", !lines.has("thomas798354 · 777."), lines.get("thomas798354 · 777."));
 
   console.log("\n1. A projected week never leads with a free agent who has no projection");
   for (const [where, ls] of lines) {
