@@ -24,7 +24,7 @@ import type {
   RiskFingerprint,
   TeamIdentity,
 } from "./types";
-import { countNoun } from "@/lib/voice/count-noun";
+import { countNoun, pluralize } from "@/lib/voice/count-noun";
 
 const SCORING_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 
@@ -255,6 +255,7 @@ export function analyzeTeamIdentity(args: {
           total: calls.weakest.of,
           count: myRoster.position_counts[calls.weakest.pos] ?? 0,
           required: reqs[calls.weakest.pos] ?? 0,
+          startable: myRoster.startable_counts?.[calls.weakest.pos] ?? null,
         }
       : null,
   };
@@ -458,4 +459,26 @@ export function analyzeTeamIdentity(args: {
   }
 
   return { headline, build, position_room, risk, forward, comparator };
+}
+
+/**
+ * The fact under the "Address next" / "Light room" card on the Team Identity panel.
+ *
+ * It printed `count/required starters at POS` from raw headcount ("12/3 starters
+ * at WR" on a 12th-of-12 WR room), which reads as a surplus beside "Address next".
+ * Depth is startable quality, not headcount (CANONICAL_SOURCES "Startable / stable
+ * depth"): the line leads with how many sit in the league's startable tier
+ * (`startable_counts`, buildPositionDepth), then the bodies, then the starting spots.
+ */
+export interface WeakRoomFacts {
+  position: string;
+  count: number;
+  required: number;
+  startable: number | null;
+}
+
+export function weakRoomLine(w: WeakRoomFacts): string {
+  const spots = `${w.required} starting ${pluralize(w.required, "spot")}`;
+  if (w.startable == null) return `${w.count} ${pluralize(w.count, w.position, `${w.position}s`)} rostered for ${spots}.`;
+  return `${w.startable} startable ${pluralize(w.startable, w.position, `${w.position}s`)} of ${w.count} rostered, for ${spots}.`;
 }
