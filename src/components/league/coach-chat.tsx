@@ -19,6 +19,7 @@
  */
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -34,6 +35,7 @@ import { UsageChip } from "@/components/billing/usage-meter";
 import { track } from "@/lib/analytics";
 import { friendlyFetchError, isNetworkError, isTimeoutError } from "@/lib/http/fetch-error";
 import { COACH_CLIENT_TIMEOUT_MS } from "@/lib/coach/time-budget";
+import { conversationStartIndex } from "@/lib/coach/conversation";
 import { getActivePlayCommitments } from "@/lib/plays-storage";
 
 type Role = "user" | "assistant";
@@ -106,6 +108,17 @@ function buildActivePlaysPayload(leagueId: string) {
 
 function storageKey(leagueId: string): string {
   return `dc:coach-chat:${leagueId}`;
+}
+
+function conversationKey(leagueId: string): string {
+  return `dc:coach-conversation-start:${leagueId}`;
+}
+
+/** When the user last tapped "New conversation" in this league (epoch ms), or null. */
+function readConversationStart(leagueId: string): number | null {
+  if (typeof window === "undefined") return null;
+  const n = Number(window.localStorage.getItem(conversationKey(leagueId)));
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 function draftKey(leagueId: string): string {
@@ -200,6 +213,21 @@ export function CoachChat({
   seasonPrompts?: string[] | null;
 }) {
   const quickPrompts = seasonPrompts ?? QUICK_PROMPTS;
+  // Where the current conversation starts (conversation.ts): Coach does not
+  // see the messages above the divider. Same rule the route applies.
+  const [conversationStartedAt, setConversationStartedAt] = useState<number | null>(null);
+  useEffect(() => {
+    setConversationStartedAt(readConversationStart(leagueId));
+  }, [leagueId]);
+  function newConversation() {
+    const now = Date.now();
+    try {
+      window.localStorage.setItem(conversationKey(leagueId), String(now));
+    } catch {
+      // Storage full or blocked: the divider still shows for this visit.
+    }
+    setConversationStartedAt(now);
+  }
   const history = useSyncExternalStore(
     subscribe,
     useCallback(() => getCachedHistory(leagueId), [leagueId]),
@@ -385,7 +413,9 @@ export function CoachChat({
             history: updated.slice(0, -1).map((m) => ({
               role: m.role,
               content: m.content,
+              ts: m.ts,
             })),
+            conversation_started_at: conversationStartedAt ?? undefined,
             message,
             active_plays: buildActivePlaysPayload(leagueId),
             companion_beat: pendingBeat ?? undefined,
@@ -498,6 +528,10 @@ export function CoachChat({
   }
 
   const isPanel = variant === "panel";
+  const dividerAt = conversationStartIndex(history, {
+    now: Date.now(),
+    startedAt: conversationStartedAt,
+  });
 
   return (
     <section
@@ -537,6 +571,15 @@ export function CoachChat({
             )}
           </div>
           {history.length > 0 && (
+            <div className="flex items-baseline gap-3">
+            <button
+              type="button"
+              onClick={newConversation}
+              className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 hover:text-accent"
+              title="Start a new conversation. Coach stops reading the messages above."
+            >
+              New conversation
+            </button>
             <button
               type="button"
               onClick={clearChat}
@@ -545,6 +588,7 @@ export function CoachChat({
             >
               Clear
             </button>
+            </div>
           )}
         </header>
       )}
@@ -615,8 +659,13 @@ export function CoachChat({
         >
           <ul className="space-y-3">
             {history.map((m, i) => (
+              <Fragment key={i}>
+              {i > 0 && i === dividerAt && (
+                <li className="py-1 text-center font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
+                  New conversation. Coach does not read the messages above.
+                </li>
+              )}
               <li
-                key={i}
                 className={
                   m.role === "user"
                     ? "flex justify-end"
@@ -641,7 +690,13 @@ export function CoachChat({
                   <div className="mt-1 whitespace-pre-wrap">{m.content}</div>
                 </div>
               </li>
+              </Fragment>
             ))}
+            {history.length > 0 && dividerAt === history.length && !pending && (
+              <li className="py-1 text-center font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
+                New conversation. Coach does not read the messages above.
+              </li>
+            )}
             {pending && (
               <li className="flex justify-start">
                 <div className="max-w-[95%] rounded-lg border border-border-soft bg-surface-2 px-3 py-2 text-sm text-muted">
@@ -762,7 +817,15 @@ export function CoachChat({
           </button>
         </div>
         {!isPanel && history.length > 0 && (
-          <div className="mt-2 flex justify-end">
+          <div className="mt-2 flex justify-end gap-4">
+            <button
+              type="button"
+              onClick={newConversation}
+              className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2 hover:text-accent"
+              title="Start a new conversation. Coach stops reading the messages above."
+            >
+              New conversation
+            </button>
             <button
               type="button"
               onClick={clearChat}
