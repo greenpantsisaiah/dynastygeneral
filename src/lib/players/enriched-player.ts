@@ -232,6 +232,62 @@ function buildTeamPosIndex(
 }
 
 /**
+ * The four signal tables the resolver reads, each 24h-cached with in-flight
+ * dedupe behind its canonical getter. Injected so a test can prove the reads
+ * start together.
+ */
+export const SIGNAL_TABLE_READERS = {
+  playerSignals: getPlayerSignalsMap,
+  teamSignals: getTeamSignalsMap,
+  health: getPlayerHealthMap,
+  healthEmpty: isPlayerHealthTableEmpty,
+  draftPicks: getDraftPickMap,
+};
+
+export interface SignalTables {
+  playerSignalsMap: Map<string, PlayerSignalsRowWide>;
+  teamSignalsMap: Map<string, TeamSignalsRow>;
+  playerHealthMap: Map<string, PlayerHealthRow>;
+  healthTableEmpty: boolean;
+  draftPickByPlayerId: Map<string, number>;
+}
+
+/**
+ * Read the signal tables a batch needs, all at once (#821). A pre-fetched map
+ * short-circuits its read. Same reads and same results as reading them one
+ * after another; a failed read still fails the batch, as before.
+ */
+export async function loadSignalTables(
+  args: Pick<
+    EnrichedPlayerBatchArgs,
+    "playerSignalsMap" | "teamSignalsMap" | "playerHealthMap" | "draftPickByPlayerId"
+  >,
+  readers: typeof SIGNAL_TABLE_READERS = SIGNAL_TABLE_READERS,
+): Promise<SignalTables> {
+  const [playerSignalsMap, teamSignalsMap, playerHealthMap, healthTableEmpty, draftPickByPlayerId] =
+    await Promise.all([
+      args.playerSignalsMap ?? readers.playerSignals(),
+      args.teamSignalsMap ?? readers.teamSignals(),
+      args.playerHealthMap ?? readers.health(),
+      // The health table's emptiness decides table_empty vs row_missing.
+      args.playerHealthMap ? args.playerHealthMap.size === 0 : readers.healthEmpty(),
+      args.draftPickByPlayerId ?? readers.draftPicks(),
+    ]);
+  return { playerSignalsMap, teamSignalsMap, playerHealthMap, healthTableEmpty, draftPickByPlayerId };
+}
+
+/**
+ * Start the signal-table reads without waiting, so a caller that will
+ * enrich later (the league context) has them in flight beside its Sleeper
+ * reads. Errors are left for the later read to report.
+ */
+export function prewarmSignalTables(
+  readers: typeof SIGNAL_TABLE_READERS = SIGNAL_TABLE_READERS,
+): void {
+  loadSignalTables({}, readers).catch(() => {});
+}
+
+/**
  * Resolve a batch of player_ids into EnrichedPlayer rows. Single
  * fetch per data source (or no fetch when the caller pre-provides
  * the map). The hub + Coach call this; the per-player wrapper
@@ -244,6 +300,14 @@ export async function resolveEnrichedPlayers(
   if (args.playerIds.length === 0) return out;
 
   const ids = [...new Set(args.playerIds)];
+
+  // The signal tables need nothing from this batch, so they start first and
+  // run beside the Sleeper meta and value reads (#821: one after another,
+  // four cold Supabase round trips were most of a 3 s scout context build).
+  const tablesP = loadSignalTables(args);
+  // Awaited below; if a Sleeper or value read throws first, this stops the
+  // tables' later failure from going unhandled.
+  tablesP.catch(() => {});
 
   // 1. Sleeper meta. The identity backbone. A player_id with no
   //    sleeper row is unknown to us; we omit it from the map.
@@ -267,28 +331,14 @@ export async function resolveEnrichedPlayers(
   const valueSourceProvided =
     valueMap !== null || typeof args.valueLookup === "function";
 
-  // 3. Per-player and per-team signals. Already 24h-cached behind the
-  //    canonical getters; pre-fetched maps short-circuit.
-  const playerSignalsMap =
-    args.playerSignalsMap ?? (await getPlayerSignalsMap());
-  const teamSignalsMap =
-    args.teamSignalsMap ?? (await getTeamSignalsMap());
-
-  // 4. Health. Empty in production today; the loader is cheap (one
-  //    select against an empty table) and the cache survives the
-  //    table being empty so subsequent calls don't re-hit. We also
-  //    note whether the table is empty (table_empty vs row_missing).
-  const playerHealthMap =
-    args.playerHealthMap ?? (await getPlayerHealthMap());
-  const healthTableEmpty = args.playerHealthMap
-    ? args.playerHealthMap.size === 0
-    : await isPlayerHealthTableEmpty();
-
-  // 5. Draft capital. Prefer the explicit map; fall back to the
-  //    canonical getDraftPickMap (cached) so per-player surfaces
-  //    don't need to know about the upstream signal table.
-  const draftPickByPlayerId =
-    args.draftPickByPlayerId ?? (await getDraftPickMap());
+  // 3-5. Signals, team signals, health and draft capital (see loadSignalTables).
+  const {
+    playerSignalsMap,
+    teamSignalsMap,
+    playerHealthMap,
+    healthTableEmpty,
+    draftPickByPlayerId,
+  } = await tablesP;
 
   // 6. Same-team-same-position index from the optional roster context.
   //    Without it, inflection same_team_same_position is empty (the
