@@ -866,6 +866,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Canonical**: `scrubFieldNames(reply, keys)` + `contextKeys(payload)` in `src/lib/coach/reply-hygiene.ts`, run on every Coach reply; leaks log `[coach:field-leak]` (opens an incident). Prompt rule "Write for a phone" in the Coach route.
 - **Anti-pattern**: a reply that cites a context key (`taxi_advisable`) instead of plain words.
 - **Bug class avoided**: 2026-12-03 Isaiah, Europa: "it's almost incomprehensible". Locked by `evals/drop-call.test.ts`.
+- **Stock framing lines**: `stripStockFraming(reply)` in the same file drops any sentence that restates or reframes the question ("the question behind the question", "what you're really asking", "great question", "here's both"); removals log `[coach:stock-opener]`. Prompt rule "Answer first, no framing line". The route, `coach-eval.ts` and `coach-probe.ts` all run it, so the scored reply is the shipped one. Bug: 2026-12-14 Isaiah, "the question behind the question" literally every time; the old prompt rule mandated it. Locked by `evals/coach-stock-opener.test.ts`.
 
 ### Trade window and season clock for Coach (league_state)
 
