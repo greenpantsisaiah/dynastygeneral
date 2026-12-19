@@ -46,3 +46,10 @@ Proof: `evals/welcome-characterize.test.ts` (real-league snapshot, every league 
 - The text version's one-season button reads "Set this week's lineups", the same as the HTML.
 - Founder Pro is gone from the characterize-first layout, as in the approved mockup. The older layout keeps it.
 - Claims: the WR line now reads "at or before the start of the 25 to 29 peak" (claims steward). C-071 and C-072 are drafted in the register and wait for Isaiah's yes before customers get them.
+
+## Round 4 (design-qa round 3 on #838)
+
+- The seed prints only for a team in the bracket (alive or bye).
+- A one-season row with no lineup call states the league's fact ("Season over", "Consolation game, it does not count", else "Nothing to set this week"); never "No lineup call".
+- Your own 1st held by another team is shaded on the 1sts strip in a light blue-gray, with a legend entry, and the caption names its slot ("Your own 1st (1.01 by current standings) belongs to ..."). `PlanRead.ownNextFirst.slot` carries it from `projectedDraftSlots`.
+- Allowed drift: Smells like jabroni spirit reads "Consolation game, it does not count" where the mockup said "Season over", because Sleeper has the team in a consolation game, not eliminated.

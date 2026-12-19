@@ -93,10 +93,10 @@ export interface WelcomeRead {
   mapAlt: string;
   /** Every team's plan in this league, PLAN_ORDER, with the reader's marked. */
   mix: Array<{ category: PostureCategory; name: string; count: number; mine: boolean }> | null;
-  /** Up to two findings true of this roster (a sell's position past its peak, a room still before it, or the WR round rates). */
+  /** Up to two findings true of this roster (a sell's position past its peak, a room at or before the start of its peak, or the WR round rates). */
   research: ResearchCard[];
   /** The next draft's 1sts the reader holds, by slot (current standings). */
-  firsts: { season: string; cells: Array<{ slot: number; mine: "yes" | "maybe" | null }>; caption: string } | null;
+  firsts: { season: string; cells: Array<{ slot: number; mine: "yes" | "maybe" | "own" | null }>; caption: string } | null;
   move: { when: string | null; text: string } | null;
   headline: string;
   /** The hero row's short job ("Win now, sell aging RBs after", "Holding the 1.01"). */
@@ -263,14 +263,18 @@ const NUMBER_WORD: Record<number, string> = { 2: "two", 3: "three", 4: "four", 5
 function firstsStrip(l: DeskLeague, teams: number): WelcomeRead["firsts"] {
   const firsts = l.plan?.nextFirsts ?? [];
   if (firsts.length < 2) return null;
-  const cells: Array<{ slot: number; mine: "yes" | "maybe" | null }> = Array.from({ length: teams }, (_, i) => ({ slot: i + 1, mine: null }));
+  const cells: Array<{ slot: number; mine: "yes" | "maybe" | "own" | null }> = Array.from({ length: teams }, (_, i) => ({ slot: i + 1, mine: null }));
   for (const f of firsts) for (let s = f.slot.lo; s <= f.slot.hi && s <= teams; s++) {
     const c = cells[s - 1];
     c.mine = f.slot.lo === f.slot.hi ? "yes" : c.mine === "yes" ? "yes" : "maybe";
   }
   const slots = firsts.map((f) => slotLabel(f.slot));
   const own = l.plan?.ownNextFirst;
-  const caption = `You hold ${NUMBER_WORD[firsts.length] ?? firsts.length} ${firsts[0].season} 1sts by current standings: ${joinList(slots, { max: 6 })}.${own?.holder ? ` Your own 1st belongs to ${own.holder}.` : ""}`;
+  // Your own pick, held by another team: shaded in the light tone where no pick of yours lands.
+  const ownSlot = own?.holder && own.season === firsts[0].season ? own.slot : null;
+  if (ownSlot) for (let s = ownSlot.lo; s <= ownSlot.hi && s <= teams; s++) if (!cells[s - 1].mine) cells[s - 1].mine = "own";
+  const ownLine = own?.holder ? ` Your own 1st${ownSlot ? ` (${slotLabel(ownSlot)} by current standings)` : ""} belongs to ${own.holder}.` : "";
+  const caption = `You hold ${NUMBER_WORD[firsts.length] ?? firsts.length} ${firsts[0].season} 1sts by current standings: ${joinList(slots, { max: 6 })}.${ownLine}`;
   return { season: firsts[0].season, cells, caption };
 }
 
@@ -300,7 +304,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
     const sellPositions = new Set((scout?.offseason?.sells ?? []).flatMap((x) => (x.pos ? [x.pos] : [])));
     const research = pickResearch({ roster: scout?.myRoster ?? null, wrRoom: wr ? { level: wr.level, rank: wr.rank, of: wr.of } : null, bestFirst, sellPositions });
     const seed = l.playoff?.seed;
-    const rec = plan.record ? `${plan.record.wins}-${plan.record.losses}${plan.record.ties ? `-${plan.record.ties}` : ""}${seed ? ` · seed ${seed}` : ""}` : null;
+    const rec = plan.record ? `${plan.record.wins}-${plan.record.losses}${plan.record.ties ? `-${plan.record.ties}` : ""}${seed && (l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye") ? ` · seed ${seed}` : ""}` : null;
     out.push({
       leagueId: l.leagueId,
       leagueName: l.leagueName,

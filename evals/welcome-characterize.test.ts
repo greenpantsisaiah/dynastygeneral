@@ -113,6 +113,19 @@ async function main() {
     if (st === "bye") check(`${r.leagueName}: bye is printed`, /This week: on a bye/.test(w.text), r.weekNote ?? "");
     if (st === "eliminated") check(`${r.leagueName}: season over is printed`, /season over here/.test(w.text));
     check(`${r.leagueName}: hero row prints the job, not the headline`, !!r.job && w.html.includes(r.job));
+    // 5. Seed only for a team in the bracket (design-qa round 3 on #838).
+    check(`${r.leagueName}: seed printed only for a bracket team`, /seed \d/.test(r.record ?? "") === (st === "alive" || st === "bye"), r.record ?? "");
+    // 6. Your own 1st held by another team is marked on the strip, with its slot (design-qa round 3).
+    const own = l.plan!.ownNextFirst;
+    if (r.firsts && own?.holder && own.slot && own.season === r.firsts.season) {
+      check(`${r.leagueName}: own 1st held elsewhere is shaded`, r.firsts.cells.some((c) => c.mine === "own" || (c.slot >= own.slot!.lo && c.slot <= own.slot!.hi)), JSON.stringify(own.slot));
+      check(`${r.leagueName}: caption names the own 1st's slot`, r.firsts.caption.includes(`Your own 1st (${slotLabel(own.slot)} by current standings) belongs to`), r.firsts.caption);
+    }
+  }
+  // 7. A one-season row never reads "No lineup call" (design-qa round 3).
+  check("one-season rows never print 'No lineup call'", !/No lineup call/.test(w.html) && !/No lineup call/.test(w.text));
+  for (const l of built.leagues.filter((x) => x.kind !== "dynasty" && x.kind !== "keeper" && x.playoff?.status.kind === "eliminated")) {
+    check(`${l.leagueName}: eliminated one-season league reads Season over`, new RegExp(`${l.leagueName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]{0,600}Season over`).test(w.html));
   }
   const { CARD_ORDER } = await import("../src/lib/email/welcome-read");
   const { MAX_HTML_BYTES } = await import("../src/lib/email/trade-desk/lint");

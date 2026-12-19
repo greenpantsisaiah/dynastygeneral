@@ -415,12 +415,12 @@ function firstsHtml(r: WelcomeRead): string {
   if (!r.firsts) return "";
   const cells = r.firsts.cells
     .map((c) => {
-      const bg = c.mine === "yes" ? r.dot : c.mine === "maybe" ? "#E8D9C4" : "#F1EEE8";
+      const bg = c.mine === "yes" ? r.dot : c.mine === "maybe" ? "#E8D9C4" : c.mine === "own" ? "#DCE3EA" : "#F1EEE8";
       const fg = c.mine === "yes" ? "#FFFFFF" : c.mine === "maybe" ? C.ink : C.mute;
       return `<td align="center" style="background-color:${bg};border-right:2px solid #FFFFFF;padding:6px 0;font:700 10px ${SANS};color:${fg};">${c.slot}</td>`;
     })
     .join("");
-  return `${secLabel(`Your ${r.firsts.season} 1sts, by current standings`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(`${dotHtml(r.dot, 8)} a slot you hold &nbsp; ${dotHtml("#E8D9C4", 8)} a slot one of your picks may land on (teams level on record share a range)`, 11, C.mute, 5)}${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
+  return `${secLabel(`Your ${r.firsts.season} 1sts, by current standings`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(`${dotHtml(r.dot, 8)} a slot you hold &nbsp; ${dotHtml("#E8D9C4", 8)} a slot one of your picks may land on (teams level on record share a range)${r.firsts.cells.some((c) => c.mine === "own") ? ` &nbsp; ${dotHtml("#DCE3EA", 8)} your own 1st, held by another team` : ""}`, 11, C.mute, 5)}${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
 }
 
 function moveHtml(r: WelcomeRead): string {
@@ -468,8 +468,13 @@ export function oneSeasonStanding(t: TeamTile, l: DeskLeague | undefined): strin
 }
 
 /** This week's call, short: the first sentence of a change or a check, else that the lineup is set. */
-export function shortCall(c: WeekCall | undefined): string {
-  if (!c) return "No lineup call";
+export function shortCall(c: WeekCall | undefined, l?: DeskLeague): string {
+  if (!c) {
+    const kind = l?.playoff?.status.kind;
+    if (kind === "eliminated") return "Season over";
+    if (kind === "consolation") return "Consolation game, it does not count";
+    return "Nothing to set this week";
+  }
   if (c.verb === "Set") return "Lineup already optimal";
   return c.verdict.split(/(?<=\.)\s/)[0];
 }
@@ -477,7 +482,7 @@ export function shortCall(c: WeekCall | undefined): string {
 function oneSeasonRow(t: TeamTile, l: DeskLeague | undefined, first: boolean, call: WeekCall | undefined): string {
   const line = `border-top:1px solid ${first ? "transparent" : C.rule};`;
   const pill = call && call.verb !== "Set" ? `<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;color:${call.verb === "Fix" ? "#991B1B" : C.amber};background-color:${call.verb === "Fix" ? "#FEE2E2" : C.amberBg};">${call.verb === "Fix" ? "Change" : "Check"}</span><br>` : "";
-  const right = `${pill}${esc(shortCall(call))}`;
+  const right = `${pill}${esc(shortCall(call, l))}`;
   const standing = oneSeasonStanding(t, l);
   return `<tr><td valign="top" width="45%" style="padding:8px 8px 8px 0;${line}font-size:14px;color:${C.ink};"><b>${esc(t.leagueName)}</b>${standing ? `<br><span style="font-size:12px;color:${C.ink2};">${esc(standing)}</span>` : ""}</td><td valign="top" align="right" style="padding:8px 0;${line}font-size:13px;line-height:1.45;color:${C.ink};">${right}</td></tr>`;
 }
@@ -654,7 +659,7 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}` : `${hero}${teams}`}${ca
         const standing = oneSeasonStanding(t, a.leagues.find((l) => l.leagueId === t.leagueId));
         out.push(`${t.leagueName}${standing ? ` (${standing})` : ""}`);
         const c = calls.get(t.leagueId);
-        out.push(c && c.verb !== "Set" ? `  ${weekCallLabel(c)}: ${c.verdict}${c.why?.length ? ` ${c.why.join(" ")}` : ""}` : `  ${shortCall(c)}`);
+        out.push(c && c.verb !== "Set" ? `  ${weekCallLabel(c)}: ${c.verdict}${c.why?.length ? ` ${c.why.join(" ")}` : ""}` : `  ${shortCall(c, a.leagues.find((l) => l.leagueId === t.leagueId))}`);
       }
       if (oneSeason.some((t) => { const v = calls.get(t.leagueId)?.verb; return v === "Fix" || v === "Check"; })) out.push(`Set this week's lineups: ${home}`);
       out.push("");
