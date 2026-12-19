@@ -223,6 +223,21 @@ async function main() {
   const { findOwnershipContradictions } = await import("../src/lib/coach/league-identity");
   const { replyRecommendsClosedTrade, tradeClosedCorrection } = await import("../src/lib/coach/trade-closed");
   const { findInjuredStarterClaims, injuredStarterCorrection } = await import("../src/lib/coach/injured-starter");
+  const { findOwnPickAsks, ownPickAskCorrection } = await import("../src/lib/players/pick-stakes");
+  // The route's own-pick check (pick-stakes.ts), so a scored reply carries the
+  // same correction a user would see.
+  const ownPickCorrection = (reply: string, prompt: { pickStakes: Map<number, { holder_roster_id: number; picks: { season: string; round: number }[] }>; roundsYouHold: Set<number>; identities: { roster_id: number; display: string }[] }) => {
+    const hits = findOwnPickAsks(reply, prompt.pickStakes as never, prompt.roundsYouHold);
+    const holderOf = (pick: { season: string; round: number }) => {
+      for (const st of prompt.pickStakes.values()) {
+        if (st.picks.some((p) => p.season === pick.season && p.round === pick.round)) {
+          return prompt.identities.find((i) => i.roster_id === st.holder_roster_id)?.display ?? "The manager who holds it";
+        }
+      }
+      return "The manager who holds it";
+    };
+    return ownPickAskCorrection(hits, holderOf);
+  };
   const { costUsd } = await import("../src/lib/budget");
 
   const all: Row[] = readFileSync(join(DIR, "test-set.jsonl"), "utf8")
@@ -305,7 +320,7 @@ async function main() {
       const ownership = findOwnershipContradictions(a.coach, prompt.identities, prompt.rosteredPlayers);
       const closed = replyRecommendsClosedTrade(a.coach, prompt.leagueState);
       const injured = findInjuredStarterClaims(a.coach, prompt.statusedPlayers);
-      const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}${injuredStarterCorrection(injured)}`;
+      const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}${injuredStarterCorrection(injured)}${ownPickCorrection(a.coach, prompt)}`;
       let verdict: Result["verdict"] = a.winner === "tie" ? "tie" : (a.winner === "A") === coachFirst ? "coach" : "baseline";
       const hardFail = scrubbed.leaked.length ? `OR21: printed field name(s) ${scrubbed.leaked.join(", ")}` : null;
       if (hardFail) verdict = "baseline";
@@ -376,7 +391,7 @@ async function main() {
     const ownership = findOwnershipContradictions(raw, prompt.identities, prompt.rosteredPlayers);
     const closed = replyRecommendsClosedTrade(raw, prompt.leagueState);
     const injured = findInjuredStarterClaims(raw, prompt.statusedPlayers);
-    const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}${injuredStarterCorrection(injured)}`;
+    const coach = `${scrubbed.text}${ownership.length ? `\n\nCorrection from your Sleeper rosters: ${ownership.map((i) => i.detail).join(" ")}` : ""}${closed ? tradeClosedCorrection(prompt.leagueState) : ""}${injuredStarterCorrection(injured)}${ownPickCorrection(raw, prompt)}`;
 
     // Baseline: same model, no product context, the league's public data pasted in.
     const league = publicLeagueText(snap, entry);
