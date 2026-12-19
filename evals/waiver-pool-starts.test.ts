@@ -16,7 +16,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/waiver-pool-starts.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot, PLAYOFF_WEEK_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -31,7 +31,8 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  // The Dec 15 week-15 cases this file names (incident #854: the live refresh moved past them).
+  const snap = loadPlayoffWeekSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {
@@ -41,7 +42,7 @@ async function main() {
     const { waiverClaims } = await import("../src/lib/email/trade-desk/waivers");
 
     const P = snap.players as Record<string, { full_name?: string; position?: string; team?: string | null }>;
-    const weeks = JSON.parse(readFileSync("evals/fixtures/real-leagues/sleeper-weeks-2026.json", "utf8")) as {
+    const weeks = JSON.parse(readFileSync(PLAYOFF_WEEK_PIN.weeksFile, "utf8")) as {
       projections: Record<string, Array<{ player_id: string; stats?: Record<string, number> }>>;
     };
     const proj = new Map((weeks.projections[String(ns.week)] ?? []).map((e) => [e.player_id, e.stats?.pts_ppr ?? 0]));

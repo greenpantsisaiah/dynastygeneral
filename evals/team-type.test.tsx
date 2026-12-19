@@ -85,8 +85,7 @@ async function main() {
   check("all nine builds occur among the real rosters", seen.size === 9, `${seen.size} of 9 across ${all.length} rosters`);
   check("every real build has a meaning line", all.every((b) => buildMeans(b).length > 0));
   const count = (f: (b: (typeof all)[number]) => boolean) => all.filter(f).length;
-  check("the snapshot is the 92 rosters in 8 leagues the copy names", all.length === BUILD_ROSTERS_MEASURED && scouts.length === BUILD_LEAGUES_MEASURED, `${all.length} in ${scouts.length}`);
-  check("the printed band counts are the snapshot's own (stats steward: the bands are not exact thirds)", BUILD_AGE_ORDER.every((a) => count((b) => b.ageBand === a) === AGE_BAND_COUNT[a]) && BUILD_STAR_ORDER.every((s) => count((b) => b.starBand === s) === STAR_BAND_COUNT[s]), `age ${BUILD_AGE_ORDER.map((a) => count((b) => b.ageBand === a)).join("/")} star ${BUILD_STAR_ORDER.map((s) => count((b) => b.starBand === s)).join("/")}`);
+  // The 92-roster count and the band counts are a dated measurement: evals/team-build-measured.test.ts recounts them on the Dec 15 pin (#854).
   check("no line calls a band a third", !/\bthird\b/.test(lines.join(" ")));
   let planTeams = 0;
   for (const s of scouts) {
