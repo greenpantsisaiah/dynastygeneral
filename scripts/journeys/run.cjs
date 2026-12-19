@@ -908,6 +908,46 @@ const JOURNEYS = [
       return problems;
     },
   },
+  {
+    id: "team-type-ad-lands",
+    pillar: "marketing-site",
+    story: "A dynasty manager taps a 'What kind of dynasty team do you have?' ad, types a Sleeper username on /team-type, and lands on their own team's card with what its build means (2026-12-19).",
+    async run(page) {
+      const problems = [];
+      await open(page, "/team-type?utm_source=journey&utm_campaign=team-type-check&utm_content=nine", { waitUntil: "load", timeout: 60_000 });
+      const b0 = await built(page);
+      if (b0) problems.push(`/team-type: ${b0}`);
+      const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+      if (!/What kind of dynasty team/.test(h1)) problems.push(`/team-type headline reads "${h1}"`);
+      const builds = await page.locator('[data-testid="nine-builds"] [data-build]').count();
+      if (builds !== 9) problems.push(`/team-type shows ${builds} builds, not 9`);
+      const p0 = await noHorizontalScroll(page);
+      if (p0) problems.push(`/team-type: ${p0}`);
+      await page.waitForFunction(() => { const f = document.querySelector("form"); return !!f && Object.keys(f).some((k) => k.startsWith("__reactProps")); }, null, { timeout: 30_000 });
+      const form = page.locator("form").first();
+      const button = form.locator("button[type=submit]");
+      // The button sits inside the first screen: an ad visitor never scrolls to find it.
+      const box = await button.boundingBox();
+      const vh = page.viewportSize().height;
+      if (!box || box.y + box.height > vh) problems.push(`the button is not inside the first screen (bottom ${box ? Math.round(box.y + box.height) : "none"} of ${vh})`);
+      await form.locator("input[name=username]").fill(USER);
+      await Promise.all([page.waitForURL(/\/my-league\/[^/?]+/, { waitUntil: "commit", timeout: 30_000 }).catch(() => {}), button.click()]);
+      await page.waitForSelector('[data-testid="build-meaning"]', { timeout: 45_000 }).catch(() => {});
+      const b = await built(page);
+      if (b) problems.push(`/my-league/${USER}: ${b}`);
+      const means = await page.locator('[data-testid="build-meaning"]').count();
+      if (means !== 1) problems.push(`the scouted league shows ${means} "What it means" blocks, not 1 on your own card`);
+      const url = new URL(page.url());
+      if (url.hash !== "#you") problems.push(`the result opened at "${url.hash}", not at your own team`);
+      if (!(await page.locator("#you").count())) problems.push("no #you anchor on the scouted league");
+      if (url.searchParams.get("utm_campaign") !== "team-type-check") problems.push("utm tags dropped on the way to the scouted league");
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(p);
+      }
+      return problems;
+    },
+  },
 ];
 
 (async () => {
