@@ -82,6 +82,13 @@ async function main() {
     check("without the flag the welcome prints no WR claim", !wd.text.includes(WELCOME_RESEARCH.wr_round.claim) && !wd.text.includes(WELCOME_RESEARCH.wr_age.claim) && wd.lint.length === 0, wd.lint.join(" | "));
   }
   check("all leagues: lint clean", w.lint.length === 0, w.lint.join(" | "));
+  // A league with no read and no tile is named, not dropped (incident #841: "league not named: Last Man Standing" blocked a send).
+  {
+    const oneSeason = built.leagues.find((l) => l.kind !== "dynasty" && l.kind !== "keeper");
+    const bare = [...built.leagues, ...(oneSeason ? [{ ...oneSeason, leagueId: "bare-1", leagueName: "Last Man Standing", character: undefined }] : [])];
+    const wb = compose(bare as typeof built.leagues);
+    check("a league with no read or tile is named and lint clean", !!oneSeason && wb.lint.length === 0 && wb.text.includes("No read yet for Last Man Standing.") && wb.html.includes("No read yet for Last Man Standing."), wb.lint.join(" | "));
+  }
   check("subject characterizes the teams in words", w.subject.startsWith(`Your ${reads.length} dynasty teams: `) && !/: \d|, \d/.test(w.subject), w.subject);
 
   // 1. Characterize.
