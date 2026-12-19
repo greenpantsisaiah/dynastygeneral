@@ -30,6 +30,9 @@ import {
   TEAM_TYPE_TICKER,
 } from "@/lib/landing/team-type-copy";
 
+/** Daily, so the sample card's real-player ages (computed from birth dates) never sit a birthday behind. */
+export const revalidate = 86400;
+
 export const metadata: Metadata = {
   title: "What kind of dynasty team do you have?",
   description: TEAM_TYPE_SUBHEAD,
