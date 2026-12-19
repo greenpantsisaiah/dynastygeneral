@@ -38,7 +38,7 @@ import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
-import { waiverClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { kickoffLookup, waiverClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
 import { fetchNflSchedule } from "@/lib/email/game-day/schedule";
@@ -257,6 +257,9 @@ export async function buildBriefLeagues(args: {
             lineupIds: me.starter_player_ids ?? [],
             thisWeekCounts,
           });
+          // Each add's kickoff in the week the claim is for: after the waiver run the add's by-when (#796).
+          const kickoffOf = kickoffLookup(await scheduleFor(resultsWeek + 1));
+          waivers = waivers.map((c) => ({ ...c, addKickoff: c.add.team ? kickoffOf(c.add.team) : null }));
           waiversChecked = true;
         }
       } catch (err) {

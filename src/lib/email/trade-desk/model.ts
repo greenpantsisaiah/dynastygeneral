@@ -28,7 +28,7 @@ import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeByAt, tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
-import { claimTiming, rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
+import { claimTiming, openClaims, rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
@@ -320,8 +320,9 @@ export function buildTradeDeskModel(args: {
   });
   const ranked = topClaims(rankableClaims(args.leagues));
   const rankedOut = rankedOutHolds(args.leagues, ranked);
-  // A bid only while this week's waiver run is still ahead; after it, an add now (#796).
-  const claims = ranked.map((c) => claimTiming(c, args.now));
+  // A bid only while this week's waiver run is still ahead; after it, an add now before his
+  // kickoff; once his game has kicked off the claim is gone (#796).
+  const claims = openClaims(ranked.map((c) => claimTiming(c, args.now)));
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 

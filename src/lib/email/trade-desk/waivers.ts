@@ -195,6 +195,14 @@ export interface WaiverClaim {
   waiverDay?: number | null;
   /** This week's waiver run is over: the add is a free-agent add now, not a bid (claimTiming, issue #796). */
   addNow?: boolean;
+  /**
+   * The add's kickoff in the week the claim is for (nflverse schedule, the one Game Day reads):
+   * ISO time and "Sun 12:00 PM CT". Null when his team has no game or the schedule was down.
+   * Claims saved before it read it from the schedule at render (claimTiming's kickoffOf).
+   */
+  addKickoff?: { at: string; label: string } | null;
+  /** His game has kicked off: Sleeper locks him, so this week's add is gone and the card is not shown (claimTiming). */
+  locked?: boolean;
 }
 
 // Sleeper counts waiver_day_of_week from Monday: its default 2 clears Wednesday.
@@ -233,10 +241,25 @@ export function waiverDayOf(c: Pick<WaiverClaim, "waiverDay" | "runsLabel">): nu
  * run on day d is over once the clock passes d at WAIVER_RUN_DONE_HOUR_CT
  * inside that week (Tuesday through Monday). After the run a bid would
  * process next week, so every surface says "add now" instead of "bid". Daily or
- * unknown waivers keep the claim as it is. Idempotent.
+ * unknown waivers keep the claim as it is. Once the add's own game has kicked
+ * off (`addKickoff`, filled from `kickoffOf` for claims saved without it) the
+ * claim is `locked`: surfaces drop it through `openClaims`. Idempotent.
  */
-export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel" | "faab" | "addNow">>(c: C, now: Date | null | undefined): C {
-  if (!now || c.addNow) return c;
+export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel" | "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff" | "locked">>>(
+  c0: C,
+  now: Date | null | undefined,
+  opts: { kickoffOf?: (team: string) => { at: string; label: string } | null | undefined } = {},
+): C {
+  if (!now) return c0;
+  let c = c0;
+  // The add's own clock: read from the schedule when the saved claim predates it.
+  if (c.addKickoff === undefined && c.add?.team && opts.kickoffOf) {
+    const k = opts.kickoffOf(c.add.team);
+    if (k) c = { ...c, addKickoff: k };
+  }
+  // Once his game kicks off Sleeper locks him: no add, bid or start fills this week's spot with him (AI7).
+  if (!c.locked && c.addKickoff && now.getTime() >= Date.parse(c.addKickoff.at)) c = { ...c, locked: true };
+  if (c.addNow) return c;
   const d = waiverDayOf(c);
   if (d == null) return c;
   const { weekday, hour } = chicagoParts(now);
@@ -250,10 +273,30 @@ export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel
   return { ...c, waiverDay: d, runsLabel: `Waivers ran ${DAY[d]}`, faab: false, addNow: true };
 }
 
-/** The action chip a claim card prints beside its waiver label: a bid before the run, an add after it. */
-export function claimActionChip(c: Pick<WaiverClaim, "faab" | "addNow">): string | null {
-  if (c.addNow) return "Free agent: add now";
+/**
+ * The action chip a claim card prints beside its waiver label: a bid before the
+ * run, an add after it with the add's kickoff as its by-when ("Free agent: add
+ * now, before PIT kicks off Sun 12:00 PM CT"). With no schedule read the add
+ * prints without a clock rather than a guessed one.
+ */
+export function claimActionChip(c: Pick<WaiverClaim, "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff">>): string | null {
+  if (c.addNow) {
+    return c.addKickoff && c.add?.team ? `Free agent: add now, before ${c.add.team} kicks off ${c.addKickoff.label}` : "Free agent: add now";
+  }
   return c.faab ? "Bid: your call" : null;
+}
+
+/** Claims a surface still shows: a claim whose add has kicked off is past its window (claimTiming). */
+export function openClaims<C extends Pick<WaiverClaim, "locked">>(claims: readonly C[]): C[] {
+  return claims.filter((c) => !c.locked);
+}
+
+/** Sleeper team -> kickoff in a week's schedule, in the claim's saved shape. */
+export function kickoffLookup(schedule: { byTeam: Map<string, { at: Date; label: string; day: string }> } | null | undefined): (team: string) => { at: string; label: string } | null {
+  return (team) => {
+    const k = schedule?.byTeam.get(team);
+    return k ? { at: k.at.toISOString(), label: `${k.day} ${k.label} CT` } : null;
+  };
 }
 
 export function waiverClaims(args: {
