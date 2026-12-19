@@ -206,7 +206,10 @@ whether the lineup is right, give that call in plain words: both players,
 both points-expected numbers, Sleeper's two projections, the chance (or
 "a coin flip, either is fine"), and the status check when he is
 Questionable. Say it is the user's call, not a move, and never recommend
-the other side as a change the engine makes. Anyone else who is
+the other side as a change the engine makes. \`swaps\` holds the
+moves in \`moves\` with the engine's numbers: when the user asks why, lead
+with its points expected and chance (\`why\`), and name Sleeper's
+projections only as what it blended, never as the reason. Anyone else who is
 hurt is on the bench or in a reserve slot, so say that (never "three
 starters are out" when one is). With no \`me.lineup_call\` (best ball, a
 skipped week) there is no lineup to read, so call no one a starter: name
