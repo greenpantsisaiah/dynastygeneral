@@ -79,7 +79,7 @@ export function LeagueGoalControl({ leagueId, leagueName, initial, consequence }
         </div>
       )}
       {error && <p className="mt-2 text-xs text-danger">Could not save. Try again.</p>}
-      <p className="mt-3 text-xs text-muted">Saved to your account for this league. Change it any time.</p>
+      {goal !== "not_set" && !editing && <p className="mt-3 text-xs text-muted">Saved for this league. Change it any time.</p>}
     </section>
   );
 }

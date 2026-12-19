@@ -50,9 +50,7 @@ async function main() {
   const body = renderToStaticMarkup(
     <>
       <h1 className="text-xl font-semibold">{name}</h1>
-      <p className="mb-4 font-mono text-xs text-muted-2">{`${username} · week ${ns.week} · plan card, goal control, week region (rest of the page not rendered)`}</p>
-      <PlanCardView card={card} plan={l.plan} leagueId={l.leagueId} leagueName={name} kind={l.kind === "keeper" ? "keeper" : "dynasty"} dot={dots.get(l.leagueId) ?? null} coachHref="#" otherPlans={null} />
-      <LeagueGoalControl leagueId={l.leagueId} leagueName={name} initial="not_set" consequence={goalConsequenceLine(rule, name, true)} />
+      <p className="mb-4 font-mono text-xs text-muted-2">{`${username} · week ${ns.week} · week region, plan card, goal control (rest of the page not rendered)`}</p>
       <section className="mt-6 flex flex-col gap-4">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">This week</h2>
         {(m.lineup ?? m.lineupSet) && m.lineupWeek != null && <LineupRowCard row={(m.lineup ?? m.lineupSet)!} week={m.lineupWeek} href={lineupPagePath(l.leagueId, username)} />}
@@ -61,6 +59,8 @@ async function main() {
         {call?.kind === "trade" && <TradeCard item={call} open={false} focused={false} offerHref="#" coachHref="#" />}
         {call && call.kind !== "trade" && <LeagueCallCard item={call} focused={false} leagueHref={null} />}
       </section>
+      <PlanCardView card={card} plan={l.plan} leagueId={l.leagueId} leagueName={name} kind={l.kind === "keeper" ? "keeper" : "dynasty"} dot={dots.get(l.leagueId) ?? null} coachHref="#" otherPlans={null} />
+      <LeagueGoalControl leagueId={l.leagueId} leagueName={name} initial="not_set" consequence={goalConsequenceLine(rule, name, true)} />
     </>,
   );
   const css = arg("css") ? readFileSync(arg("css")!, "utf8") : "";

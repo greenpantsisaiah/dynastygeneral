@@ -64,7 +64,7 @@ import type { DraftOrderRuleResult } from "@/lib/players/draft-order-rule";
 export function goalConsequenceLine(rule: DraftOrderRuleResult | null, leagueName: string, follow: boolean): string {
   const follows = follow ? ` Lineup calls and waiver claims in ${leagueName} follow your answer.` : "";
   if (!rule || rule.rule === "unknown" || rule.basis === "no_history" || rule.basis === "no_match" || rule.basis === "detected_tie") {
-    return `We could not confirm how ${leagueName} orders its rookie draft, so no finish is promised the top pick.${follows}`;
+    return `How ${leagueName} orders its rookie draft is not confirmed, so no finish is promised the top pick.${follows}`;
   }
   const year = rule.season && /^\d{4}$/.test(rule.season) ? `${Number(rule.season) + 1} ` : "";
   const how: Record<string, string> = {

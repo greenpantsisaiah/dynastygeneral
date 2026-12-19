@@ -77,6 +77,8 @@ async function main() {
   const saved = renderToStaticMarkup(createElement(LeagueGoalControl, { leagueId: "1", leagueName: "Europa", initial: "avoid_last", consequence: goalConsequenceLine(null, "Europa", true) }));
   check("saved render shows the saved choice and Change", saved.includes("Do not finish last") && saved.includes("Change") && !saved.includes("Finish as high as I can"));
   check("render has no em dash or exclamation point", !/\u2014|!/.test(fresh.replace(/<!--.*?-->/g, "") + saved.replace(/<!--.*?-->/g, "")));
+  check("unanswered render does not claim it saved", !fresh.includes("Saved for this league"));
+  check("saved render says it is saved", saved.includes("Saved for this league"));
 
   // Flag: dark by default, on only by override; the page gates on it.
   const prevOv = process.env.FLAG_OVERRIDES;
@@ -99,11 +101,11 @@ async function main() {
     L(null), L({ rule: "unknown", basis: "no_history" }), L({ rule: "unknown", basis: "no_match" }),
     L({ rule: "reverse_record", basis: "detected_tie", season: "2025", tied_with: ["max_points"] }),
   ];
-  check("unknown, no_history, no_match, tie and a failed load all say not confirmed", unconfirmed.every((u) => u.includes("could not confirm") && u.includes("no finish is promised the top pick")));
+  check("unknown, no_history, no_match, tie and a failed load all say not confirmed", unconfirmed.every((u) => u.includes("is not confirmed") && u.includes("no finish is promised the top pick")));
   check("unconfirmed lines never say Finish last gets the pick", unconfirmed.every((u) => !/reverse record|finish last gets|worst record/i.test(u)));
   check("the follow-your-answer sentence renders only when asked", !L({ rule: "reverse_record", basis: "detected", season: "2025" }).includes("follow your answer") && L({ rule: "reverse_record", basis: "detected", season: "2025" }, true).includes("follow your answer"));
   check("consequence lines have no em dash or exclamation point", unconfirmed.concat(L({ rule: "reverse_record", basis: "detected", season: "2025" }, true)).every((u) => !/\u2014|!/.test(u)));
-  check("render carries the consequence line", fresh.includes("could not confirm how Europa orders its rookie draft"));
+  check("render carries the consequence line", fresh.includes("How Europa orders its rookie draft is not confirmed"));
   // Real leagues: the committed snapshot has no draft-order history yet, so every dynasty / keeper league
   // loads as not confirmed (first-season leagues or no captured prior season), and the line says so.
   {
@@ -116,7 +118,7 @@ async function main() {
       for (const l of snap2.leagues.filter((x) => ["Europa", "Finders Keepers", "Dynasty Disasters", "The Final Countdown"].some((n) => x.league.name.startsWith(n)))) {
         const r = await loadDraftOrderRule({ leagueId: l.league.league_id }).catch(() => null);
         const line = goalConsequenceLine(r, l.league.name.trim(), true);
-        check(`${l.league.name.trim()}: line is a draft-rule line or says not confirmed`, line.startsWith("Your ") || line.includes("could not confirm"), line);
+        check(`${l.league.name.trim()}: line is a draft-rule line or says not confirmed`, line.startsWith("Your ") || line.includes("is not confirmed"), line);
         if (!r || r.rule === "unknown") check(`${l.league.name.trim()}: unknown never names the top pick as a prize`, !/gets the (1\.01|top pick)/.test(line));
       }
     } finally {
