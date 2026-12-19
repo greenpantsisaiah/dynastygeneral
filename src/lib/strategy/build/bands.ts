@@ -126,7 +126,7 @@ export const AGE_BAND_RANGE: Record<AgeBand, string> = {
 };
 export const STAR_BAND_RANGE: Record<StarBand, string> = {
   stars: `over ${sharePct(BUILD_STAR_BANDS[1])}`,
-  even: `${sharePct(BUILD_STAR_BANDS[0])} to ${sharePct(BUILD_STAR_BANDS[1])}`,
+  even: `over ${sharePct(BUILD_STAR_BANDS[0])}, up to ${sharePct(BUILD_STAR_BANDS[1])}`,
   deep: `${sharePct(BUILD_STAR_BANDS[0])} or less`,
 };
 /**
