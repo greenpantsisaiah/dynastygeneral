@@ -19,6 +19,7 @@
  * slice 1: rookie class fit, free agency and NFL Draft events, Game Day.
  */
 
+import { FOUNDER_REPLY } from "@/lib/voice/reply-ask";
 import { MIN_CARD_VALUE_KEPT, type DeskLeague, type DeskOffseason } from "@/lib/email/trade-desk/model";
 import { emailKit, esc, KIND_LABEL } from "@/lib/email/trade-desk/render";
 import { eliminatedRead, firstOffseasonMove } from "@/lib/email/trade-desk/eliminated";
@@ -34,7 +35,7 @@ import { countNoun, pluralize } from "@/lib/voice/count-noun";
  * send guard treats it like the weekly brief's version: the preview notice
  * (with the Hold button) reaches the admin list before the first broadcast.
  */
-export const OFFSEASON_BRIEF_TEMPLATE_VERSION = "2026-12-14.offseason-v1";
+export const OFFSEASON_BRIEF_TEMPLATE_VERSION = "2026-12-18.offseason-v2";
 
 /** True for Sleeper season types after the regular season ("post", "off"). "pre" stays dark: no league is set yet. */
 export function isOffseasonType(seasonType: string | null | undefined): boolean {
@@ -127,7 +128,6 @@ const HERO_SUB = (leagues: DeskLeague[]) => {
   return `Trades are open again in your dynasty and keeper leagues. Until the next draft, this brief tracks your picks, your plan and who to shop, every Tuesday.`;
 };
 
-const FOUNDER_ASK = "What do you want from Dynasty General before your rookie draft? Reply now.";
 
 export interface ComposedOffseasonBrief {
   subject: string;
@@ -180,7 +180,7 @@ ${p(`<b style="color:${C.ink};">${esc(r.move)}</b>`, 14, C.ink2, 10)}
     })
     .join("");
 
-  const founder = card(`${p(`<b style="color:${C.ink};">${esc(FOUNDER_ASK)}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}`);
+  const founder = card(`${p(esc(FOUNDER_REPLY), 14, C.ink2, 0)}${p("Isaiah, founder", 13, C.mute, 8)}`);
   const method = "Projected slots rank each team's final regular-season record, worst first; your league's real draft order may differ (playoff finish, lottery or points). Age drops come from the same age curve the keep-or-sell read uses.";
 
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General offseason brief</title></head>
@@ -200,7 +200,7 @@ ${hero}${leagueCards}${founder}
     for (const t of [r.result, r.plan, r.picks, r.ownPick]) if (t) out.push(t);
     out.push(r.move, `Open ${r.leagueName}: ${leagueLink(args.appUrl, args.sleeperUsername, r.leagueId)}`, "");
   }
-  out.push(FOUNDER_ASK, "Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", "Isaiah, founder", "");
+  out.push(FOUNDER_REPLY, "Isaiah, founder", "");
   out.push(method, VALUES_CREDIT_PLAIN, `Unsubscribe: ${args.unsubscribeUrl}`, `Dynasty General · ${args.mailingAddress}`);
   let text = out.join("\n");
 

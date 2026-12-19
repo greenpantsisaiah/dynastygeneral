@@ -24,14 +24,17 @@ import { bannedCopy, userSuppliedNames, visibleText } from "@/lib/email/trade-de
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 import { founderProCheckoutHref, founderProPitch } from "@/lib/billing/founder-pro-pitch";
-import { REPLY_HOW, replyAsk, thinnestRoom } from "@/lib/voice/reply-ask";
+import { FOUNDER_REPLY } from "@/lib/voice/reply-ask";
+import { countNoun } from "@/lib/voice/count-noun";
+import type { LineupDesk } from "@/lib/email/game-day/panel";
+import { lineupPageHref } from "@/lib/email/game-day/links";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { tagEmailLinks } from "@/lib/email/link-source";
 
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-18.welcome10${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-18.welcome11${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -107,10 +110,15 @@ function fmtGames(g: number): string {
  * label ("Keep going" was the welcome4 subject; Isaiah's voice rule bans
  * non-advice leads). `lintWelcomeBrief` fails a subject carrying a stance.
  */
-export function welcomeSubject(tiles: TeamTile[], first: FirstCall | null, leagueCount: number): string {
+export function welcomeSubject(tiles: TeamTile[], first: FirstCall | null, leagueCount: number, lineups: LineupDesk | null = null): string {
   const n = Math.max(tiles.length, leagueCount);
   if (n === 0) return "Connect your Sleeper leagues to get your first read";
   const stand = whereYourTeamsStand(n);
+  // A lineup change locks this weekend, before any trade card's clock: it leads (the number first).
+  if (first?.kind !== "trade" && lineups?.count && lineups.first) {
+    const move = lineups.first.replace(/\.$/, "");
+    return `${countNoun(lineups.count, "lineup change")} this week. First: ${move.charAt(0).toLowerCase()}${move.slice(1)}`;
+  }
   if (first?.kind === "trade") {
     // Clock and place up front so a phone shows them (design-qa #249 F3, #250):
     // "First move by Thu 11:30 AM CT in Europa: offer Jaylen Warren to ladovina11".
@@ -165,6 +173,44 @@ export interface WelcomeBriefArgs {
   preview?: boolean;
   /** Founder Pro on sale (`founderProOpen()`): add the C-028 line under the founder note. */
   founderPro?: boolean;
+  /**
+   * This week's lineup desk (`loadLineupDesk`, the read /home and the Game
+   * Day email print). Each team's call goes under its tile; null outside the
+   * regular season or when the read failed (the email still sends).
+   */
+  lineups?: LineupDesk | null;
+  /** Sleeper username, for the lineup page link (`lineupPageHref`). */
+  username?: string;
+}
+
+/** One team's lineup call this week, as /home's lineup card prints it beside the league's button. */
+export interface WeekCall {
+  verb: "Fix" | "Check" | "Set";
+  when: string;
+  verdict: string;
+  /** Why each change, one plain fact per move (the Game Day email's reason). Changes only. */
+  why?: string[];
+}
+
+/** Per league, this week's lineup call: changes and checks first, then "nothing to change" verdicts. */
+export function weekCalls(desk: LineupDesk | null | undefined): Map<string, WeekCall> {
+  const out = new Map<string, WeekCall>();
+  for (const r of desk?.rows ?? []) out.set(r.leagueId, { verb: r.verb, when: r.when, verdict: r.verdict, why: r.verb === "Fix" ? desk?.whys?.[r.leagueId] : undefined });
+  for (const r of desk?.settledRows ?? []) if (!out.has(r.leagueId)) out.set(r.leagueId, { verb: r.verb, when: r.when, verdict: r.verdict });
+  return out;
+}
+
+/**
+ * The tiles the email shows: every team with a lineup change or check this
+ * week (a call a reader misses because it sat under "and 2 more" is the worst
+ * miss this email can make), then the best title shots up to WELCOME_TEAMS_SHOWN,
+ * in the /home order.
+ */
+export function shownTiles(tiles: TeamTile[], calls: Map<string, WeekCall>): TeamTile[] {
+  const must = tiles.filter((t) => { const v = calls.get(t.leagueId)?.verb; return v === "Fix" || v === "Check"; });
+  const rest = tiles.filter((t) => !must.includes(t));
+  const pick = new Set([...must, ...rest.slice(0, Math.max(0, WELCOME_TEAMS_SHOWN - must.length))]);
+  return tiles.filter((t) => pick.has(t));
 }
 
 export interface ComposedWelcome {
@@ -212,7 +258,23 @@ function metersHtml(t: TeamTile): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;table-layout:fixed;"><tr><td width="50%" valign="top" style="padding-right:10px;">${meter("Playoffs", t.playoff, C.green)}</td><td width="50%" valign="top" style="padding-left:10px;">${meter("Win the league", t.title, C.gold)}</td></tr></table>`;
 }
 
-function tileHtml(t: TeamTile, first: boolean): string {
+/**
+ * The label over a team's call. A change already names its deadline in the
+ * sentence, so the label does not repeat it; a check names when the lineup
+ * locks, which the sentence does not; "nothing to change" carries no clock.
+ */
+export function weekCallLabel(c: WeekCall): string {
+  if (c.verb === "Fix") return "This week · change";
+  if (c.verb === "Check") return `This week · check${/^locks /.test(c.when) ? ` · ${c.when} CT` : ""}`;
+  return "This week";
+}
+
+function callLine(c: WeekCall | undefined): string {
+  if (!c) return "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background-color:${c.verb === "Fix" ? C.amberBg : "#F6F3EC"};border-radius:8px;"><tr><td style="padding:10px 12px;">${kicker(esc(weekCallLabel(c)), c.verb === "Fix" ? C.amber : C.mute)}<div style="margin-top:4px;font:${c.verb === "Fix" ? 600 : 400} 14px/1.5 ${SANS};color:${C.ink};">${esc(c.verdict)}</div>${c.why?.length ? `<div style="margin-top:4px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why.join(" "))}</div>` : ""}</td></tr></table>`;
+}
+
+function tileHtml(t: TeamTile, first: boolean, call?: WeekCall): string {
   const { best, thinnest } = roomsNotInNote(t);
   const rooms = [best ? `<b style="color:${C.ink};">Strongest</b> ${esc(room(best))}` : null, thinnest ? `<b style="color:${C.ink};">Thinnest</b> ${esc(room(thinnest))}` : null]
     .filter(Boolean)
@@ -221,7 +283,7 @@ function tileHtml(t: TeamTile, first: boolean): string {
   return `<tr><td style="padding:${first ? 4 : 16}px 0 16px;${first ? "" : `border-top:1px solid ${C.rule};`}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" style="font:600 15px/1.3 ${SANS};color:${C.ink};">${esc(t.leagueName)}</td><td valign="top" align="right">${t.chip ? chip(t.chip) : ""}</td></tr></table>
 ${t.note ? p(esc(t.note), 13, C.ink2, 4) : ""}
-${t.game ? p(esc(t.game), 13, C.ink, 8) : ""}${metersHtml(t)}
+${t.game ? p(esc(t.game), 13, C.ink, 8) : ""}${callLine(call)}${metersHtml(t)}
 ${rooms ? p(rooms, 13, C.ink2, 10) : ""}${rival ? p(esc(rival), 13, C.ink2, 6) : ""}
 </td></tr>`;
 }
@@ -256,16 +318,17 @@ const WHY = "You get this because you signed up for the Dynasty General weekly b
  * only when there is one (design-qa on #734: a playoff-week signup was
  * promised rooms, a rival and a first call that never came).
  */
-function introLine(n: number, shown: TeamTile[], hasCall: boolean): string {
+function introLine(n: number, shown: TeamTile[], hasCall: boolean, hasLineups = false): string {
   const one = n === 1;
-  const parts = [`Where ${one ? "your team stands" : "each team stands"} right now`];
+  const parts = [`${one ? "Your team's" : "Each team's"} record and title chances`];
   const best = shown.some((t) => t.best);
   const thin = shown.some((t) => t.thinnest);
   if (best || thin) parts.push(best && thin ? "its best and thinnest rooms" : best ? "its best room" : "its thinnest room");
   if (shown.some((t) => rivalSentence(t))) parts.push("the rival to watch");
-  if (shown.some((t) => t.game)) parts.push(`this week's playoff ${shown.filter((t) => t.game).length === 1 ? "game" : "games"}`);
+  // t.game is a bracket line (a game, a bye or a consolation game), so name the bracket, never "playoff game" (design-qa on #832).
+  if (shown.some((t) => t.game)) parts.push(one ? "where it sits in this week's playoffs" : "where each sits in this week's playoffs");
   const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}` : parts.join(" and ");
-  return [`${list}.`, hasCall ? "Then the first call worth making." : null, one ? "The full read, with the three analysts, is on your home page." : "The full read, with every league and the three analysts, is on your home page."]
+  return [`${list}.`, hasLineups ? (one ? "Under your team: this week's lineup call." : "Under each team with a lineup decision: this week's call.") : null, hasCall ? "Then the first call worth making." : null, one ? "The full read, with the three analysts, is on your home page." : "The full read, with every league and the three analysts, is on your home page."]
     .filter(Boolean)
     .join(" ");
 }
@@ -278,51 +341,55 @@ const briefLine = (shown: TeamTile[]) =>
       : "The weekly brief arrives every Tuesday with what to do next in each league."
     : "The weekly brief arrives every Tuesday during the season with the trades worth trying.";
 
-/**
- * The founder's close: a decision this reader faces, from a fact the email
- * printed (shared rule, `replyAsk` in src/lib/voice/reply-ask.ts). Isaiah
- * 2026-12-15 on the old "which team matters most" ask: "That CTA is weak."
- */
-const founderLine = (n: number, shown: TeamTile[], firstCall: FirstCall | null) =>
-  replyAsk({
-    leagueCount: n,
-    trades: firstCall?.kind === "trade" ? 1 : 0,
-    call: !!firstCall && firstCall.kind === "league_call" && firstCall.actionable,
-    thinnest: thinnestRoom(shown.map((t) => (t.thinnest && t.roomsActionable ? { leagueName: t.leagueName, ...t.thinnest } : null))),
-    leagueNames: shown.map((t) => t.leagueName),
-  });
+/** In the regular season, the Saturday Game Day email is the next thing that lands (it carries the lineup calls above). */
+const gameDayLine = "The Game Day email lands Saturday morning with that weekend's lineup calls.";
 
 export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const tiles = welcomeTiles(a.leagues);
   const firstCall = pickFirstCall(a.items);
-  const subject = welcomeSubject(tiles, firstCall, a.leagues.length);
+  const subject = welcomeSubject(tiles, firstCall, a.leagues.length, a.lineups ?? null);
   const home = `${a.appUrl.replace(/\/$/, "")}/home`;
-  const shown = tiles.slice(0, WELCOME_TEAMS_SHOWN);
-  const more = tiles.length - shown.length;
+  const calls = weekCalls(a.lineups);
+  const shown = shownTiles(tiles, calls);
+  const hidden = tiles.filter((t) => !shown.includes(t));
+  const more = hidden.length;
+  const changes = a.lineups?.count ?? 0;
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
 
-  const headline = n === 0 ? "No Sleeper leagues found yet" : whereYourTeamsStand(n);
-  const sub = n === 0 ? "Join or connect a Sleeper league and the first read lands on your home page." : introLine(n, shown, !!firstCall);
+  const headline =
+    n === 0
+      ? "No Sleeper leagues found yet"
+      : changes > 0
+        ? `${countNoun(changes, "lineup change")} to make this week`
+        : a.lineups
+          ? "No lineup changes this week"
+          : whereYourTeamsStand(n);
+  const sub = n === 0 ? "Join or connect a Sleeper league and the first read lands on your home page." : introLine(n, shown, !!firstCall, calls.size > 0);
+  // The button opens what it names (design-qa on #832, OR31): one change opens that league's lineup page.
+  const fixLeagues = [...calls].filter(([, c]) => c.verb === "Fix").map(([id]) => id);
+  const heroCta = n === 0 ? "Connect Sleeper" : changes === 1 ? "Open this lineup" : changes > 1 ? `See your ${changes} lineup changes` : "Open your home";
+  const heroHref =
+    n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : changes === 1 && fixLeagues.length === 1 && a.username ? lineupPageHref(a.appUrl.replace(/\/$/, ""), fixLeagues[0], a.username) : home;
 
   // ---------- HTML ----------
   const hero = card(`${kicker([a.ownerName, "Welcome"].filter(Boolean).map(esc).join(" · "))}
 ${h(esc(headline), 27)}
 ${p(esc(sub), 15)}
-<div style="margin-top:14px;">${button(n === 0 ? "Connect Sleeper" : "Open your home", n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : home)}</div>`, C.gold);
+<div style="margin-top:14px;">${button(heroCta, heroHref)}</div>`, C.gold);
   const teams = shown.length
     ? card(`${kicker(shown.length === 1 ? "Your team" : "Your teams · best chance to win first")}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${shown.map((t, i) => tileHtml(t, i === 0)).join("")}</table>
-${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(tiles.slice(WELCOME_TEAMS_SHOWN).map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${shown.map((t, i) => tileHtml(t, i === 0, calls.get(t.leagueId))).join("")}</table>
+${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(hidden.map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
     : "";
   const call = firstCall ? callHtml(firstCall, a.appUrl) : "";
-  const ask = founderLine(n, shown, firstCall);
+  const closeLines = [FOUNDER_REPLY, briefLine(shown), calls.size > 0 ? gameDayLine : null].filter((x): x is string => !!x);
   const pitch = founderProPitch(n);
   const checkout = founderProCheckoutHref(a.appUrl, pitch.plan);
   const proHtml = a.founderPro
     ? `<div style="margin-top:16px;padding-top:14px;border-top:1px solid ${C.rule};">${kicker("Founder Pro", C.amber)}${p(`<b style="color:${C.ink};">${esc(pitch.head)}</b>`, 15, C.ink2, 6)}${p(esc(pitch.lines.join(" ")), 13, C.ink2, 6)}<div style="margin-top:12px;">${button(pitch.cta, checkout)}</div>${p(esc(pitch.terms), 11, C.mute, 8)}</div>`
     : "";
-  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(ask)}</b>`, 15, C.ink2, 0)}${p(esc(REPLY_HOW), 13)}${p(esc(briefLine(shown)), 13, C.ink2, 6)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>${proHtml}`);
+  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${closeLines.map((l, i) => p(esc(l), i === 0 ? 14 : 13, C.ink2, i === 0 ? 0 : 6)).join("")}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>${proHtml}`);
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Welcome to Dynasty General</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(subject)}</div>
@@ -335,7 +402,7 @@ ${hero}${teams}${call}${founder}
 
   // ---------- text ----------
   const out: string[] = ["DYNASTY GENERAL · YOUR FIRST READ (BETA)", ""];
-  out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${n === 0 ? "Connect Sleeper" : "Open your home"}: ${n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : home}`, "");
+  out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${heroCta}: ${heroHref}`, "");
   if (shown.length) {
     out.push(shown.length === 1 ? "YOUR TEAM" : "YOUR TEAMS · BEST CHANCE TO WIN FIRST");
     for (const t of shown) {
@@ -344,13 +411,15 @@ ${hero}${teams}${call}${founder}
       if (!t.inBracket) out.push(`  Playoffs ${t.playoff?.label ?? "no odds yet"}. Win the league ${t.title?.label ?? "no odds yet"}.`);
       else if (t.title) out.push(`  Win the league: ${t.title.label}.`);
       if (t.game) out.push(`  ${t.game}`);
+      const c = calls.get(t.leagueId);
+      if (c) out.push(`  ${weekCallLabel(c)}: ${c.verdict}${c.why?.length ? ` ${c.why.join(" ")}` : ""}`);
       const nr = roomsNotInNote(t);
       const rooms = [nr.best ? `Strongest ${room(nr.best)}` : null, nr.thinnest ? `Thinnest ${room(nr.thinnest)}` : null].filter(Boolean).join(". ");
       if (rooms) out.push(`  ${rooms}.`);
       const rival = rivalSentence(t);
       if (rival) out.push(`  ${rival}`);
     }
-    if (more > 0) out.push(`And ${plural(more, "more team")} on your home (${tiles.slice(WELCOME_TEAMS_SHOWN).map((t) => t.leagueName).join(", ")}): ${home}`);
+    if (more > 0) out.push(`And ${plural(more, "more team")} on your home (${hidden.map((t) => t.leagueName).join(", ")}): ${home}`);
     if (missing.length) out.push(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`);
     out.push("");
   }
@@ -365,7 +434,7 @@ ${hero}${teams}${call}${founder}
     if (firstCall.kind === "trade") out.push(firstCall.verdict);
     out.push(`Open it on your home: ${decisionItemHref(a.appUrl, firstCall.id)}`, "");
   }
-  out.push(ask, REPLY_HOW, briefLine(shown), "Isaiah, founder", "");
+  out.push(...closeLines, "Isaiah, founder", "");
   if (a.founderPro) out.push("FOUNDER PRO", pitch.head, pitch.lines.join(" "), `${pitch.cta}: ${checkout}`, pitch.terms, "");
   out.push(METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");

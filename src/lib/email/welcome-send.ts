@@ -27,6 +27,8 @@ import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
 import { buildTradeDeskModel, type BriefTier } from "@/lib/email/trade-desk/model";
 import { buildDecisionItems } from "@/lib/decisions/items";
+import { loadLineupDesk } from "@/lib/decisions/week-decisions";
+import type { LineupDesk } from "@/lib/email/game-day/panel";
 import { WELCOME_BRIEF_TEMPLATE_VERSION, composeWelcomeBrief, type ComposedWelcome } from "@/lib/email/welcome-brief";
 import { briefRenderTier } from "@/lib/email/weekly-brief";
 import { previewRecipients, resolveSendMode } from "@/lib/email/send-guard";
@@ -139,18 +141,26 @@ export async function buildWelcomeBrief(args: {
   const nfl = await getNflState();
   if (!nfl || !nfl.week) return { error: "nfl_state_unavailable" };
   const now = args.now ?? new Date();
-  const { leagues, resultsWeek } = await buildBriefLeagues({
-    username: args.username,
-    season: nfl.season,
-    nflWeek: nfl.week,
-    seasonType: nfl.season_type,
-    logTag: args.logTag,
-    now,
-    withCharacter: true,
-  });
+  // This week's lineup calls, the same read /home and the Game Day email print
+  // (loadLineupDesk): a new signup's first email names the decision in front
+  // of him, not only where his teams stand (Isaiah 2026-12-18: "thin").
+  const [{ leagues, resultsWeek }, lineups] = await Promise.all([
+    buildBriefLeagues({
+      username: args.username,
+      season: nfl.season,
+      nflWeek: nfl.week,
+      seasonType: nfl.season_type,
+      logTag: args.logTag,
+      now,
+      withCharacter: true,
+    }),
+    nfl.season_type === "regular"
+      ? loadLineupDesk({ username: args.username, season: nfl.season, week: nfl.week, logTag: `${args.logTag}:lineups`, now })
+      : Promise.resolve(null),
+  ]);
   // No pitch for a seat nobody can buy: checkout refuses a full set (409), so the email must not invite it (claims steward on #749).
   const soldOut = founderProOpen() ? await founderProSoldOut().catch(() => false) : false;
-  return composeWelcomeFromLeagues({ ...args, leagues, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut });
+  return composeWelcomeFromLeagues({ ...args, leagues, lineups, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut });
 }
 
 /**
@@ -167,6 +177,8 @@ export function composeWelcomeFromLeagues(args: {
   mailingAddress: string;
   preview?: boolean;
   leagues: Awaited<ReturnType<typeof buildBriefLeagues>>["leagues"];
+  /** This week's lineup desk (`loadLineupDesk`), or null outside the regular season or when it did not load. */
+  lineups?: LineupDesk | null;
   resultsWeek: number;
   season: string;
   seasonStartDate?: string | null;
@@ -189,6 +201,8 @@ export function composeWelcomeFromLeagues(args: {
     ownerName,
     leagues: args.leagues,
     items,
+    lineups: args.lineups ?? null,
+    username: args.username,
     appUrl: args.appUrl,
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
