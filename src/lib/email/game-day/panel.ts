@@ -1231,6 +1231,8 @@ export interface LineupDesk {
   actions: Array<{ leagueId: string; leagueName: string; verb: "Fix" | "Check" | "Open"; when: string }>;
   /** Per league, the first named lineup move (`firstLineupMove`), for the /home team tile. */
   firstMoves?: Record<string, string>;
+  /** Per league, the plain-fact reason for each move, in move order (`collectMoves` `why`, the Game Day email's line), for surfaces that print the move beside its reason. */
+  whys?: Record<string, string[]>;
   /** True when a hole or a swap is on the table (not just a swing game to watch). */
   hasFix: boolean;
   skipped: string | null;
@@ -1431,6 +1433,10 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       const m = firstLineupMove(l);
       return m ? [[l.leagueId, m] as const] : [];
     })),
+    whys: moves.reduce<Record<string, string[]>>((acc, m) => {
+      if (m.leagueId && m.why) (acc[m.leagueId] ??= []).push(m.why);
+      return acc;
+    }, {}),
     hasFix: p.leagues.some((l) => l.swaps.length || l.fixes.some((f) => f.kind !== "game_time" || f.startFallback)),
     skipped: p.skipped.length ? `Not read: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : null,
   };
