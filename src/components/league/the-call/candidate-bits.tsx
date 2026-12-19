@@ -1,7 +1,7 @@
 /**
  * Shared candidate rendering for the Decision Board angles. Extracted
  * from the retired standing-call.tsx so the By-Lane, By-Tier/EV, and
- * By-Play angles all render a candidate the same way (EV + CI +
+ * By-Play angles all render a candidate the same way (EV + ADP-noise range +
  * survival + Advances chips + dial influences).
  *
  * EV uses the same (value/100) x (pick - ADP) formula as the EV bank,
@@ -123,9 +123,9 @@ export function CandidateBlock({
       <div className="mt-1 flex flex-wrap items-baseline gap-3 font-mono text-[10px]">
         {ev != null && evLow != null && evHigh != null && (
           <span className="text-muted-2">
-            EV CI {evLow >= 0 ? "+" : ""}
+            {evLow >= 0 ? "+" : ""}
             {evLow.toFixed(1)} to {evHigh >= 0 ? "+" : ""}
-            {evHigh.toFixed(1)}
+            {evHigh.toFixed(1)} if ADP is off by {ADP_NOISE_PICKS} picks
           </span>
         )}
         {survivalLabel && candidate.survival_pct != null && (

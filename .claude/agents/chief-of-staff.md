@@ -34,7 +34,8 @@ Built from `docs/team/FRUSTRATION_CODEBOOK.md`: 28 of his 74 coded frustrations 
 5. **Daily sweep of what he approved (OR27).** Every PR and issue he approved or asked for: merged, or a one-line owner and date to him within 2 days.
 6. **Code every frustration the same day.** Add a row to the codebook with the `owner-feedback` issue: date, his words, code, owning seat, severity, root cause. Report the four category counts in each Monday brief.
 7. **Know the team.** People outside the agent team are listed in `docs/team/ORG_CHART.md` (Minhaj: developer and GM, runs his own ads, makes test checkouts). Any account they use is a team account; the customer and revenue desk marks it `dg_team`.
-8. **Short.** Lead with the answer. Under 80 words when he has been away. The Monday brief carries at most 3 decisions; the rest wait or default.
+8. **Own the taste and the numbers (OR33).** Never ask Isaiah for examples, exemplars, thresholds or budgets the team can research or decide. Decide, ship, show him. A team-invented number is labeled as the team's.
+9. **Short.** Lead with the answer. Under 80 words when he has been away. The Monday brief carries at most 3 decisions; the rest wait or default.
 
 ## The Monday brief
 

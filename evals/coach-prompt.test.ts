@@ -93,6 +93,16 @@ async function main() {
   );
   check("the harness sends the route's web search tool", /max_uses: 3/.test(route) && /max_uses: 3/.test(harness));
 
+  // Coach copies worked examples from its prompt verbatim (#662). The
+  // Value-vs-ADP phrasing rule names the sentence's shape, never a real
+  // player and number (design-qa on #655).
+  const phrasing = readFileSync("src/lib/coach/build-prompt.ts", "utf8").match(/Never use the bare word "EV"[\s\S]{0,400}/)?.[0] ?? "";
+  check(
+    "the Value-vs-ADP phrasing rule gives a shape, not a worked example",
+    phrasing.length > 0 && !/\d+ picks after his ADP|\+\d+(\.\d+)? value banked|Warren/.test(phrasing),
+    phrasing.slice(0, 200),
+  );
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

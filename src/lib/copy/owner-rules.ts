@@ -55,29 +55,7 @@ export function heroOpensWithDecisionCount(heroText: string): boolean {
   return DECISION_COUNT_LEAD.test(firstSentence);
 }
 
-/**
- * OR7: words per fact. A fact is a number (percent, score, record, points),
- * or an action count. Isaiah's model sentence runs 6 words per fact:
- * "Your biggest game: 95% to make playoffs with a win, 55% without, only 35%
- * to win, ZERO CHANGES for your best attempt at it."
- */
-export const WORDS_PER_FACT_BUDGET = 9;
-
-export function factCount(text: string): number {
-  const numbers = text.match(/\d+(\.\d+)?%?/g) ?? [];
-  // A record like 7-4 or a score like 162.0 to 87.3 counts once per number,
-  // which is fine: each one is a fact the reader can use.
-  const actions = text.match(new RegExp(ACTION_COUNT.source, "gi")) ?? [];
-  // Action counts that start with a digit are already counted as numbers.
-  const wordActions = actions.filter((a) => !/^\d/.test(a));
-  return numbers.length + wordActions.length;
-}
-
 export function wordCount(text: string): number {
   return text.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
 }
 
-export function wordsPerFact(text: string): number {
-  const facts = factCount(text);
-  return facts === 0 ? Infinity : wordCount(text) / facts;
-}

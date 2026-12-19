@@ -69,6 +69,8 @@ Standard: Marty Cagan's four product risks (value, usability, feasibility, viabi
 | 7 | Wednesday vision note names a bet with a falsifiable outcome | Judged | 1+ | Cagan (outcome over output) |
 | 9 | `unrequested` issues from any seat ranked (promoted, parked or closed, each with a reason) within one daily run | Metric | 100% | B |
 | 8 | `owner-feedback` issues generalized into an OR rule and role-file lines within one daily run | Metric | 100% | T2 |
+| 10 | Ceiling PR: one merged PR a week that raises the lowest Value or Delight grade (QUALITY_BAR part B) on the most-used surface, plus one mockup aimed at it; first Monday of the month, five fun ideas (PRINCIPLES.md F4) with a mockup each | Metric | Every week; a missed week fails | PRINCIPLES.md loop 3 |
+| 11 | Value and Delight grades per surface (/home, league page, email, Coach) | Metric | Never lower week over week; rising | QUALITY_BAR part B |
 
 ## Engineers (lane A, lane B, on-call)
 
@@ -98,6 +100,7 @@ Standard: Nielsen's 10 usability heuristics; WCAG 2.2 AA; `docs/team/QUALITY_BAR
 | 6 | Would a senior product designer at a top consumer app ship this screen | Judged | 1+ | T2, T3 |
 | 7 | Outputs passed that break an owner rule (OR1 to OR4 and later) | Metric | 0 | T5, V |
 | 8 | Owner rules with an automated check (versus scorecard-only) | Metric | Rising | T4 |
+| 9 | Value and Delight graded on every user-facing PR (plus P1 to P8 diagnostics), one quote each, layout lint clean, entry appended to `scores.json` | Metric | 100% | QUALITY_BAR part B |
 
 ## Reviewer
 

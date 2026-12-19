@@ -3,8 +3,8 @@
 Locked 2026-05-08 after voice calibration. Applies to every piece of
 written content: microcopy, in-product prose, Coach default replies,
 Library articles, marketing, error messages, email digests, OG-image
-captions. The Sloan-mode register (Voice B below) is the only
-permitted variant, and only when the user has flipped the toggle.
+captions. Voice A is the only register. Voice B (Sloan mode) was
+retired 2026-12-14; the toggle it depended on was removed 2026-05-12.
 
 ## Who we write for (Isaiah, 2026-12-15)
 
@@ -58,24 +58,11 @@ These are linkbait tropes that mark prose as AI-written or
 sensationalized. Dynasty General's voice predates them and outlasts
 them.
 
-## Sloan-mode register (Voice B)
+## Voice B (RETIRED 2026-12-14)
 
-Drier, more clinical, same data. Used only when the user has flipped
-the Sloan-mode toggle. The reader is a researcher, an analyst, or a
-founder presenting the model. Sentences are slightly longer; jargon
-is appropriate; confidence intervals appear inline.
-
-### What it sounds like
-
-> The aging-RB cliff is a bimodal distribution misread as a single
-> distribution. High-pass-involvement backs (target share above 12%)
-> decline gradually from age 28, retaining roughly 70-80% of value
-> through 31. Low-pass workhorses cliff inside a single offseason.
-> The leading indicator for the workhorse cliff is yards-per-carry
-> stability across the second half of the prior season.
-
-Same content, different reader posture. Switching modes never changes
-the data; it changes the reading register.
+The Sloan-mode toggle was removed 2026-05-12, so there is no switch
+that turns a second register on. Write Voice A everywhere. Methodology
+pages in the Library may be denser, but they use the same voice.
 
 ## Hard rules
 
@@ -112,8 +99,8 @@ These are non-negotiable across both registers.
 5. **No exclamation points in product chrome.** The voice is
    decisive, not enthusiastic.
 
-6. **Headlines lead with the number when available.** "+12.3 EV
-   pts banked" before "You are doing well." The data is the headline.
+6. **Headlines lead with the number when available.** "+12.3 value
+   vs ADP banked" before "You are doing well." The data is the headline.
 
 7. **Acknowledge what is unknown by name.** "We do not have
    2026 NFL Draft landing spots yet" beats "uncertain at this stage."

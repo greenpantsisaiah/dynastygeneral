@@ -84,7 +84,7 @@ export const article: LibraryArticle = {
   unknowns:
     "We do not have clean YPC-variance data for every player back to 2010, so the leading-indicator threshold (0.6) is calibrated against a 14-player sample rather than a comprehensive census. The threshold likely shifts with offensive-line quality and scheme; the model does not adjust for that yet. Cohort assignment by target share also drifts over a player's career, which softens the bimodal distinction at the population edges.",
   implications:
-    "Use the cohort assignment, not the age, as the primary aging-RB signal. The Decision card's inflection bifurcation (aging_cliff_rb) reads cohort + YPC stability when available; when it surfaces a low-pass workhorse with widening YPC variance, the Story B (cliff) probability moves above 50% even when the player is age 28 or 29. Trust the bifurcation framing more than the round number.",
+    "Use the cohort assignment, not the age, as the primary aging-RB signal. The Decision card's aging-cliff read for running backs uses cohort + YPC stability when available; when it surfaces a low-pass workhorse with widening YPC variance, the Story B (cliff) probability moves above 50% even when the player is age 28 or 29. Trust the bifurcation framing more than the round number.",
   published_at: "2026-05-08",
   last_updated_at: null,
   last_update_note: null,

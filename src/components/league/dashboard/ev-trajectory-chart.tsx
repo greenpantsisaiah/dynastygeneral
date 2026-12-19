@@ -100,7 +100,7 @@ export function EvTrajectoryChart({
             </span>
             {ciText && (
               <span className="font-mono text-[11px] text-muted-2">
-                CI {ciText}
+                {ciText} if ADP is off by {bank.adp_noise_picks} picks
               </span>
             )}
             {delta != null && Math.abs(delta) >= 0.5 && (

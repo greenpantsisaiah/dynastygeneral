@@ -253,14 +253,14 @@ function LaneCard({
         <div className="shrink-0 flex items-center gap-1.5">
           {stateChanged && priorState && (
             <span
-              className="font-mono text-[8px] uppercase tracking-[0.18em] text-accent"
+              className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent"
               title={`Was ${STATE_STYLES[priorState].label.toLowerCase()} on your last visit`}
             >
               was {STATE_STYLES[priorState].label}
             </span>
           )}
           <span
-            className={`font-mono text-[8px] uppercase tracking-[0.18em] ${style.pillText} border ${style.pillBorder} rounded-full px-1.5 py-0.5`}
+            className={`font-mono text-[10px] uppercase tracking-[0.18em] ${style.pillText} border ${style.pillBorder} rounded-full px-1.5 py-0.5`}
           >
             {style.label}
           </span>
