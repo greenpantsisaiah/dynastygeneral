@@ -90,6 +90,15 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a surface that characterizes opponents or writes "how to beat them" copy from anything but these facts, prints trade moves as "now" after the deadline, or prints one plan sentence under every team on that plan (design-qa on #592, AI1).
 - **Bug class avoided**: 2026-12-10, the scout ad promised "my league, scouted" and landed on a page that asked for an email before showing anything (ad visitors started the form at 0.8% vs 1.9%). Locked by `evals/league-scout.test.tsx` (real-league snapshot: builds and your plan match the brief, every angle has its fact, no title-race team reads as a sell-off, no angle sentence repeats across cards, every plan line names a player).
 
+### League goal (what the user wants from the rest of the season, out of the title race)
+
+- **Canonical**: `LEAGUE_GOALS`, `LEAGUE_GOAL_LABEL`, `readLeagueGoal(raw)`, the type `ReadLeagueGoal`, and `goalControlShown(...)` in `src/lib/goals/league-goal.ts` (pure, client-safe); storage `loadLeagueGoal` / `saveLeagueGoal` in `src/lib/goals/league-goal-store.ts` (table `league_goals`, migration 0026, RLS own rows); API `/api/league-goal`; control `LeagueGoalControl` (`components/league/league-goal-control.tsx`).
+- **Returns**: one of `finish_high` ("Finish as high as I can"), `doesnt_matter` ("It does not matter to me"), `avoid_last` ("Do not finish last"), `finish_last` ("Finish last"), or `not_set` (no row). Never free text, never a default choice; a bad stored value reads `not_set` and logs `[league-goal:bad-value]`.
+- **Out of the race**: the control shows on the league page only for a signed-in viewer on their own roster whose team is out of the title race, read through `leagueOutOfRace(league)` in `email/trade-desk/plans.ts` (bracket eliminated or consolation, the posture's `out_of_race`, or printed playoff odds under 2%, the same rule as `detect.ts`). It computes no new race signal.
+- **Consumers**: the league page control today. Nothing reads the choice yet; the out-of-race stakes canonical (issue #833, slice 3) will import `ReadLeagueGoal`. Waivers, the brief and Coach do not read it until then.
+- **Anti-pattern**: free-text goals, a default choice for an unanswered league, asking by email, or a second out-of-race test for this control.
+- **Bug class avoided**: issue #833 (2026-12-18): every consolation and toilet-bowl game read as "counts for nothing" because the product had no way to learn what a user wants once the title is gone. Locked by `evals/league-goal.test.tsx` (real-league snapshot) and the `scenario-matrix` goal rows.
+
 ### Offseason read (top rookie picks, age watch, who is selling)
 
 - **Canonical**: `offseasonRead(args)`, `draftTop(args)`, `draftFirstLine(f)`, `shortAt(...)` in `src/lib/scout/offseason.ts`; computed once per league by `loadLeagueScout` as `LeagueScout.offseason`; rendered by `OffseasonCard` (`components/scout/league-scout-view.tsx`).
