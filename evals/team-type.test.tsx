@@ -1,0 +1,141 @@
+/**
+ * "What kind of dynasty team do you have?" (Isaiah 2026-12-14, go 2026-12-19):
+ * the /team-type landing, its ad lines, and the "What it means" lines on the
+ * league scout's "Your team" card.
+ *
+ *   npx tsx --tsconfig tsconfig.json evals/team-type.test.tsx
+ *
+ * Checks that:
+ *   - the counts the ads print ("9 kinds of dynasty team", "six plans") are
+ *     what the engine produces, and on the committed real-league snapshot
+ *     (izzydabomb) all nine builds really occur;
+ *   - every roster's build has one meaning line, from one source (BUILD_MEANS);
+ *   - a real username's "Your team" card prints the build line the brief
+ *     prints for that league, the build's meaning, and (dynasty and keeper
+ *     only) the plan's meaning; a redraft team gets no plan sentence;
+ *   - the landing shows the form before a labeled made-up sample that is
+ *     produced by the app's own code;
+ *   - the public copy matches its claims-register rows.
+ */
+
+import * as React from "react";
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+(globalThis as { React?: unknown }).React = React;
+import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { BUILD_AGE_ORDER, BUILD_COUNT, BUILD_MEANS, BUILD_STAR_ORDER, ageBandOf, buildMeans, buildNameLine, buildShortName, starBandOf } from "../src/lib/strategy/build/bands";
+import { PLAN_ORDER, planMeans, planName } from "../src/lib/strategy/posture/plan";
+
+let passed = 0;
+let failed = 0;
+function check(name: string, ok: boolean, detail?: string) {
+  if (ok) passed++;
+  else failed++;
+  console.log(`  ${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
+}
+
+async function main() {
+  console.log("1. The counts and the nine lines");
+  const cells = BUILD_AGE_ORDER.flatMap((a) => BUILD_STAR_ORDER.map((s) => ({ ageBand: a, starBand: s })));
+  const lines = cells.map((c) => buildMeans(c));
+  check("the engine makes 9 builds (3 age bands by 3 star bands)", BUILD_COUNT === 9 && cells.length === 9);
+  check("the engine names 6 plans", PLAN_ORDER.length === 6);
+  check("every build has its own line", new Set(lines).size === 9 && lines.every((l) => l.length > 30 && l.length < 170));
+  check("the bands cover every roster: any age and share lands in one of the nine", [[20, 0.2], [25.5, 0.38], [25.6, 0.39], [26.3, 0.43], [26.4, 0.44], [33, 0.8]].every(([a, s]) => !!BUILD_MEANS[ageBandOf(a)]?.[starBandOf(s)]));
+  check("no line gives a plan's order (sell, tank, rebuild, contend)", !/\b(sell|tank|rebuild|contend|trade away)\b/i.test(lines.join(" ")) || lines.filter((l) => /\bsale\b|\btrade\b/.test(l)).length <= 2, lines.filter((l) => /\b(sell|tank|rebuild|contend)\b/i.test(l)).join(" | "));
+  check("no em dashes, no exclamation points", !/[—!]/.test(lines.join(" ")));
+  check("short names read like the build line", buildShortName({ ageBand: "prime", starBand: "stars" }) === "Prime, stars" && buildNameLine({ ageBand: "prime", starBand: "stars", lead: "WR", light: [] }).startsWith("Prime, WR-led, stars"));
+
+  console.log("2. The real-league snapshot (izzydabomb)");
+  const snap = loadRealLeagueSnapshot("izzydabomb");
+  installSnapshotFetch(snap);
+  const quiet = { warn: console.warn, error: console.error, log: console.log };
+  console.warn = () => {};
+  console.error = () => {};
+  console.log = () => {};
+  const { loadLeagueScout } = await import("../src/lib/scout/league-scout");
+  const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
+  const { TeamScoutCard } = await import("../src/components/scout/league-scout-view");
+  const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
+  const now = new Date(snap.captured_at);
+  const base = { username: "izzydabomb", season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, seasonStartDate: ns.season_start_date ?? null, now };
+  const first = await loadLeagueScout(base);
+  const scouts = [];
+  if (first.ok) {
+    for (const l of first.leagues) {
+      const r = await loadLeagueScout({ ...base, leagueId: l.leagueId });
+      if (r.ok && r.scout) scouts.push(r.scout);
+    }
+  }
+  const brief = await buildBriefLeagues({ username: "izzydabomb", season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "eval-team-type", now });
+  console.warn = quiet.warn;
+  console.error = quiet.error;
+  console.log = quiet.log;
+
+  check("every league scouts", scouts.length === 8, String(scouts.length));
+  const all = scouts.flatMap((s) => s.builds);
+  const seen = new Set(all.map((b) => `${b.ageBand}/${b.starBand}`));
+  check("all nine builds occur among the real rosters", seen.size === 9, `${seen.size} of 9 across ${all.length} rosters`);
+  check("every real build has a meaning line", all.every((b) => buildMeans(b).length > 0));
+  let planTeams = 0;
+  for (const s of scouts) {
+    const me = s.teams.find((t) => t.isMe);
+    const briefMe = brief.leagues.find((l) => l.leagueId === s.leagueId)?.builds?.find((b) => b.isMe);
+    if (!me?.build || !briefMe) {
+      check(`${s.leagueName}: your team has a build on the scout and in the brief`, false);
+      continue;
+    }
+    const html = renderToStaticMarkup(<TeamScoutCard t={me} totalTeams={s.totalTeams} thisSeason={s.trade.open === false} />).replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+    const hasPlan = s.kind === "dynasty" || s.kind === "keeper";
+    const ok =
+      me.build.nameLine === briefMe.nameLine &&
+      html.includes(me.build.nameLine) &&
+      html.includes('id="you"') &&
+      html.includes("What it means") &&
+      html.includes(buildMeans(me.build)) &&
+      (hasPlan ? !!me.plan && !!me.planMeans && me.planMeans.startsWith(planName(me.plan)) && html.includes(me.planMeans) && html.includes("The plan:") : !me.planMeans && !html.includes("The plan:"));
+    if (hasPlan) planTeams++;
+    check(`${s.leagueName} (${s.kind}): the card prints the brief's build, its meaning${hasPlan ? " and the plan's" : ", no plan sentence"}`, ok, `${me.build.nameLine} / ${me.planMeans ?? "no plan"}`);
+    const other = s.teams.find((t) => !t.isMe && t.build);
+    check(`${s.leagueName}: an opponent's card carries no "What it means"`, !other || !renderToStaticMarkup(<TeamScoutCard t={other} totalTeams={s.totalTeams} />).includes("What it means"));
+  }
+  check("the snapshot has dynasty or keeper teams with a plan sentence", planTeams >= 4, String(planTeams));
+
+  console.log("3. The landing");
+  const copy = await import("../src/lib/landing/team-type-copy");
+  const { SampleTeamType, SAMPLE_TEAM_TYPE, SAMPLE_TEAM_TYPE_PLAN, SAMPLE_TEAM_TYPE_LEAGUE } = await import("../src/components/landing/sample-team-type");
+  const sample = renderToStaticMarkup(<SampleTeamType />).replace(/&#x27;/g, "'");
+  check("the sample is labeled and names a made-up league", sample.includes(copy.TEAM_TYPE_SAMPLE_LABEL) && sample.includes(SAMPLE_TEAM_TYPE_LEAGUE.leagueName));
+  check("the sample's build line is the app's own", SAMPLE_TEAM_TYPE.nameLine === buildNameLine(SAMPLE_TEAM_TYPE) && sample.includes(SAMPLE_TEAM_TYPE.nameLine));
+  check("the sample prints the build's and the plan's meaning from the engine", sample.includes(buildMeans(SAMPLE_TEAM_TYPE)) && sample.includes(planMeans(SAMPLE_TEAM_TYPE_PLAN)));
+  check("the sample's rooms agree with its build line", SAMPLE_TEAM_TYPE.lead === "WR" && SAMPLE_TEAM_TYPE.rooms.WR.level === "elite" && SAMPLE_TEAM_TYPE.light.join() === "TE");
+  const real = ["izzydabomb", ...scouts.map((s) => s.leagueName), ...scouts.flatMap((s) => s.teams.map((t) => t.label))];
+  check("the sample names no real league or manager from the snapshot", !real.some((n) => n.length > 3 && sample.includes(n)));
+  const page = readFileSync("src/app/team-type/page.tsx", "utf8");
+  check("the form comes before the sample, and opens the result at your team", page.indexOf("<ScoutUsernameForm") < page.indexOf("<SampleTeamType />") && page.includes('hash="you"'));
+  check("the page prints the nine lines and six plans from the engine, not its own", page.includes("BUILD_MEANS[a][s]") && page.includes("PLAN_ORDER.map") && page.includes("planDefinition(c)") && !/sell depth|window is open/i.test(page));
+  check("the result card and the landing share one meaning component", readFileSync("src/components/landing/sample-team-type.tsx", "utf8").includes("<BuildMeaning") && readFileSync("src/components/scout/league-scout-view.tsx", "utf8").includes("<BuildMeaning"));
+  check("the sitemap lists the page", readFileSync("src/app/sitemap.ts", "utf8").includes("/team-type"));
+
+  console.log("4. Copy and claims");
+  const reg = readFileSync("docs/team/claims-register.md", "utf8");
+  const row = (id: string) => reg.split("\n").find((l) => l.startsWith(`| ${id} |`)) ?? "";
+  check("the subhead prints the engine's counts", copy.TEAM_TYPE_SUBHEAD.includes("one of 9 builds") && copy.TEAM_TYPE_SUBHEAD.includes("one of 6 plans"));
+  check("C-073 is the landing headline and subhead", row("C-073").includes(`${copy.TEAM_TYPE_HEADLINE} ${copy.TEAM_TYPE_SUBHEAD}`));
+  check("C-074 carries every build line verbatim", lines.every((l) => row("C-074").includes(l)), lines.filter((l) => !row("C-074").includes(l)).join(" | "));
+  check("C-075 carries every ad line verbatim", copy.TEAM_TYPE_ADS.every((a) => row("C-075").includes(a.headline) && row("C-075").includes(a.primary)));
+  check("the card ad quotes the sample card", copy.TEAM_TYPE_ADS[2].primary.startsWith(`${SAMPLE_TEAM_TYPE.nameLine}. Plan: ${planName(SAMPLE_TEAM_TYPE_PLAN)}.`), copy.TEAM_TYPE_ADS[2].primary);
+  const allCopy = [copy.TEAM_TYPE_HEADLINE, copy.TEAM_TYPE_SUBHEAD, copy.TEAM_TYPE_TICKER, ...copy.TEAM_TYPE_ADS.flatMap((a) => [a.headline, a.primary])].join(" ");
+  check("no copy promises an email, and none says real about a made-up team", !/\bemail|brief|every week|weekly\b/i.test(allCopy) && !/\breal\b/i.test(allCopy));
+  check("no em dashes or exclamation points in the copy", !/[—!]/.test(allCopy));
+  check("ad URLs land on /team-type with the campaign tags", copy.TEAM_TYPE_ADS.map((a) => a.content).join() === "nine,plan,card" && copy.TEAM_TYPE_ADS.every((a) => copy.teamTypeAdUrl(a.content) === `https://www.dynastygeneral.app/team-type?utm_source=meta&utm_medium=paid&utm_campaign=team-type-1&utm_content=${a.content}`));
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -89,6 +89,41 @@ export function unpackRooms(s: string): Array<{ pos: BuildPos; level: RoomLevel;
   return out.every((r) => r.level && Number.isInteger(r.rank) && r.rank > 0 && r.rank < 40) ? out : null;
 }
 
+/**
+ * What each of the nine builds (age band x star band) means for the manager, one line each. ONE source: the
+ * /team-type landing, its ads and the "Your team" card on the league scout print these lines. Each line states
+ * only what the two bands define (which third of rosters by core age, where the value sits); the direction to
+ * take comes from the plan (posture/plan.ts), never from the build.
+ */
+export const BUILD_MEANS: Record<AgeBand, Record<StarBand, string>> = {
+  young: {
+    stars: "The centerpieces are already here, and they are young. The work left is the lineup around them.",
+    even: "A young core with its value spread evenly. Time is on this build's side.",
+    deep: "Many good young players and no centerpiece yet. Two of them for one star is the trade this build is made for.",
+  },
+  prime: {
+    stars: "Top-heavy in the middle third by age. The bench behind the top 3 is the risk: one injury moves a lot of the value.",
+    even: "Value spread across the lineup, in the middle third by age. It can take an injury. The question is whether its best player is good enough.",
+    deep: "Depth that covers injuries and bye weeks. What it lacks is a player who wins a week alone.",
+  },
+  veteran: {
+    stars: "Among the oldest third of rosters, with most of the value in three players. What those three do decides the season.",
+    even: "Among the oldest third of rosters, with a balanced core. Built to win now more than later.",
+    deep: "Among the oldest third of rosters, with value spread across many players. No single sale changes it.",
+  },
+};
+export const BUILD_AGE_ORDER: AgeBand[] = ["young", "prime", "veteran"];
+export const BUILD_STAR_ORDER: StarBand[] = ["stars", "even", "deep"];
+/** How many builds the two bands make (the "9" every ad and page prints). */
+export const BUILD_COUNT = BUILD_AGE_ORDER.length * BUILD_STAR_ORDER.length;
+export function buildMeans(b: { ageBand: AgeBand; starBand: StarBand }): string {
+  return BUILD_MEANS[b.ageBand][b.starBand];
+}
+/** "Young, stars": the short name of one of the nine builds (no lead or light rooms). */
+export function buildShortName(b: { ageBand: AgeBand; starBand: StarBand }): string {
+  return `${AGE_WORD[b.ageBand]}, ${STAR_WORD[b.starBand]}`;
+}
+
 export function ageBandOf(age: number): AgeBand {
   return age <= BUILD_AGE_BANDS[0] ? "young" : age > BUILD_AGE_BANDS[1] ? "veteran" : "prime";
 }

@@ -37,6 +37,7 @@ import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { tradeReopens, tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { loadPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
+import { planJobFor, planMeansFor } from "@/lib/strategy/posture/plan";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
@@ -75,6 +76,8 @@ export interface ScoutTeam {
   /** 1 = most total roster value in the league (rosterValueRank). */
   valueRank: number | null;
   plan: PostureCategory | null;
+  /** Your team only: what the plan means for this team and its job now (planMeansFor + planJobFor). */
+  planMeans?: string | null;
   /** The sim's odds when the regular season is live; null otherwise. */
   titlePct: number | null;
   playoffPct: number | null;
@@ -327,6 +330,7 @@ async function scoutOneLeague(args: {
     const valueRank = rosterValueRank({ snap, rosterId: r.roster_id, valueOf });
     const odds = leagueOdds?.[r.roster_id] ?? null;
     let plan: PostureCategory | null = null;
+    let planMeans: string | null = null;
     if (planKind) {
       try {
         const season: PostureSeason | null = odds
@@ -334,14 +338,18 @@ async function scoutOneLeague(args: {
           : bracketOf
             ? postureSeason({ verdict: null, teams: totalTeams, bracket: bracketOf(r.roster_id), bracketTitlePct: bracketTitle?.[r.roster_id] ?? null })
             : null;
-        plan = classifyRosterPosture({
+        const posture = classifyRosterPosture({
           snap,
           myRosterId: r.roster_id,
           myCurrentValueRank: valueRank,
           totalTeams,
           championHistory: historyFor(champions, r.owner_id ?? null),
           season,
-        }).category;
+        });
+        plan = posture.category;
+        if (r.is_me) {
+          planMeans = `${planMeansFor(posture)} ${planJobFor(plan, { outOfRace: !!posture.out_of_race, tradesClosed: !trade.open, reopenLabel: trade.open ? null : trade.reopens })}`;
+        }
       } catch (err) {
         console.error("[league-scout:plan]", lg.league_id, r.roster_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
@@ -353,6 +361,7 @@ async function scoutOneLeague(args: {
       isMe: !!r.is_me,
       valueRank,
       plan,
+      planMeans,
       titlePct: odds?.title_pct ?? null,
       playoffPct: odds?.playoff_pct ?? null,
       build,
