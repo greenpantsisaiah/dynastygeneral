@@ -10,7 +10,7 @@
 
 ## Round 2 (design-qa on #739, blocked at 15 of 20)
 
-- The read was the format's rule ("Redraft resets ... Every move is for this title"), true of every redraft team, plus the slogan headline "All in on this title." Now `readLine` joins this team's facts: the game ahead (opponent named), the thinnest room, and whether waivers fix it ("No free agent would start for you, TE included, so ride your starters: this week's lever is the lineup, not waivers."). The one-league headline is a fact (`lead`: "You are tied for the best title chance of the 8 teams still alive in 777."), and the card under it prints only the bracket path so the field is said once.
+- The read was the format's rule ("Redraft resets ... Every move is for this title"), true of every redraft team, plus the slogan headline "All in on this title." Now `readLine` joins this team's facts: the game ahead (opponent named), the thinnest room, and whether waivers fix it ("No free agent would start for you, TE included, so this week's lever is the lineup, not waivers."). The one-league headline is a fact (`lead`: "You are tied for the best title chance of the 8 teams still alive in 777."), and the card under it prints only the bracket path so the field is said once.
 - "777.:" printed three times. `beforeMark` bridges a period-ending name before a colon ("No claim in 777. this week: ..."), the link reads "Your 777. plan", and the brief lint fails on a colon after such a name in any line.
 - The page now passes the brief's checked-waivers hold (`seasonPlanHold`), and the test checks the page's move matches the brief's.
 - The "Ask Coach about this plan" button is removed until Coach reads the season plan (follow-up), so no button asks Coach about a plan it cannot see.

@@ -16,7 +16,7 @@
  */
 import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, type PaidRow } from "./paid";
 
-import { FUNNEL_CLEAN_SINCE_MS, FUNNEL_OUTCOMES, cleanFunnelEvents, submitToAccount, tallyFunnel, type SubmitToAccount } from "./funnel";
+import { FUNNEL_CLEAN_SINCE_MS, FUNNEL_OUTCOMES, cleanFunnelEvents, submitToAccount, tallyFunnel, type FunnelEvent, type SubmitToAccount } from "./funnel";
 
 export const FUNNEL_TZ = "America/Chicago";
 const DAY_MS = 86_400_000;
@@ -138,7 +138,7 @@ export type FunnelUser = {
 
 export type FunnelEventRow = {
   created_at: string;
-  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit" | "signup_result";
+  event: FunnelEvent;
   outcome: string | null;
   visit_id: string | null;
   /** Coarse device class and in-app browser flag (migration 0023); absent before it. */
@@ -197,6 +197,9 @@ export type WeekFunnel = {
     unique_visits: number;
     form_starts: number;
     submits: number;
+    /** League scout steps (#778): sent a username, saw a scouted league with the email ask. */
+    scouted: number;
+    scout_results: number;
     /** Raw `ok` results; includes team and test signups (funnel rows carry no email). */
     signup_ok: number;
     signup_existing: number;
@@ -316,6 +319,8 @@ export function buildWeeklyFunnel(input: WeeklyFunnelInput): WeeklyFunnel {
         unique_visits: t.visits,
         form_starts: t.form_starts,
         submits: t.submits,
+        scouted: t.scouted,
+        scout_results: t.scout_results,
         signup_ok: t.results.ok,
         signup_existing: t.results.existing,
         signup_failed: FUNNEL_OUTCOMES.filter((o) => FAILED_OUTCOMES.has(o)).reduce((n, o) => n + t.results[o], 0),
@@ -465,7 +470,7 @@ export function renderFunnelMarkdown(f: WeeklyFunnel): string {
   lines.push("| Stage | This week | Week before | Note |");
   lines.push("|---|---|---|---|");
   lines.push(
-    `| 1. Visits | ${visitCell(cur, "not collecting")}${cur.visits_clean === "clean" && prev?.visits_clean === "clean" ? delta(v?.unique_visits ?? null, pv?.unique_visits ?? null) : ""} | ${visitCell(prev, "not collecting")} | ${v ? `${fromNote}${v.form_starts} started the form, ${v.submits} submitted, ${v.signup_failed} failed` : cur.visits_clean === "not_clean" ? "before the clean count (our own test visits were in these rows)" : "migration 0020 not applied"} |`,
+    `| 1. Visits | ${visitCell(cur, "not collecting")}${cur.visits_clean === "clean" && prev?.visits_clean === "clean" ? delta(v?.unique_visits ?? null, pv?.unique_visits ?? null) : ""} | ${visitCell(prev, "not collecting")} | ${v ? `${fromNote}${v.form_starts} started the form, ${v.scouted || v.scout_results ? `${v.scouted} scouted a league, ${v.scout_results} saw the email ask, ` : ""}${v.submits} submitted, ${v.signup_failed} failed` : cur.visits_clean === "not_clean" ? "before the clean count (our own test visits were in these rows)" : "migration 0020 not applied"} |`,
   );
   lines.push(
     `| 2. Signups (real accounts) | ${cur.signups.new_accounts}${delta(cur.signups.new_accounts, prev?.signups.new_accounts ?? null)} | ${prev?.signups.new_accounts ?? "n/a"} | ${cur.signups.from_homepage} from the homepage; ${cur.signups.total_accounts_end} real accounts total; ${cur.signups.internal_excluded} test/team accounts excluded |`,

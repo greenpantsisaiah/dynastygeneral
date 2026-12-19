@@ -403,6 +403,15 @@ export function rookiePenalty(
  * sell-before-it-fades piece). QB/RB/WR/TE only; null for anything else or an
  * unknown age.
  */
+/**
+ * A position's peak window in whole years (the AGE_SHAPES shelf), for
+ * surfaces that draw it (the welcome's age strip). Null for K, DST, unknown.
+ */
+export function peakWindow(position: string): { lo: number; hi: number } | null {
+  const shape = AGE_SHAPES[position as SkillPosition];
+  return shape ? { lo: shape.peakLow, hi: shape.peakHigh } : null;
+}
+
 export function peakPosition(position: string, age: number | null): "early" | "peak" | "past" | null {
   const shape = AGE_SHAPES[position as SkillPosition];
   if (!shape || age == null) return null;

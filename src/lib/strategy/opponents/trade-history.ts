@@ -61,6 +61,27 @@ export type OpponentTradeHistory = {
 const FLIPPER_VOLUME_THRESHOLD = 4;
 const ACTIVE_VOLUME_THRESHOLD = 2;
 
+/**
+ * The signature rule on counts alone. buildOpponentTradeHistory calls it
+ * after counting traded_picks; the methodology sample calls it on its
+ * illustration counts, so the label a reader sees always matches the rule
+ * the page states (QA 2026-12-16: the sample read "pick flipper" at net -6).
+ */
+export function classifyPickSignature(
+  picksSent: number,
+  picksReceived: number,
+): TradeSignatureLabel {
+  const netPicks = picksReceived - picksSent;
+  const totalVolume = picksSent + picksReceived;
+  if (totalVolume >= FLIPPER_VOLUME_THRESHOLD && Math.abs(netPicks) <= 1) {
+    return "pick_flipper";
+  }
+  if (totalVolume < ACTIVE_VOLUME_THRESHOLD) return "pick_quiet";
+  if (netPicks >= 2) return "pick_hoarder";
+  if (netPicks <= -2) return "pick_seller";
+  return "pick_quiet";
+}
+
 export function buildOpponentTradeHistory(args: {
   rosterId: number;
   tradedPicks: TradedPick[];
@@ -96,18 +117,7 @@ export function buildOpponentTradeHistory(args: {
   const netPicks = picksReceived - picksSent;
   const totalVolume = picksSent + picksReceived;
 
-  let signature: TradeSignatureLabel;
-  if (totalVolume >= FLIPPER_VOLUME_THRESHOLD && Math.abs(netPicks) <= 1) {
-    signature = "pick_flipper";
-  } else if (totalVolume < ACTIVE_VOLUME_THRESHOLD) {
-    signature = "pick_quiet";
-  } else if (netPicks >= 2) {
-    signature = "pick_hoarder";
-  } else if (netPicks <= -2) {
-    signature = "pick_seller";
-  } else {
-    signature = "pick_quiet";
-  }
+  const signature = classifyPickSignature(picksSent, picksReceived);
 
   const summary = composeSummary({
     signature,

@@ -101,7 +101,7 @@ console.log("a value stash never costs him, and the keep line cites the same num
 const stash = run({ withRandall: false, out: new Set([LOVELAND]), rudolphRostered: true });
 const keep = stash.holds.find((h) => h.keep?.id === MCMILLAN);
 check("no TE claim: the stash would cost a player projected to score", !stash.claims.some((c) => c.position === "TE"), stash.claims.map((c) => c.add.name).join());
-check("the hold keeps McMillan with his projection", !!keep && /Keep Jalen McMillan, projected for 7\.2 points a week( over the next 2 weeks)?\.$/.test(keep.line), keep?.line ?? stash.holds.map((h) => h.line).join(" | "));
+check("the hold keeps McMillan with his projection", !!keep && /Keep Jalen McMillan, the would-be drop, projected for 7\.2 points a week( over the next 2 weeks)?\.$/.test(keep.line), keep?.line ?? stash.holds.map((h) => h.line).join(" | "));
 
 console.log("close call is never a player who will score against one who will not");
 const withRandall = run({ withRandall: true, out: new Set([PENIX]) });

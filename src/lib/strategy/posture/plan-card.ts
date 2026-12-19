@@ -191,7 +191,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     stat.push(p.heldFirsts.length === 1 ? "One comes from another team, so its losses help you." : `${p.heldFirsts.length} come from other teams, so their losses help you.`);
   }
   if (category === "rebuilder" && p.keep.length) stat.push(`Young core: ${list(p.keep.map(person))}.`);
-  if (build && category !== "rebuilder" && p.strongest) stat.push(`Your ${p.strongest.position} room is ${ordinal(p.strongest.rank)} in the league: that is what you sell.`);
+  // The room is trade capital; the sell list below is past-peak players from any room, so never "that is what you sell" ahead of an RB (QA 2026-12-15, Europa).
+  if (build && category !== "rebuilder" && p.strongest) stat.push(`Your ${p.strongest.position} room is ${ordinal(p.strongest.rank)} in the league, your best trade capital.`);
   if (!build && p.weakest) stat.push(`Weakest room: ${p.weakest.position}, ${nth(p.weakest.rank, p.weakest.total)}.`);
 
   // Move or hold.

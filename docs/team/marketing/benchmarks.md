@@ -20,3 +20,4 @@ The pages the marketing lead scores dynastygeneral.app against every Thursday (r
 
 - 2026-12-03: list created (marketing lead weekly run).
 - 2026-12-10: no change. Scored in docs/team/marketing/site-review-2026-12-10.md.
+- 2026-12-17: no change. Scored in docs/team/marketing/site-review-2026-12-17.md (added /my-league and /offseason to the screenshot set).
