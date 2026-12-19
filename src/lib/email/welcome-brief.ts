@@ -328,7 +328,7 @@ function introLine(n: number, shown: TeamTile[], hasCall: boolean, hasLineups = 
   // t.game is a bracket line (a game, a bye or a consolation game), so name the bracket, never "playoff game" (design-qa on #832).
   if (shown.some((t) => t.game)) parts.push(one ? "where it sits in this week's playoffs" : "where each sits in this week's playoffs");
   const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}` : parts.join(" and ");
-  return [`${list}.`, hasLineups ? "Under each team with a lineup decision: this week's call." : null, hasCall ? "Then the first call worth making." : null, one ? "The full read, with the three analysts, is on your home page." : "The full read, with every league and the three analysts, is on your home page."]
+  return [`${list}.`, hasLineups ? (one ? "Under your team: this week's lineup call." : "Under each team with a lineup decision: this week's call.") : null, hasCall ? "Then the first call worth making." : null, one ? "The full read, with the three analysts, is on your home page." : "The full read, with every league and the three analysts, is on your home page."]
     .filter(Boolean)
     .join(" ");
 }
