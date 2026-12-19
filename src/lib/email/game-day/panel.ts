@@ -10,7 +10,7 @@ import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
+import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet, expectedPts } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
 import { bareSurname, shortNamer } from "@/lib/players/short-name";
@@ -131,8 +131,8 @@ export function closeCallTitle(c: CloseCall, l: LeagueLineup): string {
   return `${nm(c.starter.name)} starts at ${fmt1(c.starterExp)} points expected, ${nm(c.bench.name)} is on your bench at ${fmt1(c.benchExp)}${c.playRate < 1 ? " if he plays" : ""}`;
 }
 /**
- * Why the engine held it, in plain words: Sleeper's two projections, then the chance and the bar, or the
- * status that kept it a call. "Sleeper projects Richardson 14.6 and Sanders 13.1. Richardson scores more
+ * Why the engine held it, in plain words: the Sleeper projections its numbers start from, then the chance and the bar, or the
+ * status that kept it a call. "Those numbers start from Sleeper's projections (Richardson 14.6, Sanders 13.1). Richardson scores more
  * 55% of the time. The 1.5-point edge is under the 2 points the engine needs to call a move." With
  * `chance: false` (the email, whose bar prints the chance) the chance sentence is left out.
  */
@@ -140,7 +140,8 @@ export function closeCallWhy(c: CloseCall, l: LeagueLineup, opts: { chance?: boo
   const withChance = opts.chance !== false;
   // The title's name form, so one player reads one way in the card ("Richardson Sr." both times, design-qa on #681).
   const nm = namerFor(l), B = nm(c.bench.name), S = nm(c.starter.name);
-  const sleeper = `Sleeper projects ${B} ${fmt1(c.bench.proj ?? c.benchExp)} and ${S} ${fmt1(c.starter.proj ?? c.starterExp)}.`;
+  // The engine's expected points lead in the title; Sleeper's projections are named as the input they are (Isaiah 2026-12-19).
+  const sleeper = `Those numbers start from Sleeper's projections (${B} ${fmt1(c.bench.proj ?? c.benchExp)}, ${S} ${fmt1(c.starter.proj ?? c.starterExp)}).`;
   if (c.playRate < 1) {
     const tens = Math.max(1, Math.round(c.playRate * 10));
     // His inactives come out after the slot locks when the starter kicks off first: a status check then
@@ -628,18 +629,30 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
 }
 
 /**
- * Why a swap: Sleeper's projection for both and their season rates, then the
- * calibrated chance (PROJ_BLEND basis); the season-rate z when either has no
- * projection. One sentence, both numbers for both players (Isaiah, 2026-12-06:
- * show who was compared and the numbers).
+ * THE reason a projection-basis swap prints, on every surface (the Moneyballer card, the moves
+ * rows that feed /home, the league page and Coach `lineup_call.moves`): the engine's own expected
+ * points and chance first, then the inputs it blended (Sleeper's projections, the season rates on
+ * this roster). Null off the projection basis. Isaiah 2026-12-19, Imaginary Football: "Sleeper
+ * projects Nabers for 11.5 points, Allgeier for 7.3" read as advice that just repeats Sleeper,
+ * while the engine had computed 11.8 to 8.0 and a 70% chance and printed neither.
  */
-export function swapWhy(s: MoneyballSwap, surname: Namer): string {
+export function projectionSwapReason(s: MoneyballSwap, B: string, S: string): string | null {
   const b = s.bench, st = s.starter;
-  if (s.basis === "projection" && b.proj != null && st.proj != null) {
-    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `, and he averages ${fmt1(b.ppg.raw)} a game to ${fmt1(st.ppg.raw)}` : "";
-    const odds = s.p_higher >= 0.95 ? "a better than 9 in 10" : `about a ${Math.round(s.p_higher * 10)} in 10`;
-    return `Sleeper projects ${b.name} for ${fmt1(b.proj)} points to ${st.name}'s ${fmt1(st.proj)}${rates}: ${odds} chance ${surname(b.name)} outscores ${surname(st.name)} this week.`;
-  }
+  if (s.basis !== "projection" || b.proj == null || st.proj == null) return null;
+  const eb = expectedPts(b), es = expectedPts(st);
+  if (eb == null || es == null) return null;
+  const rated = !!b.ppg && !!st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES;
+  const inputs = rated
+    ? `It blends Sleeper's projections (${fmt1(b.proj)} and ${fmt1(st.proj)}) with their averages (${fmt1(b.ppg!.raw)} and ${fmt1(st.ppg!.raw)} a game).`
+    : `It reads Sleeper's projections (${fmt1(b.proj)} and ${fmt1(st.proj)}); one of them has too few games on this roster for a season rate.`;
+  return `The engine expects ${B} to score ${fmt1(eb)} points and ${S} ${fmt1(es)}, so ${B} outscores him ${formatOdds(s.p_higher)} of the time. ${inputs}`;
+}
+
+/** Why a swap, full names (the Moneyballer card): the engine's read, else the season-rate z. */
+export function swapWhy(s: MoneyballSwap, _surname: Namer): string {
+  const b = s.bench, st = s.starter;
+  const reason = projectionSwapReason(s, b.name, st.name);
+  if (reason) return reason;
   return `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games to ${st.name}'s ${fmt1(st.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
 }
 
@@ -902,14 +915,9 @@ function fallbackWhy(f: StrategistFix, surname: Namer): string {
   if (f.earlyCall) return earlyReason(f, surname);
   return `${st.name} is ${st.injury ?? "a game-time call"} and ${r.name} plays first${a && b ? `; ${r.name} averages ${a} to his ${b}` : ""}.`;
 }
-/** The moves-panel why for a swap: projections first when the call used them (PROJ_BLEND), else the rates. */
+/** The moves-panel why for a swap: the engine's read when it used projections (projectionSwapReason), else the rates. */
 function swapRowWhy(s: MoneyballSwap, surname: Namer): string {
-  const b = s.bench, st = s.starter;
-  if (s.basis === "projection" && b.proj != null && st.proj != null) {
-    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `; they average ${fmt1(b.ppg.raw)} and ${fmt1(st.ppg.raw)} a game` : "";
-    return `Sleeper projects ${surname(b.name)} for ${fmt1(b.proj)} points, ${surname(st.name)} for ${fmt1(st.proj)}${rates}.`;
-  }
-  return rateWhy(b, st, surname);
+  return projectionSwapReason(s, surname(s.bench.name), surname(s.starter.name)) ?? rateWhy(s.bench, s.starter, surname);
 }
 
 function rateWhy(bench: LineupPlayer, starter: LineupPlayer, surname: Namer): string {
