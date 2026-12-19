@@ -158,7 +158,8 @@ import { SeasonPlanCardView } from "@/components/league/season-plan-card";
 import { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } from "@/lib/strategy/posture/season-plan";
 import { rankedOutHolds } from "@/lib/email/trade-desk/model";
 import { leagueOutOfRace, otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
-import { goalControlShown } from "@/lib/goals/league-goal";
+import { goalConsequenceLine, goalControlShown } from "@/lib/goals/league-goal";
+import { loadDraftOrderRule, type DraftOrderRuleResult } from "@/lib/players/draft-order-rule";
 import { loadLeagueGoal } from "@/lib/goals/league-goal-store";
 import { LeagueGoalControl } from "@/components/league/league-goal-control";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
@@ -2370,9 +2371,17 @@ async function LeagueHub({
   const showGoalControl = goalControlShown({
     signedIn: !!authUser,
     viewingOwnRoster: !!savedSleeperUserId && !!sleeperUser && sleeperUser.user_id === savedSleeperUserId && !noRosterIdentified,
-    outOfRace: inSeasonLayout && goalOutOfRace,
+    outOfRace: inSeasonLayout && goalOutOfRace && flagOn("league_goal_control", authUser?.id),
   });
   const leagueGoal = showGoalControl && authUser ? await loadLeagueGoal({ userId: authUser.id, leagueId }) : "not_set";
+  let goalRule: DraftOrderRuleResult | null = null;
+  if (showGoalControl) {
+    try {
+      goalRule = await loadDraftOrderRule({ leagueId });
+    } catch (err) {
+      console.error("[league-goal:rule]", leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = planRead ? otherPlansForLeague(weekInputs?.leagues ?? [], leagueId) : null;
   const ownerNameByRoster = new Map(
@@ -2977,7 +2986,7 @@ async function LeagueHub({
                 />
               )}
 
-              {showGoalControl && <LeagueGoalControl leagueId={leagueId} leagueName={league.name.trim()} initial={leagueGoal} />}
+              {showGoalControl && <LeagueGoalControl leagueId={leagueId} leagueName={league.name.trim()} initial={leagueGoal} consequence={goalConsequenceLine(goalRule, league.name.trim(), true)} />}
 
               {inSeasonLayout && (
                 <>

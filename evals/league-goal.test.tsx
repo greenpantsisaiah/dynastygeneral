@@ -33,6 +33,9 @@ async function main() {
   const { LeagueGoalControl } = await import("../src/components/league/league-goal-control");
   const { loadWeekInputs } = await import("../src/lib/decisions/week-decisions");
   const { leagueOutOfRace } = await import("../src/lib/email/trade-desk/plans");
+  const { goalConsequenceLine } = await import("../src/lib/goals/league-goal");
+  const { flagOn } = await import("../src/lib/flags/server");
+  const { loadDraftOrderRule } = await import("../src/lib/players/draft-order-rule");
 
   // The four choices and their words.
   check("four choices in order", JSON.stringify(LEAGUE_GOALS) === JSON.stringify(["finish_high", "doesnt_matter", "avoid_last", "finish_last"]));
@@ -68,12 +71,59 @@ async function main() {
   }
 
   // Render: unanswered shows the question and four choices; saved shows the choice and a way to change it.
-  const fresh = renderToStaticMarkup(createElement(LeagueGoalControl, { leagueId: "1", leagueName: "Europa", initial: "not_set" }));
+  const fresh = renderToStaticMarkup(createElement(LeagueGoalControl, { leagueId: "1", leagueName: "Europa", initial: "not_set", consequence: goalConsequenceLine(null, "Europa", true) }));
   check("unanswered render has the question", fresh.includes(GOAL_QUESTION));
   check("unanswered render has all four choices", LEAGUE_GOALS.every((g) => fresh.includes(LEAGUE_GOAL_LABEL[g])));
-  const saved = renderToStaticMarkup(createElement(LeagueGoalControl, { leagueId: "1", leagueName: "Europa", initial: "avoid_last" }));
+  const saved = renderToStaticMarkup(createElement(LeagueGoalControl, { leagueId: "1", leagueName: "Europa", initial: "avoid_last", consequence: goalConsequenceLine(null, "Europa", true) }));
   check("saved render shows the saved choice and Change", saved.includes("Do not finish last") && saved.includes("Change") && !saved.includes("Finish as high as I can"));
   check("render has no em dash or exclamation point", !/\u2014|!/.test(fresh.replace(/<!--.*?-->/g, "") + saved.replace(/<!--.*?-->/g, "")));
+
+  // Flag: dark by default, on only by override; the page gates on it.
+  const prevOv = process.env.FLAG_OVERRIDES;
+  delete process.env.FLAG_OVERRIDES;
+  check("flag off by default for a signed-in user (control hidden)", !flagOn("league_goal_control", "some-user"));
+  process.env.FLAG_OVERRIDES = "league_goal_control=on";
+  check("flag on only by explicit override", flagOn("league_goal_control", "some-user"));
+  if (prevOv === undefined) delete process.env.FLAG_OVERRIDES;
+  else process.env.FLAG_OVERRIDES = prevOv;
+  const pageSrc = readFileSync(join(__dirname, "..", "src/app/leagues/[leagueId]/page.tsx"), "utf8");
+  check("league page gates the control on the league_goal_control flag", /flagOn\("league_goal_control"/.test(pageSrc));
+
+  // Consequence line per rule basis.
+  const L = (r: Parameters<typeof goalConsequenceLine>[0], follow = false) => goalConsequenceLine(r, "Europa", follow);
+  check("reverse record line", L({ rule: "reverse_record", basis: "detected", season: "2025" }) === "Your 2026 rookie draft went by reverse record.");
+  check("max points line", L({ rule: "max_points", basis: "detected", season: "2025" }).includes("by max points"));
+  check("playoff finish line", L({ rule: "playoff_finish", basis: "detected", season: "2025" }).includes("by playoff finish"));
+  check("toilet bowl lines name who picks first", L({ rule: "toilet_bowl", basis: "detected", season: "2025", toilet_bowl_order: "winner_first" }).includes("its winner first") && L({ rule: "toilet_bowl", basis: "detected", season: "2025", toilet_bowl_order: "loser_first" }).includes("its loser first"));
+  const unconfirmed = [
+    L(null), L({ rule: "unknown", basis: "no_history" }), L({ rule: "unknown", basis: "no_match" }),
+    L({ rule: "reverse_record", basis: "detected_tie", season: "2025", tied_with: ["max_points"] }),
+  ];
+  check("unknown, no_history, no_match, tie and a failed load all say not confirmed", unconfirmed.every((u) => u.includes("could not confirm") && u.includes("no finish is promised the top pick")));
+  check("unconfirmed lines never say Finish last gets the pick", unconfirmed.every((u) => !/reverse record|finish last gets|worst record/i.test(u)));
+  check("the follow-your-answer sentence renders only when asked", !L({ rule: "reverse_record", basis: "detected", season: "2025" }).includes("follow your answer") && L({ rule: "reverse_record", basis: "detected", season: "2025" }, true).includes("follow your answer"));
+  check("consequence lines have no em dash or exclamation point", unconfirmed.concat(L({ rule: "reverse_record", basis: "detected", season: "2025" }, true)).every((u) => !/\u2014|!/.test(u)));
+  check("render carries the consequence line", fresh.includes("could not confirm how Europa orders its rookie draft"));
+  // Real leagues: the committed snapshot has no draft-order history yet, so every dynasty / keeper league
+  // loads as not confirmed (first-season leagues or no captured prior season), and the line says so.
+  {
+    const snap2 = loadRegularSeasonSnapshot();
+    const restore2 = installSnapshotFetch(snap2);
+    const errs: string[] = [];
+    const prev = console.error;
+    console.error = (...a: unknown[]) => void errs.push(a.map(String).join(" "));
+    try {
+      for (const l of snap2.leagues.filter((x) => ["Europa", "Finders Keepers", "Dynasty Disasters", "The Final Countdown"].some((n) => x.league.name.startsWith(n)))) {
+        const r = await loadDraftOrderRule({ leagueId: l.league.league_id }).catch(() => null);
+        const line = goalConsequenceLine(r, l.league.name.trim(), true);
+        check(`${l.league.name.trim()}: line is a draft-rule line or says not confirmed`, line.startsWith("Your ") || line.includes("could not confirm"), line);
+        if (!r || r.rule === "unknown") check(`${l.league.name.trim()}: unknown never names the top pick as a prize`, !/gets the (1\.01|top pick)/.test(line));
+      }
+    } finally {
+      console.error = prev;
+      restore2();
+    }
+  }
 
   // Wiring: the page uses the shared rule, and the route validates the enum.
   const page = readFileSync(join(__dirname, "..", "src/app/leagues/[leagueId]/page.tsx"), "utf8");

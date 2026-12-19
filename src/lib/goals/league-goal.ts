@@ -51,3 +51,32 @@ export function goalControlShown(args: { signedIn: boolean; viewingOwnRoster: bo
 }
 
 export const GOAL_QUESTION = "What do you want from the rest of this season?";
+
+import type { DraftOrderRuleResult } from "@/lib/players/draft-order-rule";
+
+/**
+ * The one line under the question: how this league orders its rookie draft,
+ * from `detectDraftOrderRule` (never an assumption of reverse record). A rule
+ * that is not confirmed says so and never implies "Finish last" gets the top
+ * pick. `follow` adds the promise that calls follow the answer; the page
+ * passes it only while the flag is on, which is only after slice 3.
+ */
+export function goalConsequenceLine(rule: DraftOrderRuleResult | null, leagueName: string, follow: boolean): string {
+  const follows = follow ? ` Lineup calls and waiver claims in ${leagueName} follow your answer.` : "";
+  if (!rule || rule.rule === "unknown" || rule.basis === "no_history" || rule.basis === "no_match" || rule.basis === "detected_tie") {
+    return `We could not confirm how ${leagueName} orders its rookie draft, so no finish is promised the top pick.${follows}`;
+  }
+  const year = rule.season && /^\d{4}$/.test(rule.season) ? `${Number(rule.season) + 1} ` : "";
+  const how: Record<string, string> = {
+    reverse_record: "by reverse record",
+    max_points: "by max points, the most a roster could have scored",
+    playoff_finish: "by playoff finish",
+    toilet_bowl:
+      rule.toilet_bowl_order === "winner_first"
+        ? "by the consolation bracket, its winner first"
+        : rule.toilet_bowl_order === "loser_first"
+          ? "by the consolation bracket, its loser first"
+          : "by the consolation bracket",
+  };
+  return `Your ${year}rookie draft went ${how[rule.rule]}.${follows}`;
+}

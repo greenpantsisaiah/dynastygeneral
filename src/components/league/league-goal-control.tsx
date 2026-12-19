@@ -5,13 +5,13 @@
  * Four fixed choices, one tap each, stored per league in the app
  * (POST /api/league-goal). Shown only when the viewer is signed in, on their
  * own roster, and the team is out of the title race (the server decides;
- * this component only renders and saves). Nothing reads the choice yet.
+ * this component only renders and saves). The page shows it only while the `league_goal_control` flag is on.
  */
 
 import { useState } from "react";
 import { GOAL_QUESTION, LEAGUE_GOALS, LEAGUE_GOAL_LABEL, type LeagueGoal, type ReadLeagueGoal } from "@/lib/goals/league-goal";
 
-export function LeagueGoalControl({ leagueId, leagueName, initial }: { leagueId: string; leagueName: string; initial: ReadLeagueGoal }) {
+export function LeagueGoalControl({ leagueId, leagueName, initial, consequence }: { leagueId: string; leagueName: string; initial: ReadLeagueGoal; consequence: string }) {
   const [goal, setGoal] = useState<ReadLeagueGoal>(initial);
   const [editing, setEditing] = useState(initial === "not_set");
   const [busy, setBusy] = useState<LeagueGoal | null>(null);
@@ -42,6 +42,9 @@ export function LeagueGoalControl({ leagueId, leagueName, initial }: { leagueId:
       <div className="text-[11px] font-mono uppercase tracking-wider text-muted-2">Your goal in {leagueName}</div>
       <p id="league-goal-q" className="mt-1 text-[15px] font-semibold">
         {GOAL_QUESTION}
+      </p>
+      <p className="mt-1 text-sm text-muted" data-testid="league-goal-consequence">
+        {consequence}
       </p>
       {goal !== "not_set" && !editing ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">

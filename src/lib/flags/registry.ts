@@ -20,6 +20,15 @@
 import type { FlagDefinition } from "./evaluate";
 
 export const FLAGS = {
+  league_goal_control: {
+    description:
+      "League page goal question (\"What do you want from the rest of this season?\", issue #833 slice 2). Dark until slice 3 makes lineup calls and waiver claims read the answer: asking a question that changes nothing is a contradiction. Storage, route and migration ship regardless. Turn on only after slice 3 merges.",
+    owner: "engineer",
+    created: "2026-12-19",
+    expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [0],
+  },
   welcome_wr_research: {
     description:
       "Welcome email research cards on receivers: the WR peak-age strip (claim C-071) and WR top-12 rates by NFL round (C-072). Isaiah approved both 2026-12-19 (decision card), so it is on; FLAG_OVERRIDES=welcome_wr_research=off is the kill switch. Delete the flag and PENDING_RESEARCH once the lines have run clean for a week.",
