@@ -170,6 +170,7 @@ export async function buildInflectionsFromSnapshot(args: {
               seasonClock,
               stats?.games_played ?? 0,
               teamGames.get(String(playersMap.get(id)?.team ?? "")) ?? null,
+              (playersMap.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null,
             ),
           }),
         };

@@ -10,7 +10,11 @@
  * blind to in the 2026-05-08 izzydabomb session.
  */
 
-import { buildOpponentTradeHistory } from "../src/lib/strategy/opponents/trade-history";
+import {
+  buildOpponentTradeHistory,
+  classifyPickSignature,
+} from "../src/lib/strategy/opponents/trade-history";
+import { SAMPLE as METHODOLOGY_SAMPLE } from "../src/components/methodology/opponent-fingerprint-sample";
 import type { TradedPick } from "../src/lib/sleeper/draft-state";
 
 let passed = 0;
@@ -142,6 +146,28 @@ function run() {
     const h = buildOpponentTradeHistory({ rosterId: 5, tradedPicks, currentSeason: SEASON });
     check("flipper signature on equal-volume punt", h.signature === "pick_flipper", `actual: ${h.signature}`);
     check("summary includes 'Punted future'", h.summary.includes("Punted future"), `summary: ${h.summary}`);
+  }
+
+  // Methodology sample: the label it prints must be the canonical rule on its
+  // own counts, and it must illustrate what its copy says (a flipper).
+  // QA 2026-12-16: the page printed "Pick flipper" at 17 sent, 11 received
+  // (net -6), which the rule on the same page calls a seller.
+  {
+    const s = METHODOLOGY_SAMPLE;
+    check(
+      "methodology sample label is the canonical rule on its counts",
+      s.signature === classifyPickSignature(s.picks_sent, s.picks_received),
+      `${s.picks_sent} sent, ${s.picks_received} received, ${s.signature}`,
+    );
+    check(
+      "methodology sample is a pick flipper (its copy describes one)",
+      s.signature === "pick_flipper",
+      `actual: ${s.signature}`,
+    );
+    check(
+      "old sample counts (17 sent, 11 received) classify as a seller",
+      classifyPickSignature(17, 11) === "pick_seller",
+    );
   }
 
   console.log(`\n${passed} passed · ${failed} failed`);

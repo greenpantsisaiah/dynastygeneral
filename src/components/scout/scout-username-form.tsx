@@ -39,6 +39,9 @@ export function ScoutUsernameForm({ submitLabel, hash }: { submitLabel: string; 
       return;
     }
     setGoing(raw);
+    // Counted before the page leaves (#778): keepalive carries it across the
+    // navigation, and a failed beacon never holds the visitor back.
+    beacon("scout_submit");
     const qs = window.location.search;
     window.location.assign(`/my-league/${encodeURIComponent(raw)}${qs}${hash ? `#${hash}` : ""}`);
   }

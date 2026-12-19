@@ -9,10 +9,11 @@
  */
 
 import type { LeagueScout, ScoutTeam } from "@/lib/scout/league-scout";
-import { BUILD_POSITIONS, ROOM_CHIP_CLASS, ROOM_WORD } from "@/lib/strategy/build/bands";
+import { BUILD_POSITIONS, ROOM_CHIP_CLASS, ROOM_WORD, buildRead, type TeamBuild } from "@/lib/strategy/build/bands";
 import { ordinal, planName } from "@/lib/strategy/posture/plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { draftFirstLine, type OffseasonRead } from "@/lib/scout/offseason";
+import { TEAM_TYPE_MEANS_TITLE } from "@/lib/landing/team-type-copy";
 import { OFFSEASON_BUY_TITLE, OFFSEASON_DRAFT_NOTE, OFFSEASON_DRAFT_TITLE, OFFSEASON_HEADING, OFFSEASON_SELL_TITLE } from "@/lib/landing/offseason-copy";
 
 const ANGLE_TAG = { they_need: "They need", ask_them: "Ask them", plan: "Their plan" } as const;
@@ -83,6 +84,29 @@ function Chips({ t, thisSeason }: { t: ScoutTeam; thisSeason?: boolean }) {
   );
 }
 
+/**
+ * "What it means" under your own build (the /team-type promise, 2026-12-19): the team's own two measurements
+ * from `buildRead` (bands.ts) and, in dynasty and keeper leagues, the plan's meaning and job
+ * (ScoutTeam.planMeans). With no plan (redraft, best ball) the age sentence is dropped: nothing carries over.
+ */
+export function BuildMeaning({ build, planMeans }: { build: Pick<TeamBuild, "age" | "topShare" | "ageBand" | "starBand">; planMeans: string | null }) {
+  return (
+    <div data-testid="build-meaning" className="mt-1 flex flex-col gap-2 border-t border-border-soft pt-3">
+      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">{TEAM_TYPE_MEANS_TITLE}</p>
+      <p className="text-sm leading-snug text-foreground">
+        <span className="mr-1.5 font-semibold">The build:</span>
+        {buildRead(build, { age: !!planMeans }).join(" ")}
+      </p>
+      {planMeans && (
+        <p className="text-sm leading-snug text-foreground">
+          <span className="mr-1.5 font-semibold">The plan:</span>
+          {planMeans}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** One team: plan, odds, build, rooms, top 3, and (for an opponent) how to beat them. */
 /**
  * `thisSeason`: trades are closed until after the season, so the odds chip
@@ -116,6 +140,8 @@ export function TeamScoutCard({ t, totalTeams, thisSeason }: { t: ScoutTeam; tot
           Top 3: {t.build.top.map((p) => `${p.name}${p.age != null ? ` (${p.age})` : ""}`).join(", ")}
         </p>
       )}
+      {t.isMe && <span id="you" className="sr-only scroll-mt-24" aria-hidden />}
+      {t.isMe && t.build && <BuildMeaning build={t.build} planMeans={t.planMeans ?? null} />}
       {t.angles.length > 0 && (
         <div className="mt-1 flex flex-col gap-2 border-t border-border-soft pt-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">How to beat them</p>
