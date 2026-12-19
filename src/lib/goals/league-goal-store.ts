@@ -48,3 +48,21 @@ export async function saveLeagueGoal(args: {
     return { ok: false, error: "save_failed" };
   }
 }
+
+/** Every stored goal for the user, by league id (one read for a page that shows several leagues); empty on any failure. */
+export async function loadLeagueGoals(args: { userId: string }): Promise<Record<string, ReadLeagueGoal>> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.from("league_goals").select("league_id, goal").eq("user_id", args.userId);
+    if (error) {
+      console.error("[league-goal:read]", error.message);
+      return {};
+    }
+    const out: Record<string, ReadLeagueGoal> = {};
+    for (const row of data ?? []) out[String(row.league_id)] = readLeagueGoal(row.goal);
+    return out;
+  } catch (err) {
+    console.error("[league-goal:read]", err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
+    return {};
+  }
+}

@@ -15,6 +15,7 @@ import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import { nextBriefDayLabel, nextBriefSend } from "@/lib/email/brief-schedule";
 import { tradeByAt } from "./deadline";
 import type { DeskLeague, LeagueKind, TradeCard } from "./model";
+import { stakesText } from "@/lib/strategy/out-of-race/stakes";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import type { WaiverClaim } from "./waivers";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
@@ -127,7 +128,7 @@ export function leagueOutOfRace(l: Pick<DeskLeague, "playoff" | "plan" | "verdic
  * two leagues never print one sentence twice).
  */
 export function planCardFor(
-  l: Pick<DeskLeague, "leagueName" | "verdict" | "playoffRules" | "tradeWindow"> & { playoff?: DeskLeague["playoff"] },
+  l: Pick<DeskLeague, "leagueName" | "verdict" | "playoffRules" | "tradeWindow"> & { playoff?: DeskLeague["playoff"]; stakes?: DeskLeague["stakes"] },
   plan: PlanRead,
   seasonStartDate: string | null | undefined,
   sale: PlanClock["sale"],
@@ -145,6 +146,7 @@ export function planCardFor(
     tradeBy: by ? { label: by.label, iso: by.iso, passed: by.passed } : null,
     nextBrief: now ? { label: nextBriefDayLabel(now), iso: nextBriefSend(now).toISOString() } : null,
     claim: opts.claim ?? null,
+    stakesLine: stakesText(l.stakes),
     leagueName: named ? l.leagueName : null,
     noRead: !tw,
     noSaleRead: !v,

@@ -31,6 +31,13 @@ import { countNoun } from "@/lib/voice/count-noun";
 import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
 import { SWAP_GAP_PTS } from "@/lib/email/game-day/lineup";
 import { ordinal } from "@/lib/strategy/posture/plan";
+import { ageRetention } from "@/lib/players/age-curve";
+import type { OutOfRaceStakes } from "@/lib/strategy/out-of-race/stakes";
+
+/** A player's value next season: today's value carried through the position's age curve one year (ageRetention). */
+function nextSeasonValue(v: number, position: Position | null | undefined, age: number | null | undefined): number {
+  return position && age != null ? v * ageRetention(position, age + 1) : v;
+}
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -232,18 +239,23 @@ export function waiverClaims(args: {
   /** Sleeper's current starting lineup (snapshot `starter_player_ids`): the drop analysts never argue to cut one (OR35). */
   lineupIds?: readonly string[];
   /**
-   * False when this team's game this week does not count toward a title (a bracket bye, out of the
-   * bracket, a consolation or placement game). No "starts for you this week" claim and no
-   * this-week comparison then (design-qa: The Final Countdown was compared on its bye week).
+   * The league's out-of-race stakes (strategy/out-of-race/stakes.ts, OR38): `weekCounts` is false when this
+   * team's game this week does not count toward a title (a bracket bye, out of the bracket, a consolation or
+   * placement game), so no "starts for you this week" claim and no this-week comparison then (design-qa: The
+   * Final Countdown was compared on its bye week). With the flag on, `cutBasis` "next_season" judges a drop on
+   * next-season value, and `cutReason` is the sentence a card names for it.
    */
-  thisWeekCounts?: boolean;
+  stakes?: Pick<OutOfRaceStakes, "weekCounts" | "active" | "cutBasis" | "cutReason">;
 }): WaiverClaim[] {
+  // Out of the race in a league that carries over (flag on): a drop is judged on next-season value, never this week's points.
+  const nextSeasonMode = !!args.stakes?.active && args.stakes.cutBasis === "next_season";
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
   const taxi = new Set(args.taxiIds);
   const all = args.myPlayerIds.map((id) => {
     const f = args.facts(id);
-    return { id, f, v: args.valueOf(id) ?? 0, ...dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, projected: args.projectedOf?.(id), recent: args.recentOf?.(id) }) };
+    const v = args.valueOf(id) ?? 0;
+    return { id, f, v, nv: nextSeasonValue(v, f?.position, f?.age), ...dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, projected: args.projectedOf?.(id), recent: args.recentOf?.(id) }) };
   });
   const healthy = (p: (typeof all)[number]) => !isOut(p.f?.injury) && !reserve.has(p.id) && !taxi.has(p.id);
   // Players a lineup needs this week: the best healthy ones up to the starter count at each position.
@@ -264,7 +276,7 @@ export function waiverClaims(args: {
   // claim that is dropped never spends the slack or a bench player.
   const startSlack = args.rosterSpots != null ? args.rosterSpots - active : 0;
   type P = (typeof all)[number];
-  const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean; proj?: boolean; benched?: string }[] = [];
+  const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; addNv: number; empty: boolean; proj?: boolean; benched?: string }[] = [];
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
   const holdPools: P[][] = [];
@@ -282,7 +294,7 @@ export function waiverClaims(args: {
     all.filter((p) => p.f?.position === pos && healthy(p)).sort((a, b) => projNext(b.id) - projNext(a.id)).slice(0, args.starterReqs[pos] ?? 0);
   // The lineup an add would join: the best healthy players at his position by this week's projection.
   const startEdge = (addId: string, pos: Position): StartEdge | null => {
-    if (!weekProjKnown || args.thisWeekCounts === false) return null;
+    if (!weekProjKnown || args.stakes?.weekCounts === false || nextSeasonMode) return null;
     const need = args.starterReqs[pos] ?? 0;
     // The lineup Sleeper's projections would set at his position. The lineup the user has set can be
     // wrong this week (the lineup card fixes it), so it is never the bar, and the label says which it is.
@@ -452,10 +464,34 @@ export function waiverClaims(args: {
       },
       pool,
       addV,
+      addNv: nextSeasonValue(addV, add.position, add.age),
       empty: empty > 0,
       proj: !!projUp,
       benched: projUp?.e.vs.id,
     });
+  }
+  // Out of the race in a league that carries over (OR38, flag on): a claim that costs a rostered player is made only
+  // when the add is worth more NEXT season than the cheapest cut; this week's points decide nothing here. A vetoed
+  // claim is said out loud (one checked line) when it leaves the league with no claim at all.
+  const vetoedHolds: ClaimHold[] = [];
+  if (nextSeasonMode) {
+    for (let i = drafts.length - 1; i >= 0; i--) {
+      const d = drafts[i];
+      if (startSlack >= 1 || !d.pool.length) continue;
+      const cheapest = [...d.pool].sort((a, b) => a.nv - b.nv)[0];
+      if (d.addNv > cheapest.nv) continue;
+      drafts.splice(i, 1);
+      const cut = cheapest.f?.name ?? cheapest.id;
+      vetoedHolds.unshift({
+        leagueId: args.leagueId,
+        leagueName: args.leagueName,
+        position: d.claim.position,
+        add: d.claim.add,
+        keep: { id: cheapest.id, name: cut },
+        kind: "checked",
+        line: endSentence(`No claim in ${beforeMark(args.leagueName)}: ${d.claim.add.name} (${d.claim.position}) would ${d.empty ? "fill an empty starting spot" : "upgrade a thin room"}, but he is worth no more next season than ${cut}, the cheapest cut. ${args.stakes?.cutReason ?? "This season is decided, so the drop is judged on next season."}`),
+      });
+    }
   }
   // Every empty starting slot gets its claim; otherwise the league's best upgrade.
   // The gain is the difference of the two PRINTED values, so a line that prints
@@ -463,7 +499,9 @@ export function waiverClaims(args: {
   const gainOf = (d: (typeof drafts)[number]) => Math.round(d.addV) - Math.round(Math.max(0, d.empty ? -1 : startSlack >= 1 ? 0 : (d.pool[0]?.v ?? 0)));
   // The drop order (compareDrops): a veteran without a job goes first, but only when the add outvalues him.
   const dropOrder = (d: (typeof drafts)[number]) =>
-    [...d.pool].sort((a, b) =>
+    nextSeasonMode
+      ? [...d.pool].sort((a, b) => compareDrops({ value: a.nv, id: a.id, lost_role: false }, { value: b.nv, id: b.id, lost_role: false }))
+      : [...d.pool].sort((a, b) =>
       compareDrops(
         { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV },
         { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV },
@@ -560,7 +598,8 @@ export function waiverClaims(args: {
   }
   // No claim and no withdrawn stash: still say what was checked (OR16, QA on #395:
   // The Final Countdown led with "Nothing to trade" and no word on waivers).
-  if (!picked.length && !holds.length && (!tooClose || stashReplaced) && checked && args.onHold) args.onHold(checked.hold);
+  if (!picked.length && vetoedHolds.length && args.onHold) vetoedHolds.forEach((h) => args.onHold!(h));
+  else if (!picked.length && !holds.length && (!tooClose || stashReplaced) && checked && args.onHold) args.onHold(checked.hold);
   return picked.map((d) => {
     const dropsNeeded = Math.max(0, 1 - slack);
     slack = slack - 1 + dropsNeeded;
@@ -571,7 +610,7 @@ export function waiverClaims(args: {
     const [drop, ...extra] = cut;
     const next = drop ? free[cut.length] : undefined;
     const floor = d.empty ? -1 : (drop?.v ?? 0);
-    return {
+    const out: WaiverClaim = {
       ...d.claim,
       drop: drop ? asDrop(drop) : null,
       extraDrops: extra.map(asDrop),
@@ -628,6 +667,9 @@ export function waiverClaims(args: {
           : null,
       gain: d.proj ? Math.max(0, Math.round(d.addV - Math.max(0, floor))) : Math.round(d.addV - Math.max(0, floor)),
     };
+    // The reason a cut is judged on next season, named on the card (OR38; flag on, out of the race, dynasty or keeper).
+    if (nextSeasonMode && drop && args.stakes?.cutReason) out.dropWhy = `${out.dropWhy ? `${out.dropWhy} ` : ""}${args.stakes.cutReason}`;
+    return out;
   });
 }
 

@@ -59,6 +59,8 @@ export interface PlanClock {
   nextBrief?: { label: string; iso: string } | null;
   /** This week's waiver claim in this league (the add's name), so a hold never reads as "nothing to do" beside it (OR16). */
   claim?: string | null;
+  /** The out-of-race stakes sentence (OR38, flag on): replaces the lineup note, so the card never says "keep playing your best lineup" beside a stake that says otherwise. */
+  stakesLine?: string | null;
 }
 
 export interface PlanCard {
@@ -254,7 +256,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     definitionLine: p.seasonReason
       ? `${seasonSetLine(category, p.seasonReason, p.seasonDecided)}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
       : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
-    lineupNote: planLineupNoteFor(category, { outOfRace: outNow }),
+    lineupNote: clock.stakesLine ?? planLineupNoteFor(category, { outOfRace: outNow }),
     job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
     jobLine: planJobLine(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
     verdict,

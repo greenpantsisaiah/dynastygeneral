@@ -160,6 +160,7 @@ import { rankedOutHolds } from "@/lib/email/trade-desk/model";
 import { leagueOutOfRace, otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { goalConsequenceLine, goalControlShown } from "@/lib/goals/league-goal";
 import { loadDraftOrderRule, type DraftOrderRuleResult } from "@/lib/players/draft-order-rule";
+import { stakesOptionsFor } from "@/lib/strategy/out-of-race/options";
 import { loadLeagueGoal } from "@/lib/goals/league-goal-store";
 import { LeagueGoalControl } from "@/components/league/league-goal-control";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
@@ -420,6 +421,7 @@ async function LeagueHub({
           seasonType: nflState.season_type,
           logTag: "hub:week",
           onlyLeagueId: leagueId,
+          stakes: await stakesOptionsFor(authUser?.id),
         }).catch((err) => {
           captureError(issues, "hub:week", err);
           return null;

@@ -14,6 +14,7 @@ import { HOME_PREVIEW_COOKIE, SIGNUP_EMAIL_COOKIE, readHomePreview, readSignupEm
 import { PreviewSignInLink } from "@/components/home/preview-sign-in-link";
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
+import { stakesOptionsFor } from "@/lib/strategy/out-of-race/options";
 import { getOptionalUser } from "@/lib/auth/session";
 import { recordActivePreview } from "@/lib/growth/activity";
 import { isAdminEmail } from "@/lib/auth/admin";
@@ -151,7 +152,8 @@ export default async function HomePage({
   const season = nfl.season;
   const week = nfl.week;
   const seasonType = nfl.season_type;
-  const load = () => loadWeekInputs({ username, season, week, seasonType, logTag: "home", withCharacter: true });
+  const stakes = await stakesOptionsFor(user?.id);
+  const load = () => loadWeekInputs({ username, season, week, seasonType, logTag: "home", withCharacter: true, stakes });
   const inputs = previewUsername ? await cachedPreview(previewCacheKey(username, season, week), load) : await load();
   const { leagues, lineups } = inputs;
   if (leagues.length === 0) {
