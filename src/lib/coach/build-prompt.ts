@@ -58,6 +58,8 @@ import {
   orderOpponentRosters,
 } from "@/lib/strategy/opponents/observe";
 import { buildOpponentTradeHistory } from "@/lib/strategy/opponents/trade-history";
+import { resolveRookieRounds } from "@/lib/players/future-picks";
+import { roundsYouHold, yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
 import {
   groupNotesByOpponent,
   readOpponentNotesForLeague,
@@ -188,6 +190,16 @@ returns: say his status in the same sentence ("Maye is Out this week; his
 value is for 2027"). In a trade question, either use the status as leverage
 (the other side is selling a player who cannot help them now) or hold with
 that as the reason.
+Model the other side: before any trade ask, say what the other manager wants
+and why, from their record, plan and roster. When \`opponents[i].holds_your_picks\`
+is present, that manager owns one of YOUR own picks and gains every time you
+lose (\`motive\` says how much). Never tell the user to ask that manager for
+that pick back: they are trading for it to land higher. Name the motive in one
+sentence, take the ask from their other players and picks, and price the deal
+at the player's value plus what a weaker lineup this season adds to that pick
+(the gap between its early and middle price in \`picks\`). If they hold your
+pick and you are losing, a player who would cost you points this season is
+worth more to them than to anyone else: say so and ask for that premium.
 Call a player a starter ONLY when he is in \`starters\`. A name in
 \`bench\` is on the bench: say so first, in those words, even when the
 user calls him "playing today". When the user asks whether to start a bench
@@ -1138,6 +1150,10 @@ export type CoachPrompt =
       lineupUnread: boolean;
       /** Every rostered player Coach can price, with Sleeper's tag, for the post-model injured-starter check (#563). */
       statusedPlayers: StatusedPlayer[];
+      /** Opponents holding the user's own picks, for the post-model own-pick-ask check. */
+      pickStakes: Map<number, HolderStake>;
+      /** Rounds the user still owns a pick of (an unyeared "your 1st" is then ambiguous). */
+      roundsYouHold: Set<number>;
     };
 
 export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachPrompt> {
@@ -1517,6 +1533,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // their trade angles, windows.
   const me = snapshot.rosters.find((r) => r.is_me);
 
+
   // Resolve the user's roster's SleeperPlayer records once. The
   // named-roster build (buildMyRosterForCoach) needs them; so does
   // the opponent-roster build below. We keep the cache lookup here
@@ -1667,6 +1684,30 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     ),
   });
   const formatRules = opContext.format_rules;
+
+  // Who holds the user's own future picks, and what they gain when the user
+  // loses (pick-stakes.ts). 2026-12-11, Dynasty Disasters: Chris held
+  // Isaiah's 2027 1st and wanted Stroud so Isaiah would lose more; Coach told
+  // Isaiah to ask for that 1st back. Shipped per opponent as holds_your_picks.
+  const pickStakes = me
+    ? yourPicksHeldByOthers({
+        myRosterId: me.roster_id,
+        rosters: standingRows,
+        tradedPicks: snapshot.draft.traded_picks,
+        season: snapshot.season,
+        rounds: resolveRookieRounds(snapshot.draft.rounds),
+        prices: opContext.pricing.future_pick_values,
+      })
+    : new Map<number, HolderStake>();
+  const myRoundsHeld = me
+    ? roundsYouHold({
+        myRosterId: me.roster_id,
+        rosterIds: standingRows.map((r) => r.roster_id),
+        tradedPicks: snapshot.draft.traded_picks,
+        season: snapshot.season,
+        rounds: resolveRookieRounds(snapshot.draft.rounds),
+      })
+    : new Set<number>();
   // League state on EVERY turn (not only inside the flagged
   // contend_or_sell verdict): trade window from the tradeWindow canonical
   // plus the season clock. See src/lib/coach/trade-closed.ts.
@@ -2179,6 +2220,17 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         // Cite these, never a guess: 2026-12-10 Coach called a 10-2
         // first-place seller "0-13" (the user's own record).
         ...standingFields(r.roster_id),
+        // Present only when this manager holds one of the user's own picks:
+        // what they gain when the user loses. Asks come from their other
+        // assets, never that pick (system prompt "Model the other side").
+        ...(pickStakes.has(r.roster_id)
+          ? {
+              holds_your_picks: {
+                picks: pickStakes.get(r.roster_id)!.picks,
+                motive: pickStakes.get(r.roster_id)!.motive,
+              },
+            }
+          : {}),
         picks: picksCount,
         position_counts: r.position_counts ?? null,
         patterns: (t?.observations ?? []).map((o) => o.pattern_name),
@@ -2477,6 +2529,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         list.map((p) => ({ name: p.name, injury_status: p.injury_status })),
       ),
     ],
+    pickStakes,
+    roundsYouHold: myRoundsHeld,
     lineupUnread: !!me && !coachLineup.call && !coachLineup.skipped && leagueState.season_type === "regular",
   };
 }
