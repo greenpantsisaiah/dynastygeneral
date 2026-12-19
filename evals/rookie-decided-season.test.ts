@@ -1,0 +1,121 @@
+/**
+ * A rookie whose season is decided reads in words, and his NFL room reads the
+ * same in every league (issue #797).
+ *
+ * The case (customer council nightly run, 2026-12-17): Jadarian Price (SEA RB,
+ * IR in week 15, 6.8 PPR points a game over 7 games) read "95% Year-1
+ * breakout" with Saquon Barkley's 2,028-yard season as the example in 777.
+ * (startable line 6.7) and "5%" in Finders Keepers (line 6.9). The same card
+ * said "2 established RBs" on the team in one league and "1" in the other.
+ *
+ * Causes:
+ *   1. `productionSplit` (rookie-season.ts) held a decided season (no games
+ *      left) inside 5..95, so a 0.1-point gap to one league's line printed as
+ *      near-certain odds either way. Fix: a decided season says where it ends
+ *      against the line, with the gap (`seasonDecidedRead`), and shows no
+ *      breakout-or-bust examples.
+ *   2. The room (`same_team_same_position`) was built from the players this
+ *      fantasy league rosters. Fix: Sleeper's NFL depth charts
+ *      (`nflRoomContext`, players/cache.ts), one read for every league.
+ *
+ * Real data: the Coach prompt for every izzydabomb league on the committed
+ * real-league snapshot (the same cards the league page renders).
+ *
+ *   npx tsx --tsconfig tsconfig.json evals/rookie-decided-season.test.ts
+ */
+import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { productionSplit, seasonDecidedRead } from "../src/lib/engine/inflection/rookie-season";
+
+let passed = 0;
+let failed = 0;
+function check(name: string, ok: boolean, detail?: string) {
+  if (ok) passed++;
+  else failed++;
+  console.log(`  ${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
+}
+
+type Signal = { name: string; observation: string };
+type Resolution = {
+  window: string;
+  p_story_a: number;
+  signals: Signal[];
+  comparators: unknown[];
+  headline?: string;
+  in_season_read?: { games_played: number; current_read: string | null } | null;
+};
+type Card = { player_name: string; player_id?: string; position: string; resolutions: Resolution[] };
+
+async function main() {
+  console.log("1. A decided season is a fact, not odds");
+  const over = productionSplit({ games_played: 7, ppg: 6.8, line_ppg: 6.7, games_left: 0 }, "RB", 0.35);
+  const under = productionSplit({ games_played: 7, ppg: 6.8, line_ppg: 6.9, games_left: 0 }, "RB", 0.35);
+  check("no games left marks the season decided (over and under the line)", !!over?.decided && !!under?.decided);
+  const live = productionSplit({ games_played: 7, ppg: 6.8, line_ppg: 6.9, games_left: 4 }, "RB", 0.35);
+  check("games left keep the live odds", live?.decided === false);
+  const w = seasonDecidedRead({ gamesPlayed: 7, ppg: 6.8, line: 6.7, lineSlots: 48, position: "RB", why: "On IR" });
+  check("the words name the season, the gap and the line", w === "His season is decided (On IR, no games left): 6.8 points a game ends 0.1 over this league's startable line of 6.7 (the 48th best rostered RB).", w);
+  const u = seasonDecidedRead({ gamesPlayed: 7, ppg: 6.8, line: 6.9, lineSlots: 48, position: "RB", why: "On IR" });
+  check("under the line reads under", /ends 0\.1 under this league's startable line of 6\.9/.test(u), u);
+  const few = seasonDecidedRead({ gamesPlayed: 2, ppg: 4, line: 6.9, lineSlots: 48, position: "RB", why: "On IR" });
+  check("fewer than 3 games says so", /2 games played, under the 3 a season read needs/.test(few), few);
+
+  console.log("2. Real cards on the snapshot");
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  installSnapshotFetch(snap, { sleeperWeeks: true });
+  const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
+  const quiet = { warn: console.warn, error: console.error, log: console.log };
+  const rookies: Array<{ league: string; card: Card; r: Resolution }> = [];
+  for (const { league } of snap.leagues) {
+    console.error = () => {};
+    console.warn = () => {};
+    const built = await buildCoachPrompt({
+      leagueId: league.league_id,
+      username: "izzydabomb",
+      message: "Which of my players are at a turning point?",
+      activePlays: [],
+      companionBeat: null,
+      userId: "anonymous-dev",
+    }).finally(() => Object.assign(console, quiet));
+    if (!built.ok) continue;
+    for (const card of (built.contextPayload as { inflections?: Card[] }).inflections ?? []) {
+      for (const r of card.resolutions) if (r.window === "rookie_debut" && r.in_season_read) rookies.push({ league: league.name.trim(), card, r });
+    }
+  }
+  const price = rookies.filter((x) => x.card.player_name === "Jadarian Price");
+  check("Jadarian Price (the reported case) has a card on the snapshot", price.length >= 1, String(price.length));
+  for (const x of price) {
+    const cr = x.r.in_season_read?.current_read ?? "";
+    check(`Price (${x.league}): the card says his season is decided, in words`, /^His season is decided \(On IR, no games left\): 6\.8 points a game ends [\d.]+ (over|under) this league's startable line/.test(cr), cr);
+    check(`Price (${x.league}): no breakout odds and no breakout examples`, !/%/.test(cr) && !/Read now/.test(x.r.headline ?? "") && !/What would change the read/.test(x.r.league_chat_framing ?? "") && x.r.comparators.length === 0, `${x.r.headline} comps=${x.r.comparators.length}`);
+  }
+
+  // Every rookie with a card in two leagues reads the same NFL room.
+  const roomOf = (r: Resolution) => r.signals.find((s) => s.name === "Position-room saturation")?.observation ?? "";
+  const byPlayer = new Map<string, Set<string>>();
+  for (const x of rookies) {
+    const room = roomOf(x.r).replace(/^Plays \d+% of snaps in his games/, "");
+    const set = byPlayer.get(x.card.player_name) ?? new Set();
+    set.add(room.match(/\d+ established|[Nn]o established/)?.[0] ?? room);
+    byPlayer.set(x.card.player_name, set);
+  }
+  const multi = [...byPlayer.entries()].filter(([n]) => rookies.filter((x) => x.card.player_name === n).length >= 2);
+  check("rookies with cards in 2+ leagues are on the snapshot", multi.length > 0, String(multi.length));
+  for (const [n, set] of multi) check(`${n}: one NFL room count in every league`, set.size === 1, [...set].join(" | "));
+
+  // The count is Sleeper's depth chart: SEA RBs with a year in the league.
+  const P = (snap as unknown as { players: Record<string, { team?: string | null; position?: string; years_exp?: number; depth_chart_order?: number | null; full_name?: string }> }).players;
+  const seaVets = Object.values(P).filter((p) => p.team === "SEA" && p.position === "RB" && p.depth_chart_order != null && (p.years_exp ?? 0) >= 1).length;
+  const priceRoom = price.length ? roomOf(price[0].r) : "";
+  check(`Price's room counts the Seattle depth chart (${seaVets} RBs with a year in the league)`, new RegExp(`\\b${seaVets} established RBs?\\b`).test(priceRoom), priceRoom);
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

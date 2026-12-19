@@ -13,6 +13,7 @@ import {
 import {
   formatPlayerShort,
   humanize,
+  nflRoomContextOrNone,
   resolvePlayers,
   type HumanPlayer,
 } from "@/lib/players/cache";
@@ -334,6 +335,7 @@ export async function assembleContext(
       playerIds: myRosterIds,
       playersMap,
       rosterContext: allRosteredHumans,
+      nflRoomContext: await nflRoomContextOrNone(),
       // Decision-endpoint context does not have prev-season /stats or
       // careerUsage wired today; the resolver flags those gaps in the
       // EnrichedPlayer.missing list (graceful degrade).

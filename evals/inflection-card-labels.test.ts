@@ -156,7 +156,7 @@ async function main() {
   for (const x of ranked) {
     const read = x.r.in_season_read!;
     const now = read.current_read?.match(/(\d+)% Year-1 breakout/);
-    check(`${x.card.player_name} (${x.league}): carries a read counting his season`, !!now, read.current_read ?? "null");
+    check(`${x.card.player_name} (${x.league}): carries a read counting his season`, !!now || /^His (regular )?season is (decided|over)/.test(read.current_read ?? ""), read.current_read ?? "null");
     if (!now) continue;
     check(`${x.card.player_name} (${x.league}): the card's odds are the read now`, Math.abs(Number(now[1]) / 100 - x.r.p_story_a) <= 0.03, `${now[1]} vs ${x.r.p_story_a}`);
     const sig = x.r.signals.find((s) => s.name === "This season's production");

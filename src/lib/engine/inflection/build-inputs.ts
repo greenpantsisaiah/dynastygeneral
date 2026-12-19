@@ -42,6 +42,8 @@ export function buildInflectionInputsFromHumanPlayer(args: {
   // Other players on the same NFL team at the same position. Used to
   // detect successor / position-room saturation signals.
   sameTeamSamePosition: HumanPlayer[];
+  /** Same team and position from the NFL depth charts (`nflRoomContext`). */
+  nflRoom?: HumanPlayer[] | null;
   draftPickOverall?: number | null;
   careerCarries?: number | null;
   careerTargets?: number | null;
@@ -82,6 +84,9 @@ export function buildInflectionInputsFromHumanPlayer(args: {
       years_exp: p.yearsExp,
       is_rookie: p.yearsExp === 0,
     })),
+    nfl_room: args.nflRoom
+      ? args.nflRoom.map((p) => ({ player_id: p.id, years_exp: p.yearsExp }))
+      : null,
     draft_pick_overall: args.draftPickOverall ?? null,
     compounding_news_count: args.compoundingNewsCount ?? null,
   };
