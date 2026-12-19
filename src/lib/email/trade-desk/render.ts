@@ -31,7 +31,7 @@ import {
   isShortAt,
 } from "./model";
 import type { CallGrade, CallReceipt, CheckedCall, LineupSwap } from "./look-back";
-import type { ClaimHold, WaiverClaim } from "./waivers";
+import { claimActionChip, type ClaimHold, type WaiverClaim } from "./waivers";
 import { type PlansEntry, type PlansSection, type SeasonEntry } from "./plans";
 import { BUILDS_KICKER } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
@@ -964,11 +964,11 @@ function claimsHtml(m: TradeDeskModel, appUrl: string): string {
     .map((c, i) =>
       card(`${kicker(`Worth claiming${cs.length > 1 ? ` · ${i + 1} of ${cs.length}` : ""} · ${esc(c.leagueName)}`, C.green)}
 ${h(esc(claimTitle(c)), 22, 8)}
-<div style="margin-top:8px;line-height:2;">${c.runsLabel ? chip(esc(c.runsLabel), "green") : ""}${c.faab ? ` ${chip("Bid: your call", "grey")}` : ""}</div>
+<div style="margin-top:8px;line-height:2;">${c.runsLabel ? chip(esc(c.runsLabel), "green") : ""}${claimActionChip(c) ? ` ${chip(esc(claimActionChip(c)!), "grey")}` : ""}</div>
 ${p(esc(c.reason), 15, C.ink, 6)}${p(esc(claimValue(c)), 13, C.ink2, 6)}${claimDrop(c) ? p(esc(claimDrop(c)), 13, C.ink2, 6) : ""}
 <div style="margin-top:14px;">${button(c.drop ? "Talk the drop through with Coach &rarr;" : "Ask Coach about this claim &rarr;", claimCoachHref(appUrl, m, c))}</div>
 ${p(`<a href="${esc(leagueHref(appUrl, m, c.leagueId))}" style="color:${C.ink2};">Open ${esc(c.leagueName)}</a>`, 12, C.ink2, 8)}
-${i === cs.length - 1 ? p(CLAIM_NOTE, 11, C.mute, 10) : ""}`, C.green),
+${i === cs.length - 1 && !cs.every((x) => x.addNow) ? p(CLAIM_NOTE, 11, C.mute, 10) : ""}`, C.green),
     )
     .join("");
 }
@@ -988,13 +988,13 @@ export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): 
 function claimsText(m: TradeDeskModel, appUrl: string): string[] {
   const cs = m.claims ?? [];
   return cs.flatMap((c, i) => [
-    `WORTH CLAIMING${cs.length > 1 ? ` ${i + 1} OF ${cs.length}` : ""} · ${c.leagueName}${c.runsLabel ? ` · ${c.runsLabel}` : ""}${c.faab ? " · Bid: your call" : ""}`,
+    `WORTH CLAIMING${cs.length > 1 ? ` ${i + 1} OF ${cs.length}` : ""} · ${c.leagueName}${c.runsLabel ? ` · ${c.runsLabel}` : ""}${claimActionChip(c) ? ` · ${claimActionChip(c)}` : ""}`,
     claimTitle(c),
     c.reason,
     claimValue(c),
     ...(claimDrop(c) ? [claimDrop(c)] : []),
     `Talk it through with Coach: ${claimCoachHref(appUrl, m, c)}`,
-    ...(i === cs.length - 1 ? [CLAIM_NOTE] : []),
+    ...(i === cs.length - 1 && !cs.every((x) => x.addNow) ? [CLAIM_NOTE] : []),
     "",
   ]);
 }

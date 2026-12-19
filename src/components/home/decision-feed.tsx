@@ -664,10 +664,10 @@ export function ClaimCard({ item, focused, coachHref }: { item: ClaimItem; focus
   return (
     <section id={item.id} className={`scroll-mt-4 flex flex-col gap-2 rounded-xl border bg-surface p-5 ${focused ? "border-accent ring-2 ring-accent/40" : "border-border-strong"}`}>
       <Kicker>{item.kicker}</Kicker>
-      {(item.runs_label || item.faab) && (
+      {(item.runs_label || item.action_label) && (
         <div className="flex flex-wrap gap-2">
           {item.runs_label && <Chip>{item.runs_label}</Chip>}
-          {item.faab && <Chip>Bid: your call</Chip>}
+          {item.action_label && <Chip>{item.action_label}</Chip>}
         </div>
       )}
       <h3 className="font-serif text-2xl font-semibold leading-snug text-foreground">{item.title}</h3>

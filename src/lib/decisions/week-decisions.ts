@@ -35,13 +35,16 @@ import { lineupVoices } from "@/lib/roster/drop-voices";
 import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/lib/decisions/emailed";
 import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
-import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { claimTiming, kickoffLookup, openClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { fetchNflSchedule, type WeekSchedule } from "@/lib/email/game-day/schedule";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 
 export interface WeekInputs {
   leagues: DeskLeague[];
   resultsWeek: number;
   lineups: LineupDesk | null;
+  /** Kickoffs of the week ahead (resultsWeek + 1): a pinned claim's add-by clock (#796). Null when the schedule is down. */
+  schedule?: WeekSchedule | null;
 }
 
 /** Most time a page waits on the lineup panel before rendering without it. */
@@ -60,7 +63,8 @@ export async function loadWeekInputs(args: {
   /** The clock (tests replay a snapshot); defaults to now. */
   now?: Date;
 }): Promise<WeekInputs> {
-  const [{ leagues, resultsWeek }, lineups] = await Promise.all([
+  const regular = args.seasonType === "regular";
+  const [{ leagues, resultsWeek }, lineups, weekSchedule] = await Promise.all([
     buildBriefLeagues({
       username: args.username,
       season: args.season,
@@ -73,8 +77,11 @@ export async function loadWeekInputs(args: {
     args.seasonType === "regular"
       ? loadLineupDesk({ username: args.username, season: args.season, week: args.week, logTag: `${args.logTag}:lineups`, onlyLeagueId: args.onlyLeagueId, now: args.now })
       : Promise.resolve(null),
+    // The week ahead's kickoffs (the same nflverse read Game Day uses, cached an hour).
+    regular ? fetchNflSchedule(args.season, args.week) : Promise.resolve(null),
   ]);
-  return { leagues, resultsWeek, lineups };
+  const schedule = !regular ? null : resultsWeek + 1 === args.week ? weekSchedule : await fetchNflSchedule(args.season, resultsWeek + 1);
+  return { leagues, resultsWeek, lineups, schedule };
 }
 
 /**
@@ -138,7 +145,7 @@ function liveVoices(c: WaiverClaim, live: readonly WaiverClaim[]): WaiverClaim["
 }
 
 export function composeWeekDecisions(args: {
-  inputs: Pick<WeekInputs, "leagues" | "resultsWeek">;
+  inputs: Pick<WeekInputs, "leagues" | "resultsWeek" | "schedule">;
   ownerName: string;
   tier: BriefTier;
   season: string;
@@ -160,7 +167,12 @@ export function composeWeekDecisions(args: {
     // Same rule as the email: a trade whose trade-by time has passed is gone.
     now: args.now,
   });
-  const pinnedRaw = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  const pinnedEmailed = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  // An emailed claim was timed on Tuesday; read on Thursday it is an add now, not a bid (#796).
+  // A claim saved before the add's kickoff was stored reads it from this week's schedule; once his
+  // game has kicked off the claim is past its window and is not shown.
+  const kickoffOf = args.inputs.schedule ? kickoffLookup(args.inputs.schedule) : undefined;
+  const pinnedRaw = { ...pinnedEmailed, claims: openClaims((pinnedEmailed.claims ?? []).map((c) => claimTiming(c, args.now, { kickoffOf }))) };
   // The drop analysts re-read against this week's lineup (OR35): a saved or live
   // dissent never argues to cut a player the lineup card beside it plays.
   const playing = args.lineups?.playing;

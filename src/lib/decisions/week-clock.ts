@@ -23,7 +23,8 @@ const TZ = "America/Chicago";
 
 export type WeekPhase = "results" | "pregame" | "in_progress";
 
-function chicagoParts(now: Date): { weekday: string; hour: number } {
+/** Weekday ("Mon".."Sun") and hour (0..23) in Chicago time. */
+export function chicagoParts(now: Date): { weekday: string; hour: number } {
   const f = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", hour: "numeric", hourCycle: "h23" });
   const p = f.formatToParts(now);
   return {

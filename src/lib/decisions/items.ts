@@ -51,7 +51,7 @@ import {
   claimAsk,
   CLAIM_NOTE,
 } from "@/lib/email/trade-desk/render";
-import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { claimActionChip, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { countNoun } from "@/lib/voice/count-noun";
 
 export type DecisionKind =
@@ -194,6 +194,8 @@ export interface ClaimItem extends BaseItem {
   /** "Waivers run Wednesday", when the league says. */
   runs_label: string | null;
   faab: boolean;
+  /** "Bid: your call" before this week's waiver run, "Free agent: add now" after it (claimActionChip, #796). */
+  action_label?: string | null;
   reason: string;
   value_line: string;
   /** Why this drop, and the close second, or "" when no drop. */
@@ -540,12 +542,13 @@ export function claimItems(m: TradeDeskModel, season: string): ClaimItem[] {
     kicker: `Worth claiming${cs.length > 1 ? ` · ${i + 1} of ${cs.length}` : ""} · ${c.leagueName.trim()}`,
     runs_label: c.runsLabel,
     faab: c.faab,
+    action_label: claimActionChip(c),
     reason: c.reason,
     value_line: claimValue(c),
     drop_line: claimDrop(c),
     coach_ask: claimAsk(c, { from: "app" }),
     coach_label: c.drop ? "Talk the drop through with Coach" : "Ask Coach about this claim",
-    note: i === cs.length - 1 ? CLAIM_NOTE : null,
+    note: i === cs.length - 1 && !cs.every((x) => x.addNow) ? CLAIM_NOTE : null,
     claim: c,
   }));
 }
