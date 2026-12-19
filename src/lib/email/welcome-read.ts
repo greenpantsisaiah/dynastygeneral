@@ -28,6 +28,9 @@ import { ordinal } from "@/lib/email/trade-desk/render";
 import { slotLabel } from "@/lib/players/future-picks";
 import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
 
+/** Card order in the welcome (the approved mockup): buyers, builders, sellers, then the team between plans. */
+export const CARD_ORDER: readonly PostureCategory[] = ["contender", "win_now", "rebuilder", "teardown", "tank", "balanced"];
+
 /** Plan order on the league-mix bar: buyers first, sellers last. */
 export const PLAN_ORDER: readonly PostureCategory[] = ["contender", "win_now", "balanced", "rebuilder", "teardown", "tank"];
 
@@ -108,7 +111,7 @@ const MAX_STRIP = 4;
  * The card's research: the findings that fit this team, at most two.
  * A position strip prints when a veteran there is on the scout's sell list
  * (past his peak and over the brief's value bar, so the study is the reason
- * for the move), or when the whole top of the room is still before the peak.
+ * for the move), or when the whole top of the room is at or before the start of the peak.
  * A WR-light team holding a top-4 1st gets the NFL round rates as context.
  * A team none of these fit gets no research (design-qa on #838: a finding
  * printed on every card because it was true somewhere is noise).
@@ -146,7 +149,7 @@ export function researchCandidates(args: {
       const noun = st.pos === "RB" ? "running backs" : "receivers";
       const mine = lead
         ? `${st.past.length} of your top ${n} ${noun} ${st.past.length === 1 ? "is" : "are"} past the ${st.w.lo} to ${st.w.hi} peak.`
-        : `Your top ${n} ${noun} are all ${st.w.lo} or younger: their peak years are ahead.`;
+        : `Your top ${n} ${noun} are all ${st.w.lo} or younger, at or before the start of the ${st.w.lo} to ${st.w.hi} peak.`;
       return { id: st.pos === "RB" ? "rb_age" : "wr_age", pos: st.pos, lo: st.w.lo, hi: st.w.hi, players: st.top.map((p) => ({ name: p.name, age: p.age, past: p.pastPeak })), mine };
     };
     for (const st of strips.filter((x) => x.past.length > 0 && args.sellPositions?.has(x.pos)).sort((a, b) => b.pastValue - a.pastValue)) out.push(card(st, true));
@@ -239,7 +242,7 @@ export function readJob(l: DeskLeague, scout: LeagueScout | null): string {
   const alive = l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye";
   const own = plan.nextFirsts.find((f) => f.from == null);
   if (plan.category === "balanced" && own && own.slot.lo === 1 && own.slot.hi === 1) return "Holding the 1.01";
-  if (SELLING.includes(plan.category)) return sell ? "Sell the veterans" : "Hold the young core";
+  if (SELLING.includes(plan.category)) return sell ? (scout!.offseason!.sells.length > 1 ? "Sell the veterans" : `Sell ${sell.name}`) : "Hold the young core";
   if (plan.category === "rebuilder") return plan.futureRank === 1 ? "Most picks in the league" : plan.windowYear ? `Build for ${plan.windowYear}` : "Build for later";
   if (sell) return alive ? `Win now, sell aging ${sell.pos}s after` : `Sell aging ${sell.pos}s`;
   if (plan.category === "balanced") return "Pick a direction";
@@ -296,7 +299,8 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
     const wr = me ? me.rooms.WR : null;
     const sellPositions = new Set((scout?.offseason?.sells ?? []).flatMap((x) => (x.pos ? [x.pos] : [])));
     const research = pickResearch({ roster: scout?.myRoster ?? null, wrRoom: wr ? { level: wr.level, rank: wr.rank, of: wr.of } : null, bestFirst, sellPositions });
-    const rec = plan.record ? `${plan.record.wins}-${plan.record.losses}${plan.record.ties ? `-${plan.record.ties}` : ""}` : null;
+    const seed = l.playoff?.seed;
+    const rec = plan.record ? `${plan.record.wins}-${plan.record.losses}${plan.record.ties ? `-${plan.record.ties}` : ""}${seed ? ` · seed ${seed}` : ""}` : null;
     out.push({
       leagueId: l.leagueId,
       leagueName: l.leagueName,
@@ -320,6 +324,6 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
       weekNote: readWeekNote(l),
     });
   }
-  // Buyers first, sellers last (the plan-mix order), so the email opens on the team still playing for a title.
-  return out.sort((a, b) => PLAN_ORDER.indexOf(a.plan.category) - PLAN_ORDER.indexOf(b.plan.category));
+  // Buyers first, then builders and sellers, Middle last (the approved mockup's order).
+  return out.sort((a, b) => CARD_ORDER.indexOf(a.plan.category) - CARD_ORDER.indexOf(b.plan.category));
 }

@@ -33,3 +33,16 @@ Proof: `evals/welcome-characterize.test.ts` (real-league snapshot, every league 
   - Research lines print the full cited claim and source.
   - The close stays FOUNDER_REPLY with the brief and Game Day lines, and Founder Pro stays (Isaiah's 2026-12-15 and 2026-12-18 rulings).
 - Contract: `evals/design-contracts/welcome-characterize.ts`, checked against `docs/design/approved/2026-12-19-welcome-characterize.html` and the render.
+
+## Round 3 (design-qa second pass)
+
+- The cards and the hero list follow the mockup: buyers, then builders and sellers, Middle last (`CARD_ORDER`).
+- The subject uses words: "a Contender, two Patient builds, a Tank and a Middle team". This replaces the count-before-plan form.
+- Each one-season row shows the seed and the title chance, then a short call ("Lineup already optimal", or the first sentence of a change or a check).
+- The record chip carries the seed ("12-2 · seed 2").
+- The 1sts strip has a legend.
+- The map beside the bars is the `v=thumb` image: three large words (younger, older, stars ↑) and large dots.
+- A seller with a single sell gets the job "Sell Jaylen Warren". "Sell the veterans" is used only when there are two or more sells.
+- The text version's one-season button reads "Set this week's lineups", the same as the HTML.
+- Founder Pro is gone from the characterize-first layout, as in the approved mockup. The older layout keeps it.
+- Claims: the WR line now reads "at or before the start of the 25 to 29 peak" (claims steward). C-071 and C-072 are drafted in the register and wait for Isaiah's yes before customers get them.

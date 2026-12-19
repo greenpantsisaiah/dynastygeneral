@@ -67,7 +67,7 @@ async function main() {
   const reads = buildWelcomeReads(built.leagues, scouts, KEY);
   const w = compose(built.leagues);
   check("all leagues: lint clean", w.lint.length === 0, w.lint.join(" | "));
-  check("subject characterizes the teams", w.subject.startsWith(`Your ${reads.length} dynasty teams: `), w.subject);
+  check("subject characterizes the teams in words", w.subject.startsWith(`Your ${reads.length} dynasty teams: `) && !/: \d|, \d/.test(w.subject), w.subject);
 
   // 1. Characterize.
   check("one card per plan league", reads.length === planLeagues.filter((l) => l.plan!.valueRank != null).length, `${reads.length}`);
@@ -114,7 +114,7 @@ async function main() {
     if (st === "eliminated") check(`${r.leagueName}: season over is printed`, /season over here/.test(w.text));
     check(`${r.leagueName}: hero row prints the job, not the headline`, !!r.job && w.html.includes(r.job));
   }
-  const { PLAN_ORDER } = await import("../src/lib/email/welcome-read");
+  const { CARD_ORDER } = await import("../src/lib/email/welcome-read");
   const { MAX_HTML_BYTES } = await import("../src/lib/email/trade-desk/lint");
   // Many leagues: the compact steps keep a big account under the clip.
   {
@@ -139,7 +139,7 @@ async function main() {
     const real = checkDesignContract(w.html, WELCOME_CHARACTERIZE);
     check("design contract passes on the real-league render", real.length === 0, real.join(" | "));
   }
-  check("cards lead with buyers (plan order)", reads.every((r, i) => i === 0 || PLAN_ORDER.indexOf(reads[i - 1].plan.category) <= PLAN_ORDER.indexOf(r.plan.category)));
+  check("cards lead with buyers then builders, sellers, Middle last (mockup order)", reads.every((r, i) => i === 0 || CARD_ORDER.indexOf(reads[i - 1].plan.category) <= CARD_ORDER.indexOf(r.plan.category)));
   check(`under Gmail's clip (${MAX_HTML_BYTES} bytes)`, Buffer.byteLength(w.html, "utf8") <= MAX_HTML_BYTES, String(Buffer.byteLength(w.html, "utf8")));
   console.log(`  size ${Buffer.byteLength(w.html, "utf8")} bytes`);
 

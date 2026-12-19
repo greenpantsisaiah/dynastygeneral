@@ -25,7 +25,7 @@ import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeIte
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 import { founderProCheckoutHref, founderProPitch } from "@/lib/billing/founder-pro-pitch";
 import { FOUNDER_REPLY } from "@/lib/voice/reply-ask";
-import { countNoun } from "@/lib/voice/count-noun";
+import { countNoun, joinList } from "@/lib/voice/count-noun";
 import type { LineupDesk } from "@/lib/email/game-day/panel";
 import { lineupPageHref } from "@/lib/email/game-day/links";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
@@ -420,7 +420,7 @@ function firstsHtml(r: WelcomeRead): string {
       return `<td align="center" style="background-color:${bg};border-right:2px solid #FFFFFF;padding:6px 0;font:700 10px ${SANS};color:${fg};">${c.slot}</td>`;
     })
     .join("");
-  return `${secLabel(`Your ${r.firsts.season} 1sts, by current standings`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
+  return `${secLabel(`Your ${r.firsts.season} 1sts, by current standings`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(`${dotHtml(r.dot, 8)} a slot you hold &nbsp; ${dotHtml("#E8D9C4", 8)} a slot one of your picks may land on (teams level on record share a range)`, 11, C.mute, 5)}${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
 }
 
 function moveHtml(r: WelcomeRead): string {
@@ -447,7 +447,7 @@ function readCardHtml(r: WelcomeRead, a: WelcomeBriefArgs, call: WeekCall | unde
   const bars = `${rankBarHtml("Roster value", r.valueRank, r.teams, r.dot)}${rankBarHtml("Future picks", r.futureRank, r.teams, r.dot)}`;
   // The map sits beside the rank bars (the approved mockup), small: the dots are the league, the colored dot is you.
   const vs = r.mapQuery
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td width="150" valign="top" style="padding-right:12px;"><img src="${esc(`${app}/api/img/build-map?${r.mapQuery}`)}" width="150" alt="${esc(r.mapAlt)}" style="display:block;width:150px;height:auto;border:1px solid ${C.rule};border-radius:6px;"></td><td valign="top">${bars}</td></tr></table>`
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td width="150" valign="top" style="padding-right:12px;"><img src="${esc(`${app}/api/img/build-map?${r.mapQuery}&v=thumb`)}" width="150" alt="${esc(r.mapAlt)}" style="display:block;width:150px;height:auto;border:1px solid ${C.rule};border-radius:6px;"></td><td valign="top">${bars}</td></tr></table>`
     : bars;
   const chips = `<div style="margin-top:10px;">${planChip(r)} ${r.buildLine ? greyChip(r.buildLine) : ""}${r.record ? greyChip(r.record) : ""}</div>`;
   return card(
@@ -459,12 +459,27 @@ ${roomsHtml(r)}${mixHtml(r)}${firstsHtml(r)}${researchHtml(r)}${moveHtml(r)}${ca
 }
 
 /** A one-season league in one row (the approved mockup): name and standing, then this week's call. */
-function oneSeasonRow(t: TeamTile, first: boolean, call: WeekCall | undefined): string {
+/** The one-season row's standing: seed and the title chance, else out of the race. */
+export function oneSeasonStanding(t: TeamTile, l: DeskLeague | undefined): string {
+  const seed = l?.playoff?.seed;
+  const kind = l?.playoff?.status.kind;
+  if (kind === "eliminated" || kind === "consolation") return "Out of the title race";
+  return [seed ? `Seed ${seed}` : null, t.title ? `${t.title.label} to win it` : null].filter(Boolean).join(" · ") || (t.chip ?? "");
+}
+
+/** This week's call, short: the first sentence of a change or a check, else that the lineup is set. */
+export function shortCall(c: WeekCall | undefined): string {
+  if (!c) return "No lineup call";
+  if (c.verb === "Set") return "Lineup already optimal";
+  return c.verdict.split(/(?<=\.)\s/)[0];
+}
+
+function oneSeasonRow(t: TeamTile, l: DeskLeague | undefined, first: boolean, call: WeekCall | undefined): string {
   const line = `border-top:1px solid ${first ? "transparent" : C.rule};`;
-  const right = call
-    ? `${call.verb === "Fix" ? `<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;color:#991B1B;background-color:#FEE2E2;">Change</span><br>` : ""}${esc(call.verdict)}`
-    : esc(t.inBracket && !t.title ? "Out of the title race" : "No lineup call");
-  return `<tr><td valign="top" style="padding:8px 8px 8px 0;${line}font-size:14px;color:${C.ink};"><b>${esc(t.leagueName)}</b>${t.chip ? `<br><span style="font-size:12px;color:${C.ink2};">${esc(t.chip)}</span>` : ""}</td><td valign="top" align="right" style="padding:8px 0;${line}font-size:13px;line-height:1.45;color:${C.ink};">${right}</td></tr>`;
+  const pill = call && call.verb !== "Set" ? `<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;color:${call.verb === "Fix" ? "#991B1B" : C.amber};background-color:${call.verb === "Fix" ? "#FEE2E2" : C.amberBg};">${call.verb === "Fix" ? "Change" : "Check"}</span><br>` : "";
+  const right = `${pill}${esc(shortCall(call))}`;
+  const standing = oneSeasonStanding(t, l);
+  return `<tr><td valign="top" width="45%" style="padding:8px 8px 8px 0;${line}font-size:14px;color:${C.ink};"><b>${esc(t.leagueName)}</b>${standing ? `<br><span style="font-size:12px;color:${C.ink2};">${esc(standing)}</span>` : ""}</td><td valign="top" align="right" style="padding:8px 0;${line}font-size:13px;line-height:1.45;color:${C.ink};">${right}</td></tr>`;
 }
 
 function readsHeroHtml(reads: WelcomeRead[]): string {
@@ -474,7 +489,14 @@ function readsHeroHtml(reads: WelcomeRead[]): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">${rows}</table>${p("Plan = where your roster value and future picks rank in that league. Each team is broken down below.", 12, C.mute, 8)}`;
 }
 
-/** "Your 5 dynasty teams: 1 Contender, 2 Patient build, 1 Tank, 1 Middle". */
+const COUNT_WORD = ["", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+/** "a Contender", "two Patient builds", "a Middle team", "two Win-now pushes". */
+export function planCount(name: string, n: number): string {
+  const noun = name === "Middle" ? (n === 1 ? "Middle team" : "Middle teams") : n === 1 ? name : /(sh|ch|s|x)$/.test(name) ? `${name}es` : `${name}s`;
+  return `${COUNT_WORD[n] ?? n} ${noun}`;
+}
+
+/** "Your 5 dynasty teams: a Contender, two Patient builds, a Tank and a Middle team". */
 export function readsSubject(reads: WelcomeRead[]): string {
   if (reads.length === 1) {
     const r = reads[0];
@@ -482,7 +504,8 @@ export function readsSubject(reads: WelcomeRead[]): string {
   }
   const counts = new Map<string, number>();
   for (const r of reads) counts.set(r.plan.name, (counts.get(r.plan.name) ?? 0) + 1);
-  return `Your ${reads.length} dynasty teams: ${[...counts].map(([n, c]) => `${c} ${n}`).join(", ")}`;
+  // Words, not "2 Patient build" (the count-before-plan form the plan footer rule bans): "a Contender, two Patient builds".
+  return `Your ${reads.length} dynasty teams: ${joinList([...counts].map(([n, c]) => planCount(n, c)))}`;
 }
 
 function readText(r: WelcomeRead, call: WeekCall | undefined): string[] {
@@ -490,7 +513,7 @@ function readText(r: WelcomeRead, call: WeekCall | undefined): string[] {
   if (r.buildLine) out.push(`  Build: ${r.buildLine}.`);
   out.push(`  Roster value ${ordinal(r.valueRank)} of ${r.teams}. Future picks ${ordinal(r.futureRank)} of ${r.teams}.`);
   if (r.rooms) out.push(`  Rooms: ${r.rooms.map((x) => `${x.pos} ${ordinal(x.rank)}`).join(", ")}.`);
-  if (r.mix) out.push(`  The ${r.teams} teams by plan: ${r.mix.map((m) => `${m.count} ${m.name}${m.mine ? " (you)" : ""}`).join(", ")}.`);
+  if (r.mix) out.push(`  The ${r.teams} teams by plan: ${r.mix.map((m) => `${m.name}${m.mine ? " (you)" : ""} ${m.count}`).join(", ")}.`);
   if (r.firsts) out.push(`  ${r.firsts.caption}`);
   for (const rc of r.research) {
     const src = WELCOME_RESEARCH[rc.id];
@@ -595,14 +618,16 @@ ${h(esc(reads.length === 1 ? "Your dynasty team" : `Your ${reads.length} dynasty
     (uncarded.length ? card(p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(uncarded.length === 1 ? "The other dynasty team is broken down on your home" : `The other ${uncarded.length} dynasty teams are broken down on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(uncarded.map((r) => r.leagueName).join(", "))}</span>`, 13, C.ink2, 0)) : "");
   const oneSeasonCard = useReads && oneSeason.length
     ? card(`${kicker(oneSeason.length === 1 ? "This week in your one-season league" : "This week in your one-season leagues")}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;font-family:${SANS};">${oneSeason.map((t, i) => oneSeasonRow(t, i === 0, calls.get(t.leagueId))).join("")}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;font-family:${SANS};">${oneSeason.map((t, i) => oneSeasonRow(t, a.leagues.find((l) => l.leagueId === t.leagueId), i === 0, calls.get(t.leagueId))).join("")}</table>
 ${oneSeason.some((t) => { const v = calls.get(t.leagueId)?.verb; return v === "Fix" || v === "Check"; }) ? `<div style="margin-top:12px;">${button("Set this week's lineups", home)}</div>` : ""}`)
     : "";
   const call = firstCall && !useReads ? callHtml(firstCall, a.appUrl) : "";
   const closeLines = [FOUNDER_REPLY, briefLine(shown), calls.size > 0 ? gameDayLine : null].filter((x): x is string => !!x);
   const pitch = founderProPitch(n);
   const checkout = founderProCheckoutHref(a.appUrl, pitch.plan);
-  const proHtml = a.founderPro
+  // The approved characterize-first mockup has no Founder Pro block (design-qa on #838); the older layout keeps it.
+  const showPro = !!a.founderPro && !useReads;
+  const proHtml = showPro
     ? `<div style="margin-top:16px;padding-top:14px;border-top:1px solid ${C.rule};">${kicker("Founder Pro", C.amber)}${p(`<b style="color:${C.ink};">${esc(pitch.head)}</b>`, 15, C.ink2, 6)}${p(esc(pitch.lines.join(" ")), 13, C.ink2, 6)}<div style="margin-top:12px;">${button(pitch.cta, checkout)}</div>${p(esc(pitch.terms), 11, C.mute, 8)}</div>`
     : "";
   const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${closeLines.map((l, i) => p(esc(l), i === 0 ? 14 : 13, C.ink2, i === 0 ? 0 : 6)).join("")}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>${proHtml}`);
@@ -626,12 +651,12 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}` : `${hero}${teams}`}${ca
     if (oneSeason.length) {
       out.push(oneSeason.length === 1 ? "THIS WEEK IN YOUR ONE-SEASON LEAGUE" : "THIS WEEK IN YOUR ONE-SEASON LEAGUES");
       for (const t of oneSeason) {
-        out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
-        if (t.note) out.push(`  ${t.note}`);
+        const standing = oneSeasonStanding(t, a.leagues.find((l) => l.leagueId === t.leagueId));
+        out.push(`${t.leagueName}${standing ? ` (${standing})` : ""}`);
         const c = calls.get(t.leagueId);
-        if (c) out.push(`  ${weekCallLabel(c)}: ${c.verdict}${c.why?.length ? ` ${c.why.join(" ")}` : ""}`);
+        out.push(c && c.verb !== "Set" ? `  ${weekCallLabel(c)}: ${c.verdict}${c.why?.length ? ` ${c.why.join(" ")}` : ""}` : `  ${shortCall(c)}`);
       }
-      if (changes > 0) out.push(`${heroCta}: ${heroHref}`);
+      if (oneSeason.some((t) => { const v = calls.get(t.leagueId)?.verb; return v === "Fix" || v === "Check"; })) out.push(`Set this week's lineups: ${home}`);
       out.push("");
     }
   } else out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${heroCta}: ${heroHref}`, "");
@@ -667,7 +692,7 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}` : `${hero}${teams}`}${ca
     out.push(`Open it on your home: ${decisionItemHref(a.appUrl, firstCall.id)}`, "");
   }
   out.push(...closeLines, "Isaiah, founder", "");
-  if (a.founderPro) out.push("FOUNDER PRO", pitch.head, pitch.lines.join(" "), `${pitch.cta}: ${checkout}`, pitch.terms, "");
+  if (showPro) out.push("FOUNDER PRO", pitch.head, pitch.lines.join(" "), `${pitch.cta}: ${checkout}`, pitch.terms, "");
   out.push(useReads ? READS_METHOD : METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
   // Every link into our pages carries src=email_welcome (#365, tagEmailLinks).
