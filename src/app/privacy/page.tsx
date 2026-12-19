@@ -184,6 +184,11 @@ export default function PrivacyPage() {
                   or suggestion you send.
                 </li>
                 <li>
+                  What you want from the rest of a season in each league
+                  once your team is out of the title race (one of four
+                  choices you pick on the league page).
+                </li>
+                <li>
                   Trade verdicts you choose to share: the trade, the
                   verdict and your team name. Anyone with the link can see
                   one until it expires.

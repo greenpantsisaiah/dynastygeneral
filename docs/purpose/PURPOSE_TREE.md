@@ -217,7 +217,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - `league-page-format-respected` (checked in CI, `evals/rookie-value-format.test.tsx`): A redraft or best ball manager opens their league page and reads a rookie's card. Passes when: No dynasty trade value prints there; dynasty and keeper rookies keep the block (#596).
 - `league-page-one-build-name` (checked in CI, `evals/team-identity-build-name.test.ts`): Isaiah reads the brief's line for Europa ("Prime, WR-led, stars, light at RB"), then opens the Europa league page. Passes when: The Team identity card's build and headline use that same line, name no archetype, and print no shape-match percent.
 
-**Code.** `src/app/leagues/**`, `src/components/league/**`
+**Code.** `src/app/leagues/**`, `src/components/league/**`, `src/lib/goals/**`, `src/app/api/league-goal/**`
 
 ## Coach chat (`coach`)
 

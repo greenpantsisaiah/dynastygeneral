@@ -18,6 +18,7 @@ export const WIPE_DELETE = [
   "opponent_notes",
   "judgment_profiles",
   "league_doctrines",
+  "league_goals",
   "mixer_feedback",
   "mixer_suggestions",
   "play_commitments",

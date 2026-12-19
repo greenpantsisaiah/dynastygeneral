@@ -157,7 +157,11 @@ import { PlanCardView } from "@/components/league/plan-card";
 import { SeasonPlanCardView } from "@/components/league/season-plan-card";
 import { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } from "@/lib/strategy/posture/season-plan";
 import { rankedOutHolds } from "@/lib/email/trade-desk/model";
-import { otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
+import { leagueOutOfRace, otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
+import { goalConsequenceLine, goalControlShown } from "@/lib/goals/league-goal";
+import { loadDraftOrderRule, type DraftOrderRuleResult } from "@/lib/players/draft-order-rule";
+import { loadLeagueGoal } from "@/lib/goals/league-goal-store";
+import { LeagueGoalControl } from "@/components/league/league-goal-control";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
@@ -2359,6 +2363,25 @@ async function LeagueHub({
         });
       })()
     : null;
+  // League goal (issue #833): asked once per league when the team is out of the
+  // title race, on the viewer's own roster only. The out-of-race signal is the
+  // plan card's (leagueOutOfRace) or the posture's, never a new computation.
+  const goalLeague = planLeague ?? seasonLeague;
+  const goalOutOfRace = (!!goalLeague && leagueOutOfRace(goalLeague)) || !!rosterPosture?.out_of_race;
+  const showGoalControl = goalControlShown({
+    signedIn: !!authUser,
+    viewingOwnRoster: !!savedSleeperUserId && !!sleeperUser && sleeperUser.user_id === savedSleeperUserId && !noRosterIdentified,
+    outOfRace: inSeasonLayout && goalOutOfRace && flagOn("league_goal_control", authUser?.id),
+  });
+  const leagueGoal = showGoalControl && authUser ? await loadLeagueGoal({ userId: authUser.id, leagueId }) : "not_set";
+  let goalRule: DraftOrderRuleResult | null = null;
+  if (showGoalControl) {
+    try {
+      goalRule = await loadDraftOrderRule({ leagueId });
+    } catch (err) {
+      console.error("[league-goal:rule]", leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = planRead ? otherPlansForLeague(weekInputs?.leagues ?? [], leagueId) : null;
   const ownerNameByRoster = new Map(
@@ -2962,6 +2985,8 @@ async function LeagueHub({
                   kind={seasonLeague.kind === "best_ball" ? "best_ball" : "redraft"}
                 />
               )}
+
+              {showGoalControl && <LeagueGoalControl leagueId={leagueId} leagueName={league.name.trim()} initial={leagueGoal} consequence={goalConsequenceLine(goalRule, league.name.trim(), true)} />}
 
               {inSeasonLayout && (
                 <>

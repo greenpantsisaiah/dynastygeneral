@@ -15,6 +15,7 @@ import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import { nextBriefDayLabel, nextBriefSend } from "@/lib/email/brief-schedule";
 import { tradeByAt } from "./deadline";
 import type { DeskLeague, LeagueKind, TradeCard } from "./model";
+import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import type { WaiverClaim } from "./waivers";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
@@ -98,6 +99,21 @@ export function plansHeadline(plans: PlanRead[]): string {
   return `${lead}: of your ${plans.length} dynasty and keeper teams, ${list(reads)}. They hold ${hold}.`;
 }
 
+
+
+/**
+ * Out of the title race, for the league goal control (issue #833). The same
+ * three signals the plan and posture already use, none new: eliminated or in
+ * the consolation bracket (the plan card's `outOfRace`), the posture's
+ * `out_of_race` on a dynasty or keeper plan, and printed playoff odds under
+ * 2% (the posture rule, `detect.ts` outOfRace) for leagues with no plan.
+ */
+export function leagueOutOfRace(l: Pick<DeskLeague, "playoff" | "plan" | "verdict">): boolean {
+  if (l.playoff?.status.kind === "eliminated" || l.playoff?.status.kind === "consolation") return true;
+  if (l.plan?.outOfRace) return true;
+  if (!l.playoff && l.verdict) return printedPct(l.verdict.odds.playoff_pct) < 0.02;
+  return false;
+}
 
 /**
  * The plan card for one league: its clock (trade window, reopen date, playoff

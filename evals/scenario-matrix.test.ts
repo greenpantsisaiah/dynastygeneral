@@ -210,7 +210,8 @@ async function main() {
   const { SeasonStrip } = await import("../src/components/league/season-strip");
   const { SeasonPlanCardView } = await import("../src/components/league/season-plan-card");
   const React = await import("react");
-  const { planCardFor } = await import("../src/lib/email/trade-desk/plans");
+  const { planCardFor, leagueOutOfRace } = await import("../src/lib/email/trade-desk/plans");
+  const { goalControlShown } = await import("../src/lib/goals/league-goal");
   const { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } = await import("../src/lib/strategy/posture/season-plan");
   const { playoffPath, outOfTitleRace } = await import("../src/lib/strategy/verdict/playoff-path");
   const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
@@ -956,6 +957,15 @@ async function main() {
           }
           // Eliminated (#265): dynasty and keeper name next season's sells or hold with the
           // date trades reopen; redraft says the season is over; nobody reads "nothing to set".
+          // League goal control (#833): shown for a team out of the bracket, never for one in it, never signed out or on another roster.
+          for (const l of model.leagues) {
+            const k = l.playoff?.status.kind;
+            const out = leagueOutOfRace(l);
+            const outByBracket = k === "eliminated" || k === "consolation";
+            check(`${sc.name}: ${l.leagueName} (${k ?? "no bracket"}) goal control ${outByBracket ? "shows" : "is judged on the plan, not the bracket"}`, !outByBracket || goalControlShown({ signedIn: true, viewingOwnRoster: true, outOfRace: out }));
+            if (k === "alive" || k === "bye" || k === "champion") check(`${sc.name}: ${l.leagueName} (${k}) in the title race gets no goal control`, !goalControlShown({ signedIn: true, viewingOwnRoster: true, outOfRace: out }));
+            check(`${sc.name}: ${l.leagueName} goal control hidden signed out and on another roster`, !goalControlShown({ signedIn: false, viewingOwnRoster: true, outOfRace: out }) && !goalControlShown({ signedIn: true, viewingOwnRoster: false, outOfRace: out }));
+          }
           for (const l of model.leagues) {
             if (l.playoff?.status.kind !== "eliminated") continue;
             const line = l.playoff.line;

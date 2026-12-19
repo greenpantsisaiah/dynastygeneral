@@ -46,6 +46,7 @@ const DISCLOSED: Record<string, string> = {
   opponent_notes: "Notes you write about another manager",
   judgment_profiles: "Rankings Lab dial settings",
   league_doctrines: "per-league overrides",
+  league_goals: "what you want from the rest of a season",
   mixer_feedback: "dial feedback or suggestion you send",
   mixer_suggestions: "dial feedback or suggestion you send",
   shared_trade_verdicts: "Trade verdicts you choose to share",
@@ -117,7 +118,7 @@ for (const t of Object.keys(DISCLOSED)) {
   check(`wipe plan covers ${t}`, wiped.has(t) !== kept.has(t), wiped.has(t) && kept.has(t) ? "in both lists" : "in neither WIPE_DELETE nor WIPE_KEEP");
 }
 for (const t of Object.keys(WIPE_CLEAR_FIELDS)) check(`cleared-field table ${t} is kept`, kept.has(t));
-for (const t of ["chat_history", "opponent_notes", "judgment_profiles", "league_doctrines", "play_commitments", "shared_trade_verdicts", "feedback"])
+for (const t of ["chat_history", "opponent_notes", "judgment_profiles", "league_doctrines", "league_goals", "play_commitments", "shared_trade_verdicts", "feedback"])
   check(`wipe deletes ${t} (user-set)`, wiped.has(t));
 for (const t of ["emailed_decision_items", "expectations", "notifications", "profiles"])
   check(`wipe keeps ${t} (engine call or account)`, kept.has(t));
