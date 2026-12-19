@@ -2459,7 +2459,10 @@ async function LeagueHub({
     ) : null;
 
   // The posture lens names trades; after the deadline (or in best ball) it
-  // switches to trade-free copy. Canonical window: tradeWindow.
+  // switches to trade-free copy. Canonical window: tradeWindow. Every trade
+  // gate on this page reads this one value, never contendOrSell.trade_window:
+  // the verdict stands down at playoff_week_start, so a gate on it reads
+  // "trades open" all playoffs (QA 2026-12-17, 777. week 15 "Address next").
   const postureTradesOpen = leagueSnapshot
     ? tradeWindow(buildFormatRulesFromSnapshot(leagueSnapshot), typeof nflState?.week === "number" ? nflState.week : null).open
     : true;
@@ -2636,7 +2639,7 @@ async function LeagueHub({
               {tierState.user && <RefreshButton leagueId={leagueId} />}
               {!cleanedUsername ? (
                 <UsernamePrompt leagueId={leagueId} season={season} />
-              ) : contendOrSell && !contendOrSell.trade_window.open ? (
+              ) : !postureTradesOpen ? (
                 // Best ball or past the deadline: no trades to check or find.
                 null
               ) : (
@@ -3311,7 +3314,7 @@ async function LeagueHub({
                   {teamIdentity && (
                       <TeamIdentityPanel
                         data={teamIdentity}
-                        movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
+                        movesClosed={inSeasonLayout && !postureTradesOpen}
                       />
                     )}
                   <LibraryTeaser
@@ -3373,7 +3376,7 @@ async function LeagueHub({
                     {teamIdentity && (
                       <TeamIdentityPanel
                         data={teamIdentity}
-                        movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
+                        movesClosed={inSeasonLayout && !postureTradesOpen}
                       />
                     )}
                     {inSeasonLayout && !thisSeasonOnly && rosterLaneMemberships.length > 0 && (
@@ -3448,7 +3451,7 @@ async function LeagueHub({
                           odds={contendOrSell?.league_odds ?? null}
                           sims={contendOrSell?.provenance.sims ?? null}
                           medianGames={medianGames}
-                          showSellers={(contendOrSell?.trade_window.open ?? false) && !thisSeasonOnly}
+                          showSellers={contendOrSell != null && postureTradesOpen && !thisSeasonOnly}
                         />
                       )}
                       {leagueRead && (inSeasonLayout || draftState?.status !== "pre_draft") && (
@@ -3491,7 +3494,7 @@ async function LeagueHub({
                           leagueOutlook &&
                           leagueSnapshot &&
                           !thisSeasonOnly &&
-                          (contendOrSell?.trade_window.open ?? true) ? (
+                          postureTradesOpen ? (
                             <SwotCard swot={computeSwot(leagueSnapshot, leagueOutlook)} />
                           ) : null;
                         if (!rosterValue && !preseasonSwot && opponentCharacterizations.length === 0 && !pathCompetition) {
@@ -3642,7 +3645,7 @@ async function LeagueHub({
                       inSeasonLayout
                         ? seasonQuickPrompts({
                             kind: leagueKind(league),
-                            tradeOpen: contendOrSell?.trade_window.open ?? true,
+                            tradeOpen: postureTradesOpen,
                             bracket: weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff?.status.kind ?? null,
                           })
                         : null
