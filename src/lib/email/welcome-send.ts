@@ -180,7 +180,7 @@ export async function buildWelcomeBrief(args: {
   );
   // No pitch for a seat nobody can buy: checkout refuses a full set (409), so the email must not invite it (claims steward on #749).
   const soldOut = founderProOpen() ? await founderProSoldOut().catch(() => false) : false;
-  return composeWelcomeFromLeagues({ ...args, leagues, lineups, scouts, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut });
+  return composeWelcomeFromLeagues({ ...args, leagues, lineups, scouts, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut, pendingResearch: flagOn("welcome_wr_research", "welcome") });
 }
 
 /**
@@ -209,6 +209,8 @@ export function composeWelcomeFromLeagues(args: {
   scouts?: Map<string, LeagueScout | null>;
   /** Map-image signing key override (tests); defaults to the env secret. */
   mapKey?: string | null;
+  /** Print the research findings awaiting Isaiah's yes (flag `welcome_wr_research`, off). */
+  pendingResearch?: boolean;
 }): ComposedWelcome {
   const ownerName = briefOwnerName(args.displayName, args.username);
   const model = buildTradeDeskModel({
@@ -236,7 +238,7 @@ export function composeWelcomeFromLeagues(args: {
     readCards,
     season: args.season,
   });
-  const reads = args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey) : undefined;
+  const reads = args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey, { pendingResearch: args.pendingResearch }) : undefined;
   // Size fallback (Gmail clips past ~102 KB; the lint holds anything over
   // MAX_HTML_BYTES): an account with many dynasty leagues drops each card's
   // second finding, then all findings. A typical account sends unchanged.

@@ -122,9 +122,21 @@ export function pickResearch(args: {
   bestFirst: { lo: number; hi: number } | null;
   /** Positions of this team's offseason sells (scout offseason.sells). */
   sellPositions?: ReadonlySet<string>;
+  /** Print the findings still awaiting Isaiah's yes (PENDING_RESEARCH). Off by default. */
+  pendingResearch?: boolean;
 }): ResearchCard[] {
-  return researchCandidates(args).slice(0, MAX_RESEARCH);
+  return researchCandidates(args)
+    .filter((c) => args.pendingResearch || !PENDING_RESEARCH.has(c.id))
+    .slice(0, MAX_RESEARCH);
 }
+
+/**
+ * Findings whose claims are drafts in the claims register (C-071 WR peak,
+ * C-072 WR hit rate by NFL round) and need Isaiah's yes before a customer
+ * reads them (claims steward on #838). They print only while the flag
+ * `welcome_wr_research` is on; remove an id here once its row is approved.
+ */
+export const PENDING_RESEARCH: ReadonlySet<ResearchCard["id"]> = new Set(["wr_age", "wr_round"]);
 
 const MAX_RESEARCH = 2;
 
@@ -279,7 +291,7 @@ function firstsStrip(l: DeskLeague, teams: number): WelcomeRead["firsts"] {
 }
 
 /** The reads for every dynasty and keeper league with a plan, buyers first (PLAN_ORDER). */
-export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, LeagueScout | null>, key?: string | null): WelcomeRead[] {
+export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, LeagueScout | null>, key?: string | null, opts: { pendingResearch?: boolean } = {}): WelcomeRead[] {
   const out: WelcomeRead[] = [];
   let i = 0;
   for (const l of leagues) {
@@ -302,7 +314,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
     const bestFirst = plan.nextFirsts.length ? [...plan.nextFirsts].sort((a, b) => a.slot.lo - b.slot.lo)[0].slot : null;
     const wr = me ? me.rooms.WR : null;
     const sellPositions = new Set((scout?.offseason?.sells ?? []).flatMap((x) => (x.pos ? [x.pos] : [])));
-    const research = pickResearch({ roster: scout?.myRoster ?? null, wrRoom: wr ? { level: wr.level, rank: wr.rank, of: wr.of } : null, bestFirst, sellPositions });
+    const research = pickResearch({ roster: scout?.myRoster ?? null, wrRoom: wr ? { level: wr.level, rank: wr.rank, of: wr.of } : null, bestFirst, sellPositions, pendingResearch: opts.pendingResearch });
     const seed = l.playoff?.seed;
     const rec = plan.record ? `${plan.record.wins}-${plan.record.losses}${plan.record.ties ? `-${plan.record.ties}` : ""}${seed && (l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye") ? ` · seed ${seed}` : ""}` : null;
     out.push({

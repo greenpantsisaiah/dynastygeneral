@@ -59,13 +59,27 @@ async function main() {
     composeWelcomeFromLeagues({
       username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://www.dynastygeneral.app",
       unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues,
-      resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now, scouts, mapKey: KEY,
+      resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now, scouts, mapKey: KEY, pendingResearch: true,
     });
 
   const planLeagues = built.leagues.filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan);
   check("the snapshot has plan leagues", planLeagues.length >= 2, String(planLeagues.length));
-  const reads = buildWelcomeReads(built.leagues, scouts, KEY);
+  const reads = buildWelcomeReads(built.leagues, scouts, KEY, { pendingResearch: true });
   const w = compose(built.leagues);
+  // Draft claims stay out by default (claims steward on #838): C-071 and C-072 wait on Isaiah's yes.
+  {
+    const { PENDING_RESEARCH } = await import("../src/lib/email/welcome-read");
+    const { FLAGS } = await import("../src/lib/flags/registry");
+    const dflt = buildWelcomeReads(built.leagues, scouts, KEY);
+    check("pending research findings are off by default", dflt.every((r) => r.research.every((c) => !PENDING_RESEARCH.has(c.id))));
+    check("welcome_wr_research flag defaults off", FLAGS.welcome_wr_research.rollout[0] === 0);
+    const wd = composeWelcomeFromLeagues({
+      username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://www.dynastygeneral.app",
+      unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues: built.leagues,
+      resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now, scouts, mapKey: KEY,
+    });
+    check("default welcome prints no WR draft claim", !wd.text.includes(WELCOME_RESEARCH.wr_round.claim) && !wd.text.includes(WELCOME_RESEARCH.wr_age.claim) && wd.lint.length === 0, wd.lint.join(" | "));
+  }
   check("all leagues: lint clean", w.lint.length === 0, w.lint.join(" | "));
   check("subject characterizes the teams in words", w.subject.startsWith(`Your ${reads.length} dynasty teams: `) && !/: \d|, \d/.test(w.subject), w.subject);
 
