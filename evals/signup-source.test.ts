@@ -53,6 +53,20 @@ check(
 );
 check("values capped at 64 chars", (parseSignupSource({ utm_source: "a".repeat(200) })?.utm_source ?? "").length === 64);
 
+console.log("\n── utm_term (search keyword, Isaiah 2026-12-18) ──");
+const search = signupSourceFromLanding({
+  search: "?utm_source=google&utm_medium=cpc&utm_campaign=dg_search_t1&utm_term=Dynasty+Trade++Calculator",
+  referrer: "https://www.google.com/",
+  ownHost: "dynastygeneral.app",
+});
+check(
+  "a search ad's keyword is kept as words (plus and spaces collapse, lowercased)",
+  search?.utm_term === "dynasty trade calculator" && search?.utm_campaign === "dg_search_t1" && search?.referrer_host === "google.com",
+  JSON.stringify(search),
+);
+check("a hostile keyword is dropped, the rest kept", JSON.stringify(parseSignupSource({ utm_term: "<b>x</b>", utm_source: "google" })) === JSON.stringify({ utm_source: "google" }));
+check("an apostrophe keyword survives", parseSignupSource({ utm_term: "ja'marr chase dynasty" })?.utm_term === "ja'marr chase dynasty");
+
 console.log("\n── brief-signup wiring ──");
 const route = readFileSync("src/app/api/brief-signup/route.ts", "utf8");
 check("route stores parsed attribution as signup_utm", /parseSignupSource\(/.test(route) && /signup_utm: signupUtm/.test(route));

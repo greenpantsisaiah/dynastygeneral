@@ -38,7 +38,7 @@ import type { TradedPick } from "@/lib/sleeper/draft-state";
 export const MAX_OFFSEASON_LINES = 2;
 /** How many teams a sell line names as short at his position. */
 export const MAX_SHORT_TEAMS = 2;
-/** How many of the next draft's 1sts the card lists, best projected slot first. */
+/** How many of the next draft's 1sts the card lists, best projected slot first (a group of level records at the cut is kept whole). */
 export const TOP_FIRSTS = 5;
 
 const SELLERS: readonly PostureCategory[] = ["rebuilder", "teardown", "tank"];
@@ -73,7 +73,7 @@ export interface OffseasonSell {
   /** "the age curve expects about 6 of his 31 value points gone by August" (his numbers only; the clock prints once per section). Attributed to the age curve: offseason_value_decay@v1 is a registered hypothesis (claims steward on #659). */
   line: string;
   /** The teams most short at his position, thinnest first. */
-  short: Array<{ rosterId: number; label: string; text: string }>;
+  short: Array<{ rosterId: number; label: string; text: string; rank: number }>;
 }
 
 export interface OffseasonBuy {
@@ -104,6 +104,8 @@ export interface DraftFirst {
   /** "1.01", "1.04 or 1.05". */
   slot: string;
   lo: number;
+  /** The last slot this pick can land in (equals lo unless records are level). */
+  hi: number;
   /** The team whose record sets the slot. */
   fromRosterId: number;
   from: string;
@@ -168,6 +170,7 @@ export function draftTop(args: {
       firsts.push({
         slot: slotLabel(slot),
         lo: slot.lo,
+        hi: slot.hi,
         fromRosterId: from.roster_id,
         from: from.isMe ? "You" : from.label,
         record: `${from.wins}-${from.losses}${from.ties ? `-${from.ties}` : ""}`,
@@ -178,7 +181,12 @@ export function draftTop(args: {
     }
   }
   firsts.sort((a, b) => a.lo - b.lo || a.fromRosterId - b.fromRosterId);
-  const top = firsts.slice(0, args.limit ?? TOP_FIRSTS);
+  // Never cut a group of level records in half: the slots inside a shared
+  // range are not known, so listing two of three 7-7 teams (and counting them
+  // in "holds 2 of the top 5") is a guess. Extend through the whole group.
+  const limit = args.limit ?? TOP_FIRSTS;
+  const lastHi = firsts[Math.min(limit, firsts.length) - 1]?.hi;
+  const top = lastHi == null ? [] : firsts.filter((f, i) => i < limit || f.lo <= lastHi);
   if (!top.length) return null;
   const counts = new Map<number, number>();
   for (const f of top) counts.set(f.holderRosterId, (counts.get(f.holderRosterId) ?? 0) + 1);
@@ -232,6 +240,7 @@ export function shortAt(pos: BuildPos, opponents: OffseasonTeam[], totalTeams: n
       return {
         rosterId: t.rosterId,
         label: t.label,
+        rank: r.rank,
         text: `${t.label}: ${pos} ${WORD[r.level]}, ${ordinal(r.rank)} of ${totalTeams}${t.plan ? `, ${planName(t.plan)}` : ""}`,
       };
     });

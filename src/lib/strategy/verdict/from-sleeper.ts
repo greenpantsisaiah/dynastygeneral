@@ -197,6 +197,19 @@ export const KNOWN_ABSENCE_WEEKS: Readonly<Record<string, number>> = {
 const MINIMUM_STAY = new Set(["IR", "PUP"]);
 
 /**
+ * Upcoming games a player with this Sleeper designation misses (CANONICAL,
+ * incident #772): `KNOWN_ABSENCE_WEEKS`, less the games he has already sat
+ * for a minimum stay (IR, PUP), never under 1 while the tag stands. 0 for a
+ * player who is not ruled out (healthy, Questionable, Doubtful). The season
+ * simulator and the rookie card's games left both read it.
+ */
+export function knownAbsenceGames(status: string | null | undefined, gamesAlreadyMissed = 0): number {
+  if (typeof status !== "string" || !(status in KNOWN_ABSENCE_WEEKS)) return 0;
+  const weeks = KNOWN_ABSENCE_WEEKS[status];
+  return MINIMUM_STAY.has(status) ? Math.max(1, weeks - Math.max(0, gamesAlreadyMissed)) : weeks;
+}
+
+/**
  * Starters who are out today, and how much each one's absence costs his
  * roster per upcoming week. The team mean in the simulator is this season's
  * average, which still contains the weeks he played. The correction takes
@@ -259,12 +272,9 @@ export function computeKnownAbsences(args: SleeperSimArgs & { players: Map<strin
       const repl = replacementPpg(args.matchupsByWeek, rid, candidates, args.firstUnplayedWeek, benchLevel(pos));
       const replacement = repl.player_id ? repl : { player_id: null, ppg: benchLevel(pos) };
 
-      let weeksOut = KNOWN_ABSENCE_WEEKS[status];
-      if (MINIMUM_STAY.has(status)) {
-        let sat = 0;
-        for (let k = played.length - 1; k >= 0 && !(rowFor(played[k])?.starters ?? []).includes(id); k--) sat++;
-        weeksOut = Math.max(1, weeksOut - sat);
-      }
+      let sat = 0;
+      for (let k = played.length - 1; k >= 0 && !(rowFor(played[k])?.starters ?? []).includes(id); k--) sat++;
+      const weeksOut = knownAbsenceGames(status, sat);
       const share = startedIn.length / played.length;
       const loss = share * Math.max(0, ppg_started - replacement.ppg);
       if (loss <= 0) continue;

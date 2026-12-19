@@ -21,7 +21,7 @@ import type { LaneMembership } from "@/lib/strategy/lane-identity";
 export const metadata: Metadata = {
   title: "Methodology · Dynasty General",
   description:
-    "The receipts behind the model. Backtest comparison against KTC and FantasyPros, the 82-roster cohort that calibrates our lane identity thresholds, position-specific age curves with refit history, and the engineering rigor behind every fix.",
+    "The receipts behind the model. Backtest comparison against KTC and FantasyPros, the 82-roster cohort that calibrates our lane identity thresholds, position-specific age curves drawn from the engine's own code, and the engineering rigor behind every fix.",
   alternates: { canonical: "/methodology" },
 };
 
@@ -263,14 +263,15 @@ export default function MethodologyPage() {
                 Receipt 7 · age curves
               </div>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                Peak bands refit when the data says so.
+                One smooth age curve per position, drawn from the engine's own code.
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                Four position-specific curves derived from NFL starter
-                production 2022 to 2025. Refits are dated and
-                traceable. Most products use "RB cliff at 30" as a
-                rule of thumb. We use a band that we update when the
-                cohort moves.
+                Four position-specific curves, each a peak band with
+                smooth shoulders, grounded in published peak-age
+                research. Most products use "RB cliff at 30" as a rule
+                of thumb. The chart below is drawn from the same code the
+                engine runs. A quarterback&apos;s value also reads his
+                tier, because elite starters age more slowly.
               </p>
             </div>
             <AgeCurveChart />

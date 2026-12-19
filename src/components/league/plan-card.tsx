@@ -89,7 +89,7 @@ export function PlanCardView({
       <p className="mt-2 text-[15px] leading-relaxed">
         {plan.seasonReason ? (
           <>
-            <b style={{ color: ACCENT }}>{card.name}</b> this season: {plan.seasonReason}.
+            <b style={{ color: ACCENT }}>{card.name}</b>{plan.seasonDecided ? ":" : " this season:"} {plan.seasonReason}.
           </>
         ) : (
           <>
@@ -138,7 +138,8 @@ export function PlanCardView({
           {PLAN_ORDER.map((c) => (
             <div key={c} className={`border-t border-border-soft py-1.5 ${c === plan.category ? "bg-surface-2 pl-1.5" : ""}`}>
               <b style={{ color: ACCENT }}>{planLine(c).split(":")[0]}</b>
-              {c === plan.category ? " (you)" : ""}
+              {/* A plan the season set contradicts its row's rank definition, so the row says why it is yours (design-qa on #776). */}
+              {c === plan.category ? (plan.seasonReason ? (plan.seasonDecided ? " (you, season decided)" : " (you, set by this season)") : " (you)") : ""}
               {planLine(c).slice(planLine(c).indexOf(":"))}
             </div>
           ))}
@@ -146,7 +147,7 @@ export function PlanCardView({
       </details>
 
       <p className="mt-3 text-xs text-muted-2">
-        {planSourceLine(plan.seasonReason)}
+        {planSourceLine(plan.seasonReason, plan.seasonDecided)}
         {middle ? " Middle has no verdict: there is no plan to be on or off." : ""}
         {otherPlans ? ` ${otherPlans.line}` : ""}
       </p>

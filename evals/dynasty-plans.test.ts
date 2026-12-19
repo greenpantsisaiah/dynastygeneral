@@ -169,7 +169,7 @@ async function main() {
   check("every one-season league gets a season plan, never 'no plan to track'", !/no plan to track/.test(brief.text) && oneSeason.every((l) => brief.text.includes(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `)));
   check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb&amp;src=email_brief#plan`)));
   check("every map and card cell with a background carries bgcolor", (sec.match(/<td[^>]*background-color/g) ?? []).every((t) => /bgcolor=/.test(t)) || !(sec.match(/<td[^>]*background-color/g) ?? []).length);
-  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-15.desk-season-plans-reply-ask");
+  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-18.desk-founder-reply");
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));
   check("no posture percent reaches the brief", !/confidence/i.test(sec));
 
@@ -183,6 +183,8 @@ async function main() {
   const html = renderToStaticMarkup(React.createElement(PlanCardView, { card, plan: eu.plan!, leagueId: eu.leagueId, leagueName: eu.leagueName, kind: eu.kind, dot: "#B91C1C", coachHref: "/c", otherPlans: null }));
   check("the league card has id plan and the Tank name", html.includes('id="plan"') && html.includes(">Tank<") && /Walk me through my tank plan/.test(html));
   check("the league card says tank is not losing on purpose", html.includes("Tank does not mean losing on purpose. Keep playing your best lineup every week."));
+  // QA 2026-12-15: Europa's sell list leads with an RB (Jaylen Warren), so the WR room line must not say "that is what you sell".
+  check("the strongest-room line is trade capital, never 'that is what you sell' beside a cross-room sell list", !/that is what you sell/.test(`${card.statLine} ${card.move.text}`) && (!eu.plan!.strongest || card.statLine.includes("your best trade capital")), card.statLine);
   check("the league card shows the verdict and the hold date", html.includes("Waiting on the offseason") && /Hold\./.test(html) && html.includes("Mon Jan 4"), card.move.text);
   check("the league card has the three folded parts", html.includes("How you&#x27;ll move up") && html.includes("All six plans") && html.includes("Wrong read? Say why"));
   check("the card's distance lines match detect.ts", html.includes("6th in roster value reads Middle, 2 spots up") || !eu.plan!.distance.value || html.includes(distanceLine(eu.plan!.distance.value)));

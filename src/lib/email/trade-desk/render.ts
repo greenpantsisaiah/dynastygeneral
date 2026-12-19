@@ -5,8 +5,7 @@
  * here: the model decides, this file only writes it down once.
  */
 
-import { REPLY_HOW, replyAsk, thinnestRoom } from "@/lib/voice/reply-ask";
-import { roomsActionable } from "@/lib/decisions/character";
+import { FOUNDER_REPLY } from "@/lib/voice/reply-ask";
 import { endSentence, beforeMark } from "@/lib/voice/end-sentence";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { titleRankOf } from "@/lib/strategy/verdict/title-race";
@@ -141,6 +140,9 @@ const card = (inner: string, border?: string) =>
   `<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.card}" style="background-color:${C.card};border-radius:10px;${border ? `border-top:4px solid ${border};` : ""}"><tr><td style="padding:20px 18px;">${inner}</td></tr></table></td></tr>`;
 const button = (t: string, href: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${C.ink}" style="background-color:${C.ink};border:1px solid ${C.ink};border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 16px;font-family:${SANS};font-size:13px;font-weight:600;color:#ffffff;background-color:${C.ink};border-radius:6px;text-decoration:none;">${t}</a></td></tr></table>`;
+
+/** The brief's email kit, shared by the offseason brief so both emails look like one product (issue #264). */
+export const emailKit = { C, SANS, SERIF, MONO, kicker, chip, h, p, card, button } as const;
 
 /**
  * Analyst scale v2 (BUILD_SPEC, after Isaiah's phone review 2026-11-26):
@@ -451,27 +453,6 @@ export function shiftsHeadline(rows: Array<LeagueShift & { leagueId: string; rep
   return m.tier === "pro" && parts.length ? `${head} ${parts.join(", ")}.` : head;
 }
 export const RANGES_LEGEND = "Ranges: Favorite 80%+ playoffs, In the hunt 50 to 80, Bubble 25 to 50, Long shot 2 to 25, No chance under 2%.";
-/**
- * The founder's close: a decision this reader faces, from a fact this brief
- * printed (`replyAsk`, src/lib/voice/reply-ask.ts, shared with the welcome
- * email). Isaiah 2026-12-15: "That CTA is weak."
- */
-export function founderAsk(m: TradeDeskModel): string {
-  const offseason = m.leagues.flatMap((l) =>
-    l.kind === "dynasty" || l.kind === "keeper"
-      ? (l.playoff?.eliminated?.drops ?? []).map((d) => ({ leagueName: l.leagueName, name: d.name, lost: d.lost }))
-      : [],
-  );
-  const claim = m.claims?.[0];
-  return replyAsk({
-    leagueCount: m.leagues.length,
-    trades: m.cards.length,
-    claim: claim ? { leagueName: claim.leagueName, add: claim.add.name } : null,
-    offseason,
-    thinnest: thinnestRoom(m.leagues.map((l) => (l.character?.weakest && roomsActionable(l.character) ? { leagueName: l.leagueName, ...l.character.weakest } : null))),
-    leagueNames: m.leagues.map((l) => l.leagueName),
-  });
-}
 /**
  * One method sentence for every printed chance. A playoff week can print both
  * regular-season chances (a league still in its regular season, or a trade
@@ -1209,7 +1190,7 @@ export function renderDeskHtml(a: DeskRenderArgs): string {
 ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
   const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
-  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(`<b style="color:${C.ink};">${esc(founderAsk(m))}</b>`, 15, C.ink2, 0)}${p(REPLY_HOW, 13)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
+  const founder = card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top" width="46"><div style="width:38px;height:38px;border-radius:19px;background-color:${C.ink};color:${C.gold};font:700 14px/38px ${SERIF};text-align:center;">I</div></td><td valign="top">${p(esc(FOUNDER_REPLY), 14, C.ink2, 0)}${p("Isaiah, founder", 13, C.mute, 8)}</td></tr></table>`);
   // Order (Isaiah, 2026-12-07): what happened last week and who moved come
   // first, the moves next, the long per-league plan read last. "Lineups in
   // hindsight" and "Checked waivers" are out of the email (unclear, no action).
@@ -1289,7 +1270,7 @@ export function renderDeskText(a: DeskRenderArgs): string {
   if (m.leagues.length) out.push(...lookBackText(m), "");
   out.push(...buildsText(m, a.appUrl, a.compact ?? 0, a.mapToken ?? null));
   out.push(...plansText(m, a.appUrl, plansLevel(a.compact)));
-  out.push("", founderAsk(m), REPLY_HOW, "Isaiah, founder", "");
+  out.push("", FOUNDER_REPLY, "Isaiah, founder", "");
   out.push(METHOD(m), VALUES_CREDIT_PLAIN, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   return out.join("\n");
 }

@@ -1,89 +1,44 @@
 /**
- * Per-position age-curve charts. Renders the engine's empirical peak
- * bands as line + shaded peak region per position. Highlights the
- * 2026-05-12 refits (QB peak widened 23-33; TE peak narrowed 26-30)
- * with annotated band edges.
- *
- * Source: positionAgeMult in src/lib/strategy/lane-identity/lanes.ts.
- * Values baked here for the chart; regenerate when the bands move.
+ * Per-position age-curve charts for /methodology. Every point is the
+ * engine's own canonical, `ageRetention(position, age)`, and the shaded
+ * peak shelf is `agePeakBand(position)` (src/lib/players/age-curve.ts,
+ * CANONICAL_SOURCES "Age effect"). Nothing is typed here, so the chart
+ * moves when the curve does (#765: the chart used to draw hand-typed
+ * steps from a retired lane curve).
  */
+import { ageRetention, agePeakBand, type SkillPosition } from "@/lib/players/age-curve";
 
-type AgePoint = { age: number; mult: number };
+export type AgePoint = { age: number; mult: number };
 
-type PositionCurve = {
-  position: string;
+export type PositionCurve = {
+  position: SkillPosition;
   peak: [number, number];
-  refit_note: string | null;
   points: AgePoint[];
 };
 
-function curve(
-  position: string,
-  peak: [number, number],
-  fn: (age: number) => number,
-  refit_note: string | null = null,
-): PositionCurve {
-  const points: AgePoint[] = [];
-  for (let age = 20; age <= 36; age++) {
-    points.push({ age, mult: fn(age) });
-  }
-  return { position, peak, refit_note, points };
+export const AGE_MIN = 20;
+export const AGE_MAX = 36;
+const POSITIONS: SkillPosition[] = ["RB", "WR", "TE", "QB"];
+
+/** The plotted curves: one point per year of age, each read from ageRetention. */
+export function ageCurves(): PositionCurve[] {
+  return POSITIONS.map((position) => {
+    const points: AgePoint[] = [];
+    for (let age = AGE_MIN; age <= AGE_MAX; age++) points.push({ age, mult: ageRetention(position, age) });
+    return { position, peak: agePeakBand(position), points };
+  });
 }
 
-// Mirrors positionAgeMult from lanes.ts; kept literal so this chart
-// can compile without importing the lane-identity module.
-const CURVES: PositionCurve[] = [
-  curve(
-    "RB",
-    [23, 26],
-    (age) => {
-      if (age >= 23 && age <= 26) return 1;
-      if (age === 27 || age === 28) return 0.8;
-      if (age === 29 || age === 30) return 0.5;
-      return 0;
-    },
-  ),
-  curve(
-    "WR",
-    [24, 29],
-    (age) => {
-      if (age >= 24 && age <= 29) return 1;
-      if (age === 23 || age === 30 || age === 31) return 0.85;
-      if (age === 32 || age === 33) return 0.55;
-      return 0;
-    },
-  ),
-  curve(
-    "TE",
-    [26, 30],
-    (age) => {
-      if (age >= 26 && age <= 30) return 1;
-      if (age === 24 || age === 25 || age === 31 || age === 32) return 0.85;
-      if (age === 23 || age === 33 || age === 34) return 0.55;
-      return 0;
-    },
-    "Narrowed 2026-05-12. Age 25 produced 0.78 of peak in starter cohort, not 1.0.",
-  ),
-  curve(
-    "QB",
-    [23, 33],
-    (age) => {
-      if (age >= 23 && age <= 33) return 1;
-      if (age >= 34 && age <= 36) return 0.85;
-      if (age === 37 || age === 38) return 0.6;
-      return 0;
-    },
-    "Widened lower bound to 23 on 2026-05-12. Year-1-3 starters (Daniels, Stroud, Caleb shape) post peak-band production.",
-  ),
-];
+/** "RB at 29: 59% of peak production" for the line a reader can check against a player card. */
+function readout(position: SkillPosition, age: number): string {
+  return `${position} at ${age}: ${Math.round(ageRetention(position, age) * 100)}% of peak production`;
+}
 
 const CHART_W = 220;
 const CHART_H = 110;
 const PAD_X = 24;
 const PAD_Y_TOP = 10;
 const PAD_Y_BOTTOM = 18;
-const AGE_MIN = 20;
-const AGE_MAX = 36;
 
 function ageToX(age: number): number {
   return PAD_X + ((age - AGE_MIN) / (AGE_MAX - AGE_MIN)) * (CHART_W - PAD_X * 2);
@@ -101,21 +56,24 @@ export function AgeCurveChart() {
         Age curves, per position
       </div>
       <p className="mt-1 text-sm text-muted">
-        Peak bands derived from 2022 to 2025 NFL starter production
-        cohorts. The shaded region is the calibrated peak; the line is
-        the engine's age multiplier from 20 to 36.
+        The line is the engine's age curve: the share of peak production
+        a player keeps at each age, 20 to 36. The shaded region is the
+        peak, where the curve reads 100%. Outside it the curve falls
+        off smoothly, with no cliff at a birthday.
       </p>
       <div className="mt-5 grid gap-5 sm:grid-cols-2">
-        {CURVES.map((c) => (
+        {ageCurves().map((c) => (
           <PositionPanel key={c.position} curve={c} />
         ))}
       </div>
       <p className="mt-5 text-xs leading-relaxed text-muted">
-        Curves are refit when validation surfaces show the band edges
-        no longer match data. Two refits on 2026-05-12: QB peak
-        widened lower to 23 because year-1-3 starters now post
-        peak-band production; TE narrowed to 26-30 because age 25
-        produces 0.78 of peak rather than 1.0.
+        Two reads from the curve: {readout("RB", 28)};{" "}
+        {readout("RB", 29)}. The RB, WR and TE peak windows follow the
+        Apex per-position peak-age series; the RB drop from 28 to 29 is
+        calibrated to Northwestern Sports Analytics (2020), which measured
+        about a quarter of PPR points a game. The QB line is the base
+        curve; elite quarterbacks age more slowly, so a quarterback&apos;s
+        value also reads his tier.
       </p>
     </div>
   );
@@ -142,7 +100,7 @@ function PositionPanel({ curve }: { curve: PositionCurve }) {
         viewBox={`0 0 ${CHART_W} ${CHART_H}`}
         className="mt-2 w-full"
         role="img"
-        aria-label={`${curve.position} age curve. Peak ${curve.peak[0]} to ${curve.peak[1]}.`}
+        aria-label={`${curve.position} age curve. Peak ${curve.peak[0]} to ${curve.peak[1]}. ${readout(curve.position, curve.peak[1] + 3)}.`}
       >
         <rect
           x={peakX1}
@@ -189,7 +147,7 @@ function PositionPanel({ curve }: { curve: PositionCurve }) {
           fill="var(--muted-2)"
           fontFamily="ui-monospace, monospace"
         >
-          1.0
+          100%
         </text>
         <text
           x={PAD_X - 3}
@@ -199,14 +157,9 @@ function PositionPanel({ curve }: { curve: PositionCurve }) {
           fill="var(--muted-2)"
           fontFamily="ui-monospace, monospace"
         >
-          0
+          0%
         </text>
       </svg>
-      {curve.refit_note && (
-        <p className="mt-1 text-[11px] leading-snug text-warning">
-          {curve.refit_note}
-        </p>
-      )}
     </div>
   );
 }

@@ -21,12 +21,17 @@
  */
 
 import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
+import { loadLeagueScout, type LeagueScout } from "@/lib/scout/league-scout";
+import { buildWelcomeReads, type WelcomeRead } from "@/lib/email/welcome-read";
+import { MAX_HTML_BYTES } from "@/lib/email/trade-desk/lint";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
 import { buildTradeDeskModel, type BriefTier } from "@/lib/email/trade-desk/model";
 import { buildDecisionItems } from "@/lib/decisions/items";
+import { loadLineupDesk } from "@/lib/decisions/week-decisions";
+import type { LineupDesk } from "@/lib/email/game-day/panel";
 import { WELCOME_BRIEF_TEMPLATE_VERSION, composeWelcomeBrief, type ComposedWelcome } from "@/lib/email/welcome-brief";
 import { briefRenderTier } from "@/lib/email/weekly-brief";
 import { previewRecipients, resolveSendMode } from "@/lib/email/send-guard";
@@ -139,18 +144,43 @@ export async function buildWelcomeBrief(args: {
   const nfl = await getNflState();
   if (!nfl || !nfl.week) return { error: "nfl_state_unavailable" };
   const now = args.now ?? new Date();
-  const { leagues, resultsWeek } = await buildBriefLeagues({
-    username: args.username,
-    season: nfl.season,
-    nflWeek: nfl.week,
-    seasonType: nfl.season_type,
-    logTag: args.logTag,
-    now,
-    withCharacter: true,
-  });
+  // This week's lineup calls, the same read /home and the Game Day email print
+  // (loadLineupDesk): a new signup's first email names the decision in front
+  // of him, not only where his teams stand (Isaiah 2026-12-18: "thin").
+  const [{ leagues, resultsWeek }, lineups] = await Promise.all([
+    buildBriefLeagues({
+      username: args.username,
+      season: nfl.season,
+      nflWeek: nfl.week,
+      seasonType: nfl.season_type,
+      logTag: args.logTag,
+      now,
+      withCharacter: true,
+    }),
+    nfl.season_type === "regular"
+      ? loadLineupDesk({ username: args.username, season: nfl.season, week: nfl.week, logTag: `${args.logTag}:lineups`, now })
+      : Promise.resolve(null),
+  ]);
+  // Every team in each dynasty or keeper league (plans, your rooms, the
+  // offseason read): the characterize-first cards (welcome-read.ts). A league
+  // whose scout fails still gets its card from the brief facts.
+  const scouts = new Map<string, LeagueScout | null>();
+  await Promise.all(
+    leagues
+      .filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan)
+      .map(async (l) => {
+        try {
+          const r = await loadLeagueScout({ username: args.username, leagueId: l.leagueId, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, seasonStartDate: nfl.season_start_date ?? null, now });
+          scouts.set(l.leagueId, r.ok ? r.scout : null);
+        } catch (err) {
+          console.error(`[${args.logTag}:scout]`, l.leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+          scouts.set(l.leagueId, null);
+        }
+      }),
+  );
   // No pitch for a seat nobody can buy: checkout refuses a full set (409), so the email must not invite it (claims steward on #749).
   const soldOut = founderProOpen() ? await founderProSoldOut().catch(() => false) : false;
-  return composeWelcomeFromLeagues({ ...args, leagues, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut });
+  return composeWelcomeFromLeagues({ ...args, leagues, lineups, scouts, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut, pendingResearch: flagOn("welcome_wr_research", "welcome") });
 }
 
 /**
@@ -167,12 +197,20 @@ export function composeWelcomeFromLeagues(args: {
   mailingAddress: string;
   preview?: boolean;
   leagues: Awaited<ReturnType<typeof buildBriefLeagues>>["leagues"];
+  /** This week's lineup desk (`loadLineupDesk`), or null outside the regular season or when it did not load. */
+  lineups?: LineupDesk | null;
   resultsWeek: number;
   season: string;
   seasonStartDate?: string | null;
   now: Date;
   /** Pitch Founder Pro: on sale and seats left. Defaults to `founderProOpen()` (the send path also checks seats). */
   founderPro?: boolean;
+  /** Each dynasty or keeper league's scout (`loadLeagueScout`), for the characterize-first cards. Omitted: no cards. */
+  scouts?: Map<string, LeagueScout | null>;
+  /** Map-image signing key override (tests); defaults to the env secret. */
+  mapKey?: string | null;
+  /** Print the research findings awaiting Isaiah's yes (flag `welcome_wr_research`, off). */
+  pendingResearch?: boolean;
 }): ComposedWelcome {
   const ownerName = briefOwnerName(args.displayName, args.username);
   const model = buildTradeDeskModel({
@@ -185,17 +223,42 @@ export function composeWelcomeFromLeagues(args: {
     now: args.now,
   });
   const { items } = buildDecisionItems({ model, season: args.season });
-  return composeWelcomeBrief({
+  const compose = (reads: WelcomeRead[] | undefined, readCards?: number) => composeWelcomeBrief({
     ownerName,
     leagues: args.leagues,
     items,
+    lineups: args.lineups ?? null,
+    username: args.username,
     appUrl: args.appUrl,
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
     preview: args.preview,
     founderPro: args.founderPro ?? founderProOpen(),
+    reads,
+    readCards,
+    season: args.season,
   });
+  const reads = args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey, { pendingResearch: args.pendingResearch }) : undefined;
+  // Size fallback (Gmail clips past ~102 KB; the lint holds anything over
+  // MAX_HTML_BYTES): an account with many dynasty leagues drops each card's
+  // second finding, then all findings. A typical account sends unchanged.
+  let out = compose(reads);
+  for (const step of WELCOME_COMPACT_STEPS) {
+    if (!reads || Buffer.byteLength(out.html, "utf8") <= MAX_HTML_BYTES) break;
+    out = compose(reads.map(step));
+  }
+  // Still over: full cards for the first teams only (buyers first), the rest stay rows in the list.
+  const last = reads ? WELCOME_COMPACT_STEPS.reduce((rs, step) => rs.map(step), reads) : undefined;
+  for (let n = (last?.length ?? 0) - 1; last && n >= 1 && Buffer.byteLength(out.html, "utf8") > MAX_HTML_BYTES; n--) out = compose(last, n);
+  return out;
 }
+
+/** Each step shortens every card a little more; welcome-characterize.test.ts checks the 40-league case fits. */
+export const WELCOME_COMPACT_STEPS: Array<(r: WelcomeRead) => WelcomeRead> = [
+  (r) => ({ ...r, research: r.research.slice(0, 1) }),
+  (r) => ({ ...r, research: [] }),
+  (r) => ({ ...r, research: [], mix: null, firsts: null }),
+];
 
 export const WELCOME_SEND_SLOT: SendSlot = { email: "welcome", version: WELCOME_BRIEF_TEMPLATE_VERSION, slot: WELCOME_SLOT };
 

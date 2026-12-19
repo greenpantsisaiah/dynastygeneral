@@ -81,6 +81,7 @@ import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import type { LeagueCallItem, TradeItem } from "@/lib/decisions/items";
 import { composeWeekDecisions, hasWeekMove, leagueWeekMoves, loadWeekInputs, weekLeads, type LeagueWeekMoves } from "@/lib/decisions/week-decisions";
+import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { holdAsk } from "@/lib/email/trade-desk/render";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
@@ -1199,6 +1200,7 @@ async function LeagueHub({
           seasonType: nflState?.season_type ?? null,
           week: nflState?.week != null ? Number(nflState.week) : null,
         },
+        thisSeasonOnly,
       });
 
       // Rubric projection on rookie cards (Phase 3c). Run evaluate()
@@ -2183,6 +2185,8 @@ async function LeagueHub({
   // this league's brief inputs), the email's claims and trades overlaid the
   // same way, then this league's slice in page order.
   let weekMoves: LeagueWeekMoves | null = null;
+  // This league's bracket line as the brief prints it (#719); null until composed.
+  let weekPlayoff: DeskPlayoff | null | undefined;
   const weekInputs = await weekInputsPromise;
   if (weekInputs && weekInputs.leagues.some((l) => l.leagueId === leagueId)) {
     try {
@@ -2201,6 +2205,7 @@ async function LeagueHub({
         lineups: weekInputs.lineups,
       });
       weekMoves = leagueWeekMoves({ items: composed.items, holds: composed.holds, tradeNotes: composed.tradeNotes, lineups: weekInputs.lineups, leagueId });
+      weekPlayoff = composed.playoffs[leagueId];
     } catch (err) {
       captureError(issues, "hub:week", err);
     }
@@ -2343,7 +2348,16 @@ async function LeagueHub({
   // "Your season plan": a redraft or best ball team's plan, the brief's (plans.ts buildSeasonPlan), with this league's claim or checked-waivers line.
   const seasonLeague = inSeasonLayout ? (weekInputs?.leagues.find((l) => l.leagueId === leagueId && isOneSeasonKind(l.kind)) ?? null) : null;
   const seasonPlan = seasonLeague
-    ? buildSeasonPlan(seasonLeague, { claim: weekMoves?.claims[0]?.claim ?? null, hold: seasonPlanHold(seasonLeague), rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null })
+    ? (() => {
+        const hold = seasonPlanHold(seasonLeague);
+        return buildSeasonPlan(seasonLeague, {
+          claim: weekMoves?.claims[0]?.claim ?? null,
+          hold,
+          rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null,
+          // The "This week" block above already prints this hold as a card.
+          holdShown: !!hold && !!weekMoves?.holds.some((h) => h.line === hold.line),
+        });
+      })()
     : null;
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = planRead ? otherPlansForLeague(weekInputs?.leagues ?? [], leagueId) : null;
@@ -2674,7 +2688,8 @@ async function LeagueHub({
               standing={standing}
               totalTeams={totalRosters}
               verdict={contendOrSell}
-              playoff={weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null}
+              playoff={weekPlayoff !== undefined ? weekPlayoff : (weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null)}
+              planHref={planCard ? "#plan" : null}
               call={
                 weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }

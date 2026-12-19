@@ -29,6 +29,8 @@ jobs:
       - run: npm ci
       - name: Capture
         run: npx tsx scripts/capture-real-leagues.ts ${{ vars.SNAPSHOT_USERNAMES || 'izzydabomb' }}
+      - name: Capture prior seasons for the draft-order detector
+        run: npx tsx scripts/capture-draft-order-history.ts ${{ vars.SNAPSHOT_USERNAMES || 'izzydabomb' }}
       - name: Capture Sleeper weekly stats and projections (start/sit replay)
         run: |
           WEEK=$(node -e "fetch('https://api.sleeper.app/v1/state/nfl').then(r=>r.json()).then(s=>console.log(s.week))")

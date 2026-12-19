@@ -34,6 +34,8 @@ export interface PlanRead {
   definition: string;
   /** Why this season moved the plan off its ranks read (posture season_reason), else null (#615). */
   seasonReason: string | null;
+  /** seasonReason is a decided season (posture season_decided, #258), not a title race. */
+  seasonDecided?: boolean;
   /** Out of the race this season (posture out_of_race): the plan's job is build or sell (planJobFor). */
   outOfRace?: "playoff" | "title" | null;
   valueRank: number | null;
@@ -47,7 +49,8 @@ export interface PlanRead {
   mostFirsts: boolean;
   firstsThrough: string | null;
   /** Your next draft's 1st: the season, and who holds it when it is not you. */
-  ownNextFirst: { season: string; holder: string | null } | null;
+  /** `slot`: where the original pick projects by current standings (projectedDraftSlots), when it is the next draft's. */
+  ownNextFirst: { season: string; holder: string | null; slot: ProjectedSlot | null } | null;
   /** Own future 1sts another team owns. */
   leaks: Array<{ season: string; holder: string }>;
   /** 1sts of other teams you own. */
@@ -178,7 +181,9 @@ export function buildPlanRead(args: {
     title = { pct: args.odds.me.title_pct, ...titleStanding(args.odds.me.title_pct, others.map((o) => o.title_pct)), rival };
   }
 
-  const ownNextFirst = seasons[0] ? { season: seasons[0], holder: leaks.find((l) => l.season === seasons[0])?.holder ?? null } : null;
+  const ownNextFirst = seasons[0]
+    ? { season: seasons[0], holder: leaks.find((l) => l.season === seasons[0])?.holder ?? null, slot: seasons[0] === nextSeason ? (slots?.get(mine.roster_id) ?? null) : null }
+    : null;
   const recentChampion = hasRecentTitle(args.championHistory, snap.season);
   const futureRank = posture.future_capital.league_rank;
   return {
@@ -186,6 +191,7 @@ export function buildPlanRead(args: {
     name: planName(posture.category),
     definition: planDefinition(posture.category),
     seasonReason: posture.season_reason ?? null,
+    seasonDecided: !!posture.season_decided,
     outOfRace: posture.out_of_race ?? null,
     valueRank: args.valueRank,
     futureRank,
