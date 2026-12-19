@@ -100,7 +100,12 @@ import {
   type RosteredPlayer,
 } from "@/lib/coach/league-identity";
 import type { ParsedCoachRequest } from "@/lib/coach/request";
-import { loadCoachLineupCall } from "@/lib/coach/lineup-call";
+import { applyStakesToCall, loadCoachLineupCall } from "@/lib/coach/lineup-call";
+import { outOfRaceStakes, stakesText, type OutOfRaceStakes } from "@/lib/strategy/out-of-race/stakes";
+import { goalFor, ownNextFirst, ruleFor } from "@/lib/strategy/out-of-race/load";
+import { loadLeagueGoal } from "@/lib/goals/league-goal-store";
+import { leagueKind } from "@/lib/email/build-brief";
+import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { keepStartersOffTaxi } from "@/lib/coach/taxi-advisable";
 
 // Request parsing lives in @/lib/coach/request. The user's `message`
@@ -1062,6 +1067,19 @@ what counts as a good waiver claim. Specifically:
   \`posture.out_of_race\` is set, this season is decided: state
   \`plan_job\` (build or sell), never "choose a direction" or "spend
   picks", whatever the plan name.
+- **Out of the race: stakes**: when \`out_of_race\` is present it is the
+  one read of what this week's game is worth to this team (OR38). State
+  \`out_of_race.line\` as written, in your own words only to add a
+  sentence, never change a slot, a year or a direction. \`pickDirection\`
+  \`loss_helps\` means a loss helps their next 1st: say so plainly and
+  never tell them to bench players unless \`lineup\` is \`sit_for_pick\`
+  or \`sit_for_goal\`. \`ruleBasis\` "by record, not confirmed" means
+  the league's draft order is unknown: recommend no loss, and say the
+  order is not confirmed. \`goal\` is what the user chose; when it
+  conflicts with the pick direction, name both costs from \`costLine\`.
+  \`cutBasis\` \`next_season\` means judge any drop on next-season
+  value, not this week's points. Never say a consolation game "counts
+  for nothing".
 - **balanced**: Surface both lenses when answering. Name the
   ambiguity explicitly ("you can play this either way") and ask the
   user which direction they want to lean. Don't pretend to know
@@ -1898,7 +1916,34 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     }
   }
 
-  const coachLineup = await coachLineupPromise;
+  // What this week's game is worth to an out-of-race team (OR38): the SAME object the claims, the plan card and
+  // /home's lineup row read (outOfRaceStakes), mirrored into Coach as `out_of_race`. Flag league_goal_control;
+  // null when off, signed out or the team is in the race.
+  let coachStakes: OutOfRaceStakes | null = null;
+  if (me && coachPosture && userId !== "anonymous-dev" && flagOn("league_goal_control", userId)) {
+    try {
+      const out = !!coachPosture.out_of_race || (contendOrSell != null && printedPct(contendOrSell.odds.playoff_pct) < 0.02);
+      const kind = leagueKind(league);
+      const goal = await loadLeagueGoal({ userId, leagueId });
+      coachStakes = outOfRaceStakes({
+        enabled: true,
+        kind,
+        leagueName: league.name,
+        inRace: !out,
+        weekCounts: true,
+        rule: out && (kind === "dynasty" || kind === "keeper") ? await ruleFor({ enabled: true }, leagueId) : null,
+        goal: goalFor({ enabled: true, goalByLeague: { [leagueId]: goal } }, leagueId),
+        rosters: snapshot.rosters,
+        myRosterId: me.roster_id,
+        pick: ownNextFirst({ snap: snapshot, myRosterId: me.roster_id, seasons: Object.keys(coachPosture.future_capital.by_season) }),
+        tradesOpen: leagueState.trade_window.open !== false,
+      });
+    } catch (err) {
+      console.error("[coach:stakes]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
+  const coachLineupRaw = await coachLineupPromise;
+  const coachLineup = coachLineupRaw.call ? { ...coachLineupRaw, call: applyStakesToCall(coachLineupRaw.call, coachStakes) } : coachLineupRaw;
   // A player this week's lineup starts is never advised onto taxi.
   if (coachLineup.call) myPlayersResolved = keepStartersOffTaxi(myPlayersResolved, coachLineup.call.starters.map((s) => s.name));
   const contextPayload = {
@@ -1906,6 +1951,9 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     // active startup draft (suppressed; the prompt tells Coach to treat
     // the user as a draft executor in that window).
     posture: coachPostureContext,
+    // What this week's game is worth to a team out of the title race: the stakes object every surface reads
+    // (outOfRaceStakes). Null when the flag is off or the team is in the race. See the "Out of the race: stakes" rule.
+    out_of_race: coachStakes?.active && !coachStakes.inRace ? { ...coachStakes, line: stakesText(coachStakes) } : null,
     league: {
       name: league.name,
       season: league.season,

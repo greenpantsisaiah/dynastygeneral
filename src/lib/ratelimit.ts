@@ -35,6 +35,7 @@ type BucketName =
   | "verdict-share-create"
   | "verdict-share-view"
   | "opponent-notes"
+  | "league-goal"
   | "last-visit"
   | "soundboard"
   | "soundboard-submit"
@@ -120,6 +121,8 @@ const LIMITS: Record<BucketName, LimitSpec> = {
   // peaks can hit ~10 in a tight window. 30/min keeps room while
   // bounding a compromised account.
   "opponent-notes": { requests: 30, window: "1 m" },
+  // League goal (issue #833): one tap per league, a handful per session.
+  "league-goal": { requests: 30, window: "1 m" },
   // Plays sync (commit, abandon, dismiss, restore). Auth-required.
   // Mid-draft a real user tracks / dismisses a handful per session;
   // the upload-on-signin pass also bursts up to ~20 in one shot.

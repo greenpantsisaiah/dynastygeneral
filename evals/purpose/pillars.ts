@@ -459,7 +459,7 @@ export const PILLARS: Pillar[] = [
     parent: "win-the-decision",
     serves_parent_by: "This is where a manager checks the why behind a call before acting on it.",
     owner: "product-steward",
-    paths: ["src/app/leagues/**", "src/components/league/**"],
+    paths: ["src/app/leagues/**", "src/components/league/**", "src/lib/goals/**", "src/app/api/league-goal/**"],
     failure_modes: [
       "Raw engine terms on the default view.",
       "Says 'nothing to trade' with no move while /home has one.",

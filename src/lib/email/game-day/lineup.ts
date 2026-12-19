@@ -388,6 +388,8 @@ export interface WeekGame {
 }
 
 export interface LeagueLineup {
+  /** What this week's game is worth to an out-of-race team (OR38, flag league_goal_control). Set by the loader from the brief's read. */
+  stakes?: import("@/lib/strategy/out-of-race/stakes").OutOfRaceStakes | null;
   leagueId: string;
   leagueName: string;
   fixes: StrategistFix[];

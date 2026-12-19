@@ -6,6 +6,7 @@
  * the Moneyballer owns rate swaps, the Gambler owns the swing game.
  */
 
+import { stakesText } from "@/lib/strategy/out-of-race/stakes";
 import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
@@ -812,6 +813,8 @@ export function rootLine(l: LeagueLineup): string {
 
 /** Fix (a hole or swap), Check (only inactives to watch) or Open (the swing game). */
 export function actionVerb(l: LeagueLineup): "Fix" | "Check" | "Open" {
+  // An out-of-race team whose stakes say the lineup moves nothing it wants has no fix to make (OR38).
+  if (lineupOptional(l)) return "Open";
   if (l.swaps.length || calls(l).some((m) => m.alt) || l.fixes.some((f) => f.kind !== "game_time" || f.startFallback)) return "Fix";
   return l.fixes.length ? "Check" : "Open";
 }
@@ -1345,7 +1348,25 @@ export function oddsLine(p: LineupPanel): string {
  * row still fits ROW_MAX_CHARS. A close call never pushes a move or a check out of the row; the email and
  * Coach carry every close call.
  */
+/** The stakes (flag on) say this week's lineup is not the lever: no change to make, the line says why (OR38). */
+export function lineupOptional(l: LeagueLineup): boolean {
+  const s = l.stakes;
+  return !!s?.active && !s.inRace && !!s.line && s.lineup !== "best";
+}
 export function rowLine(l: LeagueLineup): string {
+  // Out of the race: the stakes line is the row. A non-best direction replaces the move list; the best direction
+  // leads with its stakes line and keeps the moves when the row still fits (one sentence, every surface).
+  const text = stakesText(l.stakes);
+  if (text && lineupOptional(l)) return tidy(text);
+  const withStakes = text ? (rest: string) => (rest ? tidy(`${text} ${rest}`) : tidy(text)) : null;
+  if (withStakes) {
+    const inner = rowLineBase(l);
+    const joined = withStakes(inner);
+    return [...joined].length <= ROW_MAX_CHARS ? joined : inner;
+  }
+  return rowLineBase(l);
+}
+function rowLineBase(l: LeagueLineup): string {
   const base = baseRowLine(l);
   const calls = [...(l.closeCalls ?? [])].sort((a, b) => Number(isCoinFlip(a)) - Number(isCoinFlip(b)));
   if (!calls.length) return base;

@@ -29,6 +29,8 @@ export interface LeagueRosterState {
   myPlayerIds: string[];
 }
 
+import type { StakesOptions } from "@/lib/strategy/out-of-race/load";
+
 export async function loadLineupPanel(args: {
   username: string;
   season: string;
@@ -41,6 +43,8 @@ export async function loadLineupPanel(args: {
   onlyLeagueId?: string;
   /** The last brief's claim adds by league; read from the send ledger when absent (loadClaimAddsForUsername). */
   claimAdds?: Map<string, string[]>;
+  /** Out-of-race stakes (OR38): `byLeague` is the brief build's read per league. Absent or not enabled: the lineup read is unchanged. */
+  stakes?: StakesOptions;
 }): Promise<{ panel: LineupPanel; userNames: string[]; tradeStates: TradeState[]; rosterStates: LeagueRosterState[] } | { error: string }> {
   const su = await getUserByUsername(args.username);
   if (!su) return { error: "Sleeper user not found" };
@@ -140,7 +144,7 @@ export async function loadLineupPanel(args: {
         ...ps,
       });
       if ("skip" in res) skipped.push({ leagueName: name, reason: res.skip, settled: res.settled });
-      else leagues.push(res);
+      else leagues.push(args.stakes?.enabled && args.stakes.byLeague?.[lg.league_id] ? { ...res, stakes: args.stakes.byLeague[lg.league_id] } : res);
     } catch (err) {
       console.error(`[${args.logTag}:league]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       skipped.push({ leagueName: name, reason: "could not load" });

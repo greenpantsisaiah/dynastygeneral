@@ -38,6 +38,9 @@ import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 
+import type { StakesOptions } from "@/lib/strategy/out-of-race/load";
+import type { OutOfRaceStakes } from "@/lib/strategy/out-of-race/stakes";
+
 export interface WeekInputs {
   leagues: DeskLeague[];
   resultsWeek: number;
@@ -59,8 +62,10 @@ export async function loadWeekInputs(args: {
   onlyLeagueId?: string;
   /** The clock (tests replay a snapshot); defaults to now. */
   now?: Date;
+  /** Out-of-race stakes (OR38, flag league_goal_control): the stored goal per league. Absent: today's behavior. */
+  stakes?: StakesOptions;
 }): Promise<WeekInputs> {
-  const [{ leagues, resultsWeek }, lineups] = await Promise.all([
+  const brief = () =>
     buildBriefLeagues({
       username: args.username,
       season: args.season,
@@ -69,11 +74,25 @@ export async function loadWeekInputs(args: {
       logTag: args.logTag,
       withCharacter: args.withCharacter,
       now: args.now,
-    }),
+      stakes: args.stakes,
+    });
+  const desk = (stakes?: StakesOptions) =>
     args.seasonType === "regular"
-      ? loadLineupDesk({ username: args.username, season: args.season, week: args.week, logTag: `${args.logTag}:lineups`, onlyLeagueId: args.onlyLeagueId, now: args.now })
-      : Promise.resolve(null),
-  ]);
+      ? loadLineupDesk({ username: args.username, season: args.season, week: args.week, logTag: `${args.logTag}:lineups`, onlyLeagueId: args.onlyLeagueId, now: args.now, stakes })
+      : Promise.resolve(null);
+  // Flag on: the lineup row reads the stakes the brief build just made (one object), so the brief runs first.
+  // Flag off: the two reads run together, exactly as before.
+  let leagues: DeskLeague[];
+  let resultsWeek: number;
+  let lineups: LineupDesk | null;
+  if (args.stakes?.enabled) {
+    ({ leagues, resultsWeek } = await brief());
+    const byLeague: Record<string, OutOfRaceStakes> = {};
+    for (const l of leagues) if (l.stakes) byLeague[l.leagueId] = l.stakes;
+    lineups = await desk({ ...args.stakes, byLeague });
+  } else {
+    [{ leagues, resultsWeek }, lineups] = await Promise.all([brief(), desk()]);
+  }
   return { leagues, resultsWeek, lineups };
 }
 
@@ -89,6 +108,7 @@ export async function loadLineupDesk(args: {
   logTag: string;
   onlyLeagueId?: string;
   now?: Date;
+  stakes?: StakesOptions;
 }): Promise<LineupDesk | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
@@ -106,6 +126,7 @@ export async function loadLineupDesk(args: {
         now: args.now ?? new Date(),
         logTag: args.logTag,
         onlyLeagueId: args.onlyLeagueId,
+        stakes: args.stakes,
       });
       if ("error" in res) {
         console.error(`[${args.logTag}]`, res.error);

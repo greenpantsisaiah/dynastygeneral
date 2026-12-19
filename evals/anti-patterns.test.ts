@@ -760,6 +760,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "this week's lineup call is the same game-day read /home's lineup card and the Game Day email print (launch gate 2026-12-04)",
     },
     {
+      field: "out_of_race",
+      derivedFrom: "outOfRaceStakes(",
+      note: "what this week's game is worth to an out-of-race team is the one stakes read the claims, the plan card and /home's lineup row print (OR38, #833), not a Coach-local read of the standings",
+    },
+    {
       field: "injury_status",
       derivedFrom: "findInjuredStarterClaims(",
       note: "every priceable player carries Sleeper's tag, and the post-model check reads the same statused list (#563: Maye called a usable starter while Out)",

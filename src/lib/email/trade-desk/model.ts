@@ -39,6 +39,8 @@ import type { TradeWindow } from "@/lib/strategy/verdict/trade-window";
 export type LeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 export type BriefTier = "free" | "pro";
 
+import type { OutOfRaceStakes } from "@/lib/strategy/out-of-race/stakes";
+
 export interface DeskLeague {
   leagueId: string;
   leagueName: string;
@@ -72,6 +74,8 @@ export interface DeskLeague {
    * keeps the email's claim (emailed-claims.ts).
    */
   waiversChecked?: boolean;
+  /** What this week's game is worth (OR38, flag league_goal_control). Every surface reads this one object. */
+  stakes?: OutOfRaceStakes | null;
   /** Every roster's players (taxi and reserve included) by its managerLabel, so /home can re-check an emailed trade's buyer side (emailed.ts). */
   playersByManager?: Record<string, string[]>;
   /** Dynasty and keeper only: the facts behind this team's plan (plan-read.ts). */

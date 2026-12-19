@@ -38,6 +38,9 @@ import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
+import { outOfRaceStakes, weekCountsFromStatus, type OutOfRaceStakes } from "@/lib/strategy/out-of-race/stakes";
+import { goalFor, ruleFor, type StakesOptions } from "@/lib/strategy/out-of-race/load";
+import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { waiverClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
@@ -81,6 +84,8 @@ export async function buildBriefLeagues(args: {
   lastCalls?: TradeItem[];
   /** Game-day calls emailed last week (loadPreviousGameDayCalls), graded in the look-back. */
   lastGameDayCalls?: GameDayCallRow[];
+  /** Out-of-race stakes (OR38). Absent or `enabled: false`: today's behavior exactly. */
+  stakes?: StakesOptions;
 }): Promise<BriefBuild> {
   const leagues: DeskLeague[] = [];
   // Each league reads its OWN finished week (a mid-week brief can see one league's
@@ -212,55 +217,6 @@ export async function buildBriefLeagues(args: {
         }
       } catch (err) {
         console.error(`[${args.logTag}:look-back]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
-      }
-      // Waiver pickups ("Worth claiming"): best ball sets itself, and a
-      // finished season has no waivers worth naming.
-      let waivers: WaiverClaim[] = [];
-      const waiverHolds: ClaimHold[] = [];
-      let waiversChecked = false;
-      try {
-        const me = ctx.snapshot.rosters.find((r) => r.is_me);
-        const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
-        if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
-          const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
-          const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
-          // In the fantasy playoffs, a week with no title game (bye, out, consolation) gets no this-week lineup call.
-          let thisWeekCounts = true;
-          if (resultsWeek + 1 >= playoffWeekStart) {
-            const [winners, losers] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]);
-            const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
-            const st = playoffStatus({ playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers, week: resultsWeek + 1 });
-            thisWeekCounts = st.kind === "alive" || st.kind === "unknown";
-          }
-          waivers = waiverClaims({
-            leagueId: lg.league_id,
-            leagueName: base.leagueName,
-            settings: lg.settings as Record<string, unknown> | undefined,
-            myPlayerIds: me.player_ids,
-            reserveIds: me.reserve_player_ids ?? [],
-            taxiIds: me.taxi_player_ids ?? [],
-            starterReqs: getHardStarterReqs(ctx.snapshot),
-            startable: me.startable_counts,
-            available: pool,
-            facts: fact,
-            valueOf,
-            rosterSpots: Array.isArray(lg.roster_positions) ? lg.roster_positions.length : null,
-            // The same recent weeks the seller line reads, so a veteran who lost his job is the drop.
-            recentOf: recentProductionReader({ matchupsByWeek, throughWeek: resultsWeek }),
-            // Sleeper's projections for the next weeks: who will not score (season-ending IR, lost job).
-            projectedOf: await loadProjectedReader({
-              season: args.season,
-              afterWeek: resultsWeek,
-              rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
-            }),
-            onHold: (h) => waiverHolds.push(h),
-            lineupIds: me.starter_player_ids ?? [],
-            thisWeekCounts,
-          });
-          waiversChecked = true;
-        }
-      } catch (err) {
-        console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
       // Fantasy playoffs: when the week ahead is a bracket week, say where this
       // team stands in the bracket (and how its last playoff game went) in
@@ -416,6 +372,72 @@ export async function buildBriefLeagues(args: {
           console.error(`[${args.logTag}:offseason]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         }
       }
+      // What this week's game is worth (OR38, one read): the legacy this-week flag from the bracket status, and, with
+      // league_goal_control on, the out-of-race stakes (the draft rule, the stored goal, the next 1st's slot). Built once
+      // here so the claims below, the plan card, /home and the league page print the same line.
+      const meForStakes = ctx.snapshot.rosters.find((r) => r.is_me);
+      const outOfRaceNow =
+        playoff?.status.kind === "eliminated" || playoff?.status.kind === "consolation" || !!plan?.outOfRace || (!playoff && res.ok && printedPct(res.verdict.odds.playoff_pct) < 0.02);
+      let stakes: OutOfRaceStakes | null = null;
+      try {
+        const carries = base.kind === "dynasty" || base.kind === "keeper";
+        stakes = outOfRaceStakes({
+          enabled: !!args.stakes?.enabled,
+          kind: base.kind,
+          leagueName: base.leagueName,
+          inRace: !outOfRaceNow,
+          weekCounts: weekCountsFromStatus(playoff?.status.kind ?? null),
+          rule: args.stakes?.enabled && outOfRaceNow && carries ? await ruleFor(args.stakes, lg.league_id) : null,
+          goal: goalFor(args.stakes, lg.league_id),
+          rosters: ctx.snapshot.rosters,
+          myRosterId: meForStakes?.roster_id ?? null,
+          pick: plan?.ownNextFirst ? { season: plan.ownNextFirst.season, held: plan.ownNextFirst.holder == null } : null,
+          tradesOpen: leagueTradeWindow.open,
+        });
+      } catch (err) {
+        console.error(`[${args.logTag}:stakes]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
+      // Waiver pickups ("Worth claiming"): best ball sets itself, and a
+      // finished season has no waivers worth naming.
+      let waivers: WaiverClaim[] = [];
+      const waiverHolds: ClaimHold[] = [];
+      let waiversChecked = false;
+      try {
+        const me = ctx.snapshot.rosters.find((r) => r.is_me);
+        const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
+        if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
+          const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
+          const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
+          waivers = waiverClaims({
+            leagueId: lg.league_id,
+            leagueName: base.leagueName,
+            settings: lg.settings as Record<string, unknown> | undefined,
+            myPlayerIds: me.player_ids,
+            reserveIds: me.reserve_player_ids ?? [],
+            taxiIds: me.taxi_player_ids ?? [],
+            starterReqs: getHardStarterReqs(ctx.snapshot),
+            startable: me.startable_counts,
+            available: pool,
+            facts: fact,
+            valueOf,
+            rosterSpots: Array.isArray(lg.roster_positions) ? lg.roster_positions.length : null,
+            // The same recent weeks the seller line reads, so a veteran who lost his job is the drop.
+            recentOf: recentProductionReader({ matchupsByWeek, throughWeek: resultsWeek }),
+            // Sleeper's projections for the next weeks: who will not score (season-ending IR, lost job).
+            projectedOf: await loadProjectedReader({
+              season: args.season,
+              afterWeek: resultsWeek,
+              rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
+            }),
+            onHold: (h) => waiverHolds.push(h),
+            lineupIds: me.starter_player_ids ?? [],
+            stakes: stakes ?? undefined,
+          });
+          waiversChecked = true;
+        }
+      } catch (err) {
+        console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+      }
       const protectedIds = new Set(plan && isBuildPlan(plan.category) ? plan.keep.map((p) => p.id).filter((id): id is string => !!id) : []);
       const week = await weekFor(protectedIds);
       leagues.push({
@@ -447,6 +469,7 @@ export async function buildBriefLeagues(args: {
         waivers,
         waiverHolds,
         waiversChecked,
+        stakes,
         rosteredIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids),
         offseason,
         playersByManager: Object.fromEntries(ctx.snapshot.rosters.map((r) => [managerLabel(r), [...r.player_ids, ...(r.reserve_player_ids ?? []), ...(r.taxi_player_ids ?? [])]])),

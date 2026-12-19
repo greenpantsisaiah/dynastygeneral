@@ -210,7 +210,8 @@ async function main() {
   const { SeasonStrip } = await import("../src/components/league/season-strip");
   const { SeasonPlanCardView } = await import("../src/components/league/season-plan-card");
   const React = await import("react");
-  const { planCardFor } = await import("../src/lib/email/trade-desk/plans");
+  const { planCardFor, leagueOutOfRace } = await import("../src/lib/email/trade-desk/plans");
+  const { goalControlShown } = await import("../src/lib/goals/league-goal");
   const { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } = await import("../src/lib/strategy/posture/season-plan");
   const { playoffPath, outOfTitleRace } = await import("../src/lib/strategy/verdict/playoff-path");
   const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
@@ -739,6 +740,36 @@ async function main() {
         });
         console.log = quiet.log;
         unmute();
+        // Out-of-race stakes (OR38, #833 slice 3, flag league_goal_control on): the three draft-rule states for a team out of
+        // the race, read from the same brief build. Rule results are SYNTHETIC (no draft-order history on main yet).
+        if (sc.name === "playoffs_all_out" || sc.name === "tuesday_results") {
+          const stakeRules = {
+            out_of_race_reverse_record: { rule: "reverse_record", basis: "detected", season: String(Number(ns.season) - 1) },
+            out_of_race_max_points: { rule: "max_points", basis: "detected", season: String(Number(ns.season) - 1) },
+            out_of_race_toilet_bowl_winner: { rule: "toilet_bowl", basis: "detected", season: String(Number(ns.season) - 1), toilet_bowl_order: "winner_first" },
+          } as const;
+          for (const [row, rule] of Object.entries(stakeRules)) {
+            mute();
+            console.log = () => {};
+            const on = await buildBriefLeagues({ username: USERNAME, season: ns.season, nflWeek: wk, seasonType: ns.season_type, logTag: "scenario", now, withCharacter: true, stakes: { enabled: true, ruleOf: async () => rule } });
+            console.log = quiet.log;
+            unmute();
+            for (const l of on.leagues) {
+              const st = l.stakes;
+              if (!st) continue;
+              const carries = l.kind === "dynasty" || l.kind === "keeper";
+              if (st.inRace) {
+                check(`${sc.name} ${row}: ${l.leagueName} in the race has title stakes and no line`, st.stakes === "title" && st.line === null && st.cutBasis === "this_week");
+                continue;
+              }
+              check(`${sc.name} ${row}: ${l.leagueName} (${l.kind}) out of the race has a stakes line, never "counts for nothing"`, !!st.line && !/counts for nothing/.test(st.line), st.line ?? "none");
+              if (!carries) check(`${sc.name} ${row}: ${l.leagueName} (${l.kind}) says nothing about a pick`, !/1st|rookie/.test(st.line ?? ""), st.line ?? "");
+              else if (st.pickDirection === "loss_helps") check(`${sc.name} ${row}: ${l.leagueName} a loss helps: sit_for_pick, the drop is judged on next season`, st.lineup === "sit_for_pick" && st.cutBasis === "next_season");
+              else if (row === "out_of_race_max_points" && st.ruleBasis) check(`${sc.name} ${row}: ${l.leagueName} max points: the lineup moves nothing`, st.lineup === "no_change_needed" && st.pickDirection === "neutral");
+              else if (row === "out_of_race_toilet_bowl_winner" && st.pickDirection === "win_helps") check(`${sc.name} ${row}: ${l.leagueName} winner picks first: a win helps, best lineup`, st.lineup === "best" && st.cutBasis === "this_week");
+            }
+          }
+        }
         if (effect.failLeague) {
           const name = snap.leagues.find((l) => l.league.league_id === effect.failLeague)!.league.name.trim();
           const l = leagues.find((x) => x.leagueId === effect.failLeague);
@@ -956,6 +987,15 @@ async function main() {
           }
           // Eliminated (#265): dynasty and keeper name next season's sells or hold with the
           // date trades reopen; redraft says the season is over; nobody reads "nothing to set".
+          // League goal control (#833): shown for a team out of the bracket, never for one in it, never signed out or on another roster.
+          for (const l of model.leagues) {
+            const k = l.playoff?.status.kind;
+            const out = leagueOutOfRace(l);
+            const outByBracket = k === "eliminated" || k === "consolation";
+            check(`${sc.name}: ${l.leagueName} (${k ?? "no bracket"}) goal control ${outByBracket ? "shows" : "is judged on the plan, not the bracket"}`, !outByBracket || goalControlShown({ signedIn: true, viewingOwnRoster: true, outOfRace: out }));
+            if (k === "alive" || k === "bye" || k === "champion") check(`${sc.name}: ${l.leagueName} (${k}) in the title race gets no goal control`, !goalControlShown({ signedIn: true, viewingOwnRoster: true, outOfRace: out }));
+            check(`${sc.name}: ${l.leagueName} goal control hidden signed out and on another roster`, !goalControlShown({ signedIn: false, viewingOwnRoster: true, outOfRace: out }) && !goalControlShown({ signedIn: true, viewingOwnRoster: false, outOfRace: out }));
+          }
           for (const l of model.leagues) {
             if (l.playoff?.status.kind !== "eliminated") continue;
             const line = l.playoff.line;

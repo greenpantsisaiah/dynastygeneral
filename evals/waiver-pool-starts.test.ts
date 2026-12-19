@@ -120,7 +120,7 @@ async function main() {
     console.log("\n3. A free agent projected 2+ points over a starter is a claim; under 2 is a hold with both numbers");
     const F = (id: string, name: string, position: "QB" | "RB", team = "AAA") => ({ id, name, position, team, injury: null, status: "Active" });
     const facts = new Map([F("q1", "Starter QB", "QB"), F("q2", "Backup QB", "QB"), F("r1", "Bench RB", "RB"), F("fa", "Hot FA", "QB")].map((f) => [f.id, f]));
-    const run = (faPts: number, thisWeekCounts?: boolean) => {
+    const run = (faPts: number, weekCounts?: boolean) => {
       const holds: string[] = [];
       const pts: Record<string, number> = { q1: 18, q2: 10, r1: 6, fa: faPts };
       const claims = waiverClaims({
@@ -129,7 +129,7 @@ async function main() {
         facts: (id) => facts.get(id), valueOf: (id) => ({ q1: 40, q2: 20, r1: 5, fa: 8 })[id],
         projectedOf: (id) => ({ of: 2, weeks: (pts[id] ?? 0) > 0 ? 2 : 0, perWeek: pts[id] ?? 0, next: pts[id] ?? 0 }),
         onHold: (h) => holds.push(h.line),
-        thisWeekCounts,
+        stakes: weekCounts === undefined ? undefined : { weekCounts, active: false, cutBasis: "this_week", cutReason: null },
         lineupIds: ["q1", "r1"],
       });
       return { claims, holds };

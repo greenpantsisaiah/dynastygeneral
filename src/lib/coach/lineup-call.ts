@@ -13,6 +13,7 @@ import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { ctWhen } from "@/lib/email/game-day/lineup";
 import { actionVerb, closeCallShort, closeCallWhy, isCoinFlip, lineupMoves, rowLine, slotName } from "@/lib/email/game-day/panel";
+import { stakesText, type OutOfRaceStakes } from "@/lib/strategy/out-of-race/stakes";
 import { bareSurname } from "@/lib/players/short-name";
 
 export interface CoachLineupCall {
@@ -204,3 +205,14 @@ export function unreadLineupClaim(reply: string, unread: boolean): boolean {
 }
 
 export const UNREAD_LINEUP_CORRECTION = "\n\nCorrection: I could not read your Sleeper lineup this turn, so I cannot say who is starting or that it is set. Open the league's lineup page for the current call.";
+
+/**
+ * Out-of-race stakes on the lineup call (OR38): the same sentence /home's lineup row prints (`rowLine` in panel.ts).
+ * A direction that says the lineup is not the lever replaces the moves; the best direction leads the verdict with the line.
+ */
+export function applyStakesToCall(call: CoachLineupCall, stakes: OutOfRaceStakes | null): CoachLineupCall {
+  const text = stakesText(stakes);
+  if (!text || !stakes) return call;
+  if (stakes.lineup !== "best") return { ...call, verb: "Open", verdict: text, moves: [], locks: null };
+  return { ...call, verdict: `${text} ${call.verdict}`.trim() };
+}
