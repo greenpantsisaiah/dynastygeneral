@@ -24,7 +24,8 @@ export const SAMPLE_TEAM_TYPE_TOP = [
   { name: "Jayden Daniels", age: 25 },
 ];
 
-export function SampleTeamType() {
+/** `names: false` drops the "Top 3" line: the paid ad image names no NFL player (claims steward on #852). */
+export function SampleTeamType({ names = true }: { names?: boolean } = {}) {
   const b = SAMPLE_TEAM_TYPE;
   const of = b.rooms.QB.of;
   return (
@@ -48,7 +49,7 @@ export function SampleTeamType() {
           );
         })}
       </div>
-      <p className="text-xs text-muted-2">Top 3: {SAMPLE_TEAM_TYPE_TOP.map((p) => `${p.name} (${p.age})`).join(", ")}</p>
+      {names && <p className="text-xs text-muted-2">Top 3: {SAMPLE_TEAM_TYPE_TOP.map((p) => `${p.name} (${p.age})`).join(", ")}</p>}
       <BuildMeaning build={b} planMeans={`${planMeans(SAMPLE_TEAM_TYPE_PLAN)} ${planJob(SAMPLE_TEAM_TYPE_PLAN)}`} />
     </article>
   );

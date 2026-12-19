@@ -24,7 +24,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { BUILD_AGE_ORDER, BUILD_COUNT, BUILD_MEANS, BUILD_STAR_ORDER, ageBandOf, buildMeans, buildNameLine, buildShortName, starBandOf } from "../src/lib/strategy/build/bands";
+import { BUILD_AGE_ORDER, BUILD_COUNT, BUILD_MEANS, BUILD_STAR_ORDER, BUILD_AGE_BANDS, BUILD_STAR_BANDS, ageBandOf, buildMeans, buildRead, buildNameLine, buildShortName, starBandOf } from "../src/lib/strategy/build/bands";
 import { PLAN_ORDER, planMeans, planName } from "../src/lib/strategy/posture/plan";
 
 let passed = 0;
@@ -41,9 +41,13 @@ async function main() {
   const lines = cells.map((c) => buildMeans(c));
   check("the engine makes 9 builds (3 age bands by 3 star bands)", BUILD_COUNT === 9 && cells.length === 9);
   check("the engine names 6 plans", PLAN_ORDER.length === 6);
-  check("every build has its own line", new Set(lines).size === 9 && lines.every((l) => l.length > 30 && l.length < 170));
+  check("every build has its own line", new Set(lines).size === 9 && lines.every((l) => l.length > 30 && l.length < 190));
   check("the bands cover every roster: any age and share lands in one of the nine", [[20, 0.2], [25.5, 0.38], [25.6, 0.39], [26.3, 0.43], [26.4, 0.44], [33, 0.8]].every(([a, s]) => !!BUILD_MEANS[ageBandOf(a)]?.[starBandOf(s)]));
-  check("no line gives a plan's order (sell, tank, rebuild, contend)", !/\b(sell|tank|rebuild|contend|trade away)\b/i.test(lines.join(" ")) || lines.filter((l) => /\bsale\b|\btrade\b/.test(l)).length <= 2, lines.filter((l) => /\b(sell|tank|rebuild|contend)\b/i.test(l)).join(" | "));
+  // Stats steward on #852: a build line states the two measurements and nothing else.
+  const beyond = /\b(sell|sale|tank|rebuild|contend|trade|injur|bye|depth|bench|lacks?|centerpiece|win|season|risk|best|good|time|built|decides?)\b/i;
+  check("no line claims more than its two bands measure (no quality, depth, injury, direction or forecast word)", !lines.some((l) => beyond.test(l)), lines.filter((l) => beyond.test(l)).join(" | "));
+  check("every line prints the classifier's own cutoffs and says whose thirds they are", lines.every((l) => /92 rosters we measured/.test(l) && (l.includes(String(BUILD_AGE_BANDS[0])) || l.includes(String(BUILD_AGE_BANDS[1]))) && (l.includes(`${Math.round(BUILD_STAR_BANDS[0] * 100)}%`) || l.includes(`${Math.round(BUILD_STAR_BANDS[1] * 100)}%`))));
+  check("a team at a cutoff never prints a number outside its band", buildRead({ age: 25.34, topShare: 0.434, ageBand: ageBandOf(25.34), starBand: starBandOf(0.434) }).join(" ").includes("Core age 25.4") && buildRead({ age: 25.34, topShare: 0.434, ageBand: ageBandOf(25.34), starBand: starBandOf(0.434) }).join(" ").includes("hold 44%"));
   check("no em dashes, no exclamation points", !/[—!]/.test(lines.join(" ")));
   check("short names read like the build line", buildShortName({ ageBand: "prime", starBand: "stars" }) === "Prime, stars" && buildNameLine({ ageBand: "prime", starBand: "stars", lead: "WR", light: [] }).startsWith("Prime, WR-led, stars"));
 
@@ -93,10 +97,12 @@ async function main() {
       html.includes(me.build.nameLine) &&
       html.includes('id="you"') &&
       html.includes("What it means") &&
-      html.includes(buildMeans(me.build)) &&
+      buildRead(me.build, { age: hasPlan }).every((l) => html.includes(l)) &&
+      (hasPlan || !html.includes("Core age")) &&
+      !beyond.test(buildRead(me.build).join(" ")) &&
       (hasPlan ? !!me.plan && !!me.planMeans && me.planMeans.startsWith(planName(me.plan)) && html.includes(me.planMeans) && html.includes("The plan:") : !me.planMeans && !html.includes("The plan:"));
     if (hasPlan) planTeams++;
-    check(`${s.leagueName} (${s.kind}): the card prints the brief's build, its meaning${hasPlan ? " and the plan's" : ", no plan sentence"}`, ok, `${me.build.nameLine} / ${me.planMeans ?? "no plan"}`);
+    check(`${s.leagueName} (${s.kind}): the card prints the brief's build, its meaning${hasPlan ? " and the plan's" : ", the top-3 share only, no age or plan sentence"}`, ok, `${me.build.nameLine} / ${me.planMeans ?? "no plan"}`);
     const other = s.teams.find((t) => !t.isMe && t.build);
     check(`${s.leagueName}: an opponent's card carries no "What it means"`, !other || !renderToStaticMarkup(<TeamScoutCard t={other} totalTeams={s.totalTeams} />).includes("What it means"));
   }
@@ -108,20 +114,20 @@ async function main() {
   const sample = renderToStaticMarkup(<SampleTeamType />).replace(/&#x27;/g, "'");
   check("the sample is labeled and names a made-up league", sample.includes(copy.TEAM_TYPE_SAMPLE_LABEL) && sample.includes(SAMPLE_TEAM_TYPE_LEAGUE.leagueName));
   check("the sample's build line is the app's own", SAMPLE_TEAM_TYPE.nameLine === buildNameLine(SAMPLE_TEAM_TYPE) && sample.includes(SAMPLE_TEAM_TYPE.nameLine));
-  check("the sample prints the build's and the plan's meaning from the engine", sample.includes(buildMeans(SAMPLE_TEAM_TYPE)) && sample.includes(planMeans(SAMPLE_TEAM_TYPE_PLAN)));
+  check("the sample prints the build's and the plan's meaning from the engine", buildRead(SAMPLE_TEAM_TYPE).every((l) => sample.includes(l)) && sample.includes(planMeans(SAMPLE_TEAM_TYPE_PLAN)));
   check("the sample's rooms agree with its build line", SAMPLE_TEAM_TYPE.lead === "WR" && SAMPLE_TEAM_TYPE.rooms.WR.level === "elite" && SAMPLE_TEAM_TYPE.light.join() === "TE");
   const real = ["izzydabomb", ...scouts.map((s) => s.leagueName), ...scouts.flatMap((s) => s.teams.map((t) => t.label))];
   check("the sample names no real league or manager from the snapshot", !real.some((n) => n.length > 3 && sample.includes(n)));
   const page = readFileSync("src/app/team-type/page.tsx", "utf8");
   check("the form comes before the sample, and opens the result at your team", page.indexOf("<ScoutUsernameForm") < page.indexOf("<SampleTeamType />") && page.includes('hash="you"'));
-  check("the page prints the nine lines and six plans from the engine, not its own", page.includes("BUILD_MEANS[a][s]") && page.includes("PLAN_ORDER.map") && page.includes("planDefinition(c)") && !/sell depth|window is open/i.test(page));
+  check("the page prints the nine lines and six plans from the engine, not its own", page.includes("BUILD_MEANS[a][s]") && page.includes("AGE_BAND_RANGE[a]") && page.includes("STAR_BAND_RANGE[s]") && page.includes("PLAN_ORDER.map") && page.includes("planDefinition(c)") && !/sell depth|window is open|\b25\.\d|\b4\d%/i.test(page));
   check("the result card and the landing share one meaning component", readFileSync("src/components/landing/sample-team-type.tsx", "utf8").includes("<BuildMeaning") && readFileSync("src/components/scout/league-scout-view.tsx", "utf8").includes("<BuildMeaning"));
   check("the sitemap lists the page", readFileSync("src/app/sitemap.ts", "utf8").includes("/team-type"));
 
   console.log("4. Copy and claims");
   const reg = readFileSync("docs/team/claims-register.md", "utf8");
   const row = (id: string) => reg.split("\n").find((l) => l.startsWith(`| ${id} |`)) ?? "";
-  check("the subhead prints the engine's counts", copy.TEAM_TYPE_SUBHEAD.includes("one of 9 builds") && copy.TEAM_TYPE_SUBHEAD.includes("one of 6 plans"));
+  check("the subhead prints the engine's counts", copy.TEAM_TYPE_SUBHEAD.includes("sort into 9 builds") && copy.TEAM_TYPE_SUBHEAD.includes("one of 6 plans"));
   check("C-073 is the landing headline and subhead", row("C-073").includes(`${copy.TEAM_TYPE_HEADLINE} ${copy.TEAM_TYPE_SUBHEAD}`));
   check("C-074 carries every build line verbatim", lines.every((l) => row("C-074").includes(l)), lines.filter((l) => !row("C-074").includes(l)).join(" | "));
   check("C-075 carries every ad line verbatim", copy.TEAM_TYPE_ADS.every((a) => row("C-075").includes(a.headline) && row("C-075").includes(a.primary)));

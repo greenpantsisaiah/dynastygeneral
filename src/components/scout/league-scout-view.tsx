@@ -9,7 +9,7 @@
  */
 
 import type { LeagueScout, ScoutTeam } from "@/lib/scout/league-scout";
-import { BUILD_POSITIONS, ROOM_CHIP_CLASS, ROOM_WORD, buildMeans, type TeamBuild } from "@/lib/strategy/build/bands";
+import { BUILD_POSITIONS, ROOM_CHIP_CLASS, ROOM_WORD, buildRead, type TeamBuild } from "@/lib/strategy/build/bands";
 import { ordinal, planName } from "@/lib/strategy/posture/plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { draftFirstLine, type OffseasonRead } from "@/lib/scout/offseason";
@@ -85,16 +85,17 @@ function Chips({ t, thisSeason }: { t: ScoutTeam; thisSeason?: boolean }) {
 }
 
 /**
- * "What it means" under your own build (the /team-type promise, 2026-12-19): the build's line from
- * `buildMeans` (bands.ts) and, in dynasty and keeper leagues, the plan's meaning and job (ScoutTeam.planMeans).
+ * "What it means" under your own build (the /team-type promise, 2026-12-19): the team's own two measurements
+ * from `buildRead` (bands.ts) and, in dynasty and keeper leagues, the plan's meaning and job
+ * (ScoutTeam.planMeans). With no plan (redraft, best ball) the age sentence is dropped: nothing carries over.
  */
-export function BuildMeaning({ build, planMeans }: { build: { ageBand: TeamBuild["ageBand"]; starBand: TeamBuild["starBand"] }; planMeans: string | null }) {
+export function BuildMeaning({ build, planMeans }: { build: Pick<TeamBuild, "age" | "topShare" | "ageBand" | "starBand">; planMeans: string | null }) {
   return (
     <div data-testid="build-meaning" className="mt-1 flex flex-col gap-2 border-t border-border-soft pt-3">
       <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">{TEAM_TYPE_MEANS_TITLE}</p>
       <p className="text-sm leading-snug text-foreground">
         <span className="mr-1.5 font-semibold">The build:</span>
-        {buildMeans(build)}
+        {buildRead(build, { age: !!planMeans }).join(" ")}
       </p>
       {planMeans && (
         <p className="text-sm leading-snug text-foreground">

@@ -5,7 +5,7 @@
  *
  * Each public line is a row in docs/team/claims-register.md: C-073 the
  * landing headline + subhead and the count of builds, C-074 the nine build
- * lines (BUILD_MEANS in strategy/build/bands.ts), C-075 the ad lines.
+ * lines (BUILD_MEANS and buildRead in strategy/build/bands.ts), C-075 the ad lines.
  * evals/team-type.test.tsx fails when a line and its row disagree, and when
  * the counts printed here drift from what the engine produces. Client-safe.
  */
@@ -19,7 +19,7 @@ export const PLAN_COUNT = PLAN_ORDER.length;
 
 export const TEAM_TYPE_TICKER = "Dynasty and keeper leagues on Sleeper";
 export const TEAM_TYPE_HEADLINE = "What kind of dynasty team do you actually have?";
-export const TEAM_TYPE_SUBHEAD = `Every roster is one of ${BUILD_COUNT} builds. Every dynasty team is on one of ${PLAN_COUNT} plans. Type your Sleeper username and see which ones are yours, next to every team in your league.`;
+export const TEAM_TYPE_SUBHEAD = `Rosters sort into ${BUILD_COUNT} builds. Every dynasty team is on one of ${PLAN_COUNT} plans. Type your Sleeper username and see which ones are yours, next to every team in your league.`;
 /** The button opens the scouted league at your own team's card (CTA promise rule). */
 export const TEAM_TYPE_BUTTON = "Name my team";
 
@@ -27,10 +27,11 @@ export const TEAM_TYPE_MEANS_TITLE = "What it means";
 export const TEAM_TYPE_SAMPLE_LABEL = "Sample · made-up league";
 
 export const TEAM_TYPE_BUILDS_HEADING = `The ${BUILD_COUNT} builds`;
-export const TEAM_TYPE_BUILDS_INTRO = "Two questions sort every roster: how old is the core, and how much of the value sits in the top 3 players.";
+export const TEAM_TYPE_BUILDS_INTRO = "Two measurements sort a roster: how old the core is, and how much of the value sits in the top 3 players.";
 export const TEAM_TYPE_PLANS_HEADING = `The ${PLAN_COUNT} plans`;
 export const TEAM_TYPE_PLANS_INTRO = "The build is what you have. The plan is what to do with it, read from where you rank in your own league in roster value and future picks.";
 export const TEAM_TYPE_MAP_HEADING = "And where every team in your league lands";
+export const TEAM_TYPE_BOTTOM_LINK = "Back up to the username box";
 export const TEAM_TYPE_CLOSE_HEADING = "Which one is yours?";
 
 /**
@@ -41,7 +42,7 @@ export const TEAM_TYPE_ADS = [
   {
     content: "nine",
     headline: `There are ${BUILD_COUNT} kinds of dynasty team. Which one is yours?`,
-    primary: `Every dynasty roster sorts into one of ${BUILD_COUNT} builds, by how old its core is and how much of its value sits in its top 3 players. Type your Sleeper username and see yours.`,
+    primary: `Dynasty rosters sort into ${BUILD_COUNT} builds, by how old the core is and how much of the value sits in the top 3 players. Type your Sleeper username and see yours.`,
   },
   {
     content: "plan",
