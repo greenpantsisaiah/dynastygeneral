@@ -116,7 +116,7 @@ async function main() {
 
   console.log("3. The landing");
   const copy = await import("../src/lib/landing/team-type-copy");
-  const { SampleTeamType, SAMPLE_TEAM_TYPE, SAMPLE_TEAM_TYPE_PLAN, SAMPLE_TEAM_TYPE_LEAGUE } = await import("../src/components/landing/sample-team-type");
+  const { SampleTeamType, SAMPLE_TEAM_TYPE, SAMPLE_TEAM_TYPE_PLAN, SAMPLE_TEAM_TYPE_LEAGUE, sampleTeamTypeTop } = await import("../src/components/landing/sample-team-type");
   const sample = renderToStaticMarkup(<SampleTeamType />).replace(/&#x27;/g, "'");
   check("the sample is labeled and names a made-up league", sample.includes(copy.TEAM_TYPE_SAMPLE_LABEL) && sample.includes(SAMPLE_TEAM_TYPE_LEAGUE.leagueName));
   check("the sample's build line is the app's own", SAMPLE_TEAM_TYPE.nameLine === buildNameLine(SAMPLE_TEAM_TYPE) && sample.includes(SAMPLE_TEAM_TYPE.nameLine));
@@ -142,6 +142,10 @@ async function main() {
   check("no copy promises an email, and none says real about a made-up team", !/\bemail|brief|every week|weekly\b/i.test(allCopy) && !/\breal\b/i.test(allCopy));
   check("no em dashes or exclamation points in the copy", !/[—!]/.test(allCopy));
   check("ad URLs land on /team-type with the campaign tags", copy.TEAM_TYPE_ADS.map((a) => a.content).join() === "nine,plan,card" && copy.TEAM_TYPE_ADS.every((a) => copy.teamTypeAdUrl(a.content) === `https://www.dynastygeneral.app/team-type?utm_source=meta&utm_medium=paid&utm_campaign=team-type-1&utm_content=${a.content}`));
+
+  const at = (iso: string) => sampleTeamTypeTop(new Date(iso)).find((p) => p.name === "Jayden Daniels")?.age;
+  check("sample ages come from birth dates: Jayden Daniels is 25 the day before his birthday, 26 on it", at("2026-12-17T12:00:00Z") === 25 && at("2026-12-18T12:00:00Z") === 26, `${at("2026-12-17T12:00:00Z")}/${at("2026-12-18T12:00:00Z")}`);
+  check("sample ages are whole years over a full year (Chase 26 on 2026-12-19, 27 on 2027-03-01)", sampleTeamTypeTop(new Date("2026-12-19T12:00:00Z"))[0].age === 26 && sampleTeamTypeTop(new Date("2027-03-01T12:00:00Z"))[0].age === 27);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
