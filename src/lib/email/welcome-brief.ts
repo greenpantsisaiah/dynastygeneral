@@ -27,6 +27,7 @@ import { founderProCheckoutHref, founderProPitch } from "@/lib/billing/founder-p
 import { FOUNDER_REPLY } from "@/lib/voice/reply-ask";
 import { countNoun } from "@/lib/voice/count-noun";
 import type { LineupDesk } from "@/lib/email/game-day/panel";
+import { lineupPageHref } from "@/lib/email/game-day/links";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { tagEmailLinks } from "@/lib/email/link-source";
 
@@ -178,6 +179,8 @@ export interface WelcomeBriefArgs {
    * regular season or when the read failed (the email still sends).
    */
   lineups?: LineupDesk | null;
+  /** Sleeper username, for the lineup page link (`lineupPageHref`). */
+  username?: string;
 }
 
 /** One team's lineup call this week, as /home's lineup card prints it beside the league's button. */
@@ -185,12 +188,14 @@ export interface WeekCall {
   verb: "Fix" | "Check" | "Set";
   when: string;
   verdict: string;
+  /** Why each change, one plain fact per move (the Game Day email's reason). Changes only. */
+  why?: string[];
 }
 
 /** Per league, this week's lineup call: changes and checks first, then "nothing to change" verdicts. */
 export function weekCalls(desk: LineupDesk | null | undefined): Map<string, WeekCall> {
   const out = new Map<string, WeekCall>();
-  for (const r of desk?.rows ?? []) out.set(r.leagueId, { verb: r.verb, when: r.when, verdict: r.verdict });
+  for (const r of desk?.rows ?? []) out.set(r.leagueId, { verb: r.verb, when: r.when, verdict: r.verdict, why: r.verb === "Fix" ? desk?.whys?.[r.leagueId] : undefined });
   for (const r of desk?.settledRows ?? []) if (!out.has(r.leagueId)) out.set(r.leagueId, { verb: r.verb, when: r.when, verdict: r.verdict });
   return out;
 }
@@ -266,7 +271,7 @@ export function weekCallLabel(c: WeekCall): string {
 
 function callLine(c: WeekCall | undefined): string {
   if (!c) return "";
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background-color:${c.verb === "Fix" ? C.amberBg : "#F6F3EC"};border-radius:8px;"><tr><td style="padding:10px 12px;">${kicker(esc(weekCallLabel(c)), c.verb === "Fix" ? C.amber : C.mute)}<div style="margin-top:4px;font:${c.verb === "Fix" ? 600 : 400} 14px/1.5 ${SANS};color:${C.ink};">${esc(c.verdict)}</div></td></tr></table>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background-color:${c.verb === "Fix" ? C.amberBg : "#F6F3EC"};border-radius:8px;"><tr><td style="padding:10px 12px;">${kicker(esc(weekCallLabel(c)), c.verb === "Fix" ? C.amber : C.mute)}<div style="margin-top:4px;font:${c.verb === "Fix" ? 600 : 400} 14px/1.5 ${SANS};color:${C.ink};">${esc(c.verdict)}</div>${c.why?.length ? `<div style="margin-top:4px;font:13px/1.5 ${SANS};color:${C.ink2};">${esc(c.why.join(" "))}</div>` : ""}</td></tr></table>`;
 }
 
 function tileHtml(t: TeamTile, first: boolean, call?: WeekCall): string {
@@ -315,12 +320,13 @@ const WHY = "You get this because you signed up for the Dynasty General weekly b
  */
 function introLine(n: number, shown: TeamTile[], hasCall: boolean, hasLineups = false): string {
   const one = n === 1;
-  const parts = [`Where ${one ? "your team stands" : "each team stands"} right now`];
+  const parts = [`${one ? "Your team's" : "Each team's"} record and title chances`];
   const best = shown.some((t) => t.best);
   const thin = shown.some((t) => t.thinnest);
   if (best || thin) parts.push(best && thin ? "its best and thinnest rooms" : best ? "its best room" : "its thinnest room");
   if (shown.some((t) => rivalSentence(t))) parts.push("the rival to watch");
-  if (shown.some((t) => t.game)) parts.push(`this week's playoff ${shown.filter((t) => t.game).length === 1 ? "game" : "games"}`);
+  // t.game is a bracket line (a game, a bye or a consolation game), so name the bracket, never "playoff game" (design-qa on #832).
+  if (shown.some((t) => t.game)) parts.push(one ? "where it sits in this week's playoffs" : "where each sits in this week's playoffs");
   const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}` : parts.join(" and ");
   return [`${list}.`, hasLineups ? "Under each team with a lineup decision: this week's call." : null, hasCall ? "Then the first call worth making." : null, one ? "The full read, with the three analysts, is on your home page." : "The full read, with every league and the three analysts, is on your home page."]
     .filter(Boolean)
@@ -351,15 +357,26 @@ export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
 
-  const headline = n === 0 ? "No Sleeper leagues found yet" : changes > 0 ? `${countNoun(changes, "lineup change")} to make this week` : whereYourTeamsStand(n);
+  const headline =
+    n === 0
+      ? "No Sleeper leagues found yet"
+      : changes > 0
+        ? `${countNoun(changes, "lineup change")} to make this week`
+        : a.lineups
+          ? "No lineup changes this week"
+          : whereYourTeamsStand(n);
   const sub = n === 0 ? "Join or connect a Sleeper league and the first read lands on your home page." : introLine(n, shown, !!firstCall, calls.size > 0);
-  const heroCta = n === 0 ? "Connect Sleeper" : calls.size > 0 ? "Set your lineups" : "Open your home";
+  // The button opens what it names (design-qa on #832, OR31): one change opens that league's lineup page.
+  const fixLeagues = [...calls].filter(([, c]) => c.verb === "Fix").map(([id]) => id);
+  const heroCta = n === 0 ? "Connect Sleeper" : changes === 1 ? "Open this lineup" : changes > 1 ? `See your ${changes} lineup changes` : "Open your home";
+  const heroHref =
+    n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : changes === 1 && fixLeagues.length === 1 && a.username ? lineupPageHref(a.appUrl.replace(/\/$/, ""), fixLeagues[0], a.username) : home;
 
   // ---------- HTML ----------
   const hero = card(`${kicker([a.ownerName, "Welcome"].filter(Boolean).map(esc).join(" · "))}
 ${h(esc(headline), 27)}
 ${p(esc(sub), 15)}
-<div style="margin-top:14px;">${button(heroCta, n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : home)}</div>`, C.gold);
+<div style="margin-top:14px;">${button(heroCta, heroHref)}</div>`, C.gold);
   const teams = shown.length
     ? card(`${kicker(shown.length === 1 ? "Your team" : "Your teams · best chance to win first")}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${shown.map((t, i) => tileHtml(t, i === 0, calls.get(t.leagueId))).join("")}</table>
@@ -385,7 +402,7 @@ ${hero}${teams}${call}${founder}
 
   // ---------- text ----------
   const out: string[] = ["DYNASTY GENERAL · YOUR FIRST READ (BETA)", ""];
-  out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${heroCta}: ${n === 0 ? `${a.appUrl.replace(/\/$/, "")}/connect` : home}`, "");
+  out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${heroCta}: ${heroHref}`, "");
   if (shown.length) {
     out.push(shown.length === 1 ? "YOUR TEAM" : "YOUR TEAMS · BEST CHANCE TO WIN FIRST");
     for (const t of shown) {
@@ -395,7 +412,7 @@ ${hero}${teams}${call}${founder}
       else if (t.title) out.push(`  Win the league: ${t.title.label}.`);
       if (t.game) out.push(`  ${t.game}`);
       const c = calls.get(t.leagueId);
-      if (c) out.push(`  ${weekCallLabel(c)}: ${c.verdict}`);
+      if (c) out.push(`  ${weekCallLabel(c)}: ${c.verdict}${c.why?.length ? ` ${c.why.join(" ")}` : ""}`);
       const nr = roomsNotInNote(t);
       const rooms = [nr.best ? `Strongest ${room(nr.best)}` : null, nr.thinnest ? `Thinnest ${room(nr.thinnest)}` : null].filter(Boolean).join(". ");
       if (rooms) out.push(`  ${rooms}.`);

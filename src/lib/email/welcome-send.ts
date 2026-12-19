@@ -202,6 +202,7 @@ export function composeWelcomeFromLeagues(args: {
     leagues: args.leagues,
     items,
     lineups: args.lineups ?? null,
+    username: args.username,
     appUrl: args.appUrl,
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,

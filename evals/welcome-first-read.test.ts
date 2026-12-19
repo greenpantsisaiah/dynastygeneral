@@ -73,7 +73,11 @@ async function main() {
     if ((desk?.count ?? 0) > 0) {
       check("the headline leads with the number of lineup changes", w.text.includes(`${desk!.count} lineup change${desk!.count === 1 ? "" : "s"} to make this week`));
       check("the subject leads with the number and names the first move", /^\d+ lineup changes? this week\. First: /.test(w.subject), w.subject);
-      check("the hero button says what it does", w.html.includes(">Set your lineups<"));
+      check("the hero button names the changes and opens them (OR31)", desk!.count === 1 ? w.html.includes(">Open this lineup<") && /\/lineup\//.test(w.html) : w.html.includes(`>See your ${desk!.count} lineup changes<`));
+      for (const r of desk!.rows.filter((x) => x.verb === "Fix")) {
+        const why = desk!.whys?.[r.leagueId] ?? [];
+        check(`${r.leagueName.trim()}: the change prints with its reason (OR2)`, why.length > 0 && why.every((y) => w.text.includes(y)), why.join(" | "));
+      }
     }
 
     // 2. Prompt: no reply ask, the founder line instead.
@@ -105,6 +109,13 @@ async function main() {
       resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now,
     });
     check("no desk: still a clean email that opens on where the teams stand", none.lint.length === 0 && /Where your \d+ teams stand/.test(none.text) && !none.text.includes("This week ·"));
+    // The headline is never restated as the first sentence (design-qa on #832, OR6), alone or together.
+    for (const e of [w, none, ...built.leagues.map((l) => compose([l]))]) {
+      const lines = e.text.split("\n");
+      const hi = lines.findIndex((x) => /^(Where your|No lineup changes|\d+ lineup change)/.test(x));
+      check(`headline "${lines[hi]}" is not restated in the next line`, hi >= 0 && !lines[hi + 1]?.startsWith(lines[hi].split(" ").slice(0, 3).join(" ")), lines[hi + 1]);
+      check("the intro never calls a bye or consolation a playoff game", !/this week's playoff games?\b/.test(e.text));
+    }
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);
