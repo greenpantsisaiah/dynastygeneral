@@ -21,6 +21,8 @@
  */
 
 import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
+import { loadLeagueScout, type LeagueScout } from "@/lib/scout/league-scout";
+import { buildWelcomeReads } from "@/lib/email/welcome-read";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
@@ -158,9 +160,26 @@ export async function buildWelcomeBrief(args: {
       ? loadLineupDesk({ username: args.username, season: nfl.season, week: nfl.week, logTag: `${args.logTag}:lineups`, now })
       : Promise.resolve(null),
   ]);
+  // Every team in each dynasty or keeper league (plans, your rooms, the
+  // offseason read): the characterize-first cards (welcome-read.ts). A league
+  // whose scout fails still gets its card from the brief facts.
+  const scouts = new Map<string, LeagueScout | null>();
+  await Promise.all(
+    leagues
+      .filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan)
+      .map(async (l) => {
+        try {
+          const r = await loadLeagueScout({ username: args.username, leagueId: l.leagueId, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, seasonStartDate: nfl.season_start_date ?? null, now });
+          scouts.set(l.leagueId, r.ok ? r.scout : null);
+        } catch (err) {
+          console.error(`[${args.logTag}:scout]`, l.leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+          scouts.set(l.leagueId, null);
+        }
+      }),
+  );
   // No pitch for a seat nobody can buy: checkout refuses a full set (409), so the email must not invite it (claims steward on #749).
   const soldOut = founderProOpen() ? await founderProSoldOut().catch(() => false) : false;
-  return composeWelcomeFromLeagues({ ...args, leagues, lineups, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut });
+  return composeWelcomeFromLeagues({ ...args, leagues, lineups, scouts, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut });
 }
 
 /**
@@ -185,6 +204,10 @@ export function composeWelcomeFromLeagues(args: {
   now: Date;
   /** Pitch Founder Pro: on sale and seats left. Defaults to `founderProOpen()` (the send path also checks seats). */
   founderPro?: boolean;
+  /** Each dynasty or keeper league's scout (`loadLeagueScout`), for the characterize-first cards. Omitted: no cards. */
+  scouts?: Map<string, LeagueScout | null>;
+  /** Map-image signing key override (tests); defaults to the env secret. */
+  mapKey?: string | null;
 }): ComposedWelcome {
   const ownerName = briefOwnerName(args.displayName, args.username);
   const model = buildTradeDeskModel({
@@ -208,6 +231,8 @@ export function composeWelcomeFromLeagues(args: {
     mailingAddress: args.mailingAddress,
     preview: args.preview,
     founderPro: args.founderPro ?? founderProOpen(),
+    reads: args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey) : undefined,
+    season: args.season,
   });
 }
 

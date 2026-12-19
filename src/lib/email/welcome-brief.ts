@@ -30,11 +30,14 @@ import type { LineupDesk } from "@/lib/email/game-day/panel";
 import { lineupPageHref } from "@/lib/email/game-day/links";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { tagEmailLinks } from "@/lib/email/link-source";
+import { PLAN_COLOR, WELCOME_RESEARCH, type WelcomeRead } from "@/lib/email/welcome-read";
+import type { PostureCategory } from "@/lib/strategy/posture/types";
+const PLAN_COLOR_OF = (c: PostureCategory) => PLAN_COLOR[c];
 
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-18.welcome11${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-19.welcome12${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -181,6 +184,14 @@ export interface WelcomeBriefArgs {
   lineups?: LineupDesk | null;
   /** Sleeper username, for the lineup page link (`lineupPageHref`). */
   username?: string;
+  /**
+   * The characterize-first reads (welcome-read.ts), one per dynasty or keeper
+   * league. When any exist the email leads with them (Isaiah 2026-12-19);
+   * a reader with only one-season leagues gets the team tiles as before.
+   */
+  reads?: WelcomeRead[];
+  /** Season, for the Coach link. */
+  season?: string;
 }
 
 /** One team's lineup call this week, as /home's lineup card prints it beside the league's button. */
@@ -309,6 +320,165 @@ ${verdict}
   );
 }
 
+
+// ---------- characterize-first reads (welcome12, Isaiah 2026-12-19) ----------
+// Every claim is a picture from the product's own visual system (league dots,
+// the builds map, rank bars, room chips, the plan mix, the age-peak strip, the
+// pick strip), with one caption line. Tables and an image only: Gmail strips SVG.
+const ROOM_BG: Record<string, [string, string]> = { elite: ["#047857", "#FFFFFF"], strong: ["#D1FAE5", "#064E3B"], middle: ["#F1EEE8", "#57534E"], light: ["#FEE2E2", "#991B1B"] };
+const dotHtml = (color: string, size = 10) =>
+  `<span style="display:inline-block;width:${size}px;height:${size}px;border-radius:${size / 2}px;background-color:${color};vertical-align:middle;"></span>`;
+const planChip = (r: WelcomeRead) =>
+  `<span style="display:inline-block;font-family:${SANS};font-size:12px;font-weight:700;line-height:1;padding:6px 9px;border-radius:999px;color:#FFFFFF;background-color:${r.plan.color};white-space:nowrap;">${esc(r.plan.name)}</span>`;
+const greyChip = (t: string) =>
+  `<span style="display:inline-block;font-family:${SANS};font-size:12px;font-weight:600;line-height:1;padding:6px 9px;border-radius:999px;color:${C.ink};background-color:#F1EEE8;white-space:nowrap;margin:0 4px 4px 0;">${esc(t)}</span>`;
+const secLabel = (t: string) => `<div style="margin-top:16px;">${kicker(esc(t))}</div>`;
+
+function rankBarHtml(label: string, rank: number, n: number, color: string): string {
+  const cells = Array.from({ length: n }, (_, i) => `<td height="10" style="height:10px;font-size:0;line-height:0;background-color:${i + 1 === rank ? color : "#E8E3D9"};border-right:2px solid #FFFFFF;">&nbsp;</td>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;"><tr><td style="font:13px ${SANS};color:${C.ink2};">${esc(label)}</td><td align="right" style="font:700 13px ${SANS};color:${C.ink};">${esc(`${ordinal(rank)} of ${n}`)}</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>`;
+}
+
+function roomsHtml(r: WelcomeRead): string {
+  if (!r.rooms) return "";
+  const cells = r.rooms
+    .map((x) => {
+      const [bg, fg] = ROOM_BG[x.level] ?? ROOM_BG.middle;
+      return `<td width="25%" align="center" bgcolor="${bg}" style="background-color:${bg};border:3px solid #FFFFFF;border-radius:8px;padding:7px 0;font-family:${SANS};color:${fg};"><div style="font-size:12px;font-weight:700;">${x.pos}</div><div style="font-size:12px;">${esc(ordinal(x.rank))}</div></td>`;
+    })
+    .join("");
+  return `${secLabel(`Your rooms against the league`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>`;
+}
+
+function mixHtml(r: WelcomeRead): string {
+  if (!r.mix) return "";
+  const total = r.mix.reduce((s, m) => s + m.count, 0);
+  const cells = r.mix
+    .map((m) => {
+      const color = PLAN_COLOR_OF(m.category);
+      return `<td width="${Math.round((m.count / total) * 100)}%" align="center" bgcolor="${color}" style="background-color:${color};padding:6px 0;font:700 12px ${SANS};color:#FFFFFF;${m.mine ? `border:3px solid ${C.ink};` : ""}">${m.count}</td>`;
+    })
+    .join("");
+  const legend = r.mix
+    .map((m) => `<span style="white-space:nowrap;margin-right:10px;">${dotHtml(PLAN_COLOR_OF(m.category), 8)} ${esc(m.name)}${m.mine ? " (you)" : ""}</span>`)
+    .join(" ");
+  return `${secLabel(`The ${r.teams} teams by plan`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table><div style="margin-top:5px;font:12px/1.7 ${SANS};color:${C.ink2};">${legend}</div>`;
+}
+
+const AGE_LO = 21;
+const AGE_HI = 34;
+function ageStripHtml(rc: Extract<WelcomeRead["research"], { id: "rb_age" | "wr_age" }>): string {
+  const years = Array.from({ length: AGE_HI - AGE_LO + 1 }, (_, i) => AGE_LO + i);
+  const row = (pl: { name: string; age: number; past: boolean }) => {
+    const age = Math.max(AGE_LO, Math.min(AGE_HI, Math.round(pl.age)));
+    const cells = years
+      .map((y) => {
+        const peak = y >= rc.lo && y <= rc.hi;
+        const here = y === age;
+        const bg = here ? (pl.past ? "#DC2626" : C.ink) : peak ? "#DCFCE7" : "#F1EEE8";
+        return `<td height="14" style="height:14px;font-size:0;line-height:0;background-color:${bg};border-right:1px solid #FFFFFF;${here ? "border-radius:7px;" : ""}">&nbsp;</td>`;
+      })
+      .join("");
+    return `<tr><td width="34%" style="padding:3px 6px 3px 0;font:12px ${SANS};color:${pl.past ? "#991B1B" : C.ink};white-space:nowrap;overflow:hidden;">${esc(pl.name)}, ${Math.round(pl.age)}</td><td style="padding:3px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>${cells}</tr></table></td></tr>`;
+  };
+  const axis = years.map((y) => `<td style="font:10px ${SANS};color:${C.mute};text-align:center;">${y % 3 === 0 ? y : ""}</td>`).join("");
+  return `<div style="font:11px ${SANS};color:#166534;">Green: the ${rc.pos} peak window, ${rc.lo} to ${rc.hi}. Red dot: past it.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;">${rc.players.map(row).join("")}<tr><td></td><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>${axis}</tr></table></td></tr></table>`;
+}
+
+function roundsHtml(color: string): string {
+  const rows = WELCOME_RESEARCH.wr_round.rows
+    .map((x, i) => `<tr><td width="30%" style="padding:3px 6px 3px 0;font:12px ${SANS};color:${C.ink};">${esc(x.label)}</td><td style="padding:3px 0;"><table role="presentation" width="${Math.round(x.pct * 250)}%" cellpadding="0" cellspacing="0"><tr><td height="12" bgcolor="${i === 0 ? color : "#D6CFC2"}" style="height:12px;font-size:0;line-height:0;background-color:${i === 0 ? color : "#D6CFC2"};border-radius:3px;">&nbsp;</td></tr></table></td><td width="44" align="right" style="font:700 12px ${SANS};color:${C.ink};">${(x.pct * 100).toFixed(1)}%</td></tr>`)
+    .join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>`;
+}
+
+function researchHtml(r: WelcomeRead): string {
+  const rc = r.research;
+  if (!rc) return "";
+  const src = WELCOME_RESEARCH[rc.id];
+  const pic = rc.id === "wr_round" ? roundsHtml(r.dot) : ageStripHtml(rc);
+  return `${secLabel("What the research says")}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;background-color:#F8F6F1;border-radius:8px;"><tr><td style="padding:12px;">${pic}${p(esc(r.researchRepeat ? rc.mine : `${src.claim} ${rc.mine}`), 13, C.ink, 8)}${p(esc(r.researchRepeat ? "Same study as above." : src.source), 11, C.mute, 4)}</td></tr></table>`;
+}
+
+function firstsHtml(r: WelcomeRead): string {
+  if (!r.firsts) return "";
+  const cells = r.firsts.cells
+    .map((c) => {
+      const bg = c.mine === "yes" ? r.dot : c.mine === "maybe" ? "#E8D9C4" : "#F1EEE8";
+      const fg = c.mine === "yes" ? "#FFFFFF" : c.mine === "maybe" ? C.ink : C.mute;
+      return `<td align="center" style="background-color:${bg};border-right:2px solid #FFFFFF;padding:6px 0;font:700 10px ${SANS};color:${fg};">${c.slot}</td>`;
+    })
+    .join("");
+  return `${secLabel(`Your ${r.firsts.season} 1sts, by current standings`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
+}
+
+function moveHtml(r: WelcomeRead): string {
+  if (!r.move) return "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr><td width="4" bgcolor="${C.amber}" style="background-color:${C.amber};font-size:0;">&nbsp;</td><td style="padding:2px 0 2px 12px;">${kicker(esc(r.move.when ? `The move · ${r.move.when}` : "The move"), C.amber)}${p(esc(r.move.text), 14, C.ink, 5)}</td></tr></table>`;
+}
+
+function readButtons(r: WelcomeRead, a: WelcomeBriefArgs): string {
+  const app = a.appUrl.replace(/\/$/, "");
+  const q = new URLSearchParams({ ...(a.username ? { username: a.username } : {}) });
+  const ask = new URLSearchParams({ ...(a.username ? { username: a.username } : {}), ...(a.season ? { season: a.season } : {}), ask: `What kind of team am I building in ${r.leagueName.trim().replace(/\.+$/, "")}, and what should I do next?` });
+  const coach = `${app}/leagues/${encodeURIComponent(r.leagueId)}/coach?${ask}`;
+  const league = `${app}/leagues/${encodeURIComponent(r.leagueId)}${q.toString() ? `?${q}` : ""}`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr><td bgcolor="${C.ink}" style="background-color:${C.ink};border-radius:6px;"><a href="${esc(coach)}" style="display:inline-block;padding:10px 14px;font-family:${SANS};font-size:13px;font-weight:600;color:#FFFFFF;background-color:${C.ink};border-radius:6px;text-decoration:none;">Ask Coach about this team</a></td><td width="8"></td><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #CFC8BA;border-radius:6px;"><a href="${esc(league)}" style="display:inline-block;padding:9px 14px;font-family:${SANS};font-size:13px;font-weight:600;color:${C.ink};background-color:#FFFFFF;border-radius:6px;text-decoration:none;">Full league</a></td></tr></table>`;
+}
+
+function readCardHtml(r: WelcomeRead, a: WelcomeBriefArgs, call: WeekCall | undefined): string {
+  const app = a.appUrl.replace(/\/$/, "");
+  const map = r.mapQuery
+    ? `<img src="${esc(`${app}/api/img/build-map?${r.mapQuery}`)}" width="400" alt="${esc(r.mapAlt)}" style="display:block;width:100%;max-width:400px;height:auto;margin:12px auto 0;border:1px solid ${C.rule};border-radius:8px;">${p(esc(`Every team in ${r.leagueName.trim()} by core age and how much of its value sits in its top 3.`), 11, C.mute, 4)}`
+    : "";
+  const chips = `<div style="margin-top:10px;">${planChip(r)} ${r.buildLine ? greyChip(r.buildLine) : ""}${r.record ? greyChip(r.record) : ""}</div>`;
+  return card(
+    `<div>${dotHtml(r.dot, 12)} <span style="font-family:${MONO};font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:${C.mute};vertical-align:middle;">${esc(r.leagueName)} · ${r.kind === "keeper" ? "keeper · " : ""}${r.teams} teams</span></div>
+${h(esc(r.headline), 20, 8)}${chips}${map}
+${rankBarHtml("Roster value", r.valueRank, r.teams, r.dot)}${rankBarHtml("Future picks", r.futureRank, r.teams, r.dot)}
+${roomsHtml(r)}${r.firsts ? firstsHtml(r) : mixHtml(r)}${researchHtml(r)}${moveHtml(r)}${callLine(call)}${readButtons(r, a)}`,
+    r.dot,
+  );
+}
+
+function readsHeroHtml(reads: WelcomeRead[]): string {
+  const rows = reads
+    .map((r, i) => `<tr><td valign="top" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${dotHtml(r.dot)} <b style="font:700 15px ${SANS};color:${C.ink};vertical-align:middle;">${esc(r.leagueName)}</b><div style="margin:3px 0 0 16px;font:13px/1.4 ${SANS};color:${C.ink2};">${esc(r.headline)}</div></td><td valign="top" align="right" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${planChip(r)}<div style="margin-top:4px;font:11px ${SANS};color:${C.ink2};white-space:nowrap;">value ${r.valueRank} of ${r.teams} · picks ${r.futureRank} of ${r.teams}</div></td></tr>`)
+    .join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">${rows}</table>${p("Plan comes from where your roster value and future picks rank in that league. Each team is broken down below.", 12, C.mute, 8)}`;
+}
+
+/** "Your 5 dynasty teams: 1 Contender, 2 Patient build, 1 Tank, 1 Middle". */
+export function readsSubject(reads: WelcomeRead[]): string {
+  if (reads.length === 1) {
+    const r = reads[0];
+    return `${r.leagueName.trim()}: ${r.plan.name}, ${ordinal(r.valueRank)} of ${r.teams} in roster value`;
+  }
+  const counts = new Map<string, number>();
+  for (const r of reads) counts.set(r.plan.name, (counts.get(r.plan.name) ?? 0) + 1);
+  return `Your ${reads.length} dynasty teams: ${[...counts].map(([n, c]) => `${c} ${n}`).join(", ")}`;
+}
+
+function readText(r: WelcomeRead, call: WeekCall | undefined): string[] {
+  const out = [`${r.leagueName} (${r.plan.name}${r.record ? `, ${r.record}` : ""})`, `  ${r.headline}.`];
+  if (r.buildLine) out.push(`  Build: ${r.buildLine}.`);
+  out.push(`  Roster value ${ordinal(r.valueRank)} of ${r.teams}. Future picks ${ordinal(r.futureRank)} of ${r.teams}.`);
+  if (r.rooms) out.push(`  Rooms: ${r.rooms.map((x) => `${x.pos} ${ordinal(x.rank)}`).join(", ")}.`);
+  if (r.firsts) out.push(`  ${r.firsts.caption}`);
+  else if (r.mix) out.push(`  The ${r.teams} teams by plan: ${r.mix.map((m) => `${m.count} ${m.name}${m.mine ? " (you)" : ""}`).join(", ")}.`);
+  if (r.research) {
+    const src = WELCOME_RESEARCH[r.research.id];
+    if (r.research.id !== "wr_round") out.push(`  ${r.research.players.map((x) => `${x.name} ${Math.round(x.age)}${x.past ? " (past peak)" : ""}`).join(", ")}.`);
+    else out.push(`  ${WELCOME_RESEARCH.wr_round.rows.map((x) => `${x.label} ${(x.pct * 100).toFixed(1)}%`).join(", ")}.`);
+    out.push(r.researchRepeat ? `  Research: ${r.research.mine} (same study as above)` : `  Research: ${src.claim} ${r.research.mine} (${src.source})`);
+  }
+  if (r.move) out.push(`  The move${r.move.when ? ` (${r.move.when})` : ""}: ${r.move.text}`);
+  if (call) out.push(`  ${weekCallLabel(call)}: ${call.verdict}${call.why?.length ? ` ${call.why.join(" ")}` : ""}`);
+  return out;
+}
+
 const METHOD =
   "Playoff and league-winning chances come from simulated seasons of each league built from this season's scores. They are model estimates with no graded track record yet. Rooms rank each position's starters plus one backup by player value against every team in the league.";
 const WHY = "You get this because you signed up for the Dynasty General weekly brief at dynastygeneral.app.";
@@ -347,7 +517,7 @@ const gameDayLine = "The Game Day email lands Saturday morning with that weekend
 export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const tiles = welcomeTiles(a.leagues);
   const firstCall = pickFirstCall(a.items);
-  const subject = welcomeSubject(tiles, firstCall, a.leagues.length, a.lineups ?? null);
+  const subject = a.reads?.length ? readsSubject(a.reads) : welcomeSubject(tiles, firstCall, a.leagues.length, a.lineups ?? null);
   const home = `${a.appUrl.replace(/\/$/, "")}/home`;
   const calls = weekCalls(a.lineups);
   const shown = shownTiles(tiles, calls);
@@ -382,7 +552,22 @@ ${p(esc(sub), 15)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${shown.map((t, i) => tileHtml(t, i === 0, calls.get(t.leagueId))).join("")}</table>
 ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(hidden.map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
     : "";
-  const call = firstCall ? callHtml(firstCall, a.appUrl) : "";
+  // Characterize-first layout (welcome12): one card per dynasty or keeper league, then one-season leagues.
+  const reads = a.reads ?? [];
+  const useReads = reads.length > 0;
+  const readIds = new Set(reads.map((r) => r.leagueId));
+  const oneSeason = tiles.filter((t) => !readIds.has(t.leagueId));
+  const readsHero = useReads
+    ? card(`${kicker([a.ownerName, "Your first read"].filter(Boolean).map(esc).join(" · "))}
+${h(esc(reads.length === 1 ? "Your dynasty team" : `Your ${reads.length} dynasty teams`), 27)}${readsHeroHtml(reads)}`, C.gold)
+    : "";
+  const readCards = reads.map((r) => readCardHtml(r, a, calls.get(r.leagueId))).join("");
+  const oneSeasonCard = useReads && oneSeason.length
+    ? card(`${kicker(oneSeason.length === 1 ? "Your one-season league" : "Your one-season leagues")}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${oneSeason.map((t, i) => tileHtml(t, i === 0, calls.get(t.leagueId))).join("")}</table>
+${changes > 0 ? `<div style="margin-top:6px;">${button(heroCta, heroHref)}</div>` : ""}`)
+    : "";
+  const call = firstCall && !useReads ? callHtml(firstCall, a.appUrl) : "";
   const closeLines = [FOUNDER_REPLY, briefLine(shown), calls.size > 0 ? gameDayLine : null].filter((x): x is string => !!x);
   const pitch = founderProPitch(n);
   const checkout = founderProCheckoutHref(a.appUrl, pitch.plan);
@@ -396,14 +581,30 @@ ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;t
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.bg};"><tr><td align="center" style="padding:20px 8px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· YOUR FIRST READ · BETA</span></td></tr></table></td></tr>
-${hero}${teams}${call}${founder}
+${useReads ? `${readsHero}${readCards}${oneSeasonCard}` : `${hero}${teams}`}${call}${founder}
 <tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(METHOD)}<br>${valuesCreditHtml(C.mute)}<br>${esc(WHY)} <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
 
   // ---------- text ----------
   const out: string[] = ["DYNASTY GENERAL · YOUR FIRST READ (BETA)", ""];
-  out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${heroCta}: ${heroHref}`, "");
-  if (shown.length) {
+  if (useReads) {
+    out.push([a.ownerName, "Your first read"].filter(Boolean).join(" · "), reads.length === 1 ? "Your dynasty team" : `Your ${reads.length} dynasty teams`, "");
+    for (const r of reads) out.push(`${r.leagueName}: ${r.plan.name}. ${r.headline}. Value ${r.valueRank} of ${r.teams}, picks ${r.futureRank} of ${r.teams}.`);
+    out.push("");
+    for (const r of reads) out.push(...readText(r, calls.get(r.leagueId)), "");
+    if (oneSeason.length) {
+      out.push(oneSeason.length === 1 ? "YOUR ONE-SEASON LEAGUE" : "YOUR ONE-SEASON LEAGUES");
+      for (const t of oneSeason) {
+        out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
+        if (t.note) out.push(`  ${t.note}`);
+        const c = calls.get(t.leagueId);
+        if (c) out.push(`  ${weekCallLabel(c)}: ${c.verdict}${c.why?.length ? ` ${c.why.join(" ")}` : ""}`);
+      }
+      if (changes > 0) out.push(`${heroCta}: ${heroHref}`);
+      out.push("");
+    }
+  } else out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${heroCta}: ${heroHref}`, "");
+  if (shown.length && !useReads) {
     out.push(shown.length === 1 ? "YOUR TEAM" : "YOUR TEAMS · BEST CHANCE TO WIN FIRST");
     for (const t of shown) {
       out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
@@ -423,7 +624,7 @@ ${hero}${teams}${call}${founder}
     if (missing.length) out.push(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`);
     out.push("");
   }
-  if (firstCall) {
+  if (firstCall && !useReads) {
     out.push("YOUR FIRST CALL");
     if (firstCall.kind === "trade") {
       out.push(`${firstCall.league_name ?? ""}${firstCall.deadline_label ? ` · ${firstCall.deadline_label}` : ""}`, firstCall.title);
