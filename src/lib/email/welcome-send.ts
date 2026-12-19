@@ -22,7 +22,8 @@
 
 import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
 import { loadLeagueScout, type LeagueScout } from "@/lib/scout/league-scout";
-import { buildWelcomeReads } from "@/lib/email/welcome-read";
+import { buildWelcomeReads, type WelcomeRead } from "@/lib/email/welcome-read";
+import { MAX_HTML_BYTES } from "@/lib/email/trade-desk/lint";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
@@ -220,7 +221,7 @@ export function composeWelcomeFromLeagues(args: {
     now: args.now,
   });
   const { items } = buildDecisionItems({ model, season: args.season });
-  return composeWelcomeBrief({
+  const compose = (reads: WelcomeRead[] | undefined, readCards?: number) => composeWelcomeBrief({
     ownerName,
     leagues: args.leagues,
     items,
@@ -231,10 +232,31 @@ export function composeWelcomeFromLeagues(args: {
     mailingAddress: args.mailingAddress,
     preview: args.preview,
     founderPro: args.founderPro ?? founderProOpen(),
-    reads: args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey) : undefined,
+    reads,
+    readCards,
     season: args.season,
   });
+  const reads = args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey) : undefined;
+  // Size fallback (Gmail clips past ~102 KB; the lint holds anything over
+  // MAX_HTML_BYTES): an account with many dynasty leagues drops each card's
+  // second finding, then all findings. A typical account sends unchanged.
+  let out = compose(reads);
+  for (const step of WELCOME_COMPACT_STEPS) {
+    if (!reads || Buffer.byteLength(out.html, "utf8") <= MAX_HTML_BYTES) break;
+    out = compose(reads.map(step));
+  }
+  // Still over: full cards for the first teams only (buyers first), the rest stay rows in the list.
+  const last = reads ? WELCOME_COMPACT_STEPS.reduce((rs, step) => rs.map(step), reads) : undefined;
+  for (let n = (last?.length ?? 0) - 1; last && n >= 1 && Buffer.byteLength(out.html, "utf8") > MAX_HTML_BYTES; n--) out = compose(last, n);
+  return out;
 }
+
+/** Each step shortens every card a little more; welcome-characterize.test.ts checks the 40-league case fits. */
+export const WELCOME_COMPACT_STEPS: Array<(r: WelcomeRead) => WelcomeRead> = [
+  (r) => ({ ...r, research: r.research.slice(0, 1) }),
+  (r) => ({ ...r, research: [] }),
+  (r) => ({ ...r, research: [], mix: null, firsts: null }),
+];
 
 export const WELCOME_SEND_SLOT: SendSlot = { email: "welcome", version: WELCOME_BRIEF_TEMPLATE_VERSION, slot: WELCOME_SLOT };
 

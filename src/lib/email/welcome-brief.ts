@@ -20,7 +20,7 @@ import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-
 import type { DeskLeague } from "@/lib/email/trade-desk/model";
 import { VOICE_COLOR, VOICE_NAME } from "@/lib/email/trade-desk/model";
 import { esc, ordinal } from "@/lib/email/trade-desk/render";
-import { bannedCopy, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
+import { MAX_HTML_BYTES, bannedCopy, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
 import { founderProCheckoutHref, founderProPitch } from "@/lib/billing/founder-pro-pitch";
@@ -30,7 +30,7 @@ import type { LineupDesk } from "@/lib/email/game-day/panel";
 import { lineupPageHref } from "@/lib/email/game-day/links";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { tagEmailLinks } from "@/lib/email/link-source";
-import { PLAN_COLOR, WELCOME_RESEARCH, type WelcomeRead } from "@/lib/email/welcome-read";
+import { PLAN_COLOR, WELCOME_RESEARCH, type ResearchCard, type WelcomeRead } from "@/lib/email/welcome-read";
 import type { PostureCategory } from "@/lib/strategy/posture/types";
 const PLAN_COLOR_OF = (c: PostureCategory) => PLAN_COLOR[c];
 
@@ -190,6 +190,8 @@ export interface WelcomeBriefArgs {
    * a reader with only one-season leagues gets the team tiles as before.
    */
   reads?: WelcomeRead[];
+  /** Full cards for the first N reads only (size fallback); the rest are rows in the hero list with a link home. */
+  readCards?: number;
   /** Season, for the Coach link. */
   season?: string;
 }
@@ -335,9 +337,9 @@ const greyChip = (t: string) =>
 const secLabel = (t: string) => `<div style="margin-top:16px;">${kicker(esc(t))}</div>`;
 
 function rankBarHtml(label: string, rank: number, n: number, color: string): string {
-  const cells = Array.from({ length: n }, (_, i) => `<td height="10" style="height:10px;font-size:0;line-height:0;background-color:${i + 1 === rank ? color : "#E8E3D9"};border-right:2px solid #FFFFFF;">&nbsp;</td>`).join("");
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;"><tr><td style="font:13px ${SANS};color:${C.ink2};">${esc(label)}</td><td align="right" style="font:700 13px ${SANS};color:${C.ink};">${esc(`${ordinal(rank)} of ${n}`)}</td></tr></table>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>`;
+  const cells = Array.from({ length: n }, (_, i) => `<td bgcolor="${i + 1 === rank ? color : "#E8E3D9"}" height="10"></td>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;font-family:${SANS};"><tr><td style="font-size:12px;color:${C.ink2};">${esc(label)}</td><td align="right" style="font-size:12px;font-weight:700;color:${C.ink};">${esc(`${ordinal(rank)} of ${n}`)}</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="2" style="margin-top:2px;table-layout:fixed;font-size:0;line-height:0;"><tr>${cells}</tr></table>`;
 }
 
 function roomsHtml(r: WelcomeRead): string {
@@ -361,30 +363,33 @@ function mixHtml(r: WelcomeRead): string {
     })
     .join("");
   const legend = r.mix
-    .map((m) => `<span style="white-space:nowrap;margin-right:10px;">${dotHtml(PLAN_COLOR_OF(m.category), 8)} ${esc(m.name)}${m.mine ? " (you)" : ""}</span>`)
-    .join(" ");
-  return `${secLabel(`The ${r.teams} teams by plan`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table><div style="margin-top:5px;font:12px/1.7 ${SANS};color:${C.ink2};">${legend}</div>`;
+    .map((m) => `<span style="white-space:nowrap;">${dotHtml(PLAN_COLOR_OF(m.category), 8)} ${esc(m.name)}${m.mine ? " (you)" : ""}</span>`)
+    .join(" &nbsp; ");
+  return `${secLabel(`The league around you: ${r.teams} teams by plan`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table><div style="margin-top:5px;font:12px/1.7 ${SANS};color:${C.ink2};">${legend}</div>`;
 }
 
 const AGE_LO = 21;
 const AGE_HI = 34;
-function ageStripHtml(rc: Extract<WelcomeRead["research"], { id: "rb_age" | "wr_age" }>): string {
+/**
+ * One line per study (the mockup's strip): a year axis with the peak window
+ * shaded and each player's dot on his age, red when past the peak, then the
+ * names. One row of cells per study keeps the email under Gmail's clip.
+ */
+function ageStripHtml(rc: Extract<ResearchCard, { id: "rb_age" | "wr_age" }>): string {
   const years = Array.from({ length: AGE_HI - AGE_LO + 1 }, (_, i) => AGE_LO + i);
-  const row = (pl: { name: string; age: number; past: boolean }) => {
-    const age = Math.max(AGE_LO, Math.min(AGE_HI, Math.round(pl.age)));
-    const cells = years
-      .map((y) => {
-        const peak = y >= rc.lo && y <= rc.hi;
-        const here = y === age;
-        const bg = here ? (pl.past ? "#DC2626" : C.ink) : peak ? "#DCFCE7" : "#F1EEE8";
-        return `<td height="14" style="height:14px;font-size:0;line-height:0;background-color:${bg};border-right:1px solid #FFFFFF;${here ? "border-radius:7px;" : ""}">&nbsp;</td>`;
-      })
-      .join("");
-    return `<tr><td width="34%" style="padding:3px 6px 3px 0;font:12px ${SANS};color:${pl.past ? "#991B1B" : C.ink};white-space:nowrap;overflow:hidden;">${esc(pl.name)}, ${Math.round(pl.age)}</td><td style="padding:3px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>${cells}</tr></table></td></tr>`;
-  };
-  const axis = years.map((y) => `<td style="font:10px ${SANS};color:${C.mute};text-align:center;">${y % 3 === 0 ? y : ""}</td>`).join("");
-  return `<div style="font:11px ${SANS};color:#166534;">Green: the ${rc.pos} peak window, ${rc.lo} to ${rc.hi}. Red dot: past it.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;">${rc.players.map(row).join("")}<tr><td></td><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>${axis}</tr></table></td></tr></table>`;
+  const at = (y: number) => rc.players.filter((pl) => Math.max(AGE_LO, Math.min(AGE_HI, Math.round(pl.age))) === y);
+  const cells = years
+    .map((y) => {
+      const bg = y >= rc.lo && y <= rc.hi ? "#DCFCE7" : "#F1EEE8";
+      const dots = at(y).map((pl) => `<span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:${pl.past ? "#DC2626" : C.ink};"></span>`).join("");
+      return `<td bgcolor="${bg}" align="center" height="16">${dots}</td>`;
+    })
+    .join("");
+  // One label every 3 years: the cell spans its 3 years, labelled at its first.
+  const axis = years.filter((y) => (y - AGE_LO) % 3 === 0).map((y) => `<td colspan="${Math.min(3, AGE_HI - y + 1)}">${y}</td>`).join("");
+  const names = rc.players.map((pl) => `<span style="white-space:nowrap;color:${pl.past ? "#991B1B" : C.ink};">${esc(pl.name)} ${Math.round(pl.age)}</span>`).join(" · ");
+  return `<div style="font:11px ${SANS};color:#166534;">${rc.pos} peak, ${rc.lo} to ${rc.hi} (green). Red: past it.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="1" style="margin-top:5px;table-layout:fixed;font-size:0;line-height:0;"><tr>${cells}</tr></table><table role="presentation" width="100%" cellpadding="0" cellspacing="1" style="table-layout:fixed;font:9px ${SANS};color:${C.mute};"><tr>${axis}</tr></table><div style="margin-top:4px;font:12px/1.5 ${SANS};">${names}</div>`;
 }
 
 function roundsHtml(color: string): string {
@@ -395,11 +400,15 @@ function roundsHtml(color: string): string {
 }
 
 function researchHtml(r: WelcomeRead): string {
-  const rc = r.research;
-  if (!rc) return "";
-  const src = WELCOME_RESEARCH[rc.id];
-  const pic = rc.id === "wr_round" ? roundsHtml(r.dot) : ageStripHtml(rc);
-  return `${secLabel("What the research says")}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;background-color:#F8F6F1;border-radius:8px;"><tr><td style="padding:12px;">${pic}${p(esc(r.researchRepeat ? rc.mine : `${src.claim} ${rc.mine}`), 13, C.ink, 8)}${p(esc(r.researchRepeat ? "Same study as above." : src.source), 11, C.mute, 4)}</td></tr></table>`;
+  if (!r.research.length) return "";
+  const blocks = r.research
+    .map((rc, i) => {
+      const src = WELCOME_RESEARCH[rc.id];
+      const pic = rc.id === "wr_round" ? roundsHtml(r.dot) : ageStripHtml(rc);
+      return `<div${i ? ` style="margin-top:12px;padding-top:10px;border-top:1px solid ${C.rule};"` : ""}>${pic}${p(esc(`${src.claim} ${rc.mine}`), 13, C.ink, 8)}${p(esc(src.source), 11, C.mute, 4)}</div>`;
+    })
+    .join("");
+  return `${secLabel("What the research says")}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;background-color:#F8F6F1;border-radius:8px;"><tr><td style="padding:12px;">${blocks}</td></tr></table>`;
 }
 
 function firstsHtml(r: WelcomeRead): string {
@@ -428,26 +437,41 @@ function readButtons(r: WelcomeRead, a: WelcomeBriefArgs): string {
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr><td bgcolor="${C.ink}" style="background-color:${C.ink};border-radius:6px;"><a href="${esc(coach)}" style="display:inline-block;padding:10px 14px;font-family:${SANS};font-size:13px;font-weight:600;color:#FFFFFF;background-color:${C.ink};border-radius:6px;text-decoration:none;">Ask Coach about this team</a></td><td width="8"></td><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #CFC8BA;border-radius:6px;"><a href="${esc(league)}" style="display:inline-block;padding:9px 14px;font-family:${SANS};font-size:13px;font-weight:600;color:${C.ink};background-color:#FFFFFF;border-radius:6px;text-decoration:none;">Full league</a></td></tr></table>`;
 }
 
+function weekNoteHtml(note: string | null): string {
+  if (!note) return "";
+  return `<div style="margin-top:12px;font:14px/1.5 ${SANS};color:${C.ink};"><b>This week:</b> ${esc(note)}</div>`;
+}
+
 function readCardHtml(r: WelcomeRead, a: WelcomeBriefArgs, call: WeekCall | undefined): string {
   const app = a.appUrl.replace(/\/$/, "");
-  const map = r.mapQuery
-    ? `<img src="${esc(`${app}/api/img/build-map?${r.mapQuery}`)}" width="400" alt="${esc(r.mapAlt)}" style="display:block;width:100%;max-width:400px;height:auto;margin:12px auto 0;border:1px solid ${C.rule};border-radius:8px;">${p(esc(`Every team in ${r.leagueName.trim()} by core age and how much of its value sits in its top 3.`), 11, C.mute, 4)}`
-    : "";
+  const bars = `${rankBarHtml("Roster value", r.valueRank, r.teams, r.dot)}${rankBarHtml("Future picks", r.futureRank, r.teams, r.dot)}`;
+  // The map sits beside the rank bars (the approved mockup), small: the dots are the league, the colored dot is you.
+  const vs = r.mapQuery
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td width="150" valign="top" style="padding-right:12px;"><img src="${esc(`${app}/api/img/build-map?${r.mapQuery}`)}" width="150" alt="${esc(r.mapAlt)}" style="display:block;width:150px;height:auto;border:1px solid ${C.rule};border-radius:6px;"></td><td valign="top">${bars}</td></tr></table>`
+    : bars;
   const chips = `<div style="margin-top:10px;">${planChip(r)} ${r.buildLine ? greyChip(r.buildLine) : ""}${r.record ? greyChip(r.record) : ""}</div>`;
   return card(
     `<div>${dotHtml(r.dot, 12)} <span style="font-family:${MONO};font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:${C.mute};vertical-align:middle;">${esc(r.leagueName)} · ${r.kind === "keeper" ? "keeper · " : ""}${r.teams} teams</span></div>
-${h(esc(r.headline), 20, 8)}${chips}${map}
-${rankBarHtml("Roster value", r.valueRank, r.teams, r.dot)}${rankBarHtml("Future picks", r.futureRank, r.teams, r.dot)}
-${roomsHtml(r)}${r.firsts ? firstsHtml(r) : mixHtml(r)}${researchHtml(r)}${moveHtml(r)}${callLine(call)}${readButtons(r, a)}`,
+${h(esc(r.headline), 20, 8)}${chips}${vs}
+${roomsHtml(r)}${mixHtml(r)}${firstsHtml(r)}${researchHtml(r)}${moveHtml(r)}${call ? callLine(call) : weekNoteHtml(r.weekNote)}${readButtons(r, a)}`,
     r.dot,
   );
 }
 
+/** A one-season league in one row (the approved mockup): name and standing, then this week's call. */
+function oneSeasonRow(t: TeamTile, first: boolean, call: WeekCall | undefined): string {
+  const line = `border-top:1px solid ${first ? "transparent" : C.rule};`;
+  const right = call
+    ? `${call.verb === "Fix" ? `<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;color:#991B1B;background-color:#FEE2E2;">Change</span><br>` : ""}${esc(call.verdict)}`
+    : esc(t.inBracket && !t.title ? "Out of the title race" : "No lineup call");
+  return `<tr><td valign="top" style="padding:8px 8px 8px 0;${line}font-size:14px;color:${C.ink};"><b>${esc(t.leagueName)}</b>${t.chip ? `<br><span style="font-size:12px;color:${C.ink2};">${esc(t.chip)}</span>` : ""}</td><td valign="top" align="right" style="padding:8px 0;${line}font-size:13px;line-height:1.45;color:${C.ink};">${right}</td></tr>`;
+}
+
 function readsHeroHtml(reads: WelcomeRead[]): string {
   const rows = reads
-    .map((r, i) => `<tr><td valign="top" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${dotHtml(r.dot)} <b style="font:700 15px ${SANS};color:${C.ink};vertical-align:middle;">${esc(r.leagueName)}</b><div style="margin:3px 0 0 16px;font:13px/1.4 ${SANS};color:${C.ink2};">${esc(r.headline)}</div></td><td valign="top" align="right" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${planChip(r)}<div style="margin-top:4px;font:11px ${SANS};color:${C.ink2};white-space:nowrap;">value ${r.valueRank} of ${r.teams} · picks ${r.futureRank} of ${r.teams}</div></td></tr>`)
+    .map((r, i) => `<tr><td valign="top" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${dotHtml(r.dot)} <b style="font:700 15px ${SANS};color:${C.ink};vertical-align:middle;">${esc(r.leagueName)}</b><div style="margin:3px 0 0 16px;font:13px/1.4 ${SANS};color:${C.ink2};">${esc(r.job)}</div></td><td valign="top" align="right" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${planChip(r)}<div style="margin-top:4px;font:11px ${SANS};color:${C.ink2};white-space:nowrap;">value ${r.valueRank} of ${r.teams} · picks ${r.futureRank} of ${r.teams}</div></td></tr>`)
     .join("");
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">${rows}</table>${p("Plan comes from where your roster value and future picks rank in that league. Each team is broken down below.", 12, C.mute, 8)}`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">${rows}</table>${p("Plan = where your roster value and future picks rank in that league. Each team is broken down below.", 12, C.mute, 8)}`;
 }
 
 /** "Your 5 dynasty teams: 1 Contender, 2 Patient build, 1 Tank, 1 Middle". */
@@ -466,21 +490,25 @@ function readText(r: WelcomeRead, call: WeekCall | undefined): string[] {
   if (r.buildLine) out.push(`  Build: ${r.buildLine}.`);
   out.push(`  Roster value ${ordinal(r.valueRank)} of ${r.teams}. Future picks ${ordinal(r.futureRank)} of ${r.teams}.`);
   if (r.rooms) out.push(`  Rooms: ${r.rooms.map((x) => `${x.pos} ${ordinal(x.rank)}`).join(", ")}.`);
+  if (r.mix) out.push(`  The ${r.teams} teams by plan: ${r.mix.map((m) => `${m.count} ${m.name}${m.mine ? " (you)" : ""}`).join(", ")}.`);
   if (r.firsts) out.push(`  ${r.firsts.caption}`);
-  else if (r.mix) out.push(`  The ${r.teams} teams by plan: ${r.mix.map((m) => `${m.count} ${m.name}${m.mine ? " (you)" : ""}`).join(", ")}.`);
-  if (r.research) {
-    const src = WELCOME_RESEARCH[r.research.id];
-    if (r.research.id !== "wr_round") out.push(`  ${r.research.players.map((x) => `${x.name} ${Math.round(x.age)}${x.past ? " (past peak)" : ""}`).join(", ")}.`);
-    else out.push(`  ${WELCOME_RESEARCH.wr_round.rows.map((x) => `${x.label} ${(x.pct * 100).toFixed(1)}%`).join(", ")}.`);
-    out.push(r.researchRepeat ? `  Research: ${r.research.mine} (same study as above)` : `  Research: ${src.claim} ${r.research.mine} (${src.source})`);
+  for (const rc of r.research) {
+    const src = WELCOME_RESEARCH[rc.id];
+    out.push(`  Research: ${src.claim} ${rc.mine} (${src.source})`);
+    if (rc.id !== "wr_round") out.push(`    ${rc.players.map((x) => `${x.name} ${Math.round(x.age)}${x.past ? " (past peak)" : ""}`).join(", ")}.`);
+    else out.push(`    ${WELCOME_RESEARCH.wr_round.rows.map((x) => `${x.label} ${(x.pct * 100).toFixed(1)}%`).join(", ")}.`);
   }
   if (r.move) out.push(`  The move${r.move.when ? ` (${r.move.when})` : ""}: ${r.move.text}`);
   if (call) out.push(`  ${weekCallLabel(call)}: ${call.verdict}${call.why?.length ? ` ${call.why.join(" ")}` : ""}`);
+  else if (r.weekNote) out.push(`  This week: ${r.weekNote}`);
   return out;
 }
 
 const METHOD =
   "Playoff and league-winning chances come from simulated seasons of each league built from this season's scores. They are model estimates with no graded track record yet. Rooms rank each position's starters plus one backup by player value against every team in the league.";
+/** The characterize-first footnote: how to read the map, the rooms and the peak windows (the approved mockup's). */
+const READS_METHOD =
+  "Map: each dot is a team in that league, placed by the value-weighted age of its top 15 players and the share of its value in its top 3. Rooms rank starters plus one backup by player value. Peak windows are the engine's age curve, fit to the studies named.";
 const WHY = "You get this because you signed up for the Dynasty General weekly brief at dynastygeneral.app.";
 /**
  * The hero's promise, built from what the email holds: rooms, a rival or a
@@ -561,11 +589,14 @@ ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;t
     ? card(`${kicker([a.ownerName, "Your first read"].filter(Boolean).map(esc).join(" · "))}
 ${h(esc(reads.length === 1 ? "Your dynasty team" : `Your ${reads.length} dynasty teams`), 27)}${readsHeroHtml(reads)}`, C.gold)
     : "";
-  const readCards = reads.map((r) => readCardHtml(r, a, calls.get(r.leagueId))).join("");
+  const carded = reads.slice(0, a.readCards ?? reads.length);
+  const uncarded = reads.slice(carded.length);
+  const readCards = carded.map((r) => readCardHtml(r, a, calls.get(r.leagueId))).join("") +
+    (uncarded.length ? card(p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(uncarded.length === 1 ? "The other dynasty team is broken down on your home" : `The other ${uncarded.length} dynasty teams are broken down on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(uncarded.map((r) => r.leagueName).join(", "))}</span>`, 13, C.ink2, 0)) : "");
   const oneSeasonCard = useReads && oneSeason.length
-    ? card(`${kicker(oneSeason.length === 1 ? "Your one-season league" : "Your one-season leagues")}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${oneSeason.map((t, i) => tileHtml(t, i === 0, calls.get(t.leagueId))).join("")}</table>
-${changes > 0 ? `<div style="margin-top:6px;">${button(heroCta, heroHref)}</div>` : ""}`)
+    ? card(`${kicker(oneSeason.length === 1 ? "This week in your one-season league" : "This week in your one-season leagues")}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;font-family:${SANS};">${oneSeason.map((t, i) => oneSeasonRow(t, i === 0, calls.get(t.leagueId))).join("")}</table>
+${oneSeason.some((t) => { const v = calls.get(t.leagueId)?.verb; return v === "Fix" || v === "Check"; }) ? `<div style="margin-top:12px;">${button("Set this week's lineups", home)}</div>` : ""}`)
     : "";
   const call = firstCall && !useReads ? callHtml(firstCall, a.appUrl) : "";
   const closeLines = [FOUNDER_REPLY, briefLine(shown), calls.size > 0 ? gameDayLine : null].filter((x): x is string => !!x);
@@ -582,18 +613,18 @@ ${changes > 0 ? `<div style="margin-top:6px;">${button(heroCta, heroHref)}</div>
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· YOUR FIRST READ · BETA</span></td></tr></table></td></tr>
 ${useReads ? `${readsHero}${readCards}${oneSeasonCard}` : `${hero}${teams}`}${call}${founder}
-<tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(METHOD)}<br>${valuesCreditHtml(C.mute)}<br>${esc(WHY)} <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
+<tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(useReads ? READS_METHOD : METHOD)}<br>${valuesCreditHtml(C.mute)}<br>${esc(WHY)} <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
 
   // ---------- text ----------
   const out: string[] = ["DYNASTY GENERAL · YOUR FIRST READ (BETA)", ""];
   if (useReads) {
     out.push([a.ownerName, "Your first read"].filter(Boolean).join(" · "), reads.length === 1 ? "Your dynasty team" : `Your ${reads.length} dynasty teams`, "");
-    for (const r of reads) out.push(`${r.leagueName}: ${r.plan.name}. ${r.headline}. Value ${r.valueRank} of ${r.teams}, picks ${r.futureRank} of ${r.teams}.`);
+    for (const r of reads) out.push(`${r.leagueName}: ${r.plan.name}. ${r.job}. Value ${r.valueRank} of ${r.teams}, picks ${r.futureRank} of ${r.teams}.`);
     out.push("");
     for (const r of reads) out.push(...readText(r, calls.get(r.leagueId)), "");
     if (oneSeason.length) {
-      out.push(oneSeason.length === 1 ? "YOUR ONE-SEASON LEAGUE" : "YOUR ONE-SEASON LEAGUES");
+      out.push(oneSeason.length === 1 ? "THIS WEEK IN YOUR ONE-SEASON LEAGUE" : "THIS WEEK IN YOUR ONE-SEASON LEAGUES");
       for (const t of oneSeason) {
         out.push(`${t.leagueName}${t.chip ? ` (${t.chip})` : ""}`);
         if (t.note) out.push(`  ${t.note}`);
@@ -637,7 +668,7 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}` : `${hero}${teams}`}${ca
   }
   out.push(...closeLines, "Isaiah, founder", "");
   if (a.founderPro) out.push("FOUNDER PRO", pitch.head, pitch.lines.join(" "), `${pitch.cta}: ${checkout}`, pitch.terms, "");
-  out.push(METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
+  out.push(useReads ? READS_METHOD : METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
   // Every link into our pages carries src=email_welcome (#365, tagEmailLinks).
   html = tagEmailLinks(html, a.appUrl, "email_welcome", { html: true });
@@ -674,6 +705,8 @@ export function lintWelcomeBrief(a: {
   // Every league is named somewhere (a row, or the "no read yet" line); nothing silently dropped.
   for (const l of a.leagues) if (!a.text.includes(l.leagueName)) out.push(`league not named: ${l.leagueName}`);
   if (/undefined|NaN|\[object/.test(visible)) out.push("rendered a missing value");
+  // Gmail clips past ~102 KB, hiding the unsubscribe link with everything below the cut (design-qa on #838).
+  if (Buffer.byteLength(a.html, "utf8") > MAX_HTML_BYTES) out.push(`html over ${MAX_HTML_BYTES} bytes (Gmail clips)`);
   // Only the generated words: league names and the trade title (player and
   // manager names) are user text, and "Split Happens" must not block a send.
   // A trade subject is all user text after "First move" (league, players, managers, clock).

@@ -14,3 +14,22 @@ Sources: `DeskLeague.plan`, `DeskLeague.builds`, `loadLeagueScout` (offseason se
 Email safety: tables only, no SVG, `background-color` plus `bgcolor`, map is an `<img>`.
 
 Proof: `evals/welcome-characterize.test.ts` (real-league snapshot, every league alone and together).
+
+## Round 2 (design-qa and claims-steward on #838)
+
+- Size: 135 KB went to 85 KB on the real-league account (Gmail clips at about 102 KB). Each age study is now one strip, not one row per player. The rank bars and strips use cellspacing in place of per-cell styles. The lint holds anything over `MAX_HTML_BYTES`. For a big account, `WELCOME_COMPACT_STEPS` drops the second finding, then all findings, then the plan mix and 1sts. After that, only the first N teams get full cards. A 40-league case renders at 90 KB.
+- Research fits the team: a past-peak study prints only at a position the team is selling (the scout's sell list). A "peak years ahead" study prints when the whole top of a room is at or before the window. The NFL round rates print for a WR-light team holding a top-4 1st, labelled as not a forecast for that pick. A card can carry 0 to 2 findings.
+- The move never sells below the brief's value bar, so Dynasty Disasters now reads "Hold the core". Buyers print with their room rank.
+- Layout as the mockup:
+  - the map sits beside the rank bars;
+  - the hero rows print each team's job;
+  - cards are in buyers-first order;
+  - the plan mix and the 1sts strip both show;
+  - a bye or a finished season gets a "This week" line;
+  - one-season leagues are one compact table;
+  - the footer gives the map and peak-window footnote.
+- Allowed drift from the mockup:
+  - Europa sells Warren alone, the only veteran over the bar; the mockup's Adams and Meyers are under it.
+  - Research lines print the full cited claim and source.
+  - The close stays FOUNDER_REPLY with the brief and Game Day lines, and Founder Pro stays (Isaiah's 2026-12-15 and 2026-12-18 rulings).
+- Contract: `evals/design-contracts/welcome-characterize.ts`, checked against `docs/design/approved/2026-12-19-welcome-characterize.html` and the render.

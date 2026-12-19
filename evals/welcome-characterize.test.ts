@@ -81,27 +81,67 @@ async function main() {
     if (r.mix) check(`${r.leagueName}: mix counts every team`, r.mix.reduce((s, m) => s + m.count, 0) === r.teams, String(r.mix.reduce((s, m) => s + m.count, 0)));
     check(`${r.leagueName}: map image is signed`, !!r.mapQuery && w.html.includes("/api/img/build-map?"));
 
-    // 2. Research.
-    if (r.research) {
-      const src = WELCOME_RESEARCH[r.research.id];
-      if (!r.researchRepeat) check(`${r.leagueName}: claim and source printed`, w.text.includes(src.claim) && w.text.includes(src.source));
-      const rc = r.research;
+    // 2. Research: each finding fits this team (design-qa on #838), true of its roster, cited.
+    const scout = scouts.get(r.leagueId) ?? null;
+    const sellNames = new Set((scout?.offseason?.sells ?? []).map((x) => x.name));
+    const sellPos = new Set((scout?.offseason?.sells ?? []).map((x) => x.pos));
+    check(`${r.leagueName}: at most two findings`, r.research.length <= 2);
+    for (const rc of r.research) {
+      const src = WELCOME_RESEARCH[rc.id];
+      check(`${r.leagueName}: ${rc.id} claim and source printed`, w.text.includes(src.claim) && w.text.includes(src.source));
       if (rc.id !== "wr_round") {
         for (const p of rc.players) check(`${r.leagueName}: ${p.name} past-peak mark matches the age curve`, p.past === (peakPosition(rc.pos, p.age) === "past"));
         const n = rc.players.filter((p) => p.past).length;
-        if (n) check(`${r.leagueName}: the count is the strip's`, rc.mine.startsWith(`${n} of your top ${rc.players.length}`), rc.mine);
+        if (n) {
+          check(`${r.leagueName}: the count is the strip's`, rc.mine.startsWith(`${n} of your top ${rc.players.length}`), rc.mine);
+          check(`${r.leagueName}: a past-peak study sits on a team selling at that position`, sellPos.has(rc.pos), rc.pos);
+        }
       } else {
         const best = [...l.plan!.nextFirsts].sort((a, b) => a.slot.lo - b.slot.lo)[0];
         check(`${r.leagueName}: best 1st printed as its range`, rc.mine.includes(slotLabel(best.slot)), rc.mine);
+        check(`${r.leagueName}: round rates say they are not a pick forecast (claims-steward)`, /not a forecast for that pick/.test(rc.mine) && WELCOME_RESEARCH.wr_round.rows.every((x) => x.label.startsWith("NFL round")));
       }
     }
+    // 3. The move never sells below the brief's value bar (design-qa on #838, Dynasty Disasters).
+    if (r.move && /\b(Sell|Shop)\b/.test(r.move.text) && !/^Pick a direction/.test(r.move.text)) {
+      const named = [...r.move.text.matchAll(/(?:sell|Sell) ([A-Z][^(,.]+?) \(/g)].map((m) => m[1].trim());
+      check(`${r.leagueName}: every sold player is on the scout's sell list`, named.length > 0 && named.every((n) => sellNames.has(n)), named.join(", "));
+    }
+    if (!scout?.offseason?.sells.length && r.move) check(`${r.leagueName}: no sell when nothing clears the bar`, !/\b(Sell|Shop) /.test(r.move.text.replace(/sell it for a starter/, "")), r.move.text);
+    // 4. The week: a bye or a finished season is said, not dropped.
+    const st = l.playoff?.status.kind;
+    if (st === "bye") check(`${r.leagueName}: bye is printed`, /This week: on a bye/.test(w.text), r.weekNote ?? "");
+    if (st === "eliminated") check(`${r.leagueName}: season over is printed`, /season over here/.test(w.text));
+    check(`${r.leagueName}: hero row prints the job, not the headline`, !!r.job && w.html.includes(r.job));
   }
-  const seen = new Set<string>();
-  for (const r of reads) {
-    if (!r.research) continue;
-    check(`${r.leagueName}: repeat flag is honest`, r.researchRepeat === seen.has(r.research.id));
-    seen.add(r.research.id);
+  const { PLAN_ORDER } = await import("../src/lib/email/welcome-read");
+  const { MAX_HTML_BYTES } = await import("../src/lib/email/trade-desk/lint");
+  // Many leagues: the compact steps keep a big account under the clip.
+  {
+    const many = Array.from({ length: 8 }, (_, k) => planLeagues.map((l) => ({ ...l, leagueId: `${l.leagueId}-${k}` }))).flat();
+    const manyScouts = new Map([...scouts].flatMap(([id, sc]) => Array.from({ length: 8 }, (_, k) => [`${id}-${k}`, sc] as [string, typeof sc])));
+    const big = composeWelcomeFromLeagues({
+      username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://www.dynastygeneral.app",
+      unsubscribeUrl: "https://www.dynastygeneral.app/api/email/unsubscribe?u=x", mailingAddress: "1 Sample Street, Chicago, IL", leagues: many,
+      resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now, scouts: manyScouts, mapKey: KEY,
+    });
+    console.log(`  ${many.length} leagues: ${Buffer.byteLength(big.html, "utf8")} bytes`);
+    check(`${many.length} dynasty leagues fit under the clip and lint clean`, Buffer.byteLength(big.html, "utf8") <= MAX_HTML_BYTES && big.lint.length === 0, big.lint.join(" | "));
+    check(`${many.length} leagues: every league still named`, many.every((l) => big.text.includes(l.leagueName)));
   }
+  // The approved mockup's contract holds on the mockup and on this render.
+  {
+    const { checkDesignContract } = await import("./design-contracts/check");
+    const { WELCOME_CHARACTERIZE } = await import("./design-contracts/welcome-characterize");
+    const { readFileSync } = await import("node:fs");
+    const mock = checkDesignContract(readFileSync(WELCOME_CHARACTERIZE.mockup, "utf8"), WELCOME_CHARACTERIZE);
+    check("design contract passes on the approved mockup", mock.length === 0, mock.join(" | "));
+    const real = checkDesignContract(w.html, WELCOME_CHARACTERIZE);
+    check("design contract passes on the real-league render", real.length === 0, real.join(" | "));
+  }
+  check("cards lead with buyers (plan order)", reads.every((r, i) => i === 0 || PLAN_ORDER.indexOf(reads[i - 1].plan.category) <= PLAN_ORDER.indexOf(r.plan.category)));
+  check(`under Gmail's clip (${MAX_HTML_BYTES} bytes)`, Buffer.byteLength(w.html, "utf8") <= MAX_HTML_BYTES, String(Buffer.byteLength(w.html, "utf8")));
+  console.log(`  size ${Buffer.byteLength(w.html, "utf8")} bytes`);
 
   // 3. Email-safe.
   check("no inline SVG", !/<svg/i.test(w.html));
