@@ -22,7 +22,7 @@ import type { FlagDefinition } from "./evaluate";
 export const FLAGS = {
   league_goal_control: {
     description:
-      "League page goal question (\"What do you want from the rest of this season?\", issue #833 slice 2). Dark until slice 3 makes lineup calls and waiver claims read the answer: asking a question that changes nothing is a contradiction. Storage, route and migration ship regardless. Turn on only after slice 3 merges.",
+      "League page goal question (\"What do you want from the rest of this season?\", issue #833 slice 2). Dark until slice 3 makes lineup calls and waiver claims read the answer: asking a question that changes nothing is a contradiction. Storage, route and migration ship regardless. Turn on only when all hold: the plan card tank note, the lineup call and waiver claims read the stored goal (slice 3); out-of-race renders exist for redraft and best ball; one render shows a detected draft-order rule.",
     owner: "engineer",
     created: "2026-12-19",
     expires: "2027-03-31",
