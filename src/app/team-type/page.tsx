@@ -14,10 +14,9 @@ import { Ticker } from "@/components/ui/ticker";
 import { ScoutUsernameForm } from "@/components/scout/scout-username-form";
 import { SampleBuilds } from "@/components/landing/sample-builds";
 import { SampleTeamType, SAMPLE_TEAM_TYPE } from "@/components/landing/sample-team-type";
-import { AGE_BAND_RANGE, AGE_WORD, BUILD_AGE_ORDER, BUILD_MEANS, BUILD_ROSTERS_MEASURED, BUILD_STAR_ORDER, BUILD_TOP_N, STAR_BAND_RANGE, STAR_WORD, buildShortName } from "@/lib/strategy/build/bands";
-import { PLAN_ORDER, planDefinition, planName } from "@/lib/strategy/posture/plan";
+import { AGE_BAND_MEANS, AGE_WORD, BUILD_AGE_ORDER, BUILD_MEASURED_NOTE, BUILD_STAR_ORDER, BUILD_TOP_N, STAR_BAND_MEANS, buildShortName } from "@/lib/strategy/build/bands";
+import { PLAN_ORDER, planDefinition, planJob, planName } from "@/lib/strategy/posture/plan";
 import {
-  TEAM_TYPE_BOTTOM_LINK,
   TEAM_TYPE_BUILDS_HEADING,
   TEAM_TYPE_BUILDS_INTRO,
   TEAM_TYPE_BUTTON,
@@ -54,47 +53,33 @@ export default function TeamTypePage() {
             <SampleTeamType />
           </div>
 
-          <section id="start" className="mt-6 rounded-xl border border-border-strong bg-surface p-5">
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">{TEAM_TYPE_CLOSE_HEADING}</h2>
-            <ScoutUsernameForm submitLabel={TEAM_TYPE_BUTTON} hash="you" />
-          </section>
-
           <section className="mt-12" data-testid="nine-builds">
             <h2 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{TEAM_TYPE_BUILDS_HEADING}</h2>
             <p className="mt-2 text-sm text-muted">{TEAM_TYPE_BUILDS_INTRO}</p>
-            <div className="mt-4 grid grid-cols-[auto_1fr_1fr_1fr] gap-1.5 text-center">
-              <span />
-              {BUILD_STAR_ORDER.map((s) => (
-                <div key={s} className="px-1 pb-1">
-                  <p className="text-sm font-semibold capitalize text-foreground">{STAR_WORD[s]}</p>
-                  <p className="font-mono text-[10px] leading-tight text-muted-2">top 3 hold {STAR_BAND_RANGE[s]}</p>
-                </div>
-              ))}
+            <div className="mt-4 flex flex-col gap-3">
               {BUILD_AGE_ORDER.map((a) => (
-                <div key={a} className="contents">
-                  <div className="flex max-w-[5.5rem] flex-col justify-center pr-1 text-left">
-                    <p className="text-sm font-semibold text-foreground">{AGE_WORD[a]}</p>
-                    <p className="font-mono text-[10px] leading-tight text-muted-2">core age {AGE_BAND_RANGE[a]}</p>
-                  </div>
-                  {BUILD_STAR_ORDER.map((s) => {
-                    const mine = a === SAMPLE_TEAM_TYPE.ageBand && s === SAMPLE_TEAM_TYPE.starBand;
-                    return (
-                      <div
-                        key={s}
-                        data-build={`${a}-${s}`}
-                        title={BUILD_MEANS[a][s]}
-                        className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-1 py-2 ${mine ? "border-accent/60 bg-accent/5" : "border-border-soft bg-surface"}`}
-                      >
-                        <p className="text-sm font-semibold leading-tight text-foreground">{buildShortName({ ageBand: a, starBand: s })}</p>
-                        {mine && <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-accent">The sample</p>}
-                      </div>
-                    );
-                  })}
+                <div key={a} className="rounded-xl border border-border-soft bg-surface p-4">
+                  <p className="font-serif text-lg text-foreground">{AGE_WORD[a]}</p>
+                  <p className="mt-0.5 text-sm leading-snug text-muted">{AGE_BAND_MEANS[a]}</p>
+                  <ul className="mt-3 flex flex-col gap-3">
+                    {BUILD_STAR_ORDER.map((s) => {
+                      const mine = a === SAMPLE_TEAM_TYPE.ageBand && s === SAMPLE_TEAM_TYPE.starBand;
+                      return (
+                        <li key={s} data-build={`${a}-${s}`} className={mine ? "-mx-2 rounded-md border border-accent/60 bg-accent/5 p-2" : undefined}>
+                          <p className="text-sm font-semibold text-foreground">
+                            {buildShortName({ ageBand: a, starBand: s })}
+                            {mine && <span className="ml-2 font-mono text-[10px] font-normal uppercase tracking-[0.14em] text-accent">The sample team</span>}
+                          </p>
+                          <p className="mt-0.5 text-sm leading-snug text-muted">{STAR_BAND_MEANS[s]}</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
               ))}
             </div>
             <p className="mt-3 text-xs text-muted-2">
-              {`Core age is the value-weighted age of a roster's ${BUILD_TOP_N} most valuable players. The cutoffs are the thirds of the ${BUILD_ROSTERS_MEASURED} rosters we measured, not of your league. Your best and thinnest position groups are then named, like "WR-led, light at TE".`}
+              {`Core age is the value-weighted age of a roster's ${BUILD_TOP_N} most valuable players. ${BUILD_MEASURED_NOTE} Your best and thinnest position groups are then named, like "WR-led, light at TE".`}
             </p>
           </section>
 
@@ -103,8 +88,11 @@ export default function TeamTypePage() {
             <p className="mt-2 text-sm text-muted">{TEAM_TYPE_PLANS_INTRO}</p>
             <ul className="mt-4 divide-y divide-border-soft rounded-xl border border-border-soft bg-surface">
               {PLAN_ORDER.map((c) => (
-                <li key={c} className="px-4 py-2.5 text-sm leading-snug text-muted">
-                  <span className="font-semibold text-foreground">{planName(c)}.</span> {cap(planDefinition(c))}.
+                <li key={c} className="p-4">
+                  <p className="text-sm font-semibold text-foreground">{planName(c)}</p>
+                  <p className="mt-0.5 text-sm leading-snug text-muted">
+                    {cap(planDefinition(c))}. <span className="text-foreground">{planJob(c)}</span>
+                  </p>
                 </li>
               ))}
             </ul>
@@ -115,11 +103,11 @@ export default function TeamTypePage() {
             <div className="mt-4">
               <SampleBuilds />
             </div>
-            <p className="mt-6 text-sm">
-              <a href="#start" className="font-semibold text-accent underline underline-offset-4">
-                {TEAM_TYPE_BOTTOM_LINK}
-              </a>
-            </p>
+          </section>
+
+          <section id="start" className="mt-12 rounded-xl border border-border-strong bg-surface p-5">
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">{TEAM_TYPE_CLOSE_HEADING}</h2>
+            <ScoutUsernameForm submitLabel={TEAM_TYPE_BUTTON} hash="you" />
           </section>
         </div>
       </main>

@@ -31,7 +31,6 @@ export const TEAM_TYPE_BUILDS_INTRO = "Two measurements sort a roster: how old t
 export const TEAM_TYPE_PLANS_HEADING = `The ${PLAN_COUNT} plans`;
 export const TEAM_TYPE_PLANS_INTRO = "The build is what you have. The plan is what to do with it, read from where you rank in your own league in roster value and future picks.";
 export const TEAM_TYPE_MAP_HEADING = "And where every team in your league lands";
-export const TEAM_TYPE_BOTTOM_LINK = "Back up to the username box";
 export const TEAM_TYPE_CLOSE_HEADING = "Which one is yours?";
 
 /**

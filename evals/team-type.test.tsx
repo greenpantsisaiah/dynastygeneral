@@ -24,7 +24,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { BUILD_AGE_ORDER, BUILD_COUNT, BUILD_MEANS, BUILD_STAR_ORDER, BUILD_AGE_BANDS, BUILD_STAR_BANDS, ageBandOf, buildMeans, buildRead, buildNameLine, buildShortName, starBandOf } from "../src/lib/strategy/build/bands";
+import { BUILD_AGE_ORDER, BUILD_COUNT, BUILD_MEANS, BUILD_STAR_ORDER, BUILD_AGE_BANDS, BUILD_STAR_BANDS, AGE_BAND_COUNT, STAR_BAND_COUNT, BUILD_ROSTERS_MEASURED, BUILD_LEAGUES_MEASURED, ageBandOf, buildMeans, buildRead, buildNameLine, buildShortName, starBandOf } from "../src/lib/strategy/build/bands";
 import { PLAN_ORDER, planMeans, planName } from "../src/lib/strategy/posture/plan";
 
 let passed = 0;
@@ -47,7 +47,9 @@ async function main() {
   const beyond = /\b(sell|sale|tank|rebuild|contend|trade|injur|bye|depth|bench|lacks?|centerpiece|win|season|risk|best|good|time|built|decides?)\b/i;
   check("no line claims more than its two bands measure (no quality, depth, injury, direction or forecast word)", !lines.some((l) => beyond.test(l)), lines.filter((l) => beyond.test(l)).join(" | "));
   check("every line prints the classifier's own cutoffs and says whose thirds they are", lines.every((l) => /92 rosters we measured/.test(l) && (l.includes(String(BUILD_AGE_BANDS[0])) || l.includes(String(BUILD_AGE_BANDS[1]))) && (l.includes(`${Math.round(BUILD_STAR_BANDS[0] * 100)}%`) || l.includes(`${Math.round(BUILD_STAR_BANDS[1] * 100)}%`))));
-  check("a team at a cutoff never prints a number outside its band", buildRead({ age: 25.34, topShare: 0.434, ageBand: ageBandOf(25.34), starBand: starBandOf(0.434) }).join(" ").includes("Core age 25.4") && buildRead({ age: 25.34, topShare: 0.434, ageBand: ageBandOf(25.34), starBand: starBandOf(0.434) }).join(" ").includes("hold 44%"));
+  const edge = buildRead({ age: 25.34, topShare: 0.434, ageBand: ageBandOf(25.34), starBand: starBandOf(0.434) }).join(" ");
+  check("a team at a cutoff prints its real number with enough decimals to sit in its band, never a moved one", edge.includes("Core age 25.34,") && edge.includes("hold 43.4%"), edge);
+  check("a team away from a cutoff prints one decimal and a whole percent", buildRead({ age: 25.91, topShare: 0.462, ageBand: "prime", starBand: "stars" }).join(" ").includes("Core age 25.9,") && buildRead({ age: 25.91, topShare: 0.462, ageBand: "prime", starBand: "stars" }).join(" ").includes("hold 46%"));
   check("no em dashes, no exclamation points", !/[—!]/.test(lines.join(" ")));
   check("short names read like the build line", buildShortName({ ageBand: "prime", starBand: "stars" }) === "Prime, stars" && buildNameLine({ ageBand: "prime", starBand: "stars", lead: "WR", light: [] }).startsWith("Prime, WR-led, stars"));
 
@@ -82,6 +84,10 @@ async function main() {
   const seen = new Set(all.map((b) => `${b.ageBand}/${b.starBand}`));
   check("all nine builds occur among the real rosters", seen.size === 9, `${seen.size} of 9 across ${all.length} rosters`);
   check("every real build has a meaning line", all.every((b) => buildMeans(b).length > 0));
+  const count = (f: (b: (typeof all)[number]) => boolean) => all.filter(f).length;
+  check("the snapshot is the 92 rosters in 8 leagues the copy names", all.length === BUILD_ROSTERS_MEASURED && scouts.length === BUILD_LEAGUES_MEASURED, `${all.length} in ${scouts.length}`);
+  check("the printed band counts are the snapshot's own (stats steward: the bands are not exact thirds)", BUILD_AGE_ORDER.every((a) => count((b) => b.ageBand === a) === AGE_BAND_COUNT[a]) && BUILD_STAR_ORDER.every((s) => count((b) => b.starBand === s) === STAR_BAND_COUNT[s]), `age ${BUILD_AGE_ORDER.map((a) => count((b) => b.ageBand === a)).join("/")} star ${BUILD_STAR_ORDER.map((s) => count((b) => b.starBand === s)).join("/")}`);
+  check("no line calls a band a third", !/\bthird\b/.test(lines.join(" ")));
   let planTeams = 0;
   for (const s of scouts) {
     const me = s.teams.find((t) => t.isMe);
@@ -120,7 +126,7 @@ async function main() {
   check("the sample names no real league or manager from the snapshot", !real.some((n) => n.length > 3 && sample.includes(n)));
   const page = readFileSync("src/app/team-type/page.tsx", "utf8");
   check("the form comes before the sample, and opens the result at your team", page.indexOf("<ScoutUsernameForm") < page.indexOf("<SampleTeamType />") && page.includes('hash="you"'));
-  check("the page prints the nine lines and six plans from the engine, not its own", page.includes("BUILD_MEANS[a][s]") && page.includes("AGE_BAND_RANGE[a]") && page.includes("STAR_BAND_RANGE[s]") && page.includes("PLAN_ORDER.map") && page.includes("planDefinition(c)") && !/sell depth|window is open|\b25\.\d|\b4\d%/i.test(page));
+  check("the page prints the nine lines and six plans from the engine, not its own", page.includes("AGE_BAND_MEANS[a]") && page.includes("STAR_BAND_MEANS[s]") && page.includes("BUILD_MEASURED_NOTE") && page.includes("PLAN_ORDER.map") && page.includes("planDefinition(c)") && page.includes("planJob(c)") && !/sell depth|window is open|\b25\.\d|\b4\d%/i.test(page));
   check("the result card and the landing share one meaning component", readFileSync("src/components/landing/sample-team-type.tsx", "utf8").includes("<BuildMeaning") && readFileSync("src/components/scout/league-scout-view.tsx", "utf8").includes("<BuildMeaning"));
   check("the sitemap lists the page", readFileSync("src/app/sitemap.ts", "utf8").includes("/team-type"));
 
