@@ -73,7 +73,7 @@ export interface OffseasonSell {
   /** "the age curve expects about 6 of his 31 value points gone by August" (his numbers only; the clock prints once per section). Attributed to the age curve: offseason_value_decay@v1 is a registered hypothesis (claims steward on #659). */
   line: string;
   /** The teams most short at his position, thinnest first. */
-  short: Array<{ rosterId: number; label: string; text: string }>;
+  short: Array<{ rosterId: number; label: string; text: string; rank: number }>;
 }
 
 export interface OffseasonBuy {
@@ -240,6 +240,7 @@ export function shortAt(pos: BuildPos, opponents: OffseasonTeam[], totalTeams: n
       return {
         rosterId: t.rosterId,
         label: t.label,
+        rank: r.rank,
         text: `${t.label}: ${pos} ${WORD[r.level]}, ${ordinal(r.rank)} of ${totalTeams}${t.plan ? `, ${planName(t.plan)}` : ""}`,
       };
     });

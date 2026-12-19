@@ -96,6 +96,8 @@ export interface LeagueScout {
   best: Array<{ rosterId: number; text: string }>;
   /** Dynasty and keeper only: your veterans to sell before August and who is selling (offseason.ts). */
   offseason: OffseasonRead | null;
+  /** Your pieces by room, best value first, each with its peak-window read (the welcome's age strip). */
+  myRoster: ScoutRoster | null;
 }
 
 export type LeagueScoutResult =
@@ -395,5 +397,5 @@ async function scoutOneLeague(args: {
       console.error("[league-scout:offseason]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
     }
   }
-  return { leagueId: lg.league_id, leagueName: lg.name.trim(), kind, totalTeams, trade, teams, builds, best, offseason };
+  return { leagueId: lg.league_id, leagueName: lg.name.trim(), kind, totalTeams, trade, teams, builds, best, offseason, myRoster };
 }
