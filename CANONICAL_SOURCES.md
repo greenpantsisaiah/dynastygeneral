@@ -925,6 +925,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: `err instanceof Error ? err.message : ...` on a screen after a fetch; a fixed model timeout or SDK retries inside a time-limited function; a history read gated on a tier the write is not.
 - **Bug class avoided**: 2026-12-11 Isaiah, Dynasty Disasters: a red "Failed to fetch" and no reply under a Stroud trade question. Locked by `evals/fetch-error.test.ts` and the browser journey `coach-connection-drops` (390px and desktop).
 
+### Library analyst posts (every number from the engine)
+
+- **Canonical**: `POST_FACTS` (`src/lib/library/facts/index.ts`, one facts module per post) checked by `lintPost(article, facts)` in `src/lib/library/post-lint.ts`; byline `authorDisclosure(id)` in `src/lib/library/authors.ts`; publishing `isPublished` / `getAllArticles` in `src/lib/library/articles.ts`.
+- **Returns**: per post, every number it may print, produced by engine canonicals (age curve, offseason decay, the three voices, printed odds, plan rules, projected slots) on a made-up league.
+- **Rule**: a post with an `author` must have facts; a digit no fact produces, an LLM tell, an em dash or an exclamation point fails it. Product claims are claims-register lines word for word. A post is public from its `published_at` day (Central); previews show scheduled posts.
+- **Anti-pattern**: a statistic typed into post prose, or a byline that implies a person wrote it.
+- **Bug class avoided**: scaled AI content with invented numbers (Google scaled content abuse, 2026). Locked by `evals/library-posts.test.ts`.
+
 ## Adding a new entry
 
 Use this template:
