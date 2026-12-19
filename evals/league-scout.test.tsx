@@ -95,6 +95,13 @@ async function main() {
   check("every league scouts", first.ok && scouts.length === first.leagues.length, `${scouts.length} of ${first.ok ? first.leagues.length : 0}`);
   check("no [league-scout] errors on the snapshot", !errors.some((e) => e.includes("[league-scout")), errors.filter((e) => e.includes("[league-scout")).join(" | "));
 
+  // #258 (customer seats, Dec 16): lincolnenglish in 12 Man. is 0-14, out of
+  // the bracket, 5th in roster value and holds the 1.01. A decided season
+  // with top-half picks reads Patient build, never Middle.
+  const twelve = scouts.find((s) => s.leagueName === "12 Man.");
+  const tanker = twelve?.teams.find((t) => t.label === "lincolnenglish");
+  check("12 Man.: lincolnenglish (0-14, out of the bracket, top-half picks) reads Patient build, not Middle", tanker?.plan === "rebuilder", `${tanker?.label}: ${tanker?.plan}`);
+
   for (const s of scouts) {
     const b = brief.leagues.find((l) => l.leagueId === s.leagueId);
     const teams = s.teams;
@@ -183,6 +190,28 @@ async function main() {
   }
   check("the landing button names where it lands", copy.SCOUT_BUTTON === "Scout my league" && readFileSync("src/components/scout/scout-username-form.tsx", "utf8").includes("/my-league/"));
 
+  {
+    // The sample under the form (Isaiah 2026-12-15): the page shows a scouted
+    // league before it asks for a username, made-up names, real scout code.
+    const { SampleScout, sampleScout } = await import("../src/components/landing/sample-scout");
+    const sampleHtml = renderToStaticMarkup(<SampleScout />);
+    const sc0 = sampleScout();
+    check("the sample is labeled made-up", sampleHtml.includes(copy.SCOUT_SAMPLE_LABEL) && copy.SCOUT_SAMPLE_LABEL.includes("made-up") && copy.SCOUT_SAMPLE_LABEL.includes("dynasty") && sc0.kind === "dynasty" && sampleHtml.includes(copy.SCOUT_SAMPLE_LEAGUE));
+    check("no em dashes in the scout sample", !sampleHtml.includes("\u2014"));
+    const sc = sampleScout();
+    const shown = sc.teams.filter((o) => o.rosterId === 2 || o.rosterId === 3);
+    check("both sample opponents carry an angle that names a player", shown.length === 2 && shown.every((o) => o.angles.some((a) => Boolean((a as { player?: string }).player))), shown.map((o) => o.angles.length).join(","));
+    const src = readFileSync("src/components/landing/sample-scout.tsx", "utf8");
+    const names = [...src.matchAll(/(?:label|name): "([^"]+)"/g), ...src.matchAll(/\["([A-Z][a-z]+ [A-Z][a-z]+)", "(?:QB|RB|WR|TE)"/g)].map((m) => m[1]).filter((n) => n !== "You");
+    const { PLAN_CARD_NAMES } = await import("../src/lib/landing/founder-story");
+    const others = ["sample-game-day", "sample-week-results", "sample-teams", "sample-offseason"].map((f) => readFileSync(`src/components/landing/${f}.tsx`, "utf8")).join("\n");
+    const clash = [copy.SCOUT_SAMPLE_LEAGUE, ...names].filter((n) => others.includes(`"${n}"`) || (PLAN_CARD_NAMES.teams as readonly string[]).includes(n) || PLAN_CARD_NAMES.league === n);
+    check("scout sample names appear in no other sample", clash.length === 0, clash.join(", "));
+    const landing = readFileSync("src/app/my-league/page.tsx", "utf8");
+    check("the landing shows the sample after the form", landing.indexOf("<SampleScout />") > landing.indexOf("<ScoutUsernameForm"));
+    check("the landing asks for the username again after the sample", landing.lastIndexOf("<ScoutUsernameForm") > landing.indexOf("<SampleScout />"));
+    check("C-065 is the sample label and note", row("C-065").includes(copy.SCOUT_SAMPLE_LABEL) && row("C-065").includes(copy.SCOUT_SAMPLE_NOTE));
+  }
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

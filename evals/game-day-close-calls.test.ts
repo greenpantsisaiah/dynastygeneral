@@ -93,6 +93,12 @@ async function main() {
         check(`${who}: 'coin flip' only when the printed chance is under 55%`, /coin flip/i.test(why) === (P.isCoinFlip(c) && c.playRate === 1 ? true : /coin flip/i.test(why) && P.isCoinFlip(c)), why);
         check(`${who}: the title and the /home line say who starts now`, / starts at \d+\.\d points expected, .* is on your bench at \d+\.\d/.test(P.closeCallTitle(c, l)) && P.closeCallShort(c, l).includes(" starts, "));
         check(`${who}: no em dash`, !why.includes("—") && !P.closeCallTitle(c, l).includes("—"));
+        // A status check only when it comes before the slot locks (QA 2026-12-15: "Check his status Sun at
+        // 1:55 PM" for Lamb while Nabers locked at 12:00 PM).
+        if (c.playRate < 1 && c.bench.kickoff) {
+          const checkAt = c.bench.kickoff.at.getTime() - 90 * 60_000;
+          check(`${who}: says "check his status" only before the lock`, /Check his status/.test(why) === checkAt < c.lock.getTime(), why);
+        }
       }
       const row = P.rowLine(l);
       if (cc.length) check(`${l.leagueName}: a league with a close call is never "Already optimal" on /home`, !/Already optimal/.test(row) && !/Already optimal/.test(P.lineupVerdict(l)), row);

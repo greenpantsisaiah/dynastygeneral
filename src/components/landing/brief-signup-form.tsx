@@ -32,7 +32,7 @@ function visitId(): string | null {
 
 /** First-party funnel beacon (issue #231). Never throws, never awaited. */
 export function beacon(
-  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit",
+  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit" | "scout_submit" | "scout_result_view",
 ) {
   try {
     void fetch("/api/funnel", {
@@ -55,6 +55,38 @@ export function beacon(
   } catch {
     // Measurement must never reach the page.
   }
+}
+
+/**
+ * Counts a landing visit only once a person can see the page, then watches
+ * for engagement. Facebook and Instagram load ad landing pages in the
+ * background before a tap (and browsers prerender), which counted visits no
+ * one saw: scout-test-1 logged 105 visits against Meta's 79 landing page
+ * views, 99 of them in an app's browser (2026-12-15). A page that is never
+ * shown sends nothing. Returns the cleanup.
+ */
+export function watchLanding(): () => void {
+  let stopEngaged: (() => void) | null = null;
+  let counted = false;
+  const visible = () =>
+    document.visibilityState === "visible" &&
+    !(document as Document & { prerendering?: boolean }).prerendering;
+  const count = () => {
+    if (counted || !visible()) return;
+    counted = true;
+    document.removeEventListener("visibilitychange", count);
+    document.removeEventListener("prerenderingchange", count);
+    beacon("landing_view");
+    stopEngaged = watchEngagement(() => beacon("landing_engaged"));
+  };
+  document.addEventListener("visibilitychange", count);
+  document.addEventListener("prerenderingchange", count);
+  count();
+  return () => {
+    document.removeEventListener("visibilitychange", count);
+    document.removeEventListener("prerenderingchange", count);
+    stopEngaged?.();
+  };
 }
 
 /**
@@ -126,8 +158,7 @@ export function BriefSignupForm({
 
   useEffect(() => {
     if (knownUsername) return;
-    beacon("landing_view");
-    return watchEngagement(() => beacon("landing_engaged"));
+    return watchLanding();
   }, [knownUsername]);
 
   function onFormStart() {

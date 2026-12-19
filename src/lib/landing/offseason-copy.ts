@@ -28,7 +28,7 @@ export const OFFSEASON_DRAFT_NOTE = "Projected by current standings, worst recor
 export const OFFSEASON_BUY_TITLE = "Who is selling";
 
 /** The sample under the landing form is labeled, with a made-up league. */
-export const OFFSEASON_SAMPLE_LABEL = "Sample · made-up league";
+export const OFFSEASON_SAMPLE_LABEL = "Sample · made-up dynasty league";
 
 /**
  * The ad set (utm_campaign=offseason-1), one ad per angle. Headline and

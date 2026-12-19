@@ -232,7 +232,7 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   const after = waiverClaims({ ...args, projectedOf: proj, onHold: (h) => holds.push(h) }).find((x) => x.add.id === MAC);
   check("with projections: no 'add Mac Jones, drop Jalen McMillan'", !after || after.drop?.id !== "11618", after ? `${after.add.name} / ${after.drop?.name}` : "no claim");
   check("every drop candidate is projected to score, so the stash is not made", !after, after ? `${after.add.name} / ${after.drop?.name}` : "");
-  check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan.", holds[0]?.line);
+  check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) has no Sleeper projection this week, against your 2nd-best QB by Sleeper's projection, J.J. McCarthy (10.0), so he would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan, the would-be drop, projected for 3.2 points a week over the next 2 weeks.", holds[0]?.line);
   check("app hold prefill states the call without citing a brief", holds.length === 1 && holdAsk(holds[0], { from: "app" }).startsWith("No claim in Europa, keep Jalen McMillan.") && holdAsk(holds[0]).startsWith("The brief says no claim"), holds[0] ? holdAsk(holds[0], { from: "app" }) : "");
   // Two stashes withdrawn in one league print one line (live Dec 4: Europa showed Mac Jones and Pat Freiermuth as two cards).
   const FREI = "7600";
@@ -246,7 +246,7 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   };
   waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: proj, onHold: (h) => twoHolds.push(h) });
   check("two withdrawn stashes in one league make one hold line", twoHolds.length === 1, twoHolds.map((h) => h.line).join(" | "));
-  check("the line names both adds", /Mac Jones \(14 value points\) and Pat Freiermuth \(12 value points\) would not start for you/.test(twoHolds[0].line), twoHolds[0].line);
+  check("the line names both adds", /none of them would change your lineup this week, in Sleeper's projected points: Mac Jones \(QB\) no projection vs your J\.J\. McCarthy 10\.0; Pat Freiermuth \(TE\) no projection vs your Chig Okonkwo 9\.3\. /.test(twoHolds[0].line), twoHolds[0].line);
   // Live Dec 4: Loveland (Out) is projected 0, so both holds share the
   // young-stash reason; the merged line speaks of both adds, never "him".
   const noLov = (m: Map<string, number>) => new Map([...m].filter(([id]) => id !== "12517"));
@@ -271,7 +271,7 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   const v5: Record<string, number> = { ...v4, "8210": 5 };
   waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v5[id] ?? 0, projectedOf: proj, onHold: (h) => diffHolds.push(h) });
   check("holds that keep different players print one line each", diffHolds.length === 2 && diffHolds.every((h) => !h.alsoAdds), diffHolds.map((h) => h.line).join(" | "));
-  check("each separate line names only its own add", diffHolds.some((h) => /^No claim in Europa: Mac Jones \(14 value points\) would not start/.test(h.line)) && diffHolds.some((h) => /^No claim in Europa: Pat Freiermuth \(12 value points\) would not start/.test(h.line)), diffHolds.map((h) => h.line).join(" | "));
+  check("each separate line names only its own add", diffHolds.some((h) => /^No claim in Europa: Mac Jones \(14 value points\) has no Sleeper projection this week, against your 2nd-best QB/.test(h.line)) && diffHolds.some((h) => /^No claim in Europa: Pat Freiermuth \(12 value points\) has no Sleeper projection this week, against your best TE/.test(h.line)), diffHolds.map((h) => h.line).join(" | "));
   // Same roster, but Shedeur Sanders is CLE's QB3 again (projected 0): he goes, McMillan stays.
   // Same roster, but Rico Dowdle (a healthy veteran) is projected for nothing: he goes, McMillan stays.
   const DOWDLE = "7021";

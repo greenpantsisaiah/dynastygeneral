@@ -14,7 +14,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/trade-check-claims.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -32,7 +32,7 @@ async function main() {
   // No database in the replay: signal reads fail soft (empty maps), as in the Coach evals.
   process.env.NEXT_PUBLIC_SUPABASE_URL ??= "http://127.0.0.1:9";
   process.env.SUPABASE_SERVICE_ROLE_KEY ??= "replay";
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   installSnapshotFetch(snap, { sleeperWeeks: "stats-only" });
   const quiet = { warn: console.warn, error: console.error };
   console.warn = () => {};

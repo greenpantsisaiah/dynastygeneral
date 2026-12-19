@@ -91,7 +91,9 @@ export function InflectionPanel({
           const bComps = r.comparators
             .filter((c) => c.story === "b")
             .slice(0, 2);
-          const compKey = `${row.position}:${r.window}`;
+          // Rookies share a block only when their examples are the same (same
+          // position, draft tier and lean).
+          const compKey = `${row.position}:${r.window}:${r.comparators.map((c) => c.player).sort().join("|")}`;
           const compOwner = comparatorOwner.get(compKey);
           const showComps = r.window !== "rookie_debut" || compOwner == null;
           if (r.window === "rookie_debut" && compOwner == null && r.comparators.length > 0) {
@@ -126,6 +128,9 @@ export function InflectionPanel({
                       ? ` ${r.in_season_read.rank_line}.`
                       : ""}
                   </p>
+                  {r.in_season_read.current_read ? (
+                    <p className="mt-1 font-medium text-foreground">{r.in_season_read.current_read}</p>
+                  ) : null}
                   <details className="mt-2 text-[11px] text-muted-2">
                     <summary className="cursor-pointer font-mono text-[9px] uppercase tracking-[0.16em]">
                       Preseason read
@@ -252,11 +257,12 @@ export function InflectionPanel({
               {/* Comparators */}
               {!showComps && r.comparators.length > 0 ? (
                 <p className="mt-3 text-xs text-muted">
-                  {`Comparators for rookie ${row.position}s: see ${compOwner} above.`}
+                  {`Examples for ${r.comparator_group ?? `rookie ${row.position}s`}: see ${compOwner} above.`}
                 </p>
               ) : null}
               {showComps && aComps.length + bComps.length > 0 ? (
-                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                <div className={`mt-3 grid ${aComps.length > 0 && bComps.length > 0 ? "grid-cols-2" : "grid-cols-1"} gap-3 text-xs`}>
+                  {aComps.length > 0 ? (
                   <div>
                     <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-success">
                       {r.story_a_label}
@@ -273,6 +279,8 @@ export function InflectionPanel({
                       ))}
                     </ul>
                   </div>
+                  ) : null}
+                  {bComps.length > 0 ? (
                   <div>
                     <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-danger">
                       {r.story_b_label}
@@ -289,6 +297,7 @@ export function InflectionPanel({
                       ))}
                     </ul>
                   </div>
+                  ) : null}
                 </div>
               ) : null}
 

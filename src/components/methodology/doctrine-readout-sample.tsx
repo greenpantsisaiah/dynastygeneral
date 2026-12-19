@@ -72,7 +72,7 @@ export function DoctrineReadoutSample() {
           return (
             <article
               key={preset.id}
-              className="rounded-md border border-border-soft bg-surface-2 px-4 py-4"
+              className="min-w-0 rounded-md border border-border-soft bg-surface-2 px-4 py-4"
             >
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
                 {preset.name}
@@ -132,7 +132,7 @@ export function DoctrineReadoutSample() {
                 </div>
               </div>
 
-              <div className="mt-4 rounded-sm border border-border-soft bg-surface px-3 py-2 font-mono text-[10px] leading-relaxed text-foreground">
+              <div className="mt-4 flex flex-wrap items-baseline rounded-sm border border-border-soft bg-surface px-3 py-2 font-mono text-[10px] leading-relaxed text-foreground">
                 <span className="italic">DG(p)</span>
                 <span className="text-muted-2">=</span>
                 <span className="italic">market</span>

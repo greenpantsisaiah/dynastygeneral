@@ -16,7 +16,7 @@
  * deadline week and reopen date, and no rendered brief says "no trade read".
  */
 
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { readFileSync } from "node:fs";
 
@@ -29,7 +29,7 @@ function check(name: string, ok: boolean, detail?: string) {
 }
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadRegularSeasonSnapshot();
   installSnapshotFetch(snap);
   const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
   const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");

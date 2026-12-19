@@ -92,6 +92,13 @@ async function main() {
     check("draft line: a Team (handle) label takes \"the 1st of\"", draftFirstLine({ fromRosterId: 2, holderRosterId: 3, holderIsMe: false, from: "TheDoofaknights (Strawhatdoofy)", holder: "Three" }) === "Three holds the 1st of TheDoofaknights (Strawhatdoofy)");
     check("draft line: your own pick", draftFirstLine({ fromRosterId: 1, holderRosterId: 1, holderIsMe: true, from: "You", holder: "You" }) === "You hold your own 1st");
     check("draft line: their own pick", draftFirstLine({ fromRosterId: 3, holderRosterId: 3, holderIsMe: false, from: "Three", holder: "Three" }) === "Three holds their own 1st");
+    {
+      // Three level records straddle the cut (slots 2 to 4, limit 3): all three show, so no slot is guessed.
+      const lv = [...rs.slice(0, 4), { roster_id: 6, wins: 3, losses: 11, ties: 0, label: "Six", isMe: false }, rs[4]];
+      const t = draftTop({ rosters: lv, tradedPicks: [{ season: "2027", round: 1, original_owner: 6, current_owner: 3 }], season: "2026", rounds: 4, limit: 3 })!;
+      check("draft: a level group at the cut is kept whole", t.firsts.map((f) => f.fromRosterId).join(",") === "2,3,4,6" && t.firsts.every((f, i) => i === 0 || f.slot === "1.02 to 1.04"), t.firsts.map((f) => `${f.fromRosterId}:${f.slot}`).join(","));
+      check("draft: concentration counts the whole list", t.concentration === "Three holds 2 of the top 4.", t.concentration ?? "");
+    }
     check("draft: no games played, no projection", draftTop({ rosters: rs.map((r) => ({ ...r, wins: 0, losses: 0 })), tradedPicks: [], season: "2026", rounds: 4 }) === null);
   }
 
@@ -156,13 +163,16 @@ async function main() {
     if (o.draft) {
       const slots = projectedDraftSlots(snap0(s.leagueId));
       check(`${s.leagueName}: draft slots are projectedDraftSlots`, !!slots && o.draft.firsts.every((f) => slotLabel(slots.get(f.fromRosterId)!) === f.slot));
-      check(`${s.leagueName}: draft lists the best projected slots in order`, o.draft.firsts.every((f, i, a) => i === 0 || a[i - 1].lo <= f.lo) && o.draft.firsts.length <= 5);
+      check(`${s.leagueName}: draft lists the best projected slots in order`, o.draft.firsts.every((f, i, a) => i === 0 || a[i - 1].lo <= f.lo));
+      // A group of level records at the cut is kept whole (QA 2026-12-17: 12 Man. listed two of three 7-7 teams as "1.04 to 1.06"
+      // and said "Winston675 holds 2 of the top 5" when his 7-7 pick could land 1.06). Every listed range ends inside the list.
+      check(`${s.leagueName}: no level group is cut in half (every listed range ends inside the list)`, Math.max(...o.draft.firsts.map((x) => x.hi)) <= o.draft.firsts.length, o.draft.firsts.map((x) => x.slot).join(" | "));
       check(`${s.leagueName}: every listed 1st has one holder in the league`, o.draft.firsts.every((f) => byId.has(f.holderRosterId)));
     }
   }
   const withCard = scouts.filter((s) => s.offseason);
   check("the card shows in his past-deadline dynasty leagues (not empty in practice)", withCard.length >= 3, String(withCard.length));
-  check("the draft section fills in his leagues", withCard.every((s) => s.offseason!.draft && s.offseason!.draft.firsts.length === 5));
+  check("the draft section fills in his leagues", withCard.every((s) => s.offseason!.draft && s.offseason!.draft.firsts.length >= 5));
   check("some league names a veteran to sell", withCard.some((s) => s.offseason!.sells.length > 0));
   const html = withCard.map((s) => renderToStaticMarkup(<OffseasonCard read={s.offseason!} />)).join("");
   check("no engine ids on the card", !/\b(rebuilder|win_now|teardown|balanced|buyHalf)\b/.test(html.replace(/id="[^"]*"/g, "")));
@@ -182,7 +192,7 @@ async function main() {
   check("sample names two veterans to sell", sr.sells.length === 2, String(sr.sells.length));
   check("sample shows the buy half with a seller's veteran", sr.buyHalf && sr.buys.length >= 1);
   const sampleHtml = renderToStaticMarkup(<SampleOffseason />);
-  check("sample is labeled made-up", sampleHtml.includes("made-up league") && sampleHtml.includes(SAMPLE_OFFSEASON_LEAGUE));
+  check("sample is labeled made-up", sampleHtml.includes("made-up dynasty league") && sampleHtml.includes(SAMPLE_OFFSEASON_LEAGUE));
   {
     const src = readFileSync("src/components/landing/sample-offseason.tsx", "utf8");
     const names = [...src.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== "You");
@@ -199,6 +209,7 @@ async function main() {
   const row = (id: string) => reg.split("\n").find((l) => l.startsWith(`| ${id} |`)) ?? "";
   check("C-062 is the landing headline and subhead", row("C-062").includes(`${copy.OFFSEASON_HEADLINE} ${copy.OFFSEASON_SUBHEAD}`));
   check("C-063 names the card titles", [copy.OFFSEASON_HEADING, copy.OFFSEASON_SELL_TITLE, copy.OFFSEASON_BUY_TITLE].every((t) => row("C-063").includes(t)));
+  check("C-063 carries the sample label verbatim", row("C-063").includes(copy.OFFSEASON_SAMPLE_LABEL));
   check("C-064 carries every ad line verbatim", copy.OFFSEASON_ADS.every((a) => row("C-064").includes(a.headline) && row("C-064").includes(a.primary)));
   const allCopy = [copy.OFFSEASON_HEADLINE, copy.OFFSEASON_SUBHEAD, copy.OFFSEASON_TICKER, ...copy.OFFSEASON_ADS.flatMap((a) => [a.headline, a.primary])].join(" ");
   check("no copy promises an offseason email (issue #264)", !/\bemail|brief|every week|weekly\b/i.test(allCopy));

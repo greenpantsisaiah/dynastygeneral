@@ -2,10 +2,11 @@
  * First-party signup funnel (issue #231).
  *
  * Events: landing_view, landing_engaged, lookup_click, signup_form_start,
- * signup_submit (client, via POST /api/funnel) and signup_result (server,
- * inside /api/brief-signup). Stored in `funnel_events` (migration 0020;
- * 0023 adds the engaged and lookup events plus a coarse device class), read
- * at /admin/growth and in the daily report.
+ * signup_submit, scout_submit, scout_result_view (client, via POST
+ * /api/funnel) and signup_result (server, inside /api/brief-signup). Stored
+ * in `funnel_events` (migration 0020; 0023 adds the engaged and lookup events
+ * plus a coarse device class; 0025 adds the two scout steps, #778), read at
+ * /admin/growth and in the daily report.
  *
  * Two rules: nothing here may fail or slow a signup (writes are
  * fire-and-forget and swallow errors after logging message + stack), and
@@ -16,6 +17,7 @@
  * client is loaded lazily inside recordFunnelEvent.
  */
 import { parseSignupSource, type SignupSource } from "./signup-source";
+export { FUNNEL_CLEAN_SINCE, FUNNEL_CLEAN_SINCE_MS, cleanFunnelEvents } from "./clean-since";
 
 export const FUNNEL_EVENTS = [
   "landing_view",
@@ -24,6 +26,8 @@ export const FUNNEL_EVENTS = [
   "signup_form_start",
   "signup_submit",
   "signup_result",
+  "scout_submit",
+  "scout_result_view",
 ] as const;
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
 
@@ -34,6 +38,8 @@ export const CLIENT_FUNNEL_EVENTS: readonly FunnelEvent[] = [
   "lookup_click",
   "signup_form_start",
   "signup_submit",
+  "scout_submit",
+  "scout_result_view",
 ];
 
 export { ENGAGED_SECONDS } from "./funnel-constants";
@@ -310,6 +316,10 @@ export type FunnelTally = {
   in_app: number;
   form_starts: number;
   submits: number;
+  /** Visits that sent a Sleeper username from the league scout (/my-league or /offseason, #778). */
+  scouted: number;
+  /** Visits whose scout result page rendered a league, so the email ask was on the page (#778). */
+  scout_results: number;
   results: Record<FunnelOutcome, number>;
 };
 
@@ -329,13 +339,15 @@ export function tallyFunnel(
     in_app?: boolean | null;
   }>,
 ): FunnelTally {
-  const t: FunnelTally = { visits: 0, engaged: 0, lookups: 0, phone: 0, in_app: 0, form_starts: 0, submits: 0, results: emptyResults() };
+  const t: FunnelTally = { visits: 0, engaged: 0, lookups: 0, phone: 0, in_app: 0, form_starts: 0, submits: 0, scouted: 0, scout_results: 0, results: emptyResults() };
   const seen: Record<string, Set<string>> = {
     landing_view: new Set(),
     landing_engaged: new Set(),
     lookup_click: new Set(),
     signup_form_start: new Set(),
     signup_submit: new Set(),
+    scout_submit: new Set(),
+    scout_result_view: new Set(),
   };
   let anon = 0;
   for (const e of events) {
@@ -356,6 +368,8 @@ export function tallyFunnel(
     } else if (e.event === "landing_engaged") t.engaged += 1;
     else if (e.event === "lookup_click") t.lookups += 1;
     else if (e.event === "signup_form_start") t.form_starts += 1;
+    else if (e.event === "scout_submit") t.scouted += 1;
+    else if (e.event === "scout_result_view") t.scout_results += 1;
     else t.submits += 1;
   }
   return t;
@@ -422,4 +436,33 @@ export function summarizeFunnel(
   return [...groups.values()]
     .map((g) => ({ day: g.day, channel: g.channel, ...tallyFunnel(g.events), accounts: g.accounts }))
     .sort((a, b) => (a.day === b.day ? b.visits - a.visits : a.day < b.day ? 1 : -1));
+}
+
+/** Campaigns that land on the league scout (/my-league, /offseason): their form start is the username field. */
+export const SCOUT_CAMPAIGN = /^(scout|offseason)/i;
+
+/**
+ * The scout beacon went quiet (#778 detection): a Central day, after the
+ * first `scout_submit` row ever seen (so the check starts once the event is
+ * live and migration 0025 is applied, never before), where a scout campaign
+ * had username-field starts but no `scout_submit`. Returns those days; the
+ * daily route logs `[funnel:scout-silent]` for them, which opens an incident.
+ * `dayOf` maps an ISO time to its Central day label. Pure.
+ */
+export function scoutSilentDays(
+  events: Array<{ created_at: string; event: string; utm_campaign?: string | null }>,
+  dayOf: (iso: string) => string,
+): string[] {
+  const firstSubmit = events.find((e) => e.event === "scout_submit");
+  if (!firstSubmit) return [];
+  const liveFrom = dayOf(firstSubmit.created_at);
+  const starts = new Set<string>();
+  const submits = new Set<string>();
+  for (const e of events) {
+    const day = dayOf(e.created_at);
+    if (day <= liveFrom) continue;
+    if (e.event === "scout_submit") submits.add(day);
+    else if (e.event === "signup_form_start" && SCOUT_CAMPAIGN.test(e.utm_campaign ?? "")) starts.add(day);
+  }
+  return [...starts].filter((d) => !submits.has(d)).sort();
 }

@@ -7,6 +7,7 @@
  * Moved verbatim from src/app/api/coach/[leagueId]/route.ts (2026-12-04).
  */
 
+import { isThisSeasonOnly } from "@/lib/email/build-brief";
 import { recordLabel, sortedStandings, standingLabel } from "@/lib/strategy/standings";
 import { flagOn } from "@/lib/flags/server";
 import { __dumpAllPlayers, humanize, resolvePlayers } from "@/lib/players/cache";
@@ -64,7 +65,10 @@ import {
 import { buildLeagueReadFromSnapshot } from "@/lib/strategy/league-read";
 import {
   buildInflectionsFromSnapshot,
+  leagueStartableLines,
   rosterHasAgingRb,
+  scoringLabelOf,
+  type StartableLine,
 } from "@/lib/engine/inflection";
 import { buildPickApproach } from "@/lib/strategy/pick-approach/predict";
 import { resolveStandingDecision } from "@/lib/strategy/decision-synthesis/decision-bundle";
@@ -97,6 +101,7 @@ import {
 } from "@/lib/coach/league-identity";
 import type { ParsedCoachRequest } from "@/lib/coach/request";
 import { loadCoachLineupCall } from "@/lib/coach/lineup-call";
+import { keepStartersOffTaxi } from "@/lib/coach/taxi-advisable";
 
 // Request parsing lives in @/lib/coach/request. The user's `message`
 // is the only hard requirement; history + active_plays + companion_beat
@@ -187,7 +192,10 @@ Call a player a starter ONLY when he is in \`starters\`. A name in
 \`bench\` is on the bench: say so first, in those words, even when the
 user calls him "playing today". When the user asks whether to start a bench
 player, answer from his \`vs\`: name the starter he would replace and
-both players' points a game; when \`clears\` is false say the engine
+both players' points a game for this roster (\`ppg_basis\`: weeks he scored
+for this roster, not the season average on his inflection card; say
+"for your team" when you cite it, "this season" only for the card's); when
+\`clears\` is false say the engine
 leaves the starter in because the gap is not clear enough to swap, and when
 it is true the move is in \`moves\`. Never call a lineup "optimal" or
 "set" by putting a bench player in it.
@@ -1363,6 +1371,11 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // trend (readOpportunity needs two seasons). Same cached /stats fetch
   // the inflection cards already make below.
   let coachPrevPrevSeasonStats: Map<string, PlayerSeasonStats> = new Map();
+  // This season's stats (rookie cards and the taxi read: a role now counts).
+  let coachThisSeasonStats: Map<string, PlayerSeasonStats> = new Map();
+  // Startable line per position (leagueStartableLines), shared by the
+  // rookie cards and the taxi read.
+  let coachStartableLines: Map<string, StartableLine> = new Map();
   try {
     const allRosterIds = new Set<string>();
     for (const r of snapshot.rosters) {
@@ -1429,19 +1442,34 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     const coachCurrentStats = await getSeasonStats(snapshot.season).catch(
       () => new Map(),
     );
-    inflectionItems = await buildInflectionsFromSnapshot({
+    coachThisSeasonStats = coachCurrentStats;
+    coachStartableLines = leagueStartableLines({
       snap: snapshot,
       playersMap,
-      prevSeasonStats,
-      prevPrevSeasonStats,
-      careerUsage,
-      draftPickByPlayerId,
-      currentSeasonStats: coachCurrentStats,
-      seasonClock: {
-        seasonType: coachNflState?.season_type ?? null,
-        week: coachNflState?.week != null ? Number(coachNflState.week) : null,
-      },
+      statsById: coachCurrentStats,
+      scoring: scoringLabelOf(snapshot),
     });
+    // Own try: an inflection failure must not take ev_bank (below) with
+    // it. 2026-12-15 every Coach eval request shipped inflections [] and
+    // ev_bank null because one signal-table read threw in here.
+    try {
+      inflectionItems = await buildInflectionsFromSnapshot({
+        snap: snapshot,
+        playersMap,
+        prevSeasonStats,
+        prevPrevSeasonStats,
+        careerUsage,
+        draftPickByPlayerId,
+        currentSeasonStats: coachCurrentStats,
+        seasonClock: {
+          seasonType: coachNflState?.season_type ?? null,
+          week: coachNflState?.week != null ? Number(coachNflState.week) : null,
+        },
+        thisSeasonOnly: isThisSeasonOnly(league),
+      });
+    } catch (err) {
+      console.error("[coach:inflections]", err);
+    }
 
     // Value-vs-ADP (ev_bank) readout, mirroring the hub. Same canonical
     // (analyzeLeagueEvBank) fed by the same inputs the hub passes: the
@@ -1705,6 +1733,9 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       resolvedPlayers: myRosterResolved,
       prevSeasonStats: coachPrevSeasonStats,
       prevPrevSeasonStats: coachPrevPrevSeasonStats,
+      currentSeasonStats: coachThisSeasonStats,
+      startableLines: coachStartableLines,
+      scoring: scoringLabelOf(snapshot),
       playerValueMap,
       projectionsByPlayerId: coachProjections.byPlayerId,
       adpFormatKey,
@@ -1783,6 +1814,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           return { ...c, age: p?.age ?? null, injury: p?.injury_status ?? null };
         }),
         coachRosterRoom.drops_for_one_add,
+        { lineup: new Set(me.starter_player_ids ?? []) },
       );
     } catch (err) {
       console.error("[coach:roster-room]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -1867,6 +1899,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   }
 
   const coachLineup = await coachLineupPromise;
+  // A player this week's lineup starts is never advised onto taxi.
+  if (coachLineup.call) myPlayersResolved = keepStartersOffTaxi(myPlayersResolved, coachLineup.call.starters.map((s) => s.name));
   const contextPayload = {
     // Roster posture, mirroring the hub PostureBanner. Null during an
     // active startup draft (suppressed; the prompt tells Coach to treat
@@ -1927,7 +1961,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           })),
           // The three analysts' drop picks from drop_candidates (one
           // engine path). See the "Adds and drops" rule.
-          drop_voices: coachDropVoices,
+          // The per-voice cut order is for the /home re-read (lineupVoices), not for Coach.
+          drop_voices: coachDropVoices ? { ...coachDropVoices, voices: coachDropVoices.voices.map(({ order: _order, ...v }) => v) } : coachDropVoices,
           // This week's lineup call, the same read /home's lineup card and
           // the Game Day email print (loadCoachLineupCall over the game-day
           // canonicals). See the "This week's lineup" system-prompt rule.
