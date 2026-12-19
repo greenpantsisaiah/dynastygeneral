@@ -53,3 +53,13 @@ Proof: `evals/welcome-characterize.test.ts` (real-league snapshot, every league 
 - A one-season row with no lineup call states the league's fact ("Season over", "Consolation game, it does not count", else "Nothing to set this week"); never "No lineup call".
 - Your own 1st held by another team is shaded on the 1sts strip in a light blue-gray, with a legend entry, and the caption names its slot ("Your own 1st (1.01 by current standings) belongs to ..."). `PlanRead.ownNextFirst.slot` carries it from `projectedDraftSlots`.
 - Allowed drift: Smells like jabroni spirit reads "Consolation game, it does not count" where the mockup said "Season over", because Sleeper has the team in a consolation game, not eliminated.
+
+## Follow-up: resend to one campaign, and the engagement report
+
+Purpose (signup-onboarding): the 10 search-ad signups (dg_search_t1) got the old welcome; 2 opened the app and 0 came back. Isaiah asked to send them this version and to report how they and new signups engage with it.
+
+- One cohort rule (`resendCohort` in `src/lib/email/welcome-resend.ts`): landing_brief signups, not team or internal, whose `signup_utm` reads as the named campaign through `cohortChannel(parseSignupSource(...))`, the same channel rule as the daily report's signup table.
+- Preview goes to Isaiah only, one rendered body per signup. Send refuses unless the version has cleared its Hold (`resolveSendMode` is broadcast) and the cohort size equals the `expect` the operator typed, so a changed cohort can never be mailed by accident.
+- Dedupe per version (`welcome_resend:{version}` row, or a welcome_brief sent after this version's notice). Opt-outs, the lint, `markForAudience` and List-Unsubscribe apply as in the signup send.
+- Report: counts only (accounts, got the welcome, clicked, opened the app, asked Coach, came back on 2+ days), for the resend cohort and for new signups since this version, from `product_events`.
+- Run from the "Ops welcome resend" workflow, so nobody pastes a token.
