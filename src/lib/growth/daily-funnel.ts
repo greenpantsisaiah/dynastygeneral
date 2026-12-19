@@ -558,7 +558,11 @@ export function visitsLine(f: Pick<DailyFunnel, "clean_since">, y: DayStats, bef
  * against the day before, then the 7-day trend. Voice A, no em dashes,
  * counts only.
  */
-export function renderDailyMarkdown(f: DailyFunnel): string {
+/**
+ * `extra` holds sections built outside this file (the "Who signed up" read,
+ * `signup-cohort.ts`), printed after the campaign tables.
+ */
+export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } = {}): string {
   const full = f.days.filter((d) => !d.partial);
   const y = full[full.length - 1];
   const before = full[full.length - 2] ?? null;
@@ -646,6 +650,10 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
     L.push(
       `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. The ${MESSAGE_TEST_CAMPAIGN} visits above carry no arm tag; the table fills once an arm ad runs again.`,
     );
+  }
+  if (extra.cohort) {
+    L.push("");
+    L.push(extra.cohort);
   }
   L.push("");
   L.push("**Email performance, last 7 days**");
