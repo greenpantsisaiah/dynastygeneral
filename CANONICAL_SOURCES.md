@@ -71,6 +71,16 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: sorting rosters by wins inline to say where a pick lands.
 - **Bug class avoided**: council #258 (Sam, Vic, Kelsey): losing dynasty teams holding 2027 1sts saw no read on where those picks land. Locked by `evals/dynasty-plans.test.ts` section 8 (real-league snapshot).
 
+### Draft-order rule (how a league orders its next rookie draft)
+
+- **Canonical**: `detectDraftOrderRule({ pairs })` (pure) and `loadDraftOrderRule({ leagueId, source? })` (walks `previous_league_id`, up to 3 seasons) in `src/lib/players/draft-order-rule.ts`.
+- **Returns**: `DraftOrderRuleResult` = `{ rule: "reverse_record" | "max_points" | "toilet_bowl" | "playoff_finish" | "unknown", basis: "detected" | "detected_tie" | "no_history" | "no_match", season?, matched_slots?, total_slots?, tied_with?, toilet_bowl_order?, note? }`. A rule is detected only when it reproduces every non-playoff slot of the rookie draft that followed the prior season (ties on record then points for count as a group; a tie is half a win). Among detected rules the one matching more slots wins; equal ranks go to the most specific (toilet_bowl, playoff_finish, max_points, reverse_record) with `basis: "detected_tie"`. Fewer than 3 non-playoff teams is `no_match` (too thin to tell rules apart).
+- **Inputs**: the prior season's rosters (`settings.wins/losses/ties/fpts/ppts`), its winners and losers brackets, and the draft whose `season` is the prior season plus one (`draft_order`, else `slot_to_roster_id`). `draft_order` names the ORIGINAL slot owner, so traded picks do not move a slot.
+- **Rule**: a league with no usable history reads `unknown` / `no_history`; callers print "by record, not confirmed". `projectedDraftSlots` stays the reverse-record projection of where a pick lands; this says which rule the league plays by. Every failure path logs `[draft-order-rule:*]`.
+- **Fixture**: `evals/fixtures/real-leagues/draft-order-history/<username>.json`, captured by `scripts/capture-draft-order-history.ts` in the weekly capture-snapshot workflow.
+- **Anti-pattern**: a surface that assumes reverse record, or sorts rosters by wins to say which way "optimize the pick" points, without asking this.
+- **Bug class avoided**: #833 (2026-12-19). The rule decides the direction of the advice (a loss helps under reverse record, a win helps when the consolation winner picks first, lineups move nothing under max points); Sleeper has no setting for it. Locked by `evals/draft-order-rule.test.ts`.
+
 ### Team build (how a roster is built, the builds map)
 
 - **Canonical**: `classifyLeagueBuilds({ snap, valueOf, playerOf })` in `src/lib/strategy/build/classify.ts`; words and cutoffs in `bands.ts` (client-safe: `BUILD_AGE_BANDS`, `BUILD_STAR_BANDS`, `buildNameLine`, `ROOM_WORD`); map projection and dot colors in `geometry.ts` (`mapPoint`, `mapBandLines`, `placeLabels`, `BUILD_DOTS`); the signed image payload in `map-image.ts` (`mapPayload`, `signedMapQuery`, `readMapQuery`).
