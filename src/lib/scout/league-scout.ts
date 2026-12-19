@@ -37,7 +37,7 @@ import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { tradeReopens, tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { loadPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
-import { planJobFor, planMeansFor } from "@/lib/strategy/posture/plan";
+import { planJobFor, planMeansFor, seasonNoteFor } from "@/lib/strategy/posture/plan";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
@@ -78,6 +78,8 @@ export interface ScoutTeam {
   plan: PostureCategory | null;
   /** Your team only: what the plan means for this team and its job now (planMeansFor + planJobFor). */
   planMeans?: string | null;
+  /** An opponent only: why this season, not the ranks, set the plan (seasonNoteFor); null when the ranks set it. */
+  planSeason?: string | null;
   /** The sim's odds when the regular season is live; null otherwise. */
   titlePct: number | null;
   playoffPct: number | null;
@@ -331,6 +333,7 @@ async function scoutOneLeague(args: {
     const odds = leagueOdds?.[r.roster_id] ?? null;
     let plan: PostureCategory | null = null;
     let planMeans: string | null = null;
+    let planSeason: string | null = null;
     if (planKind) {
       try {
         const season: PostureSeason | null = odds
@@ -349,6 +352,8 @@ async function scoutOneLeague(args: {
         plan = posture.category;
         if (r.is_me) {
           planMeans = `${planMeansFor(posture)} ${planJobFor(plan, { outOfRace: !!posture.out_of_race, tradesClosed: !trade.open, reopenLabel: trade.open ? null : trade.reopens })}`;
+        } else {
+          planSeason = seasonNoteFor(posture);
         }
       } catch (err) {
         console.error("[league-scout:plan]", lg.league_id, r.roster_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -362,6 +367,7 @@ async function scoutOneLeague(args: {
       valueRank,
       plan,
       planMeans,
+      planSeason,
       titlePct: odds?.title_pct ?? null,
       playoffPct: odds?.playoff_pct ?? null,
       build,

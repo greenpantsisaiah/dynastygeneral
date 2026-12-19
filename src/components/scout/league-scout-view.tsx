@@ -123,6 +123,7 @@ export function TeamScoutCard({ t, totalTeams, thisSeason }: { t: ScoutTeam; tot
         <p className="text-sm text-muted">Fewer than 8 valued players, so no build read yet.</p>
       )}
       <Chips t={t} thisSeason={thisSeason} />
+      {!t.isMe && t.planSeason && <p data-testid="plan-season" className="text-xs leading-snug text-muted">{t.planSeason}</p>}
       {t.build && (
         <div className="flex flex-wrap gap-1">
           {BUILD_POSITIONS.map((pos) => {
