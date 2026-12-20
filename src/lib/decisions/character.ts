@@ -345,6 +345,8 @@ export interface TeamTile {
   move?: string | null;
   /** Probabilities 0..1 with display text from `fmtPct`. */
   playoff: { pct: number; label: string } | null;
+  /** Printed playoff change since the results week (`playoffDelta`), set by `withPlayoffChange` (#657). */
+  playoffChange?: { delta: number; week: number } | null;
   /**
    * In a fantasy playoff week: the tile is a bracket read. Playoff odds are
    * gone (the field is set), title odds show only on the title path, and the
@@ -356,6 +358,13 @@ export interface TeamTile {
   title: { pct: number; label: string } | null;
   best: RoomRead | null;
   thinnest: RoomRead | null;
+  /**
+   * Which of `best` / `thinnest` the note's sentence already names
+   * (`characterSentence`), so a text surface under the note does not print
+   * the same room rank twice ("Best WR room in the league" then "Strongest
+   * WR, 1st of 10").
+   */
+  noteRooms?: { best: boolean; thinnest: boolean };
   /** The team can still act on its rooms (`roomsActionable`): the reply ask may name its thinnest room. */
   roomsActionable?: boolean;
   rival: {
@@ -404,6 +413,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
     title: me ? pct(me.title_pct) : bracketTitle != null ? pct(bracketTitle) : null,
     best: c.strongest,
     thinnest: c.weakest,
+    noteRooms: { best: !!c.strongest, thinnest: !!c.weakest && weakPhrase(c.weakest) != null },
     roomsActionable: roomsActionable(c),
     rival:
       me && r
@@ -437,4 +447,41 @@ export function attachFirstMove(
     .filter((i) => i.kind === "trade" && i.league_id === tile.leagueId)
     .sort((a, b) => b.priority - a.priority)[0];
   return { ...tile, move: args.lineupMove ?? trade?.title ?? null };
+}
+
+/** A league's change in its printed playoff chance since the results week (`playoffDelta`). */
+export type PlayoffChange = { delta: number; now: number; week: number };
+
+/**
+ * The tile's "Playoffs ▲5 wk 13" (#657). Set only when the change is for the
+ * same printed chance the tile shows, so the arrow never disagrees with the
+ * number beside it; nothing when the chance is 0% both weeks.
+ */
+export function withPlayoffChange(t: TeamTile, change: PlayoffChange | null | undefined): TeamTile {
+  if (!t.playoff || !change || t.inBracket) return t;
+  if (printedPct(t.playoff.pct) !== printedPct(change.now)) return t;
+  // No move prints nothing, as in the week table (design-qa on #894).
+  if (change.delta === 0) return t;
+  return { ...t, playoffChange: { delta: change.delta, week: change.week } };
+}
+
+
+/**
+ * /home's team tiles, best order first: one builder for the page and the
+ * offline render, so a screenshot and the test read the same tiles (#657).
+ */
+export function homeTeamTiles(
+  leagues: ReadonlyArray<{ leagueId: string; leagueName: string; character?: LeagueCharacter | null }>,
+  args: {
+    items: ReadonlyArray<{ kind: string; league_id: string | null; title: string; priority: number }>;
+    firstMoves?: Record<string, string | null> | null;
+    playoffChanges?: Record<string, PlayoffChange | null>;
+  },
+): TeamTile[] {
+  return leagues
+    .flatMap((l) => {
+      const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
+      return t ? [attachFirstMove(withPlayoffChange(t, args.playoffChanges?.[l.leagueId]), { lineupMove: args.firstMoves?.[l.leagueId] ?? null, items: args.items })] : [];
+    })
+    .sort((a, b) => b.order - a.order);
 }

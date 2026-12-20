@@ -14,7 +14,7 @@ import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import type { RosterPosture, PostureCategory } from "./types";
 import { hasRecentTitle } from "./rules";
 import type { ChampionHistory } from "./types";
-import { computeOwnedFuturePicks, ownedPicksWithOrigin, projectedDraftSlots, resolveRookieRounds, type ProjectedSlot } from "@/lib/players/future-picks";
+import { computeOwnedFuturePicks, draftSlotBasisFor, maxPointsWords, ownedPicksWithOrigin, projectedDraftSlots, resolveRookieRounds, type DraftSlotBasis, type ProjectedSlot } from "@/lib/players/future-picks";
 import { managerLabel } from "@/lib/coach/league-identity";
 import { peakPosition } from "@/lib/players/age-curve";
 import { distanceToNextPlan, planDefinition, planName, type PlanDistance } from "./plan";
@@ -49,17 +49,21 @@ export interface PlanRead {
   mostFirsts: boolean;
   firstsThrough: string | null;
   /** Your next draft's 1st: the season, and who holds it when it is not you. */
-  ownNextFirst: { season: string; holder: string | null } | null;
+  /** `slot`: where the original pick projects on `slotBasis` (projectedDraftSlots), when it is the next draft's. */
+  ownNextFirst: { season: string; holder: string | null; slot: ProjectedSlot | null } | null;
   /** Own future 1sts another team owns. */
   leaks: Array<{ season: string; holder: string }>;
   /** 1sts of other teams you own. */
   heldFirsts: Array<{ season: string; from: string; fromRosterId: number }>;
   /**
-   * The next draft's 1sts this team holds, with the slot each projects to by
-   * current standings (`projectedDraftSlots`). `from` is null for the team's
-   * own pick. Empty before any game is played.
+   * The next draft's 1sts this team holds, with the slot each projects to on
+   * `slotBasis` (`projectedDraftSlots`). `from` is null for the team's own
+   * pick. `standing` is the original owner's standing on that basis: a record
+   * ("4-10") or max points ("1,956.3 max points"). Empty before any game.
    */
-  nextFirsts: Array<{ season: string; from: string | null; record: string; slot: ProjectedSlot }>;
+  nextFirsts: Array<{ season: string; from: string | null; standing: string; slot: ProjectedSlot }>;
+  /** What the projected slots are ordered by (`draftSlotBasisFor`, #786); label with `slotBasisWords`. */
+  slotBasis: DraftSlotBasis;
   /** Managers to root against this week: you hold their next 1st and they do not play you or each other. */
   rootAgainst: string[];
   /** Young core (at or before the position's peak window), best value first. */
@@ -146,11 +150,14 @@ export function buildPlanRead(args: {
     }
   }
 
-  // The next draft's 1sts I hold, each at the slot its original owner's record projects to.
-  const slots = projectedDraftSlots(snap.rosters);
-  const recordOf = (rid: number) => {
+  // The next draft's 1sts I hold, each at the slot its original owner projects to on the league's basis.
+  const slotBasis = draftSlotBasisFor(snap);
+  const slots = projectedDraftSlots(snap.rosters, slotBasis);
+  const standingOf = (rid: number) => {
     const r = snap.rosters.find((x) => x.roster_id === rid);
-    return r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}` : "";
+    if (!r) return "";
+    if (slotBasis === "max_points" && typeof r.max_points === "number") return `${maxPointsWords(r.max_points)} max points`;
+    return `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}`;
   };
   const nextFirsts: PlanRead["nextFirsts"] = slots
     ? ownedPicksWithOrigin({ rosterId: mine.roster_id, rosterIds, tradedPicks: snap.draft.traded_picks, season: nextSeason, rounds })
@@ -158,7 +165,7 @@ export function buildPlanRead(args: {
         .map((p) => ({
           season: p.season,
           from: p.original_owner === mine.roster_id ? null : (label.get(p.original_owner) ?? `Roster ${p.original_owner}`),
-          record: recordOf(p.original_owner),
+          standing: standingOf(p.original_owner),
           slot: slots.get(p.original_owner)!,
         }))
         .sort((a, b) => a.slot.lo - b.slot.lo || a.slot.hi - b.slot.hi)
@@ -180,13 +187,15 @@ export function buildPlanRead(args: {
     title = { pct: args.odds.me.title_pct, ...titleStanding(args.odds.me.title_pct, others.map((o) => o.title_pct)), rival };
   }
 
-  const ownNextFirst = seasons[0] ? { season: seasons[0], holder: leaks.find((l) => l.season === seasons[0])?.holder ?? null } : null;
+  const ownNextFirst = seasons[0]
+    ? { season: seasons[0], holder: leaks.find((l) => l.season === seasons[0])?.holder ?? null, slot: seasons[0] === nextSeason ? (slots?.get(mine.roster_id) ?? null) : null }
+    : null;
   const recentChampion = hasRecentTitle(args.championHistory, snap.season);
   const futureRank = posture.future_capital.league_rank;
   return {
     category: posture.category,
     name: planName(posture.category),
-    definition: planDefinition(posture.category),
+    definition: planDefinition(posture.category, { totalTeams: snap.total_teams }),
     seasonReason: posture.season_reason ?? null,
     seasonDecided: !!posture.season_decided,
     outOfRace: posture.out_of_race ?? null,
@@ -202,6 +211,7 @@ export function buildPlanRead(args: {
     leaks,
     heldFirsts,
     nextFirsts,
+    slotBasis,
     rootAgainst,
     keep,
     sell,

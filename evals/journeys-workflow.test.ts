@@ -46,12 +46,23 @@ function site(event: string, env: Record<string, string>): Record<string, string
 }
 
 const preview = "https://dynastygeneral-git-claude-pr-b2e0b8-green-pants-studio-69713c86.vercel.app";
-const nightly = site("schedule", {});
+const MAIN = { GIT_REF: "refs/heads/main" };
+const nightly = site("schedule", MAIN);
 check("nightly checks production", nightly.base === "https://www.dynastygeneral.app", JSON.stringify(nightly));
 check("nightly counts as production", nightly.prod === "true", JSON.stringify(nightly));
-const manualProd = site("workflow_dispatch", { INPUT_URL: "https://www.dynastygeneral.app" });
+const manualProd = site("workflow_dispatch", { ...MAIN, INPUT_URL: "https://www.dynastygeneral.app" });
 check("manual run on production counts as production", manualProd.prod === "true", JSON.stringify(manualProd));
-const apex = site("workflow_dispatch", { INPUT_URL: "https://dynastygeneral.app/" });
+const apex = site("workflow_dispatch", { ...MAIN, INPUT_URL: "https://dynastygeneral.app/" });
+check("apex run walks the live site", apex.base === "https://dynastygeneral.app/", JSON.stringify(apex));
+// #588: a branch's own journeys dispatched against the live site still walk
+// it (authors take before/after shots), but are not a production check
+// (incident #585: six new pills checks failed against main's old site).
+const branchProd = site("workflow_dispatch", { GIT_REF: "refs/heads/claude/eng-b-2026-12-09-pills-no-overlap" });
+check("branch dispatch on production still walks production (#588)", branchProd.base === "https://www.dynastygeneral.app" && branchProd.status === "0", JSON.stringify(branchProd));
+check("branch dispatch on production is NOT production (#588)", branchProd.prod !== "true", JSON.stringify(branchProd));
+const noRef = site("workflow_dispatch", {});
+check("a run with no ref is not production", noRef.prod !== "true", JSON.stringify(noRef));
+check("Pick the site reads github.ref", /GIT_REF: \$\{\{ github\.ref \}\}/.test(pick ?? ""));
 check("manual run on the apex domain counts as production", apex.prod === "true", JSON.stringify(apex));
 const manualPreview = site("workflow_dispatch", { INPUT_URL: preview, HAS_BYPASS: "true" });
 check("manual run on a PR preview walks the preview", manualPreview.base === preview, JSON.stringify(manualPreview));

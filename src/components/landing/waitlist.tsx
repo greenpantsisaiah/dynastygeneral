@@ -231,7 +231,7 @@ export function Waitlist() {
             </div>
             <p className="text-xs text-muted-2">
               By joining you agree to our{" "}
-              <a href="/privacy" className="text-accent hover:underline">
+              <a href="/privacy" className="text-accent underline underline-offset-2">
                 Privacy Policy
               </a>{" "}
               and to one email when a new platform ships. Unsubscribe in any

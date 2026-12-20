@@ -38,6 +38,7 @@ import {
 } from "@/lib/strategy/decision-synthesis/priced-pool";
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import type { RankedArchetype } from "@/lib/strategy/archetypes/schema";
+import { prewarmSignalTables } from "@/lib/players/enriched-player";
 
 /**
  * Inputs to the builder. Identical to `buildStrategySnapshot`'s args
@@ -64,6 +65,9 @@ export interface LeagueContext {
 export async function buildLeagueContext(
   args: LeagueContextInputs,
 ): Promise<LeagueContext> {
+  // The priced pool's rubric reads four signal tables that need nothing from
+  // the snapshot; start them now so they run beside it (#821).
+  prewarmSignalTables();
   const snapshot = await buildStrategySnapshot(args);
   const ranked = rankArchetypes(snapshot);
   const windows = computeWindows(snapshot);

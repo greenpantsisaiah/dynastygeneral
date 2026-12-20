@@ -81,7 +81,7 @@ async function main() {
       check("says the plans were shortened to fit", b.html.includes(PLANS_SHORTENED_NOTE) && b.text.includes(PLANS_SHORTENED_NOTE));
       check("every Middle league the headline counts is still named", !/ \d+ Middle/.test(b.text) || / reads Middle|\(dynasty\) reads|\(keeper\) reads/.test(b.text));
       check("no plans link points at /home (it has no plans)", !/more plans? on your home page/.test(b.html + b.text));
-      check("a leak verdict names the pick and who has it", !/one leak|\d leaks/.test(b.text) || /On plan, (one leak|\d leaks)\. [^\n]*has it\)/.test(b.text));
+      check("a leak verdict names the pick and who has it", !/one leak|\d leaks/.test(b.text) || /On plan, (one leak|\d leaks)\. [^\n]*has it\b/.test(b.text));
     }
     if (b.compacted.length >= 2) {
       const sec = b.text.slice(b.text.search(/YOUR (DYNASTY )?PLANS/)).split("\n").filter((l) => !/ \((redraft|best ball)\): /.test(l)).join("\n");

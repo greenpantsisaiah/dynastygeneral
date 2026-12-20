@@ -50,8 +50,13 @@ export interface IncidentRecord {
   commit: string;
 }
 
-/** Every cron in vercel.json. The incident watch flags one that stops stamping its heartbeat. */
-export const CRON_NAMES = ["aar-notifications", "weekly-brief", "game-day"] as const;
+/**
+ * Every heartbeat the incident watch reads: each cron in vercel.json wrapped
+ * in withCronIncidents, plus the watch itself (`incident-watch`, stamped by
+ * POST /api/ops/incidents, issue #522). evals/incident-watch-kick.test.ts
+ * fails when a wrapped cron is missing here or from the watch's gap table.
+ */
+export const CRON_NAMES = ["aar-notifications", "weekly-brief", "game-day", "welcome-notice", "incident-watch-kick", "incident-watch"] as const;
 
 const INDEX_KEY = "ops:incidents";
 const RECORD_PREFIX = "ops:incident:";

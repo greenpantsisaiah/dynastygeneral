@@ -21,7 +21,8 @@
  *     league's traded_picks), and any team holding several of them. A
  *     projection, labeled "by current standings": Sleeper leagues set their
  *     own draft order.
- * The card shows only once the trade deadline has passed (league-scout.ts):
+ * The card shows once the season's trades are done (offseasonReadShows in
+ * strategy/verdict/season-phase.ts: past the deadline, or the NFL postseason):
  * while trades are open, the in-season keep-or-sell call owns the move.
  * No line fires without its fact (Voice A). Client-safe: pure words over
  * already-computed facts; the loader (league-scout.ts) does the reads.
@@ -31,14 +32,14 @@ import { BUILD_POSITIONS, type BuildPos, type RoomLevel, type TeamBuild } from "
 import type { PostureCategory } from "@/lib/strategy/posture/types";
 import { ordinal, planName } from "@/lib/strategy/posture/plan";
 import { sellerVeteran, type ScoutRoster } from "./angles";
-import { ownedPicksWithOrigin, projectedDraftSlots, slotLabel, type ProjectedSlot } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, maxPointsWords, ownedPicksWithOrigin, projectedDraftSlots, slotLabel, type DraftSlotBasis, type ProjectedSlot } from "@/lib/players/future-picks";
 import type { TradedPick } from "@/lib/sleeper/draft-state";
 
 /** How many veterans each half names. Mirrors MAX_OFFSEASON_SELLS in the brief's eliminated read. */
 export const MAX_OFFSEASON_LINES = 2;
 /** How many teams a sell line names as short at his position. */
 export const MAX_SHORT_TEAMS = 2;
-/** How many of the next draft's 1sts the card lists, best projected slot first. */
+/** How many of the next draft's 1sts the card lists, best projected slot first (a group of level records at the cut is kept whole). */
 export const TOP_FIRSTS = 5;
 
 const SELLERS: readonly PostureCategory[] = ["rebuilder", "teardown", "tank"];
@@ -73,7 +74,7 @@ export interface OffseasonSell {
   /** "the age curve expects about 6 of his 31 value points gone by August" (his numbers only; the clock prints once per section). Attributed to the age curve: offseason_value_decay@v1 is a registered hypothesis (claims steward on #659). */
   line: string;
   /** The teams most short at his position, thinnest first. */
-  short: Array<{ rosterId: number; label: string; text: string }>;
+  short: Array<{ rosterId: number; label: string; text: string; rank: number }>;
 }
 
 export interface OffseasonBuy {
@@ -104,10 +105,13 @@ export interface DraftFirst {
   /** "1.01", "1.04 or 1.05". */
   slot: string;
   lo: number;
-  /** The team whose record sets the slot. */
+  /** The last slot this pick can land in (equals lo unless records are level). */
+  hi: number;
+  /** The team whose standing sets the slot. */
   fromRosterId: number;
   from: string;
-  record: string;
+  /** That team's standing on the draft's basis: a record ("4-10") or max points ("1,956.3 max points"). */
+  standing: string;
   /** The team that holds the pick now. */
   holderRosterId: number;
   holder: string;
@@ -118,6 +122,8 @@ export interface DraftTop {
   /** The draft year the picks belong to (from the snapshot season, never a literal). */
   season: string;
   firsts: DraftFirst[];
+  /** What the slots are ordered by (`draftSlotBasisFor`, #786). */
+  basis: DraftSlotBasis;
   /** A team holding two or more of the listed picks: "Snap Count Society holds 3 of the top 5." */
   concentration: string | null;
 }
@@ -144,7 +150,9 @@ export interface OffseasonRead {
  * holds each. `rosters` carries each team's record and label; `isMe` marks yours.
  */
 export function draftTop(args: {
-  rosters: ReadonlyArray<{ roster_id: number; wins: number; losses: number; ties: number; label: string; isMe: boolean }>;
+  rosters: ReadonlyArray<{ roster_id: number; wins: number; losses: number; ties: number; max_points?: number | null; label: string; isMe: boolean }>;
+  /** What the league orders its rookie draft by; record when absent. */
+  basis?: DraftSlotBasis;
   tradedPicks: TradedPick[];
   /** The season just played ("2026"); the picks are next season's. */
   season: string;
@@ -154,7 +162,8 @@ export function draftTop(args: {
   const year = Number(args.season);
   if (!Number.isFinite(year)) return null;
   const next = String(year + 1);
-  const slots: Map<number, ProjectedSlot> | null = projectedDraftSlots(args.rosters);
+  const basis = draftSlotBasisFor({ draft_order: args.basis === "max_points" ? { rule: "max_points" } : null, rosters: args.rosters });
+  const slots: Map<number, ProjectedSlot> | null = projectedDraftSlots(args.rosters, basis);
   if (!slots) return null;
   const rosterIds = args.rosters.map((r) => r.roster_id);
   const byId = new Map(args.rosters.map((r) => [r.roster_id, r]));
@@ -168,9 +177,13 @@ export function draftTop(args: {
       firsts.push({
         slot: slotLabel(slot),
         lo: slot.lo,
+        hi: slot.hi,
         fromRosterId: from.roster_id,
         from: from.isMe ? "You" : from.label,
-        record: `${from.wins}-${from.losses}${from.ties ? `-${from.ties}` : ""}`,
+        standing:
+          basis === "max_points" && typeof from.max_points === "number"
+            ? `${maxPointsWords(from.max_points)} max points`
+            : `${from.wins}-${from.losses}${from.ties ? `-${from.ties}` : ""}`,
         holderRosterId: holder.roster_id,
         holder: holder.isMe ? "You" : holder.label,
         holderIsMe: holder.isMe,
@@ -178,14 +191,19 @@ export function draftTop(args: {
     }
   }
   firsts.sort((a, b) => a.lo - b.lo || a.fromRosterId - b.fromRosterId);
-  const top = firsts.slice(0, args.limit ?? TOP_FIRSTS);
+  // Never cut a group of level records in half: the slots inside a shared
+  // range are not known, so listing two of three 7-7 teams (and counting them
+  // in "holds 2 of the top 5") is a guess. Extend through the whole group.
+  const limit = args.limit ?? TOP_FIRSTS;
+  const lastHi = firsts[Math.min(limit, firsts.length) - 1]?.hi;
+  const top = lastHi == null ? [] : firsts.filter((f, i) => i < limit || f.lo <= lastHi);
   if (!top.length) return null;
   const counts = new Map<number, number>();
   for (const f of top) counts.set(f.holderRosterId, (counts.get(f.holderRosterId) ?? 0) + 1);
   const [bigId, bigN] = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
   const big = top.find((f) => f.holderRosterId === bigId)!;
   const concentration = bigN >= 2 ? `${big.holderIsMe ? "You hold" : `${big.holder} holds`} ${bigN} of the top ${top.length}.` : null;
-  return { season: next, firsts: top, concentration };
+  return { season: next, firsts: top, basis, concentration };
 }
 
 /** "Snap Count Society holds Draft Day Dreamers' 1st": who holds a projected 1st and whose it was. */
@@ -232,6 +250,7 @@ export function shortAt(pos: BuildPos, opponents: OffseasonTeam[], totalTeams: n
       return {
         rosterId: t.rosterId,
         label: t.label,
+        rank: r.rank,
         text: `${t.label}: ${pos} ${WORD[r.level]}, ${ordinal(r.rank)} of ${totalTeams}${t.plan ? `, ${planName(t.plan)}` : ""}`,
       };
     });
@@ -263,9 +282,13 @@ export function offseasonRead(args: {
       short: pos ? shortAt(pos, args.opponents, args.totalTeams) : [],
     };
   });
+  // With trades open (the NFL postseason) there is nothing to "check again" for: say what the age
+  // curve shows and stop, the offseason brief's wording (offseasonLeagueRead; design-qa on #907).
   const hold = sells.length
     ? null
-    : `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August, so hold the core and check again ${when}.`;
+    : args.trade.open
+      ? `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August, so age gives you no reason to sell this offseason.`
+      : `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August, so hold the core and check again ${when}.`;
 
   const myPlan = args.me.plan;
   const buyHalf = !(myPlan && SELLERS.includes(myPlan));
