@@ -103,7 +103,9 @@ async function main() {
       // design-qa on #822: "Address next TE" over "2 startable TEs of 2 rostered, for 1 starting spot" read as a
       // surplus. When the spots are covered, the card says the value fact the room was picked on (roomCalls).
       if (startable != null && startable >= weakRoom.required) {
-        check(`${name}: a covered light room says it is short on value, with its value rank`, roomHtml.includes("short on value") && roomHtml.includes(`of ${weakRoom.total} by value`) && /\d+% of the league&#x27;s average share|\d+% of the league's average share/.test(roomHtml), roomHtml.match(/startable[^<]*/)?.[0]);
+        const shareLine = roomHtml.match(new RegExp(`${weakRoom.position} is (\\d+)% of your starting value; the league average is (\\d+)%`));
+        check(`${name}: a covered light room says it is short on value, with its share against the league average`, roomHtml.includes("short on value") && !!shareLine && Number(shareLine[1]) < Number(shareLine[2]), roomHtml.match(/startable[^<]*/)?.[0]);
+        check(`${name}: the value line does not repeat the header's rank`, !/rank \d+\w* of \d+ by value/.test(roomHtml), roomHtml.match(/startable[^<]*/)?.[0]);
         check(`${name}: a covered light room never prints "N startable of M rostered, for K spots" alone`, !/startable \w+ of \d+ rostered, for/.test(roomHtml), roomHtml.match(/startable[^<]*/)?.[0]);
       }
       check(`${name}: no headcount fraction beside the light room`, !/\d+\/\d+ starters at/.test(roomHtml), roomHtml.match(/\d+\/\d+ starters at \w+/)?.[0]);

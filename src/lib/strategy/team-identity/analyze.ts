@@ -259,6 +259,7 @@ export function analyzeTeamIdentity(args: {
           required: reqs[calls.weakest.pos] ?? 0,
           startable: myRoster.startable_counts?.[calls.weakest.pos] ?? null,
           index: calls.weakest.index,
+          share: calls.weakest.share,
         }
       : null,
   };
@@ -486,13 +487,20 @@ export interface WeakRoomFacts {
   startable: number | null;
   /** The room's value share over the league's average share (RoomRead.index). */
   index?: number | null;
+  /** The room's share of the roster's four-room starting value (RoomRead.share). */
+  share?: number | null;
 }
 
 export function weakRoomLine(w: WeakRoomFacts): string {
   const spots = `${w.required} starting ${pluralize(w.required, "spot")}`;
   const posWord = (n: number) => pluralize(n, w.position, `${w.position}s`);
-  const value = `Starters plus one backup rank ${ordinal(w.rank)} of ${w.total} by value${w.index != null ? `, ${formatShare(w.index)} of the league's average share` : ""}.`;
+  // The fact the room was picked on: its share of the starting value against
+  // the league's average share (share / index). Rank already prints in the header.
+  const value =
+    w.share != null && w.index != null && w.index > 0
+      ? `${w.position} is ${formatShare(w.share)} of your starting value; the league average is ${formatShare(w.share / w.index)}.`
+      : `Starters plus one backup rank ${ordinal(w.rank)} of ${w.total} by value.`;
   if (w.startable == null) return `${w.count} ${posWord(w.count)} rostered for ${spots}. ${value}`;
   if (w.startable < w.required) return `${w.startable} startable ${posWord(w.startable)} of ${w.count} rostered, for ${spots}.`;
-  return `${w.startable} startable ${posWord(w.startable)} ${pluralize(w.startable, "covers", "cover")} ${spots}, but the room is short on value: ${value.charAt(0).toLowerCase()}${value.slice(1)}`;
+  return `${w.startable} startable ${posWord(w.startable)} ${pluralize(w.startable, "covers", "cover")} ${spots}, but the room is short on value. ${value}`;
 }

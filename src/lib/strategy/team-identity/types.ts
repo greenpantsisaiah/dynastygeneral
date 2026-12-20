@@ -60,6 +60,8 @@ export type PositionRoomFingerprint = {
     startable: number | null;
     // The room's value share over the league's average share (RoomRead.index): why it is light.
     index: number | null;
+    // The room's share of the roster's four-room starting value (RoomRead.share).
+    share: number | null;
   } | null;
 };
 
