@@ -150,7 +150,7 @@ export function findOfferDirectionIssue(reply: string, offer: LiveOffer | null):
 export function offerDirectionCorrection(issue: OfferDirectionIssue | null): string {
   if (!issue) return "";
   const o = issue.offer;
-  return `\n\nCorrection on the trade direction: you send ${o.send.map((p) => p.name).join(", ")} (${o.send_value}) and receive ${o.receive.map((p) => p.name).join(", ")} (${o.receive_value}), so ${o.line}. The deal favors ${o.favors === "you" ? "you" : o.counterparty}, not the other side.`;
+  return `\n\nCorrection on the trade direction: you send ${o.send.map((p) => p.name).join(", ")} (${o.send_value} value) and receive ${o.receive.map((p) => p.name).join(", ")} (${o.receive_value} value), so ${o.line}. The deal favors ${o.favors === "you" ? "you" : o.counterparty}, not the other side.`;
 }
 
 function sentenceNames(sentence: string, name: string): boolean {
