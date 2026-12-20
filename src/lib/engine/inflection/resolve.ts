@@ -851,9 +851,8 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       direction: prod.decided || prod.short ? "neutral" : prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
       observation:
         season.games_played <= 0 || season.ppg == null
-          ? (season.games_left ?? 0) >= 3
-            ? "No games played yet this season."
-            : `No games played this season, so his season cannot reach the 3 games a breakout needs${season.line_ppg != null && season.line_slots != null ? ` (startable line ${fmt1(season.line_ppg)}, the ${ordinalOf(season.line_slots)} best rostered ${p.position})` : ""}.`
+          ? // One reach rule with the read (prod.decided); the stat line already says no games (design-qa on #933).
+            `${prod.decided ? "Too few weeks left to reach the 3 games a read needs" : "No games to set against the line yet"}${season.line_ppg != null && season.line_slots != null ? ` (startable line ${fmt1(season.line_ppg)}, the ${ordinalOf(season.line_slots)} best rostered ${p.position})` : ""}.`
           : season.rank_line
             ? // A decided card's lead already states points against the line (design-qa on #933).
               `${season.rank_line}${prod.decided ? "" : lineText}.`

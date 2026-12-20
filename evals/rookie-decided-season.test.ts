@@ -155,6 +155,16 @@ async function main() {
   const sarratt = rookies.filter((x) => x.card.player_name === "Elijah Sarratt");
   check("Sarratt (2 games, 3 weeks left) is not called decided, and says what he needs", sarratt.length > 0 && sarratt.every((x) => !x.r.season_decided && !/decided/.test(x.r.in_season_read?.current_read ?? "") && /needs 1 more in the \d+ weeks left/.test(x.r.in_season_read?.current_read ?? "") && x.r.p_story_a == null), sarratt.map((x) => x.r.in_season_read?.current_read).join(" | "));
 
+  // design-qa round 2 on #933: a short card never says the games are out of reach, and says "no games" once.
+  const short = rookies.filter((x) => (x.r as { season_short?: boolean }).season_short);
+  const text = (x: (typeof rookies)[number]) => [x.r.headline, x.r.in_season_read?.current_read, ...x.r.signals.map((s) => s.observation)].join(" | ");
+  check("no short card says the 3 games cannot be reached", short.length > 0 && short.every((x) => !/cannot reach|too few weeks left/i.test(text(x))), short.filter((x) => /cannot reach|too few weeks left/i.test(text(x))).map((x) => x.card.player_name).join(","));
+  for (const name of ["Ty Simpson", "Adam Randall"]) {
+    const cards = short.filter((x) => x.card.player_name === name);
+    check(`${name} (0 games, weeks left): short, "He needs 3 games", no "cannot reach"`, cards.length > 0 && cards.every((x) => /^He needs 3 games in the \d+ weeks left/.test(x.r.in_season_read?.current_read ?? "") && !/cannot reach/.test(text(x))), cards.map((x) => x.r.in_season_read?.current_read).join(" | "));
+  }
+  check("no card says no games played twice", rookies.every((x) => (text(x).match(/no games played/gi) ?? []).length <= 1), rookies.filter((x) => (text(x).match(/no games played/gi) ?? []).length > 1).map((x) => x.card.player_name).join(","));
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

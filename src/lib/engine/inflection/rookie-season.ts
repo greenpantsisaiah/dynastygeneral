@@ -362,6 +362,8 @@ export const SMALL_ROLE_SNAP_SHARE = 0.25;
 export function seasonShortRead(args: { gamesPlayed: number; weeksLeft: number }): string {
   const g = Math.max(0, args.gamesPlayed);
   const need = Math.max(0, LINE_MIN_GAMES - g);
-  const played = g === 0 ? "No games played" : `${countNoun(g, "game")} played`;
-  return `${played}; he needs ${need} more in the ${countNoun(args.weeksLeft, "week")} left for a read on his season.`;
+  const weeks = countNoun(args.weeksLeft, "week");
+  // The stat line already says "No games played", so a 0-game read does not repeat it.
+  if (g === 0) return `He needs ${countNoun(need, "game")} in the ${weeks} left for a read on his season.`;
+  return `${countNoun(g, "game")} played; he needs ${need} more in the ${weeks} left for a read on his season.`;
 }
