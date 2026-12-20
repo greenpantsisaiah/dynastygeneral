@@ -304,7 +304,11 @@ export function waiverClaims(args: {
     if (need <= 0) continue;
     const mine = all.filter((p) => p.f?.position === pos).sort((a, b) => b.v - a.v);
     const fit = mine.filter(healthy);
-    const empty = Math.max(0, need - fit.length);
+    // In a week that does not count (a bracket bye, out of the bracket, a consolation game) an empty
+    // starting spot costs nothing, so it is no lineup hole: what is left is a value question (QA Dec 17,
+    // Finders Keepers 3-11 on a consolation bye: "an empty spot scores 0" cut Tyjae Spears, 8, for a 4).
+    const idleHole = args.thisWeekCounts === false && fit.length < need;
+    const empty = idleHole ? 0 : Math.max(0, need - fit.length);
     const starters = mine.slice(0, need);
     const hurt = starters.find((p) => isOut(p.f?.injury) || reserve.has(p.id));
     const startable = args.startable?.[pos];
@@ -432,7 +436,9 @@ export function waiverClaims(args: {
           // (projection blend), and naming the top-value players here contradicted it (#626,
           // Dynasty Disasters Game Day Dec 12: "Marks and Washington Jr. start either way" while
           // the same email benched both).
-          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but you still have ${countNoun(fit.length, "healthy " + pos)} for ${countNoun(need, "starting spot")}, so ${add.name} is a value stash, not a lineup fix.`
+          idleHole
+          ? `${hurtText} No game this week counts toward a title, so ${add.name} is a value stash, not a lineup fix.`
+          : `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but you still have ${countNoun(fit.length, "healthy " + pos)} for ${countNoun(need, "starting spot")}, so ${add.name} is a value stash, not a lineup fix.`
         : projUp
           ? `${hurt && hurtText ? `${hurtText} ` : ""}${add.name} ${startWords(projUp.e, pos)}, so he starts for you this week.`
           : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
