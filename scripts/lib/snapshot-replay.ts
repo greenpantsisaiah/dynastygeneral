@@ -181,8 +181,13 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
       return new Response(readFileSync(GAMES_CSV, "utf8"), { status: 200, headers: { "content-type": "text/csv" } });
     }
     if (url.hostname === "api.fantasycalc.com") {
-      const key = `${url.searchParams.get("numQbs")}:${url.searchParams.get("ppr")}`;
-      const v = (snap.fantasycalc as Record<string, unknown>)[key];
+      // Dynasty sets are keyed "numQbs:ppr"; this-season sets "redraft:numQbs:ppr" (valueSetKey, #965).
+      // A capture from before #965 has no redraft set: it replays the dynasty set it priced on then,
+      // so pinned fixtures keep the numbers they were captured with. The live snapshot must carry
+      // the redraft set (evals/redraft-value-set.test.ts).
+      const base = `${url.searchParams.get("numQbs")}:${url.searchParams.get("ppr")}`;
+      const fc = snap.fantasycalc as Record<string, unknown>;
+      const v = url.searchParams.get("isDynasty") === "false" ? fc[`redraft:${base}`] ?? fc[base] : fc[base];
       if (v) return json(v);
     }
     if (signals && url.origin === REPLAY_SUPABASE_URL && (init?.method ?? "GET").toUpperCase() === "GET") {

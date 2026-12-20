@@ -33,7 +33,7 @@ async function main() {
   check("rubric-signals.json is in the real-league fixtures", existsSync(RUBRIC_SIGNALS), "run the capture-snapshot workflow");
   if (!existsSync(RUBRIC_SIGNALS)) return finish();
 
-  console.log("\n2. Every real league prices with the rubric, not market-only");
+  console.log("\n2. Every dynasty and keeper league prices with the rubric, not market-only");
   const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
   installSnapshotFetch(snap);
   const { buildLeagueContext } = await import("../src/lib/engine/league-context");
@@ -54,6 +54,12 @@ async function main() {
     })().finally(() => Object.assign(console, quiet));
     const pool = ctx.pricedPool;
     const ids = [...pool.valueMap.keys()];
+    // Redraft and best ball price on this season's market with no dynasty rubric (#965,
+    // evals/redraft-value-set.test.ts); the rubric checks below are for dynasty and keeper.
+    if (pool.valueSet === "redraft") {
+      check(`${name}: one-season league scores on the this-season market`, pool.valueMode === "market" && ids.length > 0, `${ids.length} priced`);
+      continue;
+    }
     const evaluated = ids.filter((id) => pool.evaluationById[id]).length;
     const moved = ids.filter((id) => pool.playerValuesById[id] !== pool.valueMap.get(id)!.value).length;
     const backed = ids.filter((id) => signalRows.has(id) && pool.evaluationById[id] && pool.priorDrivenById[id] === false).length;
