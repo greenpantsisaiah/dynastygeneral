@@ -5,7 +5,7 @@
  * ScoutEmailAsk). Cloud sessions cannot reach Sleeper, so this is how the
  * PR screenshots are made on real league data (docs/team/QUALITY_BAR.md).
  *
- * Usage: npx tsx scripts/render-league-scout.tsx <username> <outFile> --css=path --html-class="..." [--league=name-prefix] [--base=http://localhost:3100/]
+ * Usage: npx tsx scripts/render-league-scout.tsx <username> <outFile> --css=path --html-class="..." [--league=name-prefix] [--base=http://localhost:3100/] [--season-type=post --week=19]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as React from "react";
@@ -34,7 +34,10 @@ async function main() {
   const { BUILD_DOTS } = await import("../src/lib/strategy/build/geometry");
   const { priceShort } = await import("../src/lib/landing/pricing-includes");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
-  const args = { username, season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, seasonStartDate: ns.season_start_date ?? null, now: new Date(snap.captured_at) };
+  // --season-type / --week: render another phase of the same rosters (e.g. post at week 19 or 1, #264).
+  const seasonType = arg("season-type") ?? ns.season_type;
+  const nflWeek = arg("week") != null ? Number(arg("week")) : ns.week;
+  const args = { username, season: ns.season, nflWeek, seasonType, seasonStartDate: ns.season_start_date ?? null, now: new Date(snap.captured_at) };
   const wrap = (inner: React.ReactNode) =>
     `<!doctype html><html class="${htmlClass}"><head>${base ? `<base href="${base}">` : ""}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground">${renderToStaticMarkup(
       <main className="flex-1 bg-grid"><div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 pt-6 pb-16 sm:px-6 sm:pt-12">{inner}</div></main>,

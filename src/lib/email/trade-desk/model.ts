@@ -112,7 +112,7 @@ export interface DeskOffseason {
   champion: { label: string; isMe: boolean } | null;
   /** Dynasty and keeper: veterans with the largest drop by August (offseasonDrops). Empty otherwise. */
   drops: OffseasonDrop[];
-  /** tradeWindow over the league's rules with no NFL week: open unless best ball. */
+  /** The offseason trade window (seasonPhase): open unless best ball, or a redraft league whose rosters reset. */
   tradesOpen: boolean;
   /** Your own next 1st: where it projects by final record and who holds it (null holder = you). */
   ownFirst: { season: string; holder: string | null; slot: { lo: number; hi: number } | null } | null;

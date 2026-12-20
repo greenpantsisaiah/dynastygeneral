@@ -34,7 +34,8 @@ import { buildLeagueContext } from "@/lib/engine/league-context";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
-import { tradeReopens, tradeWindow } from "@/lib/strategy/verdict/trade-window";
+import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
+import { offseasonReadShows, seasonPhase } from "@/lib/strategy/verdict/season-phase";
 import { loadPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
 import { planJobFor, planMeansFor, seasonNoteFor } from "@/lib/strategy/posture/plan";
@@ -287,14 +288,15 @@ async function scoutOneLeague(args: {
   const champions = await championsP;
 
   const rules = buildFormatRulesFromSnapshot(snap);
-  const win = tradeWindow(rules, args.nflWeek);
+  // One read of the league's year (season-phase.ts): the brief and the scout agree on trades and the offseason card.
+  const { phase, window: win } = seasonPhase({ seasonType: args.seasonType, nflWeek: args.nflWeek, rules });
   const trade: LeagueScout["trade"] = win.open
     ? { open: true }
     : {
         open: false,
         reason: win.reason,
         reopens:
-          win.reason === "deadline_passed" && planKind
+          win.reason === "deadline_passed" && planKind && phase === "after_deadline"
             ? tradeReopens({ playoffWeekStart, playoffTeams, playoffRoundType: roundType, seasonStartDate: args.seasonStartDate })?.label ?? null
             : null,
       };
@@ -380,10 +382,11 @@ async function scoutOneLeague(args: {
   const best = bestAngles(teams.filter((t) => !t.isMe), myBuild);
 
   // The offseason read: the brief's offseasonDrops for your roster, plus who is short and who is selling.
-  // Only once the trade deadline has passed: while trades are open, the in-season keep-or-sell call owns
-  // the move, and a contender told to "shop" its RB1 here would contradict the league page.
+  // Only once the season's trades are done (after the deadline, or the NFL postseason): while trades are
+  // open in season, the keep-or-sell call owns the move, and a contender told to "shop" its RB1 here would
+  // contradict the league page.
   let offseason: OffseasonRead | null = null;
-  if (planKind && meRoster && !win.open && win.reason === "deadline_passed") {
+  if (meRoster && offseasonReadShows(phase, kind)) {
     try {
       const drops = offseasonDrops({
         kind,

@@ -25,7 +25,7 @@ import { armForSeason } from "../src/lib/landing/message-test";
 import { FOUNDER_QUESTIONS } from "../src/lib/landing/founder-story";
 import { SAMPLE_TEAM_TYPE } from "../src/components/landing/sample-team-type";
 import { sampleLeadNameLine } from "../src/components/landing/sample-builds";
-import { EMAIL_USE, SIGNUP_DONE } from "../src/lib/landing/season-lead";
+import { EMAIL_USE, HERO_SUBHEAD, HERO_SUBHEAD_SHORT, PAGE_DESCRIPTION, SIGNUP_DONE } from "../src/lib/landing/season-lead";
 import { GAME_DAY_WEEKDAY } from "../src/lib/email/brief-schedule";
 import { OFFSEASON_SAMPLE_LABEL } from "../src/lib/landing/offseason-copy";
 import { MESSAGE_ARMS } from "../src/lib/landing/message-test";
@@ -105,6 +105,8 @@ const inSeasonBody: [string, RegExp][] = [
   ["start and sit headline", /Don't let one lineup call end your season/],
   ["the manager to ask", /the manager to ask|what to ask for/i],
   ["in-season team tile", inSeasonTile],
+  // #903: the hero subheads, the arm D line and the page description.
+  ["title chances or this week's move", /chances to win the title|what to do this week|trades and lineups/i],
 ];
 const pageSet = (read: typeof OFF | typeof ROLLED, tag: string): [string, string][] => [
   [`homepage${tag}`, text(renderToStaticMarkup(<HomeBody arm={null} read={read} shortPhoneSub />))],
@@ -139,6 +141,13 @@ check("founder page in the offseason: steward rewrite B word for word, never 'ev
 check("founder page after the rollover: the trades question asks what the answer answers", founderRolled.includes("Which of my veterans should I shop this offseason?") && !founderRolled.includes(tradesQ.question));
 const offHome = pages[0][1];
 check("the offseason body says what the offseason brief carries", /Tuesday, in the offseason/.test(offHome) && /Age watch/.test(offHome) && /Your next 1st/.test(offHome));
+// #903: the description (meta, Open Graph, JSON-LD) follows the season, through one table.
+for (const [what, re] of inSeasonBody) check(`offseason page description: no ${what}`, !re.test(PAGE_DESCRIPTION.offseason), (PAGE_DESCRIPTION.offseason.match(re) ?? [""])[0]);
+for (const [what, re] of inSeasonBody) check(`offseason hero subheads: no ${what}`, !re.test(HERO_SUBHEAD.offseason) && !re.test(HERO_SUBHEAD_SHORT.offseason));
+const pageSrc = readFileSync("src/app/page.tsx", "utf8");
+check("page.tsx builds its description from the season (generateMetadata + PAGE_DESCRIPTION)", /export async function generateMetadata/.test(pageSrc) && /PAGE_DESCRIPTION\[season\]/.test(pageSrc) && !/export const metadata/.test(pageSrc) && /jsonLdFor\(season\.season\)/.test(pageSrc));
+check("the offseason hero prints the offseason subhead", offHome.includes(HERO_SUBHEAD.offseason) && offHome.includes(HERO_SUBHEAD_SHORT.offseason));
+check("arm D's offseason line drops 'what to do this week'", armForSeason(MESSAGE_ARMS["arm-d"], "offseason")!.subhead === MESSAGE_ARMS["arm-d"].offseasonSubhead && pages.find(([w]) => w === "homepage arm-d")![1].includes(MESSAGE_ARMS["arm-d"].offseasonSubhead!));
 check("arm A stands down in the offseason (default page)", armForSeason(MESSAGE_ARMS["arm-a"], "offseason") === null && pages.find(([w]) => w === "homepage arm-a")![1] === offHome);
 check("arm A keeps its page in season", armForSeason(MESSAGE_ARMS["arm-a"], "in_season")?.id === "arm-a");
 check("arms B, C and D keep their pages in the offseason", ["arm-b", "arm-c", "arm-d"].every((id) => armForSeason(MESSAGE_ARMS[id as keyof typeof MESSAGE_ARMS], "offseason")?.id === id));
@@ -149,13 +158,32 @@ check("founder page with the card: the trades question still asks who needs it",
 check("founder page with the card: the sample says trades are open, never that they reopen", /while trades are open/.test(founderOff) && !/when trades reopen/.test(founderOff));
 check("founder page drops the game-day question in the offseason", !founderOff.includes(FOUNDER_QUESTIONS.find((q) => q.id === "rooting")!.question) && founderOff.includes(FOUNDER_QUESTIONS[0].question));
 
+// #904: every offseason section describes something an offseason reader gets.
+// The keep-or-sell analysts weigh a season-simulator call, which needs a
+// finished regular-season week, so no offseason reader gets one.
+const analystsSection = /Keep him or sell him: 3 analysts|Every keep-or-sell call|Is your title chance better than a fair share/;
+for (const [where, html] of [...pages, ...rolledPages]) {
+  check(`${where}: no keep-or-sell analysts section (#904)`, !analystsSection.test(html), (html.match(analystsSection) ?? [""])[0]);
+}
+const verdictLoader = readFileSync("src/lib/strategy/verdict/load.ts", "utf8");
+check("the keep-or-sell verdict still needs a regular-season week (why the section stands down)", /args\.seasonType !== "regular"/.test(verdictLoader));
+// #904: arm C's headline and its sample agree, before and after the rollover.
+const armCWith = pages.find(([w]) => w === "homepage arm-c")![1];
+const armCRolled = rolledPages.find(([w]) => w === "homepage arm-c (after rollover)")![1];
+check("arm C with the offseason card: the playoffs headline over the offseason card", armCWith.includes(MESSAGE_ARMS["arm-c"].headline) && armCWith.includes(OFFSEASON_SAMPLE_LABEL));
+check("arm C after the rollover: no 'Out of the playoffs?' over the new-season team", !/Out of the playoffs/.test(armCRolled) && armCRolled.includes(MESSAGE_ARMS["arm-c"].rolloverHeadline!) && /Your team · /.test(armCRolled), armCRolled.slice(0, 160));
+check("arm C after the rollover: the headline asks what the sample answers (the plan)", /built to win/.test(MESSAGE_ARMS["arm-c"].rolloverHeadline!) && /Contender|Patient build|Teardown|Win-now push|Middle|Tank/.test(armCRolled));
+
 console.log("\n5. In season the whole page is today's page");
 const ON = { season: "in_season", offseasonCard: false } as const;
 const inHome = text(renderToStaticMarkup(<HomeBody arm={null} read={ON} shortPhoneSub />));
+check("in season the hero keeps today's subheads word for word", inHome.includes(HERO_SUBHEAD.in_season) && HERO_SUBHEAD.in_season.includes("your chances to win the title") && armForSeason(MESSAGE_ARMS["arm-d"], "in_season")!.subhead.includes("what to do this week"));
 check("in season keeps the game-day and Tuesday sections", /Every game you're in/.test(inHome) && /The trade worth trying/.test(inHome) && !/Tuesday, in the offseason/.test(inHome));
 const founderOn = text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-d"]} read={ON} shortPhoneSub />));
 check("in season the founder intro still says four", /These are the four questions I kept asking/.test(founderOn));
 check("in season the founder page keeps all four questions", FOUNDER_QUESTIONS.every((q) => founderOn.includes(q.question)));
+check("in season keeps the keep-or-sell analysts section", /Keep him or sell him: 3 analysts/.test(inHome));
+check("in season arm C keeps its playoffs headline", text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-c"]} read={ON} shortPhoneSub />)).includes(MESSAGE_ARMS["arm-c"].headline));
 check("in season arm A keeps its headline", text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-a"]} read={ON} shortPhoneSub />)).includes(MESSAGE_ARMS["arm-a"].headline));
 
 console.log("\n6. The card shows only while it renders on a reader's league (C-062, C-078)");

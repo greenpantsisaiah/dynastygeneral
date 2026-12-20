@@ -37,10 +37,8 @@ import { countNoun, pluralize } from "@/lib/voice/count-noun";
  */
 export const OFFSEASON_BRIEF_TEMPLATE_VERSION = "2026-12-18.offseason-v2";
 
-/** True for Sleeper season types after the regular season ("post", "off"). "pre" stays dark: no league is set yet. */
-export function isOffseasonType(seasonType: string | null | undefined): boolean {
-  return seasonType === "post" || seasonType === "off";
-}
+/** One season-type read for every surface (strategy/verdict/season-phase.ts). */
+export { isOffseasonType } from "@/lib/strategy/verdict/season-phase";
 
 export interface OffseasonLeagueRead {
   leagueId: string;

@@ -228,7 +228,9 @@ const SELLING: readonly PostureCategory[] = ["tank", "teardown"];
  */
 export function readMove(l: DeskLeague, scout: LeagueScout | null): WelcomeRead["move"] {
   const trade = scout?.trade;
-  const when = !trade || trade.open ? null : trade.reopens ? `Trades reopen about ${trade.reopens}` : null;
+  // An offseason read with trades open is the NFL postseason (season-phase.ts): say so, where the
+  // regular season after the deadline names the reopen date (design-qa on #907).
+  const when = !trade ? null : trade.open ? (scout?.offseason ? "Trades are open" : null) : trade.reopens ? `Trades reopen about ${trade.reopens}` : null;
   const alive = l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye";
   const plan = l.plan;
   const named = (ps: NonNullable<typeof plan>["keep"]) => joinList(ps.map((p) => (p.age != null ? `${p.name} (${p.age})` : p.name)), { max: 3 });

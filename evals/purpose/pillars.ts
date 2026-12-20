@@ -256,6 +256,7 @@ export const PILLARS: Pillar[] = [
     paths: [
       "src/lib/trade/**",
       "src/lib/strategy/verdict/ask.ts",
+      "src/lib/strategy/verdict/season-phase.ts",
       "src/lib/strategy/verdict/buyers.ts",
       "src/lib/email/trade-desk/deadline.ts",
       "src/app/api/decisions/trade/**",

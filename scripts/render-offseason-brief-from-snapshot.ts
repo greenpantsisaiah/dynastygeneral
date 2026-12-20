@@ -3,7 +3,7 @@
  * snapshot, as if Sleeper's season type were "post" (week 19) or "off" (week 0).
  * Writes brief.html and brief.txt for screenshots (design-qa).
  *
- * Usage: npx tsx --tsconfig tsconfig.json scripts/render-offseason-brief-from-snapshot.ts <username> <outDir> [--season-type=post|off]
+ * Usage: npx tsx --tsconfig tsconfig.json scripts/render-offseason-brief-from-snapshot.ts <username> <outDir> [--season-type=post|off] [--week=N]
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +15,8 @@ async function main() {
   const seasonType = process.argv.find((a) => a.startsWith("--season-type="))?.split("=")[1] === "off" ? "off" : "post";
   const snap = structuredClone(loadRealLeagueSnapshot(username, { allowStale: true }));
   (snap.nfl_state as Record<string, unknown>).season_type = seasonType;
-  (snap.nfl_state as Record<string, unknown>).week = seasonType === "off" ? 0 : 19;
+  const weekArg = process.argv.find((a) => a.startsWith("--week="))?.split("=")[1];
+  (snap.nfl_state as Record<string, unknown>).week = weekArg != null ? Number(weekArg) : seasonType === "off" ? 0 : 19;
   installSnapshotFetch(snap);
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
   const { composeOffseasonBrief } = await import("../src/lib/email/offseason-brief");
