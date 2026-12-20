@@ -52,7 +52,7 @@ import { gameDayRows, splitGameLines } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { loadGameDayDecisions } from "@/lib/email/game-day/moves";
 import { siteOrigin } from "@/lib/site-url";
-import { GAME_DAY_OFF_SEASON_NOTE, gameDayRuns, noticeNeedsSettledFallback, ownerSettledNotice, SETTLED_NOTICE_REASON } from "@/lib/email/game-day/season";
+import { GAME_DAY_OFF_SEASON_NOTE, gameDayRuns } from "@/lib/email/game-day/season";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -233,15 +233,13 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
   }
 
-  const result = { ok: true, dry, mode: guard.mode, render_drift: renderDrift, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, duplicate: 0, test_accounts: 0, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, settled_notices: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
+  const result = { ok: true, dry, mode: guard.mode, render_drift: renderDrift, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, duplicate: 0, test_accounts: 0, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per person, Sleeper username, no email addresses. */
   const auditRows: GameDayAuditRow[] = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
   const now = new Date();
 
-  /** Notice run: preview recipients skipped only because every league they have is settled (#264). */
-  const settledPreview: Array<{ userId: string; email: string; unsub: string }> = [];
   const handleProfile = async (profile: NonNullable<typeof profiles>[number]): Promise<void> => {
     const userId = profile.id as string;
     const note = (status: GameDayAuditStatus, block: string[] = [], warn: string[] = []) => {
@@ -302,7 +300,6 @@ async function handleCron(request: Request): Promise<Response> {
     if (nothingToSet(res.panel)) {
       result.nothing_to_set++;
       note("nothing_to_set");
-      if (notice) settledPreview.push({ userId, email, unsub });
       return;
     }
     result.eligible++;
@@ -414,38 +411,6 @@ async function handleCron(request: Request): Promise<Response> {
     }
   };
   await Promise.all(Array.from({ length: SEND_CONCURRENCY }, worker));
-  // Late season: every preview recipient's leagues are settled, so no
-  // render went out and no notice row was written. Without one, Saturday's
-  // broadcast falls to preview-only and the managers still playing get
-  // nothing. Send the owner a short Hold notice instead and record it, with
-  // its reason, as this slot's notice (issue #264).
-  if (notice && !dry && resend && noticeNeedsSettledFallback({ ...result, settledPreview: settledPreview.length })) {
-    for (const r of settledPreview) {
-      const hold = holdUrl(appUrl, r.userId, slot);
-      if (!hold || !sendAllowed({ userId: r.userId, list: "game_day", optedOut })) continue;
-      const msg = ownerSettledNotice({ slot, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), week: nfl.week, holdUrl: hold, sendNowUrl: sendNowUrl(appUrl, r.userId, slot), unsubscribeUrl: r.unsub, mailingAddress: mailingAddress ?? "" });
-      const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
-        from: gameDayFrom(),
-        to: r.email,
-        replyTo,
-        subject: msg.subject,
-        html: msg.html,
-        text: msg.text,
-        headers: { "List-Unsubscribe": `<${r.unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-      }));
-      await admin.from("notifications").upsert(
-        { user_id: r.userId, league_id: OPT_OUT.league_id, kind: sendKind, status: sendErr ? "failed" : "sent", error_message: sendErr?.message ?? SETTLED_NOTICE_REASON, sent_at: new Date().toISOString() },
-        { onConflict: "user_id,league_id,kind" },
-      );
-      if (sendErr) {
-        result.failed++;
-        console.error("[cron:game-day:settled-notice]", r.userId, sendErr.name ?? "", sendErr.message);
-      } else {
-        result.settled_notices++;
-        console.info("[cron:game-day:settled-notice] sent", r.userId);
-      }
-    }
-  }
   // Everyone held this week whose email still has not gone out (this run or an earlier one).
   let heldWithoutSend: Array<{ user: string; reasons: string[] }> | null = null;
   if (!dry && !preview && !notice) {

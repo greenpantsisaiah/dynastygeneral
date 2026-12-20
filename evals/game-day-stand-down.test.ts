@@ -3,8 +3,7 @@
  *
  * Game Day is a regular-season email (the Tuesday brief carries the
  * offseason). Three places must agree, or the offseason fills the incident
- * log while nothing is wrong, and the last weeks of the season need their
- * own stand-down:
+ * log while nothing is wrong:
  *
  *   1. The cron exits before its send gate on the committed real-league
  *      snapshot's NFL state with season_type post and off: no send, no
@@ -14,10 +13,6 @@
  *      alert every offseason Saturday), and looks for the offseason brief's
  *      notice under the offseason version.
  *   3. Send now names the stand-down instead of "refused (unknown)".
- *   4. Late season: when every league of every preview recipient is settled,
- *      the notice run sends the owner a short Hold notice and records it with
- *      its reason (`owner_leagues_settled`), so the broadcast still reaches
- *      the managers playing a title game and nobody gets an empty email.
  *
  *   npx tsx --tsconfig tsconfig.json evals/game-day-stand-down.test.ts
  */
@@ -107,23 +102,6 @@ async function main() {
   check("Send now reads the cron's own note", /result\.note === GAME_DAY_OFF_SEASON_NOTE \? GAME_DAY_OFF_SEASON_LINE/.test(sendNow) && !/not_regular_season/.test(sendNow));
   check("the stand-down line is plain", /off until week 1/.test(season.GAME_DAY_OFF_SEASON_LINE) && !season.GAME_DAY_OFF_SEASON_LINE.includes("\u2014"));
 
-  console.log("\n5. Late season: every preview recipient's leagues are settled");
-  const base5 = { sent: 0, failed: 0, eligible: 0, lint_blocked: 0, settledPreview: 1 };
-  check("fallback when the only preview recipient had nothing to set", season.noticeNeedsSettledFallback(base5));
-  check("no fallback once a real preview went out", !season.noticeNeedsSettledFallback({ ...base5, sent: 1, eligible: 1 }));
-  check("no fallback on a failed send (that is an incident, not a stand-down)", !season.noticeNeedsSettledFallback({ ...base5, failed: 1 }));
-  check("no fallback on a lint block", !season.noticeNeedsSettledFallback({ ...base5, lint_blocked: 1 }));
-  check("no fallback with no settled recipient", !season.noticeNeedsSettledFallback({ ...base5, settledPreview: 0 }));
-  const slot = { email: "game-day" as const, version: GAME_DAY_TEMPLATE_VERSION, slot: "2027-01-02" };
-  const msg = season.ownerSettledNotice({ slot, when: "Sat Jan 2, 9:00 AM CT", week: 18, holdUrl: "https://www.dynastygeneral.app/api/email/hold?x=1", sendNowUrl: "https://www.dynastygeneral.app/api/email/send-now?x=1", unsubscribeUrl: "https://www.dynastygeneral.app/unsubscribe?x=1", mailingAddress: "123 Main St, Chicago IL" });
-  check("the settled notice is a preview with Hold and Send now", msg.subject.startsWith("[Preview] Game Day week 18") && msg.html.includes("api/email/hold?x=1") && msg.html.includes("api/email/send-now?x=1") && msg.text.includes("Hold this send:"));
-  check("it says why there is no sample and who gets the send", /all settled this week/.test(msg.text) && /still has a lineup to set in week 18/.test(msg.text) && /If nobody has a lineup to set, nothing sends/.test(msg.text));
-  check("it carries the mailing address and the unsubscribe link", msg.html.includes("123 Main St") && msg.text.includes("Unsubscribe from Game Day: https://www.dynastygeneral.app/unsubscribe?x=1"));
-  check("no em dash and no exclamation point", !`${msg.subject}${msg.text}`.includes("\u2014") && !`${msg.subject}${msg.text}`.includes("!"));
-  const fallback = cron.slice(cron.indexOf("noticeNeedsSettledFallback("));
-  check("the cron records the settled notice as this slot's notice, with its reason", cron.includes("if (notice) settledPreview.push(") && /kind: sendKind, status: sendErr \? "failed" : "sent", error_message: sendErr\?\.message \?\? SETTLED_NOTICE_REASON/.test(fallback));
-  check("only a notice run, never a dry run, sends it", /if \(notice && !dry && resend && noticeNeedsSettledFallback\(/.test(cron));
-  check("it respects the Game Day opt-out", /sendAllowed\(\{ userId: r\.userId, list: "game_day", optedOut \}\)/.test(fallback));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
