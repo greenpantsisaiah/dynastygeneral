@@ -17,7 +17,8 @@
 
 import type { EvaluationContext, RubricOutput } from "../types";
 import {
-  ageMultiplier,
+  dynastyAgeMultiplier,
+  isPrePeak,
   blendWithPrior,
   DEFAULT_PRIOR_WEIGHT,
   clamp,
@@ -55,14 +56,14 @@ export function evaluateWr(ctx: EvaluationContext): RubricOutput {
   // 25-29 is flat (Reception Perception target-share studies; aging
   // WR sustain if target share holds).
   const age = ctx.age ?? ctx.player?.age ?? null;
-  const ageMult = ageMultiplier("WR", age);
+  const ageMult = dynastyAgeMultiplier("WR", age);
   if (age != null) {
     const ageDelta = (ageMult - 1.0) * estimate;
     const note =
-      ageMult === 1.0
-        ? "peak shelf"
-        : ageMult > 1.0
-          ? "pre-peak ramp"
+      isPrePeak("WR", age)
+        ? "pre-peak, priced by the market"
+        : ageMult === 1.0
+          ? "peak shelf"
           : "post-peak decline";
     stack.push(
       evidence(
