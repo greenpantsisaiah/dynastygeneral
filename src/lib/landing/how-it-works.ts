@@ -4,7 +4,17 @@
  * evals/how-it-works.test.tsx fails CI if a line drifts from its row or the
  * row stops being approved. Titles and kickers are navigation, not claims:
  * they name a step, never a number or a promise.
+ *
+ * Season (issue #912): from Sleeper's "post" season type to August no
+ * offseason reader gets title odds, a game-day email or a Tuesday trade card,
+ * so `howItWorksFor("offseason")` drops those promises. Its lines reuse the
+ * wording the claims steward already approved for the offseason homepage
+ * (C-079) and founder page and offseason brief section (C-077); a line that
+ * quotes a piece of a row cites that row. The season read is the homepage's
+ * own `loadLandingSeason`.
  */
+import type { LandingSeason } from "@/lib/landing/season-lead";
+
 export type HowLine = { claim: string; text: string };
 export type HowStep = {
   id: "teams" | "plan" | "tuesday" | "gameday" | "draft" | "numbers";
@@ -99,3 +109,52 @@ export const HOW_IT_WORKS_STEPS: HowStep[] = [
     ],
   },
 ];
+
+/** C-079, the offseason homepage hero line: no odds, no lineup, no this-week promise. */
+export const HOW_IT_WORKS_INTRO_OFFSEASON =
+  "Every dynasty league you're in, on one page: how each opponent is building, what kind of team you built, and the plan for each of your dynasty teams.";
+
+function step(id: HowStep["id"]): HowStep {
+  const s = HOW_IT_WORKS_STEPS.find((x) => x.id === id);
+  if (!s) throw new Error(`how-it-works step ${id} missing`);
+  return s;
+}
+
+/**
+ * The offseason page. Game Day stops outside the regular season, so its step
+ * goes; the Tuesday step is the offseason brief (C-077, the homepage section
+ * word for word); the teams step and the numbers step drop title odds.
+ */
+export const HOW_IT_WORKS_STEPS_OFFSEASON: HowStep[] = [
+  {
+    ...step("teams"),
+    lines: [
+      { claim: "C-079", text: "Type your Sleeper username and see where each of your teams really stands, and the plan for each dynasty team." },
+      ...step("teams").lines.filter((l) => l.claim === "C-002"),
+    ],
+  },
+  step("plan"),
+  {
+    id: "tuesday",
+    kicker: "The Tuesday email",
+    title: "Your offseason brief",
+    lines: [
+      { claim: "C-077", text: "How the season ended. Your final record and place in each league, and who won it." },
+      { claim: "C-077", text: "Your next 1st. Where your own next rookie 1st projects by final standings, and the 1sts you hold from other teams. Your league sets the real order." },
+      { claim: "C-077", text: "Age watch. The veterans on your roster the age curve hits hardest by August: the ones to shop this offseason." },
+      { claim: "C-077", text: "The plan. Your plan in each dynasty and keeper league, and the move or hold it calls for. If all your leagues are redraft or best ball, you get one wrap when the season ends." },
+    ],
+  },
+  step("draft"),
+  {
+    ...step("numbers"),
+    lines: [{ claim: "C-077", text: "During the season, the playoff and title numbers come from 5,000 simulated seasons of your league." }],
+  },
+];
+
+/** The page's intro and steps for the season `loadLandingSeason` reads. */
+export function howItWorksFor(season: LandingSeason): { intro: string; steps: HowStep[] } {
+  return season === "offseason"
+    ? { intro: HOW_IT_WORKS_INTRO_OFFSEASON, steps: HOW_IT_WORKS_STEPS_OFFSEASON }
+    : { intro: HOW_IT_WORKS_INTRO, steps: HOW_IT_WORKS_STEPS };
+}

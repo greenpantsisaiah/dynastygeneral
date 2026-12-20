@@ -156,6 +156,21 @@ check("founder intro counts the questions it shows", /These are the three questi
 check("founder page with the card: the steward's answer and the card", founderOff.includes(tradesQ.offseasonAnswer!.card) && founderOff.includes(OFFSEASON_SAMPLE_LABEL));
 check("founder page with the card: the trades question still asks who needs it", founderOff.includes(tradesQ.question));
 check("founder page with the card: the sample says trades are open, never that they reopen", /while trades are open/.test(founderOff) && !/when trades reopen/.test(founderOff));
+{
+  // Q1's plan card image is a fixed in-season capture ("Trades closed after week 12 ... This week:
+  // root for ..."); the offseason shows the team-type sample instead (issue #905, C-081).
+  const armD = MESSAGE_ARMS["arm-d"] as never;
+  const raw = (season: "in_season" | "offseason", offseasonCard: boolean) => renderToStaticMarkup(<FounderStoryPage season={season} arm={armD} offseasonCard={offseasonCard} />);
+  const planSection = (html: string) => html.split('data-question="plan"')[1]?.split("</section>")[0] ?? "";
+  for (const [label, card] of [["with the card", true], ["after the rollover", false]] as const) {
+    const q1 = planSection(raw("offseason", card));
+    check(`founder page ${label}: Q1 shows no in-season plan card image`, !q1.includes("plan-card.png") && !/Trades closed after week|This week: root for/.test(q1));
+    check(`founder page ${label}: Q1 shows the team-type sample with its plan`, q1.includes('data-testid="sample-team-type"') && /Contender/.test(q1), text(q1).slice(0, 200));
+    check(`founder page ${label}: Q1 carries no odds, lineup or trade clock`, !/playoff odds|title odds|Trade before|this week/i.test(text(q1)));
+  }
+  const q1In = planSection(raw("in_season", false));
+  check("founder page in season: Q1 keeps the real plan card image", q1In.includes("plan-card.png") && !q1In.includes('data-testid="sample-team-type"'));
+}
 check("founder page drops the game-day question in the offseason", !founderOff.includes(FOUNDER_QUESTIONS.find((q) => q.id === "rooting")!.question) && founderOff.includes(FOUNDER_QUESTIONS[0].question));
 
 // #904: every offseason section describes something an offseason reader gets.
