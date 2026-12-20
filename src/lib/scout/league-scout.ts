@@ -44,7 +44,7 @@ import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import type { ChampionHistory, PostureCategory } from "@/lib/strategy/posture/types";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import { managerLabel } from "@/lib/coach/league-identity";
-import { bestAngles, scoutAngles, type ScoutAngle, type ScoutRoster } from "./angles";
+import { bestAngles, capPieceAngles, scoutAngles, type ScoutAngle, type ScoutRoster } from "./angles";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
 import { peakPosition } from "@/lib/players/age-curve";
@@ -328,7 +328,7 @@ async function scoutOneLeague(args: {
   const meRoster = snap.rosters.find((r) => r.is_me) ?? null;
   const myBuild = meRoster ? buildOf.get(meRoster.roster_id) ?? null : null;
   const myRoster = meRoster ? rosterOf(meRoster.player_ids) : null;
-  const teams: ScoutTeam[] = snap.rosters.map((r) => {
+  const scouted: ScoutTeam[] = snap.rosters.map((r) => {
     const valueRank = rosterValueRank({ snap, rosterId: r.roster_id, valueOf });
     const odds = leagueOdds?.[r.roster_id] ?? null;
     let plan: PostureCategory | null = null;
@@ -374,6 +374,8 @@ async function scoutOneLeague(args: {
       angles: r.is_me ? [] : scoutAngles({ me: myBuild, them: build, plan, totalTeams, tradesPossible, myRoster, theirRoster: rosterOf(r.player_ids) }),
     };
   });
+  // One pitch per piece across the page (#867), before the best-angles line reads the cards.
+  const teams = capPieceAngles(scouted, myBuild);
   teams.sort((a, b) => Number(b.isMe) - Number(a.isMe) || (a.valueRank ?? 99) - (b.valueRank ?? 99));
   const best = bestAngles(teams.filter((t) => !t.isMe), myBuild);
 
