@@ -124,9 +124,11 @@ const uf = (refs: string) => `${ok}\n## User-facing? (pages)\n- [x] Screenshots 
 const run = (body: string) => checkPr({ body, changedFiles: touched, srcLinesChanged: 10, srcFilesAdded: 0, fileExists: () => true });
 const tmpOnly = run(uf("Screenshots: /tmp/shots/home-390.png and ![desk](file:///tmp/shots/desk.png)"));
 check("User-facing renders only under /tmp or file:// fail", tmpOnly.errors.some((e) => /local paths/.test(e) && /baseline\/<issue>/.test(e)), tmpOnly.errors.join(" | "));
-check("the shared project mount is allowed (review seats read it)", run(uf("![390](/mnt/project-files/renders/home-390.png)")).errors.length === 0);
+check("renders only under /mnt/ fail (review sessions cannot open it)", run(uf("![390](/mnt/project-files/renders/home-390.png)")).errors.some((e) => /local paths/.test(e) && /baseline\/<issue>/.test(e)));
 const committed = run(uf("![390](https://github.com/greenpantsisaiah/dynastygeneral/blob/claude/x/baseline/803/home-390.png?raw=1)\nalso /tmp/home-390.png"));
 check("a committed render passes even beside a local copy", committed.errors.length === 0, committed.errors.join(" | "));
+const committedMnt = run(uf("![390](https://github.com/greenpantsisaiah/dynastygeneral/blob/claude/x/baseline/803/home-390.png?raw=1)\ncopy: /mnt/project-files/renders/home-390.png"));
+check("a committed render beside a /mnt/ copy passes", committedMnt.errors.length === 0, committedMnt.errors.join(" | "));
 const uploaded = run(uf('<img src="https://github.com/user-attachments/assets/abc123" width="390">'));
 check("an uploaded PR attachment passes", uploaded.errors.length === 0, uploaded.errors.join(" | "));
 check("no image references in the section is left to the reviewer", run(uf("Copy-only change, one line.")).errors.length === 0);
