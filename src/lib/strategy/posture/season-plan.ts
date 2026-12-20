@@ -264,7 +264,9 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     const m = /^No claim in (.+?): ([\s\S]*)$/.exec(hold.line);
     // The league page already prints this hold as its own card: say the call, not the paragraph again
     // (QA 2026-12-16: 777. printed the same Mendoza / Parkinson paragraph twice, one above the other).
-    if (holdShown) return { kind: "hold", text: `Hold: no waiver claim ${m ? `in ${m[1].replace(/ this week$/, "")}` : here} this week. ${lineup}` };
+    // A bye-week hold names the week it checked ("for week 16", #818); say that week, not "this week".
+    const wk = m ? / for week (\d+)$/.exec(m[1]) : null;
+    if (holdShown) return { kind: "hold", text: `Hold: no waiver claim ${m ? `in ${m[1].replace(/ (this week|for week \d+)$/, "")}` : here} ${wk ? `for week ${wk[1]}` : "this week"}. ${lineup}` };
     const body = m ? `no claim in ${m[1]}. ${m[2].charAt(0).toUpperCase()}${m[2].slice(1)}` : `${hold.line.charAt(0).toLowerCase()}${hold.line.slice(1)}`;
     return { kind: "hold", text: `Hold: ${body.replace(/\.$/, "")}. ${lineup}` };
   }
