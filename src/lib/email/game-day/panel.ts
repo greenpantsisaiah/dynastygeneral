@@ -344,8 +344,8 @@ function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
   // After a drop the last name is the dropped player's, so "start him" names the add (round 3 on #939).
   const him = (fa: NonNullable<StrategistFix["freeAgent"]>) => (fa.drop ? fa.name : "him");
-  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${benchSentence(f)} Pick up ${faName(f.freeAgent)} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
-  if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
+  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${benchSentence(f)} Pick up ${faName(f.freeAgent)}${f.freeAgent.drop ? "," : ""} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
+  if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)}${f.freeAgent.drop ? "," : ""} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r && f.faNone) return `Nobody healthy on that bench fits the slot, and ${noFaFact(f.faNone, { floor: true })}.`;
   if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
@@ -568,7 +568,8 @@ export function ifOutMoveShort(c: PendingCheck): string {
 /** What to do if he is ruled out: start the bench fit, pick up the named free agent, or any free agent at his position. */
 export function ifOutMove(c: PendingCheck, many = false): string {
   if (c.replacement) return `start ${c.replacement}`;
-  if (c.freeAgent) return `pick up free agent ${c.freeAgent} and start ${c.startWho ?? "him"}`;
+  // A drop tail ends the free agent name, so "and start" gets its own comma (design-qa round 3 on #939).
+  if (c.freeAgent) return `pick up free agent ${c.freeAgent}${c.startWho && c.startWho !== "him" ? "," : ""} and start ${c.startWho ?? "him"}`;
   if (c.faNone) return noFaMove(c);
   // The pool failed to load (logged, opens an incident): the only path that still hands the search back.
   return many ? `pick up the best free-agent ${c.pos ?? "player"} for each one and start them` : `pick up the best free-agent ${c.pos ?? "player"} and start him`;
@@ -1301,16 +1302,23 @@ export function reads(p: LineupPanel): VoiceRead[] {
  * the bar (design-qa on #661).
  */
 export function settledLine(settled: LeagueLineup[]): string | null {
-  const quietLeagues = settled.filter((l) => !l.closeCalls?.length);
+  // A full-roster hold prints its own row ("In Europa, no change: Sione Vaki is out ..."), never "No changes needed"
+  // beside a starter Sleeper shows Out (design-qa round 4 on #939). The row is rowLine, the string Coach reads.
+  const held = settled.filter((l) => l.fullHolds?.length);
+  const heldLines = held.map((l) => {
+    const r = rowLine(l);
+    return `In ${l.leagueName.trim()}, ${r.charAt(0).toLowerCase()}${r.slice(1)}`;
+  });
+  const quietLeagues = settled.filter((l) => !l.closeCalls?.length && !l.fullHolds?.length);
   // A league holding a season leader reads "No clear swap" (the email's verdict, from `seasonLeaders`), never "No changes needed".
   const swap = quietLeagues.filter((l) => seasonLeaders(l).length).map((l) => l.leagueName.trim());
   const quiet = quietLeagues.filter((l) => !seasonLeaders(l).length).map((l) => l.leagueName.trim());
-  const calls = settled.filter((l) => l.closeCalls?.length).map((l) => {
+  const calls = settled.filter((l) => l.closeCalls?.length && !l.fullHolds?.length).map((l) => {
     const c = [...l.closeCalls!].sort((a, b) => Number(isCoinFlip(a)) - Number(isCoinFlip(b)))[0];
     const short = closeCallShort(c, l);
     return `In ${l.leagueName.trim()}, ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
   });
-  const parts = [swap.length ? `No clear swap: ${andList(swap)}.` : "", quiet.length ? `No changes needed: ${andList(quiet)}.` : "", ...calls].filter(Boolean);
+  const parts = [swap.length ? `No clear swap: ${andList(swap)}.` : "", quiet.length ? `No changes needed: ${andList(quiet)}.` : "", ...heldLines, ...calls].filter(Boolean);
   return parts.length ? tidy(parts.join(" ")) : null;
 }
 export function actionLeagues(p: LineupPanel): LeagueLineup[] {
