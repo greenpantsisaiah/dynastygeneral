@@ -7,29 +7,33 @@
  *   after_deadline  the regular season, past the league's trade deadline:
  *                   offseason planning starts, trades reopen after the
  *                   league's last game (tradeReopens).
- *   offseason       Sleeper's season type is "post" or "off" (after week 18
- *                   until the preseason). Every league's games are over, so
- *                   a dynasty or keeper league's trades are open again; a
- *                   redraft league's stay done (its rosters reset).
+ *   offseason       Sleeper's season type is "post" (after week 18 until the
+ *                   rollover). Every league's games are over, so a dynasty or
+ *                   keeper league's trades are open again; a redraft league's
+ *                   stay done (its rosters reset). The week Sleeper prints
+ *                   does not matter.
+ *   new_season      Sleeper's season type is "off" (after the rollover). The
+ *                   leagues read are the new season's: no games yet, trades
+ *                   on their own clock, and the last season's facts (standings,
+ *                   the rookie draft order) are gone, so no offseason card.
  *
- * The offseason read (the scout's "Your offseason" card, the Tuesday
- * offseason brief) shows in a dynasty or keeper league in either of the last
- * two phases (`offseasonReadShows`). "pre" is the preseason and reads as the
- * season (no league is set for the new year yet).
+ * The scout's "Your offseason" card shows in a dynasty or keeper league after
+ * the deadline and in "post" (`offseasonReadShows`), the same days the
+ * homepage gate shows it (C-078, `offseasonCardShows`). "pre" reads as the
+ * season. `isOffseasonType` (post or off) is the Tuesday brief's test: the
+ * offseason brief sends in both.
  *
- * Bug class avoided: 2026-12-20. The scout gated its offseason card on the
- * trade deadline alone. In the "off" phase Sleeper's week is 0, so the
- * deadline read as not passed, trades read as open, and the card vanished
- * for every dynasty and keeper league from February to August, the months
- * the /offseason ad points at it. In "post" it still printed trades closed
- * while the brief, reading the season type, printed them open.
- * Locked by evals/season-phase.test.ts (real-league snapshot).
+ * Bug class avoided: 2026-12-20. In "post" the scout read the trade window
+ * from the week (closed, "when trades reopen (about Mon Jan 4)", a date
+ * already past) while the offseason brief, reading the season type, printed
+ * trades open; a redraft league read open in the brief's offseason facts.
+ * Locked by evals/season-phase.test.tsx (real-league snapshot).
  */
 
 import { tradeWindow, type TradeWindow } from "@/lib/strategy/verdict/trade-window";
 import type { FormatRules } from "@/lib/engine/llm-contract";
 
-export type SeasonPhase = "in_season" | "after_deadline" | "offseason";
+export type SeasonPhase = "in_season" | "after_deadline" | "offseason" | "new_season";
 
 /** True for Sleeper season types after the regular season ("post", "off"). "pre" stays the season. */
 export function isOffseasonType(seasonType: string | null | undefined): boolean {
@@ -47,7 +51,7 @@ export function seasonPhase(args: {
   nflWeek: number | null | undefined;
   rules: Pick<FormatRules, "best_ball" | "trade_deadline_week"> & Partial<Pick<FormatRules, "league_type">>;
 }): SeasonPhaseRead {
-  if (isOffseasonType(args.seasonType)) {
+  if (args.seasonType === "post") {
     const window = tradeWindow(args.rules, null);
     // A redraft league's rosters reset: the year's trades stay done (#580).
     if (window.open && args.rules.league_type === "redraft") {
@@ -59,10 +63,12 @@ export function seasonPhase(args: {
     return { phase: "offseason", window };
   }
   const window = tradeWindow(args.rules, args.nflWeek);
+  // After Sleeper's rollover the leagues read are the new season's: no games yet, trades by their own clock.
+  if (args.seasonType === "off") return { phase: "new_season", window };
   return { phase: !window.open && window.reason === "deadline_passed" ? "after_deadline" : "in_season", window };
 }
 
-/** The offseason read applies: a dynasty or keeper league once the season's trades are done. */
+/** The scout's offseason card applies: a dynasty or keeper league past the deadline or in the NFL postseason. */
 export function offseasonReadShows(phase: SeasonPhase, kind: string | null | undefined): boolean {
-  return (kind === "dynasty" || kind === "keeper") && phase !== "in_season";
+  return (kind === "dynasty" || kind === "keeper") && (phase === "after_deadline" || phase === "offseason");
 }

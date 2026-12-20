@@ -382,7 +382,7 @@ async function scoutOneLeague(args: {
   const best = bestAngles(teams.filter((t) => !t.isMe), myBuild);
 
   // The offseason read: the brief's offseasonDrops for your roster, plus who is short and who is selling.
-  // Only once the season's trades are done (after the deadline, or the NFL offseason): while trades are
+  // Only once the season's trades are done (after the deadline, or the NFL postseason): while trades are
   // open in season, the keep-or-sell call owns the move, and a contender told to "shop" its RB1 here would
   // contradict the league page.
   let offseason: OffseasonRead | null = null;

@@ -35,15 +35,19 @@ async function main() {
   const bb = { best_ball: true, trade_deadline_week: null, league_type: "dynasty" as const };
   check("regular week 6 is in season, trades open", seasonPhase({ seasonType: "regular", nflWeek: 6, rules: dyn }).phase === "in_season" && seasonPhase({ seasonType: "regular", nflWeek: 6, rules: dyn }).window.open);
   check("regular week 15 is after the deadline", seasonPhase({ seasonType: "regular", nflWeek: 15, rules: dyn }).phase === "after_deadline");
-  for (const [st, wk] of [["post", 19], ["off", 0], ["off", null]] as const) {
-    const p = seasonPhase({ seasonType: st, nflWeek: wk, rules: dyn });
-    check(`${st}/${wk}: offseason, dynasty trades open`, p.phase === "offseason" && p.window.open);
-    const r = seasonPhase({ seasonType: st, nflWeek: wk, rules: red });
-    check(`${st}/${wk}: redraft trades stay done`, r.phase === "offseason" && !r.window.open && !r.window.open && /rosters reset/.test(r.window.label));
-    check(`${st}/${wk}: best ball never trades`, !seasonPhase({ seasonType: st, nflWeek: wk, rules: bb }).window.open);
+  for (const wk of [19, 1, 18, null]) {
+    const p = seasonPhase({ seasonType: "post", nflWeek: wk, rules: dyn });
+    check(`post/${wk}: offseason, dynasty trades open whatever the week`, p.phase === "offseason" && p.window.open);
+    const r = seasonPhase({ seasonType: "post", nflWeek: wk, rules: red });
+    check(`post/${wk}: redraft trades stay done`, r.phase === "offseason" && !r.window.open && /rosters reset/.test(r.window.open ? "" : r.window.label));
+    check(`post/${wk}: best ball never trades`, !seasonPhase({ seasonType: "post", nflWeek: wk, rules: bb }).window.open);
   }
+  const off0 = seasonPhase({ seasonType: "off", nflWeek: 0, rules: dyn });
+  check("off/0: the new season's leagues, trades on their own clock", off0.phase === "new_season" && off0.window.open);
+  check("off: no offseason card (last season's standings and draft order are gone)", !offseasonReadShows("new_season", "dynasty"));
+  check("the brief still treats post and off as its offseason", isOffseasonType("post") && isOffseasonType("off"));
   check("pre is the season, not the offseason", !isOffseasonType("pre") && seasonPhase({ seasonType: "pre", nflWeek: 0, rules: dyn }).phase === "in_season");
-  check("the card shows for dynasty and keeper after the season's trades", offseasonReadShows("offseason", "dynasty") && offseasonReadShows("after_deadline", "keeper"));
+  check("the card shows for dynasty and keeper after the deadline and in post", offseasonReadShows("offseason", "dynasty") && offseasonReadShows("after_deadline", "keeper"));
   check("never in season, never for redraft or best ball", !offseasonReadShows("in_season", "dynasty") && !offseasonReadShows("offseason", "redraft") && !offseasonReadShows("offseason", "best_ball"));
 
   console.log("2. Real-league snapshot (izzydabomb): the scout and the brief in each phase");
@@ -61,7 +65,7 @@ async function main() {
   const now = new Date(snap.captured_at);
   type Row = { phase: string; id: string; kind: string; card: boolean; open: boolean; when: string | null; html: string; briefOpen: boolean | null; briefOff: boolean | null };
   const rows: Row[] = [];
-  for (const [st, wk] of [[ns.season_type, ns.week], ["post", 19], ["off", 0]] as const) {
+  for (const [st, wk] of [[ns.season_type, ns.week], ["post", 19], ["post", 1], ["off", 0]] as const) {
     const base = { username: "izzydabomb", season: ns.season, nflWeek: wk as number, seasonType: st as string, seasonStartDate: ns.season_start_date ?? null, now };
     const first = await loadLeagueScout(base);
     const brief = await buildBriefLeagues({ username: "izzydabomb", season: ns.season, nflWeek: wk as number, seasonType: st as string, logTag: "eval-season-phase", now });
@@ -89,9 +93,14 @@ async function main() {
   console.log = quiet.log;
 
   const planLike = (k: string) => k === "dynasty" || k === "keeper";
-  const off = rows.filter((r) => r.phase !== `${ns.season_type}/${ns.week}`);
-  check("the snapshot replay covered every phase", new Set(rows.map((r) => r.phase)).size === 3 && off.length >= 8, `${rows.length} rows`);
-  for (const r of off) {
+  const post = rows.filter((r) => r.phase.startsWith("post/"));
+  const rollover = rows.filter((r) => r.phase === "off/0");
+  check("the snapshot replay covered every phase", new Set(rows.map((r) => r.phase)).size === 4 && post.length >= 12 && rollover.length >= 6, `${rows.length} rows`);
+  for (const r of rollover) {
+    check(`${r.phase} ${r.id}: after the rollover, no offseason card (same day the homepage drops it, C-078)`, !r.card);
+    if (r.briefOpen != null) check(`${r.phase} ${r.id}: the brief's trade window agrees with the scout`, r.briefOpen === r.open, `brief ${r.briefOpen} scout ${r.open}`);
+  }
+  for (const r of post) {
     if (planLike(r.kind)) {
       check(`${r.phase} ${r.id}: the offseason card shows`, r.card);
       check(`${r.phase} ${r.id}: trades read open, the card says so`, r.open && r.when === "while trades are open", String(r.when));
@@ -105,6 +114,7 @@ async function main() {
   }
   const live = rows.filter((r) => r.phase === `${ns.season_type}/${ns.week}`);
   for (const r of live) {
+    if (ns.season_type !== "regular") continue;
     const expect = offseasonReadShows(seasonPhase({ seasonType: ns.season_type, nflWeek: ns.week, rules: { best_ball: r.kind === "best_ball", trade_deadline_week: r.open ? 99 : 1 } }).phase, r.kind);
     check(`${r.phase} ${r.id}: in the snapshot's own week the card follows the phase`, r.card === (expect && !r.open), `card ${r.card} open ${r.open}`);
   }

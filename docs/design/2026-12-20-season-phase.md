@@ -1,17 +1,17 @@
 # One season-phase read for the scout and the brief (issue #264, slice 3)
 
-Pillar: trade-advice (season-phase.ts), with the scout and brief that read it. Serves: a dynasty manager who lands from the /offseason ad between February and August sees the offseason card the ad promised, with the same trade window the Tuesday brief prints.
+Pillar: trade-advice (season-phase.ts), with the scout and brief that read it. Serves: in the NFL postseason a dynasty manager sees the same trade window on the league scout's offseason card and in the Tuesday offseason brief, with no reopen date that has already passed.
 
 ## Problem
 
-The scout decided "offseason" from the trade deadline: the card showed only when `tradeWindow(rules, nflWeek)` was closed for `deadline_passed`. Sleeper's "off" phase reports week 0, so the deadline read as not passed, trades read as open, and the "Your offseason" card disappeared for every dynasty and keeper league (checked on the real-league snapshot: 0 of 6 cards at off/0). In "post" the scout printed trades closed with a reopen date while the brief, reading the season type, printed them open.
+The scout read the trade window from the NFL week; the offseason brief read it from the season type. In Sleeper's "post" phase the scout said trades were closed and printed "when trades reopen (about Mon Jan 4)" after that date, while the brief said trades were open. A redraft league read open in the brief's offseason facts, though its rosters reset. If a caller passed Sleeper's raw postseason week and Sleeper restarted it at 1, the scout also lost the card (the my-league page already holds the week at 18 through `tradeClockWeek`).
 
 ## Design
 
-`seasonPhase({ seasonType, nflWeek, rules })` returns the phase (in_season, after_deadline, offseason) and the trade window for it. Post and off are the offseason whatever the week: dynasty and keeper trades are open, redraft trades stay done (rosters reset), best ball never trades. `offseasonReadShows(phase, kind)` is the card gate. `isOffseasonType` moves here (the brief re-exports it). The scout's window, reopen date and card, and the brief's league window and offseason facts, all read it.
+`seasonPhase({ seasonType, nflWeek, rules })` returns the phase and the trade window for it. "post" is the offseason whatever the week: dynasty and keeper trades open, redraft trades done, best ball never. "off" is the new season's leagues (own clock, no offseason card), which is when the homepage drops its card too (C-078), so that behavior does not change. `offseasonReadShows(phase, kind)` is the card gate. `isOffseasonType` moves here as the brief's send test. The scout's window, reopen date and card, and the brief's league window and offseason facts, all read it.
 
 No copy changes: the card already says "while trades are open" when they are.
 
 ## Proof
 
-`evals/season-phase.test.tsx` checks a phase grid, then replays izzydabomb's real leagues at the snapshot week, post/19 and off/0: dynasty and keeper show the card with trades open and no reopen date, redraft and best ball show none and no open trade, and the scout's window matches the brief's for every league. It fails 32 checks on the old scout.
+`evals/season-phase.test.tsx` checks a phase grid, then replays izzydabomb's real leagues at the snapshot week, post/19, post/1 and off/0: in post, dynasty and keeper show the card with trades open and no reopen date, redraft and best ball show none and no open trade, and the scout's window matches the brief's for every league; after the rollover no league shows the card. It fails 31 checks on the old scout and brief.

@@ -22,7 +22,7 @@
  *     projection, labeled "by current standings": Sleeper leagues set their
  *     own draft order.
  * The card shows once the season's trades are done (offseasonReadShows in
- * strategy/verdict/season-phase.ts: past the deadline, or the NFL offseason):
+ * strategy/verdict/season-phase.ts: past the deadline, or the NFL postseason):
  * while trades are open, the in-season keep-or-sell call owns the move.
  * No line fires without its fact (Voice A). Client-safe: pure words over
  * already-computed facts; the loader (league-scout.ts) does the reads.
