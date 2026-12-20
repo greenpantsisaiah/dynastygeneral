@@ -13,8 +13,10 @@
  * Excludes:
  *   - other users' data of any kind
  *   - server logs, Stripe webhook events, internal admin metadata
- *   - the user's auth.users row (Supabase manages it; the user can
- *     export from Supabase if they want the full record)
+ *   - auth.users internals beyond id, email, created_at and user_metadata
+ *     (tokens, factors, provider identities)
+ *   - the Upstash spend and activity counters (the privacy page says to
+ *     email for those)
  *
  * Auth required. Service-role read on tables the user owns; RLS would
  * filter to user_id anyway, but we use the service role to keep this
@@ -62,18 +64,31 @@ export async function GET(req: Request) {
     return { data: (res.data ?? null) as Record<string, unknown>[] | null, error: res.error };
   }, { id: user.id, email: user.email ?? null });
 
+  // The sign-in record (created_at, user_metadata with the signup source).
+  // A failed read is named in tables_not_read, never printed as empty.
+  const auth = await admin.auth.admin.getUserById(user.id);
+  const authUser = auth.error ? null : auth.data.user;
+  if (!authUser) {
+    console.error("[account-export:auth-user]", auth.error?.message ?? "no user");
+  }
+  const notRead = authUser ? failed : [...failed, "auth.users"];
+
   const { profiles, subscriptions, ...rest } = tables;
   const payload = {
     exported_at: new Date().toISOString(),
+    // The sign-in record: when the account was made and the signup
+    // source stored with it (user_metadata.signup_utm), which /privacy names.
     user: {
       id: user.id,
       email: user.email,
+      created_at: authUser?.created_at ?? null,
+      user_metadata: authUser?.user_metadata ?? null,
     },
     profile: profiles?.[0] ?? null,
     subscription: subscriptions?.[0] ?? null,
     ...rest,
     // A table whose read failed is named here, never printed as an empty list.
-    tables_not_read: failed,
+    tables_not_read: notRead,
   };
 
   const body = JSON.stringify(payload, null, 2);
