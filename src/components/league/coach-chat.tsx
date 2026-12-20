@@ -571,11 +571,11 @@ export function CoachChat({
             )}
           </div>
           {history.length > 0 && (
-            <div className="flex items-baseline gap-3">
+            <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={newConversation}
-              className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 hover:text-accent"
+              className="inline-flex min-h-[44px] items-center px-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 hover:text-accent"
               title="Start a new conversation. Coach stops reading the messages above."
             >
               New conversation
@@ -583,7 +583,7 @@ export function CoachChat({
             <button
               type="button"
               onClick={clearChat}
-              className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 hover:text-danger"
+              className="inline-flex min-h-[44px] items-center px-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 hover:text-danger"
               title="Clear this league's conversation"
             >
               Clear
@@ -661,7 +661,7 @@ export function CoachChat({
             {history.map((m, i) => (
               <Fragment key={i}>
               {i > 0 && i === dividerAt && (
-                <li className="py-1 text-center font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
+                <li className="py-1 text-center text-xs text-muted">
                   New conversation. Coach does not read the messages above.
                 </li>
               )}
@@ -693,7 +693,7 @@ export function CoachChat({
               </Fragment>
             ))}
             {history.length > 0 && dividerAt === history.length && !pending && (
-              <li className="py-1 text-center font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
+              <li className="py-1 text-center text-xs text-muted">
                 New conversation. Coach does not read the messages above.
               </li>
             )}
@@ -821,7 +821,7 @@ export function CoachChat({
             <button
               type="button"
               onClick={newConversation}
-              className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2 hover:text-accent"
+              className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2 hover:text-accent"
               title="Start a new conversation. Coach stops reading the messages above."
             >
               New conversation
@@ -829,7 +829,7 @@ export function CoachChat({
             <button
               type="button"
               onClick={clearChat}
-              className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2 hover:text-danger"
+              className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2 hover:text-danger"
             >
               Clear conversation
             </button>
