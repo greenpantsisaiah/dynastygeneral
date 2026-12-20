@@ -230,6 +230,7 @@ export async function loadContendOrSellVerdict(args: {
     titleWorth: args.titleWorth,
     leagueType: args.snapshot.league_type,
     tradeWindow: tradeWindow(buildFormatRulesFromSnapshot(args.snapshot), args.nflWeek),
+    now: args.now,
   });
   if (result.ok && result.verdict.candidates.length > 0) {
     // Last finished week's lineups: a contender's starters are not on the table.

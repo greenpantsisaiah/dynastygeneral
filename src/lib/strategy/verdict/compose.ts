@@ -9,7 +9,7 @@
  *
  * Every number here maps to a registered prediction type:
  *   playoff_odds@v2, title_odds@v2, title_odds_delta@v2,
- *   offseason_value_decay@v1, contender_premium@v1 (0, unknown).
+ *   offseason_value_decay@v2, contender_premium@v1 (0, unknown).
  */
 
 import { decayYearsFor, offseasonValueDecay, verdictHorizon, type DecayRead, type LeagueType, type VerdictHorizon } from "./decay";
@@ -112,6 +112,8 @@ export function buildContendOrSellVerdict(args: {
   leagueType?: LeagueType | null;
   sims?: number;
   seed?: number;
+  /** Today: the offseason decay runs from here to the August read (`offseasonYears`, #908). */
+  now?: Date;
 }): VerdictResult {
   const titleWorth = args.titleWorth ?? DEFAULT_TITLE_WORTH;
   const window: TradeWindow = args.tradeWindow ?? { open: true, deadline_week: null };
@@ -133,7 +135,7 @@ export function buildContendOrSellVerdict(args: {
   let keptValue = 0;
   const decays = new Map<string, DecayRead>();
   for (const p of args.players) {
-    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon) });
+    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon, args.now ?? new Date()) });
     decays.set(p.player_id, d);
     totalValue += d.value_now;
     keptValue += d.value_later;
@@ -241,7 +243,7 @@ export function buildContendOrSellVerdict(args: {
               "playoff_odds@v2",
               "title_odds@v2",
               "title_odds_delta@v2",
-              "offseason_value_decay@v1",
+              "offseason_value_decay@v2",
               "contender_premium@v1",
             ],
       },

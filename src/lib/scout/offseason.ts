@@ -71,7 +71,7 @@ export interface OffseasonSell {
   age: number | null;
   value: number;
   lost: number;
-  /** "the age curve expects about 6 of his 31 value points gone by August" (his numbers only; the clock prints once per section). Attributed to the age curve: offseason_value_decay@v1 is a registered hypothesis (claims steward on #659). */
+  /** "the age curve expects about 6 of his 31 value points gone by August" (his numbers only; the clock prints once per section). Attributed to the age curve: offseason_value_decay@v2 is a registered hypothesis (claims steward on #659). */
   line: string;
   /** The teams most short at his position, thinnest first. */
   short: Array<{ rosterId: number; label: string; text: string; rank: number }>;

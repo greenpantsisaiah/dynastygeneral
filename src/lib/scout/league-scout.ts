@@ -393,6 +393,7 @@ async function scoutOneLeague(args: {
         playerIds: meRoster.player_ids,
         valueOf,
         playerOf: (id) => playerFacts(players.get(id)),
+        now: args.now ?? new Date(),
       });
       const teamOf = (r: (typeof snap.rosters)[number]) => {
         const t = teams.find((x) => x.rosterId === r.roster_id)!;

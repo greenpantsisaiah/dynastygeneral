@@ -130,12 +130,12 @@ const rp = replacementPpg(byWeek, 1, ["bench1"], 3, null);
 check("replacement ppg reads bench points", rp.ppg === 7.5, JSON.stringify(rp));
 
 console.log("\n── decay reads the canonical age curve ──");
-const old = offseasonValueDecay({ value: 40, position: "WR", age: 33 });
+const old = offseasonValueDecay({ value: 40, position: "WR", age: 33, years: 0.75 });
 const expect = 40 * (1 - ageRetention("WR", 33.75) / ageRetention("WR", 33));
 check("33yo WR loses value by August", old.value_lost > 0 && near(old.value_lost, expect, 1e-9));
-const kid = offseasonValueDecay({ value: 60, position: "WR", age: 23 });
+const kid = offseasonValueDecay({ value: 60, position: "WR", age: 23, years: 0.75 });
 check("23yo WR does not decay", kid.value_lost <= 0);
-check("unknown age is no change", offseasonValueDecay({ value: 30, position: "RB", age: null }).value_lost === 0);
+check("unknown age is no change", offseasonValueDecay({ value: 30, position: "RB", age: null, years: 0.75 }).value_lost === 0);
 
 console.log("\n── buyers ──");
 const buyers = rankBuyers({
@@ -279,7 +279,7 @@ console.log("\n── redraft: this season only, no offseason value (design QA o
     check("redraft: no voice leans sell", R.panel.voices.every((x) => STANCE_SCORE[x.stance] >= 0), R.panel.voices.map((x) => x.stance).join(","));
     const text = R.panel.voices.map((x) => x.line).join(" ");
     check("redraft: no offseason / August / value-drop copy", !/offseason|August|value drop|value point|loses value|next season to build/.test(text.replace("no next season", "")), text);
-    check("redraft: no decay prediction type cited", !R.provenance.prediction_types.includes("offseason_value_decay@v1"));
+    check("redraft: no decay prediction type cited", !R.provenance.prediction_types.includes("offseason_value_decay@v2"));
     check("redraft: same odds as the dynasty run (season sim unchanged)", v.ok && near(R.odds.title_pct, v.verdict.odds.title_pct, 1e-9));
   }
   const dyn = buildContendOrSellVerdict({ ...vArgs, leagueType: "dynasty" });

@@ -294,11 +294,40 @@ export const PREDICTION_TYPES: PredictionType[] = [
         "Over two offseasons, RMSE reduction >= 5% vs no-change with 95% CI excluding zero, and Spearman(predicted, realized) > 0.2.",
     },
     logging: ["shadow_weekly", "surfaced_advice"],
-    status: "hypothesis",
+    status: "retired",
     bar_registered: "2026-11-24",
-    status_evidence: "",
+    status_evidence: "Superseded by offseason_value_decay@v2 on 2026-12-20 (#908, horizon from the log date to August 20 instead of a fixed 0.75 years). No row was ever logged under v1: no shadow job writes this type yet.",
     notes:
       "Computed by offseasonValueDecay (src/lib/strategy/verdict/decay.ts). Drives the 'value kept by selling' side of the contend-or-sell rule; until provisional, copy must say 'expected by the age curve', not 'will lose'.",
+  },
+  {
+    id: "offseason_value_decay@v2",
+    title: "Offseason value decay: share of a player's market value gone by the August keeper deadline if held",
+    label: "offseason value drop",
+    theory:
+      "Selling before the offseason is only right if held value actually shrinks. The canonical age curve (ageRetention, src/lib/players/age-curve.ts) predicts the retained share as ageRetention(age + t) / ageRetention(age), where t is the years from the log date to the next August 20 (offseasonYears, src/lib/strategy/verdict/decay.ts). The market already prices age, so this may double count; that is the hypothesis under test.",
+    sources: [
+      "RESEARCH_CORPUS.md age-curve section (Apex peak-age series, Northwestern 2020 RB)",
+      "negative-results.md (prior signals failed to beat the market)",
+    ],
+    metric:
+      "Predicted ratio in (0, 1.5) of FantasyCalc normalized value on August 20 of next year to value on the log date, for every rostered player with value >= 10.",
+    resolution_rule:
+      "Resolves on the FantasyCalc snapshot nearest August 20 following the log date (within 5 days, else voided). Players who retire or are cut score as ratio 0.",
+    baseline: "No change: predicted ratio 1.0 for every player.",
+    scoring: ["rmse", "spearman"],
+    success_bar: {
+      provisional:
+        "Over at least 1,000 resolved player rows from at least 2 weekly cohorts, RMSE lower than no-change with paired bootstrap 90% CI excluding zero.",
+      validated:
+        "Over two offseasons, RMSE reduction >= 5% vs no-change with 95% CI excluding zero, and Spearman(predicted, realized) > 0.2.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-12-20",
+    status_evidence: "",
+    notes:
+      "Supersedes v1 (#908): the age curve now runs over the same gap the metric scores, log date to the next August 20, instead of a fixed 0.75 years, which overstated every drop more as the offseason went on (about 0.6 years in late December, 0.25 in May). Computed by offseasonValueDecay (src/lib/strategy/verdict/decay.ts). Drives the 'value kept by selling' side of the contend-or-sell rule; until provisional, copy must say 'expected by the age curve', not 'will lose'.",
   },
   {
     id: "matchup_win_odds@v1",

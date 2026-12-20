@@ -310,6 +310,7 @@ export async function buildBriefLeagues(args: {
               week: resultsWeek + 1,
               valueOf: (id) => ctx.pricedPool.playerValuesById[id],
               playerOf: (id) => playerFacts(players.get(id)),
+              now: args.now ?? new Date(),
             });
             const read = eliminatedRead({ ...facts, kind: base.kind, reopenLabel: null });
             line = read.line;
@@ -429,6 +430,7 @@ export async function buildBriefLeagues(args: {
             plan,
             valueOf: (id) => ctx.pricedPool.playerValuesById[id],
             playerOf: (id) => playerFacts(players.get(id)),
+            now: args.now ?? new Date(),
           });
         } catch (err) {
           console.error(`[${args.logTag}:offseason]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -508,6 +510,7 @@ export async function offseasonFacts(args: {
   plan: PlanRead | null;
   valueOf: (id: string) => number | undefined;
   playerOf: (id: string) => { name: string; position: string | null; age: number | null } | null;
+  now: Date;
 }): Promise<DeskOffseason> {
   const me = args.snap.rosters.find((r) => r.is_me) ?? null;
   const played = me != null && me.wins + me.losses + me.ties > 0;
@@ -521,7 +524,7 @@ export async function offseasonFacts(args: {
     standing: standing?.rank ?? null,
     teams: args.snap.total_teams,
     champion: champRoster ? { label: managerLabel(champRoster), isMe: champRoster.is_me } : null,
-    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf }) : [],
+    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf, now: args.now }) : [],
     tradesOpen: args.tradesOpen,
     ownFirst: own && me ? { season: own.season, holder: own.holder, slot: slots?.get(me.roster_id) ?? null } : null,
   };
