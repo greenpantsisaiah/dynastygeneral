@@ -66,7 +66,7 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     headline: "Out of the playoffs? Your next season starts now.",
     // After Sleeper's rollover the leagues are next season's and the sample is a
     // team with no playoffs behind it, so the headline stops asking (#904).
-    rolloverHeadline: "New season, same roster. Is it built to win?",
+    rolloverHeadline: "New season, same dynasty roster. Is it built to win?",
     subhead: "See what kind of team you built in every dynasty league, and the plan for each one.",
   },
   "arm-d": {
@@ -80,12 +80,6 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
 };
 
 /**
- * The arm a visitor sees in a season. Arm A sells start and sit calls, which
- * stop with the regular season (Game Day exits outside it), so in the
- * offseason its ad's visitors get the default homepage, never that promise
- * (design-qa on #808). Its readout after week 18 is not an arm A result.
- */
-/**
  * The headline an arm prints. After Sleeper's rollover (offseason, no
  * offseason card) an arm with a `rolloverHeadline` prints it, so the line
  * agrees with the team-type sample beside it (#904).
@@ -94,6 +88,12 @@ export function armHeadline(arm: MessageArm, read: { season: "in_season" | "offs
   return read.season === "offseason" && !read.offseasonCard && arm.rolloverHeadline ? arm.rolloverHeadline : arm.headline;
 }
 
+/**
+ * The arm a visitor sees in a season. Arm A sells start and sit calls, which
+ * stop with the regular season (Game Day exits outside it), so in the
+ * offseason its ad's visitors get the default homepage, never that promise
+ * (design-qa on #808). Its readout after week 18 is not an arm A result.
+ */
 export function armForSeason(arm: MessageArm | null, season: "in_season" | "offseason"): MessageArm | null {
   return arm && season === "offseason" && arm.inSeasonOnly ? null : arm;
 }
