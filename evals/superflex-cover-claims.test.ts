@@ -12,7 +12,7 @@
  *   1. A flex spot the starter count includes that a healthy player of another position holds is
  *      not empty: no empty-slot claim, no "an empty spot scores 0" line, in a week that counts or not.
  *   2. In a week that counts, with projections, a QB add is measured against the player holding that
- *      spot, named with his position ("your superflex by Sleeper's projection, X (WR, n)"), and is a
+ *      spot, named with his position ("your superflex, X (WR, n)", n the engine's expected points), and is a
  *      claim only when it clears the 2-point lineup edge; that player is never the drop.
  *   3. flexCovers fills the narrowest flex first, so the superflex is the spot a non-QB holds.
  *
@@ -84,10 +84,10 @@ async function main() {
       const qbLines = [...claims.filter((c) => c.position === "QB").map((c) => c.reason), ...(l.waiverHolds ?? []).filter((h) => h.position === "QB").map((h) => h.line)];
       check("week counts: a QB claim or check is printed", qbLines.length > 0, text);
       for (const line of qbLines) {
-        check("week counts: the QB line names the superflex holder with his position and projection", /your superflex by Sleeper's projection, [A-Z][^(]+\((RB|WR|TE), \d+\.\d\)/.test(line), line);
+        check("week counts: the QB line names the superflex holder with his position and expected points", /your superflex, [A-Z][^(]+\((RB|WR|TE), \d+\.\d\)/.test(line), line);
       }
       const qbClaim = claims.find((c) => c.position === "QB");
-      if (qbClaim) check("week counts: a QB claim clears the 2-point edge and says he starts", /so he starts for you this week\.$/.test(qbClaim.reason), qbClaim.reason);
+      if (qbClaim) check("week counts: a QB claim clears the 2-point edge and says he starts", /so he starts for you this week\./.test(qbClaim.reason), qbClaim.reason);
     }
   }
 

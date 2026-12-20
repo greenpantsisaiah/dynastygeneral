@@ -181,6 +181,7 @@ export const PILLARS: Pillar[] = [
       "Tells a manager to swap in an auto-sub league.",
       "Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).",
       "A \"Fix lineup\" button lands on more advice and more buttons instead of the change to make (Isaiah, 2026-12-05, Finders Keepers).",
+      "A start/sit reason prints only Sleeper's projections, so the call reads as Sleeper repeated back instead of the engine's own read. Every start/sit reason leads with the engine's expected points and chance and names Sleeper's projection only as an input it blended (Isaiah, 2026-12-19, Imaginary Football).",
     ],
     journeys: [
       {
@@ -196,6 +197,14 @@ export const PILLARS: Pillar[] = [
         passes_when: "The call reads the matchup and recent points, never names a player with zero recent snaps.",
         status: "live",
         test: "evals/game-day.test.ts",
+      },
+      {
+        id: "lineup-engine-reason",
+        story: "Imaginary Football: Isaiah has Tyler Allgeier at FLEX and Malik Nabers benched; Sleeper projects 11.5 and 7.3. He reads the Game Day call and asks whether it is our model or Sleeper's.",
+        passes_when: "The email moves row, the Moneyballer card, the /home and league-page move, and Coach lineup_call.swaps all lead with the engine's expected points and chance, and name Sleeper's projections as the input; no lineup reason opens with \"Sleeper projects\".",
+        status: "live",
+        test: "evals/lineup-engine-reason.test.ts",
+        gap: "The engine still does not read a role change (Allgeier's 21 and 29 carries since Jeremiyah Love went on IR) or the defense matchup inside the blend; that needs a backtest before it moves a number.",
       },
       {
         id: "one-hole-one-player",

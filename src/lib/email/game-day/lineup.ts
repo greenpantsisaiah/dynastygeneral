@@ -437,7 +437,7 @@ export interface LeagueLineup {
    * starter (Isaiah 2026-12-06, 12 Man.: Coach said Barkley "is starting at
    * RB" while Sleeper had him on the bench behind Ollie Gordon II).
    */
-  benchAtSend?: Array<{ id: string; name: string; pos: Position | null; injury: string | null; offRoster: string | null; /** Healthy, on a game this week and not yet locked: he could be started. */ playable?: boolean; ppg: number | null; proj?: number | null; games: number; vs: { slot: string; starter: string; starterPpg: number | null; starterGames?: number; starterProj?: number | null; clears: boolean } | null }>;
+  benchAtSend?: Array<{ id: string; name: string; pos: Position | null; injury: string | null; offRoster: string | null; /** Healthy, on a game this week and not yet locked: he could be started. */ playable?: boolean; ppg: number | null; proj?: number | null; games: number; /** The engine's expected points this week (expectedPts). */ exp?: number | null; vs: { slot: string; starter: string; starterPpg: number | null; starterGames?: number; /** Shrunk rate, the number expectedPts blends. */ starterRate?: number | null; starterProj?: number | null; starterExp?: number | null; clears: boolean } | null; /** Shrunk rate, the number expectedPts blends. */ rate?: number | null }>;
   /** Bracket state when this is a fantasy playoff week (null in the regular season). */
   playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
@@ -1198,7 +1198,7 @@ export function buildLeagueLineup(args: {
     }),
     benchAtSend: bench.map((b) => {
       // The weakest unlocked skill starter he could replace, by points a game (the Moneyballer's own rate and bar).
-      let vs: { slot: string; starter: string; starterPpg: number | null; starterGames: number; starterProj: number | null; clears: boolean } | null = null;
+      let vs: { slot: string; starter: string; starterPpg: number | null; starterGames: number; starterRate: number | null; starterProj: number | null; starterExp: number | null; clears: boolean } | null = null;
       if (b.pos && SKILL.has(b.pos)) {
         let worst: (typeof starterReads)[number] | null = null;
         for (const s of starterReads) {
@@ -1207,10 +1207,10 @@ export function buildLeagueLineup(args: {
         }
         if (worst) {
           const e = swapEdge(worst.p, b);
-          vs = { slot: worst.slot, starter: worst.p.name, starterPpg: worst.p.ppg ? Math.round(worst.p.ppg.raw * 10) / 10 : null, starterGames: worst.p.ppg?.games ?? 0, starterProj: worst.p.proj != null ? Math.round(worst.p.proj * 10) / 10 : null, clears: healthy(b) && !!e?.clears };
+          vs = { slot: worst.slot, starter: worst.p.name, starterPpg: worst.p.ppg ? Math.round(worst.p.ppg.raw * 10) / 10 : null, starterGames: worst.p.ppg?.games ?? 0, starterRate: worst.p.ppg?.shrunk ?? null, starterProj: worst.p.proj != null ? Math.round(worst.p.proj * 10) / 10 : null, starterExp: expectedPts(worst.p), clears: healthy(b) && !!e?.clears };
         }
       }
-      return { id: b.id, name: b.name, pos: b.pos, injury: b.injury, offRoster: b.offRoster, playable: healthy(b), ppg: b.ppg ? Math.round(b.ppg.raw * 10) / 10 : null, proj: b.proj != null ? Math.round(b.proj * 10) / 10 : null, games: b.ppg?.games ?? 0, vs };
+      return { id: b.id, name: b.name, pos: b.pos, injury: b.injury, offRoster: b.offRoster, playable: healthy(b), ppg: b.ppg ? Math.round(b.ppg.raw * 10) / 10 : null, proj: b.proj != null ? Math.round(b.proj * 10) / 10 : null, games: b.ppg?.games ?? 0, rate: b.ppg?.shrunk ?? null, exp: expectedPts(b), vs };
     }),
     playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };
