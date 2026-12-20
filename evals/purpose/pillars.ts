@@ -402,6 +402,7 @@ export const PILLARS: Pillar[] = [
       "src/lib/email/unsubscribe.ts",
       "src/lib/email/subscriptions.ts",
       "src/lib/email/brief-schedule.ts",
+      "src/lib/email/approval-slots.ts",
       "src/lib/email/mailing-address.ts",
       "src/lib/email/feedback-notify.ts",
       "src/lib/email/aar-notify.ts",
