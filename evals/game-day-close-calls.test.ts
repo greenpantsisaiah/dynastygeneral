@@ -50,7 +50,15 @@ async function main() {
     check("Barkley's reason says he is Questionable, counts his chance to play, and says who stays in", /Questionable/.test(why) && /7 in 10/.test(why) && /Cameron stays in/.test(why), why);
     check("Barkley's reason gives the status check time", /Check his status Sun at 10:30 AM CT/.test(why), why);
     check("the title says who is in the lineup now (design-qa on #661, AI1)", /^Cameron starts at 8\.4 points expected, Barkley is on your bench at 10\.8 if he plays$/.test(P.closeCallTitle(calls[0], fakeLeague)), P.closeCallTitle(calls[0], fakeLeague));
-    check("the /home line says both numbers and 'your call'", /Close call at FLEX: Cameron starts, Barkley on your bench is ahead 10\.8 points expected if he plays \(Questionable\) to 8\.4/.test(P.closeCallShort(calls[0], fakeLeague)), P.closeCallShort(calls[0], fakeLeague));
+    // The /home and Coach line prints the counted number the engine compared and the email's verdict: Barkley counted
+    // (7.6) is under Cameron (8.4), so the line never calls him "ahead" (QA 2026-12-20, 12 Man. Gordon II vs Cameron).
+    const short = P.closeCallShort(calls[0], fakeLeague);
+    check("the /home line says both numbers, his status and the counted number", /^Close call at FLEX: Cameron starts at 8\.4 points expected, Barkley on your bench is Questionable: 10\.8 if he plays, 7\.6 counting a 7 in 10 chance he plays/.test(short), short);
+    check("the /home line gives the email's verdict (Cameron stays in), never 'ahead'", /so Cameron stays in\.$/.test(short) && !/ahead/.test(short) && /Cameron stays in/.test(why), short);
+    // A tagged bench player whose counted number still beats the starter: ahead, with the chance named as his outscore chance.
+    const ahead = { ...calls[0], benchExp: 10.2, starterExp: 5.5, benchCounted: 7.1, p_higher: 0.6 };
+    const aheadLine = P.closeCallShort(ahead, fakeLeague);
+    check("a tagged bench player ahead on the counted number reads 'ahead 60% of the time, your call'", /Questionable: 10\.2 if he plays, 7\.1 counting a 7 in 10 chance he plays, Barkley ahead 60% of the time, your call\.$/.test(aheadLine), aheadLine);
   }
   // A 2-point healthy edge is a move (the swap path), never a close call.
   const big = L.closeCallsFor({ starters: [{ slot: "FLEX", p: cameron }], bench: [pl("x", "Big Edge", "WR", 10.5)], fits: fitsFlex });
@@ -87,11 +95,17 @@ async function main() {
         check(`${who}: ahead on expected points and on Sleeper's projection`, c.benchExp > c.starterExp && (c.bench.proj ?? 0) > (c.starter.proj ?? 0), [c.benchExp, c.starterExp, c.bench.proj, c.starter.proj]);
         check(`${who}: held under the ${L.SWAP_GAP_PTS}-point bar`, c.benchCounted - c.starterExp < L.SWAP_GAP_PTS);
         check(`${who}: not also a move`, !l.swaps.some((s) => s.bench.id === c.bench.id || s.starter.id === c.starter.id) && !P.lineupMoves(l).some((m) => m.includes(c.bench.name.split(" ").slice(-1)[0]) && m.includes(c.starter.name.split(" ").slice(-1)[0])));
+        if (c.playRate < 1) {
+          // The /home and Coach line agrees with the email's verdict on a tagged bench player, and prints the counted number.
+          const short = P.closeCallShort(c, l);
+          const counted = (Math.round(c.benchCounted * 10) / 10).toFixed(1);
+          check(`${who}: the /home line prints the counted ${counted} and never calls a player behind on it "ahead"`, short.includes(` ${counted} counting a `) && (c.benchCounted >= c.starterExp || !/ ahead /.test(short)), short);
+        }
         const why = P.closeCallWhy(c, l);
         const pcts = [...why.matchAll(/(\d+)%/g)].map((m) => `${m[1]}%`);
         check(`${who}: every printed chance is the one odds formatter's`, pcts.every((x) => x === formatOdds(c.p_higher)), `${pcts} vs ${formatOdds(c.p_higher)}`);
         check(`${who}: 'coin flip' only when the printed chance is under 55%`, /coin flip/i.test(why) === (P.isCoinFlip(c) && c.playRate === 1 ? true : /coin flip/i.test(why) && P.isCoinFlip(c)), why);
-        check(`${who}: the title and the /home line say who starts now`, / starts at \d+\.\d points expected, .* is on your bench at \d+\.\d/.test(P.closeCallTitle(c, l)) && P.closeCallShort(c, l).includes(" starts, "));
+        check(`${who}: the title and the /home line say who starts now`, / starts at \d+\.\d points expected, .* is on your bench at \d+\.\d/.test(P.closeCallTitle(c, l)) && / starts(,| at \d+\.\d points expected,) /.test(P.closeCallShort(c, l)));
         check(`${who}: no em dash`, !why.includes("—") && !P.closeCallTitle(c, l).includes("—"));
         // A status check only when it comes before the slot locks (QA 2026-12-15: "Check his status Sun at
         // 1:55 PM" for Lamb while Nabers locked at 12:00 PM).
