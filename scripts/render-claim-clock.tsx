@@ -4,7 +4,8 @@
  * Disasters' live claim is replayed with 12 Man.'s Wednesday FAAB settings
  * (the reported 12 Man. card came after the capture), the brief is built at
  * the Tuesday send, and the same emailed claim is composed on Tuesday,
- * Thursday, Sunday before the add's kickoff, and Sunday after it.
+ * Thursday, Sunday before the add's kickoff, and Sunday after it (the league's
+ * hold line, OR35).
  *
  *   npx tsx --tsconfig tsconfig.json scripts/render-claim-clock.tsx <outDir>
  */
@@ -33,7 +34,7 @@ async function main() {
     const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
     const { buildTradeDeskModel } = await import("../src/lib/email/trade-desk/model");
     const { composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");
-    const { ClaimCard } = await import("../src/components/home/decision-feed");
+    const { ClaimCard, HoldCard } = await import("../src/components/home/decision-feed");
     const TUE = new Date("2026-12-15T13:00:00Z");
     console.log = () => {};
     console.error = () => {};
@@ -54,15 +55,19 @@ async function main() {
     for (const [name, now] of clocks) {
       const r = composeWeekDecisions({ inputs: { leagues, resultsWeek }, ownerName: "izzydabomb", tier: "pro", season: ns.season, now, emailedClaims: { sentAt: TUE.toISOString(), claims: emailed }, emailedTrades: [] });
       const items = r.items.filter((i) => i.kind === "claim" && i.league_id === dd.league.league_id);
-      const body = items.length
-        ? items.map((item) => renderToStaticMarkup(<ClaimCard item={item as never} focused={false} coachHref="#" />)).join("")
-        : `<p class="text-sm text-muted">No claim card for this league (the add's game has kicked off).</p>`;
+      // The league's holds render too: once the add locks, the Checked waivers line says so (OR35).
+      const holds = r.holds.filter((h) => h.leagueId === dd.league.league_id);
+      const cards = [
+        ...items.map((item) => renderToStaticMarkup(<ClaimCard item={item as never} focused={false} coachHref="#" />)),
+        ...holds.map((h) => renderToStaticMarkup(<HoldCard leagueName={h.leagueName} line={h.line} changedFrom={h.changedFrom ?? null} coachHref="#" />)),
+      ];
+      const body = cards.length ? cards.join("") : `<p class="text-sm text-muted">Nothing for this league.</p>`;
       const label = `${name}: ${now.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" })} CT`;
       writeFileSync(
         join(outDir, `claim-${name}.html`),
         `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground"><main class="mx-auto max-w-3xl p-4"><p class="mb-2 font-mono text-xs text-muted">${label}</p>${body}</main></body></html>`,
       );
-      log(label, items.map((i) => (i.kind === "claim" ? `${i.runs_label} | ${i.action_label}` : "")).join("; ") || "(none)");
+      log(label, [...items.map((i) => (i.kind === "claim" ? `${i.runs_label} | ${i.action_label}` : "")), ...holds.map((h) => `hold: ${h.line}`)].join("; ") || "(none)");
     }
   } finally {
     restore?.();

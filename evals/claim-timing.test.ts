@@ -8,8 +8,8 @@
  * starts Tuesday, Chicago time. Before the league's waiver run the claim is a
  * waiver bid; once the run is over it is a free-agent add now, no bid. Daily
  * or unknown waivers keep the claim as it is. After the run the chip carries
- * the add's own clock ("Free agent: add now, before ARI kicks off Sun 3:05 PM
- * CT", design-qa on #800, AI7), and once his game has kicked off the claim is
+ * the add's own clock ("Add by Sun 3:05 PM CT, ARI kickoff",
+ * design-qa on #800, AI7), and once his game has kicked off the claim is
  * past its window: no surface shows it. Every surface prints the label and
  * chip from the one claim (email, /home, the league page).
  *
@@ -69,7 +69,7 @@ async function unit() {
   const pit = { at: "2026-12-20T18:00:00.000Z", label: "Sun 12:00 PM CT" };
   const rudolph = { ...wed, add: { id: "r", name: "Mason Rudolph", team: "PIT", value: 10 }, addKickoff: pit } as Parameters<typeof claimTiming>[0];
   const thuR = claimTiming(rudolph, THU);
-  check("Thursday: the chip names the add's kickoff", claimActionChip(thuR) === "Free agent: add now, before PIT kicks off Sun 12:00 PM CT" && !thuR.locked, claimActionChip(thuR));
+  check("Thursday: the chip names the add's kickoff", claimActionChip(thuR) === "Add by Sun 12:00 PM CT, PIT kickoff" && !thuR.locked, claimActionChip(thuR));
   check("Tuesday: still a bid, no kickoff on the chip", claimActionChip(claimTiming(rudolph, TUE_SEND)) === "Bid: your call");
   check("Sunday 10 AM CT, before PIT kicks off: still add now", claimTiming(rudolph, SUN).locked !== true);
   const sunR = claimTiming(rudolph, new Date("2026-12-20T18:30:00Z"));
@@ -77,7 +77,7 @@ async function unit() {
   check("Monday: locked, never add now", claimTiming(rudolph, MON).locked === true && openClaims([claimTiming(rudolph, MON)]).length === 0);
   const saved = { ...wed, add: { id: "r", name: "Mason Rudolph", team: "PIT", value: 10 } } as Parameters<typeof claimTiming>[0];
   const filled = claimTiming(saved, THU, { kickoffOf: (t) => (t === "PIT" ? pit : null) });
-  check("a claim saved without a kickoff reads it from the schedule", filled.addKickoff?.label === "Sun 12:00 PM CT" && /before PIT kicks off/.test(claimActionChip(filled) ?? ""), filled);
+  check("a claim saved without a kickoff reads it from the schedule", filled.addKickoff?.label === "Sun 12:00 PM CT" && /PIT kickoff$/.test(claimActionChip(filled) ?? ""), filled);
   check("no schedule read: add now with no guessed clock", claimActionChip(claimTiming(saved, THU)) === "Free agent: add now");
 }
 
@@ -152,7 +152,7 @@ async function realLeagues() {
       const k = i.claim.addKickoff;
       check(
         `${i.league_name?.trim()} (${i.claim.add.name}): Waivers ran Wed, add now before his kickoff`,
-        i.runs_label === "Waivers ran Wed" && !!k && i.action_label === `Free agent: add now, before ${i.claim.add.team} kicks off ${k.label}` && !i.faab,
+        i.runs_label === "Waivers ran Wed" && !!k && i.action_label === `Add by ${k.label}, ${i.claim.add.team} kickoff` && !i.faab,
         { runs: i.runs_label, action: i.action_label },
       );
     }
@@ -174,7 +174,7 @@ async function realLeagues() {
       });
       const holds = res.holds ?? [];
       for (const id of wedLeagues) {
-        const h = holds.find((x) => x.leagueId === id && /is locked since .* kicked off .*The next brief checks waivers again/.test(x.line));
+        const h = holds.find((x) => x.leagueId === id && /locked when .* kicked off .*The next brief checks waivers again/.test(x.line));
         check(`${name}: the league whose emailed claim locked gets one hold line saying so (OR35)`, !!h && !!h.changedFrom, holds.filter((x) => x.leagueId === id));
       }
     }
@@ -186,9 +186,9 @@ async function realLeagues() {
       inputs: { leagues, resultsWeek, schedule }, ownerName: "izzydabomb", tier: "pro", season: ns.season, now: THU,
       emailedClaims: { sentAt: TUE_SEND.toISOString(), claims: savedOld }, emailedTrades: [],
     }).items.filter((i) => i.kind === "claim" && wedLeagues.has(i.league_id));
-    check("a claim saved before the kickoff field reads it from /home's schedule", old.length > 0 && old.every((i) => i.kind === "claim" && /^Free agent: add now, before [A-Z]+ kicks off \w{3} \d{1,2}:\d{2} [AP]M CT$/.test(i.action_label ?? "")), old.map((i) => i.kind === "claim" && i.action_label));
+    check("a claim saved before the kickoff field reads it from /home's schedule", old.length > 0 && old.every((i) => i.kind === "claim" && /^Add by \w{3} \d{1,2}:\d{2} [AP]M CT, [A-Z]+ kickoff$/.test(i.action_label ?? "")), old.map((i) => i.kind === "claim" && i.action_label));
     const emailThu = renderDeskText({ model: buildTradeDeskModel({ ownerName: "izzydabomb", tier: "pro", resultsWeek, leagues, now: THU }), appUrl: "https://www.dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "x", sendDate: THU, season: ns.season });
-    check("a brief built Thursday prints the add's kickoff on the kicker", wedFaab.every((c) => emailThu.includes(`${c.leagueName} · Waivers ran Wed · Free agent: add now, before ${c.add.team} kicks off`)), emailThu.split("\n").filter((l) => /WORTH CLAIMING/.test(l)));
+    check("a brief built Thursday prints the add's kickoff on the kicker", wedFaab.every((c) => emailThu.includes(`${c.leagueName} · Waivers ran Wed · Add by `)), emailThu.split("\n").filter((l) => /WORTH CLAIMING/.test(l)));
   } finally {
     restore?.();
     console.log = log;

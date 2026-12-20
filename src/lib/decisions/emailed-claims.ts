@@ -243,7 +243,7 @@ export function lockedClaimHolds(claims: readonly WaiverClaim[], nextBriefLabel:
       add: c.add,
       keep: null,
       line: endSentence(
-        `No claim in ${beforeMark(c.leagueName)}: ${c.add.name} is locked${c.add.team && c.addKickoff ? ` since ${c.add.team} kicked off ${c.addKickoff.label}` : " since his game kicked off"}, so this week's add is gone. The next brief checks waivers again ${nextBriefLabel}`,
+        `No claim in ${beforeMark(c.leagueName)}: ${c.add.name} locked when ${c.add.team && c.addKickoff ? `${c.add.team} kicked off ${c.addKickoff.label}` : "his game kicked off"}, so this week's add is gone. The next brief checks waivers again ${nextBriefLabel}`,
       ),
       changedFrom: said(c),
       kind: "checked" as const,

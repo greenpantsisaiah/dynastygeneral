@@ -319,13 +319,13 @@ export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel
 
 /**
  * The action chip a claim card prints beside its waiver label: a bid before the
- * run, an add after it with the add's kickoff as its by-when ("Free agent: add
- * now, before PIT kicks off Sun 12:00 PM CT"). With no schedule read the add
+ * run, an add after it with the add's kickoff as its by-when ("Add by Sun
+ * 12:00 PM CT, PIT kickoff", one line at 390). With no schedule read the add
  * prints without a clock rather than a guessed one.
  */
 export function claimActionChip(c: Pick<WaiverClaim, "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff">>): string | null {
   if (c.addNow) {
-    return c.addKickoff && c.add?.team ? `Free agent: add now, before ${c.add.team} kicks off ${c.addKickoff.label}` : "Free agent: add now";
+    return c.addKickoff && c.add?.team ? `Add by ${c.addKickoff.label}, ${c.add.team} kickoff` : "Free agent: add now";
   }
   return c.faab ? "Bid: your call" : null;
 }
