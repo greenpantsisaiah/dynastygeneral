@@ -1409,8 +1409,24 @@ function inactivesLabel(at: Date, now: Date): string {
 export const swingSize = (s: SwingGame | null) => (s ? s.playoff_if_win - s.playoff_if_loss : 0);
 
 /** Leagues in the order their first fix locks; leagues with nothing to fix last. */
+/**
+ * Tie-break weight for leagues and moves that lock at the same time. Playoff weeks: title
+ * game, then elimination game, then a placement game. Regular season: the
+ * simulated playoff swing (0 to 1, always under the playoff weights).
+ */
+export function stakesWeight(l: LeagueLineup | undefined): number {
+  const g = l?.game?.playoff;
+  if (g) return g.kind === "alive" ? (g.final ? 3 : 2) : 1;
+  return l?.swing ? swingSize(l.swing) : 0;
+}
+
+/**
+ * League rows in lock order. At the same lock the bigger stakes lead, the same tie-break
+ * as the numbered move order (collectMoves), so the first row is the league of the first move
+ * (#953: a 0-14 consolation game listed above a win-or-go-home playoff game). Name last.
+ */
 export function byLock(leagues: LeagueLineup[]): LeagueLineup[] {
-  return [...leagues].sort((a, b) => (a.lock?.getTime() ?? Infinity) - (b.lock?.getTime() ?? Infinity) || a.leagueName.localeCompare(b.leagueName));
+  return [...leagues].sort((a, b) => (a.lock?.getTime() ?? Infinity) - (b.lock?.getTime() ?? Infinity) || stakesWeight(b) - stakesWeight(a) || a.leagueName.localeCompare(b.leagueName));
 }
 
 export { slotLabel };

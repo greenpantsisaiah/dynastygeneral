@@ -10,7 +10,7 @@ import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet, expectedPts } from "./lineup";
+import { byLock, stakesWeight, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet, expectedPts } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
 import { blendInputs, pts1 } from "./expected-words";
@@ -904,16 +904,6 @@ export function actionVerb(l: LeagueLineup): "Fix" | "Check" | "Open" {
  * way. It always opens with a verb, never a player name, so nothing ever
  * lowercases a name (live week 16: "Then evan McPherson can't play").
  */
-/**
- * Tie-break weight for moves that lock at the same time. Playoff weeks: title
- * game, then elimination game, then a placement game. Regular season: the
- * simulated playoff swing (0 to 1, always under the playoff weights).
- */
-function stakesWeight(l: LeagueLineup | undefined): number {
-  const g = l?.game?.playoff;
-  if (g) return g.kind === "alive" ? (g.final ? 3 : 2) : 1;
-  return l?.swing ? swingSize(l.swing) : 0;
-}
 
 /** 0 = a hole (empty, bye, Out), 1 = a start-the-fallback-now swap, 2 = a rate or matchup swap. */
 export type Move = {
