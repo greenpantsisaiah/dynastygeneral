@@ -1,7 +1,7 @@
 /**
  * Offseason value decay: how much of a player's market value is expected
  * to be gone by the next keeper / rookie-draft window if he is held.
- * Registered as offseason_value_decay@v1 (hypothesis). Reads the one
+ * Registered as offseason_value_decay@v2 (hypothesis; v1 used a fixed 0.75-year horizon, #908). Reads the one
  * canonical age curve (ageRetention); never re-derives an aging shape.
  *
  * Model: value scales with production retention, so the share kept after
@@ -15,8 +15,24 @@
 import { pluralize } from "@/lib/voice/count-noun";
 import { ageRetention } from "@/lib/players/age-curve";
 
-/** Late November to the August keeper deadline, in years. */
-export const OFFSEASON_YEARS = 0.75;
+/** The day `offseason_value_decay@v2` resolves on: August 20, the metric's FantasyCalc snapshot date. */
+export const DECAY_RESOLVES_MONTH = 7; // August (0-based)
+export const DECAY_RESOLVES_DAY = 20;
+const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
+
+/**
+ * Years from `now` to the next August 20 (issue #908). The registered metric
+ * compares value on the log date with value on the following August 20, so
+ * the age curve runs over that same gap: about 0.75 in late November, 0.6 in
+ * January, 0.25 in May. A fixed 0.75 overstated every drop more as the
+ * offseason went on. UTC dates, so a reader in Chicago and the cron agree.
+ */
+export function offseasonYears(now: Date): number {
+  const y = now.getUTCFullYear();
+  let target = Date.UTC(y, DECAY_RESOLVES_MONTH, DECAY_RESOLVES_DAY);
+  if (target <= now.getTime()) target = Date.UTC(y + 1, DECAY_RESOLVES_MONTH, DECAY_RESOLVES_DAY);
+  return (target - now.getTime()) / YEAR_MS;
+}
 
 export type LeagueType = "redraft" | "keeper" | "dynasty";
 /**
@@ -32,9 +48,9 @@ export function verdictHorizon(leagueType: LeagueType | null | undefined): Verdi
   return leagueType === "redraft" ? "this_season" : "next_season";
 }
 
-/** Years of age decay a held player carries into value the user keeps. */
-export function decayYearsFor(horizon: VerdictHorizon): number {
-  return horizon === "this_season" ? 0 : OFFSEASON_YEARS;
+/** Years of age decay a held player carries into value the user keeps, from `now` to the August read. */
+export function decayYearsFor(horizon: VerdictHorizon, now: Date): number {
+  return horizon === "this_season" ? 0 : offseasonYears(now);
 }
 
 export interface DecayRead {
@@ -49,9 +65,10 @@ export function offseasonValueDecay(args: {
   value: number;
   position: string | null;
   age: number | null;
-  years?: number;
+  /** Years of aging to apply: `decayYearsFor(horizon, now)`; required so no surface falls back to a fixed horizon (#908). */
+  years: number;
 }): DecayRead {
-  const years = args.years ?? OFFSEASON_YEARS;
+  const years = args.years;
   const now = ageRetention(args.position, args.age);
   const later = ageRetention(args.position, args.age == null ? null : args.age + years);
   const share = now > 0 ? later / now : 1;

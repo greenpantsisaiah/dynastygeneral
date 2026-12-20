@@ -53,8 +53,8 @@ async function main() {
     const { playoffSettings } = await import("../src/lib/strategy/verdict/load");
 
     console.log("\n0. The one sentence (playoffOddsSentence)");
-    check("game and title", playoffOddsSentence({ title_pct: 0.24, alive: true, game_win_pct: 0.61 }) === "60% to win this game, 25% to win the title.", playoffOddsSentence({ title_pct: 0.24, alive: true, game_win_pct: 0.61 }));
-    check("title game reads once", playoffOddsSentence({ title_pct: 0.552, alive: true, game_win_pct: 0.548 }) === "55% to win this game and the title.");
+    check("game and title", playoffOddsSentence({ title_pct: 0.24, alive: true, game_win_pct: 0.61 }) === "60% to win this game by season strength, 25% to win the title.", playoffOddsSentence({ title_pct: 0.24, alive: true, game_win_pct: 0.61 }));
+    check("title game reads once", playoffOddsSentence({ title_pct: 0.552, alive: true, game_win_pct: 0.548 }) === "55% to win this game and the title, by season strength.");
     check("bye: title only", playoffOddsSentence({ title_pct: 0.3, alive: true, game_win_pct: null }) === "30% to win the title.");
     check("words style capitalizes an end band", playoffOddsSentence({ title_pct: 0.01, alive: true, game_win_pct: null }) === "Under 2% to win the title.");
     check("symbol style is the brief's", playoffOddsSentence({ title_pct: 0.01, alive: true, game_win_pct: null }, { style: "symbol" }) === "<2% to win the title.");

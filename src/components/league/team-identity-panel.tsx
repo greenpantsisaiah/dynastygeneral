@@ -16,6 +16,7 @@
  */
 
 import type { TeamIdentity } from "@/lib/strategy/team-identity";
+import { weakRoomLine } from "@/lib/strategy/team-identity/analyze";
 
 export function TeamIdentityPanel({
   data,
@@ -91,9 +92,7 @@ export function TeamIdentityPanel({
                 {data.position_room.weakest.total}
               </div>
               <div className="mt-1 text-xs text-muted">
-                {data.position_room.weakest.count}/
-                {data.position_room.weakest.required} starters at{" "}
-                {data.position_room.weakest.position}
+                {weakRoomLine(data.position_room.weakest)}
               </div>
             </div>
           )}

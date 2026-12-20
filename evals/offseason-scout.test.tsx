@@ -92,6 +92,13 @@ async function main() {
     check("draft line: a Team (handle) label takes \"the 1st of\"", draftFirstLine({ fromRosterId: 2, holderRosterId: 3, holderIsMe: false, from: "TheDoofaknights (Strawhatdoofy)", holder: "Three" }) === "Three holds the 1st of TheDoofaknights (Strawhatdoofy)");
     check("draft line: your own pick", draftFirstLine({ fromRosterId: 1, holderRosterId: 1, holderIsMe: true, from: "You", holder: "You" }) === "You hold your own 1st");
     check("draft line: their own pick", draftFirstLine({ fromRosterId: 3, holderRosterId: 3, holderIsMe: false, from: "Three", holder: "Three" }) === "Three holds their own 1st");
+    {
+      // Three level records straddle the cut (slots 2 to 4, limit 3): all three show, so no slot is guessed.
+      const lv = [...rs.slice(0, 4), { roster_id: 6, wins: 3, losses: 11, ties: 0, label: "Six", isMe: false }, rs[4]];
+      const t = draftTop({ rosters: lv, tradedPicks: [{ season: "2027", round: 1, original_owner: 6, current_owner: 3 }], season: "2026", rounds: 4, limit: 3 })!;
+      check("draft: a level group at the cut is kept whole", t.firsts.map((f) => f.fromRosterId).join(",") === "2,3,4,6" && t.firsts.every((f, i) => i === 0 || f.slot === "1.02 to 1.04"), t.firsts.map((f) => `${f.fromRosterId}:${f.slot}`).join(","));
+      check("draft: concentration counts the whole list", t.concentration === "Three holds 2 of the top 4.", t.concentration ?? "");
+    }
     check("draft: no games played, no projection", draftTop({ rosters: rs.map((r) => ({ ...r, wins: 0, losses: 0 })), tradedPicks: [], season: "2026", rounds: 4 }) === null);
   }
 
@@ -119,10 +126,18 @@ async function main() {
   }
   const brief = await buildBriefLeagues({ username: "izzydabomb", season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "eval-offseason", now });
   const { getRosters } = await import("../src/lib/sleeper");
-  const recordsBy = new Map<string, Array<{ roster_id: number; wins: number; losses: number; ties: number }>>();
+  const recordsBy = new Map<string, Array<{ roster_id: number; wins: number; losses: number; ties: number; max_points: number | null }>>();
+  const num = (v: unknown) => (typeof v === "number" ? v : 0);
   for (const s of scouts) {
     const raw = await getRosters(s.leagueId);
-    recordsBy.set(s.leagueId, raw.map((r) => ({ roster_id: r.roster_id, wins: r.settings?.wins ?? 0, losses: r.settings?.losses ?? 0, ties: r.settings?.ties ?? 0 })));
+    recordsBy.set(s.leagueId, raw.map((r) => ({
+      roster_id: r.roster_id,
+      wins: num(r.settings?.wins),
+      losses: num(r.settings?.losses),
+      ties: num(r.settings?.ties),
+      // #786: a league whose rookie draft went by max points projects its slots that way.
+      max_points: typeof r.settings?.ppts === "number" ? r.settings.ppts + num(r.settings?.ppts_decimal) / 100 : null,
+    })));
   }
   const snap0 = (id: string) => recordsBy.get(id) ?? [];
   console.warn = quiet.warn;
@@ -154,15 +169,18 @@ async function main() {
     }));
     check(`${s.leagueName}: when says trades reopen`, o.when.startsWith("when trades reopen"));
     if (o.draft) {
-      const slots = projectedDraftSlots(snap0(s.leagueId));
+      const slots = projectedDraftSlots(snap0(s.leagueId), o.draft.basis);
       check(`${s.leagueName}: draft slots are projectedDraftSlots`, !!slots && o.draft.firsts.every((f) => slotLabel(slots.get(f.fromRosterId)!) === f.slot));
-      check(`${s.leagueName}: draft lists the best projected slots in order`, o.draft.firsts.every((f, i, a) => i === 0 || a[i - 1].lo <= f.lo) && o.draft.firsts.length <= 5);
+      check(`${s.leagueName}: draft lists the best projected slots in order`, o.draft.firsts.every((f, i, a) => i === 0 || a[i - 1].lo <= f.lo));
+      // A group of level records at the cut is kept whole (QA 2026-12-17: 12 Man. listed two of three 7-7 teams as "1.04 to 1.06"
+      // and said "Winston675 holds 2 of the top 5" when his 7-7 pick could land 1.06). Every listed range ends inside the list.
+      check(`${s.leagueName}: no level group is cut in half (every listed range ends inside the list)`, Math.max(...o.draft.firsts.map((x) => x.hi)) <= o.draft.firsts.length, o.draft.firsts.map((x) => x.slot).join(" | "));
       check(`${s.leagueName}: every listed 1st has one holder in the league`, o.draft.firsts.every((f) => byId.has(f.holderRosterId)));
     }
   }
   const withCard = scouts.filter((s) => s.offseason);
   check("the card shows in his past-deadline dynasty leagues (not empty in practice)", withCard.length >= 3, String(withCard.length));
-  check("the draft section fills in his leagues", withCard.every((s) => s.offseason!.draft && s.offseason!.draft.firsts.length === 5));
+  check("the draft section fills in his leagues", withCard.every((s) => s.offseason!.draft && s.offseason!.draft.firsts.length >= 5));
   check("some league names a veteran to sell", withCard.some((s) => s.offseason!.sells.length > 0));
   const html = withCard.map((s) => renderToStaticMarkup(<OffseasonCard read={s.offseason!} />)).join("");
   check("no engine ids on the card", !/\b(rebuilder|win_now|teardown|balanced|buyHalf)\b/.test(html.replace(/id="[^"]*"/g, "")));
@@ -183,6 +201,13 @@ async function main() {
   check("sample shows the buy half with a seller's veteran", sr.buyHalf && sr.buys.length >= 1);
   const sampleHtml = renderToStaticMarkup(<SampleOffseason />);
   check("sample is labeled made-up", sampleHtml.includes("made-up dynasty league") && sampleHtml.includes(SAMPLE_OFFSEASON_LEAGUE));
+  // The homepage and founder page show the sample only in post (trades open); /offseason renders
+  // in any phase and keeps the closed window (claims steward on #909).
+  check("the closed sample (/offseason) waits for trades to reopen", /when trades reopen after the league/.test(sampleHtml) && !/while trades are open/.test(sampleHtml));
+  const openHtml = renderToStaticMarkup(<SampleOffseason tradesOpen />);
+  check("the open sample says trades are open, never that they reopen", /while trades are open/.test(openHtml) && !/when trades reopen/.test(openHtml));
+  check("the open sample is the real read with trades open", sampleOffseasonRead(new Date(), { tradesOpen: true }).sells.length === sr.sells.length);
+  check("the homepage hero and the founder visual pass trades open", readFileSync("src/components/landing/hero.tsx", "utf8").includes("<SampleOffseason tradesOpen />") && readFileSync("src/components/landing/founder-story.tsx", "utf8").includes("<SampleOffseason tradesOpen />"));
   {
     const src = readFileSync("src/components/landing/sample-offseason.tsx", "utf8");
     const names = [...src.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== "You");

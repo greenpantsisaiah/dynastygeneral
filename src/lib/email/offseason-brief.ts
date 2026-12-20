@@ -19,10 +19,11 @@
  * slice 1: rookie class fit, free agency and NFL Draft events, Game Day.
  */
 
+import { FOUNDER_REPLY } from "@/lib/voice/reply-ask";
 import { MIN_CARD_VALUE_KEPT, type DeskLeague, type DeskOffseason } from "@/lib/email/trade-desk/model";
 import { emailKit, esc, KIND_LABEL } from "@/lib/email/trade-desk/render";
 import { eliminatedRead, firstOffseasonMove } from "@/lib/email/trade-desk/eliminated";
-import { slotLabel } from "@/lib/players/future-picks";
+import { slotBasisWords, slotLabel } from "@/lib/players/future-picks";
 import { ordinal, planJob } from "@/lib/strategy/posture/plan";
 import { ranksLine } from "@/lib/strategy/posture/plan-card";
 import { tagEmailLinks } from "@/lib/email/link-source";
@@ -34,12 +35,10 @@ import { countNoun, pluralize } from "@/lib/voice/count-noun";
  * send guard treats it like the weekly brief's version: the preview notice
  * (with the Hold button) reaches the admin list before the first broadcast.
  */
-export const OFFSEASON_BRIEF_TEMPLATE_VERSION = "2026-12-14.offseason-v1";
+export const OFFSEASON_BRIEF_TEMPLATE_VERSION = "2026-12-18.offseason-v2";
 
-/** True for Sleeper season types after the regular season ("post", "off"). "pre" stays dark: no league is set yet. */
-export function isOffseasonType(seasonType: string | null | undefined): boolean {
-  return seasonType === "post" || seasonType === "off";
-}
+/** One season-type read for every surface (strategy/verdict/season-phase.ts). */
+export { isOffseasonType } from "@/lib/strategy/verdict/season-phase";
 
 export interface OffseasonLeagueRead {
   leagueId: string;
@@ -66,6 +65,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1
 export function offseasonLeagueRead(l: DeskLeague): OffseasonLeagueRead {
   const o = l.offseason ?? null;
   const dynastyLike = l.kind === "dynasty" || l.kind === "keeper";
+  const finalBasis = slotBasisWords(l.plan?.slotBasis ?? "record", { final: true });
   let result: string | null = null;
   if (o?.record) {
     const place = o.standing != null ? `, ${ordinal(o.standing)} of ${o.teams}` : "";
@@ -78,14 +78,14 @@ export function offseasonLeagueRead(l: DeskLeague): OffseasonLeagueRead {
   let picks: string | null = null;
   if (dynastyLike && l.plan && l.plan.nextFirsts.length) {
     const nf = l.plan.nextFirsts;
-    const items = nf.map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.record})`);
-    picks = `Your ${nf[0].season} ${pluralize(nf.length, "1st")} by final record: ${list(items)}.`;
+    const items = nf.map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.standing})`);
+    picks = `Your ${nf[0].season} ${pluralize(nf.length, "1st")} ${finalBasis}: ${list(items)}.`;
   } else if (dynastyLike && l.plan && l.plan.firsts === 0) {
     picks = "You hold no 1st in the next draft.";
   }
   let ownPick: string | null = null;
   if (dynastyLike && o?.ownFirst?.holder) {
-    const slot = o.ownFirst.slot ? `, ${slotLabel(o.ownFirst.slot)} by final record` : "";
+    const slot = o.ownFirst.slot ? `, ${slotLabel(o.ownFirst.slot)} ${finalBasis}` : "";
     ownPick = `${o.ownFirst.holder} holds your own ${o.ownFirst.season} 1st${slot}.`;
   }
   const read = eliminatedRead({
@@ -127,7 +127,6 @@ const HERO_SUB = (leagues: DeskLeague[]) => {
   return `Trades are open again in your dynasty and keeper leagues. Until the next draft, this brief tracks your picks, your plan and who to shop, every Tuesday.`;
 };
 
-const FOUNDER_ASK = "What do you want from Dynasty General before your rookie draft? Reply now.";
 
 export interface ComposedOffseasonBrief {
   subject: string;
@@ -180,7 +179,7 @@ ${p(`<b style="color:${C.ink};">${esc(r.move)}</b>`, 14, C.ink2, 10)}
     })
     .join("");
 
-  const founder = card(`${p(`<b style="color:${C.ink};">${esc(FOUNDER_ASK)}</b>`, 15, C.ink2, 0)}${p("Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", 13)}${p("Isaiah, founder", 13, C.mute, 8)}`);
+  const founder = card(`${p(esc(FOUNDER_REPLY), 14, C.ink2, 0)}${p("Isaiah, founder", 13, C.mute, 8)}`);
   const method = "Projected slots rank each team's final regular-season record, worst first; your league's real draft order may differ (playoff finish, lottery or points). Age drops come from the same age curve the keep-or-sell read uses.";
 
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General offseason brief</title></head>
@@ -200,7 +199,7 @@ ${hero}${leagueCards}${founder}
     for (const t of [r.result, r.plan, r.picks, r.ownPick]) if (t) out.push(t);
     out.push(r.move, `Open ${r.leagueName}: ${leagueLink(args.appUrl, args.sleeperUsername, r.leagueId)}`, "");
   }
-  out.push(FOUNDER_ASK, "Hit reply. One word is fine. I read every reply myself, and the next brief gets built from them.", "Isaiah, founder", "");
+  out.push(FOUNDER_REPLY, "Isaiah, founder", "");
   out.push(method, VALUES_CREDIT_PLAIN, `Unsubscribe: ${args.unsubscribeUrl}`, `Dynasty General · ${args.mailingAddress}`);
   let text = out.join("\n");
 

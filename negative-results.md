@@ -343,3 +343,17 @@ file shortcut, by ingesting the ESPN proxy into `historical_signal_codes`.
 - **Caveats:** n=70 below the 100 floor; CI wide. ESPN PBWR/RBWR is a
   win-rate share, a construct-distinct proxy for a PFF charted grade, so this
   is a rank-correlation test, not a like-for-like PFF stand-in.
+
+## 2026-12-20 · Start/sit: recency, a usage jump and defense-vs-position all lose to the shipped blend (#861 slice 2)
+
+Question (OR39, Isaiah, Dec 19, Imaginary Football): should `expectedPts` (75% Sleeper projection, 25% shrunk season rate) also read a bigger role (Allgeier, 21 and 29 carries after Love's IR) or the matchup (Nabers against the 8th-fewest WR points allowed)?
+
+Harness: `scripts/backtest-start-sit.ts`, run on GitHub's runners (workflow `start-sit-backtest`, run 50597431286). Seasons 2024 to 2026, weeks 4 to 17, 40 weeks. Sample: 350,155 FLEX PPR pairs whose projections sit within 6 points. Each term is scored against the shipped 0.75 blend on the same pairs, paired by week, with 2,000 resamples. The shipped blend is 61.9% accurate on these pairs.
+
+| term | pairs it moves | best lift | 95% CI | verdict |
+|---|---|---|---|---|
+| recency, b x (last-2-game ppg - shrunk rate), b 0.1 to 0.3 | 344,805 | -0.1 pts (b 0.1) | -0.3 to 0.0 pts | no; worse as b grows (b 0.3: -1.0 pts) |
+| usage jump (last-2 carries + targets at least 1.5x and +5 over earlier), b 0.25 to 0.75 | 37,147 | -0.8 pts (b 0.25) | -1.9 to +0.2 pts | no; b 0.75: -3.2 pts on the pairs it moves |
+| defense vs position (opponent's points allowed to the position over the league mean), b 0.25 to 1 | 350,153 | -0.1 pts (b 0.25) | -0.3 to 0.0 pts | no; b 1: -2.3 pts |
+
+Verdict: no term earns a number. Every variant is neutral at a small weight and harmful at a larger one. Sleeper's projection already prices role changes and matchups. Adding them a second time double-counts, and the double count chases noise. `expectedPts` stays unchanged. The honest product answer is the slice 1 line: the call holds, and the screen says what the engine does not read on its own. Do not re-run hoping for a different answer unless a new input arrives that the projection cannot see, for example live depth charts with timestamps before the projection.

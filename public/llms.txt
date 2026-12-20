@@ -1,0 +1,30 @@
+# Dynasty General
+
+> Advice on picks, trades and lineups across every dynasty league you're in. See how each opponent is building, what kind of team you built, and your chances to win the title.
+
+Dynasty General reads Sleeper fantasy football leagues. Every line below is an approved claim in the product's claims register.
+
+- Type your Sleeper username and see every league you're in on one page: playoff and title odds, your best and thinnest position group against the league, and the rival you're chasing.
+- Reads your league format off Sleeper: superflex, TE premium, kickers and defenses where your league rosters them.
+- Playoff and title odds come from 5,000 simulated seasons of each league.
+- Three analysts (the Moneyballer, the Strategist, the Gambler) weigh in on every keep-or-sell call in the brief, each on the same numbers.
+- Up to 3 trades worth trying per week, one per league; each names the player, the manager to ask (one who is short at the position), what to ask for from their bench or picks, and, when another manager fits, who else to call.
+- Every Tuesday during the season: your odds in each league and the trades worth trying, by email.
+- During a draft, one call per pick with the reasoning and the odds the player is still there at your next turn.
+- Your league, scouted. Type your Sleeper username and see how every team in your league is built: each room's rank, each dynasty team's plan, and which opponents are thin where you are strong.
+- Win your offseason. Type your Sleeper username and see who holds the top picks in your next rookie draft by standings (or max points, if your league drafts that way), which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.
+
+## Pages
+
+- [Home and signup](https://www.dynastygeneral.app/): what the product does, with a sample, and the signup form
+- [Scout your league](https://www.dynastygeneral.app/my-league): type a Sleeper username and see how every team in the league is built
+- [Offseason read](https://www.dynastygeneral.app/offseason): rookie picks by standings or max points, the age curve on your veterans, who is selling
+- [How it works](https://www.dynastygeneral.app/how-it-works): how the engine turns a league into one decision
+- [Methodology](https://www.dynastygeneral.app/methodology): how the engine is measured and what it is tested against
+- [Library](https://www.dynastygeneral.app/library): long-form dynasty research articles
+- [Pricing](https://www.dynastygeneral.app/pricing): plans
+
+## Optional
+
+- [Changelog](https://www.dynastygeneral.app/changelog): what shipped and when
+- [Privacy](https://www.dynastygeneral.app/privacy): what data is kept

@@ -3,8 +3,8 @@
 Locked 2026-05-08 after voice calibration. Applies to every piece of
 written content: microcopy, in-product prose, Coach default replies,
 Library articles, marketing, error messages, email digests, OG-image
-captions. The Sloan-mode register (Voice B below) is the only
-permitted variant, and only when the user has flipped the toggle.
+captions. The Sloan-mode toggle is retired: its density (ranges,
+provenance) is always on, and Voice A stays the register.
 
 ## Who we write for (Isaiah, 2026-12-15)
 
@@ -60,8 +60,8 @@ them.
 
 ## Sloan-mode register (Voice B)
 
-Drier, more clinical, same data. Used only when the user has flipped
-the Sloan-mode toggle. The reader is a researcher, an analyst, or a
+Drier, more clinical, same data. Used for methodology and the Library;
+the app toggle is retired. The reader is a researcher, an analyst, or a
 founder presenting the model. Sentences are slightly longer; jargon
 is appropriate; confidence intervals appear inline.
 

@@ -43,9 +43,11 @@ export function offseasonDrops(args: {
   playerIds: string[];
   valueOf: (id: string) => number | undefined;
   playerOf: (id: string) => { name: string; position: string | null; age: number | null } | null;
+  /** Today: the age curve runs from here to the August read (`offseasonYears`, #908). */
+  now: Date;
 }): OffseasonDrop[] {
   if (args.kind !== "dynasty" && args.kind !== "keeper") return [];
-  const years = decayYearsFor("next_season");
+  const years = decayYearsFor("next_season", args.now);
   const out: OffseasonDrop[] = [];
   for (const id of new Set(args.playerIds)) {
     const value = args.valueOf(id);
@@ -153,11 +155,12 @@ export function eliminatedFacts(args: {
   week: number;
   valueOf: (id: string) => number | undefined;
   playerOf: (id: string) => { name: string; position: string | null; age: number | null } | null;
+  now: Date;
 }): { drops: OffseasonDrop[]; tradesOpen: boolean; deadlineWeek: number | null; record: string | null } {
   const me = args.snap.rosters.find((r) => r.is_me);
   const tw = tradeWindow(buildFormatRulesFromSnapshot(args.snap), args.week);
   return {
-    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf }) : [],
+    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf, now: args.now }) : [],
     tradesOpen: tw.open,
     deadlineWeek: tw.deadline_week,
     record: me && (me.wins || me.losses || me.ties) ? `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ""}` : null,

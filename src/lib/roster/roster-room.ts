@@ -192,10 +192,16 @@ export function wontScoreLine(c: { injury?: string | null; recent?: { known: num
   return c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : "healthy, no recent points";
 }
 
-/** "7.2 points a week": a player's projected weekly points, as every drop and keep line prints them. */
+/**
+ * "projected for 7.2 points a week over the next 2 weeks": a player's projected weekly points, as every
+ * drop and keep line prints them. The window is always named: Game Day prints this week's projection
+ * alone, so an unlabelled two-week mean read as a second number for the same thing (#868: Rico Dowdle
+ * "9.3 points a week" in the brief, "projected 8.4" in Game Day).
+ */
 export function projectedPtsLine(pj: ProjectedWeeks | null | undefined): string | null {
   if (!pj || pj.of <= 0 || pj.weeks <= 0) return null;
-  return `projected for ${(Math.round(pj.perWeek * 10) / 10).toFixed(1)} points a week`;
+  const pts = (Math.round(pj.perWeek * 10) / 10).toFixed(1);
+  return pj.of === 1 ? `projected for ${pts} points in the coming week` : `projected for ${pts} points a week over the next ${pj.of} weeks`;
 }
 
 /**

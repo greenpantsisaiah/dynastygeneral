@@ -16,8 +16,9 @@
  *   npx tsx --tsconfig tsconfig.json evals/waiver-pool-starts.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot, PLAYOFF_WEEK_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { traceInputs } from "./expected-trace";
 
 let passed = 0;
 let failed = 0;
@@ -31,7 +32,8 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  // The Dec 15 week-15 cases this file names (incident #854: the live refresh moved past them).
+  const snap = loadPlayoffWeekSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {
@@ -41,7 +43,7 @@ async function main() {
     const { waiverClaims } = await import("../src/lib/email/trade-desk/waivers");
 
     const P = snap.players as Record<string, { full_name?: string; position?: string; team?: string | null }>;
-    const weeks = JSON.parse(readFileSync("evals/fixtures/real-leagues/sleeper-weeks-2026.json", "utf8")) as {
+    const weeks = JSON.parse(readFileSync(PLAYOFF_WEEK_PIN.weeksFile, "utf8")) as {
       projections: Record<string, Array<{ player_id: string; stats?: Record<string, number> }>>;
     };
     const proj = new Map((weeks.projections[String(ns.week)] ?? []).map((e) => [e.player_id, e.stats?.pts_ppr ?? 0]));
@@ -80,13 +82,20 @@ async function main() {
       for (const h of l.waiverHolds ?? []) {
         const real = (id?: string) => (id ? Math.round((proj.get(id) ?? 0) * 10) / 10 : NaN);
         const listed = (id?: string) => !!id && proj.has(id);
-        // Long form: "X (...) projects A Sleeper points this week, G over | under your starting POS Y (B)".
-        for (const m of h.line.matchAll(/([A-Z][\w.' -]+?) (?:\([^)]*\) )?projects ([\d.]+) Sleeper points this week, (?:([\d.]+) over|under) your (?:\d+\w\w-)?best (QB|RB|WR|TE) by Sleeper's projection, (.+?) \(([\d.]+)\)/g)) {
-          const [, add, addPts, gap, , who, whoPts] = m;
-          const addId = byName.get(add.trim());
-          const whoId = byName.get(who.trim());
-          check(`${l.leagueName.trim()}: ${add.trim()}'s ${addPts} and ${who.trim()}'s ${whoPts} are Sleeper's numbers`, listed(addId) && real(addId) === Number(addPts) && real(whoId) === Number(whoPts), [real(addId), real(whoId)]);
-          if (gap == null) check(`${l.leagueName.trim()}: "${add.trim()} would not start" only when he projects at or under the starter`, Number(addPts) <= Number(whoPts));
+        // Long form (OR39, #860): "X (...) is expected to score A points this week, G over | under your best POS, Y (B)",
+        // then the sentence naming the inputs. Every printed number traces: each projection named is Sleeper's,
+        // and A and B are what those inputs make (75% projection plus 25% season rate, or the projection alone).
+        for (const m of h.line.matchAll(/([A-Z][\w.' -]+?) (?:\([^)]*\),? )?is expected to score ([\d.]+) points this week, (?:([\d.]+) over|under) your (?:\d+\w\w-)?best (QB|RB|WR|TE), (.+?) \(([\d.]+)\)[^.]*\.(?: (.+))?/g)) {
+          const [, add, addPts, gap, , who, whoPts, rest] = m;
+          const A = add.trim(), W = who.trim();
+          const addId = byName.get(A);
+          const whoId = byName.get(W);
+          const exp = new Map([[A, Number(addPts)], [W, Number(whoPts)]]);
+          const inputs = rest ?? "";
+          const traced = traceInputs(inputs, exp, (n) => real(byName.get(n)));
+          check(`${l.leagueName.trim()}: ${A} ${addPts} and ${W} ${whoPts} trace to the inputs the line names`, traced.ok, [traced.why, inputs]);
+          check(`${l.leagueName.trim()}: ${A} and ${W} are real players with Sleeper projections`, listed(addId) && listed(whoId), [A, W]);
+          if (gap == null) check(`${l.leagueName.trim()}: "${A} would not start" only when he is expected at or under the bar`, Number(addPts) <= Number(whoPts));
           else check(`${l.leagueName.trim()}: the gap ${gap} is the difference of the two printed numbers`, Math.abs(Number(addPts) - Number(whoPts) - Number(gap)) < 0.001, [addPts, whoPts, gap]);
         }
         // Short form for several adds: "X (POS) A vs your Y B" or "X (POS) no projection vs your Y B".
@@ -103,12 +112,12 @@ async function main() {
         }
         check(`${l.leagueName.trim()}: never "your starting" (the bar is the projection lineup, not the lineup the user set)`, !/your starting/.test(h.line), h.line);
         check(`${l.leagueName.trim()}: a hold fits a phone (tripwire: at most 70 words)`, h.line.split(/\s+/).length <= 70, `${h.line.split(/\s+/).length} words: ${h.line}`);
-        check(`${l.leagueName.trim()}: no "would not start" without the comparison`, !/would not start for you/.test(h.line) || /(under|against) your (\d+\w\w-)?best \w+ by Sleeper's projection/.test(h.line), h.line);
+        check(`${l.leagueName.trim()}: no "would not start" without the comparison`, !/would not start for you/.test(h.line) || /(under|against) your (\d+\w\w-)?best \w+, /.test(h.line), h.line);
       }
     }
     const imag = leagues.find((l) => l.leagueName.startsWith("Imaginary"))!;
     const line = (imag.waiverHolds ?? [])[0]?.line ?? "";
-    check("Imaginary Football: the hold names the closest free agent, Geno Smith, against your best QB by projection, never called your starting QB", /Geno Smith \(QB\), projects 20\.1 Sleeper points this week, 1\.0 over your best QB by Sleeper's projection, Bryce Young \(19\.1\), under the 2-point edge/.test(line), line);
+    check("Imaginary Football: the hold names the closest free agent, Geno Smith, against your best QB by projection, never called your starting QB", /Geno Smith \(QB\), is expected to score 20\.1 points this week, [\d.]+ over your best QB, Bryce Young \([\d.]+\), under the 2-point edge/.test(line), line);
     // The Final Countdown has a first-round bye this week: no this-week comparison for a game it does not play.
     const tfc = leagues.find((l) => l.leagueName.startsWith("The Final Countdown"))!;
     check("The Final Countdown (bye): no hold compares this week's projections", (tfc.waiverHolds ?? []).every((h) => !/this week/.test(h.line)), (tfc.waiverHolds ?? []).map((h) => h.line));
@@ -136,7 +145,7 @@ async function main() {
     };
     const up = run(21);
     check("projected 3 over the starter: a claim for him", up.claims.length === 1 && up.claims[0].add.name === "Hot FA", JSON.stringify(up.claims.map((c) => c.add.name)));
-    check("its reason gives both projections", /projects 21\.0 Sleeper points this week, 3\.0 over your best QB by Sleeper's projection, Starter QB \(18\.0\), so he starts for you this week/.test(up.claims[0]?.reason ?? ""), up.claims[0]?.reason);
+    check("its reason gives both projections", /is expected to score 21\.0 points this week, 3\.0 over your best QB, Starter QB \(18\.0\), so he starts for you this week\..*both are Sleeper's projections \(Hot FA 21\.0, Starter QB 18\.0\)/.test(up.claims[0]?.reason ?? ""), up.claims[0]?.reason);
     check("the drop is a bench player, never the starter", up.claims[0]?.drop?.name !== "Starter QB", up.claims[0]?.drop?.name);
     // Every claim in the real replay: the drop never starts this week (Sleeper's lineup).
     for (const l of leagues) for (const c of l.waivers ?? []) {
@@ -147,7 +156,7 @@ async function main() {
     check("a week that does not count (bye, consolation): no this-week claim", bye.claims.length === 0 && bye.holds.every((l) => !/this week/.test(l)), bye.holds);
     const close = run(19);
     check("projected 1 over the starter: no claim", close.claims.length === 0);
-    check("the hold says the gap is under 2 points", /1\.0 over your best QB by Sleeper's projection, Starter QB \(18\.0\), under the 2-point edge/.test(close.holds[0] ?? ""), close.holds[0]);
+    check("the hold says the gap is under 2 points", /1\.0 over your best QB, Starter QB \(18\.0\), under the 2-point edge/.test(close.holds[0] ?? ""), close.holds[0]);
   } finally {
     restore?.();
   }

@@ -40,6 +40,7 @@ import {
 } from "../landing/message-test";
 import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, dollarsOf, PAYING_STATUSES, TRIAL_STATUSES, type PaidRow, type PaidSummary } from "./paid";
 import { countNoun } from "@/lib/voice/count-noun";
+import type { EmailSource, ProductEventRead } from "./product-events";
 
 const DAY_MS = 86_400_000;
 /** A Resend row belongs to the notifications row for the same person sent within this window. */
@@ -47,6 +48,12 @@ export const MATCH_WINDOW_MS = 10 * 60_000;
 
 export type EmailType = "weekly_brief" | "game_day" | "welcome";
 export const EMAIL_TYPES: EmailType[] = ["weekly_brief", "game_day", "welcome"];
+/** The `src=` tag each email puts on its links (link-source.ts), so our own pages can count arrivals from it. */
+export const EMAIL_SOURCE: Record<EmailType, EmailSource> = {
+  weekly_brief: "email_brief",
+  game_day: "email_game_day",
+  welcome: "email_welcome",
+};
 const EMAIL_LABEL: Record<EmailType, string> = {
   weekly_brief: "Tuesday brief",
   game_day: "Game day",
@@ -103,6 +110,13 @@ export type DailyFunnelInput = {
   checkouts: CheckoutRow[] | null;
   offerOpen: boolean;
   /**
+   * `product_events` rows with event `email_open_click` over the span (issue
+   * #635): our own count of people who reached a signed-in page from an email
+   * link, independent of Resend's click tracking. null = table unreadable;
+   * omitted = not loaded.
+   */
+  emailClicks?: ProductEventRead[] | null;
+  /**
    * First moment funnel visits, form steps, campaigns and message-test arms
    * count (default FUNNEL_CLEAN_SINCE, issue #639). Tests pass 0.
    */
@@ -140,6 +154,12 @@ export type EmailEngagement = {
   tracked: number;
   opened: number | null;
   clicked: number | null;
+  /**
+   * Real accounts our own pages saw arrive from this email's links
+   * (`product_events` email_open_click by `src`, issue #635). Distinct
+   * people, not page loads. null = not collecting.
+   */
+  came_to_app: number | null;
 };
 
 /** One campaign's form steps over the report span (issue #461). */
@@ -298,6 +318,15 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     if (r.last_event && OPENED.has(r.last_event)) e.opened++;
     if (r.last_event === "clicked") e.clicked++;
   }
+  // Our own arrivals count (#635): one row per person per email type.
+  const arrivals = new Map<string, Set<string>>();
+  for (const c of input.emailClicks ?? []) {
+    if (c.event !== "email_open_click" || !c.user_id || !c.source || !realIds.has(c.user_id)) continue;
+    if (!inWin(Date.parse(c.created_at), span)) continue;
+    const set = arrivals.get(c.source) ?? new Set<string>();
+    set.add(c.user_id);
+    arrivals.set(c.source, set);
+  }
   const email: EmailEngagement[] = EMAIL_TYPES.map((type) => {
     const e = eng.get(type)!;
     const known = input.resend != null && trackingLive;
@@ -307,6 +336,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       tracked: e.tracked,
       opened: known ? e.opened : null,
       clicked: known && input.tracking?.click ? e.clicked : null,
+      came_to_app: input.emailClicks ? (arrivals.get(EMAIL_SOURCE[type])?.size ?? 0) : null,
     };
   });
 
@@ -435,6 +465,13 @@ const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"
 /** What a live subscription's status adds after its plan in "Who is paying"; a paid-up one adds nothing. */
 const STATUS_NOTE: Record<string, string> = { trialing: ", in free trial", past_due: ", past due" };
 
+/** Whether Resend's click column can be read at all (#635). */
+export function trackingLine(t: TrackingStatus | null): string {
+  if (!t) return "Resend click tracking: status could not be read today.";
+  if (t.subdomain_status === "verified" && t.click) return "Resend click tracking: verified, so the Clicked column is real.";
+  return "Resend clicks not tracked until links DNS verifies.";
+}
+
 export function dayName(day: string): string {
   const d = new Date(`${day}T12:00:00Z`);
   return `${WD[d.getUTCDay()]} ${MO[d.getUTCMonth()]} ${d.getUTCDate()}`;
@@ -521,7 +558,12 @@ export function visitsLine(f: Pick<DailyFunnel, "clean_since">, y: DayStats, bef
  * against the day before, then the 7-day trend. Voice A, no em dashes,
  * counts only.
  */
-export function renderDailyMarkdown(f: DailyFunnel): string {
+/**
+ * `extra` holds sections built outside this file (the spend pace,
+ * `spend-pace.ts`, and the "Who signed up" read, `signup-cohort.ts`),
+ * printed after the campaign tables.
+ */
+export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string; spend?: string; mau?: string } = {}): string {
   const full = f.days.filter((d) => !d.partial);
   const y = full[full.length - 1];
   const before = full[full.length - 2] ?? null;
@@ -557,6 +599,8 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
   L.push(`- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}.`);
   L.push(`- **Visits:** ${visitsLine(f, y, before, last7)}`);
   if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
+  // FantasyCalc free-use limit (#583), built in fantasycalc-mau.ts.
+  if (extra.mau) L.push(`- ${extra.mau}`);
   else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
   const heldTotal = EMAIL_TYPES.reduce((a, t) => a + (f.held_without_send?.[t] ?? 0), 0);
   L.push(
@@ -610,16 +654,31 @@ export function renderDailyMarkdown(f: DailyFunnel): string {
       `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. The ${MESSAGE_TEST_CAMPAIGN} visits above carry no arm tag; the table fills once an arm ad runs again.`,
     );
   }
+  if (extra.spend) {
+    L.push("");
+    L.push(extra.spend);
+  }
+  if (extra.cohort) {
+    L.push("");
+    L.push(extra.cohort);
+  }
   L.push("");
   L.push("**Email performance, last 7 days**");
   L.push("");
-  L.push("| Email | Sent | Opened | Clicked |");
-  L.push("|---|---|---|---|");
+  L.push(trackingLine(f.tracking));
+  L.push("");
+  // Two independent counts side by side (#635): Resend's click, and people our
+  // own signed-in pages saw arrive from that email's links.
+  L.push("| Email | Sent | Opened | Clicked (Resend) | Came to the app (our pages) |");
+  L.push("|---|---|---|---|---|");
   for (const e of f.email) {
     const opened = e.opened == null ? "not tracked" : `${e.opened} (${pct(e.opened, e.tracked)})`;
     const clicked = e.clicked == null ? "not tracked" : `${e.clicked} (${pct(e.clicked, e.tracked)})`;
-    L.push(`| ${EMAIL_LABEL[e.type]} | ${e.sent} | ${opened} | ${clicked} |`);
+    const came = e.came_to_app == null ? "not collecting" : `${e.came_to_app} (${pct(e.came_to_app, e.sent)} of sent)`;
+    L.push(`| ${EMAIL_LABEL[e.type]} | ${e.sent} | ${opened} | ${clicked} | ${came} |`);
   }
+  L.push("");
+  L.push("Came to the app counts people, once each, who reached a signed-in page from that email's links; a reader who taps and never signs in is not in it.");
   L.push("");
   L.push("**7-day trend**");
   L.push("");

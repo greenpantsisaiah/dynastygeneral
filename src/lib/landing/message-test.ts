@@ -34,6 +34,12 @@ export type MessageArm = {
   subhead: string;
   /** "hero": only the hero's two lines change. "founder": the founder-story page (arm D). */
   kind: "hero" | "founder";
+  /** A promise only the regular season keeps: the arm stands down after it (#808). */
+  inSeasonOnly?: true;
+  /** The headline after Sleeper's rollover, when the hero shows the team-type sample (read through `armHeadline`). */
+  rolloverHeadline?: string;
+  /** The subhead after the regular season, when the in-season one promises something the offseason lacks (#903). */
+  offseasonSubhead?: string;
 };
 
 export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
@@ -44,6 +50,7 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     feeling: "Fear of losing a must-win week to one wrong start (teams still alive in week 14 and the playoffs).",
     headline: "Don't let one lineup call end your season.",
     subhead: "Start and sit calls for every Sleeper lineup you set, before kickoff.",
+    inSeasonOnly: true,
   },
   "arm-b": {
     id: "arm-b",
@@ -59,6 +66,9 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     label: "C, next season",
     feeling: "Hope after a lost season: the itch to plan next year (dynasty teams already out).",
     headline: "Out of the playoffs? Your next season starts now.",
+    // After Sleeper's rollover the leagues are next season's and the sample is a
+    // team with no playoffs behind it, so the headline stops asking (#904).
+    rolloverHeadline: "New season, same dynasty roster. Is it built to win?",
     subhead: "See what kind of team you built in every dynasty league, and the plan for each one.",
   },
   "arm-d": {
@@ -68,8 +78,32 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     feeling: "Trust: a real dynasty player built this to answer his own questions, and it is not a weekend project (Isaiah's bet).",
     headline: "I wanted an analyst for my fantasy teams. So I built one.",
     subhead: "Type your Sleeper username and see where each of your teams really stands, and what to do this week.",
+    offseasonSubhead: "Type your Sleeper username and see where each of your teams really stands, and the plan for each dynasty team.",
   },
 };
+
+/**
+ * The headline an arm prints. After Sleeper's rollover (offseason, no
+ * offseason card) an arm with a `rolloverHeadline` prints it, so the line
+ * agrees with the team-type sample beside it (#904).
+ */
+export function armHeadline(arm: MessageArm, read: { season: "in_season" | "offseason"; offseasonCard: boolean }): string {
+  return read.season === "offseason" && !read.offseasonCard && arm.rolloverHeadline ? arm.rolloverHeadline : arm.headline;
+}
+
+/**
+ * The arm a visitor sees in a season. Arm A sells start and sit calls, which
+ * stop with the regular season (Game Day exits outside it), so in the
+ * offseason its ad's visitors get the default homepage, never that promise
+ * (design-qa on #808). Its readout after week 18 is not an arm A result. An
+ * arm with an `offseasonSubhead` swaps its line under the headline (#903).
+ */
+export function armForSeason(arm: MessageArm | null, season: "in_season" | "offseason"): MessageArm | null {
+  if (!arm || season !== "offseason") return arm;
+  if (arm.inSeasonOnly) return null;
+  // "what to do this week" has no week after the regular season (#903).
+  return arm.offseasonSubhead ? { ...arm, subhead: arm.offseasonSubhead } : arm;
+}
 
 /** The hero-only arms (A to C): the ones whose pages must match outside the two lines. */
 export const HERO_ARM_IDS = MESSAGE_ARM_IDS.filter((id) => MESSAGE_ARMS[id].kind === "hero");
