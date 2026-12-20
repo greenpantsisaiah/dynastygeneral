@@ -14,6 +14,7 @@
 
 import type { EvaluationContext, RubricOutput } from "../types";
 import {
+  isPrePeak,
   blendWithPrior,
   DEFAULT_PRIOR_WEIGHT,
   clamp,
@@ -85,7 +86,8 @@ export function evaluateQb(ctx: EvaluationContext): RubricOutput {
   if (age != null) {
     const ageDelta = (ageMult - 1.0) * estimate;
     const note =
-      age < 26
+      // Pre-peak reads the canonical QB peak window (27, isPrePeak in age-curve.ts), never a local cutoff.
+      isPrePeak("QB", age)
         ? `Tier ${tier} pre-peak, priced by the market`
         : ageMult === 1.0
           ? `Tier ${tier} peak`

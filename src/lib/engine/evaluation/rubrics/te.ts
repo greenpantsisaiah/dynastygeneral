@@ -48,8 +48,9 @@ export function evaluateTe(ctx: EvaluationContext): RubricOutput {
   );
 
   // Age curve. Always emit evidence. TE breakout window 24-27
-  // (PFF TE breakout cohort; year-3 modal). Strong pre-breakout
-  // discount through year 2 (rookie TEs rarely produce).
+  // (PFF TE breakout cohort; year-3 modal). No pre-breakout discount
+  // (#917): the market price already carries a young TE's slow start,
+  // so only the post-peak decline moves the read.
   const age = ctx.age ?? ctx.player?.age ?? null;
   const ageMult = dynastyAgeMultiplier("TE", age);
   if (age != null) {

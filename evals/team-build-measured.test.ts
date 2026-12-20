@@ -5,6 +5,8 @@
  * snapshot: the Dec 19 refresh moved rosters and recounted 28/33/31 and 30/32/30 against copy that
  * correctly describes the Dec 15 measurement (incident #854). If the cutoffs are re-measured on a new
  * capture, pin that capture, update the constants in bands.ts and this pointer in the same PR.
+ * A change to the value scale moves rosters across the same cutoffs, so it recounts here too: #917 (young
+ * players no longer marked down for age) moved age 30/33/29 to 31/32/29 and star 30/34/28 to 30/33/29.
  *
  *   npx tsx --tsconfig tsconfig.json evals/team-build-measured.test.ts
  */

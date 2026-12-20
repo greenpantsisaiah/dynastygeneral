@@ -79,8 +79,15 @@ async function main() {
   const base = await run([]);
   const buyers = [...new Set(base.candidates.flatMap((c) => c.buyers.map((b) => b.roster_id)))];
   check("there are sell cards with buyers", base.candidates.length > 0 && buyers.length > 0, `${base.candidates.length} cards, buyers ${buyers.join(",")}`);
-  check("no buyer holds a seller pick today (real traded_picks)", base.candidates.every((c) => c.buyers.every((b) => !b.stake)));
-  const baseAsk = new Map(base.candidates.flatMap((c) => c.buyers.map((b) => [`${c.player.player_id}:${b.roster_id}`, JSON.stringify(b.ask)] as const)));
+  // A buyer may already hold one of your picks in the live traded_picks (since #917 moved young players' values,
+  // -ken (watticusgg), who holds your 2027 3rd, ranks as a buyer). Such a stake is the baseline: it must come
+  // from a real trade of your own pick, and the injected trades below must leave every other buyer's card as it was.
+  const realHolders = new Set(realTraded.filter((t) => t.original_owner === me && t.current_owner !== me).map((t) => t.current_owner));
+  check(
+    "a buyer holds a stake today only when it really holds one of your picks (real traded_picks)",
+    base.candidates.every((c) => c.buyers.every((b) => !b.stake || realHolders.has(b.roster_id))),
+  );
+  const baseAsk = new Map(base.candidates.flatMap((c) => c.buyers.map((b) => [`${c.player.player_id}:${b.roster_id}`, JSON.stringify([b.ask, b.stake ?? null])] as const)));
 
   // Every season and round a buyer's ladder can reach, moved to each buyer in turn.
   for (const holder of buyers) {
@@ -98,10 +105,10 @@ async function main() {
             const askable = askablePicks({ buyerRosterId: holder, sellerRosterId: me, rosterIds: ctx.snapshot.rosters.map((r) => r.roster_id), tradedPicks: ctx.snapshot.draft.traded_picks, seasons: [season], rounds: 4 }).filter((p) => p.round === round).length;
             check(`${c.player.name} -> holder's ${word} rungs are all its own (${named} of ${askable})`, named <= askable);
             const line = (askLine({ buyer: b } as never) ?? verdictLine({ buyer: b, lead: c, sellLeaning: 2, verdict: v } as never)) ?? "";
-            check(`${c.player.name} -> holder card names the held pick`, !!b.stake && line.includes(`holds your own ${season} `) && line.includes("not in the ask") && line.includes("they gain when your roster scores less"), line.slice(-200));
+            check(`${c.player.name} -> holder card names the held pick`, !!b.stake && line.includes("holds your own ") && line.includes(`${season} ${round === 1 ? "1st" : "2nd"}`) && line.includes("not in the ask") && line.includes("they gain when your roster scores less"), line.slice(-200));
             check(`${c.player.name} -> holder card has no record wording on a max-points league`, !/by current standings|your record|when you lose/.test(line), line.slice(-200));
           } else {
-            check(`${c.player.name} -> non-holder ${b.roster_id} reads the same ask`, !b.stake && JSON.stringify(b.ask) === baseAsk.get(`${c.player.player_id}:${b.roster_id}`));
+            check(`${c.player.name} -> non-holder ${b.roster_id} reads the same ask`, JSON.stringify([b.ask, b.stake ?? null]) === baseAsk.get(`${c.player.player_id}:${b.roster_id}`));
           }
         }
       }
