@@ -93,7 +93,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 - `trade-sendable` (checked in CI, `evals/seller-line-offers.test.ts`): A contender asks what to get for Tyler Warren. Passes when: The answer names a partner, both sides' pieces, a fairness percent and a trade-by time.
 
-**Code.** `src/lib/trade/**`, `src/lib/strategy/verdict/ask.ts`, `src/lib/strategy/verdict/buyers.ts`, `src/lib/email/trade-desk/deadline.ts`, `src/app/api/decisions/trade/**`
+**Code.** `src/lib/trade/**`, `src/lib/strategy/verdict/ask.ts`, `src/lib/strategy/verdict/season-phase.ts`, `src/lib/strategy/verdict/buyers.ts`, `src/lib/email/trade-desk/deadline.ts`, `src/app/api/decisions/trade/**`
 
 ## Title odds and contend-or-sell (`title-odds`)
 
