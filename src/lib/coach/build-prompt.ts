@@ -7,6 +7,7 @@
  * Moved verbatim from src/app/api/coach/[leagueId]/route.ts (2026-12-04).
  */
 
+import { buildLiveOffer, type LiveOffer } from "./live-offer";
 import { isThisSeasonOnly } from "@/lib/email/build-brief";
 import { recordLabel, sortedStandings, standingLabel } from "@/lib/strategy/standings";
 import { flagOn } from "@/lib/flags/server";
@@ -1141,6 +1142,8 @@ export type CoachPrompt =
       guards: string;
       identities: ReturnType<typeof managerIdentities>;
       rosteredPlayers: RosteredPlayer[];
+      /** The trade the user named this turn, priced (null when none), for the post-model direction check (#761). */
+      liveOffer: LiveOffer | null;
       leagueState: ReturnType<typeof buildLeagueState>;
       nextPickLabel: string | null;
       standingCallName: string | null;
@@ -2501,6 +2504,18 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     fetchedAt: rostersFetchedAt,
   });
   const identityBlock = identityCheck ? `\n\n${identityCheck}\n` : "";
+  // The trade the user named, both sides priced from the live rosters
+  // (#761: Coach called Isaiah's Loveland ask "lopsided in his favor" while
+  // its own sums had Isaiah receiving 52% more). Read after the reply by the
+  // route's direction check only: shown to the model as a block, it lost the
+  // paired gate on every trade row (see live-offer.ts).
+  const liveOffer = buildLiveOffer({
+    message,
+    players: rosteredPlayers,
+    identities,
+    myRosterId: me?.roster_id ?? null,
+    valueOf: (id) => playerValueMap.get(id)?.value,
+  });
   // Prompt-cache layout (flag `coach_state_cache`). "on" moves the
   // <current_state> snapshot into a cached system block so follow-up
   // turns read it at about a tenth of the input rate; the final user
@@ -2519,6 +2534,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     guards,
     identities,
     rosteredPlayers,
+    liveOffer,
     leagueState,
     nextPickLabel: pickApproach?.my_pick_label ?? null,
     standingCallName: decision?.recommendation.name ?? null,

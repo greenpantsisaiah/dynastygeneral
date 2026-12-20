@@ -861,6 +861,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: an opponent roster entry shipped to Coach without `injury_status`, or a second "can he play" status set.
 - **Bug class avoided**: issue #563 (coach-quality r003, Dynasty Disasters): a trade answer called Drake Maye a usable starter while Sleeper listed him Out. Locked by `evals/coach-injured-starter.test.ts` (real-league snapshot).
 
+### Coach trade direction (a stated offer's sides, checked after the reply)
+
+- **Canonical**: `buildLiveOffer({ message, players, identities, myRosterId, valueOf })`, `findOfferDirectionIssue(reply, offer)` and `offerDirectionCorrection(issue)` in `src/lib/coach/live-offer.ts`; built in `buildCoachPrompt` as `CoachPrompt.liveOffer`.
+- **Returns**: for a turn that names a trade, which named players the user sends (his roster) and receives (one other roster), both sums on the trade-pricing scale (`pricing.player_values`), the direction through `offerFairness(..., "incoming")`, and who gains past `FAIR_BAND`. Sides come from ownership, never grammar; a surname alone counts only capitalized and unambiguous; a pick named beside the received side marks the offer incomplete, and an incomplete offer never fires the check.
+- **Rule**: a reply that calls the deal one-sided for the wrong side logs `[coach:offer-direction]` (opens an incident) and gets the correction appended. The offer is NOT shown to the model: a `[LIVE OFFER]` block lost the paired gate 6 of 6 (2026-12-20), because Coach padded the user's side to "balance" a deal that favored him.
+- **Anti-pattern**: a second "who wins this trade" reader, or reading sides from "for" / "send" wording.
+- **Bug class avoided**: issue #761 (test-set r019): Coach priced 28.0 sent for 42.6 received and called it "lopsided in Chris's favor". Locked by `evals/coach-live-offer.test.ts` (real-league snapshot).
+
 ### Coach reply hygiene (no field names on a phone)
 
 - **Canonical**: `scrubFieldNames(reply, keys)` + `contextKeys(payload)` in `src/lib/coach/reply-hygiene.ts`, run on every Coach reply; leaks log `[coach:field-leak]` (opens an incident). Prompt rule "Write for a phone" in the Coach route.
