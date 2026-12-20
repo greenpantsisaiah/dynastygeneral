@@ -102,6 +102,34 @@ async function main() {
   }
   check("compared at least one veteran on both dates", compared > 0, String(compared));
 
+  // 4. One clock through the brief (stats steward on #921): at a fixed now, the keep-or-sell verdict's decay is
+  //    the Age watch's own read for the same player. Before, the composer fell back to the real clock, so a brief
+  //    built at a fixed now could print two dates' drops.
+  console.log("\n4. Brief at a fixed now: the verdict's decay is the Age watch's");
+  const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
+  const { offseasonDrops } = await import("../src/lib/email/trade-desk/eliminated");
+  const { MIN_CARD_VALUE_KEPT } = await import("../src/lib/email/trade-desk/model");
+  let cards = 0;
+  const lostAt = new Map<string, number>();
+  for (const now of [NOV, JAN]) {
+    console.log = () => {};
+    const { leagues } = await buildBriefLeagues({ username: "izzydabomb", season: base.season, nflWeek: 11, seasonType: "regular", logTag: "eval:decay-horizon", now });
+    console.log = quiet.log;
+    for (const l of leagues) {
+      for (const c of l.verdict?.candidates ?? []) {
+        const p = c.player;
+        const drops = offseasonDrops({ kind: l.kind, playerIds: [p.player_id], valueOf: () => p.value, playerOf: () => ({ name: p.name, position: p.position, age: p.age }), now });
+        if (Math.round(c.decay.value_lost) < MIN_CARD_VALUE_KEPT) continue;
+        cards++;
+        check(`${l.leagueName.trim()} ${now.toISOString().slice(0, 10)}: ${p.name} verdict drop equals the Age watch's`, drops.length === 1 && near(drops[0].lost, c.decay.value_lost, 1e-9), `${c.decay.value_lost} vs ${drops[0]?.lost}`);
+        const key = `${l.leagueId}:${p.player_id}`;
+        if (now === NOV) lostAt.set(key, c.decay.value_lost);
+        else if (lostAt.has(key)) check(`${l.leagueName.trim()}: ${p.name} verdict drop smaller on the January brief`, c.decay.value_lost < lostAt.get(key)!);
+      }
+    }
+  }
+  check("the brief carried at least one sell card to compare", cards > 0, String(cards));
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

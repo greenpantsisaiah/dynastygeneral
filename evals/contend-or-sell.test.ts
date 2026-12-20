@@ -204,6 +204,8 @@ const vArgs: Parameters<typeof buildContendOrSellVerdict>[0] = {
   rosterId: 8,
   sims: 3000,
   seed: 3,
+  // A fixed clock (late November, about 0.73 years to August 20): the composer has no fallback clock (#908).
+  now: new Date("2026-11-25T18:00:00Z"),
   players: [
     { player_id: "old", name: "Old WR", position: "WR", age: 33, value: 35, ppg_started: 16, weeks_started: 9, replacement_ppg: 8 },
     { player_id: "young", name: "Young WR", position: "WR", age: 23, value: 80, ppg_started: 18, weeks_started: 10, replacement_ppg: 8 },

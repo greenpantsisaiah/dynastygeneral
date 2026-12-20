@@ -311,7 +311,7 @@ export const PREDICTION_TYPES: PredictionType[] = [
       "negative-results.md (prior signals failed to beat the market)",
     ],
     metric:
-      "Predicted ratio in (0, 1.5) of FantasyCalc normalized value on August 20 of next year to value on the log date, for every rostered player with value >= 10.",
+      "Predicted ratio in (0, 1.5) of FantasyCalc normalized value on the next August 20 after the log date to value on the log date, for every rostered player with value >= 10.",
     resolution_rule:
       "Resolves on the FantasyCalc snapshot nearest August 20 following the log date (within 5 days, else voided). Players who retire or are cut score as ratio 0.",
     baseline: "No change: predicted ratio 1.0 for every player.",

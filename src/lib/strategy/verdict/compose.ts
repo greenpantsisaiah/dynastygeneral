@@ -112,8 +112,9 @@ export function buildContendOrSellVerdict(args: {
   leagueType?: LeagueType | null;
   sims?: number;
   seed?: number;
-  /** Today: the offseason decay runs from here to the August read (`offseasonYears`, #908). */
-  now?: Date;
+  /** Today: the offseason decay runs from here to the August read (`offseasonYears`, #908). Required: a
+   *  composer with its own fallback clock could print a second date beside the brief's (stats steward on #921). */
+  now: Date;
 }): VerdictResult {
   const titleWorth = args.titleWorth ?? DEFAULT_TITLE_WORTH;
   const window: TradeWindow = args.tradeWindow ?? { open: true, deadline_week: null };
@@ -135,7 +136,7 @@ export function buildContendOrSellVerdict(args: {
   let keptValue = 0;
   const decays = new Map<string, DecayRead>();
   for (const p of args.players) {
-    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon, args.now ?? new Date()) });
+    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon, args.now) });
     decays.set(p.player_id, d);
     totalValue += d.value_now;
     keptValue += d.value_later;

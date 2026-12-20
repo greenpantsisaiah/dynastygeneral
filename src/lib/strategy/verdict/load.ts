@@ -137,9 +137,11 @@ export async function loadContendOrSellVerdict(args: {
   matchupsByWeek?: Record<number, SleeperMatchup[]>;
   /** Latest week with final scores. Defaults to lastCompletedWeek over the matchups. */
   resultsWeek?: number;
-  /** Clock for lastCompletedWeek when resultsWeek is absent. Defaults to now. */
+  /** Today. Resolved once here (defaults to the current time) and read by both lastCompletedWeek and the
+   *  composer's offseason decay, so one verdict never runs on two clocks (#908). */
   now?: Date;
 }): Promise<LoadedVerdict> {
+  const now = args.now ?? new Date();
   if (args.seasonType !== "regular" || !args.nflWeek || args.nflWeek < 2) {
     return { ok: false, reason: "needs at least one finished regular-season week" };
   }
@@ -156,7 +158,7 @@ export async function loadContendOrSellVerdict(args: {
   // and Coach used nflWeek - 1 while the email used lastCompletedWeek, so on a
   // Tuesday or Wednesday the sim started a week apart and could name a
   // different trade partner (Warren: email ladovina11, app Revolver420).
-  const resultsWeek = args.resultsWeek ?? lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
+  const resultsWeek = args.resultsWeek ?? lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now });
   const firstUnplayedWeek = resultsWeek + 1;
   // Every roster's players plus every past matchup player (loadSimPlayers):
   // injury status feeds the known-absence correction for all teams, and the
@@ -230,7 +232,7 @@ export async function loadContendOrSellVerdict(args: {
     titleWorth: args.titleWorth,
     leagueType: args.snapshot.league_type,
     tradeWindow: tradeWindow(buildFormatRulesFromSnapshot(args.snapshot), args.nflWeek),
-    now: args.now,
+    now,
   });
   if (result.ok && result.verdict.candidates.length > 0) {
     // Last finished week's lineups: a contender's starters are not on the table.

@@ -144,6 +144,8 @@ export async function loadLeagueScout(args: {
   seasonStartDate: string | null;
   now?: Date;
 }): Promise<LeagueScoutResult> {
+  // One clock for the page: the results week, the verdict and the Age watch read it (#908).
+  const now = args.now ?? new Date();
   const timings: ScoutTimings = {};
   const t0 = Date.now();
   const su = await getUserByUsername(args.username);
@@ -161,7 +163,7 @@ export async function loadLeagueScout(args: {
   const lg = all.find((l) => l.league_id === picked.leagueId)!;
   let scout: LeagueScout | null = null;
   try {
-    scout = await scoutOneLeague({ ...args, lg, userId: su.user_id, kind: picked.kind, timings });
+    scout = await scoutOneLeague({ ...args, now, lg, userId: su.user_id, kind: picked.kind, timings });
   } catch (err) {
     console.error("[league-scout]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
   }
@@ -175,9 +177,11 @@ async function scoutOneLeague(args: {
   nflWeek: number | null;
   seasonType: string | null;
   seasonStartDate: string | null;
-  now?: Date;
+  /** loadLeagueScout's one clock (#908). */
+  now: Date;
   timings: ScoutTimings;
 }): Promise<LeagueScout> {
+  const now = args.now;
   const { lg, kind, timings } = args;
   const since = (start: number) => Date.now() - start;
   let t = Date.now();
@@ -245,7 +249,7 @@ async function scoutOneLeague(args: {
   let leagueOdds: Record<number, { title_pct: number; playoff_pct: number }> | null = null;
   t = Date.now();
   try {
-    const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek ?? 0, matchupsByWeek, now: args.now });
+    const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek ?? 0, matchupsByWeek, now });
     const res = await loadContendOrSellVerdict({
       league: lg,
       snapshot: snap,
@@ -255,6 +259,7 @@ async function scoutOneLeague(args: {
       playersMap: players,
       matchupsByWeek,
       resultsWeek,
+      now,
     });
     if (res.ok) leagueOdds = res.verdict.league_odds;
   } catch (err) {
@@ -275,7 +280,7 @@ async function scoutOneLeague(args: {
     if (brackets) try {
       const [winners, losers] = brackets;
       bracketOf = (rosterId) => playoffStatus({ week: args.nflWeek!, playoffWeekStart, roundType, rosterId, winners, losers });
-      const firstUnplayedWeek = lastCompletedWeek({ nflWeek: args.nflWeek!, matchupsByWeek, now: args.now }) + 1;
+      const firstUnplayedWeek = lastCompletedWeek({ nflWeek: args.nflWeek!, matchupsByWeek, now }) + 1;
       const po = await loadPlayoffOdds({ league: lg, rosters, firstUnplayedWeek, matchupsByWeek, playersMap: players, winners });
       if (po.ok) bracketTitle = Object.fromEntries(Object.entries(po.odds).map(([rid, o]) => [Number(rid), o.title_pct]));
     } catch (err) {
@@ -393,7 +398,7 @@ async function scoutOneLeague(args: {
         playerIds: meRoster.player_ids,
         valueOf,
         playerOf: (id) => playerFacts(players.get(id)),
-        now: args.now ?? new Date(),
+        now,
       });
       const teamOf = (r: (typeof snap.rosters)[number]) => {
         const t = teams.find((x) => x.rosterId === r.roster_id)!;
