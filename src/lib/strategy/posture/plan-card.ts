@@ -146,7 +146,11 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
         break;
       case "leak": {
         const lead = p.mostFirsts ? "The most future 1sts in the league" : plural(p.firsts, "future 1st");
-        const gone = p.leaks.map((l) => `your own ${l.season} 1st (${l.holder} has it)`);
+        // The leak's cost is its slot (#845): the next draft's own 1st names where it projects, on the league's basis.
+        const own = p.ownNextFirst;
+        const slotOf = (season: string) =>
+          own?.slot && own.season === season ? `, the projected ${slotLabel(own.slot)} ${slotBasisWords(p.slotBasis ?? "record")}` : "";
+        const gone = p.leaks.map((l) => `your own ${l.season} 1st${slotOf(l.season)} (${l.holder} has it)`);
         verdictLine = `${lead}, but not ${gone.length > 2 ? `${list(gone.slice(0, 2))} or ${gone.length - 2} more` : gone.join(" or ")}.`;
         break;
       }
