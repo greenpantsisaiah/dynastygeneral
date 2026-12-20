@@ -1,0 +1,15 @@
+# Gap review 2026-12-14: principles applied, worst first
+
+Isaiah (2026-12-14) asked to see every UX and UI principle, was angry the PM and UX seats had never found these gaps, and approved the fix. This is what the sweep found, worst first, and what this PR did about each.
+
+| # | Gap (worst first) | Evidence | Done in this PR | Still open |
+|---|---|---|---|---|
+| 1 | The weekly email got longer and wordier for 11 days and nothing noticed. | 390px render: 6.7 to 7.5 phone screens, 6 to 9 paragraphs over 30 words (Dec 3 vs Dec 14). The longest are the eliminated-team hold lines (41 to 51 words) and the odds footnote (53). | `check:principles` now runs in CI with ceilings reset to today, so it cannot grow again. | Getting back to target (3 screens, 0 long paragraphs) is the ceiling PR the product lead owes. |
+| 2 | The feel principles had no score, owner or schedule. Every gate the team had was pass or fail on correctness. | QUALITY_BAR had no part B; the Dec 3 pitch and patch never merged (PR #375). | Part B merged, `scores.json` ratchet test, weekly judge and weekly ceiling deliverable scheduled, RUBRICS lines added. | Isaiah's exemplars (`[ISAIAH]` in PRINCIPLES.md). |
+| 3 | The first phone screen of the brief names claims but no day and time to act. | check:principles P1: "2 claims worth making: add Mac J..." with no "Tue 11:00 PM CT". | Recorded as known-open in budgets.json so it fails CI the day it is fixed without the entry being removed. | Fix in the brief hero. |
+| 4 | Charts printed "CI" on a range that is not a confidence interval. | `ev-trajectory-chart.tsx`, `candidate-bits.tsx` ("EV CI +3.1 to +9.0"): the range is ADP shifted 3 picks either way. | Relabeled by cause: "+3.1 to +9.0 if ADP is off by 3 picks". | Draft surfaces only; checked in the next live draft. |
+| 5 | Docs told agents to do things Isaiah has retired or that no longer render. | REDESIGN P6 (bands on every number, invented examples), Voice B, P8 Box 3, P12 in-season Plays, the stage table (`selectSurfaceLayout` unused), the section inventory (`PlaysFromHere` never rendered). | Marked retired or draft-season only, with dates. | The "Drifted" list in REDESIGN still dates to 2026-05-15 and contradicts its own "Shipped" list on delta marks. |
+| 6 | Five owner rules are prose only, checked by nobody's eye but design-qa. | OR1 stakes need a move, OR3 root-for as a picture, OR8 fun hook, OR9 league colors, OR15 one column at 390px. | OR8 and OR9 now feed part B (P4, P2). | Automated checks for OR1, OR3, OR15. |
+| 7 | A team-invented number was treated as Isaiah's rule. | OR7 "9 words per fact". | Marked as a team default. | Isaiah to confirm or drop. Same for the length budgets. |
+| 8 | "EV" still prints bare on the draft path projector. | `draft-path-projector.tsx` "EV 4.2" while FORWARD_EV_PLAN bans bare EV. | Not changed: Isaiah wants examples before ruling. | His pick of option A, B or C. |
+| 9 | Visible delta (P3) has no check at all. | No journey checks a second visit; REDESIGN P11 rendering lines still say MISSING. | Listed in PRINCIPLES.md as unbuilt. | A "second visit marks what changed" journey. |

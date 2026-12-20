@@ -60,3 +60,6 @@ next-env.d.ts
 /.private/
 
 cohort.json
+
+# browser journey screenshots (local runs)
+/journeys-out/

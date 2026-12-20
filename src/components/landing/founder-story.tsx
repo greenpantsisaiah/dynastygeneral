@@ -151,13 +151,13 @@ function AgeChart() {
         {[0, 0.5, 1].map((v) => (
           <g key={v}>
             <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="currentColor" className="text-border-soft" strokeWidth={1} />
-            <text x={pad.l - 6} y={y(v) + 4} textAnchor="end" fontSize={10} className="fill-muted-2">
+            <text x={pad.l - 6} y={y(v) + 4} textAnchor="end" fontSize={11} className="fill-muted-2">
               {Math.round(v * 100)}%
             </text>
           </g>
         ))}
         {[22, 25, 28, 31, 34].map((a) => (
-          <text key={a} x={x(a)} y={H - 8} textAnchor="middle" fontSize={10} className="fill-muted-2">
+          <text key={a} x={x(a)} y={H - 8} textAnchor="middle" fontSize={11} className="fill-muted-2">
             {a}
           </text>
         ))}
@@ -165,7 +165,7 @@ function AgeChart() {
         <path d={path("RB")} fill="none" stroke={RB} strokeWidth={2.5} />
         <circle cx={x(28)} cy={y(rb28)} r={3.5} fill={RB} />
         <circle cx={x(29)} cy={y(rb29)} r={3.5} fill={RB} />
-        <text x={pad.l + 6} y={y(0.22)} fontSize={10} fill={RB}>
+        <text x={pad.l + 6} y={y(0.22)} fontSize={11} fill={RB}>
           RB at 28: {Math.round(rb28 * 100)}% of peak. At 29: {Math.round(rb29 * 100)}%.
         </text>
         <text x={x(31.2)} y={y(ageRetention("WR", 31)) - 8} fontSize={11} fontWeight={600} fill={WR}>

@@ -44,3 +44,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Test suites and em-dash check
         run: npm test
+      # Principles score, measured half (docs/team/QUALITY_BAR.md part B): the
+      # weekly email from the real-league snapshot, at 390px, against the
+      # ratchet ceilings in docs/team/principles/budgets.json.
+      - run: npx playwright install --with-deps chromium
+      - name: Principles budgets on the weekly email (390px)
+        run: npm run check:principles -- /tmp/principles-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: principles-check
+          path: /tmp/principles-check/*.png
+          if-no-files-found: ignore

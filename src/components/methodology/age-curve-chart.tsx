@@ -36,7 +36,7 @@ function readout(position: SkillPosition, age: number): string {
 
 const CHART_W = 220;
 const CHART_H = 110;
-const PAD_X = 14;
+const PAD_X = 24;
 const PAD_Y_TOP = 10;
 const PAD_Y_BOTTOM = 18;
 
@@ -131,7 +131,7 @@ function PositionPanel({ curve }: { curve: PositionCurve }) {
               key={p.age}
               x={ageToX(p.age)}
               y={CHART_H - 4}
-              fontSize={8}
+              fontSize={10}
               textAnchor="middle"
               fill="var(--muted-2)"
               fontFamily="ui-monospace, monospace"
@@ -140,18 +140,20 @@ function PositionPanel({ curve }: { curve: PositionCurve }) {
             </text>
           ))}
         <text
-          x={PAD_X}
-          y={multToY(1) - 2}
-          fontSize={8}
+          x={PAD_X - 3}
+          y={multToY(1) + 3}
+          textAnchor="end"
+          fontSize={10}
           fill="var(--muted-2)"
           fontFamily="ui-monospace, monospace"
         >
           100%
         </text>
         <text
-          x={PAD_X}
-          y={multToY(0) - 3}
-          fontSize={8}
+          x={PAD_X - 3}
+          y={multToY(0)}
+          textAnchor="end"
+          fontSize={10}
           fill="var(--muted-2)"
           fontFamily="ui-monospace, monospace"
         >

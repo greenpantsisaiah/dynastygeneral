@@ -133,7 +133,7 @@ export default function ScoreboardMethodologyPage() {
                 6 months after prediction
               </li>
               <li>
-                <strong>Sample size (n_pairs)</strong> for every row, so
+                <strong>Sample size (player pairs)</strong> for every row, so
                 confidence intervals can be inferred (small n means wide CI)
               </li>
             </ul>
@@ -209,7 +209,7 @@ export default function ScoreboardMethodologyPage() {
             <p className="mt-3 text-sm leading-relaxed text-muted-2">
               The 2024 FP ECR snapshot is dated Jan 9 2025 in their UI but
               the content is preseason 2024 (rookie variance signature
-              confirms: Jayden Daniels worst=109, std_dev=24.8 indicates
+              confirms: Jayden Daniels worst rank 109, standard deviation 24.8, shows
               experts had not yet seen his rookie season). We trust the
               variance over the label.
             </p>
@@ -231,7 +231,7 @@ export default function ScoreboardMethodologyPage() {
                 and format
               </li>
               <li>
-                Score against `historical_outcomes` from the public Sleeper
+                Score against actual season results from the public Sleeper
                 season-stats endpoint
               </li>
               <li>

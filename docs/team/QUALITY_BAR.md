@@ -9,7 +9,7 @@ Why it exists: the first weekly brief email (week 11, 2026-11-25) went to all 13
 1. **Rendered with real data.** The output is rendered from real league data, not only hand-made fixtures. Render against the committed real-league snapshot (see "The real-league snapshot" below), so cloud agents never have to wait on Isaiah's Mac. If the snapshot does not exist yet, is older than 8 days, or lacks a league type you need, that is a **blocker to report**, not a reason to ship unseen; ask for a snapshot refresh rather than rendering live on his Mac for each change.
 2. **Rendered across league types.** At minimum: dynasty, redraft, best ball, trade deadline passed, an account with no leagues, and an account with many leagues (7 or more). An output that is wrong for one league type is wrong.
 3. **Screenshots in the PR.** The PR body links or attaches a screenshot of each rendered case (desktop and phone width for pages and emails). No screenshots, no review.
-4. **Critiqued against the rubric below,** by someone other than the author: the `design-qa` agent, scored, with the score in the PR body.
+4. **Critiqued against the rubric below,** by someone other than the author: the `design-qa` agent, scored, with the score in the PR body. Part A (the rubric) is the floor; part B (Value and Delight, at the end of this file) is the ceiling, and a PR may not lower either grade.
 5. **Owner preview before first exposure.** The first time a new surface or a new version of an email reaches users, Isaiah has seen that exact rendered output first and said yes to it. Approving a mockup is approving a direction, not a send. For email this is enforced in code by the send guard (`src/lib/email/send-guard.ts`): users get only the template version Isaiah approved. Email changes batch into one version per email per week, and the preview goes to his inbox as the rendered email body, never as an attachment (`docs/team/email/APPROVAL_CADENCE.md`).
 
 If any of the five is missing, the reviewer blocks with `reviewer-blocked` and names the missing item.
@@ -84,7 +84,7 @@ These come from Isaiah's own feedback. The examples are illustrative, not real s
 - **OR4. No bare verdicts, no invented confidence.** Bad: "Decline. 72% confidence." Good: the analysts' reads with the numbers each used, then where they agree. A confidence or probability number shows only when a registered prediction type produced it.
 - **OR5. Status words name the action.** Bad (shipped twice): "Lineup: Set: no bench player clearly beats a starter." and "Lineup: Not yet." Good: "Lineup: Already optimal." or "Lineup: Make 1 swap. Start DeMario Douglas by 3:05 PM CT."
 - **OR6. The top panel opens with the decision count.** Bad (shipped twice): "12 Man. is your big game: playoffs 95% with a win, 55% with a loss. Lineup set. 1 fix below." Good: "1 decision today: start DeMario Douglas before 3:05 PM CT." or "No decisions today."
-- **OR7. Nine words per fact or fewer.** Bad: a 40-word paragraph explaining why no bench player beats a starter. Good: "Your biggest game: 95% to make playoffs with a win, 55% without, only 35% to win, zero changes for your best shot."
+- **OR7. Fewer words, more facts (no fixed number).** Bad: a 40-word paragraph explaining why no bench player beats a starter. Good: "Your biggest game: 95% to make playoffs with a win, 55% without, only 35% to win, zero changes for your best shot." The team's old "9 words per fact" number was retired 2026-12-14; Isaiah never set it. The judge reads it as a Value and Delight question.
 - **OR8. Keep the fun hook.** Good, and Isaiah liked it: "Revenge game: they beat you 162.0 to 87.3 in week 1." One per card, always with the real score.
 - **OR9. Leagues look different.** Bad: seven league blocks told apart only by a gray caps label. Good: each league carries the same color or badge in email and app.
 - **OR10. Auto-sub aware.** Bad: "Swap him out before 3:05 PM" in a league that auto-subs. Good: "Auto-sub is on here (3 a week): keep him in and keep a backup on the bench, or swap now if you want certainty."
@@ -121,3 +121,62 @@ Every item a user sees is a **move** (who, what, where, by when, why) or a **hol
 | AI8 confidence from the model, not the tone | "That is a live ticket; ride it." | "18% to win the league, against an average team's 8%." |
 
 Automated: `src/lib/copy/actionable.ts` (checks for AI1 to AI6), unit-tested on the lines above in `evals/actionable-intelligence.test.ts`. Run `npx tsx scripts/audit-actionable.ts <username> <rendered files>` over every render in a user-facing PR and paste the result in the PR; design-qa reads it before scoring.
+
+## Part B: Value and Delight (the ceiling)
+
+Part A asks "is this correct and clear enough to ship?" Part B asks "is this worth opening, and would anyone enjoy it?" Isaiah (2026-12-14): "Deliver VALUE and DELIGHT. We should be grading our work based on those criteria." So every surface carries two grades, 0 to 10, and they are the headline of every scorecard. The eight principles below are how a scorer explains where value or delight was lost; they are not the grade.
+
+**Value (0 to 10): did the manager leave better at the decision in front of them?**
+
+| Score | Anchor |
+|---|---|
+| 0 | Nothing to act on, or something wrong (a bad fact, a call that contradicts another surface). |
+| 3 | The right information is there, but the manager has to dig for it or work out the call themselves. |
+| 5 | The decision, the move and the deadline are clear, but it reads like advice any site gives. |
+| 8 | The first screen answers the decision with a fact about this league no other site has (the rival who needs your spare WR, the 2-point gap that decides the start). |
+| 10 | A manager would pay for this screen alone, and the numbers behind it hold up when they check. |
+
+**Delight (0 to 10): would they smile, feel smart, or show someone?**
+
+| Score | Anchor |
+|---|---|
+| 0 | Feels broken or like a log file: overlapping or cut-off text, raw ids, walls of if-clauses. |
+| 3 | Clean and correct, forgettable. |
+| 5 | One real moment of personality: a line with wit, a race, a rivalry, a well-made chart. |
+| 8 | Something they would post in the league chat as it is, and it looks good when they do (style guide, "Built to be shared"). |
+| 10 | They open it again for the fun of it, and league-mates ask what app it is. |
+
+Delight is judged against `docs/team/STYLE_GUIDE.md`, the team's taste written down from what people actually share in sports and fantasy products. Delight never buys a lower Value: a funny line on a wrong call is a 0 on both.
+
+**The eight principles (diagnostics).** The scorer marks each 0, 1 or 2 with a quoted line, to show where the grade went. Sources: REDESIGN_INTENTIONS principles 5, 9, 10, 11; the core principles of 2026-11-27; the /home brief of 2026-11-25.
+
+| # | Principle | Feeds | 2 means | 0 means |
+|---|---|---|---|---|
+| P1 | Scan, focus, consume | Value | The first phone screen is the number and the verdict; a tap opens the chart and a few sentences; provenance sits one layer deeper. | The answer is below the fold, or methodology sits in the hero. |
+| P2 | The information is the interface | Value | The data itself (rows, bars, chips, scales) is what you read and tap. Every league is on screen. | Paragraphs stand in for a table; leagues hide behind "show more". |
+| P3 | Fresh most visits, visible delta | Value | What changed since the last visit is findable in 1.5 seconds. | Same page every visit, nothing marked. |
+| P4 | Smart and playful | Delight | A real-number hook: a rival race, a revenge game, how far behind first you are. | Reads like a log file. |
+| P5 | Characterize my teams | Both | Words for each roster no other site gives, with a fact, then the first 1-2 decisions. | Record and odds only. |
+| P6 | Competing voices | Value | Moneyballer, Strategist and Gambler shown on the same facts, disagreement visible. | One bare verdict. |
+| P7 | Casual user feels like a genius | Both | Plain league-mate language a reader gets in one pass. | Chains of if-clauses; jargon. |
+| P8 | Built to be shared | Delight | A call or rank crops into a clean image with the dynastygeneral.app mark; nothing overlaps, cuts off or floats over it. | Broken layout; no croppable unit. |
+
+**Scoring.** design-qa grades every user-facing PR for each surface it changes: Value and Delight, each with one quoted line of evidence, plus the eight diagnostics, and appends the entry to that surface's history in `docs/team/principles/scores.json`. A grade without a quote is a 0. The first P-score pass (2026-12-03): /home 8, league page 4, weekly email 9, Coach 2, all of 16; Value and Delight are graded from 2026-12-14.
+
+**The ratchet.** A PR may not lower a surface's Value or Delight. `evals/principles-score.test.ts` fails CI if an entry grades lower than the one before it, unless the entry carries `accepted_drop` naming who approved the drop and why.
+
+**The machine checks** fail CI on their own. They catch what a scorer should never have to:
+
+- **Visual layout** (`scripts/lib/layout-lint.cjs`): no text drawn over other text, no text cut off or running past the screen edge, nothing under 9px, no code in the copy (undefined, NaN, raw snake_case ids, "the the", stray punctuation, em dashes), no broken images. It runs on every browser journey at 390px and 1280px on the page the journey ends on (`scripts/journeys/run.cjs`), and on the weekly email at 390px and 640px (`scripts/check-principles.tsx`). The day it was built it found the scout page's team names drawn over the rank chips, the homepage sample cutting league names off, and 8px labels.
+- **Floating chrome** (journeys and `evals/floating-pills.test.ts`): nothing fixed or sticky covers content at rest.
+- **Every league is named** on the email (P2).
+- **No silent growth** (`docs/team/principles/budgets.json`): the email may not get longer, or carry more paragraphs over 30 words, than it did when last measured. These are tripwires, not goals: Isaiah set no length number (2026-12-14), and a surface gets shorter because its Value and Delight go up, not to hit a count. When a PR makes the email shorter, the check prints the new value and the PR lowers the tripwire.
+- **The first screen names a move and when** (P1), known open on the email until the ceiling run fixes it.
+
+The machine cannot tell whether a sentence sounds stupid. That is the judge's job: every scorer reads each visible sentence on the 390px renders and lists any that a league-mate would laugh at for the wrong reason, as a Delight 0 line.
+
+**What happened without it (2026-12-14).** Between Dec 3 and Dec 14 nothing measured the email, and it grew from 6.7 to 7.5 phone screens and from 6 to 9 paragraphs over 30 words. The tripwires hold it at the Dec 14 values.
+
+**The weekly judge.** Every Monday a scheduled run (on a different model from the builders) grades /home, the league page, the weekly email and Coach from real-league renders at 390px, appends the entries to `scores.json` in a docs PR, and posts the lowest Value or Delight line first. The one list of principles is `docs/team/PRINCIPLES.md`; the taste it is judged against is `docs/team/STYLE_GUIDE.md`.
+
+**Who improves it.** Each week the product lead picks the lowest Value or Delight grade on the most-used surface and ships one improvement aimed at it, fed by the customer council's findings. The Monday report shows Value and Delight per surface next to the funnel. Once a month Isaiah blind-grades five screens; every disagreement with design-qa becomes a written rule here.

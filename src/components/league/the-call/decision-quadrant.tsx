@@ -93,16 +93,16 @@ export function DecisionQuadrant({
             );
           })}
         </svg>
-        <div className="absolute left-1 top-1 font-mono text-[8px] uppercase tracking-[0.14em] text-muted-2">
+        <div className="absolute left-1 top-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
           High conf
         </div>
-        <div className="absolute left-1 bottom-1 font-mono text-[8px] uppercase tracking-[0.14em] text-muted-2">
+        <div className="absolute left-1 bottom-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
           Low conf
         </div>
-        <div className="absolute right-1 bottom-1 font-mono text-[8px] uppercase tracking-[0.14em] text-success/80">
+        <div className="absolute right-1 bottom-1 font-mono text-[10px] uppercase tracking-[0.14em] text-success/80">
           Future →
         </div>
-        <div className="absolute left-1 bottom-3 font-mono text-[8px] uppercase tracking-[0.14em] text-warning/80">
+        <div className="absolute left-1 bottom-3 font-mono text-[10px] uppercase tracking-[0.14em] text-warning/80">
           ← Win-now
         </div>
       </div>

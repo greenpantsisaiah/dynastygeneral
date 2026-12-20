@@ -406,8 +406,8 @@ export function WeekTable({
           return (
             <li key={r.id} id={r.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t border-border-soft py-2.5">
               <a href={leagueHref(r.league_id ?? "")} className="group min-w-0 text-foreground">
-                <span className="block truncate text-sm font-semibold group-hover:underline">
-                  {r.league_name} <span className="text-muted-2">›</span>
+                <span className="block text-sm leading-tight [overflow-wrap:anywhere] font-semibold group-hover:underline">
+                  {r.league_name}{"\u00a0"}<span className="text-muted-2">›</span>
                 </span>
                 <span className="text-[11px] text-muted-2">
                   {r.format_record}
@@ -780,7 +780,7 @@ function RivalRow({ r }: { r: NonNullable<TeamTile["rival"]> }) {
         : { text: "Level", cls: "border-border-strong text-muted" };
   const row = (who: string, record: string, pct: number, label: string, mine: boolean) => (
     <div className="flex items-center gap-2 text-xs">
-      <span className={`min-w-0 flex-1 truncate ${mine ? "font-semibold text-foreground" : "text-foreground"}`}>{who}</span>
+      <span className={`min-w-0 flex-1 leading-tight [overflow-wrap:anywhere] ${mine ? "font-semibold text-foreground" : "text-foreground"}`}>{who}</span>
       <span className="w-10 shrink-0 whitespace-nowrap tabular-nums text-muted">{record}</span>
       <span className="h-1.5 w-16 shrink-0 rounded-full bg-surface-2 sm:w-24">
         <span className={`block h-1.5 rounded-full ${mine ? "bg-accent" : "bg-muted-2"}`} style={{ width: barWidth(pct) }} />

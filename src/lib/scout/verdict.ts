@@ -7,6 +7,7 @@
  * voice (no em dashes, decisive, evidence-cited).
  */
 
+import { scrubFieldNames } from "@/lib/coach/reply-hygiene";
 import Anthropic from "@anthropic-ai/sdk";
 import { recordSpend } from "@/lib/budget";
 import type { ScoutTeamScore } from "./score";
@@ -208,7 +209,7 @@ Reading future-pick capital (NON-NEGOTIABLE):
 
 If a team has a SUPERLATIVE (best-in-class badge), reference it.
 
-Produce the JSON verdict now. Remember: no em dashes.`;
+Produce the JSON verdict now. Remember: no em dashes, and never print a field name such as future_pick_value: write it in plain words (future pick value).`;
 }
 
 // Failure stubs. Each return path uses the reason that actually
@@ -304,12 +305,22 @@ export async function generateScoutVerdict(args: {
       parsed.per_team &&
       typeof parsed.per_team === "object"
     ) {
-      return {
-        headline: parsed.headline,
-        body: parsed.body,
-        per_team: parsed.per_team as Record<string, string>,
-        stub: false,
+      // Field names from the payload ("future_pick_value") read as broken
+      // software to a person (layout sweep on #655, /scout/izzydabomb).
+      // Same post-model pass as Coach: rewrite into plain words, log the leak.
+      const keys = new Set([...message.matchAll(/"([a-z][a-z0-9]*(?:_[a-z0-9]+)+)":/g)].map((m) => m[1]));
+      const leaked = new Set<string>();
+      const plain = (t: string) => {
+        const r = scrubFieldNames(t, keys);
+        for (const k of r.leaked) leaked.add(k);
+        return r.text;
       };
+      const per_team = Object.fromEntries(
+        Object.entries(parsed.per_team as Record<string, string>).map(([k, v]) => [k, typeof v === "string" ? plain(v) : v]),
+      );
+      const verdict = { headline: plain(parsed.headline), body: plain(parsed.body), per_team, stub: false };
+      if (leaked.size) console.error("[scout:field-leak]", [...leaked].join(", "));
+      return verdict;
     }
   } catch (err) {
     console.error("[scout:verdict-parse]", err, cleaned.slice(0, 200));

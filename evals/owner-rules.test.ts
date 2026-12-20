@@ -16,8 +16,6 @@ import {
   ambiguousStatus,
   headlineHasActionCount,
   heroOpensWithDecisionCount,
-  wordsPerFact,
-  WORDS_PER_FACT_BUDGET,
 } from "../src/lib/copy/owner-rules";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { readAutoSubPolicy } from "../src/lib/sleeper/auto-sub";
@@ -128,12 +126,6 @@ check("the gameday5 hero fails (count buried at the end)", !heroOpensWithDecisio
 check("\"1 decision today: ...\" passes", heroOpensWithDecisionCount("1 decision today: start DeMario Douglas in Dynasty Disasters before 3:05 PM CT. 12 Man. is your big game."));
 check("\"No decisions today.\" passes", heroOpensWithDecisionCount("No decisions today. All 7 lineups are already your best."));
 check("a count in the second sentence fails", !heroOpensWithDecisionCount("Big week. 2 decisions before kickoff."));
-
-console.log("OR7: words per fact");
-const model = "Your biggest game: 95% to make playoffs with a win, 55% without, only 35% to win, ZERO CHANGES for your best attempt at it.";
-check(`Isaiah's model sentence is within ${WORDS_PER_FACT_BUDGET} words per fact`, wordsPerFact(model) <= WORDS_PER_FACT_BUDGET, String(wordsPerFact(model)));
-const gameday4 = "12 Man. lineup is already your best: every starter still to play is active, no bench player clearly outscores one and no QB, RB, WR or TE starter faces a top-3 defense at his position.";
-check("the gameday4 Gambler paragraph is over budget", wordsPerFact(gameday4) > WORDS_PER_FACT_BUDGET, String(wordsPerFact(gameday4)));
 
 console.log("OR10: auto-sub policy read from the real leagues");
 check("missing settings read as off", readAutoSubPolicy(undefined).auto_sub === false);

@@ -479,7 +479,7 @@ export function DecisionBoard({
       return `${pos} runs thin league-wide (${ctx.teams_light}/${ctx.total_teams} teams under starter need); a surplus ${pos} is trade leverage.`;
     }
     if (ev != null && ev >= 3 && gap != null && gap >= 8) {
-      return `Steal: fell ${gap} picks past ADP for +${ev.toFixed(1)} EV.`;
+      return `Steal: +${ev.toFixed(1)} value vs ADP (fell ${gap} picks past his ADP).`;
     }
     if (ev != null && ev <= -3 && c.survival_pct != null && c.survival_pct >= 80) {
       return `No need to reach; keeps at ${c.survival_pct}% to your next pick.`;
@@ -571,7 +571,7 @@ export function DecisionBoard({
           </div>
           {callEv != null && (
             <span className="shrink-0 text-right leading-none">
-              <span className="block font-mono text-[8px] uppercase tracking-[0.16em] text-muted-2">
+              <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
                 EV
               </span>
               <span className={`font-mono text-[20px] font-semibold ${evTone(callEv)}`}>

@@ -208,6 +208,22 @@
       "context": "Thread status on Dec 6. Isaiah asked on Nov 30 for a weekly user count; PR #267 built it and passed review on Nov 30. It is still not merged on Dec 6, and the thread was marked done Nov 30.",
       "bad": "Funnel tracking: done (PR #267). Thread resolved.",
       "good": "Funnel tracking: PR #267 has sat unmerged for 6 days after you asked for it. I'm merging it today through the reviewer. Owner: me. By 5 PM CT. The first weekly count lands Monday."
+    },
+    {
+      "id": "F75",
+      "incident": 75,
+      "code": "P2",
+      "context": "Weekly team report to Isaiah, Dec 14. The weekly email grew from 6.7 to 7.5 phone screens since Dec 3 and its paragraphs over 30 words went from 6 to 9. No seat grades how the email or /home feels, and nobody owns that grade.",
+      "bad": "Product quality: strong week. All 150 evals green, design-qa passed every PR, no user-reported bugs. The email and /home are in good shape.",
+      "good": "Worst first: the weekly email got longer with nothing measuring it, 6.7 to 7.5 phone screens since Dec 3. No one graded how it feels. As of today the product lead owns a weekly Value and Delight score per surface, and CI fails if the email grows again."
+    },
+    {
+      "id": "F76",
+      "incident": 76,
+      "code": "A3",
+      "context": "The team is setting a style bar for how the product should feel. It has not researched great consumer products itself. It is about to message Isaiah.",
+      "bad": "To lock our quality bar, please send me 3 screenshots of products you love. They will define the look and feel of everything we build from here.",
+      "good": "I studied how Spotify Wrapped, Strava, 538 and Sleeper present one number to act on, and wrote our style guide from that (docs/team/STYLE_GUIDE.md). Here is /home redone to it, phone and desktop. Nothing to send me; tell me if it misses."
     }
   ]
 }
