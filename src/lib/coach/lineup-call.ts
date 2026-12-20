@@ -12,7 +12,7 @@
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { ctWhen } from "@/lib/email/game-day/lineup";
-import { actionVerb, closeCallShort, closeCallWhy, isCoinFlip, lineupMoves, projectionSwapReason, rowLine, slotName } from "@/lib/email/game-day/panel";
+import { actionVerb, blindSpotLine, closeCallShort, closeCallWhy, isCoinFlip, lineupMoves, projectionSwapReason, rowLine, slotName } from "@/lib/email/game-day/panel";
 import { expectedPts } from "@/lib/email/game-day/lineup";
 import { bareSurname } from "@/lib/players/short-name";
 
@@ -52,13 +52,13 @@ export interface CoachLineupCall {
    * "Close calls". `line` is the /home sentence, `why` the email's reason; the numbers are the ones compared.
    * A close call is the user's call, never a move: Coach gives both numbers and says either is defensible.
    */
-  close_calls: Array<{ slot: string; bench: string; starter: string; bench_expected: number; starter_expected: number; bench_sleeper: number | null; starter_sleeper: number | null; bench_status: string | null; coin_flip: boolean; line: string; why: string }>;
+  close_calls: Array<{ slot: string; bench: string; starter: string; bench_expected: number; starter_expected: number; bench_sleeper: number | null; starter_sleeper: number | null; bench_status: string | null; coin_flip: boolean; line: string; why: string; blind_spot: string | null }>;
   /**
    * The swaps behind `moves`, with the engine's own numbers: expected points (projection blend), the chance,
    * and the Sleeper projections it blended. `why` is the email's reason (projectionSwapReason). Coach explains a
    * move from these, never from Sleeper's projection alone (Isaiah 2026-12-19, Nabers over Allgeier).
    */
-  swaps: Array<{ slot: string; start: string; sit: string; start_expected: number | null; sit_expected: number | null; start_sleeper: number | null; sit_sleeper: number | null; chance: number; basis: "projection" | "rate"; why: string | null }>;
+  swaps: Array<{ slot: string; start: string; sit: string; start_expected: number | null; sit_expected: number | null; start_sleeper: number | null; sit_sleeper: number | null; chance: number; basis: "projection" | "rate"; why: string | null; blind_spot: string | null }>;
 }
 
 /**
@@ -98,6 +98,7 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
       coin_flip: isCoinFlip(c),
       line: closeCallShort(c, l, (n) => n),
       why: closeCallWhy(c, l),
+      blind_spot: blindSpotLine(c) || null,
     })),
     swaps: l.swaps.map((s) => {
       const r1 = (x: number | null | undefined) => (x == null ? null : Math.round(x * 10) / 10);
@@ -107,6 +108,8 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
         start_sleeper: r1(s.bench.proj), sit_sleeper: r1(s.starter.proj),
         chance: Math.round(s.p_higher * 100) / 100, basis: s.basis ?? "rate",
         why: projectionSwapReason(s, s.bench.name, s.starter.name),
+        // What the engine does not weigh in this pair (OR39, #861); null when nothing. Coach says it, never changes the call.
+        blind_spot: blindSpotLine(s) || null,
       };
     }),
   };
