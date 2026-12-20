@@ -100,7 +100,7 @@ check("the claim fills the empty QB spot", qb?.add.id === RUDOLPH && qb.reasonKi
 check("McMillan is the drop (lowest value, roster full)", qb?.drop?.id === MCMILLAN, qb?.drop?.name);
 check(
   "the card names his projection and the empty spot",
-  !!qb && /Jalen McMillan \(6 value points\) is your lowest-value bench player in 12 Man\. He is projected for 7\.2 points a week, but a QB spot in your lineup is empty, and an empty spot scores 0\./.test(claimDrop(qb)),
+  !!qb && /Jalen McMillan \(6 value points\) is your lowest-value bench player in 12 Man\. He is projected for 7\.2 points a week over the next 2 weeks, but a QB spot in your lineup is empty, and an empty spot scores 0\./.test(claimDrop(qb)),
   qb ? claimDrop(qb) : "",
 );
 const coach = dropCandidates({ myPlayerIds: qbHole.myIds, reserveIds: reserve, taxiIds: taxi, starterReqs, facts: qbHole.fact, valueOf: qbHole.valueOf, projectedOf: qbHole.projectedOf, addValue: 10 }).candidates;
