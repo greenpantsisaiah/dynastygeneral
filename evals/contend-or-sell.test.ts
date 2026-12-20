@@ -168,7 +168,8 @@ const race = [
 const contenderBuyers = rankBuyers({ position: "RB", sellerRosterId: 3, seller: { title_pct: 0.136, teams: 12 }, rosters: race });
 const ahead = new Set([10, 12, 9]);
 check("no team ahead of a contending seller is a buyer", contenderBuyers.every((b) => !ahead.has(b.roster_id)), contenderBuyers.map((b) => b.label).join(", "));
-check("teams behind it still are", contenderBuyers.map((b) => b.roster_id).join(",") === "6,5", contenderBuyers.map((b) => b.label).join(", "));
+// Both are under an average team's share, so the bigger hole leads (#196: need first, then title chance).
+check("teams behind it still are, the bigger hole first", contenderBuyers.map((b) => b.roster_id).join(",") === "5,6", contenderBuyers.map((b) => b.label).join(", "));
 const leaderBuyers = rankBuyers({
   position: "RB",
   sellerRosterId: 10,

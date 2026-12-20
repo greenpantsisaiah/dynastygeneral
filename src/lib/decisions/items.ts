@@ -24,6 +24,7 @@ import { decisionItemId, tradeItemId } from "./ids";
 
 import { holdDissentLine, type Stance, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { dropPointsWords } from "@/lib/strategy/verdict/decay";
+import { passedOverWords } from "@/lib/strategy/verdict/buyers";
 import { MIN_CARD_VALUE_KEPT, STANCE_LABEL, hasNamedAsk, inTitleRace, isShortAt, playoffDelta, sellLeaningCount, type DeskLeague, type TradeCard, type TradeDeskModel } from "@/lib/email/trade-desk/model";
 import { fmtPct, fmtScore, playoffRange as rangeOf, RANGE_LABEL } from "@/lib/email/trade-desk/league-week";
 import {
@@ -475,8 +476,11 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       reason = `${n === 0 ? "None" : "Only one"} of the three analysts would sell ${c.player.name} on his own.`;
       flip = `It becomes a move when two of the three would sell ${endSentence(c.player.name)}`;
     } else if (c.buyers.filter(isShortAt).length === 0) {
-      reason = `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
-      flip = `It becomes a move when a team runs short at ${c.player.position}, after an injury or a trade.`;
+      const passed = passedOverWords(c.buyers_passed);
+      reason = passed
+        ? `Every team short at ${c.player.position} is ${passed}, so there is no one to sell ${c.player.name} to.`
+        : `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
+      flip = `It becomes a move when another team runs short at ${c.player.position}, after an injury or a trade.`;
     } else if (!c.buyers.some((b) => isShortAt(b) && hasNamedAsk(b))) {
       reason = `No team short at ${c.player.position} has a fair return for ${c.player.name} on the engine's trade values, players or picks, so there is nothing concrete to ask for.`;
       flip = `It becomes a move when a team short at ${c.player.position} has a fair return for him.`;
@@ -615,3 +619,4 @@ export function itemSentences(item: DecisionItem): string[] {
   if (item.kind === "week_row") out.push(item.format_record, item.result ?? "", item.note ?? "", item.refused_reason ?? "");
   return out.filter(Boolean);
 }
+

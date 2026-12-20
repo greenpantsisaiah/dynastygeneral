@@ -18,10 +18,11 @@
  * rexrdot were short, and the brief then said no team was short at RB).
  */
 
+import { joinList } from "@/lib/voice/count-noun";
 import type { AskLadder } from "./ask";
 import type { HolderStake } from "@/lib/players/pick-stakes";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
-import { titleRivalIds } from "./title-race";
+import { isContending, titleRivalIds } from "./title-race";
 
 export interface BuyerInput {
   roster_id: number;
@@ -34,6 +35,20 @@ export interface BuyerInput {
   starters_at_pos: number;
   /** Scored 0.0 in each of the last 2 finished weeks (inactiveRosterIds): never named as a buyer. */
   inactive?: boolean;
+  /**
+   * The seller holds this team's next-draft 1st, so arming them makes the
+   * seller's own pick worse: never named as a buyer (#196 design QA, OR28:
+   * the brief told the reader to root against Mafew666 and to sell to them).
+   */
+  seller_holds_pick?: boolean;
+}
+
+/** Short teams the ranking passed over, by reason, so a hold never says
+ * "no team is short" when short teams exist (#196 design QA). */
+export interface BuyersPassed {
+  rivals: number;
+  inactive: number;
+  holds_pick: number;
 }
 
 export interface BuyerRead extends BuyerInput {
@@ -65,7 +80,7 @@ export function isShortAt(b: Pick<BuyerInput, "startable_at_pos" | "starters_at_
  * outcomes (trade accepted or not) calibrate it. */
 const NEED_WEIGHT = 0.75;
 
-export function rankBuyers(args: {
+export interface RankBuyersArgs {
   position: string;
   sellerRosterId: number;
   /**
@@ -76,22 +91,58 @@ export function rankBuyers(args: {
   seller: { title_pct: number; teams: number };
   rosters: BuyerInput[];
   limit?: number;
-}): BuyerRead[] {
+}
+
+type Gate = "seller" | "rival" | "inactive" | "holds_pick" | "deep" | "buyer";
+
+function gates(args: RankBuyersArgs): Array<{ r: BuyerInput; gate: Gate }> {
   const rivals = titleRivalIds({
     sellerRosterId: args.sellerRosterId,
     sellerTitlePct: args.seller.title_pct,
     teams: args.seller.teams,
     others: args.rosters,
   });
-  const out: BuyerRead[] = [];
-  for (const r of args.rosters) {
-    if (r.roster_id === args.sellerRosterId) continue;
-    // Never arm a team the seller is racing for the title (#274).
-    if (rivals.has(r.roster_id)) continue;
-    // A manager who stopped setting lineups will not answer an offer (#240).
-    if (r.inactive) continue;
+  return args.rosters.map((r) => {
+    if (r.roster_id === args.sellerRosterId) return { r, gate: "seller" as const };
     // A team deeper than its lineup does not need him (#196).
-    if (!isShortAt(r)) continue;
+    if (!isShortAt(r)) return { r, gate: "deep" as const };
+    // Never arm a team the seller is racing for the title (#274).
+    if (rivals.has(r.roster_id)) return { r, gate: "rival" as const };
+    // A manager who stopped setting lineups will not answer an offer (#240).
+    if (r.inactive) return { r, gate: "inactive" as const };
+    // Arming a team whose 1st the seller holds costs the seller that pick.
+    if (r.seller_holds_pick) return { r, gate: "holds_pick" as const };
+    return { r, gate: "buyer" as const };
+  });
+}
+
+/** Teams short at the position that `rankBuyers` left out, by reason. */
+export function buyersPassedOver(args: RankBuyersArgs): BuyersPassed {
+  const out: BuyersPassed = { rivals: 0, inactive: 0, holds_pick: 0 };
+  for (const { gate } of gates(args)) {
+    if (gate === "rival") out.rivals += 1;
+    else if (gate === "inactive") out.inactive += 1;
+    else if (gate === "holds_pick") out.holds_pick += 1;
+  }
+  return out;
+}
+
+/** The short teams the ranking left out, in words ("a title rival or a team
+ * whose 1st you hold"), or null when none were. The hold under a sell lean
+ * reads it, so it never says "no team is short" when short teams exist. */
+export function passedOverWords(p: BuyersPassed | undefined): string | null {
+  if (!p) return null;
+  const parts: string[] = [];
+  if (p.rivals > 0) parts.push("a title rival");
+  if (p.inactive > 0) parts.push("a team that stopped setting lineups");
+  if (p.holds_pick > 0) parts.push("a team whose 1st you hold");
+  return parts.length ? joinList(parts, { conjunction: "or" }) : null;
+}
+
+export function rankBuyers(args: RankBuyersArgs): BuyerRead[] {
+  const out: BuyerRead[] = [];
+  for (const { r, gate } of gates(args)) {
+    if (gate !== "buyer") continue;
     const target = Math.max(1, r.starters_at_pos + 1);
     const need = Math.min(1, Math.max(0, (target - r.startable_at_pos) / target));
     const score = r.title_pct * (1 - NEED_WEIGHT + NEED_WEIGHT * need);
@@ -103,6 +154,9 @@ export function rankBuyers(args: {
       reason: `${fmtPct(r.title_pct)} to win the league, ${depth}`,
     });
   }
-  out.sort((a, b) => b.score - a.score || a.roster_id - b.roster_id);
+  // A team at or above an average team's title share is buying for this season, so it leads; inside
+  // each group the bigger hole comes first, then title chance (#196: need first, then title chance).
+  const inRace = (b: BuyerRead) => Number(isContending(b.title_pct, args.seller.teams));
+  out.sort((a, b) => inRace(b) - inRace(a) || b.need - a.need || b.title_pct - a.title_pct || a.roster_id - b.roster_id);
   return out.slice(0, args.limit ?? 3);
 }

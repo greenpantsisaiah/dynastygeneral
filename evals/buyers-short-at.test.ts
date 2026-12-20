@@ -14,7 +14,7 @@
 
 import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { rankBuyers, isShortAt, type BuyerInput } from "../src/lib/strategy/verdict/buyers";
+import { rankBuyers, isShortAt, buyersPassedOver, passedOverWords, type BuyerInput } from "../src/lib/strategy/verdict/buyers";
 
 let passed = 0;
 let failed = 0;
@@ -39,8 +39,39 @@ const rows: BuyerInput[] = [
 ];
 const got = rankBuyers({ position: "RB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: rows });
 check("no deep team is named", got.every(isShortAt), got.map((b) => b.label).join(", "));
-check("both short teams are named, best odds first", got.map((b) => b.label).join(",") === "level,short", got.map((b) => b.label).join(", "));
+check("both short teams are named, the bigger hole first", got.map((b) => b.label).join(",") === "short,level", got.map((b) => b.label).join(", "));
 check("nobody short: no buyer at all", rankBuyers({ position: "RB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: rows.slice(0, 4) }).length === 0);
+
+console.log("\n── need first, then title chance; a team whose 1st you hold is not a buyer ──");
+const tie: BuyerInput[] = [
+  { roster_id: 1, label: "me", title_pct: 0.01, playoff_pct: 0.05, startable_at_pos: 2, starters_at_pos: 4 },
+  { roster_id: 2, label: "short, better odds", title_pct: 0.2, playoff_pct: 0.7, startable_at_pos: 3, starters_at_pos: 4 },
+  { roster_id: 3, label: "short, worse odds", title_pct: 0.05, playoff_pct: 0.4, startable_at_pos: 3, starters_at_pos: 4 },
+  { roster_id: 4, label: "level, best odds", title_pct: 0.3, playoff_pct: 0.9, startable_at_pos: 4, starters_at_pos: 4 },
+];
+const ord = rankBuyers({ position: "RB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: tie }).map((b) => b.label);
+// 12 teams: an average team's title share is 8.3%. Teams in the race lead; inside each group, need, then odds.
+check("teams in the race lead, the bigger hole first inside each group", ord.join(",") === "short, better odds,level, best odds,short, worse odds", ord.join(" | "));
+const held = tie.map((r) => (r.roster_id === 2 ? { ...r, seller_holds_pick: true } : r));
+const heldGot = rankBuyers({ position: "RB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: held });
+check("a team whose next 1st you hold is never a buyer", !heldGot.some((b) => b.roster_id === 2), heldGot.map((b) => b.label).join(", "));
+const passed1 = buyersPassedOver({ position: "RB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: held });
+check("the passed-over count names the held 1st", passed1.holds_pick === 1 && passed1.rivals === 0 && passed1.inactive === 0, JSON.stringify(passed1));
+
+console.log("\n── superflex QB: 2 slots, 2 startable QBs is short, 3 is deep ──");
+const sf: BuyerInput[] = [
+  { roster_id: 1, label: "me", title_pct: 0.01, playoff_pct: 0.05, startable_at_pos: 3, starters_at_pos: 2 },
+  { roster_id: 2, label: "one QB", title_pct: 0.1, playoff_pct: 0.5, startable_at_pos: 1, starters_at_pos: 2 },
+  { roster_id: 3, label: "two QBs", title_pct: 0.15, playoff_pct: 0.6, startable_at_pos: 2, starters_at_pos: 2 },
+  { roster_id: 4, label: "three QBs", title_pct: 0.2, playoff_pct: 0.7, startable_at_pos: 3, starters_at_pos: 2 },
+];
+const sfGot = rankBuyers({ position: "QB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: sf }).map((b) => b.label);
+check("superflex: the one-QB team leads, the three-QB team is out", sfGot.join(",") === "one QB,two QBs", sfGot.join(", "));
+
+console.log("\n── hold wording when every short team was passed over ──");
+const allRivals = passedOverWords({ rivals: 2, inactive: 0, holds_pick: 1 });
+check("names who was passed over, never 'No team is short'", allRivals === "a title rival or a team whose 1st you hold", allRivals ?? "null");
+check("nobody passed over: no clause", passedOverWords({ rivals: 0, inactive: 0, holds_pick: 0 }) === null);
 
 async function main() {
   console.log("\n── real-league snapshot: every named buyer is short, and none is missed ──");
@@ -54,6 +85,8 @@ async function main() {
     const { loadContendOrSellVerdict } = await import("../src/lib/strategy/verdict/load");
     const { getRealisticStarterMax } = await import("../src/lib/engine/roster-fit");
     const { normalizePosition } = await import("../src/lib/strategy/archetypes/schema");
+    const { ownedPicksWithOrigin } = await import("../src/lib/players/future-picks");
+    const { isContending } = await import("../src/lib/strategy/verdict/title-race");
     const deadlines = snap.leagues
       .map((e) => Number((e.league.settings as Record<string, unknown> | undefined)?.trade_deadline))
       .filter((w) => Number.isFinite(w) && w > 0 && w < nfl.week);
@@ -79,11 +112,26 @@ async function main() {
           const slots = getRealisticStarterMax(ctx.snapshot, pos);
           const shortTeams = ctx.snapshot.rosters.filter((r) => !r.is_me && (r.startable_counts?.[pos] ?? r.position_counts[pos] ?? 0) <= slots);
           check(`${name} ${c.player.name}: buyers come from the short teams`, c.buyers.every((b) => shortTeams.some((r) => r.roster_id === b.roster_id)));
+          const heldFrom = new Set(
+            ownedPicksWithOrigin({ rosterId: res.verdict.roster_id, rosterIds: ctx.snapshot.rosters.map((r) => r.roster_id), tradedPicks: ctx.snapshot.draft.traded_picks, season: String(Number(ctx.snapshot.season) + 1), rounds: 1 })
+              .map((p) => p.original_owner)
+              .filter((rid) => rid !== res.verdict.roster_id),
+          );
+          const armed = c.buyers.filter((b) => heldFrom.has(b.roster_id));
+          check(`${name} ${c.player.name}: no buyer is a team whose next 1st you hold`, armed.length === 0, armed.map((b) => b.label).join(", "));
+          const race = (b: { title_pct: number }) => isContending(b.title_pct, ctx.snapshot.rosters.length);
+          for (let i = 1; i < c.buyers.length; i++) {
+            const [a, b] = [c.buyers[i - 1], c.buyers[i]];
+            const ok = race(a) !== race(b) ? race(a) : a.need >= b.need;
+            check(`${name} ${c.player.name}: teams in the race first, then need first`, ok, c.buyers.map((x) => `${x.label} ${x.need.toFixed(2)}${race(x) ? " in race" : ""}`).join("; "));
+          }
           if (/12 Man/.test(e.league.name) && c.player.name === "Saquon Barkley") {
             saquon = true;
             const labels = c.buyers.map((b) => b.label);
             check(`${name} Saquon: Willfredson (deep) is not a buyer`, !labels.some((l) => l.startsWith("Willfredson")), labels.join(", "));
             check(`${name} Saquon: a short team is named`, c.buyers.length > 0, labels.join(", "));
+            check(`${name} Saquon: Mafew666 (you hold their 1st) is not a buyer`, !labels.some((l) => l.includes("Mafew666")) || !heldFrom.size, labels.join(", "));
+            check(`${name} Saquon: selling a starter costs weekly points`, c.player.weeks_started === 0 || c.weekly_points_lost > 0, `${c.weekly_points_lost} lost, started ${c.player.weeks_started}`);
           }
         }
       }

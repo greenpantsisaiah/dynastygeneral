@@ -405,9 +405,14 @@ export function allShifts(m: TradeDeskModel, limit = MAX_SHIFT_ROWS): ShiftRow[]
       return { ...s, repeatedInjury: { player: s.injury.player, status: s.injury.status, count: n } };
     })
     .filter((s) => !(s.repeatedInjury && !(s.from && s.to) && forYou(s, m) === null))
-    // Outlook changes lead; a key injury with no change in outlook sits below them.
-    .sort((a, b) => Number(!!(b.from && b.to)) - Number(!!(a.from && a.to)) || Number(b.carded) - Number(a.carded) || size(b) - size(a) || Number(!!b.injury) - Number(!!a.injury))
-    .slice(0, limit);
+    // Outlook changes lead (#647); a key injury with no change in outlook sits below them. Inside each, a
+    // row that carries a move for you comes before one that does not, so a carded league's no-move rows
+    // never push an offer past the cap (#196 design QA: 12 Man. rows cut Texas Mustangs' "Offer Tyler
+    // Allgeier for Dak Prescott").
+    .map((s) => ({ ...s, move: forYou(s, m) !== null }))
+    .sort((a, b) => Number(!!(b.from && b.to)) - Number(!!(a.from && a.to)) || Number(b.move) - Number(a.move) || Number(b.carded) - Number(a.carded) || size(b) - size(a) || Number(!!b.injury) - Number(!!a.injury))
+    .slice(0, limit)
+    .map(({ move: _move, ...s }) => s);
   // "X is Out" prints on the first shown row it explains and nowhere after it.
   const said = new Set<string>();
   return rows.map((s) => {
