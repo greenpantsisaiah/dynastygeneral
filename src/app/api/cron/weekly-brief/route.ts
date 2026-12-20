@@ -56,6 +56,7 @@ import { loadHeldWithoutSend } from "@/lib/email/held-ledger";
 import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
+import { checkRenderDrift, recordRenderStamp, type RenderDrift } from "@/lib/email/render-drift";
 import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -173,6 +174,8 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
   const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
+  // A broadcast checks that the code rendering it is the code its preview used (#696). It never blocks the send.
+  const renderDrift: RenderDrift | null = guard.mode === "broadcast" && !notice && !audit ? await checkRenderDrift(admin, "weekly-brief", slot) : null;
   const appUrl = siteOrigin();
   const from = briefFrom();
 
@@ -250,7 +253,7 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: templateVersion, offseason, wrap_done: 0, duplicate: 0, test_accounts: 0, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, compacted: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
+  const result = { ok: true, dry, mode: guard.mode, render_drift: renderDrift, template: templateVersion, offseason, wrap_done: 0, duplicate: 0, test_accounts: 0, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, compacted: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per recipient, no email addresses. */
   const auditRows: Array<{ user: string; status: "would_send" | "would_send_flagged" | "held" | "already_sent" | "deferred"; block: string[]; warn: string[]; repaired: string[]; compacted: string[]; leagues: number }> = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
@@ -462,6 +465,8 @@ async function handleCron(request: Request): Promise<Response> {
       { onConflict: "user_id,league_id,kind" },
     );
     if (markErr) console.error("[cron:weekly-brief:mark]", userId, markErr.message);
+    // The preview Isaiah sees is the render the broadcast is checked against (#696).
+    if (notice && !sendErr && !dry) await recordRenderStamp(admin, userId, "weekly-brief", slot);
     // The app shows these trades exactly as emailed until their trade-by
     // time (decisions/emailed.ts). Best-effort; never fails the send.
     if (!sendErr && !offseason) {

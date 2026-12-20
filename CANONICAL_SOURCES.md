@@ -725,6 +725,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a content send that uses the rendered subject directly, or a second test-account filter. `evals/email-audience.test.ts` checks the three content sends.
 - **Bug class avoided**: 2026-12-08 Week 13 brief. Isaiah got six briefs in a minute, four to test aliases under customer subjects, and could not tell whether anything was wrong.
 
+### Email render drift (preview notice vs broadcast)
+
+- **Canonical**: `renderFingerprint` / `renderFingerprints` in `scripts/lib/render-fingerprint.cjs` (stamped at build by `next.config.ts` as `EMAIL_RENDER_FP_WEEKLY_BRIEF`, `EMAIL_RENDER_FP_GAME_DAY`, `EMAIL_RENDER_SHA`); `recordRenderStamp`, `checkRenderDrift`, `judgeRenderDrift` in `src/lib/email/render-drift.ts`.
+- **Returns**: a 16-hex hash of every local source file the email's cron route imports. A notice stores it per admin (`email_render:<email>:<version>:<slot>`). The broadcast compares and reports `render_drift` in the send report.
+- **Rule**: a different fingerprint logs `[email:render-drift]` (opens an incident) with the version, both stamps and the GitHub compare page, and the send still goes. A missing stamp in production logs `[email:render-stamp]`. Data never moves the fingerprint; only code does.
+- **Anti-pattern**: trusting the hand-set template version to say what rendered, or hashing the rendered HTML (scores and odds change between notice and send, so it would drift every week).
+- **Bug class avoided**: #696 (Tue Dec 15 brief). Seven render-changing PRs merged after the preview, under the same version, and nobody could tell. Locked by `evals/render-drift.test.ts`.
+
 ### Weekly brief send time (next brief day)
 
 - **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)
