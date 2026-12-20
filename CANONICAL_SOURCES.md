@@ -655,6 +655,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a line that names Sleeper's projections as the inputs when one side also blended his rate, or prints a raw average beside a number built from the shrunk rate.
 - **Bug class avoided**: design-qa on #858 (2026-12-19): "expects Mitchell to score 8.6 ... reads Sleeper's projections (8.2 and 3.9)" while 8.6 also blended his 10.4 a game. Locked by `evals/lineup-engine-reason.test.ts` and `evals/waiver-pool-starts.test.ts` through `evals/expected-trace.ts`.
 
+### Lineup move order (which move prints first)
+
+- **Canonical**: `moveOrder(a, b)` in `src/lib/email/game-day/panel.ts`: earliest lock first, then fixes before game-time fallbacks before swaps and matchup calls.
+- **Consumers**: `lineupMoves` (the /home and league-page row through `rowLine`, `lineupVerdict`, `firstLineupMove`, the lineup page steps, Coach `lineup_call.moves` / `verdict`) and `collectMoves` (the Game Day moves list and order box, which breaks a same-time tie by stakes first).
+- **Anti-pattern**: a surface that prints moves in the order they were built (fixes, then swaps) or sorts them its own way.
+- **Bug class avoided**: #844 (customer seats, Sat Dec 19, Dynasty Disasters): the league page printed a 3:05 PM move first and "Then" the move that locks at 12:00 PM, while the Game Day box sorted by lock time. Locked by `evals/move-order.test.ts` (unit plus real-league snapshot at the Saturday send).
+
 ### Ending a sentence on a name (one period)
 
 - **Canonical**: `endSentence(t)` in `src/lib/voice/end-sentence.ts` (re-exported from `email/game-day/panel.ts`).
