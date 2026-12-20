@@ -18,6 +18,7 @@ Dynasty General reads Sleeper fantasy football leagues. Every line below is an a
 
 - [Home and signup](https://www.dynastygeneral.app/): what the product does, with a sample, and the signup form
 - [Scout your league](https://www.dynastygeneral.app/my-league): type a Sleeper username and see how every team in the league is built
+- [What kind of team you have](https://www.dynastygeneral.app/team-type): the 9 builds and 6 plans, and which ones your teams are on, next to every team in your league
 - [Offseason read](https://www.dynastygeneral.app/offseason): rookie picks by current standings, the age curve on your veterans, who is selling
 - [How it works](https://www.dynastygeneral.app/how-it-works): how the engine turns a league into one decision
 - [Methodology](https://www.dynastygeneral.app/methodology): how the engine is measured and what it is tested against
