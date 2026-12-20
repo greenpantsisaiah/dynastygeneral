@@ -10,7 +10,7 @@ The scout read the trade window from the NFL week; the offseason brief read it f
 
 `seasonPhase({ seasonType, nflWeek, rules })` returns the phase and the trade window for it. "post" is the offseason whatever the week: dynasty and keeper trades open, redraft trades done, best ball never. "off" is the new season's leagues (own clock, no offseason card), which is when the homepage drops its card too (C-078), so that behavior does not change. `offseasonReadShows(phase, kind)` is the card gate. `isOffseasonType` moves here as the brief's send test. The scout's window, reopen date and card, and the brief's league window and offseason facts, all read it.
 
-No copy changes: the card already says "while trades are open" when they are.
+Copy: the card already says "while trades are open" when they are. Two lines change with trades open (the NFL postseason): the scout card's hold, when no veteran clears the age bar, ends "so age gives you no reason to sell this offseason" (the offseason brief's wording) instead of "check again while trades are open", and the welcome email's move label says "Trades are open" instead of naming no window. The regular season after the deadline keeps "Trades reopen about <date>". Off is byte-identical to base.
 
 ## Proof
 
