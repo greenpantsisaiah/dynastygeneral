@@ -7,7 +7,8 @@
  * best add, and every player Europa can still cut is worth more than him. Rico Dowdle (12.73) is
  * cheaper but his noon game is underway, so Sleeper will not drop him: he is never the named cut.
  * The /home row, the headline count, the email moves, the Strategist card and Coach must all read
- * the hold, and the printed values never say "worth more" beside two equal numbers.
+ * the hold, and the printed values never say "worth more" beside two equal numbers. The email heads it
+ * "No pickup worth a cut:" and /home prints its own row (design-qa round 4 on #939).
  *
  *   npx tsx --tsconfig tsconfig.json evals/game-day-full-roster-hold.test.ts
  */
@@ -83,6 +84,21 @@ async function main() {
     check("the Strategist card says the hold with its reason", strat.some((x) => /^Sione Vaki is out in Europa and no bench player fits, but your roster is full/.test(x)), strat);
     const sum = movesSummary({ panel: p } as Parameters<typeof movesSummary>[0]) as unknown as Record<string, unknown>;
     check("the email lists the hold among decisions kept, not as a move", JSON.stringify(sum).includes("Sione Vaki is out in Europa"), Object.keys(sum));
+
+    console.log("\n3. Round 4 on #939: the hold has its own heading and its own /home row");
+    const { renderMovesText, FULL_HOLD_HEAD } = await import("../src/lib/email/game-day/moves");
+    const s2 = sum as unknown as { decided: string[]; fullHeld: string[]; agree: string };
+    check("the hold is not filed under 'Decided before the news'", !s2.decided.some((x) => /Sione Vaki/.test(x)), s2.decided);
+    check("the hold is in its own list", s2.fullHeld.some((x) => /^Sione Vaki is out in Europa/.test(x)), s2.fullHeld);
+    const txt = renderMovesText({ panel: p, lineupHref: (id: string) => `/lineup/${id}` } as unknown as Parameters<typeof renderMovesText>[0]);
+    const vakiLine = txt.split("\n").find((x) => /Sione Vaki is out in Europa/.test(x)) ?? "";
+    check(`the email heads it "${FULL_HOLD_HEAD}"`, vakiLine.trim().startsWith(FULL_HOLD_HEAD), vakiLine);
+    const settled = P.settledLine(p.leagues.filter((l) => !P.actionLeagues(p).includes(l))) ?? "";
+    check("/home never lists Europa under 'No changes needed'", !/No changes needed:[^.]*Europa/.test(settled), settled);
+    check("/home prints Europa's hold row with its reason", /In Europa, no change: Sione Vaki is out/.test(settled), settled);
+    check("two agreed moves read 'both', never 'all 2'", !/all 2\b/.test(s2.agree), s2.agree);
+    const ifOut = P.ifOutMove({ starter: "Quinshon Judkins", freeAgent: "Pat Bryant (DEN WR), dropping Jalen McMillan (the lowest trade value you can cut)", startWho: "Pat Bryant" } as unknown as Parameters<typeof P.ifOutMove>[0]);
+    check("a drop tail is closed by a comma before 'and start'", /\), and start Pat Bryant$/.test(ifOut), ifOut);
   } finally {
     restore();
   }
