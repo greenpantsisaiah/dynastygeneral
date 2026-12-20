@@ -13,6 +13,7 @@ import { esc } from "@/lib/email/trade-desk/render";
 import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet, expectedPts } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
+import { blendInputs } from "./expected-words";
 import { bareSurname, shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { decisionTotal } from "@/lib/decisions/home-headline";
@@ -141,7 +142,8 @@ export function closeCallWhy(c: CloseCall, l: LeagueLineup, opts: { chance?: boo
   // The title's name form, so one player reads one way in the card ("Richardson Sr." both times, design-qa on #681).
   const nm = namerFor(l), B = nm(c.bench.name), S = nm(c.starter.name);
   // The engine's expected points lead in the title; Sleeper's projections are named as the input they are (Isaiah 2026-12-19).
-  const sleeper = `Those numbers start from Sleeper's projections (${B} ${fmt1(c.bench.proj ?? c.benchExp)}, ${S} ${fmt1(c.starter.proj ?? c.starterExp)}).`;
+  // blendInputs names what each expected number was built from (Sleeper's projection, and his rate when he has MIN_GAMES).
+  const sleeper = blendInputs({ name: B, proj: c.bench.proj ?? c.benchExp, ppg: c.bench.ppg }, { name: S, proj: c.starter.proj ?? c.starterExp, ppg: c.starter.ppg });
   if (c.playRate < 1) {
     const tens = Math.max(1, Math.round(c.playRate * 10));
     // His inactives come out after the slot locks when the starter kicks off first: a status check then
@@ -636,17 +638,15 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
  * points and chance first, then the inputs it blended (Sleeper's projections, the season rates on
  * this roster). Null off the projection basis. Isaiah 2026-12-19, Imaginary Football: "Sleeper
  * projects Nabers for 11.5 points, Allgeier for 7.3" read as advice that just repeats Sleeper,
- * while the engine had computed 11.8 to 8.0 and a 70% chance and printed neither.
+ * while the engine had computed 11.6 to 8.1 and a 65% chance and printed neither.
  */
 export function projectionSwapReason(s: MoneyballSwap, B: string, S: string): string | null {
   const b = s.bench, st = s.starter;
   if (s.basis !== "projection" || b.proj == null || st.proj == null) return null;
   const eb = expectedPts(b), es = expectedPts(st);
   if (eb == null || es == null) return null;
-  const rated = !!b.ppg && !!st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES;
-  const inputs = rated
-    ? `It blends Sleeper's projections (${fmt1(b.proj)} and ${fmt1(st.proj)}) with their averages (${fmt1(b.ppg!.raw)} and ${fmt1(st.ppg!.raw)} a game).`
-    : `It reads Sleeper's projections (${fmt1(b.proj)} and ${fmt1(st.proj)}); one of them has too few games on this roster for a season rate.`;
+  // The inputs named are the inputs used, per player (design-qa on #858: a 1-game player read as blended).
+  const inputs = blendInputs({ name: B, proj: b.proj, ppg: b.ppg }, { name: S, proj: st.proj, ppg: st.ppg });
   return `The engine expects ${B} to score ${fmt1(eb)} points and ${S} ${fmt1(es)}, so ${B} outscores him ${formatOdds(s.p_higher)} of the time. ${inputs}`;
 }
 
