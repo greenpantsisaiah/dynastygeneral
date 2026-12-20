@@ -559,10 +559,11 @@ export function visitsLine(f: Pick<DailyFunnel, "clean_since">, y: DayStats, bef
  * counts only.
  */
 /**
- * `extra` holds sections built outside this file (the "Who signed up" read,
- * `signup-cohort.ts`), printed after the campaign tables.
+ * `extra` holds sections built outside this file (the spend pace,
+ * `spend-pace.ts`, and the "Who signed up" read, `signup-cohort.ts`),
+ * printed after the campaign tables.
  */
-export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } = {}): string {
+export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string; spend?: string } = {}): string {
   const full = f.days.filter((d) => !d.partial);
   const y = full[full.length - 1];
   const before = full[full.length - 2] ?? null;
@@ -650,6 +651,10 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } =
     L.push(
       `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. The ${MESSAGE_TEST_CAMPAIGN} visits above carry no arm tag; the table fills once an arm ad runs again.`,
     );
+  }
+  if (extra.spend) {
+    L.push("");
+    L.push(extra.spend);
   }
   if (extra.cohort) {
     L.push("");
