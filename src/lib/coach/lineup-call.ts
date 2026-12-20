@@ -12,7 +12,8 @@
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { ctWhen } from "@/lib/email/game-day/lineup";
-import { actionVerb, closeCallShort, closeCallWhy, isCoinFlip, lineupMoves, rowLine, slotName } from "@/lib/email/game-day/panel";
+import { actionVerb, closeCallShort, closeCallWhy, isCoinFlip, lineupMoves, projectionSwapReason, rowLine, slotName } from "@/lib/email/game-day/panel";
+import { expectedPts } from "@/lib/email/game-day/lineup";
 import { bareSurname } from "@/lib/players/short-name";
 
 export interface CoachLineupCall {
@@ -52,6 +53,12 @@ export interface CoachLineupCall {
    * A close call is the user's call, never a move: Coach gives both numbers and says either is defensible.
    */
   close_calls: Array<{ slot: string; bench: string; starter: string; bench_expected: number; starter_expected: number; bench_sleeper: number | null; starter_sleeper: number | null; bench_status: string | null; coin_flip: boolean; line: string; why: string }>;
+  /**
+   * The swaps behind `moves`, with the engine's own numbers: expected points (projection blend), the chance,
+   * and the Sleeper projections it blended. `why` is the email's reason (projectionSwapReason). Coach explains a
+   * move from these, never from Sleeper's projection alone (Isaiah 2026-12-19, Nabers over Allgeier).
+   */
+  swaps: Array<{ slot: string; start: string; sit: string; start_expected: number | null; sit_expected: number | null; start_sleeper: number | null; sit_sleeper: number | null; chance: number; basis: "projection" | "rate"; why: string | null }>;
 }
 
 /**
@@ -92,6 +99,16 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
       line: closeCallShort(c, l, (n) => n),
       why: closeCallWhy(c, l),
     })),
+    swaps: l.swaps.map((s) => {
+      const r1 = (x: number | null | undefined) => (x == null ? null : Math.round(x * 10) / 10);
+      return {
+        slot: slotName(s.slot), start: s.bench.name, sit: s.starter.name,
+        start_expected: r1(expectedPts(s.bench)), sit_expected: r1(expectedPts(s.starter)),
+        start_sleeper: r1(s.bench.proj), sit_sleeper: r1(s.starter.proj),
+        chance: Math.round(s.p_higher * 100) / 100, basis: s.basis ?? "rate",
+        why: projectionSwapReason(s, s.bench.name, s.starter.name),
+      };
+    }),
   };
 }
 
