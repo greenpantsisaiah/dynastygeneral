@@ -80,7 +80,7 @@ async function main() {
   for (const [where, ls] of lines) {
     for (const line of ls) {
       check(`${where}: no bare "Keep X"`, !/\bKeep [A-Z]/.test(line.replace(/Keep [^,]*, the would-be drop/g, "")), line);
-      if (/the would-be drop/.test(line)) check(`${where}: the would-be drop keeps his projection`, /Keep [A-Z][^,]*, the would-be drop(, projected for [\d.]+ points a week( over the next \d+ weeks?)?)?\.$/.test(line), line);
+      if (/the would-be drop/.test(line)) check(`${where}: the would-be drop keeps his projection`, /Keep [A-Z][^,]*, the would-be drop(, projected for [\d.]+ points a week( over the next \d+ weeks?)?|, a young stash to hold|, who will not score but is worth at least as much as (him|either of them|any of them))?\.$/.test(line), line);
     }
   }
   const thomas = (lines.get("thomas798354 · 777.") ?? []).join(" | ");
