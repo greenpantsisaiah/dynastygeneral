@@ -79,10 +79,15 @@ export function weekSwingKicker(args: {
   if (!args.swing) return null;
   const r = args.record;
   const rec = r.wins + r.losses + r.ties > 0 ? `: ${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}` : "";
-  return `Wk ${args.resultsWeek}${rec} · ${shortLeague(args.swing.leagueName)} playoffs ${args.pct(args.swing.before)} to ${args.pct(args.swing.now)}`;
+  return `Wk ${args.resultsWeek}${rec} · ${shortLeague(args.swing.leagueName)} playoffs ${args.pct(args.swing.before)} \u2192 ${args.pct(args.swing.now)}`;
 }
 
-/** "▲5 wk 13", "▼30 wk 13", "held wk 13". */
-export function playoffChangeLabel(c: { delta: number; week: number }): string {
-  return c.delta === 0 ? `held wk ${c.week}` : `${c.delta > 0 ? "▲" : "▼"}${Math.abs(c.delta)} wk ${c.week}`;
+/**
+ * "+5 wk 13", or a minus sign and 30 (the week table's notation); null when the
+ * printed chance did not move, which prints nothing, as in the week table
+ * (design-qa on #894: "held wk 13" read as playoffs held in week 13).
+ */
+export function playoffChangeLabel(c: { delta: number; week: number }): string | null {
+  if (c.delta === 0) return null;
+  return `${c.delta > 0 ? "+" : "\u2212"}${Math.abs(c.delta)} wk ${c.week}`;
 }

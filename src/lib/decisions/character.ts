@@ -460,7 +460,8 @@ export type PlayoffChange = { delta: number; now: number; week: number };
 export function withPlayoffChange(t: TeamTile, change: PlayoffChange | null | undefined): TeamTile {
   if (!t.playoff || !change || t.inBracket) return t;
   if (printedPct(t.playoff.pct) !== printedPct(change.now)) return t;
-  if (change.delta === 0 && printedPct(change.now) === 0) return t;
+  // No move prints nothing, as in the week table (design-qa on #894).
+  if (change.delta === 0) return t;
   return { ...t, playoffChange: { delta: change.delta, week: change.week } };
 }
 

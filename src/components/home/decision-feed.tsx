@@ -741,7 +741,7 @@ function OddsMeter({ label, value, tone, change }: { label: string; value: { pct
       <span className="text-3xl font-semibold leading-none tabular-nums text-foreground">{value.label}</span>
       <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
         {label}
-        {change && <span className={change.delta > 0 ? "text-success" : change.delta < 0 ? "text-danger" : "text-muted-2"}>{` ${playoffChangeLabel(change)}`}</span>}
+        {change && playoffChangeLabel(change) && <span className={change.delta > 0 ? "text-success" : "text-danger"}>{` ${playoffChangeLabel(change)}`}</span>}
       </span>
       <div className="h-1.5 rounded-full bg-surface-2" role="img" aria-label={`${label} ${value.label}`}>
         <div className={`h-1.5 rounded-full ${tone === "success" ? "bg-success" : "bg-accent"}`} style={{ width: barWidth(value.pct) }} />

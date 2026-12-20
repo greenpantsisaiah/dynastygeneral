@@ -10,7 +10,7 @@ Facts and their one source:
 - Printed chances: `fmtPct` / `printedPct` (format-odds canonical). A tile shows an arrow only beside the same printed chance.
 - Labels: `weekSwingKicker` and `playoffChangeLabel` (src/lib/decisions/week-clock.ts).
 
-Rules: no arrow in a bracket league or at 0% both weeks. With no swing, the clock kicker (`weekKicker`) stays. The WeekTable drops the summary sentence when the kicker carries it, so the fact prints once.
+Rules: the tile change uses the week table's notation (+5, a minus sign for a drop) and prints nothing when the printed chance did not move, as the week table does (design-qa on #894: "held wk 13" read as playoffs held in week 13). No change in a bracket league. With no swing, the clock kicker (`weekKicker`) stays. The WeekTable drops the summary sentence when the kicker carries it, so the fact prints once.
 
 Not in scope: title odds deltas; per-week history beyond the results week.
 
