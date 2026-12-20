@@ -150,11 +150,32 @@ export function leagueUserNames(users: ReadonlyArray<{ display_name?: string | n
   return [...out];
 }
 
-/** Text with every user-supplied name blanked out, for the copy checks. */
+/**
+ * Text with every user-supplied name blanked out, for the copy checks. A name is blanked only as a whole
+ * word (no letter or digit touching either end), so a team called "EV" or "Go" never hides our own "EV"
+ * or the "go" inside "good" (#632). Longest first (exemptNames sorts), so a name containing another is
+ * blanked whole.
+ */
 export function withoutNames(text: string, names: string[]): string {
   let out = text;
-  for (const n of names) out = out.split(n).join(" ");
+  for (const n of names) {
+    if (!n) continue;
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const word = `(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`;
+    // A name that is nothing but a word our rules ban ("EV", "Push") reads the same as our own copy, so it is
+    // blanked only where the renderers print a name: the label "EV (handle)", "(EV)", "EV's", "vs EV".
+    // Anywhere else the word is ours and the lint sees it; a false block is loud, a hidden "EV" is silent.
+    const re = new RegExp(isBannedWordName(n) ? `(?<=\\bvs )${word}|(?<=\\()${word}(?=\\))|${word}(?= \\(|'s\\b)` : word, "gu");
+    out = out.replace(re, " ");
+  }
   return out;
+}
+
+/** A name with no letter or digit left once the banned words are taken out ("EV", "PUSH", "Push!"). */
+function isBannedWordName(n: string): boolean {
+  if (!BANNED.some(([re]) => re.test(n))) return false;
+  const rest = BANNED.reduce((t, [re]) => t.replace(new RegExp(re.source, re.flags.replace("g", "") + "g"), ""), n);
+  return !/[\p{L}\p{N}]/u.test(rest);
 }
 
 /**
