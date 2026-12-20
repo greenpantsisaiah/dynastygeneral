@@ -21,11 +21,12 @@ import { readAutoSubPolicy } from "@/lib/sleeper/auto-sub";
 import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 import { playerPosition, type Position } from "@/lib/strategy/archetypes/schema";
 import { buildSimInputFromSleeper } from "@/lib/strategy/verdict/from-sleeper";
-import { simulateSeason } from "@/lib/strategy/verdict/season-sim";
+import { scoreModel, simulateSeason } from "@/lib/strategy/verdict/season-sim";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
 import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
+import { lineupGameRead, type LineupGameRead } from "@/lib/strategy/verdict/lineup-game";
 
 /** One team's playoff odds as teamPlayoffOdds returns them. */
 export type PlayoffTeamOdds = { title_pct: number; alive: boolean; game_win_pct: number | null };
@@ -405,6 +406,13 @@ export interface WeekGame {
     placement?: number | null;
     /** Title odds off the live bracket (loadPlayoffOdds, title_odds@v3), title-path games only; null when the sim declined. */
     odds?: PlayoffTeamOdds | null;
+    /**
+     * This week's two lineups as set against Sleeper's projections
+     * (lineupGameRead, matchup_win_odds@v3, registered and not printed).
+     * Title-path games with projections only. The printed game chance is by
+     * season strength; this names the starters it does not count.
+     */
+    lineups?: LineupGameRead | null;
   } | null;
   /** Unplayed starters on each side. */
   mine: RootPlayer[];
@@ -498,12 +506,8 @@ export function shrinkPpg(pos: string, games: number, raw: number): PpgRead | nu
   return { games, raw, shrunk, var: (prior.sd * prior.sd) / (games + prior.k) };
 }
 
-/** Standard normal CDF (Abramowitz-Stegun 7.1.26, error under 1.5e-7). */
-export function normCdf(z: number): number {
-  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
-  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
-  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
-}
+export { normCdf } from "@/lib/strategy/verdict/norm-cdf";
+import { normCdf } from "@/lib/strategy/verdict/norm-cdf";
 
 /**
  * Expected points this week: PROJ_BLEND of Sleeper's projection plus the rest
@@ -1218,6 +1222,32 @@ export function buildLeagueLineup(args: {
           : [];
       });
     const ok = res.ok && res.week_one && res.week_one.opponent_id === oppRoster.roster_id;
+    // The two lineups as set, read against Sleeper's projections (#861 slice 3).
+    // Title-path playoff games only; registered as matchup_win_odds@v3, not printed.
+    const benchOf = (r: SleeperRoster, set: Array<string | null | undefined>) => {
+      const on = new Set(set.filter((id): id is string => !isEmpty(id)));
+      const out = new Set([...((r.reserve as string[] | undefined) ?? []), ...((r.taxi as string[] | undefined) ?? [])]);
+      return ((r.players as string[] | undefined) ?? []).filter((id) => !on.has(id) && !out.has(id));
+    };
+    const oppStarters = (oppRow.starters as Array<string | null> | undefined) ?? [];
+    const lineups = inPlayoffs && args.playoff?.kind === "alive" && projections
+      ? lineupGameRead({
+          mine: { starters, bench: benchOf(mine, starters) },
+          theirs: { starters: oppStarters, bench: benchOf(oppRoster, oppStarters) },
+          projectionOf: (id) => projections.get(id) ?? null,
+          positionOf: (id) => {
+            const p = args.players.get(id);
+            return p ? playerPosition(p) : /^[A-Z]{2,3}$/.test(id) ? "DST" : null;
+          },
+          nameOf: (id) => playerName(id, args.players.get(id)) ?? id,
+          statusOf: (id) => read(id)?.injury ?? null,
+          byeOf: (id) => read(id)?.bye ?? false,
+          autoSub: readAutoSubPolicy(settings).auto_sub,
+          weeklySd: (() => {
+            try { return scoreModel(sim).weekly_sd; } catch { return null; }
+          })(),
+        })
+      : null;
     game = {
       myTeam: "You",
       myRecord: recordOf(mine),
@@ -1239,6 +1269,7 @@ export function buildLeagueLineup(args: {
             final: args.playoff.final,
             placement: args.playoff.placement ?? null,
             odds: args.playoff.kind === "alive" ? args.playoffOdds ?? null : null,
+            lineups,
           }
         : null,
       h2h: Object.entries(matchupsByWeek)

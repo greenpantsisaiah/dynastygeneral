@@ -6,6 +6,7 @@ import type { LandingSeason } from "@/lib/landing/season-lead";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { SampleOffseason } from "@/components/landing/sample-offseason";
+import { SampleTeamType } from "@/components/landing/sample-team-type";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { MESSAGE_TEST_BUTTON, type MessageArm } from "@/lib/landing/message-test";
@@ -122,6 +123,11 @@ function QuestionSection({ q, n, season, offseasonCard }: { q: FounderQuestion; 
 
 function visualFor(id: FounderQuestion["id"], season: LandingSeason, offseasonCard: boolean) {
   if (id === "plan") {
+    // The plan card image is a fixed in-season capture ("Trades closed after week 12 ... This
+    // week: root for ..."), stale the whole offseason. The offseason shows the team-type sample
+    // instead: a plan rendered by the real code, with no week, odds or trade clock (C-073 to
+    // C-075, C-081; design-qa round 3 on #880, issue #905).
+    if (season === "offseason") return <SampleTeamType />;
     return (
       <figure className="mx-auto max-w-[420px]">
         <Image
@@ -142,7 +148,7 @@ function visualFor(id: FounderQuestion["id"], season: LandingSeason, offseasonCa
   // (offseasonShows, C-078). After the rollover the answer stands alone.
   if (id === "trades") {
     if (season !== "offseason") return <SampleTradeCard />;
-    return offseasonCard ? <SampleOffseason /> : null;
+    return offseasonCard ? <SampleOffseason tradesOpen /> : null;
   }
   return <SampleGameDay />;
 }
