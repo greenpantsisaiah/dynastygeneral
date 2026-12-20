@@ -278,7 +278,7 @@ async function main() {
   const lenses: Record<PostureCategory, string> = { contender: "defend_window", win_now: "complete_contender", balanced: "balance_both", rebuilder: "patient_build", teardown: "preserve_capital", tank: "collect_picks" };
   for (const c of PLAN_ORDER) {
     const out = renderToStaticMarkup(React.createElement(PostureBanner, { posture: posture(c, lenses[c]) }));
-    check(`the banner prints "${planName(c)}" and its definition`, out.includes(`>${planName(c)}<`) && out.includes(planDefinition(c).replace(/'/g, "&#x27;")), "");
+    check(`the banner prints "${planName(c)}" and its definition`, out.includes(`>${planName(c)}<`) && out.includes(planDefinition(c, { totalTeams: 10 }).replace(/'/g, "&#x27;")), "");
     check(`the ${planName(c)} banner shows no confidence and no raw label`, !/confidence|REBUILDER|WIN-NOW|BALANCED|TEARDOWN|>TANK</.test(out));
   }
   check("the tank lens no longer says evaluate the teardown", !/Evaluate teardown/i.test(renderToStaticMarkup(React.createElement(PostureBanner, { posture: posture("tank", "collect_picks") }))));
@@ -384,7 +384,7 @@ async function main() {
   console.error = () => {};
   const coach = await buildCoachPrompt({ leagueId: eu.leagueId, username: "izzydabomb", message: "Walk me through my tank plan", activePlays: [], companionBeat: null, userId: "anonymous-dev" }).finally(() => Object.assign(console, quiet));
   const cp = coach.ok ? (coach.contextPayload as { posture?: { plan?: string; plan_means?: string; confidence?: unknown; next_plan?: string[] } | null }).posture : null;
-  check("Coach's posture carries the plan name and definition", coach.ok && cp?.plan === "Tank" && cp?.plan_means === planMeans("tank"), JSON.stringify(cp)?.slice(0, 120));
+  check("Coach's posture carries the plan name and definition", coach.ok && cp?.plan === "Tank" && cp?.plan_means === planMeans("tank", { totalTeams: eu.plan!.totalTeams }), JSON.stringify(cp)?.slice(0, 120));
   check("Coach's posture carries no confidence percent", !!cp && cp.confidence === undefined);
   check("Coach's posture carries the distance to the next plan", !!cp && (cp.next_plan?.length ?? 0) > 0 && cp.next_plan!.every((l) => /spots? up$/.test(l)), cp?.next_plan?.join(" | "));
   console.log(`\n${passed} passed, ${failed} failed`);

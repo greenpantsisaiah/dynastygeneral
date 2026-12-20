@@ -189,7 +189,7 @@ export function buildPlanRead(args: {
   return {
     category: posture.category,
     name: planName(posture.category),
-    definition: planDefinition(posture.category),
+    definition: planDefinition(posture.category, { totalTeams: snap.total_teams }),
     seasonReason: posture.season_reason ?? null,
     seasonDecided: !!posture.season_decided,
     outOfRace: posture.out_of_race ?? null,

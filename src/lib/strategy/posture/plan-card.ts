@@ -248,12 +248,12 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   return {
     name: planName(category),
     chip: p.windowYear ? `${planName(category)} · window ${p.windowYear}` : planName(category),
-    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided }),
+    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided, future_capital: { rank_total: p.totalTeams } }),
     ranks: ranksLine(p),
     // A plan the season moved prints why the season decides it, never the ranks definition its ranks contradict (#615).
     definitionLine: p.seasonReason
       ? `${seasonSetLine(category, p.seasonReason, p.seasonDecided)}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
-      : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
+      : `${planName(category)} means ${planDefinition(category, { totalTeams: p.totalTeams })}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
     lineupNote: planLineupNoteFor(category, { outOfRace: outNow }),
     job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
     jobLine: planJobLine(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
@@ -267,8 +267,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
 }
 
 /** The "All six plans" line: "Tank: bottom third in both roster value and future picks (or bottom 3 in value). Collect picks and young players." */
-export function planLine(category: Parameters<typeof planName>[0]): string {
-  return `${planName(category)}: ${planDefinition(category)}. ${planJob(category)}`;
+export function planLine(category: Parameters<typeof planName>[0], opts: { totalTeams?: number | null } = {}): string {
+  return `${planName(category)}: ${planDefinition(category, opts)}. ${planJob(category)}`;
 }
 
 /** How many other leagues one sentence can name before the footer counts by plan instead. */

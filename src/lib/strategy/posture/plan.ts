@@ -28,7 +28,7 @@
  */
 
 import type { PostureCategory } from "./types";
-import { postureFromRanks } from "./rules";
+import { bottomThirdCount, postureFromRanks } from "./rules";
 import { countNoun } from "@/lib/voice/count-noun";
 
 export const PLAN_NAME: Record<PostureCategory, string> = {
@@ -73,12 +73,21 @@ const PLAN_LINEUP_NOTE: Record<PostureCategory, string> = {
 export function planName(category: PostureCategory): string {
   return PLAN_NAME[category];
 }
-export function planDefinition(category: PostureCategory): string {
+/**
+ * The plan's definition. With the league's size, Tank prints its bottom-third cut as ranks from the rule's own
+ * threshold (`bottomThirdCount`): "bottom 4 of 10", so a reader at 7th of 10 sees a definition his ranks meet
+ * (#816: "the bottom third" read as 8th to 10th beside "7th of 10").
+ */
+export function planDefinition(category: PostureCategory, opts: { totalTeams?: number | null } = {}): string {
+  const n = opts.totalTeams;
+  if (category === "tank" && n && n > 0) {
+    return `bottom 3 in roster value with future picks in the bottom half, or bottom ${bottomThirdCount(n)} of ${n} in both roster value and future picks`;
+  }
   return PLAN_DEFINITION[category];
 }
-/** "Tank means bottom third in both roster value and future picks." */
-export function planMeans(category: PostureCategory): string {
-  return `${planName(category)} means ${planDefinition(category)}.`;
+/** "Tank means bottom 3 in roster value ..., or bottom 4 of 10 in both roster value and future picks." */
+export function planMeans(category: PostureCategory, opts: { totalTeams?: number | null } = {}): string {
+  return `${planName(category)} means ${planDefinition(category, opts)}.`;
 }
 /**
  * What the plan means for THIS team: the ranks definition, or, when this
@@ -87,8 +96,8 @@ export function planMeans(category: PostureCategory): string {
  * win the league, against an average team's 8%."). A flipped plan never
  * prints the ranks definition beside ranks that contradict it (#615).
  */
-export function planMeansFor(posture: { category: PostureCategory; season_reason?: string | null; season_decided?: boolean }): string {
-  return posture.season_reason ? `${seasonSetLine(posture.category, posture.season_reason, posture.season_decided)}.` : planMeans(posture.category);
+export function planMeansFor(posture: { category: PostureCategory; season_reason?: string | null; season_decided?: boolean; future_capital?: { rank_total?: number | null } }): string {
+  return posture.season_reason ? `${seasonSetLine(posture.category, posture.season_reason, posture.season_decided)}.` : planMeans(posture.category, { totalTeams: posture.future_capital?.rank_total });
 }
 
 /**
@@ -229,8 +238,8 @@ export function distanceLine(step: PlanStep): string {
 export function rankBar(rank: number, totalTeams: number, step: PlanStep | null): { mePct: number; tickPct: number | null; thirdPct: number } {
   const span = Math.max(1, totalTeams - 1);
   const pos = (r: number) => Math.round(((totalTeams - r) / span) * 100);
-  // Bottom third = rank > 2n/3 (detect.ts bottomThird), so the first such rank is floor(2n/3) + 1.
-  const firstBottom = Math.floor((2 * totalTeams) / 3) + 1;
+  // The bottom third is the rule's own cut (bottomThirdCount), so the first such rank is n - count + 1.
+  const firstBottom = totalTeams - bottomThirdCount(totalTeams) + 1;
   return { mePct: pos(rank), tickPct: step ? pos(step.toRank) : null, thirdPct: pos(Math.min(firstBottom, totalTeams)) };
 }
 
