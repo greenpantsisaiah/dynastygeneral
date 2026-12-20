@@ -80,7 +80,32 @@ export function lineupBlindSpot(g: WeekGame): string | null {
       ? `you lead ${us.toFixed(1)} to ${them.toFixed(1)}`
       : `the two are level at ${us.toFixed(1)}`;
   const whose = them > us ? "" : ` for ${g.opponent}`;
-  return `That chance is by season strength. By Sleeper's projections for the lineups as set, ${lean}, counting ${joinList(parts, { max: 3 })} at 0${whose}.`;
+  // The game chance sentence before this one already names its basis (GAME_CHANCE_BASIS), so this line does not repeat it.
+  return `By Sleeper's projections for the lineups as set, ${lean}, counting ${joinList(parts, { max: 3 })} at 0${whose}.`;
+}
+
+/** Status words for a starter the season model already takes out (COUNTED_OUT). */
+const OUT_WORDS: Record<string, string> = { Out: "Out", IR: "IR", PUP: "PUP", Sus: "suspended" };
+
+/**
+ * "The game chance already has Bucky Irving (Out) off yardmaster9000's lineup."
+ * A starter Sleeper lists Out, IR, PUP or suspended is already off his team's
+ * mean in the season model (known absences), so the printed chance counts him.
+ * Say so by name, on either lineup, so a reader who sees him in the lineup
+ * does not take the chance as blind to it (merge-seat review on #915).
+ */
+export function countedOutLine(g: WeekGame): string | null {
+  const lu = g.playoff?.lineups;
+  if (!lu || g.playoff?.odds?.game_win_pct == null) return null;
+  const words = (zs: typeof lu.mine.zeros) => zs.filter((z) => z.reason === "out").map((z) => `${z.name} (${OUT_WORDS[z.status ?? ""] ?? z.status ?? "out"})`);
+  const theirs = words(lu.theirs.zeros);
+  const mine = words(lu.mine.zeros);
+  if (!theirs.length && !mine.length) return null;
+  const parts = [
+    ...(theirs.length ? [`${joinList(theirs, { max: 3 })} off ${g.opponent}'s lineup`] : []),
+    ...(mine.length ? [`${joinList(mine, { max: 3 })} off yours`] : []),
+  ];
+  return tidy(`The game chance already has ${parts.join(" and ")}.`);
 }
 
 /** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
@@ -93,7 +118,7 @@ export function stakesLine(g: WeekGame): string {
     }
     // The brief's sentence (playoffOddsSentence, #324), between the round and what a win means.
     const odds = playoffOddsSentence(g.playoff.odds);
-    const blind = lineupBlindSpot(g);
+    const blind = [countedOutLine(g), lineupBlindSpot(g)].filter(Boolean).join(" ") || null;
     const then = (t: string) => (odds ? ` ${odds}${blind ? ` ${blind}` : ""} ${t.charAt(0).toUpperCase()}${t.slice(1)}` : ` ${t}`);
     return g.playoff.final ? `Title game:${then("win and you are the league champion.")}` : `Playoff round ${g.playoff.round}:${then("win and you advance, lose and you are out.")}`;
   }

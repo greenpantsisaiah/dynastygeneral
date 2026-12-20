@@ -39,7 +39,7 @@ async function main() {
   try {
     const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
     const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
-    const { stakesLine, lineupBlindSpot } = await import("../src/lib/email/game-day/games");
+    const { stakesLine, lineupBlindSpot, countedOutLine } = await import("../src/lib/email/game-day/games");
     const { lineupGameRead, LINEUP_GAME_TYPE } = await import("../src/lib/strategy/verdict/lineup-game");
     const { GAME_CHANCE_BASIS } = await import("../src/lib/strategy/verdict/format-odds");
     const { predictionType } = await import("../src/lib/predictions/registry");
@@ -69,14 +69,25 @@ async function main() {
       const expectLine = !!lu && !l.autoSub && (lu.uncounted.length > 0 || lu.uncounted_empty > 0) && lu.mine_uncounted === 0;
       check(`${l.leagueName}: the caveat appears only for a 0 the chance does not count, outside auto-sub, with our lineup clean`, (blind != null) === expectLine, { blind, autoSub: l.autoSub, zeros: lu?.theirs.zeros, mine_uncounted: lu?.mine_uncounted });
       for (const z of lu?.theirs.zeros ?? []) {
-        if (z.reason === "out") check(`${l.leagueName}: ${z.name} (${z.status}) is already counted by the season model, never named`, !(blind ?? "").includes(z.name), blind);
+        if (z.reason === "out") check(`${l.leagueName}: ${z.name} (${z.status}) is already counted by the season model, never in the lineup caveat`, !(blind ?? "").includes(z.name), blind);
       }
+      const outs = [...(lu?.theirs.zeros ?? []), ...(lu?.mine.zeros ?? [])].filter((z) => z.reason === "out");
+      const said = countedOutLine(g);
+      check(`${l.leagueName}: a counted-out starter on either lineup is named as already in the chance`, outs.length ? !!said && outs.every((z) => said.includes(z.name)) && line.includes(said) : said == null, { said, outs });
+      check(`${l.leagueName}: the basis is said once`, line.split(GAME_CHANCE_BASIS).length === 2 && !line.includes("That chance"), line);
       if (lu && l.autoSub) check(`${l.leagueName}: auto-sub league lists no uncounted 0`, lu.uncounted.length === 0 && lu.uncounted_empty === 0, lu.uncounted);
       if (blind) {
         check(`${l.leagueName}: the caveat rides in the game line`, line.includes(blind), line);
         const lead = lu!.theirs.as_set > lu!.mine.as_set ? `${g.opponent} leads ${lu!.theirs.as_set.toFixed(1)} to ${lu!.mine.as_set.toFixed(1)}` : lu!.mine.as_set > lu!.theirs.as_set ? `you lead ${lu!.mine.as_set.toFixed(1)} to ${lu!.theirs.as_set.toFixed(1)}` : "level";
         check(`${l.leagueName}: the caveat says which way the lineups as set lean, with both numbers`, blind.includes(lead), blind);
       }
+    }
+
+    // Isaiah's case (merge-seat review on #915): Bucky Irving is Out and in yardmaster9000's lineup.
+    const imag = games.find((x) => x.leagueName === "Imaginary Football");
+    if (imag) {
+      const sl = stakesLine(imag.game!);
+      check("Imaginary Football: the line says the chance already has Bucky Irving off yardmaster9000's lineup", sl.includes("The game chance already has Bucky Irving (Out) off yardmaster9000's lineup."), sl);
     }
 
     log("\n1b. The saved game row carries v2 and v3");
@@ -142,7 +153,8 @@ async function main() {
       log(`\n3. ${l.leagueName}: a 0 the chance does not count (${name}, Questionable)`);
       const q = show(zeroed);
       check("the caveat names him with his reason", q.includes(`${name} (Questionable)`), q);
-      check("it says the chance is by season strength", q.includes("That chance is by season strength."), q);
+      check("it states the basis once (the game chance sentence), not again in the caveat", q.split(GAME_CHANCE_BASIS).length === 2 && !q.includes("That chance"), q);
+      check("the caveat opens on the lineups as set", q.includes("By Sleeper's projections for the lineups as set,"), q);
       const leanQ = zeroed.theirs.as_set > zeroed.mine.as_set ? `${g.opponent} leads` : "you lead";
       check(`it says which way the lineups as set lean (${leanQ}), with numbers`, q.includes(leanQ) && q.includes(zeroed.theirs.as_set.toFixed(1)) && q.includes(zeroed.mine.as_set.toFixed(1)), q);
       check("it never writes 'projected for 0' for a Questionable tag", !q.includes("projected for 0"), q);
@@ -158,17 +170,19 @@ async function main() {
       log(`\n4. ${l.leagueName}: a 0 the chance already counts, and auto-sub`);
       for (const st of ["Out", "IR", "PUP", "Sus"]) {
         const out = show(base({ projectionOf: zeroProj, theirBench: [], statusOf: (id) => (id === top ? st : null) }));
-        check(`${name} ruled ${st} is already in the season model: no caveat`, !out.includes("That chance is by season strength") && !out.includes(name), out);
+        check(`${name} ruled ${st} is already in the season model: no lineup caveat`, !out.includes("By Sleeper's projections for the lineups as set"), out);
+        const word = st === "Sus" ? "suspended" : st;
+        check(`${name} ruled ${st}: the line says the chance already has him off ${g.opponent}'s lineup`, out.includes("The game chance already has ") && out.includes(`${name} (${word})`) && out.includes(`off ${g.opponent}'s lineup.`), out);
       }
       const sub = show(base({ projectionOf: zeroProj, theirBench: [], statusOf: (id) => (id === top ? "Questionable" : null), autoSub: true }));
-      check("an auto-sub league gets no caveat (Sleeper swaps the starter itself)", !sub.includes("That chance is by season strength"), sub);
+      check("an auto-sub league gets no caveat (Sleeper swaps the starter itself)", !sub.includes("By Sleeper's projections for the lineups as set"), sub);
       const mineZero = lineupGameRead({
         mine: { starters: myRow.starters, bench: [] },
         theirs: { starters: oppRow.starters, bench: [] },
         projectionOf: (id) => (id === top || id === myRow.starters.find((x) => x && x !== "0") ? 0 : real(id)),
         positionOf, nameOf, weeklySd: sd,
       });
-      check("our own uncounted 0 silences the caveat (the fixes above change our number first)", !show(mineZero).includes("That chance is by season strength"), show(mineZero));
+      check("our own uncounted 0 silences the caveat (the fixes above change our number first)", !show(mineZero).includes("By Sleeper's projections for the lineups as set"), show(mineZero));
 
       // 4. Covered: the same 0 with the whole bench available reads the bench player.
       const pos = positionOf(top);
