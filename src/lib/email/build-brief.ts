@@ -21,7 +21,7 @@ import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { DeskLeague, DeskOffseason, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { calcStanding } from "@/lib/strategy/standings";
-import { projectedDraftSlots } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, projectedDraftSlots } from "@/lib/players/future-picks";
 import { isOffseasonType } from "@/lib/email/offseason-brief";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
@@ -484,7 +484,7 @@ export function briefResultsWeek(leagueWeeks: number[], nflWeek: number, logTag 
  * the record and place from the standings sort, the champion from the
  * Sleeper winners bracket (the p 1 game), the veterans to shop from
  * offseasonDrops, trades from tradeWindow with no NFL week, and the user's
- * own next 1st with its slot by final record (projectedDraftSlots).
+ * own next 1st with its slot on the league's basis (projectedDraftSlots).
  */
 export async function offseasonFacts(args: {
   kind: LeagueKind;
@@ -500,7 +500,7 @@ export async function offseasonFacts(args: {
   const standing = me && played ? calcStanding(args.rosters, me.roster_id) : null;
   const final = args.winners.filter((m) => m.p === 1 && typeof m.w === "number").sort((a, b) => (b.r ?? 0) - (a.r ?? 0))[0];
   const champRoster = final ? args.snap.rosters.find((r) => r.roster_id === final.w) : undefined;
-  const slots = projectedDraftSlots(args.snap.rosters);
+  const slots = projectedDraftSlots(args.snap.rosters, draftSlotBasisFor(args.snap));
   const own = args.plan?.ownNextFirst ?? null;
   return {
     record: me && played ? `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ""}` : null,

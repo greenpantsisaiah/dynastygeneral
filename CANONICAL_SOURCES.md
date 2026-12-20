@@ -63,13 +63,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 ### Projected rookie-draft slot (where a held 1st lands)
 
-- **Canonical**: `projectedDraftSlots(rosters)` and `slotLabel(slot)` in `src/lib/players/future-picks.ts`
+- **Canonical**: `projectedDraftSlots(rosters, basis?)`, `slotLabel(slot)`, `draftSlotBasisFor(snap)` and `slotBasisWords(basis, { final? })` in `src/lib/players/future-picks.ts`
 - **Returns**: `Map<roster_id, { lo, hi }> | null`: the slot each team's next 1st projects to from current standings (worst record first, a tie counts half a win). Teams level on record share a range ("1.02 or 1.03"); the snapshot has no points tiebreak, so no order is guessed. Null before any game is played.
 - **Consumers**: `PlanRead.nextFirsts` (`posture/plan-read.ts`, the next draft's 1sts a team holds with their original owner's record) and `pickSlotsLine` (`posture/plan-card.ts`), printed in the plan's hold while trades are closed for a build, a team out of the race, or a team holding another team's 1st. The brief and the league page both render that hold.
-- **Rule**: always labelled "by current standings". It is a projection, not the league's draft order (Sleeper leagues may order by playoff finish, lottery or max points).
+- **Basis (#786, 2026-12-20)**: the order follows the league's own rule. `buildStrategySnapshot` sets `snap.draft_order` from `draftOrderRuleFor(league)` (`players/draft-order-rule.ts`, cached 6 hours, no fetch for a league with no prior season or a redraft league) and every roster carries `max_points` (Sleeper `ppts` + `ppts_decimal`). `draftSlotBasisFor(snap)` reads "max_points" only when the rule detected is max points and every roster has the number; otherwise "record". Under max points the lowest max points picks first, the standing prints as "1,956.3 max points", and the label is `slotBasisWords`: "by max points so far" (final: "by final max points"), else "by current standings" (final: "by final record"). Every consumer passes the basis: the plan read (`PlanRead.slotBasis`, `nextFirsts[].standing`), the plan card, the brief and offseason brief, the scout offseason card (`DraftTop.basis`, `offseasonDraftNote`), the welcome email and Coach `holds_your_picks` (`slot_basis`).
+- **Rule**: always labelled with its basis. It is a projection, not the league's draft order (Sleeper leagues may order by playoff finish, lottery or max points; only max points is projected differently today).
 - **Distinct**: `tierOf` in `verdict/load.ts` prices a buyer's next 1st as Early / Mid / Late from the simulator's mean wins (FantasyCalc's three price bands), a market tier, not a slot.
-- **Anti-pattern**: sorting rosters by wins inline to say where a pick lands.
-- **Bug class avoided**: council #258 (Sam, Vic, Kelsey): losing dynasty teams holding 2027 1sts saw no read on where those picks land. Locked by `evals/dynasty-plans.test.ts` section 8 (real-league snapshot).
+- **Anti-pattern**: sorting rosters by wins inline to say where a pick lands, or projecting by record in a league `draftSlotBasisFor` reads as max points.
+- **Bug class avoided**: #786 (Dynasty Disasters drafts by max points; the plan card said Mt. St. Henry's 1st lands 1.02 to 1.04 by record, when it lands 1.05), locked by `evals/draft-order-slots.test.tsx` (real-league snapshot plus the draft-order history fixture). Council #258 (Sam, Vic, Kelsey): losing dynasty teams holding 2027 1sts saw no read on where those picks land. Locked by `evals/dynasty-plans.test.ts` section 8 (real-league snapshot).
 
 ### Draft-order rule (how a league orders its next rookie draft)
 
@@ -604,7 +605,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 ### Your picks held by others (counterparty motive)
 
 - **Canonical**: `yourPicksHeldByOthers(args)`, `slotTier`, `findOwnPickAsks`, `ownPickAskCorrection` in `src/lib/players/pick-stakes.ts`.
-- **Returns**: per opponent that owns one of the user's own future picks (next three seasons): the picks, the next draft's projected slot (`projectedDraftSlots`, "by current standings"), its price at that band and at early / mid (`pricing.future_pick_values`), and one motive sentence: they gain when the user loses, so asks come from their other assets.
+- **Returns**: per opponent that owns one of the user's own future picks (next three seasons): the picks, the next draft's projected slot (`projectedDraftSlots` on the league's basis, labelled by `slot_basis`), its price at that band and at early / mid (`pricing.future_pick_values`), and one motive sentence: they gain when the user loses, so asks come from their other assets.
 - **Consumers**: Coach `opponents[i].holds_your_picks` (lint-mirrored in `REQUIRED_IN_COACH`), the system-prompt rule "Model the other side", and the route's post-model check (`[coach:own-pick-ask]`, opens an incident, appends a correction).
 - **Anti-pattern**: a trade ask that tells the user to get their own pick back from the manager who holds it, or that prices a deal with that manager at player value alone.
 - **Bug class avoided**: 2026-12-11 Isaiah, Dynasty Disasters: Chris (Tight Cheeks Shop) held Isaiah's 2027 1st (1.01) and wanted Stroud so Isaiah would score less; Coach told Isaiah to ask for that 1st back. Locked by `evals/coach-counterparty-motive.test.ts` (real-league snapshot) and test-set row r016.

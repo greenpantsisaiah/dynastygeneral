@@ -58,7 +58,7 @@ import {
   orderOpponentRosters,
 } from "@/lib/strategy/opponents/observe";
 import { buildOpponentTradeHistory } from "@/lib/strategy/opponents/trade-history";
-import { resolveRookieRounds } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
 import { roundsYouHold, yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
 import {
   groupNotesByOpponent,
@@ -1696,7 +1696,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   const pickStakes = me
     ? yourPicksHeldByOthers({
         myRosterId: me.roster_id,
-        rosters: standingRows,
+        rosters: snapshot.rosters,
+        basis: draftSlotBasisFor(snapshot),
         tradedPicks: snapshot.draft.traded_picks,
         season: snapshot.season,
         rounds: resolveRookieRounds(snapshot.draft.rounds),
