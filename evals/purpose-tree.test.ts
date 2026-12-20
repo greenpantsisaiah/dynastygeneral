@@ -13,7 +13,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { PILLARS, ancestry, pillarsForFile } from "./purpose/pillars";
 import { checkPr, enforcementFor, ENFORCE_FROM, GRANDFATHER_ENDS, wipExemption } from "../scripts/purpose/check-pr";
-import { renderTree, TREE_PATH } from "../scripts/purpose/render-tree";
+import { renderCard, renderTree, CARD_PATH, TREE_PATH } from "../scripts/purpose/render-tree";
 import { readFileSync } from "node:fs";
 
 let failures = 0;
@@ -80,6 +80,10 @@ check("every product file belongs to a pillar", orphans.length === 0, orphans.jo
 check(
   "docs/purpose/PURPOSE_TREE.md matches pillars.ts (run npx tsx scripts/purpose/render-tree.ts)",
   existsSync(TREE_PATH) && readFileSync(TREE_PATH, "utf8") === renderTree(),
+);
+check(
+  "docs/purpose/PURPOSE_CARD.md matches pillars.ts (run npx tsx scripts/purpose/render-tree.ts)",
+  existsSync(CARD_PATH) && readFileSync(CARD_PATH, "utf8") === renderCard(),
 );
 
 console.log("pr check");
