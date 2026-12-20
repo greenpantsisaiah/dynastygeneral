@@ -121,6 +121,31 @@ async function main() {
   const route = readFileSync("src/app/api/ops/incidents/route.ts", "utf8");
   check("POST /api/ops/incidents stamps incident-watch behind HEALTH_TOKEN", /export async function POST/.test(route) && /markCronOk\(WATCH_HEARTBEAT\)/.test(route) && /if \(!authorized\(req\)\)/.test(route));
 
+  console.log("6. Dec 20 (#944, #945): the gap says why the kick could not restart the watch, once");
+  const WATCH_LAST = Date.parse("2026-12-20T07:55:00Z");
+  const KICK_AT = Date.parse("2026-12-20T13:37:00Z");
+  const { out: dec20, lines: dec20Lines } = await captureErrorsAsync(() =>
+    runWatchKick({ lastRunMs: WATCH_LAST, nowMs: KICK_AT, dispatch: () => dispatchWatch({ token: undefined, repo: "greenpantsisaiah/dynastygeneral" }) }),
+  );
+  const gapLine = dec20Lines.find((l) => l[0] === "[incident-watch:gap]");
+  check("no token: the kick reports no_token", !dec20.kick.kicked && "reason" in dec20.kick && dec20.kick.reason === "no_token");
+  check("the gap incident names the missing GH_WATCH_TOKEN", !!gapLine && String(gapLine[1]).includes("GH_WATCH_TOKEN is not set in Vercel"), String(gapLine?.[1]));
+  const { lines: refusedLines } = await captureErrorsAsync(() =>
+    runWatchKick({ lastRunMs: WATCH_LAST, nowMs: KICK_AT, dispatch: async () => ({ kicked: false, reason: "dispatch_failed", status: 403 }) }),
+  );
+  check("a refused dispatch: the gap names GitHub's status", refusedLines.some((l) => l[0] === "[incident-watch:gap]" && String(l[1]).includes("GitHub answered 403")));
+  const { lines: startedLines } = await captureErrorsAsync(() =>
+    runWatchKick({ lastRunMs: WATCH_LAST, nowMs: KICK_AT, dispatch: async () => ({ kicked: true }) }),
+  );
+  check("a started run: the gap says so", startedLines.some((l) => l[0] === "[incident-watch:gap]" && String(l[1]).includes("the kick started a watch run")));
+
+  const helperSrc = watch.match(/function kickLoggedGap\(lastWatchMs, lastKickMs, maxH\) \{([\s\S]*?)\n\}/)?.[1];
+  check("the watch has the one-fault-one-issue guard", !!helperSrc && /kickLoggedGap\(last, log\.cron\["incident-watch-kick"\], maxH\)/.test(watch));
+  const kickLoggedGap = helperSrc ? (new Function("lastWatchMs", "lastKickMs", "maxH", helperSrc) as (a: number | null, b: number | null, c: number) => boolean) : () => false;
+  check("kick ran at 13:37 after a 07:55 watch: the kick already filed it, no second issue", kickLoggedGap(WATCH_LAST, KICK_AT, 2));
+  check("kick last ran before the gap passed 2 hours: the watch still files it", !kickLoggedGap(WATCH_LAST, WATCH_LAST + 1.5 * H, 2));
+  check("kick never stamped (Vercel cron down): the watch still files it", !kickLoggedGap(WATCH_LAST, null, 2));
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }
