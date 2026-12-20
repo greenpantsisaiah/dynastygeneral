@@ -109,7 +109,7 @@ export interface SeasonPlanCard {
   move: { kind: "move" | "hold"; text: string };
 }
 
-type SeasonLeague = Pick<DeskLeague, "kind" | "leagueName" | "playoff" | "verdict" | "builds" | "week" | "waiverHolds"> & { titleField?: TitleField | null };
+type SeasonLeague = Pick<DeskLeague, "kind" | "leagueName" | "playoff" | "verdict" | "builds" | "week" | "waiverHolds" | "addsOff"> & { titleField?: TitleField | null };
 
 function planName(l: SeasonLeague): SeasonPlanName {
   const st = l.playoff?.status.kind;
@@ -261,6 +261,8 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     // This week's game-day email already went (Saturday to Monday): say the action, not an email that is past (#918).
     ? endSentence(`Set your lineup${opp ? ` against ${opp}` : where} before kickoff`)
     : endSentence(`${GAME_DAY_WEEKDAY}'s game-day email sets your lineup${opp ? ` against ${opp}` : where}`);
+  // Adds turned off in the league's settings: say so, so the hold never reads like a check that found nothing (#410, OR11).
+  if (l.addsOff) return { kind: "hold", text: `Hold: adds are turned off ${here}, so there is no claim to make. ${lineup}` };
   if (hold) {
     // One colon per sentence (design-qa on #759: "Hold: no claim in X: checked ..."): the hold's own
     // "No claim in X: why" becomes "no claim in X. Why".

@@ -72,6 +72,8 @@ export interface DeskLeague {
    * keeps the email's claim (emailed-claims.ts).
    */
   waiversChecked?: boolean;
+  /** League settings turn waiver adds off (#410): the hold says so, never "no claim named". */
+  addsOff?: boolean;
   /** Every roster's players (taxi and reserve included) by its managerLabel, so /home can re-check an emailed trade's buyer side (emailed.ts). */
   playersByManager?: Record<string, string[]>;
   /** Dynasty and keeper only: the facts behind this team's plan (plan-read.ts). */

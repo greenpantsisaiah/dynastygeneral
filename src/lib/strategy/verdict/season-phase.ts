@@ -49,7 +49,7 @@ export interface SeasonPhaseRead {
 export function seasonPhase(args: {
   seasonType: string | null | undefined;
   nflWeek: number | null | undefined;
-  rules: Pick<FormatRules, "best_ball" | "trade_deadline_week"> & Partial<Pick<FormatRules, "league_type">>;
+  rules: Parameters<typeof tradeWindow>[0];
 }): SeasonPhaseRead {
   if (args.seasonType === "post") {
     const window = tradeWindow(args.rules, null);
@@ -57,7 +57,7 @@ export function seasonPhase(args: {
     if (window.open && args.rules.league_type === "redraft") {
       return {
         phase: "offseason",
-        window: { open: false, reason: "deadline_passed", deadline_week: window.deadline_week, league_type: "redraft", label: "The season is over. Redraft rosters reset, so there is nothing to trade until next season." },
+        window: { open: false, reason: "deadline_passed", deadline_week: window.deadline_week, league_type: "redraft", waivers_open: true, label: "The season is over. Redraft rosters reset, so there is nothing to trade until next season." },
       };
     }
     return { phase: "offseason", window };

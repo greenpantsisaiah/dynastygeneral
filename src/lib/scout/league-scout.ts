@@ -94,7 +94,7 @@ export interface LeagueScout {
   kind: ScoutLeagueKind;
   totalTeams: number;
   /** Trades: open now, closed until a date, or never (best ball). */
-  trade: { open: true } | { open: false; reason: "best_ball" | "deadline_passed"; reopens: string | null };
+  trade: { open: true } | { open: false; reason: "best_ball" | "trades_off" | "deadline_passed"; reopens: string | null };
   /** Me first, then opponents by roster value (strongest first). */
   teams: ScoutTeam[];
   builds: TeamBuild[];

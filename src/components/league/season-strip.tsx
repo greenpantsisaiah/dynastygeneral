@@ -51,6 +51,8 @@ export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff
           : "Trades open all season";
     } else if (tw.reason === "best_ball") {
       tradeLine = "Best ball: no trades or lineup moves";
+    } else if (tw.reason === "trades_off") {
+      tradeLine = "Trades turned off in league settings";
     } else {
       tradeLine = `Trade deadline passed (week ${tw.deadline_week ?? "?"})`;
     }

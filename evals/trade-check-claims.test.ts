@@ -54,6 +54,12 @@ async function main() {
   check("the 2027 3rd is priced with pick facts", pick.kind === "pick" && !!pick.pick && pick.pick.slotKnown === false, JSON.stringify(pick));
   check("Fields is priced with years_exp 0 from Sleeper", fields.kind === "player" && fields.yearsExp === 0, JSON.stringify(fields));
   check("offerer is not given", live.offerer === null);
+  // The "would start over" read blends league rows with Sleeper weekly stats: one scale, the league's own scoring
+  // (leagueStatPoints), never a default points field (Isaiah, 777., 2026-12-20; design-qa follow-up on #950).
+  const scoringSeen: unknown[] = [];
+  await loadOfferValues(ctx, { you_send: ["2027 3rd"], you_receive: ["Malachi Fields"] }, { fetchWeekPoints: async (_s, _w, sc) => { scoringSeen.push(sc); return new Map(); } });
+  const leagueScoring = (snap.leagues as unknown as Array<{ league: { league_id: string; scoring_settings: Record<string, unknown> } }>).find((l) => l.league.league_id === TWELVE_MAN)!.league.scoring_settings;
+  check("recent points read Sleeper stats in the league's own scoring_settings", scoringSeen.length > 0 && scoringSeen.every((sc) => JSON.stringify(sc) === JSON.stringify(leagueScoring)), `${scoringSeen.length} weeks`);
   // Pin the clock without touching the pricing: same pieces, fixed date.
   const o = priceOffer({
     send: ["2027 3rd"],
