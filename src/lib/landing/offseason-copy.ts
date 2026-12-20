@@ -15,7 +15,7 @@ export const OFFSEASON_PATH = "/offseason";
 export const OFFSEASON_TICKER = "Dynasty and keeper leagues";
 export const OFFSEASON_HEADLINE = "Win your offseason.";
 export const OFFSEASON_SUBHEAD =
-  "Type your Sleeper username and see who holds the top picks in your next rookie draft by current standings, which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.";
+  "Type your Sleeper username and see who holds the top picks in your next rookie draft by standings (or max points, if your league drafts that way), which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.";
 /** The button opens the scouted league at the offseason card (CTA promise rule). */
 export const OFFSEASON_BUTTON = "Scout my offseason";
 
@@ -25,6 +25,13 @@ export const OFFSEASON_SELL_TITLE = "Age watch";
 export const OFFSEASON_DRAFT_TITLE = "Top of your rookie draft";
 /** The projection caveat, every time the slots print (projectedDraftSlots). */
 export const OFFSEASON_DRAFT_NOTE = "Projected by current standings, worst record first. Your league sets the real order.";
+
+/** The caveat for the basis the slots were ordered by (#786): a max-points league reads its own rule. */
+export function offseasonDraftNote(basis: "record" | "max_points"): string {
+  return basis === "max_points"
+    ? "Projected by max points so far, lowest first: the order this league used for its last rookie draft."
+    : OFFSEASON_DRAFT_NOTE;
+}
 export const OFFSEASON_BUY_TITLE = "Who is selling";
 
 /** The sample under the landing form is labeled, with a made-up league. */
@@ -39,7 +46,7 @@ export const OFFSEASON_ADS = [
     content: "picks",
     headline: "Who owns the top of your rookie draft?",
     primary:
-      "Type your Sleeper username and see where the top 1sts in your next rookie draft project by current standings, and which team holds each one.",
+      "Type your Sleeper username and see where the top 1sts in your next rookie draft project by standings (or max points, if your league drafts that way), and which team holds each one.",
   },
   {
     content: "age",

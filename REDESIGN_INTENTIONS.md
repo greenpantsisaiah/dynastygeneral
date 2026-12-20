@@ -294,7 +294,8 @@ sharp adult who came for a verdict. The voice does not perform.
 
 ### Voice B: Sloan-mode register
 Drier, more clinical, same data. Confidence intervals stated inline,
-model provenance cited explicitly. Used only when toggle is on.
+model provenance cited explicitly. The toggle is retired (Principle 6):
+the density is always on and Voice A stays the register.
 
 ### Voice C: REJECTED
 "Quiet part out loud," "here's the thing nobody says," buckle-up
@@ -446,7 +447,7 @@ selection lives in the hub render and uses
 - Plan-disruption detection (data layer)
 - Library route + 3 inaugural articles in Voice A
 - Counterintuitive disclaimers (sharp lock + value-side)
-- "What the user is really asking" Coach rule
+- "Answer first, no framing line" Coach rule (2026-12-14; replaced the "What the user is really asking" rule, which made every reply open with "the question behind the question"). Post-check `stripStockFraming` in `coach/reply-hygiene.ts`
 - "When the standing call feels unconventional, name it" Coach rule
 - "When citing ADP, always name the variant + cross-reference" Coach
   rule
@@ -1148,8 +1149,7 @@ When tempted to ship a structural change, run through these:
    EV bars, league EV bars with ranges, position diagnostic with
    color-coded cards, comparator narrative, inflection bifurcations,
    standing-call EV number, lane primary cards)?
-4. Does this render in the right register for the user's Sloan
-   toggle state?
+4. Does every number carry its range and provenance (Principle 6)?
 5. Does this honor stable shape + visible delta (principle 11)?
 6. If this kills a component, did we replace its value somewhere
    else? If we parked it, is the parking explicit and dated?

@@ -9,11 +9,12 @@
  *   1. The league's own matchup rows (`players_points`, the league's scoring),
  *      for any week he sat on a roster in this league.
  *   2. Sleeper's weekly stats (api.sleeper.com/stats/nfl/{season}/{week}),
- *      scored with the league's reception points.
+ *      scored with the league's own scoring (leagueStatPoints).
  * A week with neither is unknown, never zero.
  */
 
 import { z } from "zod";
+import { leagueStatPoints, type LeagueScoring } from "./league-scoring";
 
 /** Weeks read back from the last finished week. */
 export const RECENT_WEEKS = 4;
@@ -150,28 +151,37 @@ const weekStatsSchema = z.array(
   }).passthrough(),
 );
 
-const cache = new Map<string, Promise<WeekPoints>>();
+/** One week's raw Sleeper lines (stats or projections), fetched once and scored per league. */
+type RawLine = { id: string; stats: Record<string, unknown> };
+const cache = new Map<string, Promise<RawLine[]>>();
+
+/** Score a week's raw lines for one league (leagueStatPoints, the league's own scoring_settings). */
+function scoreLines(lines: RawLine[], scoring: LeagueScoring | number): WeekPoints {
+  const out: WeekPoints = new Map();
+  for (const l of lines) {
+    const p = leagueStatPoints(l.stats, scoring);
+    if (p != null) out.set(l.id, p);
+  }
+  return out;
+}
 
 /**
- * One finished week of Sleeper stats, scored with the league's reception
- * points (1 PPR, 0.5 half, else standard). Best effort: a failure logs
- * `[week-stats]` and returns an empty map, which the reader treats as unknown.
+ * One finished week of Sleeper stats, scored with the league's own scoring
+ * (`scoring`: the league's scoring_settings; a bare number is reception
+ * points only, the old read). Best effort: a failure logs `[week-stats]` and
+ * returns an empty map, which the reader treats as unknown.
  */
-export function fetchWeekPoints(season: string, week: number, rec: number): Promise<WeekPoints> {
-  const field = rec >= 1 ? "pts_ppr" : rec >= 0.5 ? "pts_half_ppr" : "pts_std";
-  const key = `${season}:${week}:${field}`;
+export async function fetchWeekPoints(season: string, week: number, scoring: LeagueScoring | number): Promise<WeekPoints> {
+  const key = `${season}:${week}`;
   if (!cache.has(key)) {
     cache.set(key, (async () => {
-      const out: WeekPoints = new Map();
+      const out: RawLine[] = [];
       try {
         const res = await fetch(`https://api.sleeper.com/stats/nfl/${encodeURIComponent(season)}/${week}?season_type=regular`, { headers: { accept: "application/json" }, cache: "no-store" });
         if (!res.ok) throw new Error(`status ${res.status}`);
         const parsed = weekStatsSchema.safeParse(await res.json());
         if (!parsed.success) throw new Error(`schema: ${parsed.error.issues[0]?.message ?? "unknown"}`);
-        for (const e of parsed.data) {
-          const p = e.stats?.[field];
-          if (e.player_id && typeof p === "number") out.set(e.player_id, p);
-        }
+        for (const e of parsed.data) if (e.player_id && e.stats) out.push({ id: e.player_id, stats: e.stats });
       } catch (err) {
         console.error("[week-stats]", season, week, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         cache.delete(key);
@@ -179,7 +189,7 @@ export function fetchWeekPoints(season: string, week: number, rec: number): Prom
       return out;
     })());
   }
-  return cache.get(key)!;
+  return scoreLines(await cache.get(key)!, scoring);
 }
 
 /** Coming weeks read for "will he score": the next two games. */
@@ -221,45 +231,44 @@ export function projectedReader(byWeek: readonly WeekPoints[]): (id: string) => 
 export const MIN_PROJECTED_ENTRIES = 200;
 /** Projections move with injury news: a cached week is refetched after this long. */
 const PROJ_TTL_MS = 3 * 60 * 60 * 1000;
-const projCache = new Map<string, { at: number; p: Promise<WeekPoints> }>();
+const projCache = new Map<string, { at: number; p: Promise<RawLine[]> }>();
 
 /**
- * Sleeper's projections for one coming week, with the league's reception
- * points. Best effort: a failure logs `[week-projections]` and returns an
- * empty map (unknown).
+ * Sleeper's projections for one coming week, scored with the league's own
+ * scoring (`scoring`: the league's scoring_settings, so the start/sit blend
+ * compares a projection and a season rate on one scale; a bare number is
+ * reception points only). Best effort: a failure logs `[week-projections]`
+ * and returns an empty map (unknown).
  */
-export function fetchWeekProjections(season: string, week: number, rec: number): Promise<WeekPoints> {
-  const field = rec >= 1 ? "pts_ppr" : rec >= 0.5 ? "pts_half_ppr" : "pts_std";
-  const key = `${season}:${week}:${field}`;
+export async function fetchWeekProjections(season: string, week: number, scoring: LeagueScoring | number): Promise<WeekPoints> {
+  const key = `${season}:${week}`;
   const hit = projCache.get(key);
   if (!hit || Date.now() - hit.at > PROJ_TTL_MS) {
     projCache.set(key, { at: Date.now(), p: (async () => {
-      const out: WeekPoints = new Map();
+      const out: RawLine[] = [];
       try {
         const res = await fetch(`https://api.sleeper.com/projections/nfl/${encodeURIComponent(season)}/${week}?season_type=regular`, { headers: { accept: "application/json" }, cache: "no-store" });
         if (!res.ok) throw new Error(`status ${res.status}`);
         const parsed = weekStatsSchema.safeParse(await res.json());
         if (!parsed.success) throw new Error(`schema: ${parsed.error.issues[0]?.message ?? "unknown"}`);
-        for (const e of parsed.data) {
-          const p = e.stats?.[field];
-          if (e.player_id && typeof p === "number") out.set(e.player_id, p);
-        }
+        for (const e of parsed.data) if (e.player_id && e.stats) out.push({ id: e.player_id, stats: e.stats });
       } catch (err) {
         console.error("[week-projections]", season, week, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         projCache.delete(key);
       }
-      if (out.size < MIN_PROJECTED_ENTRIES) {
-        // A 200 with nothing (or a fragment) in it: a player missing from a
-        // partial map would read as "projected for nothing", so the week is
-        // unknown and drop calls fall back to recent points. Open an incident.
-        console.error("[week-projections:empty]", season, week, out.size);
-        projCache.delete(key);
-        return new Map() as WeekPoints;
-      }
       return out;
     })() });
   }
-  return projCache.get(key)!.p;
+  const out = scoreLines(await projCache.get(key)!.p, scoring);
+  if (out.size < MIN_PROJECTED_ENTRIES) {
+    // A 200 with nothing (or a fragment) in it: a player missing from a
+    // partial map would read as "projected for nothing", so the week is
+    // unknown and drop calls fall back to recent points. Open an incident.
+    console.error("[week-projections:empty]", season, week, out.size);
+    projCache.delete(key);
+    return new Map() as WeekPoints;
+  }
+  return out;
 }
 
 /** The next PROJECTED_WEEKS weeks after `afterWeek`, fetched in parallel, as a reader. */

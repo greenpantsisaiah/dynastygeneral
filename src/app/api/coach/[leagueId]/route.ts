@@ -19,6 +19,8 @@ import { budgetPausedBody, checkBudget, recordSpend } from "@/lib/budget";
 import { coachModelTimeoutMs, COACH_SLOW_TURN_MS } from "@/lib/coach/time-budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { findInjuredStarterClaims, injuredStarterCorrection } from "@/lib/coach/injured-starter";
+import { findOfferDirectionIssue, offerDirectionCorrection } from "@/lib/coach/live-offer";
+import { findOwnPickAsks, ownPickAskCorrection } from "@/lib/players/pick-stakes";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
 import { capHitCopy } from "@/lib/consumption/window-copy";
@@ -27,9 +29,10 @@ import { flagOn } from "@/lib/flags/server";
 import { isPlanAvailable } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
 import { replyRecommendsClosedTrade, tradeClosedCorrection } from "@/lib/coach/trade-closed";
-import { bannedPhrasesIn, contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
+import { bannedPhrasesIn, contextKeys, scrubFieldNames, stripStockFraming } from "@/lib/coach/reply-hygiene";
 import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
+import { currentConversation } from "@/lib/coach/conversation";
 import { findLineupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
 import { buildProductEventRow, recordProductEvents } from "@/lib/growth/product-events";
@@ -150,7 +153,14 @@ export async function POST(
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  const { history, message, activePlays, companionBeat } = parsed.data;
+  const { message, activePlays, companionBeat } = parsed.data;
+  // Only the current conversation reaches the model (conversation.ts): an
+  // older chat in the same league never answers a new question (2026-12-14,
+  // Isaiah's Dec 11 Stroud chat answered his Loveland question).
+  const history = currentConversation(parsed.data.history, {
+    now: Date.now(),
+    startedAt: parsed.data.conversationStartedAt,
+  });
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -329,11 +339,44 @@ export async function POST(
       JSON.stringify({ leagueId, players: injuredStarters.map((i) => `${i.name} (${i.status})`) }),
     );
   }
-  // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
-  const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
-  if (scrubbed.leaked.length > 0) {
-    console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: scrubbed.leaked }));
+  // Post-model offer-direction check (#761): a reply that calls the user's
+  // stated deal one-sided for the wrong side gets a correction and opens
+  // an incident.
+  const offerDirection = findOfferDirectionIssue(rawText, built.liveOffer);
+  if (offerDirection) {
+    console.error(
+      "[coach:offer-direction]",
+      JSON.stringify({ leagueId, said: offerDirection.said, send: offerDirection.offer.send_value, receive: offerDirection.offer.receive_value }),
+    );
   }
+  // Post-model own-pick check (pick-stakes.ts): a reply that tells the user
+  // to ask for their own pick back from the manager who holds it (and gains
+  // when the user loses) gets a correction and opens an incident.
+  const ownPickAsks = findOwnPickAsks(rawText, built.pickStakes, built.roundsYouHold);
+  if (ownPickAsks.length > 0) {
+    console.error("[coach:own-pick-ask]", JSON.stringify({ leagueId, picks: ownPickAsks.map((p) => p.pick) }));
+  }
+  const holderOf = (pick: { season: string; round: number }) => {
+    for (const st of built.pickStakes.values()) {
+      if (st.picks.some((p) => p.season === pick.season && p.round === pick.round)) {
+        const id = identities.find((i) => i.roster_id === st.holder_roster_id);
+        return id?.display ?? "The manager who holds it";
+      }
+    }
+    return "The manager who holds it";
+  };
+  // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
+  const fieldScrub = scrubFieldNames(rawText, contextKeys(contextPayload));
+  if (fieldScrub.leaked.length > 0) {
+    console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: fieldScrub.leaked }));
+  }
+  // Stock framing lines ("The question behind the question is...") come out
+  // before the reply ships; each one logged opens an incident.
+  const framing = stripStockFraming(fieldScrub.text);
+  if (framing.removed.length > 0) {
+    console.error("[coach:stock-opener]", JSON.stringify({ leagueId, removed: framing.removed.map((r) => r.slice(0, 80)) }));
+  }
+  const scrubbed = { ...fieldScrub, text: framing.text };
   const voiceMisses = bannedPhrasesIn(scrubbed.text);
   if (voiceMisses.length > 0) {
     console.error("[coach:voice]", JSON.stringify({ leagueId, phrases: voiceMisses }));
@@ -342,7 +385,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}${offerDirectionCorrection(offerDirection)}${ownPickAskCorrection(ownPickAsks, holderOf)}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is
@@ -373,9 +416,7 @@ export async function POST(
   if (gate.user.id !== "anonymous-dev") {
     await recordUse(gate.user.id, "coach", gate.user.tier);
     // Activation and week-2 return (#365): fire-and-forget, never throws.
-    if (flagOn("product_events", gate.user.id)) {
-      void recordProductEvents([buildProductEventRow({ event: "coach_turn", userId: gate.user.id, leagueId, source: "direct" })]);
-    }
+    void recordProductEvents([buildProductEventRow({ event: "coach_turn", userId: gate.user.id, leagueId, source: "direct" })]);
   }
 
   // Server-side chat history mirror. Pro-tier benefit: cross-device

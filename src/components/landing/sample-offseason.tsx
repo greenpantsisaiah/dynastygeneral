@@ -88,7 +88,14 @@ const RECORDS: Array<{ roster_id: number; label: string; wins: number; losses: n
   { roster_id: 12, label: "Hurry-Up Offense", wins: 13, losses: 1 },
 ];
 
-export function sampleOffseasonRead(now: Date = new Date()): OffseasonRead {
+/**
+ * `tradesOpen` is the trade window the sample's use site renders in. The homepage hero and the
+ * founder visual show the sample only in Sleeper's "post" phase, when dynasty and keeper trades
+ * are open (seasonPhase), so they pass true and the card says "while trades are open", as a real
+ * league's card does then. /offseason renders in any phase and keeps the closed window (claims
+ * steward on #909, C-078).
+ */
+export function sampleOffseasonRead(now: Date = new Date(), opts: { tradesOpen?: boolean } = {}): OffseasonRead {
   // The picks are the next rookie draft's; draftTop takes the season before it.
   const next = String(nextRookieDraft(now));
   const season = String(nextRookieDraft(now) - 1);
@@ -102,13 +109,13 @@ export function sampleOffseasonRead(now: Date = new Date()): OffseasonRead {
     season,
     rounds: 4,
   });
-  const years = decayYearsFor("next_season");
+  const years = decayYearsFor("next_season", now);
   const drops = MY_VETERANS.map((v) => ({ ...v, lost: offseasonValueDecay({ value: v.value, position: v.position, age: v.age, years }).value_lost }))
     .filter((d) => Math.round(d.lost) >= MIN_CARD_VALUE_KEPT)
     .sort((a, b) => b.lost - a.lost);
   return offseasonRead({
     kind: "dynasty",
-    trade: { open: false, reopens: null },
+    trade: opts.tradesOpen ? { open: true } : { open: false, reopens: null },
     me: ME,
     opponents: OPPONENTS,
     drops,
@@ -118,13 +125,13 @@ export function sampleOffseasonRead(now: Date = new Date()): OffseasonRead {
   })!;
 }
 
-export function SampleOffseason() {
+export function SampleOffseason({ tradesOpen = false }: { tradesOpen?: boolean } = {}) {
   return (
     <div className="flex flex-col gap-2">
       <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
         {OFFSEASON_SAMPLE_LABEL}: {SAMPLE_OFFSEASON_LEAGUE}
       </p>
-      <OffseasonCard read={sampleOffseasonRead()} id="sample-offseason" />
+      <OffseasonCard read={sampleOffseasonRead(new Date(), { tradesOpen })} id="sample-offseason" />
     </div>
   );
 }

@@ -188,7 +188,7 @@ async function main() {
   const tagged = ["src/lib/email/weekly-brief.ts", "src/lib/email/game-day/email.ts", "src/lib/email/welcome-brief.ts"].map((f) => [f, read(f)] as const);
   for (const [f, body] of tagged) check(`${f} tags its links (tagEmailLinks)`, /tagEmailLinks\(/.test(body));
   check("the daily report runs the silent check and the purge", /\[product-events:silent\]/.test(daily) && /purgeProductEvents\(/.test(daily));
-  check("registered flag", /product_events: \{/.test(read("src/lib/flags/registry.ts")));
+  check("always on: the flag was promoted (#266), so no write is gated on it", !/product_events: \{/.test(read("src/lib/flags/registry.ts")) && !/flagOn\("product_events"/.test(daily));
   check("admin page shows the cohorts", /summarizeProductEvents\(/.test(read("src/app/admin/growth/page.tsx")));
 
   console.log(`\n${passed} passed, ${failed} failed`);

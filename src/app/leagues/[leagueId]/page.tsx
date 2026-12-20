@@ -89,7 +89,6 @@ import { isThisSeasonOnly, leagueKind } from "@/lib/email/build-brief";
 import { rookieValueIds } from "@/lib/players/rookie-value";
 import { TradeCard as WeekTradeCard, LeagueCallCard, ClaimCard, LineupRowCard, HoldCard } from "@/components/home/decision-feed";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
-import { flagOn } from "@/lib/flags/server";
 import { computeContenderForecast } from "@/lib/strategy/contender-outlook/forecast";
 import { managerLabel } from "@/lib/coach/league-identity";
 import { synthesizeContenderOutlook } from "@/lib/strategy/contender-outlook/synthesize";
@@ -358,7 +357,7 @@ async function LeagueHub({
   // the resolved auth user without re-fetching the session.
   const authUser = await getOptionalUser().catch(() => null);
   // Activation and week-2 return (#365): fire-and-forget, never throws.
-  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
+  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src });
   try {
     if (authUser) {
       const supabase = await createClient();
@@ -2139,15 +2138,11 @@ async function LeagueHub({
   // The verdict loads for every in-season hub: its odds feed the season
   // strip (the same playoff / league-win chances /home and the weekly
   // email already show everyone). Only the full card stays behind the
-  // contend_or_sell_card flag (Coach keeps contend_or_sell_verdict).
+  // card (flag contend_or_sell_card promoted in #266; Coach keeps contend_or_sell_verdict).
   let contendOrSell: ContendOrSellVerdict | null = null;
   let contendResultsWeek: number | null = null;
   // Redraft leagues read the verdict's "this_season" horizon (PR #143):
   // no offseason decay, no sell package.
-  const showContendOrSellCard = flagOn(
-    "contend_or_sell_card",
-    sleeperUser?.username ?? null,
-  );
   if (leagueSnapshot && !draftActive) {
     try {
       const res = await loadContendOrSellVerdict({
@@ -2356,6 +2351,7 @@ async function LeagueHub({
           rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null,
           // The "This week" block above already prints this hold as a card.
           holdShown: !!hold && !!weekMoves?.holds.some((h) => h.line === hold.line),
+          now: new Date(),
         });
       })()
     : null;
@@ -2459,10 +2455,23 @@ async function LeagueHub({
     ) : null;
 
   // The posture lens names trades; after the deadline (or in best ball) it
-  // switches to trade-free copy. Canonical window: tradeWindow.
-  const postureTradesOpen = leagueSnapshot
-    ? tradeWindow(buildFormatRulesFromSnapshot(leagueSnapshot), typeof nflState?.week === "number" ? nflState.week : null).open
-    : true;
+  // switches to trade-free copy. Canonical window: tradeWindow. Every trade
+  // gate on this page reads this one value, never contendOrSell.trade_window:
+  // the verdict stands down at playoff_week_start, so a gate on it reads
+  // "trades open" all playoffs (QA 2026-12-17, 777. week 15 "Address next").
+  // With no snapshot the window still comes from Sleeper's league settings, so
+  // a failed snapshot never reopens the trade buttons after the deadline.
+  const tradeWeek = typeof nflState?.week === "number" ? nflState.week : null;
+  const leagueSettings = (league.settings ?? {}) as Record<string, unknown>;
+  const postureTradesOpen = tradeWindow(
+    leagueSnapshot
+      ? buildFormatRulesFromSnapshot(leagueSnapshot)
+      : {
+          best_ball: Number(leagueSettings.best_ball ?? 0) > 0,
+          trade_deadline_week: typeof leagueSettings.trade_deadline === "number" ? leagueSettings.trade_deadline : null,
+        },
+    tradeWeek,
+  ).open;
 
   return (
     <>
@@ -2636,7 +2645,7 @@ async function LeagueHub({
               {tierState.user && <RefreshButton leagueId={leagueId} />}
               {!cleanedUsername ? (
                 <UsernamePrompt leagueId={leagueId} season={season} />
-              ) : contendOrSell && !contendOrSell.trade_window.open ? (
+              ) : !postureTradesOpen ? (
                 // Best ball or past the deadline: no trades to check or find.
                 null
               ) : (
@@ -2691,7 +2700,7 @@ async function LeagueHub({
               playoff={weekPlayoff !== undefined ? weekPlayoff : (weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null)}
               planHref={planCard ? "#plan" : null}
               call={
-                weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
+                weekCall?.kind === "league_call" && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
                   : null
               }
@@ -2917,7 +2926,7 @@ async function LeagueHub({
                   )}
                 </section>
               )}
-              {inSeasonLayout && weekCall && (weekCall.kind === "trade" ? !weekHasMove : !showContendOrSellCard) && (
+              {inSeasonLayout && weekCall && weekCall.kind === "trade" && !weekHasMove && (
                 <section aria-label="This week's call" className="mt-6">
                   <h2 className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
                     {weekHasMove ? "Keep or sell" : "This week's call"}
@@ -2936,7 +2945,7 @@ async function LeagueHub({
                 </section>
               )}
 
-              {inSeasonLayout && contendOrSell && showContendOrSellCard && (
+              {inSeasonLayout && contendOrSell && (
                 <div className="mt-6">
                   <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                 </div>
@@ -3311,7 +3320,7 @@ async function LeagueHub({
                   {teamIdentity && (
                       <TeamIdentityPanel
                         data={teamIdentity}
-                        movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
+                        movesClosed={inSeasonLayout && !postureTradesOpen}
                       />
                     )}
                   <LibraryTeaser
@@ -3373,7 +3382,7 @@ async function LeagueHub({
                     {teamIdentity && (
                       <TeamIdentityPanel
                         data={teamIdentity}
-                        movesClosed={inSeasonLayout && contendOrSell != null && !contendOrSell.trade_window.open}
+                        movesClosed={inSeasonLayout && !postureTradesOpen}
                       />
                     )}
                     {inSeasonLayout && !thisSeasonOnly && rosterLaneMemberships.length > 0 && (
@@ -3393,7 +3402,7 @@ async function LeagueHub({
                         rubricByPlayerId={rubricByPlayerId}
                       />
                     )}
-                    {contendOrSell && showContendOrSellCard && !inSeasonLayout && (
+                    {contendOrSell && !inSeasonLayout && (
                       <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                     )}
                     {/* A 5-year contender forecast is dynasty and keeper
@@ -3448,7 +3457,7 @@ async function LeagueHub({
                           odds={contendOrSell?.league_odds ?? null}
                           sims={contendOrSell?.provenance.sims ?? null}
                           medianGames={medianGames}
-                          showSellers={(contendOrSell?.trade_window.open ?? false) && !thisSeasonOnly}
+                          showSellers={contendOrSell != null && postureTradesOpen && !thisSeasonOnly}
                         />
                       )}
                       {leagueRead && (inSeasonLayout || draftState?.status !== "pre_draft") && (
@@ -3491,7 +3500,7 @@ async function LeagueHub({
                           leagueOutlook &&
                           leagueSnapshot &&
                           !thisSeasonOnly &&
-                          (contendOrSell?.trade_window.open ?? true) ? (
+                          postureTradesOpen ? (
                             <SwotCard swot={computeSwot(leagueSnapshot, leagueOutlook)} />
                           ) : null;
                         if (!rosterValue && !preseasonSwot && opponentCharacterizations.length === 0 && !pathCompetition) {
@@ -3642,7 +3651,7 @@ async function LeagueHub({
                       inSeasonLayout
                         ? seasonQuickPrompts({
                             kind: leagueKind(league),
-                            tradeOpen: contendOrSell?.trade_window.open ?? true,
+                            tradeOpen: postureTradesOpen,
                             bracket: weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff?.status.kind ?? null,
                           })
                         : null

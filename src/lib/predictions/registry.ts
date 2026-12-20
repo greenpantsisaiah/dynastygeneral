@@ -294,11 +294,40 @@ export const PREDICTION_TYPES: PredictionType[] = [
         "Over two offseasons, RMSE reduction >= 5% vs no-change with 95% CI excluding zero, and Spearman(predicted, realized) > 0.2.",
     },
     logging: ["shadow_weekly", "surfaced_advice"],
-    status: "hypothesis",
+    status: "retired",
     bar_registered: "2026-11-24",
-    status_evidence: "",
+    status_evidence: "Superseded by offseason_value_decay@v2 on 2026-12-20 (#908, horizon from the log date to August 20 instead of a fixed 0.75 years). No row was ever logged under v1: no shadow job writes this type yet.",
     notes:
       "Computed by offseasonValueDecay (src/lib/strategy/verdict/decay.ts). Drives the 'value kept by selling' side of the contend-or-sell rule; until provisional, copy must say 'expected by the age curve', not 'will lose'.",
+  },
+  {
+    id: "offseason_value_decay@v2",
+    title: "Offseason value decay: share of a player's market value gone by the August keeper deadline if held",
+    label: "offseason value drop",
+    theory:
+      "Selling before the offseason is only right if held value actually shrinks. The canonical age curve (ageRetention, src/lib/players/age-curve.ts) predicts the retained share as ageRetention(age + t) / ageRetention(age), where t is the years from the log date to the next August 20 (offseasonYears, src/lib/strategy/verdict/decay.ts). The market already prices age, so this may double count; that is the hypothesis under test.",
+    sources: [
+      "RESEARCH_CORPUS.md age-curve section (Apex peak-age series, Northwestern 2020 RB)",
+      "negative-results.md (prior signals failed to beat the market)",
+    ],
+    metric:
+      "Predicted ratio in (0, 1.5) of FantasyCalc normalized value on the next August 20 after the log date to value on the log date, for every rostered player with value >= 10.",
+    resolution_rule:
+      "Resolves on the FantasyCalc snapshot nearest August 20 following the log date (within 5 days, else voided). Players who retire or are cut score as ratio 0.",
+    baseline: "No change: predicted ratio 1.0 for every player.",
+    scoring: ["rmse", "spearman"],
+    success_bar: {
+      provisional:
+        "Over at least 1,000 resolved player rows from at least 2 weekly cohorts, RMSE lower than no-change with paired bootstrap 90% CI excluding zero.",
+      validated:
+        "Over two offseasons, RMSE reduction >= 5% vs no-change with 95% CI excluding zero, and Spearman(predicted, realized) > 0.2.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-12-20",
+    status_evidence: "",
+    notes:
+      "Supersedes v1 (#908): the age curve now runs over the same gap the metric scores, log date to the next August 20, instead of a fixed 0.75 years, which overstated every drop more as the offseason went on (about 0.6 years in late December, 0.25 in May). Computed by offseasonValueDecay (src/lib/strategy/verdict/decay.ts). Drives the 'value kept by selling' side of the contend-or-sell rule; until provisional, copy must say 'expected by the age curve', not 'will lose'.",
   },
   {
     id: "matchup_win_odds@v1",
@@ -349,6 +378,31 @@ export const PREDICTION_TYPES: PredictionType[] = [
     status_evidence: "",
     notes:
       "Registered 2026-12-12 before any row is scored, at the stats steward's request on PR #584 (the weekly brief prints it as 'N% to win this game' on a bracket row). Playoff games are few per league (at most 3 per team per season), so they are pooled with v1 for the bars; a v1-only result does not move this type on its own. Until provisional, copy should not present the number as more than a lean, same as v1.",
+  },
+  {
+    id: "matchup_win_odds@v3",
+    title: "P(win this playoff game) from this week's two lineups as set",
+    theory:
+      "matchup_win_odds@v2 reads each team's season scoring mean, so a starter projected for 0 points this week (on a bye, ruled out, a stale lineup) moves nothing. Summing Sleeper's projections over the lineups actually set, a 0-projected starter replaced by his best bench fit at the same position, should track this week's game better than the season mean when the two disagree. The start/sit backtest (#467, #914) found Sleeper's projection the best per-player number we have; recency, usage and matchup terms on top only added noise.",
+    sources: ["Brier 1950 (strictly proper scoring rule)", "scripts/backtest-start-sit.ts (PR #467, PR #914)"],
+    metric:
+      "Probability in [0, 1] that the roster outscores its title-path opponent this week: normCdf((mine.expected - theirs.expected) / (weekly_sd * sqrt 2)), lineupGameRead (src/lib/strategy/verdict/lineup-game.ts), weekly_sd from scoreModel. Read at the Game Day send (Saturday). Title-path games with projections only.",
+    resolution_rule:
+      "Same as matchup_win_odds@v2: the day after the round's last Monday game, outcome 1 if the roster advances from that bracket match, 0 if not.",
+    baseline: "matchup_win_odds@v2 on the same game (the printed number). Secondary: coin flip.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 prospectively logged games (pooled with regular-season rows once the read covers them) in which v3 and v2 differ by at least 10 percentage points, Brier lower than matchup_win_odds@v2 on the same games with the paired bootstrap 90% CI of the difference excluding zero, AND favorite-side bins with n >= 50 within 8 percentage points of observed frequency. Until then the number is not printed; surfaces print the v2 chance labelled 'by season strength' and name the opponent's 0-projected starters as facts.",
+      validated:
+        "Over at least 800 prospectively logged games across two seasons, Brier skill vs matchup_win_odds@v2 >= 0.01 with 95% CI excluding zero, and every favorite-side decile bin with n >= 50 within 5 percentage points.",
+    },
+    logging: ["shadow_weekly"],
+    status: "hypothesis",
+    bar_registered: "2026-12-20",
+    status_evidence: "",
+    notes:
+      "Registered 2026-12-20 for #861 slice 3 (OR39), before any row is scored; the stats steward may tighten the bar before the first row. Shadow only: computed on every title-path Game Day lineup (WeekGame.playoff.lineups) and never printed. Playoff games are few, so a bar will likely need regular-season rows too; extending the read to regular-season games is the stats steward's call when the bar is set.",
   },
   {
     id: "contender_premium@v1",

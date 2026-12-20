@@ -148,8 +148,10 @@ async function main() {
 
   const byName = (n: string) => leagues.find((l) => l.leagueName.startsWith(n));
   // Pinned to the committed snapshot (refreshed 2026-12-12: Finders Keepers is 3rd in roster value, so it reads
-  // Win-now push off the ranks, whatever its 3-10 record). Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
-  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Patient build"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]];
+  // Win-now push off the ranks, whatever its 3-10 record). Dynasty Disasters reads Teardown: Isaiah won it in 2024 (Sleeper's
+  // prior-season bracket, served by the replay from draft-order-history since #786) and holds top-half picks, as production
+  // reads it; the replay used to return no prior league, so the title was invisible. Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
+  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Teardown"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]];
   for (const [name, plan] of want) {
     const l = byName(name);
     check(`${name} reads ${plan}`, !!l?.plan && planName(l.plan.category) === plan, l?.plan ? planName(l.plan.category) : "no plan");
@@ -278,7 +280,7 @@ async function main() {
   const lenses: Record<PostureCategory, string> = { contender: "defend_window", win_now: "complete_contender", balanced: "balance_both", rebuilder: "patient_build", teardown: "preserve_capital", tank: "collect_picks" };
   for (const c of PLAN_ORDER) {
     const out = renderToStaticMarkup(React.createElement(PostureBanner, { posture: posture(c, lenses[c]) }));
-    check(`the banner prints "${planName(c)}" and its definition`, out.includes(`>${planName(c)}<`) && out.includes(planDefinition(c).replace(/'/g, "&#x27;")), "");
+    check(`the banner prints "${planName(c)}" and its definition`, out.includes(`>${planName(c)}<`) && out.includes(planDefinition(c, { totalTeams: 10 }).replace(/'/g, "&#x27;")), "");
     check(`the ${planName(c)} banner shows no confidence and no raw label`, !/confidence|REBUILDER|WIN-NOW|BALANCED|TEARDOWN|>TANK</.test(out));
   }
   check("the tank lens no longer says evaluate the teardown", !/Evaluate teardown/i.test(renderToStaticMarkup(React.createElement(PostureBanner, { posture: posture("tank", "collect_picks") }))));
@@ -297,7 +299,7 @@ async function main() {
   check("no games played, no projection", projectedDraftSlots([rr(1, 0, 0), rr(2, 0, 0)]) === null);
   for (const l of leagues.filter((x) => x.plan)) {
     const p = l.plan!;
-    check(`${l.leagueName.trim()}: every projected 1st carries a record and a slot inside the league`, p.nextFirsts.every((x) => /^\d+-\d+(-\d+)?$/.test(x.record) && x.slot.lo >= 1 && x.slot.hi <= p.totalTeams && x.slot.lo <= x.slot.hi), JSON.stringify(p.nextFirsts));
+    check(`${l.leagueName.trim()}: every projected 1st carries a standing (record, or max points where the league drafts by them) and a slot inside the league`, p.nextFirsts.every((x) => (p.slotBasis === "max_points" ? /^[\d,]+\.\d max points$/ : /^\d+-\d+(-\d+)?$/).test(x.standing) && x.slot.lo >= 1 && x.slot.hi <= p.totalTeams && x.slot.lo <= x.slot.hi), JSON.stringify(p.nextFirsts));
   }
   const fk = byName("Finders Keepers")!;
   const fkCard = planCardFor(fk, fk.plan!, ns.season_start_date ?? null, null, false, { now });
@@ -368,7 +370,7 @@ async function main() {
   check("Europa (Tank, trades closed): the hold names the 1st's projected slot", /By current standings in Europa, your 2027 1st projects 1\.\d\d/.test(euCard.pickSlots ?? ""), euCard.pickSlots ?? "none");
   const tw = byName("12 Man.")!;
   const twCard = planCardFor(tw, tw.plan!, ns.season_start_date ?? null, null, false, { now });
-  check("12 Man.: a 1st held from another team names that team and its record", tw.plan!.nextFirsts.some((x) => x.from) && tw.plan!.nextFirsts.every((x) => !x.from || (twCard.pickSlots ?? "").includes(`from ${x.from}, ${x.record}`)), twCard.pickSlots ?? "none");
+  check("12 Man.: a 1st held from another team names that team and its record", tw.plan!.nextFirsts.some((x) => x.from) && tw.plan!.nextFirsts.every((x) => !x.from || (twCard.pickSlots ?? "").includes(`from ${x.from}, ${x.standing}`)), twCard.pickSlots ?? "none");
   const fc = byName("The Final Countdown")!;
   const fcCard = planCardFor(fc, fc.plan!, ns.season_start_date ?? null, null, false, { now });
   check("a contender holding only its own 1st gets no slot line (its late 1st is not the story)", fcCard.pickSlots === null, fcCard.pickSlots ?? "none");
@@ -384,7 +386,7 @@ async function main() {
   console.error = () => {};
   const coach = await buildCoachPrompt({ leagueId: eu.leagueId, username: "izzydabomb", message: "Walk me through my tank plan", activePlays: [], companionBeat: null, userId: "anonymous-dev" }).finally(() => Object.assign(console, quiet));
   const cp = coach.ok ? (coach.contextPayload as { posture?: { plan?: string; plan_means?: string; confidence?: unknown; next_plan?: string[] } | null }).posture : null;
-  check("Coach's posture carries the plan name and definition", coach.ok && cp?.plan === "Tank" && cp?.plan_means === planMeans("tank"), JSON.stringify(cp)?.slice(0, 120));
+  check("Coach's posture carries the plan name and definition", coach.ok && cp?.plan === "Tank" && cp?.plan_means === planMeans("tank", { totalTeams: eu.plan!.totalTeams }), JSON.stringify(cp)?.slice(0, 120));
   check("Coach's posture carries no confidence percent", !!cp && cp.confidence === undefined);
   check("Coach's posture carries the distance to the next plan", !!cp && (cp.next_plan?.length ?? 0) > 0 && cp.next_plan!.every((l) => /spots? up$/.test(l)), cp?.next_plan?.join(" | "));
   console.log(`\n${passed} passed, ${failed} failed`);

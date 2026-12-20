@@ -100,11 +100,14 @@ async function main() {
   // 2026-12-15 (#738): the replay now prices with production's rubric values (captured signal rows), not the
   // market-only fallback. The age bands moved to that fixture's thirds (25.3 / 26.2), and three lines changed:
   // 12 Man. and Finders Keepers are no longer light at RB, The Final Countdown reads deep, not even.
+  // 2026-12-20 (#917): young players are no longer marked down for age on a dynasty value, so young stars
+  // read higher. Europa's QB room falls to bottom 3 (rivals' young QBs rose), and Dynasty Disasters'
+  // top-3 share rises from deep to even.
   const want: Array<[string, string]> = [
-    ["Europa", "Prime, WR-led, stars, light at RB"],
+    ["Europa", "Prime, WR-led, stars, light at QB and RB"],
     ["12 Man.", "Young, deep, no Elite room"],
     ["The Final Countdown", "Prime, RB-led, deep"],
-    ["Dynasty Disasters", "Young, deep, no Elite room, light at WR"],
+    ["Dynasty Disasters", "Young, even, no Elite room, light at WR"],
     ["Finders Keepers", "Prime, WR-led, even"],
     ["777.", "Prime, deep, no Elite room"],
   ];

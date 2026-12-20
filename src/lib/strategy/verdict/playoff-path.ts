@@ -9,6 +9,7 @@
 
 import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { gameChancePhrase } from "@/lib/strategy/verdict/format-odds";
 
 export interface PlayoffPath {
   /** "Seed 2" or null when the seed is unknown. */
@@ -17,7 +18,7 @@ export interface PlayoffPath {
   bye: boolean;
   /** Where the team plays: "round 1 vs Mud Crabs", "round 2, opponent set after the reseed", "first-round bye". */
   game: string;
-  /** "62% to win this game" or null (bye, open slot, sim declined). */
+  /** "62% to win this game by season strength" (gameChancePhrase) or null (bye, open slot, sim declined). */
   gamePct: string | null;
   /** "20% to win the title" or null when the sim declined. */
   titlePct: string | null;
@@ -42,7 +43,7 @@ export function playoffPath(p: DeskPlayoff | null | undefined, opts: { numbers?:
   } else {
     game = p.opponent ? `round ${st.round} vs ${p.opponent}` : `round ${st.round}, opponent set after the reseed`;
   }
-  const gamePct = numbers && odds && odds.game_win_pct != null ? `${fmtPct(odds.game_win_pct)} to win this game` : null;
+  const gamePct = numbers && odds && odds.game_win_pct != null ? gameChancePhrase(odds.game_win_pct, { style: "symbol" }) : null;
   const titlePct = numbers && odds ? `${fmtPct(odds.title_pct)} to win the title` : null;
   const parts = seed ? `${seed}, ${game}` : game.charAt(0).toUpperCase() + game.slice(1);
   const nums = [gamePct, titlePct].filter(Boolean).join(", ");

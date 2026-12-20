@@ -13,6 +13,7 @@ import {
 import {
   formatPlayerShort,
   humanize,
+  nflRoomContextOrNone,
   resolvePlayers,
   type HumanPlayer,
 } from "@/lib/players/cache";
@@ -66,6 +67,8 @@ export type DecisionContext = {
     total_rosters: number;
     roster_positions: string[];
     scoring_highlights: string[];
+    /** The league's raw scoring_settings: Sleeper stat lines are scored with it (leagueStatPoints), never a default points field. */
+    scoring_settings?: Record<string, unknown>;
     is_superflex: boolean;
     format_type: "dynasty" | "keeper" | "redraft" | "unknown";
     // Operational rules derived from format + roster_positions via
@@ -334,6 +337,7 @@ export async function assembleContext(
       playerIds: myRosterIds,
       playersMap,
       rosterContext: allRosteredHumans,
+      nflRoomContext: await nflRoomContextOrNone(),
       // Decision-endpoint context does not have prev-season /stats or
       // careerUsage wired today; the resolver flags those gaps in the
       // EnrichedPlayer.missing list (graceful degrade).
@@ -474,6 +478,7 @@ export async function assembleContext(
       total_rosters: totalRosters,
       roster_positions: rosterPositions,
       scoring_highlights: scoringHighlights,
+      scoring_settings: (league.scoring_settings ?? undefined) as Record<string, unknown> | undefined,
       is_superflex: isSuperflex,
       format_type: classifyFormat(league),
       format_rules: formatRules,
@@ -718,8 +723,11 @@ export function renderContextForPrompt(ctx: DecisionContext): string {
         lines.push(
           `- Calibration: ${r.confidence_summary.text}`,
         );
-        lines.push(`- Story A "${r.story_a_label}" probability: ${Math.round(r.p_story_a * 100)}%`);
-        lines.push(`- Story B "${r.story_b_label}" probability: ${Math.round(r.p_story_b * 100)}%`);
+        // A decided rookie season has no odds; its headline says where it ended (#797).
+        if (r.p_story_a != null && r.p_story_b != null) {
+          lines.push(`- Story A "${r.story_a_label}" probability: ${Math.round(r.p_story_a * 100)}%`);
+          lines.push(`- Story B "${r.story_b_label}" probability: ${Math.round(r.p_story_b * 100)}%`);
+        }
         lines.push(`- Scorecard:`);
         for (const s of r.signals) {
           const arrow =

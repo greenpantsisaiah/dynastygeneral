@@ -64,6 +64,7 @@ jobs:
         env:
           DEPLOY_URL: ${{ github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
           INPUT_URL: ${{ inputs.base_url }}
+          GIT_REF: ${{ github.ref }}
           HAS_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET != '' }}
         run: |
           if [ "${{ github.event_name }}" = "deployment_status" ]; then
@@ -84,11 +85,17 @@ jobs:
                 fi ;;
             esac
             echo "base=$BASE" >> "$GITHUB_OUTPUT"
-            # Only a run against the live site is a production check. A run
-            # someone dispatched against a PR preview reports to its PR, never
-            # as a production incident (incident #415).
+            # Only main's code against the live site is a production check. A
+            # run dispatched against a PR preview (incident #415), or a branch's
+            # new journeys dispatched against the live site (incident #585, #588),
+            # reports to its run, never as a production incident.
             case "${BASE%/}" in
-              https://www.dynastygeneral.app|https://dynastygeneral.app) echo "prod=true" >> "$GITHUB_OUTPUT" ;;
+              https://www.dynastygeneral.app|https://dynastygeneral.app)
+                if [ "$GIT_REF" = "refs/heads/main" ]; then
+                  echo "prod=true" >> "$GITHUB_OUTPUT"
+                else
+                  echo "::notice::Branch ${GIT_REF#refs/heads/} walks its own journeys against production. Failures here are not production faults, so no incident opens."
+                fi ;;
             esac
           fi
       - name: Walk the journeys
@@ -123,7 +130,7 @@ jobs:
           retention-days: 14
       - name: Say why a failed non-production run opened no incident
         if: failure() && steps.site.outputs.base != '' && steps.site.outputs.prod != 'true'
-        run: echo "::notice::Journeys failed against ${{ steps.site.outputs.base }}, which is not production, so no incident was opened. See the journeys artifact."
+        run: echo "::notice::Journeys failed against ${{ steps.site.outputs.base }} from ${{ github.ref_name }}, which is not main's code on the production site, so no incident was opened. See the journeys artifact."
       - name: Open an incident when production breaks a journey
         if: failure() && steps.site.outputs.prod == 'true'
         env:

@@ -104,6 +104,13 @@ export function searchRankToScore(
 export { ageMultiplier } from "@/lib/players/age-curve";
 
 /**
+ * The age term the rubrics apply to a dynasty value: no discount before
+ * the peak shelf (the market prior already prices youth), the canonical
+ * curve from the shelf on. See `dynastyAgeMultiplier` (issue #917).
+ */
+export { dynastyAgeMultiplier, isPrePeak } from "@/lib/players/age-curve";
+
+/**
  * Variance band from base point estimate + position-specific width +
  * additive band modifiers from rubrics. Total band width is clamped
  * to [6, 40] points to keep the UI signal meaningful.

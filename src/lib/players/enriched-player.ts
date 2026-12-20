@@ -39,6 +39,7 @@ import {
   humanize,
   resolvePlayers,
   type HumanPlayer,
+  type NflRoomPlayer,
 } from "@/lib/players/cache";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 import {
@@ -191,6 +192,13 @@ export type EnrichedPlayerOptions = {
    */
   rosterContext?: HumanPlayer[];
   /**
+   * Every NFL player with a depth-chart slot (`nflRoomContext`). The rookie
+   * card counts the established players in his NFL room from this, the same
+   * count in every league (#797). Absent = the rookie room falls back to
+   * `rosterContext`.
+   */
+  nflRoomContext?: NflRoomPlayer[];
+  /**
    * FantasyCalc format args used to fetch `valueMap` when no map / lookup
    * is provided. Optional: when absent and no other value source is set,
    * `value` resolves to null with a `not_provided` flag.
@@ -217,10 +225,10 @@ const SKILL_POSITIONS: ReadonlySet<Position> = new Set([
 ]);
 
 /** Build a (team:position) -> HumanPlayer[] index from a league-wide roster. */
-function buildTeamPosIndex(
-  rosterContext: HumanPlayer[],
-): Map<string, HumanPlayer[]> {
-  const out = new Map<string, HumanPlayer[]>();
+function buildTeamPosIndex<T extends HumanPlayer>(
+  rosterContext: T[],
+): Map<string, T[]> {
+  const out = new Map<string, T[]>();
   for (const p of rosterContext) {
     if (!p.team || !p.position) continue;
     const key = `${p.team}:${p.position.toUpperCase()}`;
@@ -357,6 +365,9 @@ export async function resolveEnrichedPlayers(
   const teamPosIndex = args.rosterContext
     ? buildTeamPosIndex(args.rosterContext)
     : null;
+  const nflRoomIndex = args.nflRoomContext
+    ? buildTeamPosIndex(args.nflRoomContext)
+    : null;
 
   for (const id of ids) {
     const sp = playersMap.get(id);
@@ -464,6 +475,10 @@ export async function resolveEnrichedPlayers(
             teamPosIndex.get(`${human.team ?? ""}:${position}`) ?? []
           ).filter((p) => p.id !== human.id)
         : [];
+      const roomAll = nflRoomIndex ? (nflRoomIndex.get(`${human.team ?? ""}:${position}`) ?? []) : null;
+      const nflRoom = roomAll ? roomAll.filter((p) => p.id !== human.id) : null;
+      // His own depth slot, so the room counts only the players ahead of him (#797).
+      const nflDepthOrder = roomAll ? (roomAll.find((p) => p.id === human.id)?.depthOrder ?? null) : null;
       const prevStat = args.prevSeasonStats?.get(id);
       const prevPrevStat = args.prevPrevSeasonStats?.get(id);
       const career = args.careerUsage?.get(id);
@@ -478,6 +493,8 @@ export async function resolveEnrichedPlayers(
       inflectionInputs = buildInflectionInputsFromHumanPlayer({
         player: human,
         sameTeamSamePosition,
+        nflRoom,
+        nflDepthOrder,
         prevSeasonCarries: prevStat?.carries ?? null,
         prevSeasonTargets: prevStat?.targets ?? null,
         prevPrevSeasonCarries: prevPrevStat?.carries ?? null,

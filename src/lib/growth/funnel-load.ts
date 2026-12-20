@@ -64,21 +64,23 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
 const EVENT_COLUMNS = "created_at, event, outcome, visit_id, utm_campaign, utm_content";
 
 /**
- * Funnel rows since `since`, with the device columns when migration 0023 is
- * applied and without them until then (the report then reads the device
- * columns as 0 rather than failing the whole count).
+ * Funnel rows since `since`, with the newest columns the database has: the
+ * dynasty tag (migration 0026), the device columns (0023), then neither. A
+ * missing column reads as untagged or 0 rather than failing the whole count.
  */
 export async function loadEvents(admin: Admin, since: string) {
   const read = (cols: string) =>
     fetchAll<FunnelEventRow>((a, b) =>
       admin.from("funnel_events").select(cols).gte("created_at", since).order("created_at").range(a, b),
     );
-  try {
-    return await read(`${EVENT_COLUMNS}, device, in_app`);
-  } catch (err) {
-    if (!isSchemaBehindError(err)) throw err;
-    return read(EVENT_COLUMNS);
+  for (const cols of [`${EVENT_COLUMNS}, device, in_app, dynasty`, `${EVENT_COLUMNS}, device, in_app`]) {
+    try {
+      return await read(cols);
+    } catch (err) {
+      if (!isSchemaBehindError(err)) throw err;
+    }
   }
+  return read(EVENT_COLUMNS);
 }
 
 export function loadCoach(admin: Admin, since: string) {

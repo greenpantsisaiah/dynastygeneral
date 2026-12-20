@@ -22,7 +22,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { askThem, scoutAngles, theyNeed, type ScoutPiece, type ScoutRoster } from "../src/lib/scout/angles";
+import { askThem, MAX_PIECE_OPPONENTS, scoutAngles, theyNeed, type ScoutPiece, type ScoutRoster } from "../src/lib/scout/angles";
 import type { TeamBuild } from "../src/lib/strategy/build/bands";
 
 let passed = 0;
@@ -117,6 +117,14 @@ async function main() {
     const fair = 1 / s.totalTeams;
     const bad = teams.filter((t) => t.titlePct != null && t.titlePct >= fair && (t.plan === "tank" || t.plan === "teardown" || t.plan === "rebuilder"));
     check(`${s.leagueName}: no title-race team reads as a sell-off`, bad.length === 0, bad.map((t) => `${t.label} ${t.plan}`).join(", "));
+    // QA 2026-12-19 (12 Man.): a plan the ranks alone would not give (a 4th in
+    // roster value on Win-now push, a 5th on Patient build) says on its card
+    // that this season set it, in the third person, so the card never
+    // contradicts the plan definitions /team-type just printed.
+    const half = Math.ceil(s.totalTeams / 2);
+    const offRanks = teams.filter((t) => !t.isMe && t.valueRank != null && (((t.plan === "contender" || t.plan === "win_now") && t.valueRank > 3) || ((t.plan === "rebuilder" || t.plan === "teardown") && t.valueRank <= half)));
+    check(`${s.leagueName}: every off-ranks opponent plan names the season that set it`, offRanks.every((t) => !!t.planSeason), offRanks.filter((t) => !t.planSeason).map((t) => `${t.label} ${t.plan} ${t.valueRank}`).join(", "));
+    check(`${s.leagueName}: no opponent season note says "you"`, teams.every((t) => !t.planSeason || !/\byou\b/i.test(t.planSeason)));
     // Every angle is backed by its fact.
     const myB = meT?.build;
     let grounded = true;
@@ -131,6 +139,18 @@ async function main() {
     // design-qa on #592: no sentence repeats across cards, and every plan line names a player.
     const texts = teams.flatMap((t) => t.angles.map((a) => a.text));
     check(`${s.leagueName}: no angle sentence appears on two cards`, new Set(texts).size === texts.length, texts.filter((x, i) => texts.indexOf(x) !== i).join(" | "));
+    // #867 (12 Man., Dec 20): Brenton Strange pitched to five of eleven opponents, three times to mid-pack TE rooms.
+    // Numbers stripped, so "6th of 12" vs "8th of 12" still reads as the same sentence.
+    const bare = texts.map((x) => x.replace(/\d+(st|nd|rd|th)?/g, "#"));
+    check(`${s.leagueName}: no angle sentence repeats with its numbers stripped`, new Set(bare).size === bare.length, bare.filter((x, i) => bare.indexOf(x) !== i).join(" | "));
+    const mineNamed = new Map<string, number>();
+    for (const t of teams.filter((x) => !x.isMe)) for (const a of t.angles) if (a.mine && a.player) mineNamed.set(a.player, (mineNamed.get(a.player) ?? 0) + 1);
+    const over = [...mineNamed].filter(([, c]) => c > MAX_PIECE_OPPONENTS);
+    check(`${s.leagueName}: none of your players is offered on more than ${MAX_PIECE_OPPONENTS} cards`, over.length === 0, over.map(([p, c]) => `${p} x${c}`).join(", "));
+    const bestOver = [...mineNamed.keys()].filter((p) => s.best.filter((b) => b.text.includes(`offer ${p}`)).length > MAX_PIECE_OPPONENTS);
+    check(`${s.leagueName}: the best-angles line offers no player more than ${MAX_PIECE_OPPONENTS} times`, bestOver.length === 0, bestOver.join(", "));
+    const midBuy = teams.filter((x) => !x.isMe && x.build).flatMap((t) => t.angles.filter((a) => a.kind === "plan" && a.mine && a.pos && t.build!.rooms[a.pos].rank <= s.totalTeams / 2).map((a) => `${t.label} ${a.pos} ${t.build!.rooms[a.pos!].rank}`));
+    check(`${s.leagueName}: no buyer plan line pitches into a top-half room`, midBuy.length === 0, midBuy.join(", "));
     check(`${s.leagueName}: every plan line names a player`, teams.every((t) => t.angles.filter((a) => a.kind === "plan").every((a) => !!a.player && a.text.includes(a.player))));
     check(`${s.leagueName}: no "No direction yet" line`, !texts.some((x) => /No direction yet/.test(x)));
     const roomAngles = teams.some((t) => t.angles.some((a) => a.kind !== "plan"));
@@ -147,6 +167,7 @@ async function main() {
     .join("");
   check("no engine ids on the page", !/\b(rebuilder|win_now|they_need|ask_them|best_ball|title_pct)\b/.test(html.replace(/id="[^"]*"/g, "")));
   check("no em dashes", !html.includes("\u2014"));
+  check("opponent season notes render on their cards", scouts.flatMap((s) => s.teams).filter((t) => t.planSeason).every((t) => html.includes(t.planSeason!.replace(/'/g, "&#x27;"))));
   check("closed windows label the odds as this season's", scouts.filter((x) => x.trade.open === false && x.teams.some((t) => t.titlePct != null)).every((x) => html.includes("this season")));
   check("every card links from the grid", scouts.every((s) => s.teams.filter((t) => t.build).every((t) => html.includes(`href="#team-${t.rosterId}"`))));
 
@@ -186,7 +207,23 @@ async function main() {
   check("the result page keeps the ad's utm tags on its links", page.includes("keepUtm(sp"));
   {
     const ask = readFileSync("src/components/scout/scout-email-ask.tsx", "utf8");
-    check("the email ask shows both samples before the form", page.includes("<ScoutEmailAsk") && ask.includes("<SampleWeekResults />") && ask.includes("<SampleGameDay />") && ask.indexOf("<SampleGameDay />") < ask.indexOf("<BriefSignupForm"));
+    check("the email ask shows both samples before the form", page.includes("<ScoutEmailAsk") && ask.includes("<SampleWeekResults />") && ask.includes("<SampleGameDay />") && ask.indexOf("<SampleGameDay />") < ask.lastIndexOf("<BriefSignupForm"));
+    // #881: after the regular season Game Day stops and only dynasty and keeper leagues get the
+    // Tuesday offseason brief, so the offseason ask sells that brief alone, in the homepage's words.
+    const { ScoutEmailAsk } = await import("../src/components/scout/scout-email-ask");
+    const sl = await import("../src/lib/landing/season-lead");
+    const { GAME_DAY_WEEKDAY } = await import("../src/lib/email/brief-schedule");
+    const off = renderToStaticMarkup(<ScoutEmailAsk username="izzydabomb" priceTag="$10" season="offseason" />);
+    const on = renderToStaticMarkup(<ScoutEmailAsk username="izzydabomb" priceTag="$10" />);
+    const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, " ");
+    check("offseason ask: no game-day email, no week table", !/game-day|game day|lineup email|What happened to each of your teams|Who to root for/i.test(text(off)) && !text(off).includes(` ${GAME_DAY_WEEKDAY} `), text(off).slice(0, 300));
+    check("offseason ask: the homepage's offseason brief lines, word for word (C-077)", [sl.OFFSEASON_BRIEF_KICKER, sl.OFFSEASON_BRIEF_HEADING, ...sl.OFFSEASON_BRIEF_LINES.flatMap((l) => [l.title, l.line])].every((w) => text(off).includes(w)));
+    check("offseason ask: the line under the field is the offseason one", text(off).includes(sl.EMAIL_USE.offseason) && !text(off).includes(sl.EMAIL_USE.in_season));
+    check("in-season ask unchanged: both perks and the in-season email line", text(on).includes("Who to root for and against") && text(on).includes(sl.EMAIL_USE.in_season));
+    check("the result page reads the homepage's season on the same Sleeper state", /<ScoutEmailAsk [^>]*season=\{landingReadFor\(nfl, flagOn\("landing_season_lead", "homepage"\)\)\.season\}/.test(page));
+    check("offseason ask leads with C-058's promise: every league opens", text(off).includes(copy.SCOUT_EMAIL_OPENS) && text(off).indexOf(copy.SCOUT_EMAIL_OPENS) < text(off).indexOf(sl.OFFSEASON_BRIEF_LINES[0].title) && copy.scoutEmailAsk("Saturday").startsWith(copy.SCOUT_EMAIL_OPENS));
+    check("the render script reads the page's season, so --season-type=post renders the offseason ask", /<ScoutEmailAsk [^>]*season=\{landingReadFor\(\{ season_type: seasonType, week: nflWeek \}, true\)\.season\}/.test(readFileSync("scripts/render-league-scout.tsx", "utf8")));
+    check("the homepage section reads the same offseason list", readFileSync("src/components/landing/brief-sections.tsx", "utf8").includes("OFFSEASON_BRIEF_LINES.map"));
   }
   check("the landing button names where it lands", copy.SCOUT_BUTTON === "Scout my league" && readFileSync("src/components/scout/scout-username-form.tsx", "utf8").includes("/my-league/"));
 

@@ -17,8 +17,10 @@ export const SCOUT_BUTTON = "Scout my league";
 
 export const SCOUT_EMAIL_HEADING = "Free with your email: every league, every week.";
 /** `weekday` is GAME_DAY_WEEKDAY (brief-schedule.ts), the day the lineup email goes out. */
+/** C-058's first sentence; the offseason ask leads with it too (design-qa on #931). */
+export const SCOUT_EMAIL_OPENS = "Add your email and every league you're in opens.";
 export function scoutEmailAsk(weekday: string): string {
-  return `Add your email and every league you're in opens. During the season you also get two emails: the brief on Tuesday and the game-day email on ${weekday}.`;
+  return `${SCOUT_EMAIL_OPENS} During the season you also get two emails: the brief on Tuesday and the game-day email on ${weekday}.`;
 }
 /**
  * What the two emails bring, each shown with its sample (Isaiah 2026-12-10:

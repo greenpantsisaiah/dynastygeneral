@@ -17,7 +17,6 @@ import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { buildLineupLanding } from "@/lib/email/game-day/landing";
 import { LineupLandingView } from "@/components/lineup/lineup-landing";
 import { getOptionalUser } from "@/lib/auth/session";
-import { flagOn } from "@/lib/flags/server";
 import { recordEmailClick } from "@/lib/growth/product-events";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +35,7 @@ export default async function LineupPage({ params, searchParams }: { params: Pro
   // signed-in reader. Fire-and-forget; a session read failure never blocks the page.
   if (src) {
     const viewer = await getOptionalUser().catch(() => null);
-    if (viewer) recordEmailClick({ userId: viewer.id, leagueId, src, enabled: flagOn("product_events", viewer.id) });
+    if (viewer) recordEmailClick({ userId: viewer.id, leagueId, src });
   }
   const rate = await checkRateLimit("lineup-page", clientIpFromHeaders(await headers()));
   if (!rate.allowed) {

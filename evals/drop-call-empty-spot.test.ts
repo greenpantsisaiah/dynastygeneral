@@ -47,16 +47,27 @@ const HILL = byName("Justice Hill");
 const LOVELAND = byName("Colston Loveland");
 const RUDOLPH = byName("Mason Rudolph");
 const FREIERMUTH = byName("Pat Freiermuth");
-// The snapshot has moved on since Dec 7: McMillan was dropped and Rudolph was added. Rebuild the Dec 7 roster
-// from the live one: Rudolph back on waivers, McMillan back on the bench.
-check("fixture: Randall and Rudolph are on the real 12 Man. roster, McMillan is a known player", !!me.players?.includes(RANDALL) && !!me.players?.includes(RUDOLPH) && !!fx.players[MCMILLAN]);
+// The live roster keeps moving (Dec 7 to 15: McMillan dropped, Rudolph added; Dec 15 to 19: Rudolph dropped,
+// Josh Cuevas added), so the case pins the roster as captured on Dec 15, by name, and resolves each name through
+// the snapshot's players blob. A weekly refresh can no longer break the scenario; it still checks that every
+// player is a known Sleeper player. Run below puts Rudolph back on waivers and McMillan back on the bench (Dec 7).
+const DEC15_ROSTER = [
+  "Michael Penix Jr.", "Jayden Daniels", "Jonathon Brooks", "Jayden Higgins", "Ollie Gordon II", "Tory Horton",
+  "Colston Loveland", "Shedeur Sanders", "Jaylin Noel", "Tyler Shough", "Konata Mumpfield", "Elijah Sarratt",
+  "Carnell Tate", "Malachi Fields", "Caleb Douglas", "Adam Randall", "Emmett Johnson", "Josh Cameron",
+  "Saquon Barkley", "Mason Rudolph", "Justice Hill", "George Pickens", "Greg Dulcich", "Brenton Strange",
+];
+const rosterIds = DEC15_ROSTER.map(byName);
+check("fixture: every player on the Dec 15 12 Man. roster, and McMillan, is a known player", rosterIds.every((id) => !!id && !!fx.players[id]) && !!fx.players[MCMILLAN], DEC15_ROSTER.filter((_, i) => !rosterIds[i]).join(", "));
 
-const reserve = me.reserve ?? [];
-const taxi = me.taxi ?? [];
+// Reserve and taxi as captured on Dec 15 (ids), for the same reason the roster is pinned.
+const reserve = ["12484", "12536"];
+const taxi = ["12497", "12524", "13268"];
+void me;
 const starterReqs = { QB: 2, RB: 2, WR: 3, TE: 1 };
 
 function run(opts: { withRandall: boolean; out: Set<string>; rudolphRostered?: boolean }) {
-  const myIds = [...(me.players ?? []).filter((id) => (opts.rudolphRostered || id !== RUDOLPH) && (opts.withRandall || id !== RANDALL)), MCMILLAN];
+  const myIds = [...rosterIds.filter((id) => (opts.rudolphRostered || id !== RUDOLPH) && (opts.withRandall || id !== RANDALL)), MCMILLAN];
   const active = myIds.filter((id) => !reserve.includes(id) && !taxi.includes(id)).length;
   const fact = (id: string): WaiverPlayerFact | undefined => {
     const p = fx.players[id];
@@ -89,7 +100,7 @@ check("the claim fills the empty QB spot", qb?.add.id === RUDOLPH && qb.reasonKi
 check("McMillan is the drop (lowest value, roster full)", qb?.drop?.id === MCMILLAN, qb?.drop?.name);
 check(
   "the card names his projection and the empty spot",
-  !!qb && /Jalen McMillan is the lowest-value player on your 12 Man\. bench \(6 value points\)\. He is projected for 7\.2 points a week, but a QB spot in your lineup is empty, and an empty spot scores 0\./.test(claimDrop(qb)),
+  !!qb && /Jalen McMillan \(6 value points\) is your lowest-value bench player in 12 Man\. He is projected for 7\.2 points a week over the next 2 weeks, but a QB spot in your lineup is empty, and an empty spot scores 0\./.test(claimDrop(qb)),
   qb ? claimDrop(qb) : "",
 );
 const coach = dropCandidates({ myPlayerIds: qbHole.myIds, reserveIds: reserve, taxiIds: taxi, starterReqs, facts: qbHole.fact, valueOf: qbHole.valueOf, projectedOf: qbHole.projectedOf, addValue: 10 }).candidates;

@@ -46,7 +46,7 @@ const AGING_QB_COMPARATORS = stripSource(AGING_QB_SOURCED);
 const POST_INJURY_COMPARATORS = stripSource(POST_INJURY_SOURCED);
 
 import { splitPcts } from "./split-pct";
-import { ordinal as ordinalOf, productionSplit, ROLE_SNAP_SHARE, SMALL_ROLE_SNAP_SHARE } from "./rookie-season";
+import { ordinal as ordinalOf, productionSplit, ROLE_SNAP_SHARE, seasonDecidedRead, seasonShortRead, SMALL_ROLE_SNAP_SHARE } from "./rookie-season";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -240,7 +240,7 @@ export function roomReadInSeason(
   const pct = `${Math.round(snapShare * 100)}%`;
   const pos = position === "QB" ? "QB" : position === "TE" ? "TE" : position === "RB" ? "RB" : "WR";
   const room =
-    ahead === 0 ? `no established ${pos} ahead` : `${ahead} established ${ahead === 1 ? pos : `${pos}s`} on the team`;
+    ahead === 0 ? `no established ${pos} ahead` : `${ahead} established ${ahead === 1 ? pos : `${pos}s`} ahead of him`;
   if (snapShare >= ROLE_SNAP_SHARE) {
     return {
       direction: "story_a",
@@ -256,7 +256,7 @@ export function roomReadInSeason(
       observation:
         ahead === 0
           ? `Plays ${pct} of snaps in his games with ${room}; he has not won the job.`
-          : `Plays ${pct} of snaps in his games behind ${room}; the room is holding him back.`,
+          : `Plays ${pct} of snaps in his games with ${room}; the room is holding him back.`,
     };
   }
   return {
@@ -765,12 +765,24 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     });
   }
 
-  const established = p.same_team_same_position.filter(
-    (other) =>
-      other.player_id !== p.player_id &&
-      other.years_exp != null &&
-      other.years_exp >= 1,
-  );
+  // The NFL room, one count in every league (#797); the league's rosters only
+  // when no depth-chart read reached the card.
+  // On the NFL chart only players ahead of him (lower depth order) who can
+  // play count: not IR / PUP / Out / Inactive (design-qa on #933).
+  const myDepth = p.nfl_depth_order ?? null;
+  const established = p.nfl_room
+    ? p.nfl_room.filter(
+        (other) =>
+          other.player_id !== p.player_id &&
+          other.years_exp != null &&
+          other.years_exp >= 1 &&
+          !(other.injury_status && UNAVAILABLE_STATUSES.has(other.injury_status)) &&
+          other.status !== "Inactive" &&
+          (myDepth == null || (other.depth_chart_order != null && other.depth_chart_order < myDepth)),
+      )
+    : p.same_team_same_position.filter(
+        (other) => other.player_id !== p.player_id && other.years_exp != null && other.years_exp >= 1,
+      );
   const { direction, observation } = roomRead(p.position, established.length);
   signals.push({
     name: "Position-room saturation",
@@ -835,14 +847,15 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       name: "This season's production",
       description: "Points a game against this league's startable line at his position, and his place among its rostered rookies.",
       confidence: "partial",
-      direction: prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
+      // A decided season points at no story: the observation says where it ended (#797).
+      direction: prod.decided || prod.short ? "neutral" : prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
       observation:
         season.games_played <= 0 || season.ppg == null
-          ? (season.games_left ?? 0) >= 3
-            ? "No games played yet this season."
-            : `No games played this season, so his season cannot reach the 3 games a breakout needs${season.line_ppg != null && season.line_slots != null ? ` (startable line ${fmt1(season.line_ppg)}, the ${ordinalOf(season.line_slots)} best rostered ${p.position})` : ""}.`
+          ? // One reach rule with the read (prod.decided); the stat line already says no games (design-qa on #933).
+            `${prod.decided ? "Too few weeks left to reach the 3 games a read needs" : "No games to set against the line yet"}${season.line_ppg != null && season.line_slots != null ? ` (startable line ${fmt1(season.line_ppg)}, the ${ordinalOf(season.line_slots)} best rostered ${p.position})` : ""}.`
           : season.rank_line
-            ? `${season.rank_line}${lineText}.`
+            ? // A decided card's lead already states points against the line (design-qa on #933).
+              `${season.rank_line}${prod.decided ? "" : lineText}.`
             : `${fmt1(season.ppg)} ${season.scoring_label} points a game${lineText.replace(/^; [\d.]+/, "")}.`,
     });
   }
@@ -850,7 +863,8 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   const pB = 1 - pA;
   // Comparators are keyed by the rookie's own position and draft tier; a
   // position or tier with none curated shows none (never the WR list).
-  const rookieComps = compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
+  // A decided season is no breakout-or-bust race: no examples of one (#797).
+  const rookieComps = prod?.decided || prod?.short ? [] : compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
   const preSplit = splitPcts(pre.pA, pre.pB);
   const nowSplit = splitPcts(pA, pB);
   const inSeasonRead = season
@@ -860,7 +874,19 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
         rank_line: season.rank_line,
         preseason_read: `Preseason read: ${preSplit.a}% Year-1 breakout, ${preSplit.b}% slow start / bust.`,
         current_read: prod
-          ? `Read now, counting his season: ${nowSplit.a}% Year-1 breakout, ${nowSplit.b}% slow start / bust.`
+          ? prod.decided
+            ? seasonDecidedRead({
+                gamesPlayed: season.games_played,
+                ppg: season.ppg,
+                line: season.line_ppg,
+                lineSlots: season.line_slots,
+                position: p.position,
+                why: p.injury_status && UNAVAILABLE_STATUSES.has(p.injury_status) ? statusPhrase(p.injury_status) : null,
+                gamesLeft: season.weeks_left ?? season.games_left ?? 0,
+              })
+            : prod.short
+              ? seasonShortRead({ gamesPlayed: season.games_played, weeksLeft: season.weeks_left ?? 0 })
+              : `Read now, counting his season: ${nowSplit.a}% Year-1 breakout, ${nowSplit.b}% slow start / bust.`
           : null,
       }
     : undefined;
@@ -869,15 +895,17 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       window: "rookie_debut",
       story_a_label: "Year-1 breakout",
       story_b_label: "Slow start / bust",
-      p_story_a: round2(pA),
-      p_story_b: round2(pB),
+      // A decided season carries no odds anywhere it is read (#797).
+      p_story_a: prod?.decided || prod?.short ? null : round2(pA),
+      p_story_b: prod?.decided || prod?.short ? null : round2(pB),
+      ...(prod?.decided ? { season_decided: true } : prod?.short ? { season_short: true } : {}),
       confidence_summary: confidenceSummary(signals, { hideMissing: true }),
       signals,
       comparators: rookieComps,
       comparator_group: rookieGroupLabel(p.position, p.draft_pick_overall),
       in_season_read: inSeasonRead,
       headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read}`,
-      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
+      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read}${prod?.decided ? "" : prod?.short ? " What would change the read: him getting on the field." : " What would change the read: a change in his snap share or target volume."}`,
     };
   }
   return {

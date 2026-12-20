@@ -908,6 +908,75 @@ const JOURNEYS = [
       return problems;
     },
   },
+  {
+    id: "team-type-ad-lands",
+    pillar: "marketing-site",
+    story: "A dynasty manager taps a 'What kind of dynasty team do you have?' ad, types a Sleeper username on /team-type, and lands on their own team's card with what its build means (2026-12-19).",
+    async run(page) {
+      const problems = [];
+      // Team-type ads run on Meta too: walk it in Facebook's in-app browser (Dec 20: 338 of 349 scout-ad visits).
+      await page.setExtraHTTPHeaders({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 [FBAN/FBIOS;FBAV/490.0.0.38.109;FBBV/668164390;FBDV/iPhone15,3;FBMD/iPhone;FBSN/iOS;FBSV/18.1;FBSS/3;FBLC/en_US]" });
+      await open(page, "/team-type?utm_source=journey&utm_campaign=team-type-check&utm_content=nine", { waitUntil: "load", timeout: 60_000 });
+      const b0 = await built(page);
+      if (b0) problems.push(`/team-type: ${b0}`);
+      const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+      if (!/What kind of dynasty team/.test(h1)) problems.push(`/team-type headline reads "${h1}"`);
+      const builds = await page.locator('[data-testid="nine-builds"] [data-build]').count();
+      if (builds !== 9) problems.push(`/team-type shows ${builds} builds, not 9`);
+      const p0 = await noHorizontalScroll(page);
+      if (p0) problems.push(`/team-type: ${p0}`);
+      await page.waitForFunction(() => { const f = document.querySelector("form"); return !!f && Object.keys(f).some((k) => k.startsWith("__reactProps")); }, null, { timeout: 30_000 });
+      const form = page.locator("form").first();
+      const button = form.locator("button[type=submit]");
+      // The button sits inside the first screen: an ad visitor never scrolls to find it.
+      const box = await button.boundingBox();
+      const vh = page.viewportSize().height;
+      if (!box || box.y + box.height > vh) problems.push(`the button is not inside the first screen (bottom ${box ? Math.round(box.y + box.height) : "none"} of ${vh})`);
+      await form.locator("input[name=username]").fill(USER);
+      await Promise.all([page.waitForURL(/\/my-league\/[^/?]+/, { waitUntil: "commit", timeout: 30_000 }).catch(() => {}), button.click()]);
+      await page.waitForSelector('[data-testid="build-meaning"]', { timeout: 45_000 }).catch(() => {});
+      const b = await built(page);
+      if (b) problems.push(`/my-league/${USER}: ${b}`);
+      const means = await page.locator('[data-testid="build-meaning"]').count();
+      if (means !== 1) problems.push(`the scouted league shows ${means} "What it means" blocks, not 1 on your own card`);
+      const url = new URL(page.url());
+      if (url.hash !== "#you") problems.push(`the result opened at "${url.hash}", not at your own team`);
+      if (!(await page.locator("#you").count())) problems.push("no #you anchor on the scouted league");
+      if (url.searchParams.get("utm_campaign") !== "team-type-check") problems.push("utm tags dropped on the way to the scouted league");
+      for (const check of [noHorizontalScroll, noErrorBoundary]) {
+        const p = await check(page);
+        if (p) problems.push(p);
+      }
+      return problems;
+    },
+  },
+  {
+    id: "scout-form-before-script",
+    pillar: "marketing-site",
+    phoneOnly: true,
+    story: "A manager on a slow phone in Instagram's in-app browser types a Sleeper username on /team-type and taps before the page's script has loaded (about 2 s on Slow 4G), and still lands on their own team with the ad's tags (Dec 20).",
+    async run(page) {
+      const problems = [];
+      await page.setExtraHTTPHeaders({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 360.0.0.30.109 (iPhone15,3; iOS 18_1; en_US; en; scale=3.00; 1290x2796)" });
+      // Hold the page's script back, so the form is the bare HTML a visitor taps before hydration.
+      const block = (route) => route.abort();
+      await page.route("**/_next/static/chunks/**", block);
+      await page.goto(url("/team-type?utm_source=journey&utm_campaign=before-script"), { waitUntil: "load", timeout: 60_000 });
+      const form = page.locator("form").first();
+      await form.locator("input[name=username]").fill(USER);
+      await page.unroute("**/_next/static/chunks/**", block);
+      await Promise.all([page.waitForURL(/\/my-league\/[^/?#]+/, { waitUntil: "commit", timeout: 30_000 }).catch(() => {}), form.locator("button[type=submit]").click()]);
+      const u = new URL(page.url());
+      if (u.pathname !== `/my-league/${encodeURIComponent(USER)}`) problems.push(`a tap before the script landed on ${u.pathname}${u.search}, not the scouted league`);
+      if (u.searchParams.get("utm_campaign") !== "before-script") problems.push("utm tags dropped on a tap before the script");
+      if (u.hash !== "#you") problems.push(`a tap before the script opened at "${u.hash}", not at your own team`);
+      const b = await built(page);
+      if (b) problems.push(`/my-league/${USER}: ${b}`);
+      const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+      if (!/, scouted\.$/.test(h1)) problems.push(`scouted page headline reads "${h1}"`);
+      return problems;
+    },
+  },
 ];
 
 (async () => {
