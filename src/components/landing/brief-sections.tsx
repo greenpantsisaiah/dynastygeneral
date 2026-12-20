@@ -106,6 +106,13 @@ export function TuesdaySection() {
             week&apos;s result and your playoff chance in each league, with
             the change since last Tuesday.
           </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            During the NFL season it also grades last week&apos;s game-day
+            lineup calls against the final scores. When a starting spot is
+            empty, or a starter is out and a free agent clears the bar, it
+            names the pickup and, when your roster is full, the player to
+            drop.
+          </p>
         </div>
         <SampleTradeCard />
       </div>
