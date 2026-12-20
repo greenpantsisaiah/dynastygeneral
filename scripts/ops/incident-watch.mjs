@@ -86,7 +86,10 @@ const BAD_MARKERS = [
 ];
 
 // Max hours between clean runs before a cron counts as stopped.
-const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 3 };
+// "incident-watch" is this script's own stamp (end of main): a gap over 2 hours
+// means GitHub dropped the schedule and the Vercel kick did not cover it
+// (issue #522, src/lib/ops/watch-kick.ts). "incident-watch-kick" is that kick.
+const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 3, "incident-watch": 2, "incident-watch-kick": 3 };
 
 // Red tier (docs/team/INCIDENTS.md): money, trust, or every-user impact.
 const RED_CRONS = new Set(["weekly-brief", "game-day"]);
@@ -270,7 +273,10 @@ async function main() {
     const last = log.cron[name];
     if (typeof last === "number" && Date.now() - last > maxH * 3_600_000) {
       const now = Date.now();
-      incidents.push({ fingerprint: fnv1a(`cron-stale|${name}`), source: "cron", key: name, message: `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`, context: "{}", count: 1, first_seen: last, last_seen: now, commit: "" });
+      const message = name === "incident-watch"
+        ? `[incident-watch:gap] the incident watch last ran ${fmtTime(last)} (allowed gap ${maxH}h): detection was off in between. Check the Vercel cron /api/cron/incident-watch and GH_WATCH_TOKEN.`
+        : `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`;
+      incidents.push({ fingerprint: fnv1a(`cron-stale|${name}`), source: "cron", key: name, message, context: "{}", count: 1, first_seen: last, last_seen: now, commit: "" });
     }
     console.log(`cron ${name}: last ok ${typeof last === "number" ? fmtTime(last) : "never stamped"}`);
   }
@@ -463,6 +469,19 @@ async function main() {
   const summary = `${incidents.length} incident(s) in the last ${WINDOW_HOURS}h window.\n${lines.join("\n")}`;
   console.log(summary);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `## Incident watch\n\n${log.note}\n\n${summary}\n`);
+  await stampRun();
+}
+
+// The watch's own heartbeat (issue #522): the Vercel kick dedupes on it and
+// the next run flags a gap over 2 hours. A dry run does not count as a run.
+async function stampRun() {
+  if (DRY || !HEALTH_TOKEN) return;
+  try {
+    const res = await fetchT(`${PROD_URL}/api/ops/incidents`, { method: "POST", headers: { authorization: `Bearer ${HEALTH_TOKEN}` } });
+    console.log(`watch heartbeat: ${res.ok ? "stamped" : `POST /api/ops/incidents returned ${res.status}`}`);
+  } catch (err) {
+    console.log(`watch heartbeat not stamped: ${err?.message ?? err}`);
+  }
 }
 
 main().catch((err) => {
