@@ -716,7 +716,9 @@ function weekHtml(m: TradeDeskModel, appUrl: string, fold = false): string {
       return `<tr>${td(`<div style="font:${quiet ? 400 : 600} 13px/1.3 ${SANS};color:${quiet ? C.ink2 : C.ink};">${esc(l.leagueName)}</div><div style="font:11px ${SANS};color:${C.mute};">${KIND_LABEL[l.kind]}${rec ? ` · <span style="white-space:nowrap;">${rec}</span>` : ""}</div>`)}${td(resultCell(l), `font:600 13px ${SANS};color:${C.ink2};white-space:nowrap;`)}${td(playoffCell(l))}${anyRecs ? `<td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};">${recsCell(m.recsByLeague[l.leagueId] ?? 0, leagueHref(appUrl, m, l.leagueId))}</td>` : ""}</tr>`;
     })
     .join("");
-  const notes = m.leagues.filter((l) => !l.week && !l.playoff && l.note).map((l) => `${esc(l.leagueName)}: ${esc(l.note!)}`);
+  // A league with no read says why, with or without a week row (design-qa on #895: a no-roster league has a 0-0 week).
+  // "In 12 Man., no read ..." never puts a colon after a league name that ends in "." (#829 lint).
+  const notes = m.leagues.filter((l) => !l.verdict && !l.playoff && l.note).map((l) => `In ${esc(l.leagueName.trim())}, ${esc(l.note!.charAt(0).toLowerCase() + l.note!.slice(1))}`);
   const swing = biggestSwing(m);
   return card(`${kicker(`Week ${m.resultsWeek} ${acrossLeagues(m.leagues.map((l) => l.leagueName))}`)}
 ${(playoffHeadline(m) ?? weekHeadline(m)) ? h(esc((playoffHeadline(m) ?? weekHeadline(m))!), 20, 8) : ""}
@@ -1225,7 +1227,7 @@ function weekText(m: TradeDeskModel, appUrl: string, fold = false): string[] {
       out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${pres ? `${pres}. ` : ""}${playoffRowLine(l)}`);
       continue;
     }
-    out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${res}, ${po}${recs ? `, ${plural(recs, "trade")} worth trying` : ""}${!w && l.note ? `. ${l.note}` : ""}`);
+    out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${res}, ${po}${recs ? `, ${plural(recs, "trade")} worth trying` : ""}${!l.verdict && !l.playoff && l.note ? `. ${l.note}` : ""}`);
   }
   if (quietRows.length) {
     out.push(`  ${QUIET_LEAGUES_LABEL(quietRows.length)}`);

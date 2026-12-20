@@ -397,6 +397,7 @@ export const PILLARS: Pillar[] = [
       "src/lib/email/audience*.ts",
       "src/lib/email/holds.ts",
       "src/lib/email/held-ledger.ts",
+      "src/lib/email/render-drift.ts",
       "src/lib/email/lint-policy.ts",
       "src/lib/email/unsubscribe.ts",
       "src/lib/email/subscriptions.ts",

@@ -582,6 +582,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: one verdict object feeds the hub card, Coach, and the weekly email. The results week (which week just finished) is `lastCompletedWeek`, resolved inside `loadContendOrSellVerdict` and returned as `resultsWeek`; surfaces label the call with that value, never `nflWeek - 1`. Locked by `evals/surface-parity.test.ts`. Voices are policies over the same registered facts; they may not cite a number that is not in `VoiceFacts`. Copy never implies a contender should overpay (`contender_premium@v1` is unknown).
 - **Anti-pattern**: a surface that re-runs the simulator with its own inputs, re-derives decay from age, or writes its own sell / push call. Consume the verdict.
 - **Bug class avoided**: board, Coach and email giving three different contend-or-sell answers for one roster.
+- **No read**: when the loader declines, its `reason` is a log string and never prints. `noReadNote(...)` (`verdict/load.ts`) is the reader's sentence, and it always names a fact (a roster count or a week). A league where no roster is the reader's logs `[<tag>:no-roster]`. Bug class: #883 (2026-12-19). "No read this week (regular season is over; playoff brackets are not simulated mid-bracket yet)." printed under seven leagues and held the brief lint. Locked by `evals/brief-no-read-note.test.ts` (real-league snapshot).
 
 ### Future rookie pick market value (trade asks)
 
@@ -724,6 +725,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: a test account's email starts "[Test]" and opens with a banner naming the account and Sleeper user; a duplicate is not sent. Consumers: weekly brief and game-day crons (mark + skip duplicates), welcome send (mark).
 - **Anti-pattern**: a content send that uses the rendered subject directly, or a second test-account filter. `evals/email-audience.test.ts` checks the three content sends.
 - **Bug class avoided**: 2026-12-08 Week 13 brief. Isaiah got six briefs in a minute, four to test aliases under customer subjects, and could not tell whether anything was wrong.
+
+### Email render drift (preview notice vs broadcast)
+
+- **Canonical**: `renderFingerprint` / `renderFingerprints` in `scripts/lib/render-fingerprint.cjs` (stamped at build by `next.config.ts` as `EMAIL_RENDER_FP_WEEKLY_BRIEF`, `EMAIL_RENDER_FP_GAME_DAY`, `EMAIL_RENDER_SHA`); `recordRenderStamp`, `checkRenderDrift`, `judgeRenderDrift` in `src/lib/email/render-drift.ts`.
+- **Returns**: a 16-hex hash of every local source file the email's cron route imports. A notice stores it per admin (`email_render:<email>:<version>:<slot>`). The broadcast compares and reports `render_drift` in the send report.
+- **Rule**: a different fingerprint logs `[email:render-drift]` (opens an incident) with the version, both stamps and the GitHub compare page, and the send still goes. A missing stamp in production logs `[email:render-stamp]`. Data never moves the fingerprint; only code does.
+- **Anti-pattern**: trusting the hand-set template version to say what rendered, or hashing the rendered HTML (scores and odds change between notice and send, so it would drift every week).
+- **Bug class avoided**: #696 (Tue Dec 15 brief). Seven render-changing PRs merged after the preview, under the same version, and nobody could tell. Locked by `evals/render-drift.test.ts`.
 
 ### Weekly brief send time (next brief day)
 
@@ -939,6 +948,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 - **Canonical**: `FANTASYCALC_URL`, `VALUES_CREDIT_TEXT`, `VALUES_CREDIT_PLAIN`, `valuesCreditHtml(color)` in `src/lib/attribution/values-credit.ts`
 - **Rule**: every page and email that shows a player value or a number built from one carries a visible "FantasyCalc" credit linking to fantasycalc.com, with at least one link outside login (the site footer, rendered on every page). FantasyCalc's terms (effective 2026-10-10) allow free use under 1,000 monthly active users on those conditions; at or above 1,000 needs written permission. Decision record: issue #360.
+- **Usage limit**: `countMau` / `mauLine` / `alertMau` in `src/lib/growth/fantasycalc-mau.ts` count real accounts active in the last 30 Central days (activity sets, `isInternalAccount` removed) against `FANTASYCALC_MAU_LIMIT` (1,000); the daily growth report prints "N of 1,000 FantasyCalc limit" and `[fantasycalc:mau]` opens an incident from 500, once a day (#583, `evals/fantasycalc-mau.test.ts`).
 - **Consumers**: the site footer (`components/landing/footer.tsx`), the weekly brief (`email/trade-desk/render.ts`), Game Day (`email/game-day/email.ts`), the welcome email (`email/welcome-brief.ts`).
 - **Anti-pattern**: a new email or value surface without the credit, or wording that implies FantasyCalc endorses Dynasty General.
 - **Bug class avoided**: 2026-12-03 checkout review found no credit anywhere while every value starts from FantasyCalc. Locked by checks in `evals/weekly-brief.test.ts`, `evals/game-day.test.ts`, `evals/welcome-brief.test.ts`.
