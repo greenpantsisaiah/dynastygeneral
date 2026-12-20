@@ -39,7 +39,7 @@ export const RELEASES: Release[] = [
     version: "2026-12-15",
     title: "A season plan for redraft and best ball, and title odds through the playoffs",
     summary:
-      "Redraft and best-ball teams get a plan for the season on the league page. /home keeps a title chance on every team still alive in the bracket, and waiver claims are checked against Sleeper's projections.",
+      "Redraft and best-ball teams get a plan for the season on the league page. /home keeps a title chance on every team still alive in the bracket, and waiver claims are checked against this week's expected points.",
     changes: [
       {
         tag: "SEASON PLAN",
@@ -51,7 +51,7 @@ export const RELEASES: Release[] = [
       },
       {
         tag: "WAIVERS",
-        text: "Unless a starting spot is empty, a free agent is called a lineup fix only when Sleeper projects him at least 2 points over the weakest player at his position in your lineup, with both numbers printed. Players drafted and later dropped are back in the free-agent pool.",
+        text: "Unless a starting spot is empty, a free agent is called a lineup fix only when the engine expects him to score at least 2 points more this week than the weakest starter he would replace, with both numbers printed. Players drafted and later dropped are back in the free-agent pool.",
       },
       {
         tag: "EMAILED CALLS",
