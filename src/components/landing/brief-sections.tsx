@@ -111,6 +111,49 @@ export function TuesdaySection() {
   );
 }
 
+/**
+ * The offseason brief (#808, shown in place of the game-day and Tuesday
+ * sections once Sleeper's season type is post or off). Each line is a field
+ * of `offseasonLeagueRead` / `composeOffseasonBrief` (src/lib/email/
+ * offseason-brief.ts): final record and place, the champion, your next 1st by
+ * final record and the 1sts you hold, the veterans to shop (`offseasonDrops`),
+ * the plan's move or hold. Game Day does not send outside the regular season,
+ * so nothing here names a weekday game email.
+ */
+export function OffseasonBriefSection() {
+  return (
+    <section className="border-b border-border-soft" data-section="offseason-brief">
+      <div className="mx-auto max-w-6xl px-6 py-16">
+        <Kicker>Tuesday, in the offseason</Kicker>
+        <h2 className="mt-2 max-w-2xl text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          Your dynasty and keeper leagues, one email a week.
+        </h2>
+        <ul className="mt-6 grid max-w-4xl gap-4 text-sm leading-relaxed text-muted md:grid-cols-2">
+          <li>
+            <span className="font-semibold text-foreground">How the season ended.</span>{" "}
+            Your final record and place in each league, and who won it.
+          </li>
+          <li>
+            <span className="font-semibold text-foreground">Your next 1st.</span>{" "}
+            Where your own next rookie 1st lands by final record, and the 1sts
+            you hold from other teams.
+          </li>
+          <li>
+            <span className="font-semibold text-foreground">Age watch.</span>{" "}
+            The veterans the age curve hits hardest by August, to shop when
+            your league&apos;s trades reopen.
+          </li>
+          <li>
+            <span className="font-semibold text-foreground">The plan.</span>{" "}
+            Each dynasty team&apos;s plan and the move or hold it calls for.
+            Redraft and best ball leagues get one wrap when the season ends.
+          </li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /** Closing nudge back to the one form at the top. */
 export function FinalCta() {
   return (

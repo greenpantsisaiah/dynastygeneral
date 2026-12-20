@@ -22,14 +22,17 @@ export function Hero({
   shortPhoneSub = false,
   arm = null,
   season = "in_season",
+  offseasonCard = season === "offseason",
 }: {
   shortPhoneSub?: boolean;
   /** Homepage message test arm (flag ad_message_test), from the ad's URL. */
   arm?: MessageArm | null;
   /** EXP-M4 (#808): in the offseason the email line and the lead sample are the offseason ones. */
   season?: LandingSeason;
+  /** The offseason card leads only while it renders on a reader's own league (C-062). */
+  offseasonCard?: boolean;
 }) {
-  if (arm) return <MessageArmHero arm={arm} season={season} />;
+  if (arm) return <MessageArmHero arm={arm} season={season} offseasonCard={offseasonCard} />;
   return (
     <section className="relative overflow-hidden border-b border-border-soft">
       <div className="absolute inset-0 bg-grid opacity-50" />
@@ -74,7 +77,7 @@ export function Hero({
           </div>
 
           <div className="lg:pl-2">
-            <LeadSample season={season} />
+            <LeadSample card={offseasonCard} />
           </div>
         </div>
       </div>
@@ -89,7 +92,7 @@ export function Hero({
  * issue #487). Everything except those two lines is the same on all three
  * arms: the ticker, the form, the button, the links and the sample teams.
  */
-function MessageArmHero({ arm, season }: { arm: MessageArm; season: LandingSeason }) {
+function MessageArmHero({ arm, season, offseasonCard }: { arm: MessageArm; season: LandingSeason; offseasonCard: boolean }) {
   return (
     <section className="relative overflow-hidden border-b border-border-soft" data-arm={arm.id}>
       <div className="absolute inset-0 bg-grid opacity-50" />
@@ -120,7 +123,7 @@ function MessageArmHero({ arm, season }: { arm: MessageArm; season: LandingSeaso
           </div>
 
           <div className="lg:pl-2">
-            <LeadSample season={season} />
+            <LeadSample card={offseasonCard} />
           </div>
         </div>
       </div>
@@ -128,7 +131,7 @@ function MessageArmHero({ arm, season }: { arm: MessageArm; season: LandingSeaso
   );
 }
 
-/** The right column: the in-season team tiles, or in the offseason the offseason card /offseason shows (C-062). */
-function LeadSample({ season }: { season: LandingSeason }) {
-  return season === "offseason" ? <SampleOffseason /> : <SampleTeams />;
+/** The right column: the in-season team tiles, or in the offseason the offseason card /offseason shows (C-062), while it renders. */
+function LeadSample({ card }: { card: boolean }) {
+  return card ? <SampleOffseason /> : <SampleTeams />;
 }

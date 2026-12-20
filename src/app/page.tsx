@@ -1,21 +1,10 @@
 import type { Metadata } from "next";
 import { SiteNav } from "@/components/site-nav";
-import { Hero } from "@/components/landing/hero";
-import {
-  AnalystsSection,
-  BuildsSection,
-  FinalCta,
-  GameDaySection,
-  HonestySection,
-  LeaguesSection,
-  TuesdaySection,
-} from "@/components/landing/brief-sections";
-import { Waitlist } from "@/components/landing/waitlist";
+import { HomeBody } from "@/components/landing/home-body";
 import { flagOn } from "@/lib/flags/server";
 import { priceLine } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { messageArmFor } from "@/lib/landing/message-test";
-import { FounderStoryPage } from "@/components/landing/founder-story";
 import { SITE_ORIGIN } from "@/lib/site-url";
 import { loadLandingSeason } from "@/lib/landing/season-lead-load";
 
@@ -67,7 +56,7 @@ export default async function HomePage({
   // Homepage message test (bet 1): only a visit from one of the test's ads
   // (utm_campaign msg-test-1 plus an arm in utm_content) changes the hero.
   const arm = flagOn("ad_message_test", "homepage") ? messageArmFor(await searchParams) : null;
-  // EXP-M4 (#808): after the regular season the email line and lead sample are the offseason ones.
+  // EXP-M4 (#808): after the regular season the email line, the body and the lead sample are the offseason ones.
   const season = await loadLandingSeason();
   return (
     <>
@@ -76,24 +65,7 @@ export default async function HomePage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <SiteNav />
-      {arm?.kind === "founder" ? (
-        // Arm D (Isaiah's bet, 2026-12-09): the founder-story page, same form and button.
-        <main className="flex-1">
-          <FounderStoryPage arm={arm} season={season} />
-        </main>
-      ) : (
-      <main className="flex-1">
-        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} arm={arm} season={season} />
-        <BuildsSection />
-        <GameDaySection />
-        <TuesdaySection />
-        <AnalystsSection />
-        <LeaguesSection />
-        <HonestySection />
-        <FinalCta />
-        <Waitlist />
-      </main>
-      )}
+      <HomeBody arm={arm} read={season} shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} />
     </>
   );
 }

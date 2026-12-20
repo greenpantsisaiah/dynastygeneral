@@ -5,6 +5,7 @@ import { BriefSignupForm } from "@/components/landing/brief-signup-form";
 import type { LandingSeason } from "@/lib/landing/season-lead";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
+import { SampleOffseason } from "@/components/landing/sample-offseason";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { MESSAGE_TEST_BUTTON, type MessageArm } from "@/lib/landing/message-test";
@@ -12,7 +13,7 @@ import {
   AGE_CHART_CAPTION,
   FOUNDER_FINAL,
   FOUNDER_KICKER,
-  FOUNDER_QUESTIONS,
+  founderQuestionsFor,
   FOUNDER_STORY,
   PLAN_CARD_CAPTION,
   TRUST_HEADLINE,
@@ -61,8 +62,8 @@ export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageAr
         </div>
       </section>
 
-      {FOUNDER_QUESTIONS.map((q, i) => (
-        <QuestionSection key={q.id} q={q} n={i + 1} />
+      {founderQuestionsFor(season).map((q, i) => (
+        <QuestionSection key={q.id} q={q} n={i + 1} season={season} />
       ))}
 
       <section className="border-b border-border-soft">
@@ -98,7 +99,7 @@ export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageAr
   );
 }
 
-function QuestionSection({ q, n }: { q: FounderQuestion; n: number }) {
+function QuestionSection({ q, n, season }: { q: FounderQuestion; n: number; season: LandingSeason }) {
   return (
     <section className="border-b border-border-soft" data-question={q.id}>
       <div className="mx-auto grid max-w-6xl items-start gap-8 px-6 py-12 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
@@ -107,13 +108,13 @@ function QuestionSection({ q, n }: { q: FounderQuestion; n: number }) {
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{q.question}</h2>
           <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">{q.answer}</p>
         </div>
-        <div>{visualFor(q.id)}</div>
+        <div>{visualFor(q.id, season)}</div>
       </div>
     </section>
   );
 }
 
-function visualFor(id: FounderQuestion["id"]) {
+function visualFor(id: FounderQuestion["id"], season: LandingSeason) {
   if (id === "plan") {
     return (
       <figure className="mx-auto max-w-[420px]">
@@ -129,7 +130,9 @@ function visualFor(id: FounderQuestion["id"]) {
     );
   }
   if (id === "research") return <AgeChart />;
-  if (id === "trades") return <SampleTradeCard />;
+  // Offseason: the trade card's "Trade before" clock is an in-season promise;
+  // the offseason card answers the same question (who is short, who is selling).
+  if (id === "trades") return season === "offseason" ? <SampleOffseason /> : <SampleTradeCard />;
   return <SampleGameDay />;
 }
 

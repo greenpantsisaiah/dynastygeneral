@@ -25,7 +25,7 @@ export type TradeWindow =
   | { open: false; reason: TradeWindowClosedReason; deadline_week: number | null; label: string; league_type?: FormatRules["league_type"] };
 
 /** Sleeper's "no trade deadline" sentinel is 99; anything past week 18 means none. */
-const LAST_REAL_WEEK = 18;
+export const LAST_REAL_WEEK = 18;
 
 export function tradeWindow(
   rules: Pick<FormatRules, "best_ball" | "trade_deadline_week"> & Partial<Pick<FormatRules, "league_type">>,

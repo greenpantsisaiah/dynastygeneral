@@ -35,6 +35,8 @@ export type FounderQuestion = {
   /** What the product does about it today (register row in `claim`). */
   answer: string;
   claim: string;
+  /** Only true during the regular season (Game Day exits outside it, #808). */
+  inSeasonOnly?: true;
 };
 
 export const FOUNDER_QUESTIONS: FounderQuestion[] = [
@@ -64,8 +66,14 @@ export const FOUNDER_QUESTIONS: FounderQuestion[] = [
     answer:
       "Before the games: what each game means for your playoff hopes, revenge games, and who to root for and against across all your leagues. And your dynasty plan names the teams to root against when you own their 1st.",
     claim: "C-055",
+    inSeasonOnly: true,
   },
 ];
+
+/** The questions the founder page shows in a season: the offseason drops the game-day one (#808). */
+export function founderQuestionsFor(season: "in_season" | "offseason"): FounderQuestion[] {
+  return season === "offseason" ? FOUNDER_QUESTIONS.filter((q) => !q.inSeasonOnly) : FOUNDER_QUESTIONS;
+}
 
 /** Under the plan card image (C-052 evidence: the real card, names swapped). */
 /**

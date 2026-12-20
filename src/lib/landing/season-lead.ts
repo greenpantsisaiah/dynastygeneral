@@ -27,3 +27,6 @@ export const SIGNUP_DONE: Record<LandingSeason, string> = {
   in_season: `Opening your teams now. Your emails come ${GAME_DAY_WEEKDAY}, before the weekend's games, and Tuesday during the season.`,
   offseason: "Opening your teams now. Your offseason brief comes Tuesday for your dynasty and keeper leagues.",
 };
+
+/** The homepage's season read: the email line and body, and whether the offseason card leads. */
+export type LandingRead = { season: LandingSeason; offseasonCard: boolean };
