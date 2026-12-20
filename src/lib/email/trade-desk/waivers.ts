@@ -83,9 +83,9 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
  * not score but is worth more than the add.
  */
 type HoldKeep = { name: string; v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number; perWeek: number } | null };
-function keepReason(keep: HoldKeep, adds: number, window: boolean): string {
+function keepReason(keep: HoldKeep, adds: number): string {
   const pts = projectedPtsLine(keep.projected);
-  if (pts) return `${pts}${window && keep.projected?.of ? ` over the next ${countNoun(keep.projected.of, "week")}` : ""}`;
+  if (pts) return pts;
   if (!keep.lost_role && !keep.no_return) return "a young stash to hold";
   // Idle and still kept means he is worth at least the add (else he would be the drop).
   return `who will not score but is worth at least as much as ${adds === 1 ? "him" : adds === 2 ? "either of them" : "any of them"}`;
@@ -100,11 +100,11 @@ type HoldAdd = { name: string; value: number; start?: { e: StartEdge; pos: strin
 const holdLine = (leagueName: string, adds: HoldAdd[], reason: string, keep: HoldKeep | null, forWeek?: number | null) => {
   // "for week 16" bridges a name ending in "." on its own ("No claim in 777. for week 16:").
   const lead = forWeek ? `No claim in ${leagueName.trim()} for week ${forWeek}` : `No claim in ${beforeMark(leagueName)}`;
-  // keepProjected is a two-week average; once the line prints this week's numbers it says so (design-qa: one window per line).
+  // keepProjected is a two-week average and projectedPtsLine always names that window (#868; design-qa: one window per line).
   // The keep is the player the stash would have cut, so the line says so (#798: a bare "Keep X, 1.2 points a
   // week" read as advice nobody had asked for).
   const worthLess = !!keep && adds.every((a) => a.value < keep.v);
-  const keepTail = (window: boolean) => (keep && !worthLess ? `. Keep ${keep.name}, the would-be drop, ${keepReason(keep, adds.length, window)}` : "");
+  const keepTail = keep && !worthLess ? `. Keep ${keep.name}, the would-be drop, ${keepReason(keep, adds.length)}` : "";
   const why = worthLess ? `${adds.length > 1 ? "they are" : "he is"} worth less than everyone on your bench` : keep ? "" : reason;
   const starts = adds.every((a) => a.start);
   if (starts && adds.length > 1) {
@@ -112,14 +112,14 @@ const holdLine = (leagueName: string, adds: HoldAdd[], reason: string, keep: Hol
     const none = adds.every((a) => a.start!.e.addPts == null || a.start!.e.gap < SWAP_GAP_PTS);
     const items = adds.map((a) => startItem(a.name, a.start!.e, a.start!.pos)).join("; ");
     const head = none ? "none of them would change your lineup this week, by the engine's expected points" : "the engine's expected points this week against your starters";
-    return endSentence(`${lead}: ${head}: ${items}${why ? `. ${why.charAt(0).toUpperCase()}${why.slice(1)}` : ""}${keepTail(starts)}`);
+    return endSentence(`${lead}: ${head}: ${items}${why ? `. ${why.charAt(0).toUpperCase()}${why.slice(1)}` : ""}${keepTail}`);
   }
   const said = starts
     ? `${adds[0].name} (${valuePts(adds[0].value)}) ${startWords(adds[0].start!.e, adds[0].start!.pos)}`
     : `${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} ${adds.length > 1 ? "are stashes" : "is a stash"}, not ${adds.length > 1 ? "lineup fixes" : "a lineup fix"}`;
   // endSentence: "Keep Gregory Desrosiers Jr." ends on the name's own period, never "Jr.." (#695 class).
   const inputs = starts ? startInputs(adds[0].start!.e) : "";
-  return `${endSentence(`${lead}: ${said}${why ? `, and ${why}` : ""}${keepTail(starts)}`)}${inputs ? ` ${inputs}` : ""}`;
+  return `${endSentence(`${lead}: ${said}${why ? `, and ${why}` : ""}${keepTail}`)}${inputs ? ` ${inputs}` : ""}`;
 };
 
 /** One decimal, as Sleeper prints projections. */

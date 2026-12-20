@@ -10,6 +10,8 @@
  *      while a projected one exists; when no free agent clears the lineup edge, the line names the one
  *      closest to the lineup with both numbers (the brief's checked wording, one sentence builder).
  *   2. "Keep X" never appears on its own: a keep is printed only as the would-be drop, and says so.
+ *   3. A projected-points figure in a hold or a claim always names its window (#868: the brief's two-week
+ *      mean "9.3 points a week" for Rico Dowdle read as a second number beside Game Day's "projected 8.4").
  *
  *   npx tsx --tsconfig tsconfig.json evals/waiver-hold-line.test.ts
  */
@@ -41,6 +43,7 @@ async function main() {
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
   const lines = new Map<string, string[]>();
+  const claimText: string[] = [];
   for (const [seat, uid] of SEATS) {
     (snap as { user: typeof own }).user = uid ? { user_id: uid, username: seat, display_name: seat } : own;
     const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
@@ -51,6 +54,7 @@ async function main() {
         now: new Date("2026-12-15T15:00:00Z"), lastCalls: [],
       });
       console.log = log;
+      for (const l of leagues) claimText.push(JSON.stringify(l.waiverClaims ?? []));
       for (const l of leagues) for (const h of l.waiverHolds ?? []) lines.set(`${seat} · ${l.leagueName.trim()}`, [...(lines.get(`${seat} · ${l.leagueName.trim()}`) ?? []), h.line]);
     } finally {
       console.log = log;
@@ -84,6 +88,12 @@ async function main() {
     }
   }
   const thomas = (lines.get("thomas798354 · 777.") ?? []).join(" | ");
+
+  console.log("\n3. Every projected-points figure names its window (#868)");
+  const texts = [...[...lines.values()].flat(), ...claimText];
+  const figures = texts.flatMap((t) => t.match(/projected for [\d.]+ points[^,.;"]*/g) ?? []);
+  check("the replay printed projected-points figures to check", figures.length > 0, figures.length);
+  for (const f of figures) check(`"${f}" names its window`, /points (a week over the next \d+ weeks|in the coming week)$/.test(f), f);
   check("thomas798354 · 777.: no line tells him to keep Brevyn Spann-Ford", !/Keep Brevyn Spann-Ford/.test(thomas), thomas);
 
   console.log(`\n${passed} passed, ${failed} failed`);
