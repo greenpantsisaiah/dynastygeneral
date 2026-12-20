@@ -201,6 +201,13 @@ async function main() {
   check("sample shows the buy half with a seller's veteran", sr.buyHalf && sr.buys.length >= 1);
   const sampleHtml = renderToStaticMarkup(<SampleOffseason />);
   check("sample is labeled made-up", sampleHtml.includes("made-up dynasty league") && sampleHtml.includes(SAMPLE_OFFSEASON_LEAGUE));
+  // The homepage and founder page show the sample only in post (trades open); /offseason renders
+  // in any phase and keeps the closed window (claims steward on #909).
+  check("the closed sample (/offseason) waits for trades to reopen", /when trades reopen after the league/.test(sampleHtml) && !/while trades are open/.test(sampleHtml));
+  const openHtml = renderToStaticMarkup(<SampleOffseason tradesOpen />);
+  check("the open sample says trades are open, never that they reopen", /while trades are open/.test(openHtml) && !/when trades reopen/.test(openHtml));
+  check("the open sample is the real read with trades open", sampleOffseasonRead(new Date(), { tradesOpen: true }).sells.length === sr.sells.length);
+  check("the homepage hero and the founder visual pass trades open", readFileSync("src/components/landing/hero.tsx", "utf8").includes("<SampleOffseason tradesOpen />") && readFileSync("src/components/landing/founder-story.tsx", "utf8").includes("<SampleOffseason tradesOpen />"));
   {
     const src = readFileSync("src/components/landing/sample-offseason.tsx", "utf8");
     const names = [...src.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== "You");
