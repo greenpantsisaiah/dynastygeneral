@@ -52,6 +52,7 @@ import { gameDayRows, splitGameLines } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { loadGameDayDecisions } from "@/lib/email/game-day/moves";
 import { siteOrigin } from "@/lib/site-url";
+import { GAME_DAY_OFF_SEASON_NOTE, gameDayRuns } from "@/lib/email/game-day/season";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -137,9 +138,9 @@ async function handleCron(request: Request): Promise<Response> {
     console.error("[cron:game-day:skipped]", "nfl_state_unreadable", nflError);
     return NextResponse.json({ ok: false, error: "nfl_state_unreadable" }, { status: 503 });
   }
-  if (nfl.season_type !== "regular" || !nfl.week) {
+  if (!gameDayRuns(nfl)) {
     console.info("[cron:game-day:exit] regular_season_only", nfl.season_type, nfl.week);
-    return NextResponse.json({ ok: true, note: "regular_season_only" });
+    return NextResponse.json({ ok: true, note: GAME_DAY_OFF_SEASON_NOTE });
   }
   const slot: SendSlot = { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: slotDate(GAME_DAY_CRON, new Date()) };
   const admin = getAdminClient();

@@ -734,6 +734,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: trusting the hand-set template version to say what rendered, or hashing the rendered HTML (scores and odds change between notice and send, so it would drift every week).
 - **Bug class avoided**: #696 (Tue Dec 15 brief). Seven render-changing PRs merged after the preview, under the same version, and nobody could tell. Locked by `evals/render-drift.test.ts`.
 
+### Email send slots by season (which notices are due, Game Day off after the regular season)
+
+- **Canonical**: `approvalSlots(now, nfl)` in `src/lib/email/approval-slots.ts`; `gameDayRuns(nfl)` and `GAME_DAY_OFF_SEASON_NOTE` in `src/lib/email/game-day/season.ts`.
+- **Returns**: the send slots the approvals check expects a notice for. The weekly brief slot carries `OFFSEASON_BRIEF_TEMPLATE_VERSION` when Sleeper's season type is post or off; the Game Day slot has no next send outside the regular season (`gameDayOff`), so `/api/ops/email-approvals` marks it `standing_down` and the incident watch skips it. A null NFL state keeps the in-season check.
+- **Rule**: the Game Day cron, the approvals check, the incident watch and Send now all read the same season test.
+- **Anti-pattern**: a surface that decides "Game Day runs this week" from its own season check, or an approvals slot that assumes the in-season brief version in the offseason.
+- **Bug class avoided**: issue #264 slice 2 (2026-12-20). After the regular season the watch would alert every Saturday for a Game Day notice that can never be sent, look for the offseason brief's notice under the wrong version, and Send now printed "refused (unknown)". Locked by `evals/game-day-stand-down.test.ts` (real-league snapshot, post and off).
+
 ### Weekly brief send time (next brief day)
 
 - **Canonical**: `nextBriefSend(now)` / `nextBriefDayLabel(now)` in `src/lib/email/brief-schedule.ts` (`BRIEF_CRON`)
