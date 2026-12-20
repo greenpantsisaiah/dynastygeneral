@@ -56,6 +56,9 @@ export function tradeClosedGuard(s: LeagueState): string {
       ? "There are no waiver or lineup moves either; say so."
       : w.reason === "best_ball"
         ? "Lineups set themselves; waiver adds are open, so offer an add or a hold."
+      : w.reason === "trades_off"
+        // A settings switch does not reopen in the offseason (#410 design QA, OR17).
+        ? `Trades are switched off in this league's settings and do not reopen with the calendar; never suggest a trade for later. Offer only ${w.waivers_open ? "hold, cut, waiver adds or lineup calls" : "hold or lineup calls (waiver adds are off too; say so)"}.`
       : "Offer only what the user can do now: hold, cut, waiver adds, lineup calls, or a trade target to revisit when trades reopen in the offseason (say it is for then).";
   return `\n\n[GUARD] Trades are closed in this league (league_state.trade_window.open === false): ${w.label} Do not recommend any trade, trade partner, offer, ask, or "shop him" move for now. ${alt}\n`;
 }

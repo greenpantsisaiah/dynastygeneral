@@ -53,7 +53,10 @@ export function leagueMoveSwitches(rules: WindowRules): { tradesOff: boolean; ad
 export function tradesOffLabel(rules: WindowRules): string {
   const { addsOff } = leagueMoveSwitches(rules);
   if (rules.best_ball) return addsOff ? "Best ball league: no trades, waivers or lineup moves, so there is nothing to buy or sell." : "Best ball league: no trades or lineup moves, so there is nothing to buy or sell. Waiver adds are open.";
-  return "Trades are turned off in this league's settings, so there is nothing to buy or sell.";
+  // Name only what is off (#410 design note).
+  return addsOff
+    ? "Trades and waiver adds are turned off in this league's settings, so there is nothing to buy or sell."
+    : "Trades are turned off in this league's settings, so there is nothing to buy or sell.";
 }
 
 /** Sleeper's "no trade deadline" sentinel is 99; anything past week 18 means none. */
@@ -89,8 +92,6 @@ export function tradeWindow(rules: WindowRules, nflWeek: number | null | undefin
       waivers_open: !addsOff,
     };
   }
-  // Count only: a best-ball league with trades on is the case #410 opened (no user data in the line).
-  if (rules.best_ball) console.info("[trade-window] best ball with trades on");
   if (deadline != null && typeof nflWeek === "number" && nflWeek > deadline) {
     return {
       open: false,
