@@ -287,6 +287,10 @@ async function main() {
     console.log(`email approvals unreachable: ${err?.message ?? err}`);
   }
   for (const a of approvals) {
+    if (a.standing_down) {
+      console.log(`email ${a.email}: off until the regular season (${a.standing_down}), no notice due`);
+      continue;
+    }
     console.log(`email ${a.email}: deployed ${a.deployed}, send ${a.slot}, notice ${a.notice_sent ? "sent" : "missing"}${a.held ? ", HELD" : ""}${a.alert ? " (ALERT)" : ""}`);
     if (!a.alert) continue;
     const now = Date.now();
