@@ -118,6 +118,7 @@ async function main() {
     check("every listed standing is in max points", draft.firsts.every((f) => /max points$/.test(f.standing)), draft.firsts.map((f) => f.standing).join(" | "));
     const html = renderToStaticMarkup(<OffseasonCard read={sc!.offseason!} />);
     check("scout card note names the league's order", html.includes("Projected by max points so far, lowest first") && !html.includes("worst record first"));
+    check("max-points scout card never prints \"by current standings\" (#924)", !html.includes("current standings"));
   } else {
     check("scout has an offseason draft list for Dynasty Disasters", false, scout.ok ? "no offseason read" : "scout failed");
   }
