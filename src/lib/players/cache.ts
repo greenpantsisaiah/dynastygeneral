@@ -156,13 +156,17 @@ export async function depthStarters(): Promise<Map<string, SleeperPlayer>> {
  * `nfl_room` from this for the rookie room count; other room signals keep the
  * league's rosters.
  */
-let roomIndex: { at: number; list: HumanPlayer[] } | null = null;
-export async function nflRoomContext(): Promise<HumanPlayer[]> {
+let roomIndex: { at: number; list: NflRoomPlayer[] } | null = null;
+/** A depth-chart player with the fields the rookie room count reads (#797). */
+export type NflRoomPlayer = HumanPlayer & { depthOrder: number | null; injuryStatus: string | null; status: string | null };
+
+export async function nflRoomContext(): Promise<NflRoomPlayer[]> {
   const entry = await getCache();
   if (roomIndex && roomIndex.at === entry.fetchedAt) return roomIndex.list;
-  const list: HumanPlayer[] = [];
+  const list: NflRoomPlayer[] = [];
   for (const p of entry.players.values()) {
-    if (p.team && p.position && p.depth_chart_order != null) list.push(humanize(p));
+    if (p.team && p.position && p.depth_chart_order != null)
+      list.push({ ...humanize(p), depthOrder: p.depth_chart_order ?? null, injuryStatus: p.injury_status ?? null, status: p.status ?? null });
   }
   roomIndex = { at: entry.fetchedAt, list };
   return list;
@@ -173,7 +177,7 @@ export async function nflRoomContext(): Promise<HumanPlayer[]> {
  * `[inflection:nfl-room]` and returns undefined, so the cards fall back to the
  * league's rosters instead of going missing.
  */
-export async function nflRoomContextOrNone(): Promise<HumanPlayer[] | undefined> {
+export async function nflRoomContextOrNone(): Promise<NflRoomPlayer[] | undefined> {
   try {
     return await nflRoomContext();
   } catch (err) {

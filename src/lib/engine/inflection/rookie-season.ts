@@ -134,6 +134,8 @@ export function buildRookieSeason(args: {
   line?: StartableLine | null;
   /** Regular-season games he has left (`gamesLeftThisSeason`). */
   gamesLeft?: number;
+  /** Regular-season weeks he can still play (`weeksLeftThisSeason`). */
+  weeksLeft?: number;
 }): NonNullable<InflectionInputs["rookie_season"]> {
   const { playerId, position, stats, scoring, peerStats } = args;
   const games = stats?.games_played ?? 0;
@@ -167,6 +169,7 @@ export function buildRookieSeason(args: {
     line_ppg: args.line?.ppg ?? null,
     line_slots: args.line?.slots ?? null,
     games_left: args.gamesLeft ?? 0,
+    weeks_left: args.weeksLeft ?? null,
   };
 }
 
@@ -191,15 +194,29 @@ export const NFL_REGULAR_WEEKS = 18;
  * IR in week 15 at 6.8 points a game against a 6.9 line, read a 44% breakout
  * because his four weeks left still counted.
  */
+/**
+ * Regular-season weeks he can still play: the open weeks less a known
+ * absence, before his play rate. "Decided" reads this, never the expected
+ * games, which are a rate (design-qa on #933: Elijah Sarratt, 0.4 expected
+ * games, still has 3 weeks to play the 1 more he needs).
+ */
+export function weeksLeftThisSeason(
+  clock: SeasonClock | null | undefined,
+  gamesPlayed: number,
+  injuryStatus?: string | null,
+): number {
+  if (!clock || clock.seasonType !== "regular" || clock.week == null) return 0;
+  const open = Math.max(0, Math.min(NFL_REGULAR_WEEKS - clock.week + 1, 17 - gamesPlayed));
+  return Math.max(0, open - knownAbsenceGames(injuryStatus));
+}
+
 export function gamesLeftThisSeason(
   clock: SeasonClock | null | undefined,
   gamesPlayed: number,
   teamGames?: number | null,
   injuryStatus?: string | null,
 ): number {
-  if (!clock || clock.seasonType !== "regular" || clock.week == null) return 0;
-  const open = Math.max(0, Math.min(NFL_REGULAR_WEEKS - clock.week + 1, 17 - gamesPlayed));
-  const weeks = Math.max(0, open - knownAbsenceGames(injuryStatus));
+  const weeks = weeksLeftThisSeason(clock, gamesPlayed, injuryStatus);
   const played = teamGames != null && teamGames > 0 ? Math.min(gamesPlayed / teamGames, 1) : 1;
   return weeks * played;
 }
@@ -244,20 +261,26 @@ export function productionSplit(
     ppg?: number | null;
     line_ppg?: number | null;
     games_left?: number | null;
+    weeks_left?: number | null;
   },
   position: string,
   preseasonA: number,
-): { pA: number; pProd: number; decided: boolean } | null {
+): { pA: number; pProd: number; decided: boolean; short: boolean } | null {
   const g = Math.max(0, season.games_played);
   const line = season.line_ppg;
   if (line == null) return null;
   const prior = PPG_PRIOR[position as keyof typeof PPG_PRIOR];
   if (!prior) return null;
   const left = Math.max(0, season.games_left ?? 0);
+  // Decided reads weeks he can still play, not the expected games (a rate).
+  const weeks = season.weeks_left != null ? Math.max(0, season.weeks_left) : left;
+  const decided = g + weeks < LINE_MIN_GAMES || weeks === 0;
   // Fewer than 3 games possible for the season resolves 0 as registered,
   // played or not (design-qa round 4: Ty Simpson, Out with no games, kept
   // his 39% preseason chance).
-  if (g + left < LINE_MIN_GAMES) return { pA: ODDS_FLOOR, pProd: ODDS_FLOOR, decided: true };
+  // Short (not decided): at his pace he is unlikely to reach 3, but the weeks
+  // are there; the card states what he needs, with no odds (design-qa on #933).
+  if (g + left < LINE_MIN_GAMES) return { pA: ODDS_FLOOR, pProd: ODDS_FLOOR, decided, short: !decided };
   const x = g > 0 ? season.ppg : 0;
   if (x == null) return null;
   const m0 = line + (prior.sd / Math.sqrt(prior.k)) * probit(preseasonA);
@@ -279,7 +302,7 @@ export function productionSplit(
   // No games left (IR, or the regular season is over): the outcome is a fact,
   // not a chance. The card says it in words (seasonDecidedRead), never as
   // 5% / 95% odds that flip on a 0.1-point gap to one league's line (#797).
-  return { pA: held, pProd: held, decided: left === 0 };
+  return { pA: held, pProd: held, decided: left === 0 || decided, short: false };
 }
 
 /**
@@ -297,21 +320,18 @@ export function seasonDecidedRead(args: {
   position: string;
   /** "On IR", "Out": why he is not playing; null when he is healthy. */
   why: string | null;
-  /** Games he can still play this regular season (0 when none). */
+  /** Regular-season weeks he can still play (0 when none). */
   gamesLeft?: number | null;
 }): string {
   // Mid-sentence, so "On IR" reads "on IR" (design-qa on #801).
   const why = args.why ? args.why.charAt(0).toLowerCase() + args.why.slice(1) : null;
-  // Expected games he can still play (`gamesLeftThisSeason`, his play rate
-  // times open weeks), so it can be fractional and is never printed.
   const left = Math.max(0, args.gamesLeft ?? 0);
   const g = Math.max(0, args.gamesPlayed);
   if (g < LINE_MIN_GAMES || args.ppg == null || args.line == null) {
-    // Decided because he cannot reach the games a read needs: never say the
-    // season is over while weeks remain (a healthy rookie with no snaps).
+    // Decided because the weeks left cannot reach the games a read needs.
     const lead = why ? `His season is decided (${why})` : "His season is decided";
     const played = g === 0 ? "no games played" : `${countNoun(g, "game")} played`;
-    return `${lead}: ${played}, and the games left will not reach the ${LINE_MIN_GAMES} a season read needs.`;
+    return `${lead}: ${played}, and too few weeks left to reach the ${LINE_MIN_GAMES} games a read on his season needs.`;
   }
   // Three or more games and none left: hurt, or the regular season is over.
   const lead = why ? `His season is decided (${why}${left === 0 ? ", no games left" : ""})` : "His regular season is over";
@@ -332,3 +352,16 @@ export function seasonDecidedRead(args: {
  */
 export const ROLE_SNAP_SHARE = 0.5;
 export const SMALL_ROLE_SNAP_SHARE = 0.25;
+
+/**
+ * A rookie who can still reach the games a read needs but is unlikely to at
+ * his pace: the fact, with no odds (design-qa on #933, Elijah Sarratt: 2
+ * games played, 3 weeks left). "2 games played; he needs 1 more in the 3
+ * weeks left for a read on his season."
+ */
+export function seasonShortRead(args: { gamesPlayed: number; weeksLeft: number }): string {
+  const g = Math.max(0, args.gamesPlayed);
+  const need = Math.max(0, LINE_MIN_GAMES - g);
+  const played = g === 0 ? "No games played" : `${countNoun(g, "game")} played`;
+  return `${played}; he needs ${need} more in the ${countNoun(args.weeksLeft, "week")} left for a read on his season.`;
+}

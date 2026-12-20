@@ -74,6 +74,9 @@ export function InflectionPanel({
         Players below are in high-variance moments where the outcome
         distribution is bimodal. Single-point predictions are misleading here.
         Read the scorecard and decide which story matches THIS player.
+        {rows.some((r) => r.resolution.season_decided || r.resolution.season_short)
+          ? " A rookie whose season is decided, or who has too few games for a read, says so in words instead."
+          : ""}
       </div>
 
       <ul>

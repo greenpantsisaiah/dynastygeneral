@@ -22,6 +22,7 @@ import type { InflectionContext } from "./types";
 import {
   buildRookieSeason,
   gamesLeftThisSeason,
+  weeksLeftThisSeason,
   startableLines,
   type StartableLine,
   rookieReadsInSeason,
@@ -168,6 +169,11 @@ export async function buildInflectionsFromSnapshot(args: {
             scoring,
             peerStats: rookiePeers.get(inputs.position) ?? [],
             line: lines.get(inputs.position) ?? null,
+            weeksLeft: weeksLeftThisSeason(
+              seasonClock,
+              stats?.games_played ?? 0,
+              (playersMap.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null,
+            ),
             gamesLeft: gamesLeftThisSeason(
               seasonClock,
               stats?.games_played ?? 0,

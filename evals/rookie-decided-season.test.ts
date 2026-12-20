@@ -61,9 +61,9 @@ async function main() {
   const u = seasonDecidedRead({ gamesPlayed: 7, ppg: 6.8, line: 6.9, lineSlots: 48, position: "RB", why: "On IR" });
   check("under the line reads under, not a startable season", /6\.8 points a game, 0\.1 under this league's startable line of 6\.9 \(the 48th best rostered RB\), so not a startable rookie season here\.$/.test(u), u);
   const healthy = seasonDecidedRead({ gamesPlayed: 2, ppg: 1.1, line: 6.9, lineSlots: 48, position: "WR", why: null, gamesLeft: 1 });
-  check("a healthy rookie who cannot reach 3 games is not told his season is over", healthy === "His season is decided: 2 games played, and the games left will not reach the 3 a season read needs.", healthy);
+  check("a healthy rookie who cannot reach 3 games is not told his season is over", healthy === "His season is decided: 2 games played, and too few weeks left to reach the 3 games a read on his season needs.", healthy);
   const few = seasonDecidedRead({ gamesPlayed: 2, ppg: 4, line: 6.9, lineSlots: 48, position: "RB", why: "On IR" });
-  check("fewer than 3 games says so", few === "His season is decided (on IR): 2 games played, and the games left will not reach the 3 a season read needs.", few);
+  check("fewer than 3 games says so", few === "His season is decided (on IR): 2 games played, and too few weeks left to reach the 3 games a read on his season needs.", few);
 
   console.log("2. Real cards on the snapshot");
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -121,11 +121,39 @@ async function main() {
   check("rookies with cards in 2+ leagues are on the snapshot", multi.length > 0, String(multi.length));
   for (const [n, set] of multi) check(`${n}: one NFL room count in every league`, set.size === 1, [...set].join(" | "));
 
-  // The count is Sleeper's depth chart: SEA RBs with a year in the league.
-  const P = (snap as unknown as { players: Record<string, { team?: string | null; position?: string; years_exp?: number; depth_chart_order?: number | null; full_name?: string }> }).players;
-  const seaVets = Object.values(P).filter((p) => p.team === "SEA" && p.position === "RB" && p.depth_chart_order != null && (p.years_exp ?? 0) >= 1).length;
-  const priceRoom = price.length ? roomOf(price[0].r) : "";
-  check(`Price's room counts the Seattle depth chart (${seaVets} RBs with a year in the league)`, new RegExp(`\\b${seaVets} established RBs?\\b`).test(priceRoom), priceRoom);
+  // The count is Sleeper's depth chart: established players AHEAD of him who
+  // can play (not IR / PUP / Out / Inactive), design-qa on #933.
+  type P0 = { team?: string | null; position?: string; years_exp?: number; depth_chart_order?: number | null; full_name?: string; injury_status?: string | null; status?: string | null };
+  const P = (snap as unknown as { players: Record<string, P0> }).players;
+  const OUT = new Set(["Out", "IR", "PUP", "Suspended", "COV", "NA"]);
+  const aheadOf = (name: string): number | null => {
+    const me = Object.values(P).find((p) => p.full_name === name);
+    if (!me?.team || me.depth_chart_order == null) return null;
+    return Object.values(P).filter(
+      (p) => p.team === me.team && p.position === me.position && p.full_name !== name && p.depth_chart_order != null && p.depth_chart_order < me.depth_chart_order! && (p.years_exp ?? 0) >= 1 && !(p.injury_status && OUT.has(p.injury_status)) && p.status !== "Inactive",
+    ).length;
+  };
+  const countIn = (obs: string): number | null => {
+    if (/[Nn]o established/.test(obs)) return 0;
+    const m = obs.match(/(\d+) established/);
+    return m ? Number(m[1]) : null;
+  };
+  const expected: Record<string, number> = { "Elijah Sarratt": 2, "Seth McGowan": 1, "Kaytron Allen": 2, "Gregory Desrosiers": 2 };
+  for (const [name, n] of Object.entries(expected)) {
+    const cards = rookies.filter((x) => x.card.player_name === name);
+    check(`${name}: on the snapshot`, cards.length > 0);
+    for (const x of cards) check(`${name} (${x.league}): the room counts ${n} established ahead of him`, countIn(roomOf(x.r)) === n && aheadOf(name) === n, roomOf(x.r));
+  }
+  for (const x of rookies) {
+    const a = aheadOf(x.card.player_name);
+    if (a != null) check(`${x.card.player_name} (${x.league}): room count equals the healthy players ahead on the chart`, countIn(roomOf(x.r)) === a, `${roomOf(x.r)} vs ${a}`);
+  }
+  for (const name of ["Carnell Tate", "Caleb Douglas"]) {
+    const cards = rookies.filter((x) => x.card.player_name === name);
+    check(`${name} (first on his chart): the job is his`, cards.length > 0 && cards.every((x) => /no established WR ahead; the job is his/.test(roomOf(x.r))), cards.map((x) => roomOf(x.r)).join(" | "));
+  }
+  const sarratt = rookies.filter((x) => x.card.player_name === "Elijah Sarratt");
+  check("Sarratt (2 games, 3 weeks left) is not called decided, and says what he needs", sarratt.length > 0 && sarratt.every((x) => !x.r.season_decided && !/decided/.test(x.r.in_season_read?.current_read ?? "") && /needs 1 more in the \d+ weeks left/.test(x.r.in_season_read?.current_read ?? "") && x.r.p_story_a == null), sarratt.map((x) => x.r.in_season_read?.current_read).join(" | "));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
