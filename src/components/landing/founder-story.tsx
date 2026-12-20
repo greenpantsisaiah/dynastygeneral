@@ -58,7 +58,7 @@ export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageAr
               <p key={p}>{p}</p>
             ))}
           </div>
-          <p className="mt-4 text-sm text-muted">These are the four questions I kept asking, and what you get for each one.</p>
+          <p className="mt-4 text-sm text-muted">These are the {QUESTION_COUNT_WORD[founderQuestionsFor(season).length] ?? founderQuestionsFor(season).length} questions I kept asking, and what you get for each one.</p>
         </div>
       </section>
 
@@ -98,6 +98,9 @@ export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageAr
     </>
   );
 }
+
+/** The intro counts the questions shown: four in season, three once the game-day one drops (#808). */
+const QUESTION_COUNT_WORD: Record<number, string> = { 2: "two", 3: "three", 4: "four", 5: "five" };
 
 function QuestionSection({ q, n, season }: { q: FounderQuestion; n: number; season: LandingSeason }) {
   return (

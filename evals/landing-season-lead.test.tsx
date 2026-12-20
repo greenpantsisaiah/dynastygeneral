@@ -103,6 +103,7 @@ check("arm A stands down in the offseason (default page)", armForSeason(MESSAGE_
 check("arm A keeps its page in season", armForSeason(MESSAGE_ARMS["arm-a"], "in_season")?.id === "arm-a");
 check("arms B, C and D keep their pages in the offseason", ["arm-b", "arm-c", "arm-d"].every((id) => armForSeason(MESSAGE_ARMS[id as keyof typeof MESSAGE_ARMS], "offseason")?.id === id));
 const founderOff = pages.find(([w]) => w === "homepage arm-d")![1];
+check("founder intro counts the questions it shows", /These are the three questions I kept asking/.test(founderOff));
 check("founder page drops the game-day question in the offseason", !founderOff.includes(FOUNDER_QUESTIONS.find((q) => q.id === "rooting")!.question) && founderOff.includes(FOUNDER_QUESTIONS[0].question));
 
 console.log("\n5. In season the whole page is today's page");
@@ -110,6 +111,7 @@ const ON = { season: "in_season", offseasonCard: false } as const;
 const inHome = text(renderToStaticMarkup(<HomeBody arm={null} read={ON} shortPhoneSub />));
 check("in season keeps the game-day and Tuesday sections", /Every game you're in/.test(inHome) && /The trade worth trying/.test(inHome) && !/Tuesday, in the offseason/.test(inHome));
 const founderOn = text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-d"]} read={ON} shortPhoneSub />));
+check("in season the founder intro still says four", /These are the four questions I kept asking/.test(founderOn));
 check("in season the founder page keeps all four questions", FOUNDER_QUESTIONS.every((q) => founderOn.includes(q.question)));
 check("in season arm A keeps its headline", text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-a"]} read={ON} shortPhoneSub />)).includes(MESSAGE_ARMS["arm-a"].headline));
 
