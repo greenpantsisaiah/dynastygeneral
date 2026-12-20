@@ -420,7 +420,7 @@ function firstsHtml(r: WelcomeRead): string {
       return `<td align="center" style="background-color:${bg};border-right:2px solid #FFFFFF;padding:6px 0;font:700 10px ${SANS};color:${fg};">${c.slot}</td>`;
     })
     .join("");
-  return `${secLabel(`Your ${r.firsts.season} 1sts, by current standings`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(`${dotHtml(r.dot, 8)} a slot you hold &nbsp; ${dotHtml("#E8D9C4", 8)} a slot one of your picks may land on (teams level on record share a range)${r.firsts.cells.some((c) => c.mine === "own") ? ` &nbsp; ${dotHtml("#C9D4DF", 8)} your own 1st, held by another team` : ""}`, 11, C.mute, 5)}${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
+  return `${secLabel(`Your ${r.firsts.season} 1sts, ${r.firsts.basis ?? "by current standings"}`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(`${dotHtml(r.dot, 8)} a slot you hold &nbsp; ${dotHtml("#E8D9C4", 8)} a slot one of your picks may land on (${r.firsts.basis === "by max points so far" ? "teams level on max points share a range" : "teams level on record share a range"})${r.firsts.cells.some((c) => c.mine === "own") ? ` &nbsp; ${dotHtml("#C9D4DF", 8)} your own 1st, held by another team` : ""}`, 11, C.mute, 5)}${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
 }
 
 function moveHtml(r: WelcomeRead): string {

@@ -10,7 +10,7 @@
  *   1. every league gets offseason facts and a move or hold line (no blank league),
  *   2. the content lint is clean (no BLOCK finding),
  *   3. Dynasty Disasters names who holds Isaiah's own 2027 1st (Tight Cheeks
- *      Shop, 1.01 by final record) and the three 1sts he holds,
+ *      Shop, 1.01 by final max points, the order the league drafts by) and the three 1sts he holds,
  *   4. redraft and best ball leagues say the season is over with no invented move,
  *   5. a played title game names the champion,
  *   6. the subject leads with picks (a fact, never "Brief"),
@@ -84,8 +84,8 @@ async function main() {
       const ddRead = brief.reads.find((r) => r.leagueName === DYNASTY_DISASTERS);
       check(`${seasonType}: Dynasty Disasters read exists`, !!ddRead);
       if (ddRead) {
-        check(`${seasonType}: Dynasty Disasters names who holds Isaiah's own 1st, 1.01`, /^Tight Cheeks Shop.* holds your own 2027 1st, 1\.01 by final record\.$/.test(ddRead.ownPick ?? ""), ddRead.ownPick ?? "null");
-        check(`${seasonType}: Dynasty Disasters lists the three 2027 1sts he holds`, /^Your 2027 1sts by final record: .*from .*, .*from .*and .*from /.test(ddRead.picks ?? ""), ddRead.picks ?? "null");
+        check(`${seasonType}: Dynasty Disasters names who holds Isaiah's own 1st, 1.01 (the league drafts by max points, #786)`, /^Tight Cheeks Shop.* holds your own 2027 1st, 1\.01 by final max points\.$/.test(ddRead.ownPick ?? ""), ddRead.ownPick ?? "null");
+        check(`${seasonType}: Dynasty Disasters lists the three 2027 1sts he holds`, /^Your 2027 1sts by final max points: .*from .*, .*from .*and .*from /.test(ddRead.picks ?? ""), ddRead.picks ?? "null");
         check(`${seasonType}: Dynasty Disasters names the champion`, /won the title\./.test(ddRead.result ?? ""), ddRead.result ?? "null");
         check(`${seasonType}: Dynasty Disasters prints a plan`, /^Your plan: /.test(ddRead.plan ?? ""), ddRead.plan ?? "null");
       }

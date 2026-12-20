@@ -125,7 +125,8 @@ async function main() {
   const p2027 = held?.picks.find((p) => p.pick === "2027 1st");
   check("it is Isaiah's 2027 1st, projected 1.01 (Isaiah is winless)", p2027?.projected_slot === "1.01" && /^0-\d+$/.test(String(payload.me.record)), `${p2027?.projected_slot} ${payload.me.record}`);
   check("the pick carries a price", typeof p2027?.value_now === "number", `${p2027?.value_now}`);
-  check("the motive says they gain when you lose", /gain when you lose/.test(held?.motive ?? ""), held?.motive);
+  // Dynasty Disasters drafts by max points (#786), so the motive is a lower-scoring roster, not a loss.
+  check("the motive names what moves the pick in this league (max points: a roster that scores less)", /gain when your roster scores less/.test(held?.motive ?? "") && !/gain when you lose/.test(held?.motive ?? ""), held?.motive);
   check("the route's check sees the same stakes", built.pickStakes.has(CHRIS));
   const others = payload.opponents.filter((o) => o.holds_your_picks && o.roster_id !== CHRIS);
   check("every other holds_your_picks entry is a real holder (no empty entries)", others.every((o) => (o.holds_your_picks?.picks.length ?? 0) > 0));
