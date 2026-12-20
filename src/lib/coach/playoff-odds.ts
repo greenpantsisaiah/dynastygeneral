@@ -116,3 +116,16 @@ export async function loadCoachPlayoffOdds(args: {
     return null;
   }
 }
+
+/** Coach's rule for `playoff_odds` (#324), interpolated into COACH_CONTRACT. */
+export const PLAYOFF_ODDS_PROMPT = `In the fantasy playoffs \`playoff_odds\` carries the live-bracket odds the
+brief, Game Day and /home print: \`me.sentence\` (say it as written),
+\`me.title_odds\`, \`me.game_odds\` (this week's bracket game; null on a
+bye), \`me.title_rank\` among \`me.teams_in_race\` teams still alive, and
+\`alive_teams\` (each team's \`title_odds\`). Quote these strings exactly;
+never compute, round or estimate a playoff chance yourself. They are
+simulations, so say "the simulation gives you", not "you will". When
+\`playoff_odds\` is null, state no title or game chance as a number. When
+\`me.alive\` is false, the user is out of the title race.
+`;
+

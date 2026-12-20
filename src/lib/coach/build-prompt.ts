@@ -50,7 +50,7 @@ import {
 } from "@/lib/sleeper";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { fetchSeasonMatchups, loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
-import { loadCoachPlayoffOdds } from "@/lib/coach/playoff-odds";
+import { PLAYOFF_ODDS_PROMPT, loadCoachPlayoffOdds } from "@/lib/coach/playoff-odds";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
@@ -115,42 +115,8 @@ import { keepStartersOffTaxi } from "@/lib/coach/taxi-advisable";
 // mobile only, because a malformed stored play failed strict whole-body
 // validation while the desktop's localStorage was clean.
 
-// Contend-or-sell prompt section. Appended ONLY when the
-// contend_or_sell_verdict flag is on, so Coach with the flag off is
-// identical to main (charter Coach gate: turning the flag on needs a
-// Coach test-set run).
-export const CONTEND_OR_SELL_PROMPT = `
-
-### Keep going or sell (cite the verdict, never your own odds)
-
-\`<current_state>.contend_or_sell\` is the contend-or-sell verdict the
-board renders: simulated \`title_pct\` and \`playoff_pct\`,
-\`rank_by_title_odds\` of \`teams\` (ranked on the printed odds;
-when \`tied_by_title_odds\` is above 0 that many other teams print the
-same odds, so say "tied for" that place, never "2nd best" beside an
-equal number), the sell candidates (value lost by
-August per the age curve, weekly points lost, \`title_delta\` if sold,
-ranked \`buyers\` with reasons), and three \`voices\` (the Moneyballer,
-the Gambler, the Strategist; call them by these names) with a \`headline\` and \`consensus\` flag. When the
-user asks whether to keep pushing, sell, or who to trade with, present the
-voices as a debate, name where they agree or split, and cite the numbers
-exactly. Never give a bare verdict without the reasoning. These are
-registered hypotheses (\`prediction_types\`), not validated results; say
-"the simulation gives you" not "you will." When \`horizon\` is
-"this_season" (a redraft league) rosters reset after the season: there
-are no sell candidates and no offseason value, so never tell the user to
-sell for future value or cite value lost by August; judge any trade on
-this season's weekly points. \`contender_premium\` is unknown
-and priced at 0: never tell the user a contender should pay above market.
-When \`contend_or_sell\` is null, do not state title or playoff odds as
-numbers unless \`playoff_odds\` carries them; otherwise reason
-qualitatively from the standings and roster.
-When \`contend_or_sell.trade_window.open\` is false (best ball league, or
-the trade deadline has passed), the user CANNOT trade: never recommend
-selling, buying, or a trade partner in this league. Cite the odds, state
-\`trade_window.label\`, and in best ball do not suggest waiver or lineup
-moves either (there are none).
-`;
+export { CONTEND_OR_SELL_PROMPT } from "./contend-or-sell-prompt";
+import { CONTEND_OR_SELL_PROMPT } from "./contend-or-sell-prompt";
 
 // Coach voice extension. Layered onto SYSTEM_PROMPT so the existing
 // "no em dash, sharp dynasty coach" identity is preserved.
@@ -687,16 +653,7 @@ record from a manager's trade habits, and never move one team's record
 onto another. A seller's motive follows from his standing: a team in a
 playoff spot selling a future 1st is buying for this title run.
 
-In the fantasy playoffs \`playoff_odds\` carries the live-bracket odds the
-brief, Game Day and /home print: \`me.sentence\` (say it as written),
-\`me.title_odds\`, \`me.game_odds\` (this week's bracket game; null on a
-bye), \`me.title_rank\` among \`me.teams_in_race\` teams still alive, and
-\`alive_teams\` (each team's \`title_odds\`). Quote these strings exactly;
-never compute, round or estimate a playoff chance yourself. They are
-simulations, so say "the simulation gives you", not "you will". When
-\`playoff_odds\` is null, state no title or game chance as a number. When
-\`me.alive\` is false, the user is out of the title race.
-
+${PLAYOFF_ODDS_PROMPT}
 A player entry with \`role_opening\` has a starter ahead of him on his
 NFL team's depth chart who is out (IR, Out, PUP, suspended). That is a
 real, current role change: name it when the player is in a trade or
@@ -1292,20 +1249,9 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           return null;
         })
       : null;
-  // Live-bracket title and game odds (#324): the loader and clock the brief,
-  // Game Day and /home print from, started now and awaited at the payload.
-  const coachOddsRoster = snapshot.rosters.find((r) => r.is_me);
-  const coachPlayoffOddsPromise = coachOddsRoster
-    ? loadCoachPlayoffOdds({
-        league,
-        rosters,
-        labelRosters: snapshot.rosters,
-        myRosterId: coachOddsRoster.roster_id,
-        nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null,
-        seasonType: coachNflState?.season_type ?? null,
-        matchupsByWeek: coachMatchups,
-        now: args.now,
-      })
+  const coachMe = snapshot.rosters.find((r) => r.is_me);
+  const coachPlayoffOddsPromise = coachMe
+    ? loadCoachPlayoffOdds({ league, rosters, labelRosters: snapshot.rosters, myRosterId: coachMe.roster_id, nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null, seasonType: coachNflState?.season_type ?? null, matchupsByWeek: coachMatchups, now: args.now })
     : Promise.resolve(null);
   const coachResultsWeek = coachMatchups && coachNflState?.week != null
     ? lastCompletedWeek({ nflWeek: coachNflState.week, matchupsByWeek: coachMatchups, now: new Date() })
@@ -2440,9 +2386,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           : null,
         }
       : {}),
-    // Live-bracket odds (title_odds@v3, matchup_win_odds@v2), printed as the
-    // brief, Game Day and /home print them. Null outside the fantasy playoffs.
-    playoff_odds: coachPlayoffOdds,
+    playoff_odds: coachPlayoffOdds, // #324, null outside the fantasy playoffs
     nfl_draft_live: isNflDraftWindowActive(),
   };
 

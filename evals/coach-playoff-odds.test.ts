@@ -43,7 +43,7 @@ async function main() {
     game: { roster_id: 1, week: 16, opponent_id: 3, win_pct: 0.58, final: false },
   } as unknown as Parameters<typeof coachPlayoffOddsFrom>[0];
   const out = coachPlayoffOddsFrom(po, { myRosterId: 1, rosters });
-  check("prints the brief's sentence", out?.me.sentence === "60% to win this game, 30% to win the title.", out?.me.sentence ?? "null");
+  check("prints the brief's sentence", out?.me.sentence === "60% to win this game by season strength, 30% to win the title.", out?.me.sentence ?? "null");
   check("rank among teams still alive, on printed odds", out?.me.title_rank === "2nd-best chance" && out?.me.teams_in_race === 3, `${out?.me.title_rank} of ${out?.me.teams_in_race}`);
   check("rivals still alive, best first, eliminated team left out", JSON.stringify(out?.alive_teams.map((t) => t.title_odds)) === '["40%","25%"]' && out!.alive_teams.length === 2);
   const bye = coachPlayoffOddsFrom({ ...po, game: null } as unknown as typeof po, { myRosterId: 1, rosters });
