@@ -15,7 +15,7 @@ export const OFFSEASON_PATH = "/offseason";
 export const OFFSEASON_TICKER = "Dynasty and keeper leagues";
 export const OFFSEASON_HEADLINE = "Win your offseason.";
 export const OFFSEASON_SUBHEAD =
-  "Type your Sleeper username and see who holds the top picks in your next rookie draft by current standings, which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.";
+  "Type your Sleeper username and see who holds the top picks in your next rookie draft by standings (or max points, if your league drafts that way), which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.";
 /** The button opens the scouted league at the offseason card (CTA promise rule). */
 export const OFFSEASON_BUTTON = "Scout my offseason";
 
@@ -46,7 +46,7 @@ export const OFFSEASON_ADS = [
     content: "picks",
     headline: "Who owns the top of your rookie draft?",
     primary:
-      "Type your Sleeper username and see where the top 1sts in your next rookie draft project by current standings, and which team holds each one.",
+      "Type your Sleeper username and see where the top 1sts in your next rookie draft project by standings (or max points, if your league drafts that way), and which team holds each one.",
   },
   {
     content: "age",
