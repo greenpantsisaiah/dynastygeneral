@@ -29,10 +29,11 @@ import { buildContendOrSellVerdict, type VerdictPlayer, type VerdictResult } fro
 import { buildSimInputFromSleeper, leagueBenchLevels, replacementPpg, scoredRegularWeeks, simPlayerIds, startedPoints } from "./from-sleeper";
 import type { BuyerInput, BuyerRead } from "./buyers";
 import { buildAskLadder, type AskRung } from "./ask";
-import { computeOwnedFuturePicks, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
+import { FUTURE_PICK_HORIZON, draftSlotBasisFor, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
+import { askablePicks, yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
 import type { TeamOdds } from "./season-sim";
 import { futurePickKey, type PickTier } from "@/lib/players/values";
-import { scoredFuturePickValues } from "@/lib/players/value-mode";
+import { futurePickPriceList, scoredFuturePickValues } from "@/lib/players/value-mode";
 import { managerLabel } from "@/lib/coach/league-identity";
 
 const SKILL: Position[] = ["QB", "RB", "WR", "TE"];
@@ -261,30 +262,36 @@ async function attachAskLadders(
     if (i < 0 || finish.length < 3) return undefined;
     return i < finish.length / 3 ? "late" : i >= (2 * finish.length) / 3 ? "early" : "mid";
   };
+  // The seller's own picks are never asked for (#612): the buyer holding
+  // one gains when the seller loses, so it is part of their motive, not a return.
+  const seller = snapshot.rosters.find((r) => r.is_me)?.roster_id ?? null;
+  const askSeasons = Array.from({ length: FUTURE_PICK_HORIZON }, (_, i) => String(Number(snapshot.season) + 1 + i));
   const picksFor = (rosterId: number): AskRung[] => {
     if (pickValues.size === 0) return [];
     const out: AskRung[] = [];
-    const push = (season: string, round: number, tier: PickTier | undefined, n: number) => {
-      const value = (tier ? pickValues.get(futurePickKey(season, round, tier)) : undefined) ?? pickValues.get(futurePickKey(season, round));
-      if (typeof value !== "number" || value <= 0) return;
-      const priced = tier && pickValues.has(futurePickKey(season, round, tier)) ? tier : undefined;
+    const seen = new Map<string, number>();
+    const owned = seller == null
+      ? askSeasons.flatMap((season) => ownedPicksWithOrigin({ rosterId, rosterIds, tradedPicks: snapshot.draft.traded_picks, season, rounds }))
+      : askablePicks({ buyerRosterId: rosterId, sellerRosterId: seller, rosterIds, tradedPicks: snapshot.draft.traded_picks, seasons: askSeasons, rounds });
+    for (const p of owned) {
+      const tier = p.season === nextSeason ? tierOf(p.original_owner) : undefined;
+      const value = (tier ? pickValues.get(futurePickKey(p.season, p.round, tier)) : undefined) ?? pickValues.get(futurePickKey(p.season, p.round));
+      if (typeof value !== "number" || value <= 0) continue;
+      const priced = tier && pickValues.has(futurePickKey(p.season, p.round, tier)) ? tier : undefined;
+      const k = `${p.season}:${p.round}`;
+      const n = seen.get(k) ?? 0;
+      seen.set(k, n + 1);
       out.push({
-        player_id: `pick:${season}:${round}:${n}`,
+        player_id: `pick:${p.season}:${p.round}:${n}`,
         kind: "pick",
         // Rendered "their late 2027 1st" / "Revolver420's 2028 2nd" (render.ts).
-        name: `${priced ? `${priced} ` : ""}${season} ${ordinal(round)}`,
+        name: `${priced ? `${priced} ` : ""}${p.season} ${ordinal(p.round)}`,
         position: "PICK",
         value,
         age: null,
         starter: false,
+        from: p.original_owner,
       });
-    };
-    ownedPicksWithOrigin({ rosterId, rosterIds, tradedPicks: snapshot.draft.traded_picks, season: nextSeason, rounds }).forEach((p, n) =>
-      push(p.season, p.round, tierOf(p.original_owner), n),
-    );
-    for (const o of computeOwnedFuturePicks({ rosterId, rosterIds, tradedPicks: snapshot.draft.traded_picks, leagueSeason: snapshot.season, rounds })) {
-      if (o.season === nextSeason) continue;
-      for (let n = 0; n < o.count; n++) push(o.season, o.round, undefined, n);
     }
     return out;
   };
@@ -305,8 +312,21 @@ async function attachAskLadders(
     }
     return [...out, ...picksFor(rosterId)];
   };
+  const stakes =
+    seller == null || pickValues.size === 0
+      ? new Map<number, HolderStake>()
+      : yourPicksHeldByOthers({
+          myRosterId: seller,
+          rosters: snapshot.rosters,
+          basis: draftSlotBasisFor(snapshot),
+          tradedPicks: snapshot.draft.traded_picks,
+          season: snapshot.season,
+          rounds,
+          prices: futurePickPriceList(pickValues, snapshot.season),
+        });
   for (const c of candidates) {
     for (const b of c.buyers) {
+      b.stake = stakes.get(b.roster_id) ?? null;
       b.ask = buildAskLadder({ targetValue: c.player.value, offers: offersFor(b.roster_id), excludePosition: c.player.position, soldAge: c.player.age });
     }
   }
