@@ -22,7 +22,8 @@ import { joinList } from "@/lib/voice/count-noun";
 import type { AskLadder } from "./ask";
 import type { HolderStake } from "@/lib/players/pick-stakes";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
-import { isContending, titleRivalIds } from "./title-race";
+import { titleRivalIds } from "./title-race";
+import { PRINTED_LOW } from "./format-odds";
 
 export interface BuyerInput {
   roster_id: number;
@@ -74,6 +75,11 @@ export interface BuyerRead extends BuyerInput {
  * /home, Coach) reads buyers through `rankBuyers`, which applies it. */
 export function isShortAt(b: Pick<BuyerInput, "startable_at_pos" | "starters_at_pos">): boolean {
   return b.startable_at_pos <= b.starters_at_pos;
+}
+
+/** Alive for the playoffs as printed: at or above the "under 2%" band (formatOdds). */
+export function playoffAlive(playoffPct: number): boolean {
+  return playoffPct >= PRINTED_LOW;
 }
 
 /** Weight on need relative to contention. INTERNAL_HEURISTIC; logged
@@ -139,6 +145,18 @@ export function passedOverWords(p: BuyersPassed | undefined): string | null {
   return parts.length ? joinList(parts, { conjunction: "or" }) : null;
 }
 
+/**
+ * The hold when a sell candidate has no buyer, with what would flip it (#196 criterion 3). The brief's hold
+ * (decisions/items.ts) and the league card both say it this way.
+ */
+export function noBuyerHold(c: { player: { name: string; position: string }; buyers_passed?: BuyersPassed }): string {
+  const passed = passedOverWords(c.buyers_passed);
+  const why = passed
+    ? `No buyer: every team short at ${c.player.position} is ${passed}.`
+    : `No buyer: no team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
+  return `${why} It becomes a move when another team runs short at ${c.player.position}, after an injury or a trade.`;
+}
+
 export function rankBuyers(args: RankBuyersArgs): BuyerRead[] {
   const out: BuyerRead[] = [];
   for (const { r, gate } of gates(args)) {
@@ -151,12 +169,16 @@ export function rankBuyers(args: RankBuyersArgs): BuyerRead[] {
       ...r,
       need,
       score,
-      reason: `${fmtPct(r.title_pct)} to win the league, ${depth}`,
+      // The reason fits the buyer's season (OR28): a team out of the playoffs is buying for next season, not a title.
+      reason: playoffAlive(r.playoff_pct)
+        ? `${fmtPct(r.title_pct)} to win the league, ${depth}`
+        : `out of the playoffs, so buying for next season, ${depth}`,
     });
   }
-  // A team at or above an average team's title share is buying for this season, so it leads; inside
-  // each group the bigger hole comes first, then title chance (#196: need first, then title chance).
-  const inRace = (b: BuyerRead) => Number(isContending(b.title_pct, args.seller.teams));
-  out.sort((a, b) => inRace(b) - inRace(a) || b.need - a.need || b.title_pct - a.title_pct || a.roster_id - b.roster_id);
+  // A team still alive for the playoffs (above the printed "under 2%" band) is buying for this season, so it
+  // leads; inside each group the bigger hole comes first, then title chance (#196, merge seat round 2: a 0-11
+  // team led 12 Man.'s Saquon card when "in the race" meant an average title share nobody short cleared).
+  const alive = (b: BuyerRead) => Number(playoffAlive(b.playoff_pct));
+  out.sort((a, b) => alive(b) - alive(a) || b.need - a.need || b.title_pct - a.title_pct || a.roster_id - b.roster_id);
   return out.slice(0, args.limit ?? 3);
 }

@@ -14,7 +14,7 @@ import { placementName } from "@/lib/sleeper/playoff-status";
 import { shortNamer } from "@/lib/players/short-name";
 import { stakeCardLine } from "@/lib/players/pick-stakes";
 import { firstOffseasonMove } from "./eliminated";
-import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
+import { playoffAlive, type BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
 import { formatShare, playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
@@ -175,9 +175,9 @@ function scale(card: TradeCard): string {
 
 // ---------- shared copy (HTML and text use the same sentences) ----------
 function buyerReason(b: BuyerRead, pos: string): string {
-  return b.startable_at_pos < b.starters_at_pos
-    ? `is short a starting ${pos}`
-    : `has no ${pos} depth behind their starters`;
+  const need = b.startable_at_pos < b.starters_at_pos ? `is short a starting ${pos}` : `has no ${pos} depth behind their starters`;
+  // A team out of the playoffs buys for next season; the card says so (#196 round 2: a 0-11 team read as a stretch-run buyer).
+  return playoffAlive(b.playoff_pct) ? need : `${need} and is out of the playoffs, so buying for next season`;
 }
 export function cardTitle(c: TradeCard): string {
   return `Offer ${c.lead.player.name} to ${c.buyer.label}, who ${buyerReason(c.buyer, c.lead.player.position)}.`;
@@ -243,7 +243,8 @@ export function openingOffer(c: TradeCard): { send: string[]; receive: string[];
   const what = rung(open, null)
     .replace(/ \((QB|RB|WR|TE|K|DST)\)/g, "")
     .replace(/\btheir\b/g, "your");
-  const message = `Hey ${c.buyer.label}, you look light at ${c.lead.player.position} for the stretch run. Would you do ${what} for ${player}? Open to talking it through.`;
+  const when = playoffAlive(c.buyer.playoff_pct) ? "for the stretch run" : "for next season";
+  const message = `Hey ${c.buyer.label}, you look light at ${c.lead.player.position} ${when}. Would you do ${what} for ${player}? Open to talking it through.`;
   return { send: [player], receive, message };
 }
 const verdictHead = (c: TradeCard) => `${c.sellLeaning} of 3 lean sell, if the price is right.`;

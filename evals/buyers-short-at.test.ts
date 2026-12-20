@@ -50,8 +50,11 @@ const tie: BuyerInput[] = [
   { roster_id: 4, label: "level, best odds", title_pct: 0.3, playoff_pct: 0.9, startable_at_pos: 4, starters_at_pos: 4 },
 ];
 const ord = rankBuyers({ position: "RB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: tie }).map((b) => b.label);
-// 12 teams: an average team's title share is 8.3%. Teams in the race lead; inside each group, need, then odds.
-check("teams in the race lead, the bigger hole first inside each group", ord.join(",") === "short, better odds,level, best odds,short, worse odds", ord.join(" | "));
+// All three are alive for the playoffs (2% or better as printed): need first, then title odds.
+check("alive teams: the bigger hole first, then title odds", ord.join(",") === "short, better odds,short, worse odds,level, best odds", ord.join(" | "));
+const withOut: BuyerInput[] = [...tie.slice(0, 3), { roster_id: 5, label: "out, empty room", title_pct: 0, playoff_pct: 0.01, startable_at_pos: 0, starters_at_pos: 4 }];
+const ord2 = rankBuyers({ position: "RB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: withOut }).map((b) => b.label);
+check("a team out of the playoffs goes after every live team, whatever its hole", ord2[ord2.length - 1] === "out, empty room", ord2.join(" | "));
 const held = tie.map((r) => (r.roster_id === 2 ? { ...r, seller_holds_pick: true } : r));
 const heldGot = rankBuyers({ position: "RB", sellerRosterId: 1, seller: { title_pct: 0.01, teams: 12 }, rosters: held });
 check("a team whose next 1st you hold is never a buyer", !heldGot.some((b) => b.roster_id === 2), heldGot.map((b) => b.label).join(", "));
@@ -86,13 +89,14 @@ async function main() {
     const { getRealisticStarterMax } = await import("../src/lib/engine/roster-fit");
     const { normalizePosition } = await import("../src/lib/strategy/archetypes/schema");
     const { ownedPicksWithOrigin } = await import("../src/lib/players/future-picks");
-    const { isContending } = await import("../src/lib/strategy/verdict/title-race");
+    const { playoffAlive } = await import("../src/lib/strategy/verdict/buyers");
     const deadlines = snap.leagues
       .map((e) => Number((e.league.settings as Record<string, unknown> | undefined)?.trade_deadline))
       .filter((w) => Number.isFinite(w) && w > 0 && w < nfl.week);
     const weeks = [nfl.week, ...(deadlines.length ? [Math.max(...deadlines)] : [])];
     let candidates = 0;
     let saquon = false;
+    let europaSf = false;
     for (const nflWeek of weeks) {
       const now = new Date(Date.parse(snap.captured_at) - (nfl.week - nflWeek) * 7 * 86_400_000);
       for (const e of snap.leagues) {
@@ -101,6 +105,18 @@ async function main() {
         const [league, rosters, users] = await Promise.all([getLeague(id), getRosters(id), getLeagueUsers(id)]);
         const ds = await resolveDraftState(id, snap.user.user_id);
         const ctx = await buildLeagueContext({ league, rosters, users, draftState: ds, mySleeperUserId: snap.user.user_id });
+        if (/Europa/.test(e.league.name) && !europaSf) {
+          // Europa starts 1 QB plus a superflex: the buyer test must count the superflex slot, so a team with one
+          // startable QB is short at QB (merge seat, #196 round 2).
+          europaSf = true;
+          const slots = league?.roster_positions ?? [];
+          const qb = slots.filter((x) => x === "QB").length;
+          const sf = slots.filter((x) => x === "SUPER_FLEX").length;
+          const qbMax = getRealisticStarterMax(ctx.snapshot, "QB");
+          check(`${name}: superflex league (1 QB + 1 SUPER_FLEX)`, qb === 1 && sf === 1, `${qb} QB, ${sf} SF`);
+          check(`${name}: QB starter slots count the superflex (2)`, qbMax === qb + sf, String(qbMax));
+          check(`${name}: one startable QB reads short at QB`, isShortAt({ startable_at_pos: 1, starters_at_pos: qbMax }) && !isShortAt({ startable_at_pos: 3, starters_at_pos: qbMax }));
+        }
         const res = await loadContendOrSellVerdict({ league, snapshot: ctx.snapshot, nflWeek, seasonType: nfl.season_type, playerValuesById: ctx.pricedPool.playerValuesById, now });
         if (!res.ok) continue;
         for (const c of res.verdict.candidates) {
@@ -119,11 +135,11 @@ async function main() {
           );
           const armed = c.buyers.filter((b) => heldFrom.has(b.roster_id));
           check(`${name} ${c.player.name}: no buyer is a team whose next 1st you hold`, armed.length === 0, armed.map((b) => b.label).join(", "));
-          const race = (b: { title_pct: number }) => isContending(b.title_pct, ctx.snapshot.rosters.length);
+          const race = (b: { playoff_pct: number }) => playoffAlive(b.playoff_pct);
           for (let i = 1; i < c.buyers.length; i++) {
             const [a, b] = [c.buyers[i - 1], c.buyers[i]];
             const ok = race(a) !== race(b) ? race(a) : a.need >= b.need;
-            check(`${name} ${c.player.name}: teams in the race first, then need first`, ok, c.buyers.map((x) => `${x.label} ${x.need.toFixed(2)}${race(x) ? " in race" : ""}`).join("; "));
+            check(`${name} ${c.player.name}: playoff-alive teams first, then need first`, ok, c.buyers.map((x) => `${x.label} ${x.need.toFixed(2)}${race(x) ? " alive" : " out"}`).join("; "));
           }
           if (/12 Man/.test(e.league.name) && c.player.name === "Saquon Barkley") {
             saquon = true;
@@ -131,6 +147,9 @@ async function main() {
             check(`${name} Saquon: Willfredson (deep) is not a buyer`, !labels.some((l) => l.startsWith("Willfredson")), labels.join(", "));
             check(`${name} Saquon: a short team is named`, c.buyers.length > 0, labels.join(", "));
             check(`${name} Saquon: Mafew666 (you hold their 1st) is not a buyer`, !labels.some((l) => l.includes("Mafew666")) || !heldFrom.size, labels.join(", "));
+            check(`${name} Saquon: rexrdot (alive, short at RB) leads the buyers`, labels[0]?.includes("rexrdot") === true, labels.join(", "));
+            const out = c.buyers.filter((b) => !playoffAlive(b.playoff_pct));
+            check(`${name} Saquon: a team out of the playoffs is never ahead of a live one`, out.every((b) => c.buyers.indexOf(b) >= c.buyers.length - out.length), labels.join(", "));
             check(`${name} Saquon: selling a starter costs weekly points`, c.player.weeks_started === 0 || c.weekly_points_lost > 0, `${c.weekly_points_lost} lost, started ${c.player.weeks_started}`);
           }
         }
@@ -138,6 +157,7 @@ async function main() {
     }
     check("the snapshot produced sell candidates", candidates > 0, String(candidates));
     check("the 12 Man. Saquon case was replayed", saquon);
+    check("the Europa superflex case was replayed", europaSf);
   } finally {
     restore();
   }
