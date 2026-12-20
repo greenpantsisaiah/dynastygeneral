@@ -1,6 +1,10 @@
 import type { MetadataRoute } from "next";
 import { siteOrigin } from "@/lib/site-url";
 import { getAllArticles } from "@/lib/library/articles";
+import { AUTHOR_ROTATION } from "@/lib/library/authors";
+
+/** Scheduled Library posts join the sitemap on their day (articles.ts). */
+export const revalidate = 3600;
 
 const BASE = siteOrigin();
 
@@ -30,6 +34,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE}/methodology`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.6 },
     { url: `${BASE}/library`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.7 },
     ...articles,
+    ...AUTHOR_ROTATION.map((id) => ({ url: `${BASE}/library/analysts/${id}`, lastModified: new Date(), changeFrequency: "weekly" as const, priority: 0.5 })),
     { url: `${BASE}/changelog`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.5 },
     { url: `${BASE}/built-by`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE}/login`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },

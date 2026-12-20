@@ -9,11 +9,17 @@ import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import type { Metadata } from "next";
 import { getAllArticles } from "@/lib/library/articles";
+import { AUTHOR_ROTATION, LIBRARY_AUTHORS } from "@/lib/library/authors";
+import { AuthorName } from "@/components/library/post-parts";
+
+/** Scheduled posts appear on their day without a deploy (see articles.ts). */
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "Library · Dynasty General",
   description:
     "Counterintuitive findings, model methodology, and surprising facts from the dynasty data. From the team that built Dynasty General.",
+  alternates: { types: { "application/rss+xml": "/library/feed.xml" } },
 };
 
 export default function LibraryIndexPage() {
@@ -33,6 +39,14 @@ export default function LibraryIndexPage() {
           Short pieces from inside the model. Each one starts with a
           number that should bother you.
         </p>
+        <ul className="mt-5 space-y-1.5 text-[12px] leading-relaxed text-muted">
+          {AUTHOR_ROTATION.map((id) => (
+            <li key={id}>
+              <AuthorName id={id} />
+              <span className="text-muted-2">: {LIBRARY_AUTHORS[id].beat}</span>
+            </li>
+          ))}
+        </ul>
       </header>
 
       <ul className="space-y-8">
@@ -47,6 +61,9 @@ export default function LibraryIndexPage() {
             >
               <div className="flex items-baseline gap-3 text-[10px] uppercase tracking-[0.18em] text-muted-2 font-mono">
                 <span>{a.published_at}</span>
+                {a.author && (
+                  <span className={LIBRARY_AUTHORS[a.author].text}>{LIBRARY_AUTHORS[a.author].name}</span>
+                )}
                 {a.last_updated_at && a.last_updated_at !== a.published_at && (
                   <span className="text-accent">
                     Updated {a.last_updated_at}

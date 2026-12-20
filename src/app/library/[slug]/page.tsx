@@ -11,7 +11,13 @@ import { SiteNav } from "@/components/site-nav";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getAllArticles, getArticleBySlug } from "@/lib/library/articles";
+import { LIBRARY_AUTHORS } from "@/lib/library/authors";
 import type { HeroChart, LibraryArticle } from "@/lib/library/types";
+import { siteUrl } from "@/lib/site-url";
+import { AuthorByline, SourceList, TableView } from "@/components/library/post-parts";
+
+/** Scheduled posts appear on their day without a deploy (see articles.ts). */
+export const revalidate = 3600;
 
 export async function generateStaticParams() {
   return getAllArticles().map((a) => ({ slug: a.slug }));
@@ -28,6 +34,8 @@ export async function generateMetadata({
   return {
     title: `${article.title} · Dynasty General Library`,
     description: article.thesis,
+    alternates: { canonical: siteUrl(`/library/${article.slug}`) },
+    openGraph: { type: "article", title: article.title, description: article.thesis, publishedTime: article.published_at },
   };
 }
 
@@ -42,14 +50,18 @@ export default async function LibraryArticlePage({
 
   return (
     <>
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd(article)) }}
+    />
     <SiteNav />
-    <main className="mx-auto max-w-2xl px-5 py-10">
+    <main className="mx-auto w-full min-w-0 max-w-2xl px-5 py-10">
       <nav className="mb-8 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-2">
         <Link href="/library" className="hover:text-accent">
           Library
         </Link>
         <span className="mx-2">/</span>
-        <span className="text-foreground">{article.slug}</span>
+        <span className="break-all text-foreground">{article.slug}</span>
       </nav>
 
       <header className="mb-8 border-b border-border-soft pb-6">
@@ -64,13 +76,15 @@ export default async function LibraryArticlePage({
         <h1 className="mt-3 text-3xl font-semibold leading-tight text-foreground">
           {article.title}
         </h1>
+        {article.author && <AuthorByline id={article.author} />}
       </header>
 
       <p className="text-base leading-relaxed text-foreground">
         {article.thesis}
       </p>
 
-      <HeroChartRender chart={article.hero_chart} />
+      {article.hero_chart && <HeroChartRender chart={article.hero_chart} />}
+      {article.hero_table && <TableView table={article.hero_table} />}
 
       {article.beats.map((b) => (
         <section key={b.heading} className="mt-8">
@@ -78,6 +92,7 @@ export default async function LibraryArticlePage({
             {b.heading}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">{b.body}</p>
+          {b.table && <TableView table={b.table} className="mt-4" />}
         </section>
       ))}
 
@@ -99,10 +114,30 @@ export default async function LibraryArticlePage({
         </p>
       </section>
 
+      {article.sources && article.sources.length > 0 && <SourceList sources={article.sources} />}
+
       <ArticleFooter article={article} />
     </main>
     </>
   );
+}
+
+function articleJsonLd(a: LibraryArticle) {
+  const author = a.author
+    ? { "@type": "Organization", name: `${LIBRARY_AUTHORS[a.author].name} (Dynasty General)`, url: siteUrl(`/library/analysts/${a.author}`) }
+    : { "@type": "Organization", name: "Dynasty General", url: siteUrl("/") };
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: a.title,
+    description: a.thesis,
+    datePublished: a.published_at,
+    dateModified: a.last_updated_at ?? a.published_at,
+    author,
+    publisher: { "@type": "Organization", name: "Dynasty General", url: siteUrl("/") },
+    mainEntityOfPage: siteUrl(`/library/${a.slug}`),
+    keywords: a.tags.join(", "),
+  };
 }
 
 function HeroChartRender({ chart }: { chart: HeroChart }) {
