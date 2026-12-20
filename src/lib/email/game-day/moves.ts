@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, ctWhen, type CloseCall, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, fullHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 import { countNoun } from "@/lib/voice/count-noun";
 
@@ -187,7 +187,7 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   // A league with a close call is covered by its close-call row, never called "already optimal" right under it (design-qa on #661).
   const close = (l: LeagueLineup) => !!l.closeCalls?.length;
   // A league with a slot too late to change is not "already optimal" either (#293, #474): it is said under the missed lines.
-  const quiet = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !close(l) && !hasTooLate(l));
+  const quiet = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !l.fullHolds?.length && !close(l) && !hasTooLate(l));
   // A league with a bench player averaging more than a starter is "no clear swap", never "optimal" (#293, OR11).
   const done = quiet.filter((l) => !seasonLeaders(l).length);
   const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName) && !close(l) && !hasTooLate(l));
@@ -205,7 +205,7 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
 function noSwapLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string {
   const moved = new Set(moves.map((m) => m.leagueId));
   const waiting = new Set(checks.map((c) => c.league));
-  const ls = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && seasonLeaders(l).length);
+  const ls = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !l.fullHolds?.length && seasonLeaders(l).length);
   const all = p.leagues.map((l) => l.leagueName);
   return tidy(ls.map((l) => `${shortLeague(l.leagueName, all)}: ${seasonLeaders(l).map((x) => seasonLeaderLine(x, l)).join(". ")}.`).join(" "));
 }
@@ -229,7 +229,8 @@ export function movesSummary(a: MovesArgs) {
   // The option A layout had dropped it with the Strategist card; the scenario matrix caught it on the Dec 12 snapshot.
   const missed = missedLeagues(p.leagues).map(missedLine);
   // A game-time call made before the news and kept: a decision with both numbers, never an if-out row (design-qa on #468).
-  const decided = byLock(p.leagues).flatMap((l) => l.fixes.filter(isEarlyHold).map((f) => earlyHoldLine(f, l)));
+  // A full roster's hole with no pickup worth a cut: a hold with its reason, never a numbered move (design-qa round 3 on #939).
+  const decided = byLock(p.leagues).flatMap((l) => [...l.fixes.filter(isEarlyHold).map((f) => earlyHoldLine(f, l)), ...(l.fullHolds ?? []).map((h) => fullHoldLine(h, l))]);
   // Held start/sits with both numbers (closeCallsFor): a close call is never silent (Isaiah, 2026-12-06, 12 Man.).
   const close = closeCallsOf(p);
   const claims = a.claims ?? [];

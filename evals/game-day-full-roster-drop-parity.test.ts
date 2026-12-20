@@ -62,6 +62,11 @@ async function main() {
     check("the /home row fits the row limit", [...row].length <= P.ROW_MAX_CHARS, [...row].length);
     const coach = coachLineupCall(eu!, ns.week) as { moves?: string[]; verdict?: string };
     check("Coach's lineup_call.verdict is the /home row, drop reason and tag included", coach.verdict === row && !!fa?.drop && row.includes(`dropping ${fa.drop.name} (${fa.drop.why})`), coach.verdict);
+    // The row may shorten a waiting starter to "Check X after inactives"; Coach keeps the if-out action (round 4 on #939).
+    const ifOut = (coach as { if_out?: string[] }).if_out ?? [];
+    const pend = P.pendingChecks({ leagues: [eu!] });
+    check("Coach's lineup_call.if_out keeps every waiting starter's full move", pend.length > 0 && ifOut.length === pend.length && pend.every((c, i) => ifOut[i] === P.ifOutClause(c)), ifOut);
+    check("Coach's if_out names who to start if the waiting starter is out", ifOut.some((x) => /, start [A-Z]/.test(x)), ifOut);
     console.log("\n1b. After a drop, no pronoun points at the dropped player");
     const moves = P.lineupMoves(eu!);
     const mv = moves.find((m) => m.includes("Bryant")) ?? "";

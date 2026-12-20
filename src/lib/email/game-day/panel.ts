@@ -10,7 +10,7 @@ import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet, expectedPts } from "./lineup";
+import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type FullRosterHold, type StrategistFix, nothingToSet, expectedPts, valuePair } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
 import { blendInputs, pts1 } from "./expected-words";
@@ -107,6 +107,20 @@ export function earlyReason(f: StrategistFix, surname: Namer): string {
 /** The early hold, said as a decision with both numbers: never an if-out check whose news comes too late. */
 export function earlyHoldLine(f: StrategistFix, l: LeagueLineup, inL = true): string {
   return `${inL ? `In ${inLeague(l)}, k` : "K"}eep ${f.starter!.name} in over ${endSentence(f.replacement!.name)} ${earlyReason(f, namerFor(l))}`;
+}
+/**
+ * A full roster's hole with no bench fit, held (design-qa round 3 on #939): who is out (or the empty slot), and why
+ * no pickup clears the drop gate. A hold with its reason, never a counted change. `tight` (the /home row over
+ * ROW_MAX_CHARS) keeps the call and drops the values.
+ */
+export function fullHoldLine(h: FullRosterHold, l: LeagueLineup, opts: { inL?: boolean; nm?: (n: string) => string; tight?: boolean } = {}): string {
+  const nm = opts.nm ?? ((n: string) => n);
+  const where = opts.inL === false ? "" : ` in ${inLeague(l)}`;
+  const who = h.starter
+    ? `${nm(h.starter.name)} is ${h.kind === "bye" ? "on bye" : "out"}${where} and no bench player fits`
+    : `${opts.inL === false ? "Your" : `In ${inLeague(l)}, your`} empty ${slotLabel(h.slot)} has no bench fit`;
+  if (opts.tight) return `${who}, and no player you can cut is worth less than free agent ${nm(h.pass.name)}.`;
+  return `${who}, but ${cutClause(h.pass, `free agent ${nm(h.pass.name)}`, nm)}.`;
 }
 /** The same early hold in one /home row. */
 export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string) => string = (n) => n, tight = false): string {
@@ -227,8 +241,11 @@ const val1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
 function cutClause(full: { name: string; addValue: number | null; cheapest: { name: string; value: number } | null }, him: string, surname: Namer): string {
   const c = full.cheapest;
   if (!c) return `your roster is full and nobody outside this week's lineup can be cut for ${him}`;
-  const add = full.addValue != null ? ` (${val1(full.addValue)})` : "";
-  return `your roster is full and the lowest-value player you can cut, ${surname(c.name)} (${val1(c.value)}), is worth more than ${him}${add} by the engine's trade values`;
+  if (full.addValue == null) return `your roster is full and the lowest-value player you can cut, ${surname(c.name)} (${val1(c.value)}), is worth more than ${him} by the engine's trade values`;
+  const [cv, av] = valuePair(c.value, full.addValue);
+  // Equal at two decimals: say so, never "worth more" beside two equal numbers.
+  if (cv === av) return `your roster is full and the lowest-value player you can cut, ${surname(c.name)} (${cv}), is worth about the same as ${him} (${av}) by the engine's trade values`;
+  return `your roster is full and the lowest-value player you can cut, ${surname(c.name)} (${cv}), is worth more than ${him} (${av}) by the engine's trade values`;
 }
 const PASSED = (p: NonNullable<StrategistFix["faPassed"]>, surname: Namer = (n) => n) => {
   const proj = p.points != null ? ` is projected ${fmt1(p.points)} points to ${surname(p.benchName)}'s ${fmt1(p.benchPoints)}, but` : " is projected higher, but";
@@ -444,8 +461,10 @@ export function strategistRead(leagues: LeagueLineup[]): VoiceRead {
   const holes = all.filter((x) => x.f.kind !== "game_time").sort((a, b) => (a.f.lock?.getTime() ?? Infinity) - (b.f.lock?.getTime() ?? Infinity));
   const gt = all.filter((x) => x.f.kind === "game_time");
   const missed = missedLeagues(leagues);
-  const lines = [...holes.map(({ f, l }) => holeLine(f, inLeague(l), l.asOf)), ...gameTimeLines(gt), ...missed.map((l) => `${missedLine(l)} Too late to change.`)];
-  const title = holes.length > 1 ? "Fill the holes first" : holes.length ? "Fill the hole first" : gt.some((x) => x.f.startFallback) ? "Swap before the news" : gt.length ? "Watch the inactives" : missed.length ? "Too late to change" : "No holes to fill";
+  // A full roster's hole with no pickup is a hold with its reason, after the moves (design-qa round 3 on #939).
+  const fullHeld = byLock(leagues).flatMap((l) => (l.fullHolds ?? []).map((h) => fullHoldLine(h, l)));
+  const lines = [...holes.map(({ f, l }) => holeLine(f, inLeague(l), l.asOf)), ...gameTimeLines(gt), ...fullHeld, ...missed.map((l) => `${missedLine(l)} Too late to change.`)];
+  const title = holes.length > 1 ? "Fill the holes first" : holes.length ? "Fill the hole first" : gt.some((x) => x.f.startFallback) ? "Swap before the news" : gt.length ? "Watch the inactives" : fullHeld.length ? "No pickup worth a cut" : missed.length ? "Too late to change" : "No holes to fill";
   return {
     title,
     lines: lines.length ? lines : ["No starter is Out, on IR, on bye or Questionable, and every slot is filled."],
@@ -658,12 +677,14 @@ export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: bo
     opts.ifOut === false ? "" : ifOutSentence(pend),
     tough.length && !opts.lean ? `Tough matchup${tough.length > 1 ? "s" : ""}: ${toughList(tough)}${short ? "; no better bench play." : ", with no bench player who scores more and has a softer game."}` : "",
   ].filter(Boolean).join(" ");
+  const fullHeld = (l.fullHolds ?? []).map((h) => fullHoldLine(h, l, { inL: false }));
   if (moves.length) {
     // Every move opens with a verb (lineupMoves), so it needs no case change (design-qa on #244: "evan McPherson").
-    return tidy(`Make ${countNoun(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
+    // A full-roster hold is said after the moves, never counted as one (design-qa round 3 on #939).
+    return tidy(`Make ${countNoun(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${fullHeld.length ? ` ${fullHeld.join(" ")}` : ""}${extra ? ` ${extra}` : ""}`);
   }
   const held = l.fixes.filter(isEarlyHold);
-  if (held.length) return tidy(`No change: ${held.map((f) => earlyHoldLine(f, l, false)).join(" ")}${extra ? ` ${extra}` : ""}`);
+  if (held.length || fullHeld.length) return tidy(`No change: ${[...held.map((f) => earlyHoldLine(f, l, false)), ...fullHeld].join(" ")}${extra ? ` ${extra}` : ""}`);
   if (watch.length) return tidy(`No change yet. ${extra}`);
   if (late) return tidy(extra);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
@@ -1508,9 +1529,11 @@ function baseRowLine(l: LeagueLineup): string {
     const head = moves.length ? `Make ${countNoun(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}` : "";
     // An early hold is a decision, said once with both numbers (design-qa round 2 on #468), never an if-out check.
     const holds = l.fixes.filter(isEarlyHold).map((f) => earlyHoldShort(f, l, nm, tight));
-    return tidy([head || (holds.length ? "No change:" : ""), ...holds, ...checks].filter(Boolean).join(" ") + auto);
+    // A full roster's hole with no pickup: a hold said with its reason, after any moves (design-qa round 3 on #939).
+    const fullHeld = (l.fullHolds ?? []).map((h) => fullHoldLine(h, l, { inL: false, nm, tight }));
+    return tidy([head || (holds.length || fullHeld.length ? "No change:" : ""), ...holds, ...fullHeld, ...checks].filter(Boolean).join(" ") + auto);
   };
-  if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold)) {
+  if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold) && !l.fullHolds?.length) {
     const settled = lineupVerdict(l, true);
     return [...settled].length <= ROW_MAX_CHARS ? settled : lineupVerdict(l, true, { lean: true });
   }

@@ -217,6 +217,23 @@ export type FullRosterPass = {
   cheapest: { name: string; value: number } | null;
 };
 
+/**
+ * Two trade values printed side by side with enough decimals that the printed numbers differ in the
+ * same direction as the real ones (design-qa round 3 on #939: "Dowdle (12.7) is worth more than
+ * Pacheco (12.7)" for 12.731 and 12.651). One decimal, then two; equal at two prints both the same.
+ */
+export function valuePair(a: number, b: number): [string, string] {
+  for (const d of [1, 2]) {
+    const sa = a.toFixed(d);
+    const sb = b.toFixed(d);
+    if (sa !== sb) return [sa, sb];
+  }
+  return [a.toFixed(2), b.toFixed(2)];
+}
+
+/** A hole the full roster cannot fill: who is out (null for an empty slot), the slot, and the pass that explains it. */
+export type FullRosterHold = { kind: "cant_play" | "bye" | "empty"; slot: string; starter: LineupPlayer | null; pos: string; pass: FullRosterPass };
+
 export type FixKind = "cant_play" | "bye" | "empty" | "game_time";
 export interface StrategistFix {
   kind: FixKind;
@@ -457,6 +474,12 @@ export interface LeagueLineup {
   projected?: boolean;
   /** Swaps the raw rate asked for, held because the rate came while a teammate ahead was out. */
   roleHolds?: RoleHold[];
+  /**
+   * A hole (an empty slot, or a starter out or on bye) with no bench fit, on a full roster where no player
+   * you can cut is worth less than the free agent: a hold with its reason, never a change (design-qa round 3
+   * on #939: "Make 1 change ... but your roster is full" counted in "3 lineup changes" with a Fix button).
+   */
+  fullHolds?: FullRosterHold[];
   /** Start/sits compared and held under the swap bar, with both numbers (closeCallsFor). */
   closeCalls?: CloseCall[];
   /** Starters facing a bottom-3 defense at their position (league scoring). */
@@ -1040,7 +1063,9 @@ export function buildLeagueLineup(args: {
     // chosen, and the hurt starter the add covers are skipped, in that order.
     const keep = new Set([...starterSet, ...used, ...droppedIds, ...(covered ? [covered.id] : [])]);
     const candidates = dropOrderFor(addValue);
-    const free = candidates.filter((x) => !keep.has(x.id));
+    // A player whose game has kicked off is locked: Sleeper will not drop him, so he is never the cut or the
+    // cheapest cut a refusal names (design-qa round 3 on #939: Rico Dowdle at Sun 1:30 PM CT).
+    const free = candidates.filter((x) => !keep.has(x.id) && !read(x.id)?.locked);
     const c = addValue == null ? free[0] : free.find((x) => x.value < addValue);
     if (!c) {
       const cheap = free.reduce<(typeof free)[number] | null>((m, x) => (!m || x.value < m.value ? x : m), null);
@@ -1050,7 +1075,6 @@ export function buildLeagueLineup(args: {
     droppedIds.add(c.id);
     // A cut player is off the roster: no later pick (bench fallbacks, swaps, close calls) may start him.
     used.add(c.id);
-    const round1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
     const why =
       c.lost_role || c.no_return
         ? wontScoreLine(c)
@@ -1058,7 +1082,8 @@ export function buildLeagueLineup(args: {
           ? (() => {
               // Both players named, so "his" never reads as the dropped player's (design-qa round 3 on #939).
               const nm = shortNamer([...[...rosterIds, ...reserve].map((id) => playerName(id, args.players.get(id))), addName]);
-              return `the lowest trade value you can cut: ${nm(c.name)} ${round1(c.value)}, ${nm(addName)} ${round1(addValue)}`;
+              const [cv, av] = valuePair(c.value, addValue);
+              return `the lowest trade value you can cut: ${nm(c.name)} ${cv}, ${nm(addName)} ${av}`;
             })()
           : "first in the drop order";
     return { id: c.id, name: c.name, why, value: c.value ?? null, addValue: addValue ?? null };
@@ -1184,6 +1209,7 @@ export function buildLeagueLineup(args: {
 
   // Strategist first: holes, then game-time decisions.
   const fixes: StrategistFix[] = [];
+  const fullHolds: FullRosterHold[] = [];
   const missed: string[] = [];
   const lockedOut: Array<{ slot: string; name: string; why: string }> = [];
   const owned = new Set<number>();
@@ -1198,7 +1224,9 @@ export function buildLeagueLineup(args: {
       // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
       if (!bestFor(slot) && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
       const { rep, fa, skip, passed } = holeFill(slot);
-      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: !rep && !fa ? faMiss(slot) : null, claimSkip: skip, faPassed: passed });
+      const none = !rep && !fa ? faMiss(slot) : null;
+      if (none?.full) { fullHolds.push({ kind: "empty", slot, starter: null, pos: none.pos, pass: none.full }); return; }
+      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed });
       return;
     }
     const p = read(id);
@@ -1214,7 +1242,9 @@ export function buildLeagueLineup(args: {
     if (cant || p.bye) {
       owned.add(i);
       const { rep, fa, skip, passed } = holeFill(slot, p);
-      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: !rep && !fa ? faMiss(slot, p) : null, claimSkip: skip, faPassed: passed });
+      const none = !rep && !fa ? faMiss(slot, p) : null;
+      if (none?.full) { fullHolds.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, pos: none.pos, pass: none.full }); return; }
+      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed });
       return;
     }
     starterReads.push({ i, slot, p });
@@ -1436,6 +1466,7 @@ export function buildLeagueLineup(args: {
     fixes,
     swaps,
     roleHolds,
+    fullHolds,
     closeCalls,
     matchups,
     bestMatchup,
