@@ -165,6 +165,13 @@ export type EmailEngagement = {
 /** One campaign's form steps over the report span (issue #461). */
 export type CampaignFunnel = FunnelTally & { campaign: string };
 
+/**
+ * One ad (utm_campaign + utm_content) over the report span, for ads that
+ * reached the league scout: the Dec 21 team-type message test reads its three
+ * ads (nine, plan, card) on real dynasty players, not every username typed.
+ */
+export type AdFunnel = FunnelTally & { campaign: string; content: string };
+
 export type DailyFunnel = {
   generated_at: string;
   /**
@@ -177,6 +184,8 @@ export type DailyFunnel = {
   days: DayStats[];
   /** Per utm_campaign over the whole span, most visits first; null when not collecting. */
   campaigns: CampaignFunnel[] | null;
+  /** Per ad (campaign + utm_content) with any scout step, most visits first; null when not collecting. */
+  ads: AdFunnel[] | null;
   /** Homepage message test (bet 1): one row per arm with any traffic, null when not collecting. */
   message_test: ArmReadout[] | null;
   /** Central day the arm counts start (the later of the window start and the clean-data cutoff). */
@@ -222,6 +231,17 @@ const asType = (kind: string): EmailType | null => {
 export const NO_CAMPAIGN = "no campaign tag";
 /** Campaign rows printed in the morning report. */
 export const MAX_REPORT_CAMPAIGNS = 5;
+/** Ads listed in the league scout by-ad table. */
+export const MAX_REPORT_ADS = 8;
+
+/**
+ * The dynasty count cell: the tagged count, plus how many result views were
+ * written before the tag (migration 0026) so a 0 never reads as "no dynasty
+ * players" when the rows simply were not tagged yet.
+ */
+export function dynastyCell(t: { dynasty_results: number; scout_untagged: number }): string {
+  return t.scout_untagged > 0 ? `${t.dynasty_results} (${t.scout_untagged} not tagged)` : String(t.dynasty_results);
+}
 
 const OPENED = new Set(["opened", "clicked"]);
 
@@ -376,6 +396,26 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       .sort((a, b) => b.visits - a.visits || a.campaign.localeCompare(b.campaign));
   }
 
+  // Per ad (utm_content) inside a campaign, for ads that reached the scout.
+  let ads: AdFunnel[] | null = null;
+  if (cleanEvents) {
+    const byAd = new Map<string, { campaign: string; content: string; evs: FunnelEventRow[] }>();
+    for (const e of cleanEvents) {
+      if (!inWin(Date.parse(e.created_at), span)) continue;
+      const content = (e.utm_content ?? "").toLowerCase();
+      if (!content) continue;
+      const campaign = e.utm_campaign || NO_CAMPAIGN;
+      const key = `${campaign}\u0000${content}`;
+      const g = byAd.get(key) ?? { campaign, content, evs: [] };
+      g.evs.push(e);
+      byAd.set(key, g);
+    }
+    ads = [...byAd.values()]
+      .map((g) => ({ campaign: g.campaign, content: g.content, ...tallyFunnel(g.evs) }))
+      .filter((a) => a.scouted > 0 || a.scout_results > 0)
+      .sort((a, b) => b.visits - a.visits || a.campaign.localeCompare(b.campaign) || a.content.localeCompare(b.content));
+  }
+
   // Homepage message test (bet 1): the same step count, split by arm.
   let message_test: ArmReadout[] | null = null;
   const armSinceMs = Math.max(span.start, cleanSince);
@@ -440,6 +480,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     timezone: FUNNEL_TZ,
     days,
     campaigns,
+    ads,
     message_test,
     message_test_since: centralDay(armSinceMs),
     clean_since: cleanSince > span.start ? centralDay(cleanSince + 3_600_000) : null,
@@ -619,8 +660,8 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string; sp
     if (detail) {
       // Scouted a league / Saw the email ask (#778): where the scout ad leaks,
       // before the username lookup or after the scouted league rendered.
-      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Tapped sign up | Looked up, no email | Results |`);
-      L.push("|---|---|---|---|---|---|---|---|---|---|---|");
+      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Typed a username with a dynasty league | Tapped sign up | Looked up, no email | Results |`);
+      L.push("|---|---|---|---|---|---|---|---|---|---|---|---|");
     } else {
       L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
       L.push("|---|---|---|---|---|");
@@ -628,10 +669,22 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string; sp
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
       L.push(
         detail
-          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.scouted} | ${c.scout_results} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
+          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.scouted} | ${c.scout_results} | ${dynastyCell(c)} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
           : `| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`,
       );
     }
+  }
+  if (f.ads && f.ads.length > 0) {
+    L.push("");
+    L.push(`**League scout by ad, since ${dayName(f.clean_since ?? f.days[0].day)}**`);
+    L.push("");
+    L.push("| Campaign | Ad | Visits | Scouted a league | Saw the email ask | Typed a username with a dynasty league | Tapped sign up |");
+    L.push("|---|---|---|---|---|---|---|");
+    for (const a of f.ads.slice(0, MAX_REPORT_ADS)) {
+      L.push(`| ${a.campaign} | ${a.content} | ${a.visits} | ${a.scouted} | ${a.scout_results} | ${dynastyCell(a)} | ${a.submits} |`);
+    }
+    L.push("");
+    L.push("A dynasty username has at least one dynasty or keeper league on Sleeper, read when the scouted league page renders. Counted once per visit.");
   }
   if (f.message_test && f.message_test.length > 0) {
     L.push("");
