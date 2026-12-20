@@ -13,6 +13,7 @@ import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
 import { actionVerb, buttonLeagueName, lineupVerdict, pctOf, swingLeague, tidy } from "./panel";
 import { formatOdds, playoffOddsSentence, printedPct } from "@/lib/strategy/verdict/format-odds";
+import { joinList } from "@/lib/voice/count-noun";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -41,6 +42,19 @@ export function gameLeagues(leagues: LeagueLineup[]): WithGame[] {
 }
 
 /** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
+/**
+ * What the printed playoff game chance does not count (#861 slice 3). The
+ * chance is by season strength (matchup_win_odds@v2); when the opponent starts
+ * a player Sleeper projects for 0 points this week, say so as a fact, by name.
+ * The lineup-based chance (matchup_win_odds@v3) is registered, not printed.
+ * Your own 0-projected starters are the lineup fixes above, not this line.
+ */
+export function lineupBlindSpot(g: WeekGame): string | null {
+  const zeros = g.playoff?.lineups?.theirs.zeros ?? [];
+  if (!zeros.length || g.playoff?.odds?.game_win_pct == null) return null;
+  return `That chance does not count this week's lineups: ${g.opponent} starts ${joinList(zeros.map((z) => z.name), { max: 3 })}, projected for 0 points.`;
+}
+
 export function stakesLine(g: WeekGame): string {
   const median = g.medianGame ? " You also play the league median this week." : "";
   if (g.playoff) {
@@ -50,7 +64,8 @@ export function stakesLine(g: WeekGame): string {
     }
     // The brief's sentence (playoffOddsSentence, #324), between the round and what a win means.
     const odds = playoffOddsSentence(g.playoff.odds);
-    const then = (t: string) => (odds ? ` ${odds} ${t.charAt(0).toUpperCase()}${t.slice(1)}` : ` ${t}`);
+    const blind = lineupBlindSpot(g);
+    const then = (t: string) => (odds ? ` ${odds}${blind ? ` ${blind}` : ""} ${t.charAt(0).toUpperCase()}${t.slice(1)}` : ` ${t}`);
     return g.playoff.final ? `Title game:${then("win and you are the league champion.")}` : `Playoff round ${g.playoff.round}:${then("win and you advance, lose and you are out.")}`;
   }
   if (g.win_pct == null || g.playoff_now == null || g.playoff_if_win == null || g.playoff_if_loss == null) {

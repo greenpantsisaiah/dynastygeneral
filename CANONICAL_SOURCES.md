@@ -557,6 +557,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: running `simulateSeason` after the playoffs start, guessing the bracket from standings, or reading a game as "win and you advance" from its round alone.
 - **Bug class avoided**: issue #324. The contend-or-sell loader stands down at `playoff_week_start`, so every surface lost title odds the week they matter most; 777.'s consolation games read as alive. Locked by `evals/playoff-odds.test.ts` (real-league snapshot, all 8 leagues, The Final Countdown reseed).
 
+### Playoff game chance basis and the lineup read
+
+- **Canonical**: `GAME_CHANCE_BASIS` and `gameChancePhrase(p, opts)` in `src/lib/strategy/verdict/format-odds.ts` (every printed playoff game chance carries "by season strength": `playoffOddsSentence`, `playoff-path.ts`, the /home chip in `decisions/character.ts`, the league page `season-strip.tsx`); `lineupGameRead(args)` and `LINEUP_GAME_TYPE` in `src/lib/strategy/verdict/lineup-game.ts`; `lineupBlindSpot(g)` in `src/lib/email/game-day/games.ts`; `normCdf` in `src/lib/strategy/verdict/norm-cdf.ts` (re-exported by `game-day/lineup.ts`).
+- **Returns**: `lineupGameRead` gives each side's projected points as set (a starter Sleeper projects 0, or not at all, replaced by his best healthy bench player at the position), the named 0-projected starters, and `win_pct` (`matchup_win_odds@v3`, spread from `scoreModel`'s weekly sd). Game Day carries it on `WeekGame.playoff.lineups`. `lineupBlindSpot` prints the facts only: "That chance does not count this week's lineups: X starts A and B, projected for 0 points."
+- **Rule**: the printed number stays `matchup_win_odds@v2` (season strength) and always names that basis. v3 is a registered hypothesis and is not printed until the stats steward clears its bar in `registry.ts`.
+- **Anti-pattern**: a bare "N% to win this game", a surface summing projections for its own game chance, or printing v3 before its bar.
+- **Bug class avoided**: OR39 / #861 (2026-12-19). Imaginary Football printed 55% to win while yardmaster9000 started Bucky Irving, projected for 0 points, a fact the season-strength number cannot see. Locked by `evals/playoff-game-chance-lineups.test.ts` (real-league snapshot).
+
 ### Printed odds (one rounding rule for every simulated chance)
 
 - **Canonical**: `formatOdds(p, { style? })` and `printedPct(p)` in `src/lib/strategy/verdict/format-odds.ts`; `formatShare(p)` for definitional shares.
