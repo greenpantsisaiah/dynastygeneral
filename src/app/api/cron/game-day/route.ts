@@ -25,6 +25,8 @@
 
 import { withCronIncidents } from "@/lib/ops/incidents";
 import { isDeliverableAddress } from "@/lib/email/recipient";
+import { markForAudience } from "@/lib/email/audience";
+import { loadAudiencePlan } from "@/lib/email/audience-load";
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
@@ -36,10 +38,12 @@ import { claimSend, recordHeld } from "@/lib/email/send-claim";
 import { loadHeldWithoutSend } from "@/lib/email/held-ledger";
 import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
+import { checkRenderDrift, recordRenderStamp, type RenderDrift } from "@/lib/email/render-drift";
 import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
-import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { OPT_OUT, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
 import { flagOn } from "@/lib/flags/server";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { nothingToSet } from "@/lib/email/game-day/lineup";
@@ -48,6 +52,7 @@ import { gameDayRows, splitGameLines } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { loadGameDayDecisions } from "@/lib/email/game-day/moves";
 import { siteOrigin } from "@/lib/site-url";
+import { GAME_DAY_OFF_SEASON_NOTE, gameDayRuns } from "@/lib/email/game-day/season";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -110,7 +115,7 @@ async function handleCron(request: Request): Promise<Response> {
     console.warn("[cron:game-day:exit] email_unconfigured", missing);
     return NextResponse.json({ ok: false, error: "email_unconfigured", missing }, { status: 503 });
   }
-  if (!dry && !unsubscribeUrl("https://x", "preflight")) {
+  if (!dry && !unsubscribeUrl("https://x", "preflight", "game_day")) {
     console.warn("[cron:game-day:exit] unsubscribe_secret_unconfigured");
     return NextResponse.json({ ok: false, error: "unsubscribe_secret_unconfigured" }, { status: 503 });
   }
@@ -120,6 +125,23 @@ async function handleCron(request: Request): Promise<Response> {
   // send, so a version merged after the first preview still gets one; outside
   // that window there is nothing to preview yet.
   if (notice && !inNoticeWindow(GAME_DAY_CRON, new Date())) return NextResponse.json({ ok: true, note: "outside_notice_window" });
+  // Game Day is a regular-season email only (issue #264: the weekly brief
+  // carries the offseason). Read the season before the send gate, so an
+  // offseason Saturday is a quiet exit and never a "[email:preview-only]"
+  // incident for a notice that was never due.
+  let nflError: string | null = null;
+  const nfl = await getNflState().catch((err: unknown) => {
+    nflError = err instanceof Error ? err.message : String(err);
+    return null;
+  });
+  if (!nfl) {
+    console.error("[cron:game-day:skipped]", "nfl_state_unreadable", nflError);
+    return NextResponse.json({ ok: false, error: "nfl_state_unreadable" }, { status: 503 });
+  }
+  if (!gameDayRuns(nfl)) {
+    console.info("[cron:game-day:exit] regular_season_only", nfl.season_type, nfl.week);
+    return NextResponse.json({ ok: true, note: GAME_DAY_OFF_SEASON_NOTE });
+  }
   const slot: SendSlot = { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: slotDate(GAME_DAY_CRON, new Date()) };
   const admin = getAdminClient();
   let gate;
@@ -150,12 +172,10 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
   const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
+  // A broadcast checks that the code rendering it is the code its preview used (#696). It never blocks the send.
+  const renderDrift: RenderDrift | null = guard.mode === "broadcast" && !notice && !audit ? await checkRenderDrift(admin, "game-day", slot) : null;
   const appUrl = siteOrigin();
 
-  const nfl = await getNflState();
-  if (!nfl || nfl.season_type !== "regular" || !nfl.week) {
-    return NextResponse.json({ ok: true, note: "not_regular_season" });
-  }
   const sendMode = preview ? "preview" : "broadcast";
   // The notice run logs under the notice kind: that row is what lets the send broadcast.
   const sendKind = notice ? noticeKind(slot) : briefSendKind(`game_day_${nfl.season}_w${nfl.week}`, GAME_DAY_TEMPLATE_VERSION, sendMode);
@@ -173,9 +193,9 @@ async function handleCron(request: Request): Promise<Response> {
         .select("user_id, kind, status, sent_at")
         .in("user_id", ids)
         .eq("league_id", OPT_OUT.league_id)
-        .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), sendKind])
+        .in("kind", [...optOutKinds("game_day"), sendKind])
     : { data: [] as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }> };
-  const optedOut = new Set((marks ?? []).filter((m) => m.kind !== sendKind).map((m) => m.user_id as string));
+  const optedOut = optedOutUsers((marks ?? []) as Array<{ user_id: string; kind: string }>, "game_day");
   const done = alreadySentIds((marks ?? []) as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }>, { kind: sendKind, notice, slot, force: forceResend });
 
   // One game-day email per person per week (2026-11-29: a template bump after
@@ -204,7 +224,16 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of week.sentUsers) done.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
+  // Test accounts are marked and duplicates skipped (audience.ts, 2026-12-08).
+  let audience: Awaited<ReturnType<typeof loadAudiencePlan>>;
+  try {
+    audience = await loadAudiencePlan(admin, (profiles ?? []).map((p) => ({ id: p.id as string, sleeper_username: (p.sleeper_username as string | null) ?? null })));
+  } catch (err) {
+    console.error("[cron:game-day:audience]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
+  }
+
+  const result = { ok: true, dry, mode: guard.mode, render_drift: renderDrift, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, duplicate: 0, test_accounts: 0, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per person, Sleeper username, no email addresses. */
   const auditRows: GameDayAuditRow[] = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
@@ -231,13 +260,7 @@ async function handleCron(request: Request): Promise<Response> {
       note("deferred");
       return;
     }
-    let email: string | null = null;
-    try {
-      const { data } = await admin.auth.admin.getUserById(userId);
-      email = data?.user?.email?.toLowerCase() ?? null;
-    } catch (err) {
-      console.error("[cron:game-day:auth]", userId, err instanceof Error ? err.message : err);
-    }
+    const email = audience.emails.get(userId) ?? null;
     if (!email) {
       result.skipped++;
       note("no_email");
@@ -252,7 +275,12 @@ async function handleCron(request: Request): Promise<Response> {
       result.not_admin++;
       return;
     }
-    const unsub = unsubscribeUrl(appUrl, userId, WEEKLY_BRIEF_LIST);
+    const plan = audience.plan.get(userId);
+    if (plan?.duplicateOf && !preview && !notice) {
+      result.duplicate++;
+      return;
+    }
+    const unsub = unsubscribeUrl(appUrl, userId, "game_day");
     if (!unsub) {
       result.skipped++;
       note("no_unsubscribe_link");
@@ -325,18 +353,25 @@ async function handleCron(request: Request): Promise<Response> {
         return;
       }
     }
+    // Last check before the send: a list that is off never gets mail (issue #371).
+    if (!sendAllowed({ userId, list: "game_day", optedOut })) {
+      result.skipped++;
+      return;
+    }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
     const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold
       ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Injuries and lineups refresh when it sends." })
       : { html: out.html, text: out.text };
+    const marked = markForAudience({ subject: out.subject, ...body }, { audience: plan?.audience ?? "customer", email, sleeperUsername: username });
+    if (plan?.audience === "test") result.test_accounts++;
     const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from: gameDayFrom(),
       to: email,
       replyTo,
-      subject: preview ? `[Preview] ${out.subject}` : out.subject,
-      html: body.html,
-      text: body.text,
+      subject: preview ? `[Preview] ${marked.subject}` : marked.subject,
+      html: marked.html,
+      text: marked.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     }));
     await admin.from("notifications").upsert(
@@ -350,6 +385,8 @@ async function handleCron(request: Request): Promise<Response> {
       },
       { onConflict: "user_id,league_id,kind" },
     );
+    // The preview Isaiah sees is the render the broadcast is checked against (#696).
+    if (notice && !sendErr && !dry) await recordRenderStamp(admin, userId, "game-day", slot);
     // The calls this email made, saved for the look-back. Best-effort; never fails the send.
     // The game lines are also the logged predictions for matchup_win_odds@v1 (#536): a failed save opens its own incident.
     if (!sendErr) {

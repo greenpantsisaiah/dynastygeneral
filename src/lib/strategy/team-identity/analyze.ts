@@ -11,6 +11,7 @@ import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import type { Position, RankedArchetype } from "../archetypes/schema";
 import type { InflectionContext } from "@/lib/engine/inflection";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { roomCalls, type TeamBuild } from "@/lib/strategy/build/bands";
 import {
   buildUserFeatureVector,
   findBestComparator,
@@ -23,6 +24,9 @@ import type {
   RiskFingerprint,
   TeamIdentity,
 } from "./types";
+import { countNoun, pluralize } from "@/lib/voice/count-noun";
+import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { ordinal } from "@/lib/strategy/posture/plan";
 
 const SCORING_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 
@@ -42,8 +46,14 @@ export function analyzeTeamIdentity(args: {
   // team-narrative feature vector (young_skew, old_skew dimensions).
   // When omitted, comparator is null. Hub passes via playersMap.get(id)?.age.
   playerAges?: Map<string, number | null>;
+  // The canonical build line for the user's roster (classifyLeagueBuilds
+  // `nameLine`), or null when the roster has none. The panel and its
+  // headline print this, never the archetype names, so one team has one
+  // build name across the brief, /home and the league page.
+  build: TeamBuild | null;
 }): TeamIdentity | null {
-  const { snap, rankedArchetypes, inflections, playerValueMap, playerNameLookup, playerAges } = args;
+  const { snap, rankedArchetypes, inflections, playerValueMap, playerNameLookup, playerAges, build: myBuild } = args;
+  const buildLine = myBuild?.nameLine ?? null;
   const myRoster = snap.rosters.find((r) => r.is_me);
   if (!myRoster) return null;
 
@@ -117,6 +127,7 @@ export function analyzeTeamIdentity(args: {
       primary_confidence: 0,
       description: "Build pattern still forming. More picks needed for the engine to read your direction.",
       phase: null,
+      name_line: buildLine,
     };
   } else if (top.total_score < WELL_ROUNDED_CEILING) {
     build = {
@@ -126,6 +137,7 @@ export function analyzeTeamIdentity(args: {
       description:
         "Balanced across positions with no dominant lean. A flexible roster that can pivot win-now or future as the board breaks.",
       phase: top.phase ?? null,
+      name_line: buildLine,
     };
   } else {
     // Treat the secondary as a real hybrid only when its score is
@@ -142,6 +154,7 @@ export function analyzeTeamIdentity(args: {
       primary_confidence: top.total_score,
       description: top.archetype.tagline ?? "",
       phase: top.phase ?? null,
+      name_line: buildLine,
     };
   }
 
@@ -223,39 +236,32 @@ export function analyzeTeamIdentity(args: {
     };
   }
 
-  // Strongest = lowest rank number (best in league)
-  const strongestPos = SCORING_POSITIONS.reduce((best, pos) =>
-    myPosRanks[pos].rank < myPosRanks[best].rank ? pos : best,
-  );
-  // Weakest = highest rank number, with required-starter focus
-  // (only flag positions where the user has a starter requirement)
-  const candidates = SCORING_POSITIONS.filter((p) => (reqs[p] ?? 0) > 0);
-  const weakestPos = candidates.reduce((worst, pos) =>
-    myPosRanks[pos].rank > myPosRanks[worst].rank ? pos : worst,
-  );
-
+  // The room calls come from the build's own rooms (classifyLeagueBuilds), the rooms the build line is written
+  // from: the strongest room is the build's lead, the room to address is its worst light room. One room read.
+  const calls = myBuild ? roomCalls(myBuild) : { strongest: null, weakest: null };
   const myAnchors = positionAnchorsByRoster.get(myRoster.roster_id);
   const position_room: PositionRoomFingerprint = {
-    strongest:
-      myPosRanks[strongestPos].rank > 0
-        ? {
-            position: strongestPos,
-            rank: myPosRanks[strongestPos].rank,
-            total: myPosRanks[strongestPos].total,
-            anchors: (myAnchors?.[strongestPos] ?? []).slice(0, 2),
-            value: myPosRanks[strongestPos].value,
-          }
-        : null,
-    weakest:
-      myPosRanks[weakestPos].rank > 0 && weakestPos !== strongestPos
-        ? {
-            position: weakestPos,
-            rank: myPosRanks[weakestPos].rank,
-            total: myPosRanks[weakestPos].total,
-            count: myRoster.position_counts[weakestPos] ?? 0,
-            required: reqs[weakestPos] ?? 0,
-          }
-        : null,
+    strongest: calls.strongest
+      ? {
+          position: calls.strongest.pos,
+          rank: calls.strongest.rank,
+          total: calls.strongest.of,
+          anchors: (myAnchors?.[calls.strongest.pos] ?? []).slice(0, 2),
+          value: myPosRanks[calls.strongest.pos].value,
+        }
+      : null,
+    weakest: calls.weakest
+      ? {
+          position: calls.weakest.pos,
+          rank: calls.weakest.rank,
+          total: calls.weakest.of,
+          count: myRoster.position_counts[calls.weakest.pos] ?? 0,
+          required: reqs[calls.weakest.pos] ?? 0,
+          startable: myRoster.startable_counts?.[calls.weakest.pos] ?? null,
+          index: calls.weakest.index,
+          share: calls.weakest.share,
+        }
+      : null,
   };
 
   // ─── Risk fingerprint ───────────────────────────────────────────
@@ -287,9 +293,9 @@ export function analyzeTeamIdentity(args: {
   else if (total_inflection_windows <= 3) riskTier = "moderate";
   else riskTier = "high";
   const riskParts: string[] = [];
-  if (aging_cliff_count > 0) riskParts.push(`${aging_cliff_count} aging cliff${aging_cliff_count === 1 ? "" : "s"}`);
-  if (post_injury_count > 0) riskParts.push(`${post_injury_count} post-injury return${post_injury_count === 1 ? "" : "s"}`);
-  if (rookie_debut_count > 0) riskParts.push(`${rookie_debut_count} rookie debut${rookie_debut_count === 1 ? "" : "s"}`);
+  if (aging_cliff_count > 0) riskParts.push(`${countNoun(aging_cliff_count, "aging cliff")}`);
+  if (post_injury_count > 0) riskParts.push(`${countNoun(post_injury_count, "post-injury return")}`);
+  if (rookie_debut_count > 0) riskParts.push(`${countNoun(rookie_debut_count, "rookie debut")}`);
   const risk: RiskFingerprint = {
     aging_cliff_count,
     post_injury_count,
@@ -403,28 +409,21 @@ export function analyzeTeamIdentity(args: {
   // One-line composition. Includes archetype name + position
   // strength + risk + forward projection rank if useful.
   const headlineParts: string[] = [];
-  const buildLabel =
-    build.secondary_name != null
-      ? `${build.primary_name} + ${build.secondary_name}`
-      : build.primary_name;
-  if (build.primary_name !== "Forming") {
-    headlineParts.push(buildLabel);
-  }
+  // The build line prints once, in the panel's Build block, so the headline leaves it out.
   if (forward.lineup_talent_rank > 0) {
     headlineParts.push(`lineup rank ${forward.lineup_talent_rank}/${forward.total_teams}`);
   }
+  // Only the build's Elite room can be "the league's best": position_room.strongest is that room or null.
   if (position_room.strongest && position_room.strongest.rank === 1) {
     headlineParts.push(`league's best ${position_room.strongest.position}`);
   }
-  if (risk.tier === "low" && total_inflection_windows === 0) {
-    headlineParts.push("zero inflection risk");
-  } else if (risk.tier === "high") {
+  if (risk.tier === "high") {
     headlineParts.push(`${risk.total_inflection_windows} inflection windows to manage`);
   }
 
   const headline =
     headlineParts.length > 0
-      ? `${headlineParts.join(" · ")}.`
+      ? `${headlineParts.join(" · ").replace(/^./, (c) => c.toUpperCase())}.`
       : "Identity is forming. Take a few more picks and the engine will name your build.";
 
   // Comparator team narrative. Match the user's roster shape against
@@ -464,4 +463,44 @@ export function analyzeTeamIdentity(args: {
   }
 
   return { headline, build, position_room, risk, forward, comparator };
+}
+
+/**
+ * The fact under the "Address next" / "Light room" card on the Team Identity panel.
+ *
+ * It printed `count/required starters at POS` from raw headcount ("12/3 starters
+ * at WR" on a 12th-of-12 WR room), which reads as a surplus beside "Address next".
+ * The room is picked on value (`roomCalls`: bottom 3 by the value of its starters
+ * plus one backup, at most ROOM_LIGHT_INDEX of the league's average share), so the
+ * line says the fact it was picked on. When fewer players sit in the league's
+ * startable tier (`startable_counts`, buildPositionDepth) than there are starting
+ * spots, that count leads; when the spots are covered, the line says so and that
+ * the room is still short on value, so it never reads as a surplus under
+ * "Address next" (design-qa on #822: "2 startable TEs of 2 rostered, for 1 starting spot").
+ */
+export interface WeakRoomFacts {
+  position: string;
+  rank: number;
+  total: number;
+  count: number;
+  required: number;
+  startable: number | null;
+  /** The room's value share over the league's average share (RoomRead.index). */
+  index?: number | null;
+  /** The room's share of the roster's four-room starting value (RoomRead.share). */
+  share?: number | null;
+}
+
+export function weakRoomLine(w: WeakRoomFacts): string {
+  const spots = `${w.required} starting ${pluralize(w.required, "spot")}`;
+  const posWord = (n: number) => pluralize(n, w.position, `${w.position}s`);
+  // The fact the room was picked on: its share of the starting value against
+  // the league's average share (share / index). Rank already prints in the header.
+  const value =
+    w.share != null && w.index != null && w.index > 0
+      ? `${w.position} is ${formatShare(w.share)} of your starting value; the league average is ${formatShare(w.share / w.index)}.`
+      : `Starters plus one backup rank ${ordinal(w.rank)} of ${w.total} by value.`;
+  if (w.startable == null) return `${w.count} ${posWord(w.count)} rostered for ${spots}. ${value}`;
+  if (w.startable < w.required) return `${w.startable} startable ${posWord(w.startable)} of ${w.count} rostered, for ${spots}.`;
+  return `${w.startable} startable ${posWord(w.startable)} ${pluralize(w.startable, "covers", "cover")} ${spots}, but the room is short on value. ${value}`;
 }

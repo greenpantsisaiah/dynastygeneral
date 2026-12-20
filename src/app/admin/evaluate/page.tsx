@@ -40,6 +40,7 @@ import type {
   PlayerSignalsRow,
   TeamSignalsRow,
 } from "@/lib/signals/schema";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export const metadata: Metadata = {
   title: "Admin · Evaluate",
@@ -419,7 +420,7 @@ function TierDivider({ tier }: { tier: TierMetadata }) {
     <div className={`my-3 flex items-center gap-2 ${tone}`}>
       <div className={`h-px flex-1 border-t ${tone}`} />
       <span className="font-mono text-[10px] uppercase tracking-[0.14em]">
-        tier {tier.tier} · {tier.count} player{tier.count === 1 ? "" : "s"}{" "}
+        tier {tier.tier} · {countNoun(tier.count, "player")}{" "}
         · range {tier.rangeLo.toFixed(0)}-{tier.rangeHi.toFixed(0)} ·{" "}
         {scarcity}
       </span>

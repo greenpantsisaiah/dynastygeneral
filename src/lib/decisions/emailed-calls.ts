@@ -20,9 +20,11 @@
 import type { DecisionItem } from "./items";
 import type { EmailedRow } from "./emailed";
 import type { LeagueLineup, LineupPanel, LineupPlayer } from "@/lib/email/game-day/lineup";
-import { lineupMoves, lineupVerdict } from "@/lib/email/game-day/panel";
+import { hasTooLate, lineupMoves, lineupVerdict } from "@/lib/email/game-day/panel";
 import { nextBriefSend } from "@/lib/email/brief-schedule";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
+import { PLAYOFF_GAME_TYPE } from "@/lib/strategy/verdict/playoff-odds";
+import { lineupBlindSpot } from "@/lib/email/game-day/games";
 
 /** The registry id a printed Game Day win chance is scored as (src/lib/predictions/registry.ts). */
 export const GAME_LINE_PREDICTION = "matchup_win_odds@v1";
@@ -59,7 +61,7 @@ export function lineupStatus(l: LeagueLineup): { status: "changes" | "pending_ne
   const changes = lineupMoves(l).length;
   if (changes) return { status: "changes", changes };
   if (l.fixes.some((f) => f.kind === "game_time" && !f.startFallback)) return { status: "pending_news", changes: 0 };
-  if (l.missedSlots?.length) return { status: "too_late", changes: 0 };
+  if (hasTooLate(l)) return { status: "too_late", changes: 0 };
   return { status: "optimal", changes: 0 };
 }
 
@@ -143,10 +145,33 @@ export function gameDayRows(args: Common & { panel: LineupPanel; season: string 
         playoff_if_win: l.game.playoff_if_win,
         playoff_if_loss: l.game.playoff_if_loss,
         swing: l.swing ? { win_pct: l.swing.win_pct, opponent: l.swing.opponent } : null,
+        // Playoff weeks (#861 slice 3): the printed bracket chance (v2) and the
+        // registered lineup read (v3), so the stats steward can score both.
+        playoff_game: playoffGameRow(l),
       });
     }
   }
   return rows;
+}
+
+/** The playoff game chance as printed (v2) and the lineup read (v3, not printed), or null outside a title-path game. */
+function playoffGameRow(l: LeagueLineup): Record<string, unknown> | null {
+  const po = l.game?.playoff;
+  if (!po || po.kind !== "alive") return null;
+  const v2 = po.odds?.game_win_pct ?? null;
+  const lu = po.lineups ?? null;
+  return {
+    v2: v2 == null ? null : { prediction_type: PLAYOFF_GAME_TYPE, win_pct: v2, printed: formatOdds(v2), printed_pct: printedPct(v2) },
+    v3: lu
+      ? {
+          prediction_type: lu.prediction_type,
+          win_pct: lu.win_pct,
+          mine: { expected: lu.mine.expected, as_set: lu.mine.as_set, zeros: lu.mine.zeros.map((z) => ({ id: z.id, reason: z.reason })), empty: lu.mine.empty },
+          theirs: { expected: lu.theirs.expected, as_set: lu.theirs.as_set, zeros: lu.theirs.zeros.map((z) => ({ id: z.id, reason: z.reason })), empty: lu.theirs.empty },
+        }
+      : null,
+    caveat: l.game ? lineupBlindSpot(l.game) : null,
+  };
 }
 
 /** One printed Game Day game line, as the stats steward scores it (#536). */

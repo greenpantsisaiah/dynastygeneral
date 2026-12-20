@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/auth/safe-next";
 import { isNewAccount, withSignupFlag } from "@/lib/growth/signup-event";
+import { confirmFailure, journeyLinkSecret } from "@/lib/auth/journey-signin";
 import { CONFIRM_CSRF_COOKIE, csrfMatches, renderConfirmHtml, sameOriginPost } from "@/lib/auth/confirm-page";
 
 const INCOMPLETE = "/login?error=That+sign-in+link+is+incomplete.+Request+a+new+one.";
@@ -26,7 +27,13 @@ export async function GET(req: Request) {
   if (!tokenHash || type !== "magiclink") return NextResponse.redirect(new URL(INCOMPLETE, url));
   const csrf = randomBytes(24).toString("base64url");
   const res = new NextResponse(
-    renderConfirmHtml({ tokenHash, type, next: safeNextPath(url.searchParams.get("next")), csrf }),
+    renderConfirmHtml({
+      tokenHash,
+      type,
+      next: safeNextPath(url.searchParams.get("next")),
+      csrf,
+      journeyTag: url.searchParams.get("j"),
+    }),
     { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
   res.cookies.set(CONFIRM_CSRF_COOKIE, csrf, {
@@ -57,7 +64,11 @@ export async function POST(req: Request) {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
   if (error) {
-    console.error("[auth:confirm]", error.message);
+    // A journey test link spent by an overlapping run is test traffic, not a
+    // user locked out (#653): warn, so it stays out of the incident log.
+    const who = confirmFailure({ tokenHash, tag: field("j"), secret: journeyLinkSecret({ HEALTH_TOKEN: process.env.HEALTH_TOKEN, VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET }) });
+    if (who === "journey") console.warn("[auth:confirm] journey test link already used:", error.message);
+    else console.error("[auth:confirm]", error.message);
     return NextResponse.redirect(new URL(EXPIRED, url), 303);
   }
   // A brand-new account gets a one-time flag for GA4 `sign_up`

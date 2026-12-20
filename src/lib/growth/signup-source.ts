@@ -7,6 +7,11 @@
  * `user_metadata.signup_utm`, so growth can count signups per channel
  * (traffic plan 2026-11-26: league chats, Reddit, podcasters, paid tests).
  *
+ * `utm_term` carries a search ad's keyword (the `{keyword}` ValueTrack
+ * parameter in the ad's tracking template). Google never passes a search
+ * query in the referrer, so this is the only place the words a searcher's
+ * ad matched can reach us (Isaiah 2026-12-18: "what did they search?").
+ *
  * The input is untrusted and optional. Parsing salvages per field (one
  * bad value drops that field, never the signup) and returns null when
  * nothing usable remains, so attribution can never block an account.
@@ -17,6 +22,7 @@ export const SIGNUP_SOURCE_FIELDS = [
   "utm_medium",
   "utm_campaign",
   "utm_content",
+  "utm_term",
   "ref",
   "referrer_host",
 ] as const;
@@ -33,13 +39,22 @@ function clean(value: unknown): string | null {
   return v.length > 0 && SAFE.test(v) ? v : null;
 }
 
+/** A keyword is words: "+" and runs of spaces read as one space. */
+const TERM_SAFE = /^[a-z0-9 '.\-]+$/;
+
+function cleanTerm(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const v = value.replace(/\+/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, MAX_LEN).trim();
+  return v.length > 0 && TERM_SAFE.test(v) ? v : null;
+}
+
 /** Parse an untrusted attribution object. Null when no field survives. */
 export function parseSignupSource(input: unknown): SignupSource | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const raw = input as Record<string, unknown>;
   const out: SignupSource = {};
   for (const field of SIGNUP_SOURCE_FIELDS) {
-    const v = clean(raw[field]);
+    const v = field === "utm_term" ? cleanTerm(raw[field]) : clean(raw[field]);
     if (v) out[field] = v;
   }
   return Object.keys(out).length > 0 ? out : null;

@@ -37,9 +37,10 @@ import { DecisionHome } from "@/components/home/decision-feed";
 import { buildDots } from "@/lib/email/trade-desk/builds";
 import { BUILDS_ITEM } from "@/components/home/build-map";
 import { EmailedBuildsView } from "@/components/home/emailed-builds-view";
+import { loadEmailedMapByToken } from "@/lib/decisions/emailed";
 import { readMapQuery } from "@/lib/strategy/build/map-image";
 import { lineupPagePath } from "@/lib/email/game-day/links";
-import { attachFirstMove, teamTile } from "@/lib/decisions/character";
+import { homeTeamTiles } from "@/lib/decisions/character";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { cachedPreview, previewCacheKey, previewLimitLine } from "@/lib/home/preview-cache";
 
@@ -55,9 +56,9 @@ export const maxDuration = 120;
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ item?: string; d?: string; s?: string; src?: string }>;
+  searchParams: Promise<{ item?: string; d?: string; s?: string; src?: string; m?: string }>;
 }) {
-  const { item, d: mapD, s: mapS, src } = await searchParams;
+  const { item, d: mapD, s: mapS, m: mapM, src } = await searchParams;
   const loginHref = signInHref(item ? `/home?item=${encodeURIComponent(item)}` : "/home", src);
   const user = await getOptionalUser();
   // Activation and week-2 return (#365): fire-and-forget, never throws.
@@ -71,7 +72,10 @@ export default async function HomePage({
   // it loads without building every league (Isaiah, 2026-12-07: the tap
   // waited 8 seconds on the full /home and never showed the map).
   if (item === BUILDS_ITEM) {
-    const payload = readMapQuery(mapD ?? null, mapS ?? null);
+    // Step 5 of the size fallback carries a short token, not the payload (#534).
+    const payload = mapM
+      ? await loadEmailedMapByToken(getAdminClient(), mapM)
+      : readMapQuery(mapD ?? null, mapS ?? null);
     if (payload) return <EmailedBuildsView payload={payload} loginHref={loginHref} signedIn={!!user} />;
   }
   if (!user && !previewUsername) {
@@ -158,7 +162,7 @@ export default async function HomePage({
   // One build for /home and the league page (week-decisions.ts): the trade
   // desk model, the email's claims pinned until the next brief, and a trade
   // the email sent kept as emailed until its trade-by time.
-  const { items, digest, holds } = composeWeekDecisions({
+  const { items, digest, holds, tradeNotes, playoffChanges } = composeWeekDecisions({
     inputs,
     ownerName: briefOwnerName(displayName, username),
     tier: user?.tier ?? "free",
@@ -201,13 +205,19 @@ export default async function HomePage({
             line: h.line,
             changedFrom: h.changedFrom ?? null,
             coachHref: `/leagues/${h.leagueId}/coach?${q}&ask=${encodeURIComponent(holdAsk(h, { from: "app" }))}`,
-          }))}
+          })).concat(
+            tradeNotes.map((n) => ({
+              leagueId: n.leagueId,
+              leagueName: n.leagueName,
+              line: n.line,
+              changedFrom: n.changedFrom,
+              coachHref: `/leagues/${n.leagueId}/coach?${q}&ask=${encodeURIComponent(n.coachAsk)}`,
+              kicker: "Emailed trade",
+            })),
+          )}
           lineups={lineups}
           builds={((dots) => leagues.filter((l) => l.builds?.length).map((l) => ({ leagueId: l.leagueId, leagueName: l.leagueName.trim(), oneSeason: l.kind === "redraft" || l.kind === "best_ball", dot: dots.get(l.leagueId) ?? "#6B7280", builds: l.builds ?? [] })))(buildDots(leagues))}
-          teams={leagues.flatMap((l) => {
-            const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
-            return t ? [attachFirstMove(t, { lineupMove: lineups?.firstMoves?.[l.leagueId] ?? null, items })] : [];
-          }).sort((a, b) => b.order - a.order)}
+          teams={homeTeamTiles(leagues, { items, firstMoves: lineups?.firstMoves, playoffChanges })}
           hrefs={{
             offer: (t) => `/leagues/${t.league_id}/trade?${q}${tradeCheckParams(t)}`,
             coach: (t) => `/leagues/${t.league_id}/coach?${q}&ask=${encodeURIComponent(t.kind === "claim" ? t.coach_ask : `Talk me through this call: ${t.title}`)}`,
@@ -217,7 +227,7 @@ export default async function HomePage({
             allLeagues: "/leagues",
           }}
         />
-        {showFounderPro && !founderProSoldOutNow ? <FounderProStrip /> : null}
+        {showFounderPro && !founderProSoldOutNow ? <FounderProStrip leagueCount={leagues.length} /> : null}
       </main>
     </>
   );

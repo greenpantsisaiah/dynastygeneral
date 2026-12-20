@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
+import { EMAIL_USE, SIGNUP_DONE, type LandingSeason } from "@/lib/landing/season-lead";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
 import { signupFieldProblem } from "@/lib/growth/signup-fields";
+import { ENGAGED_SECONDS } from "@/lib/growth/funnel-constants";
 
 type State =
   | { kind: "idle" }
@@ -30,7 +31,9 @@ function visitId(): string | null {
 }
 
 /** First-party funnel beacon (issue #231). Never throws, never awaited. */
-function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
+export function beacon(
+  event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit" | "scout_submit" | "scout_result_view",
+) {
   try {
     void fetch("/api/funnel", {
       method: "POST",
@@ -39,6 +42,9 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
       body: JSON.stringify({
         event,
         visit_id: visitId(),
+        // Playwright, Puppeteer and Selenium set this; the server drops the
+        // event so test runs never count as visits (2026-12-11).
+        automated: navigator.webdriver === true,
         source: signupSourceFromLanding({
           search: window.location.search,
           referrer: document.referrer,
@@ -52,6 +58,77 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
 }
 
 /**
+ * Counts a landing visit only once a person can see the page, then watches
+ * for engagement. Facebook and Instagram load ad landing pages in the
+ * background before a tap (and browsers prerender), which counted visits no
+ * one saw: scout-test-1 logged 105 visits against Meta's 79 landing page
+ * views, 99 of them in an app's browser (2026-12-15). A page that is never
+ * shown sends nothing. Returns the cleanup.
+ */
+export function watchLanding(): () => void {
+  let stopEngaged: (() => void) | null = null;
+  let counted = false;
+  const visible = () =>
+    document.visibilityState === "visible" &&
+    !(document as Document & { prerendering?: boolean }).prerendering;
+  const count = () => {
+    if (counted || !visible()) return;
+    counted = true;
+    document.removeEventListener("visibilitychange", count);
+    document.removeEventListener("prerenderingchange", count);
+    beacon("landing_view");
+    stopEngaged = watchEngagement(() => beacon("landing_engaged"));
+  };
+  document.addEventListener("visibilitychange", count);
+  document.addEventListener("prerenderingchange", count);
+  count();
+  return () => {
+    document.removeEventListener("visibilitychange", count);
+    document.removeEventListener("prerenderingchange", count);
+    stopEngaged?.();
+  };
+}
+
+/**
+ * Calls `onEngaged` once, when the visitor has had the page visible for
+ * ENGAGED_SECONDS (time in a background tab does not count) or has scrolled
+ * past the first screen. Splits a bounce from a read (2026-12-12). Returns
+ * the cleanup.
+ */
+export function watchEngagement(onEngaged: () => void): () => void {
+  let done = false;
+  let seconds = 0;
+  const fire = () => {
+    if (done) return;
+    done = true;
+    cleanup();
+  };
+  const tick = window.setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    seconds += 1;
+    if (seconds >= ENGAGED_SECONDS) {
+      fire();
+      onEngaged();
+    }
+  }, 1000);
+  const onScroll = () => {
+    if (window.scrollY > window.innerHeight) {
+      fire();
+      onEngaged();
+    }
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  function cleanup() {
+    window.clearInterval(tick);
+    window.removeEventListener("scroll", onScroll);
+  }
+  return () => {
+    done = true;
+    cleanup();
+  };
+}
+
+/**
  * The one signup on the homepage: email + Sleeper username. Posts to
  * /api/brief-signup, which creates the account and stores the Sleeper
  * identity so the Tuesday brief can find every league. On success the
@@ -62,18 +139,30 @@ function beacon(event: "landing_view" | "signup_form_start" | "signup_submit") {
 export function BriefSignupForm({
   priceTag,
   submitLabel = "Show me what I built",
+  knownUsername = null,
+  season = "in_season",
 }: {
   priceTag: string;
   /** Button text; the homepage message test uses one label on every arm. */
   submitLabel?: string;
+  /**
+   * Username-first (the league scout, /my-league; issue #591): the visitor
+   * already gave the username and saw their league, so the form asks only
+   * for the email. The visit was counted on the landing step (same tab, same
+   * visit id), so this form never sends a second landing_view.
+   */
+  knownUsername?: string | null;
+  /** The homepage's season (#808): the offseason promises only the Tuesday offseason brief. */
+  season?: LandingSeason;
 }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    beacon("landing_view");
-  }, []);
+    if (knownUsername) return;
+    return watchLanding();
+  }, [knownUsername]);
 
   function onFormStart() {
     if (started.current) return;
@@ -149,8 +238,7 @@ export function BriefSignupForm({
           You&apos;re in
         </div>
         <p className="mt-2 text-base text-foreground">
-          Opening your teams now. Your emails come {GAME_DAY_WEEKDAY}, before the weekend&apos;s games,
-          and Tuesday during the season.
+          {SIGNUP_DONE[season]}
         </p>
         <Link
           href={href}
@@ -169,25 +257,33 @@ export function BriefSignupForm({
       ref={formRef}
       noValidate
       onSubmit={onSubmit}
-      onFocus={onFormStart}
+      onFocus={(e) => {
+        // Only a field counts as starting the form; a tap on the Terms,
+        // Privacy or no-email link is not a form start (2026-12-12).
+        if (e.target instanceof HTMLInputElement) onFormStart();
+      }}
       onInput={() => {
         // The field message names what to fix; once they start fixing it, clear it.
         if (state.kind === "error") setState({ kind: "idle" });
       }}
       className="mt-6 max-w-xl scroll-mt-24 sm:mt-8">
-      <label className="block">
-        <span className="sr-only">Sleeper username</span>
-        <input
-          name="sleeper_username"
-          required
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="Your Sleeper username"
-          className={`${inputCls} border-accent/60`}
-        />
-      </label>
-      <label className="mt-3 block">
+      {knownUsername ? (
+        <input type="hidden" name="sleeper_username" value={knownUsername} />
+      ) : (
+        <label className="block">
+          <span className="sr-only">Sleeper username</span>
+          <input
+            name="sleeper_username"
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="Your Sleeper username"
+            className={`${inputCls} border-accent/60`}
+          />
+        </label>
+      )}
+      <label className={knownUsername ? "block" : "mt-3 block"}>
         <span className="sr-only">Email</span>
         <input
           name="email"
@@ -201,7 +297,7 @@ export function BriefSignupForm({
         />
       </label>
       <p id="email-use" className="mt-1.5 text-xs text-muted-2">
-        For your {GAME_DAY_WEEKDAY} lineup email and Tuesday brief.
+        {EMAIL_USE[season]}
       </p>
       <button
         type="submit"
@@ -221,18 +317,23 @@ export function BriefSignupForm({
       </p>
       <p className="mt-2 text-xs text-muted-2">
         By signing up you agree to the{" "}
-        <a href="/terms" className="text-accent hover:underline">
+        <a href="/terms" className="text-accent underline underline-offset-2">
           Terms
         </a>{" "}
         and{" "}
-        <a href="/privacy" className="text-accent hover:underline">
+        <a href="/privacy" className="text-accent underline underline-offset-2">
           Privacy Policy
         </a>
-        . No email?{" "}
-        <Link href="/connect" className="text-accent hover:underline">
-          Look up your leagues without one
-        </Link>
         .
+        {!knownUsername && (
+          <>
+            {" "}No email?{" "}
+            <Link href="/connect" onClick={() => beacon("lookup_click")} className="text-accent underline underline-offset-2">
+              Look up your leagues without one
+            </Link>
+            .
+          </>
+        )}
       </p>
     </form>
   );

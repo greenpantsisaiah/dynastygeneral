@@ -12,28 +12,43 @@
  * trade history pulled from Sleeper.
  */
 
+import {
+  classifyPickSignature,
+  type TradeSignatureLabel,
+} from "@/lib/strategy/opponents/trade-history";
+
 type WeekEntry = { week: string; sent: number; received: number };
 
 const TIMELINE: WeekEntry[] = [
   { week: "W1", sent: 0, received: 0 },
-  { week: "W2", sent: 2, received: 0 },
+  { week: "W2", sent: 2, received: 1 },
   { week: "W3", sent: 1, received: 2 },
-  { week: "W4", sent: 3, received: 1 },
+  { week: "W4", sent: 3, received: 2 },
   { week: "W5", sent: 1, received: 1 },
   { week: "W6", sent: 2, received: 4 },
-  { week: "W7", sent: 1, received: 0 },
+  { week: "W7", sent: 1, received: 1 },
   { week: "W8", sent: 4, received: 2 },
-  { week: "W9", sent: 2, received: 1 },
-  { week: "W10", sent: 1, received: 0 },
+  { week: "W9", sent: 2, received: 2 },
+  { week: "W10", sent: 1, received: 1 },
 ];
 
-const SAMPLE = {
+const PICKS_SENT = TIMELINE.reduce((n, e) => n + e.sent, 0);
+const PICKS_RECEIVED = TIMELINE.reduce((n, e) => n + e.received, 0);
+const SIGNATURE = classifyPickSignature(PICKS_SENT, PICKS_RECEIVED);
+const SIGNATURE_LABEL: Record<TradeSignatureLabel, string> = {
+  pick_flipper: "Pick flipper",
+  pick_hoarder: "Pick hoarder",
+  pick_seller: "Pick seller",
+  pick_quiet: "Pick quiet",
+};
+
+export const SAMPLE = {
   opponent: "Sample Manager",
-  signature: "pick_flipper",
-  signature_label: "Pick flipper",
-  picks_sent: 17,
-  picks_received: 11,
-  total_volume: 28,
+  signature: SIGNATURE,
+  signature_label: SIGNATURE_LABEL[SIGNATURE],
+  picks_sent: PICKS_SENT,
+  picks_received: PICKS_RECEIVED,
+  total_volume: PICKS_SENT + PICKS_RECEIVED,
   summary:
     "High two-way pick volume across 10 weeks. Sends and receives almost every week. Treats picks as currency rather than stockpiling them.",
   trade_implication:

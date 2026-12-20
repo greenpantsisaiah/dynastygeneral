@@ -8,6 +8,8 @@
  * 2. Probes key pages and the email deep links (SMOKE_PATHS) signed out:
  *    any 5xx, timeout, crash page, or raw engine banner is an incident.
  * 3. Flags a cron whose last clean run is older than its allowed gap.
+ * 3b. Flags a failing snapshot refresh PR or a stale real-league snapshot
+ *    on main (snapshot-watch.mjs) before it turns CI red everywhere.
  * 4. Opens ONE GitHub issue per fingerprint (label `incident`), updates
  *    the counts on an open one, and reopens a closed one that recurred.
  *    Red-tier incidents also get `interrupt` and are assigned to the owner.
@@ -20,6 +22,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { advertisedUrls, redirectFault } from "./redirect-check.mjs";
+import { failedRefreshes, snapshotAgeFault } from "./snapshot-watch.mjs";
 
 const env = process.env;
 // The apex domain 307-redirects to www. fetch drops the Authorization header
@@ -49,7 +52,8 @@ const DRY = env.DRY_RUN === "1";
 const MAX_NEW = Number(env.MAX_NEW_ISSUES || 8);
 
 // The Game Day "Apple / Outlook" link (a fixed sample event): a 4xx/5xx here means the calendar file is broken.
-const BASE_PROBES = ["/", "/home", "/home?item=trade%3A2026w1%3A0%3Aprobe", "/pricing", "/how-it-works", "/changelog", "/api/health", "/api/calendar/ics?t=Probe&d=20261206T163000Z%2F20261206T164500Z&n=probe", "/api/img/build-map?probe=1", "/home?item=builds"];
+// Every email footer and List-Unsubscribe header lands on /api/email/unsubscribe: a crash there (5xx) means nobody can unsubscribe (#371). The probe link is unsigned, so a healthy route answers 400.
+const BASE_PROBES = ["/", "/home", "/home?item=trade%3A2026w1%3A0%3Aprobe", "/pricing", "/how-it-works", "/changelog", "/api/health", "/api/calendar/ics?t=Probe&d=20261206T163000Z%2F20261206T164500Z&n=probe", "/api/img/build-map?probe=1", "/home?item=builds", "/api/email/unsubscribe?u=probe&l=weekly_brief&t=probe&v=2"];
 const PROBE_TIMEOUT_MS = 90_000;
 // Every league in the committed real-league snapshot, opened the way the
 // email's league and trade links open it (signed out, ?username=). This is
@@ -82,7 +86,10 @@ const BAD_MARKERS = [
 ];
 
 // Max hours between clean runs before a cron counts as stopped.
-const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 3 };
+// "incident-watch" is this script's own stamp (end of main): a gap over 2 hours
+// means GitHub dropped the schedule and the Vercel kick did not cover it
+// (issue #522, src/lib/ops/watch-kick.ts). "incident-watch-kick" is that kick.
+const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 3, "incident-watch": 2, "incident-watch-kick": 3 };
 
 // Red tier (docs/team/INCIDENTS.md): money, trust, or every-user impact.
 const RED_CRONS = new Set(["weekly-brief", "game-day"]);
@@ -266,7 +273,10 @@ async function main() {
     const last = log.cron[name];
     if (typeof last === "number" && Date.now() - last > maxH * 3_600_000) {
       const now = Date.now();
-      incidents.push({ fingerprint: fnv1a(`cron-stale|${name}`), source: "cron", key: name, message: `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`, context: "{}", count: 1, first_seen: last, last_seen: now, commit: "" });
+      const message = name === "incident-watch"
+        ? `[incident-watch:gap] the incident watch last ran ${fmtTime(last)} (allowed gap ${maxH}h): detection was off in between. Check the Vercel cron /api/cron/incident-watch and GH_WATCH_TOKEN.`
+        : `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`;
+      incidents.push({ fingerprint: fnv1a(`cron-stale|${name}`), source: "cron", key: name, message, context: "{}", count: 1, first_seen: last, last_seen: now, commit: "" });
     }
     console.log(`cron ${name}: last ok ${typeof last === "number" ? fmtTime(last) : "never stamped"}`);
   }
@@ -283,6 +293,10 @@ async function main() {
     console.log(`email approvals unreachable: ${err?.message ?? err}`);
   }
   for (const a of approvals) {
+    if (a.standing_down) {
+      console.log(`email ${a.email}: off until the regular season (${a.standing_down}), no notice due`);
+      continue;
+    }
     console.log(`email ${a.email}: deployed ${a.deployed}, send ${a.slot}, notice ${a.notice_sent ? "sent" : "missing"}${a.held ? ", HELD" : ""}${a.alert ? " (ALERT)" : ""}`);
     if (!a.alert) continue;
     const now = Date.now();
@@ -386,6 +400,40 @@ async function main() {
     }
   }
 
+  // Real-league snapshot (scripts/ops/snapshot-watch.mjs): a refresh PR that
+  // fails CI, or a snapshot on main near its age limit, is found here days
+  // before it fails CI on every branch (2026-12-12: PRs 483 and 518).
+  {
+    const now = Date.now();
+    const dir = "evals/fixtures/real-leagues";
+    if (existsSync(dir)) {
+      for (const f of readdirSync(dir).filter((x) => x.endsWith(".json") && !x.startsWith("sleeper-weeks"))) {
+        let capturedAt = null;
+        try {
+          capturedAt = JSON.parse(readFileSync(`${dir}/${f}`, "utf8")).captured_at ?? null;
+        } catch {
+          /* unreadable: the fault below says so */
+        }
+        const fault = snapshotAgeFault({ file: `${dir}/${f}`, capturedAt, nowMs: now });
+        console.log(`snapshot ${f}: ${fault ?? "fresh"}`);
+        if (fault) incidents.push({ fingerprint: fnv1a(`snapshot-stale|${f}`), source: "snapshot", key: f, message: fault, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+      }
+    }
+    const repo = env.GITHUB_REPOSITORY;
+    if (repo) {
+      try {
+        const pulls = JSON.parse(sh(["api", `repos/${repo}/pulls?state=open&per_page=100`]) || "[]");
+        const checksFor = (sha) => JSON.parse(sh(["api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`]) || "{}").check_runs ?? [];
+        for (const r of failedRefreshes(pulls, checksFor)) {
+          console.log(`snapshot refresh #${r.number}: CI failed`);
+          incidents.push({ fingerprint: fnv1a(`snapshot-refresh-failed|${r.ref}`), source: "snapshot", key: `PR #${r.number}`, message: r.message, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
+        }
+      } catch (err) {
+        console.log(`snapshot refresh check could not run: ${err?.stderr || err?.message || err}`);
+      }
+    }
+  }
+
   if (log.failed) {
     const now = Date.now();
     incidents.push({ fingerprint: fnv1a("watch|incident-log"), source: "probe", key: "/api/ops/incidents", message: log.note, context: "{}", count: 1, first_seen: now, last_seen: now, commit: "" });
@@ -421,6 +469,19 @@ async function main() {
   const summary = `${incidents.length} incident(s) in the last ${WINDOW_HOURS}h window.\n${lines.join("\n")}`;
   console.log(summary);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `## Incident watch\n\n${log.note}\n\n${summary}\n`);
+  await stampRun();
+}
+
+// The watch's own heartbeat (issue #522): the Vercel kick dedupes on it and
+// the next run flags a gap over 2 hours. A dry run does not count as a run.
+async function stampRun() {
+  if (DRY || !HEALTH_TOKEN) return;
+  try {
+    const res = await fetchT(`${PROD_URL}/api/ops/incidents`, { method: "POST", headers: { authorization: `Bearer ${HEALTH_TOKEN}` } });
+    console.log(`watch heartbeat: ${res.ok ? "stamped" : `POST /api/ops/incidents returned ${res.status}`}`);
+  } catch (err) {
+    console.log(`watch heartbeat not stamped: ${err?.message ?? err}`);
+  }
 }
 
 main().catch((err) => {

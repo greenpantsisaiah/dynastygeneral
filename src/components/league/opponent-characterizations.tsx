@@ -25,6 +25,7 @@ import {
   OpponentNotesPanel,
   type OpponentNoteItem,
 } from "./opponent-notes-panel";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const TRADE_SIGNATURE_CHIP: Record<
   TradeSignatureLabel,
@@ -242,7 +243,7 @@ function CharacterizationCard({
           </div>
           <div className="font-mono text-[11px] text-muted-2">
             {item.picks_made > 0
-              ? `${item.picks_made} pick${item.picks_made === 1 ? "" : "s"} made`
+              ? `${countNoun(item.picks_made, "pick")} made`
               : "Rookie draft not opened"}
           </div>
         </div>
@@ -253,7 +254,7 @@ function CharacterizationCard({
             {LEAN_LABEL[item.lean]}
           </div>
           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-            {conf} · {Math.round(item.confidence * 100)}%
+            {conf}
           </div>
         </div>
       </div>

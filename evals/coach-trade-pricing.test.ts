@@ -15,7 +15,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/coach-trade-pricing.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { futurePickPriceList } from "../src/lib/players/value-mode";
 import { roleOpenings } from "../src/lib/players/role-opening";
@@ -74,7 +74,7 @@ async function main() {
   check("standing labels", standingLabel(1, 12) === "1st of 12" && standingLabel(12, 12) === "12th of 12" && standingLabel(2, 12) === "2nd of 12");
 
   console.log("\n2. Isaiah's exact question on the real-league snapshot");
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   // The snapshot (Dec 4) predates the news; Sleeper tagged Montgomery IR on Dec 9.
   (snap.players as Record<string, { injury_status?: string | null }>)[MONTGOMERY].injury_status = "IR";
   installSnapshotFetch(snap);
@@ -93,6 +93,11 @@ async function main() {
   }).finally(() => Object.assign(console, quiet));
   check("Coach prompt built", built.ok);
   if (!built.ok) throw new Error("prompt failed");
+  check(
+    "an in-season trade question gets no 'pick values are unavailable' guard (future picks are priced)",
+    !/Pick values are unavailable|Trade math requires pricing/.test(built.guards),
+    built.guards.slice(0, 160),
+  );
 
   type Entry = { name: string; role_opening?: string };
   const payload = built.contextPayload as {
@@ -127,11 +132,14 @@ async function main() {
   );
 
   const sweat = payload.opponents.find((o) => o.roster_id === SWEAT_ROSTER);
-  check("Sweat91's record ships (10-2 on the snapshot)", sweat?.record === "10-2", sweat?.record);
+  // Records pinned to the committed snapshot (refreshed 2026-12-12). Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
+  check("Sweat91's record ships (11-2 on the snapshot)", sweat?.record === "11-2", sweat?.record);
   check("Sweat91's standing ships: 1st of 12, in a playoff spot", sweat?.standing === "1st of 12" && sweat?.in_playoff_spot === true, `${sweat?.standing} ${sweat?.in_playoff_spot}`);
   check("every opponent carries a record and standing", payload.opponents.every((o) => !!o.record && !!o.standing));
-  check("the user's own record and standing", payload.me.record === "0-12" && payload.me.standing === "12th of 12", `${payload.me.record} ${payload.me.standing}`);
-  check("Woody Marks carries the Montgomery role opening", marks?.role_opening?.includes("David Montgomery (IR)") ?? false, marks?.role_opening);
+  check("the user's own record and standing", payload.me.record === "0-13" && payload.me.standing === "12th of 12", `${payload.me.record} ${payload.me.standing}`);
+  // By the Dec 12 snapshot Sleeper lists Marks first on the HOU chart (Montgomery, IR, 4th): the job is his on the
+  // chart itself, so no opening ships. The opening rule is covered by section 1 above.
+  check("Woody Marks is the HOU RB1 on Sleeper's chart, so no stale role opening ships", !!marks && !marks.role_opening, marks?.role_opening);
 
   console.log("\n3. The rules Coach reads");
   check("system prompt no longer teaches a hand-made pick table", !/R1=100|year decay 1\.0/.test(built.system));

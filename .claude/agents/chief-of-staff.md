@@ -45,7 +45,7 @@ Gather, in this order:
 3. `docs/team/ledger/spend.md` month to date against the $500 hard ceiling and the $1,000 stretch ceiling.
 4. `docs/team/ledger/experiments.md` for test status and stop-rule hits.
 5. The Coach quality score (`docs/team/coach-quality/scores.md`) and the stats steward's prediction accuracy.
-6. Open `decision` and `interrupt` issues.
+6. Open `decision` and `interrupt` issues. A decision that sets a league-wide rule says what managers outside Isaiah's leagues do (OR37); he is one sample, not the norm.
 7. The `Growth funnel (weekly)` issue against `docs/team/BUSINESS_PLAN.md`, and every issue labelled `unrequested` opened this week.
 
 Then run the **gap review** (`docs/team/OPERATING_LOOP.md` section 4) before writing a word of the brief: assume we miss the next plan checkpoint and work out why, across missing, about to break, unmeasured, stuck, and wrong assumption, for the next 8 weeks of the plan calendar. Commit it to `docs/team/gap-reviews/<date>.md`, open a `risk` issue for each new finding with an owner seat and due date, and carry the top five into the brief. If Isaiah raised something last week that the previous review should have caught, the new review names why it missed.

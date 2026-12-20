@@ -2,20 +2,32 @@
  * One-time sign-in link for the browser journeys' test account
  * (src/lib/auth/journey-signin.ts). Requires `Authorization: Bearer
  * <HEALTH_TOKEN>`, the token the incident watch and email dry run already
- * use. Returns the /auth/confirm URL; the journey opens it and presses the
+ * use. On a Vercel preview the protection bypass secret is also accepted
+ * (journeyAuth, #593), so a PR's preview gets its signed-in journeys. Returns the /auth/confirm URL; the journey opens it and presses the
  * button, exactly as a user does from the email. Never sends mail.
  */
 
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { buildConfirmUrl } from "@/lib/auth/signin-link";
-import { bearerMatches, journeyAccount } from "@/lib/auth/journey-signin";
+import { journeyAccount, journeyAuth, journeyLinkSecret, journeyLinkTag } from "@/lib/auth/journey-signin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  if (!bearerMatches(req.headers.get("authorization"), process.env.HEALTH_TOKEN)) {
+  const auth = journeyAuth(req.headers.get("authorization"), {
+    HEALTH_TOKEN: process.env.HEALTH_TOKEN,
+    VERCEL_ENV: process.env.VERCEL_ENV,
+    VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+  });
+  if (!auth.ok) {
+    // A preview 401 means the runner's secret and the preview's disagree:
+    // tagged, so the failure says which secret is missing. Production 401s
+    // stay quiet (anyone on the internet can POST here).
+    if (process.env.VERCEL_ENV === "preview" || auth.reason === "no_secret_configured") {
+      console.error("[ops:journey-signin]", `401 ${auth.reason} on ${process.env.VERCEL_ENV ?? "local"}`);
+    }
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
   const url = new URL(req.url);
@@ -30,7 +42,7 @@ export async function POST(req: Request) {
     }
     const next = url.searchParams.get("next") ?? "/home";
     return NextResponse.json(
-      { ok: true, confirm_url: buildConfirmUrl(url.origin, tokenHash, next) },
+      { ok: true, confirm_url: buildConfirmUrl(url.origin, tokenHash, next, journeyLinkTag(tokenHash, journeyLinkSecret({ HEALTH_TOKEN: process.env.HEALTH_TOKEN, VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET }))) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (err) {

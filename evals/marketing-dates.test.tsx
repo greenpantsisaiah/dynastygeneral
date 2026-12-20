@@ -77,6 +77,9 @@ const ALLOWED: Array<{ file: string; text: string; why: string }> = [
   { file: "src/components/landing/home-charts.tsx", text: "cohort baked 2026-05-08", why: "data provenance stamp" },
   { file: "src/components/landing/preview.tsx", text: "peak 2030 contender", why: "alt text of a fixed screenshot" },
   { file: "src/app/pricing/page.tsx", text: "across 2022 to 2024", why: "years a finished backtest covered" },
+  { file: "src/components/landing/sample-team-type.tsx", text: "2000-03-01", why: "a real player's birth date; the printed age is computed from it, so it cannot go stale" },
+  { file: "src/components/landing/sample-team-type.tsx", text: "2001-05-29", why: "a real player's birth date; the printed age is computed from it, so it cannot go stale" },
+  { file: "src/components/landing/sample-team-type.tsx", text: "2000-12-18", why: "a real player's birth date; the printed age is computed from it, so it cannot go stale" },
 ];
 for (const f of SOURCES) {
   for (const [n, raw] of codeLines(readFileSync(f, "utf8"))) {

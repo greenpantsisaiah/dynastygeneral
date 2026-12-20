@@ -35,6 +35,8 @@ export interface RecentProduction {
   avg: number;
   /** Mean over the weeks he scored (games he played); null when he scored in none. */
   perGame: number | null;
+  /** Games that went into `perGame` (known weeks with points other than 0). Print this beside `perGame`, never `known`. */
+  games: number;
   /** The most recent known week and its points. */
   lastWeek: number;
   last: number;
@@ -79,6 +81,7 @@ export function recentProductionReader(args: {
       scored: pts.filter((x) => x.p >= SCORED_WEEK_PTS).length,
       avg: pts.reduce((s, x) => s + x.p, 0) / pts.length,
       perGame: pts.some((x) => x.p !== 0) ? pts.filter((x) => x.p !== 0).reduce((s, x) => s + x.p, 0) / pts.filter((x) => x.p !== 0).length : null,
+      games: pts.filter((x) => x.p !== 0).length,
       lastWeek: pts[0].week,
       last: pts[0].p,
       quiet: (() => { let q = 0; for (const x of pts) { if (x.p >= SCORED_WEEK_PTS) break; q++; } return q; })(),
@@ -191,6 +194,10 @@ export interface ProjectedWeeks {
   weeks: number;
   /** Mean projected points over the weeks the source answered (0 when none). */
   perWeek: number;
+  /** Projected points for the first coming week (0 when he has no row); null when that week's read failed. */
+  next?: number | null;
+  /** He has a row in the first coming week's projections (false: Sleeper projects nothing for him, not 0.0). */
+  listed?: boolean;
 }
 
 /**
@@ -204,7 +211,9 @@ export function projectedReader(byWeek: readonly WeekPoints[]): (id: string) => 
   if (weeks.length === 0) return () => null;
   return (id) => {
     const pts = weeks.map((w) => w.get(id) ?? 0);
-    return { of: weeks.length, weeks: pts.filter((p) => p >= PROJECTED_PLAYS_PTS).length, perWeek: pts.reduce((s, p) => s + p, 0) / weeks.length };
+    const next = byWeek[0] && byWeek[0].size > 0 ? (byWeek[0].get(id) ?? 0) : null;
+    const listed = !!byWeek[0] && byWeek[0].size > 0 && byWeek[0].has(id);
+    return { of: weeks.length, weeks: pts.filter((p) => p >= PROJECTED_PLAYS_PTS).length, perWeek: pts.reduce((s, p) => s + p, 0) / weeks.length, next, listed };
   };
 }
 

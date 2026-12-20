@@ -21,7 +21,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/brief-size.test.ts
  */
 
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -35,7 +35,7 @@ function check(name: string, ok: boolean, detail?: string) {
 async function main() {
   // Production signs the map; without a secret the image and its payload are left out.
   process.env.EMAIL_UNSUBSCRIBE_SECRET ||= "brief-size-test-secret";
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadRegularSeasonSnapshot();
   const restore = installSnapshotFetch(snap);
   const quiet = { log: console.log, warn: console.warn, error: console.error };
   console.warn = () => {};
@@ -81,10 +81,10 @@ async function main() {
       check("says the plans were shortened to fit", b.html.includes(PLANS_SHORTENED_NOTE) && b.text.includes(PLANS_SHORTENED_NOTE));
       check("every Middle league the headline counts is still named", !/ \d+ Middle/.test(b.text) || / reads Middle|\(dynasty\) reads|\(keeper\) reads/.test(b.text));
       check("no plans link points at /home (it has no plans)", !/more plans? on your home page/.test(b.html + b.text));
-      check("a leak verdict names the pick and who has it", !/one leak|\d leaks/.test(b.text) || /On plan, (one leak|\d leaks)\. [^\n]*has it\)/.test(b.text));
+      check("a leak verdict names the pick and who has it", !/one leak|\d leaks/.test(b.text) || /On plan, (one leak|\d leaks)\. [^\n]*has it\b/.test(b.text));
     }
     if (b.compacted.length >= 2) {
-      const sec = b.text.slice(b.text.indexOf("YOUR DYNASTY PLANS"));
+      const sec = b.text.slice(b.text.search(/YOUR (DYNASTY )?PLANS/)).split("\n").filter((l) => !/ \((redraft|best ball)\): /.test(l)).join("\n");
       const more = Number(/(\d+) more plans, each on its league page:/.exec(sec)?.[1] ?? NaN);
       const linked = sec.split("\n").filter((l) => l.endsWith("#plan")).length;
       check(`${COMPACT_PLAN_ROWS} plans as lines, the rest named, each with its league page`, /more plans, each on its league page:/.test(b.html) && Number.isFinite(more) && linked === COMPACT_PLAN_ROWS + more, `${linked} linked, ${more} more`);
@@ -101,9 +101,10 @@ async function main() {
     if (b.compacted.some((c) => c.startsWith("map picture"))) {
       check("map picture left out, the link keeps its payload (signed out lands on the map)", !/api\/img\/build-map/.test(b.html) && /item=builds&amp;d=/.test(b.html));
       check("no 'tap the map' line without a map", !/Tap the map to explore it/.test(b.html + b.text));
+      check("no sentence describing dots without a picture", !/\bdots?\b/i.test(b.text.slice(b.text.indexOf("HOW YOUR TEAMS ARE BUILT"))));
     }
     if (b.compacted.some((c) => c.startsWith("map link"))) {
-      check("map link still opens the map", b.html.includes("item=builds#builds"));
+      check("map link carries a short token, not the payload", /item=builds&amp;m=[A-Za-z0-9_-]{22}/.test(b.html) && !/item=builds&amp;d=/.test(b.html) && b.mapToken !== null);
     }
   }
 
@@ -114,11 +115,39 @@ async function main() {
     const model = buildTradeDeskModel({ ownerName: "Izzy", sleeperUsername: snap.user.username, tier: "pro", resultsWeek, leagues: base, seasonStartDate: ns.season_start_date, now });
     const r = { model, appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?x=1", mailingAddress: "1 Sample Street, Chicago, IL", sendDate: now, season: ns.season };
     console.log("map steps rendered directly");
-    const s4 = renderDeskHtml({ ...r, compact: 4 }) + renderDeskText({ ...r, compact: 4 });
+    const s4h = renderDeskHtml({ ...r, compact: 4 });
+    const s4 = s4h + renderDeskText({ ...r, compact: 4 });
     check("step 4: map picture left out, the link keeps its payload", !/api\/img\/build-map/.test(s4) && /item=builds&amp;d=/.test(s4));
     check("step 4: no 'tap the map' line without a map", !/Tap the map to explore it/.test(s4));
-    const s5 = renderDeskHtml({ ...r, compact: 5 });
-    check("step 5: the map link still opens the map", s5.includes("/home?item=builds#builds"));
+    check("step 4: no sentence describing dots, the link reads See the map", !/\bdots?\b/i.test(s4.replace(/<[^>]+>/g, " ")) && /See the map/.test(s4));
+    const { mapToken, mapTokenMatches } = await import("../src/lib/strategy/build/map-image");
+    const { mapTokenRow, loadEmailedMapByToken } = await import("../src/lib/decisions/emailed");
+    const payload = model.builds!.map!;
+    const token = mapToken(payload)!;
+    const s5h = renderDeskHtml({ ...r, compact: 5, mapToken: token });
+    check("step 5: the link carries the short token, no payload", s5h.includes(`item=builds&amp;m=${token}`) && !/item=builds&amp;d=/.test(s5h));
+    check("step 5: no sentence describing dots", !/\bdots?\b/i.test(s5h.replace(/<[^>]+>/g, " ")) && /See the map/.test(s5h));
+    check("step 5 is smaller than step 4", Buffer.byteLength(s5h) < Buffer.byteLength(s4h));
+    // The saved row opens the map for a signed-out reader (service role lookup by token).
+    const row = mapTokenRow({ userId: "u1", token, payload, templateVersion: "t", sendMode: "broadcast", sentAt: now });
+    const fakeDb = (rows: Array<{ item: unknown; item_id: string }>) => ({
+      from: () => ({ select: () => ({ eq: (_c: string, id: string) => ({ order: () => ({ limit: async () => ({ data: rows.filter((x) => x.item_id === id), error: null }) }) }) }) }),
+    });
+    const got = await loadEmailedMapByToken(fakeDb([{ item: row.item, item_id: row.item_id }]), token);
+    check("step 5: the token resolves to the emailed map", !!got && mapTokenMatches(token, got) && JSON.stringify(got) === JSON.stringify(payload));
+    const tampered = { ...(row.item as object), payload: { ...payload, v: "x" } };
+    console.error = () => {};
+    const bad = await loadEmailedMapByToken(fakeDb([{ item: tampered, item_id: row.item_id }]), token);
+    const guess = await loadEmailedMapByToken(fakeDb([]), "A".repeat(22));
+    const junk = await loadEmailedMapByToken(fakeDb([]), "../x");
+    console.error = quiet.error;
+    check("an edited row, an unknown token and a malformed token draw nothing", bad === null && guess === null && junk === null);
+    // Steps 1 to 3 do not change: a one-reader brief carries no token and keeps the picture.
+    check("steps 1 to 3 carry no token", one.mapToken === null && compose(4).mapToken === null);
+    // A reader with 768 leagues reaches the token step end to end (the rest of that email is far past any
+    // budget, so only the map link is asserted here).
+    const huge = compose(96);
+    check("768 leagues: the composed email reaches step 5 and saves a token", huge.mapToken !== null && /item=builds&amp;m=[A-Za-z0-9_-]{22}/.test(huge.html) && huge.mapToken.token.length === 22);
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

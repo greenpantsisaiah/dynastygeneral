@@ -107,6 +107,7 @@ const base: WeeklyFunnelInput = {
   previewByDay: new Map([["2026-11-25", ["h1", "h2"]]]),
   resend: null,
   billingLive: false,
+  cleanSinceMs: 0,
 };
 const f = buildWeeklyFunnel(base);
 const wk = f.weeks.find((w) => w.week === "2026-11-23")!;

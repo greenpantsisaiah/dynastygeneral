@@ -39,6 +39,7 @@ import { rerankByConsensus } from "@/lib/players/rerank";
 import type { PathCompetition } from "@/lib/strategy/same-path-threats/build";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { AskCoachButton } from "./ask-coach-button";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const PICKS_PER_FORK = 4; // up to 4 candidates surfaced; variable per fork
 
@@ -394,7 +395,7 @@ function pathTradeoff(
       ? ""
       : competitorCount === 0
         ? " Lane is uncontested."
-        : ` ${competitorCount} opponent${competitorCount === 1 ? "" : "s"} chasing the same shape.`;
+        : ` ${countNoun(competitorCount, "opponent")} chasing the same shape.`;
   if (h >= 60)
     return `Doubles down on win-now. Currently drifting ${driftPct}% toward this path.${compTail}`;
   if (h <= -60)

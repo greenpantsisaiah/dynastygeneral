@@ -13,6 +13,9 @@
  * app, not for the commit log.
  */
 
+import { FOUNDER_PRO } from "@/lib/billing/founder-pro";
+import { PLAN_NAME } from "@/lib/strategy/posture/plan";
+
 export interface ReleaseChange {
   /** Short mono uppercase label, e.g. "THE COMPANION". */
   tag: string;
@@ -32,6 +35,106 @@ export interface Release {
 
 /** Newest first. */
 export const RELEASES: Release[] = [
+  {
+    version: "2026-12-15",
+    title: "A season plan for redraft and best ball, and title odds through the playoffs",
+    summary:
+      "Redraft and best-ball teams get a plan for the season on the league page. /home keeps a title chance on every team still alive in the bracket, and waiver claims are checked against this week's expected points.",
+    changes: [
+      {
+        tag: "SEASON PLAN",
+        text: "Redraft and best-ball teams get a season plan on the league page: where the team stands in the title race against the closest rival, its strongest and thinnest starting room, and this week's move or why it holds.",
+      },
+      {
+        tag: "PLAYOFF ODDS",
+        text: "In the fantasy playoffs, the week table on /home shows each team's chance to win the title from its bracket, the same number as the team tile. Teams out of the race show none.",
+      },
+      {
+        tag: "WAIVERS",
+        text: "Unless a starting spot is empty, a free agent is called a lineup fix only when the engine expects him to score at least 2 points more this week than the weakest starter he would replace, with both numbers printed. Players drafted and later dropped are back in the free-agent pool.",
+      },
+      {
+        tag: "EMAILED CALLS",
+        text: "/home re-checks each claim and trade the Tuesday email named against today's rosters. One that no longer holds comes off, with a line saying what changed.",
+      },
+    ],
+  },
+  {
+    version: "2026-12-14",
+    title: "Win your offseason, the playoff path, and close calls shown",
+    summary:
+      "A new offseason read for dynasty and keeper leagues, a playoff path for every team in the bracket, and the start/sit calls that could go either way shown with both numbers.",
+    changes: [
+      {
+        tag: "OFFSEASON",
+        text: "Type your Sleeper username at /offseason and see who holds the top picks in your next rookie draft by current standings, which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.",
+      },
+      {
+        tag: "PLAYOFF PATH",
+        text: "A team in the playoff bracket sees its seed or bye, this round's opponent once it is set, its chance to win that game and its chance to win the title on the league page.",
+      },
+      {
+        tag: "CLOSE CALLS",
+        text: "When a start/sit call is held but close, /home and the league page name both players with their expected points, so you can make the call yourself.",
+      },
+      {
+        tag: "OUT OF THE RACE",
+        text: "A dynasty or keeper team out of the title race is told to build for next season: sell what will not last while trades are open, or wait for the date trades reopen. It is no longer told to choose a direction or spend picks.",
+      },
+      {
+        tag: "TRADE CLOCK",
+        text: "Trades stay open through your league's deadline week, and every trade card names the same trade-by time. Redraft leagues past the deadline no longer read as if offseason trades are coming.",
+      },
+    ],
+  },
+  {
+    version: "2026-12-11",
+    title: "Scout a league from a username, and Coach on the product's own numbers",
+    summary:
+      "Type a Sleeper username to see how every team in your league is built. Coach now works from the same pick prices, standings and injury reports as the rest of Dynasty General.",
+    changes: [
+      {
+        tag: "LEAGUE SCOUT",
+        text: "Type your Sleeper username and see how every team in your league is built: each room's rank, each dynasty team's plan, and which opponents are thin where you are strong.",
+      },
+      {
+        tag: "COACH TRADES",
+        text: "Coach prices future picks with the values the Tuesday brief uses, reads every team's record from the standings, and knows when a player's job opened because the starter ahead of him is on IR.",
+      },
+      {
+        tag: "INJURIES",
+        text: "Coach answers are checked against Sleeper's injury report. An answer that calls a player who is Out or on IR a starter this week, without saying so, ends with a correction.",
+      },
+      {
+        tag: "CONNECTION",
+        text: "If the connection drops while Coach is answering, the page checks for the saved answer first; otherwise it says what happened and keeps your question in the box.",
+      },
+    ],
+  },
+  {
+    version: "2026-12-08",
+    title: "Your plan, how your teams are built, and Founder Pro",
+    summary:
+      "The Tuesday brief now names each team's plan and maps how every roster in your leagues is built. The game-day email moved to Saturday, and Founder Pro is open.",
+    changes: [
+      {
+        tag: "YOUR PLAN",
+        text: `Each dynasty and keeper team gets one of six plans (${Object.values(PLAN_NAME).join(", ")}) from where its roster value and its future picks rank in its own league and its odds this season. It is in the Tuesday brief and on the league page.`,
+      },
+      {
+        tag: "TEAM BUILDS",
+        text: "A map puts every roster in your leagues on two axes: how old its core is and how much of its value sits in its top 3 players. It is in the Tuesday brief and on /home.",
+      },
+      {
+        tag: "GAME DAY",
+        text: "The game-day email now arrives Saturday morning instead of Sunday, so lineup fixes land while you are setting lineups.",
+      },
+      {
+        tag: "FOUNDER PRO",
+        text: `Free to use. Founder Pro is $${FOUNDER_PRO.monthlyUsd} a month or $${FOUNDER_PRO.annualUsd} a year for the first ${FOUNDER_PRO.seats} accounts, and nothing you use free today moves behind it.`,
+      },
+    ],
+  },
   {
     version: "2026-11-29",
     title: "A Sunday game-day email for your leagues",

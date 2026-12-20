@@ -31,7 +31,8 @@ import { simulateSeason } from "../src/lib/strategy/verdict/season-sim";
 import { buildSimInputFromSleeper } from "../src/lib/strategy/verdict/from-sleeper";
 import { ifOutRows, movesSummary, openClaims, openTrades, type TradeState } from "../src/lib/email/game-day/moves";
 import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
-import { buildIcs } from "../src/lib/email/game-day/ics";
+import { buildIcs, lintCalendarLinks } from "../src/lib/email/game-day/ics";
+import { GET as icsRoute } from "../src/app/api/calendar/ics/route";
 import type { WaiverClaim } from "../src/lib/email/trade-desk/waivers";
 import type { TradeItem } from "../src/lib/decisions/items";
 
@@ -341,7 +342,7 @@ check("game day: FantasyCalc credit links fantasycalc.com in html and text (issu
       const mp = { week: 12, leagues: [missedL, bigSet], skipped: [] };
       check("#239: headline states the too-late hole", panelHeadline(mp) === "No decisions left today. 777. plays without a K: every bench fit has kicked off.", panelHeadline(mp));
       check("#239: Strategist names the too-late hole, never 'every slot is filled'", /777\. plays without a K/.test(strategistRead(mp.leagues).lines.join(" ")) && !/every slot is filled/.test(strategistRead(mp.leagues).lines.join(" ")), strategistRead(mp.leagues).lines.join(" "));
-      check("#239: count line does not call the too-late league set", !/2 of 2 lineups need no changes|All 2 lineups are set/.test(heroSubLine(mp)) && /too late to fill/.test(heroSubLine(mp)), heroSubLine(mp));
+      check("#239: count line does not call the too-late league set", !/2 of 2 lineups need no changes|All 2 lineups are set/.test(heroSubLine(mp)) && /too late to (fill|change)/.test(heroSubLine(mp)), heroSubLine(mp));
     }
     {
       // Reviewer 2026-11-29: under a "1 decision" headline the first analyst must own that decision, not say "no change".
@@ -614,7 +615,7 @@ console.log("send guard");
   const route = readFileSync(join(process.cwd(), "src/app/api/cron/game-day/route.ts"), "utf8");
   check("route gates users on the preview notice and holds via resolveSendMode", /readSendGate\(admin, slot\)[\s\S]*?resolveSendMode\(\{[\s\S]*?GAME_DAY_TEMPLATE_VERSION[\s\S]*?noticeSentAt: gate\.noticeSentAt[\s\S]*?held: gate\.held/.test(route));
   check("route reads no approval env var", !/APPROVED_VERSION/.test(route));
-  check("route only adds [Preview] and reaches admins on preview runs", route.includes("preview ? `[Preview] ${out.subject}` : out.subject") && route.includes("preview && !preview.has(email)"));
+  check("route only adds [Preview] and reaches admins on preview runs", route.includes("preview ? `[Preview] ${marked.subject}` : marked.subject") && route.includes("preview && !preview.has(email)"));
   check("route blocks a broadcast on a BLOCK lint finding", /if \(!preview && verdict\.block\.length\) \{[\s\S]*?result\.lint_blocked\+\+/.test(route));
   const now = new Date("2026-12-13T16:00:00Z");
   const g = (noticeSentAt: Date | null, held = false) => resolveSendMode({ templateVersion: GAME_DAY_TEMPLATE_VERSION, previewTo: undefined, replyTo: "owner@example.com", requestedMode: null, noticeSentAt, held, now });
@@ -674,10 +675,10 @@ console.log("send guard");
   const sw = agreed.swaps.find((s) => s.bench.id === "w2" && s.starter.id === "w1");
   check("projection and rate agree: swap, basis projection, calibrated chance", !!sw && sw.basis === "projection" && sw.p_higher < 0.95 && sw.p_higher > 0.5, JSON.stringify(sw && { b: sw.basis, p: sw.p_higher }));
   const line = moneyballRead([agreed]).lines.join(" ");
-  check("the swap line names both projections and both rates", /Sleeper projects Walt Fast for 14\.0 points to Will Slow's 5\.0, and he averages \d+\.\d a game to \d+\.\d: (about a \d|a better than 9) in 10 chance Fast outscores Slow this week\./.test(line), line);
+  check("the swap line leads with the engine's expected points and chance, then names both projections and both rates", /The engine expects Walt Fast to score \d+\.\d points and Will Slow \d+\.\d, so Walt Fast outscores him \d+% of the time\. It blends each player's Sleeper projection with his season rate: Walt Fast 14\.0 and \d+\.\d, Will Slow 5\.0 and \d+\.\d\./.test(line), line);
   const row = collectMoves({ week: 12, leagues: [agreed], skipped: [] }).find((m) => m.by === "moneyball");
-  check("the moves row why names the projections", !!row && /Sleeper projects Fast for 14\.0 points, Slow for 5\.0/.test(row.why), row?.why);
-  check("the no-upgrade line says projections were read", /by Sleeper's projection and points per game/.test(moneyballRead([vetoed]).lines.join(" ")));
+  check("the moves row why leads with the engine's read and names the projections as its input", !!row && /^The engine expects Fast to score \d+\.\d points and Slow \d+\.\d, so Fast outscores him \d+% of the time\. It blends each player's Sleeper projection with his season rate: Fast 14\.0 and \d+\.\d, Slow 5\.0 and \d+\.\d\./.test(row.why), row?.why);
+  check("the no-upgrade line says the engine's expected points were read", /by the engine's expected points this week/.test(moneyballRead([vetoed]).lines.join(" ")));
   {
     const mixed = moneyballRead([vetoed, { ...at10, leagueName: "Rate League" }]).lines.join(" ");
     check("a league whose projections did not load is named, never covered by 'Sleeper's projection'", /\(points per game alone in Rate League, where projections did not load\)/.test(mixed), mixed);
@@ -717,7 +718,7 @@ console.log("send guard");
   check("12 Man. without projections: the old gap (no comparison possible) is still a hold, never a swap", !rateOnly.swaps.some((s) => s.bench.id === BARKLEY));
   check("12 Man. as Sleeper projected it (10.8 vs 8.4 and 7.9): a swap, Barkley over Fields", asSeen.swaps.some((s) => s.bench.id === BARKLEY && s.starter.id === FIELDS && s.basis === "projection"), JSON.stringify(asSeen.swaps.map((s) => [s.bench.name, s.starter.name, s.p_higher])));
   const seenLine = moneyballRead([asSeen]).lines.join(" ");
-  check("12 Man.: the move names Sleeper's numbers for both players and drops the rate Fields does not have", /start Saquon Barkley over Malachi Fields at FLEX .* Sleeper projects Saquon Barkley for 10\.8 points to Malachi Fields's 7\.9: about a 6 in 10 chance Barkley outscores Fields this week\./.test(seenLine), seenLine);
+  check("12 Man.: the move leads with the engine's numbers and names each player's own inputs (Barkley blended, Fields Sleeper's alone; design-qa on #858)", /start Saquon Barkley over Malachi Fields at FLEX .* The engine expects Saquon Barkley to score 10\.3 points and Malachi Fields 7\.9, so Saquon Barkley outscores him 60% of the time\. It blends Sleeper's 10\.8 for Saquon Barkley with his season rate of 8\.8 a game; Malachi Fields has no games for you, so his 7\.9 is Sleeper's alone\./.test(seenLine), seenLine);
 }
 
 // ---------- returning starter (Isaiah, 2026-12-02) ----------
@@ -890,6 +891,17 @@ console.log("send guard");
       check("approved design: the Saturday send of real week 13 matches every option A section", onSat.length === 0, onSat.join(" | "));
       check("approved design: the Saturday send names the skipped best ball league", skipped.length > 0 && skipped.every((x) => emSat.text.includes(x.leagueName)), JSON.stringify(skipped));
       check("approved design: the Saturday send passes its own lint", emSat.lint.length === 0, emSat.lint.join(" | "));
+      // Calendar links are checked at send time, so the public route can 400 junk without an incident (coordinator, 2026-12-07).
+      const icsLinks = [...emSat.html.matchAll(/href="([^"]*\/api\/calendar\/ics\?[^"]*)"/g)];
+      check("calendar: the real Saturday send carries an Apple / Outlook link and every one builds a file", icsLinks.length > 0 && lintCalendarLinks(emSat.html, sat).length === 0, String(icsLinks.length));
+      const brokeIcs = emSat.html.replace(/(\/api\/calendar\/ics\?[^"]*?d=)[^&"]*/, "$1garbage");
+      check("calendar: a calendar link that would not build a file fails the send lint", brokeIcs !== emSat.html && lintCalendarLinks(brokeIcs, sat).length === 1);
+      // The wiring, not only the function (design-qa on #480): compose a send whose inactives clock cannot become a valid .ics stamp
+      // (year 10000 prints as "+010000..."), and the composed email's own lint must report it. Removing the lint line in email.ts fails this.
+      const farPanel = structuredClone(pSat) as typeof pSat;
+      for (const l of farPanel.leagues) for (const f of l.fixes) if (f.inactives) f.inactives.at = new Date("+010000-01-01T00:00:00Z");
+      const emFar = composeGameDayEmail({ ownerName: "izzydabomb", appUrl: "https://dynastygeneral.app", username: "izzydabomb", panel: farPanel, tradeStates, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: sat, userNames: allSat.map((l) => l.leagueName) });
+      check("calendar: the composed email's own lint holds a send whose calendar link would not build a file", emFar.lint.some((x) => x.includes("calendar link would not build")), emFar.lint.join(" | "));
       // The free-agent tag is the mockup's depth form "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
       const oldTag = emSat.html.replace("Devin Singletary (NYG RB2)", "Devin Singletary (NYG RB, Cam Skattebo's backup)");
       check("approved design: the contract catches the old backup tag", oldTag !== emSat.html && checkDesignContract(oldTag, GAME_DAY_OPTION_A).some((e) => /backup/.test(e)));
@@ -1023,9 +1035,20 @@ console.log("send guard");
   check("partial split: 3 fill-in games dropped, 8 kept at 6.0", !!read && read.roleShift?.fillInGames === 3 && read.ppg?.games === 8 && Math.abs(read.ppg.raw - 6) < 1e-9, JSON.stringify(read?.ppg));
 }
 
-if (failed > 0) {
-  console.log(`\n${failed} failed`);
-  process.exit(1);
-}
-console.log("\nall game-day checks passed");
+void (async () => {
+  // The route is public: a junk link is a 400 and logs no error (an error log opens an incident per request).
+  const errs: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => { errs.push(a); };
+  const bad = await icsRoute(new Request("https://dynastygeneral.app/api/calendar/ics?d=garbage&t=x"));
+  const good = await icsRoute(new Request("https://dynastygeneral.app/api/calendar/ics?d=20261206T163000Z%2F20261206T164500Z&t=x&n=y"));
+  console.error = orig;
+  check("calendar route: a junk link answers 400 and logs no error", bad.status === 400 && errs.length === 0, JSON.stringify(errs));
+  check("calendar route: a good link answers the file", good.status === 200 && (await good.text()).includes("DTSTART:20261206T163000Z"));
 
+  if (failed > 0) {
+    console.log(`\n${failed} failed`);
+    process.exit(1);
+  }
+  console.log("\nall game-day checks passed");
+})();

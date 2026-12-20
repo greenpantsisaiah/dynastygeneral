@@ -22,13 +22,28 @@ export type TradeWindowClosedReason = "best_ball" | "deadline_passed";
 
 export type TradeWindow =
   | { open: true; deadline_week: number | null }
-  | { open: false; reason: TradeWindowClosedReason; deadline_week: number | null; label: string };
+  | { open: false; reason: TradeWindowClosedReason; deadline_week: number | null; label: string; league_type?: FormatRules["league_type"] };
 
 /** Sleeper's "no trade deadline" sentinel is 99; anything past week 18 means none. */
-const LAST_REAL_WEEK = 18;
+export const LAST_REAL_WEEK = 18;
+
+/**
+ * The NFL week the trade clock reads from Sleeper's state. During the NFL
+ * postseason (season type "post") the fantasy regular season is over, so the
+ * week reads at least LAST_REAL_WEEK whatever number Sleeper prints for a
+ * playoff week (if it restarts postseason weeks at 1, a raw read would reopen
+ * every deadline). Any other season type reads Sleeper's week as is; after the
+ * rollover ("off", week 0) the leagues are the new season's. One read for the
+ * league scout (its offseason card) and the homepage gate (C-078, #808).
+ */
+export function tradeClockWeek(state: { season_type?: string | null; week?: number | null } | null | undefined): number | null {
+  const week = typeof state?.week === "number" && Number.isFinite(state.week) ? state.week : null;
+  if (state?.season_type === "post") return Math.max(week ?? 0, LAST_REAL_WEEK);
+  return week;
+}
 
 export function tradeWindow(
-  rules: Pick<FormatRules, "best_ball" | "trade_deadline_week">,
+  rules: Pick<FormatRules, "best_ball" | "trade_deadline_week"> & Partial<Pick<FormatRules, "league_type">>,
   nflWeek: number | null | undefined,
 ): TradeWindow {
   const deadline =
@@ -48,7 +63,12 @@ export function tradeWindow(
       open: false,
       reason: "deadline_passed",
       deadline_week: deadline,
-      label: `Trade deadline passed after week ${deadline}, so there is nothing to buy or sell until the offseason.`,
+      league_type: rules.league_type,
+      // Redraft rosters reset, so there is no offseason trading to promise (#580). Unknown type keeps the old line.
+      label:
+        rules.league_type === "redraft"
+          ? `Trade deadline passed after week ${deadline}. Trades are done for this season.`
+          : `Trade deadline passed after week ${deadline}, so there is nothing to buy or sell until the offseason.`,
     };
   }
   return { open: true, deadline_week: deadline };

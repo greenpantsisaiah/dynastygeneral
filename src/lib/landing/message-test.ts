@@ -16,6 +16,7 @@
  * evals/message-test.test.tsx fails when a line and its row disagree.
  * Client-safe: no server imports.
  */
+import { FUNNEL_CLEAN_SINCE } from "@/lib/growth/clean-since";
 
 /** utm_campaign that carries the test. Each ad sets utm_content to its arm id. */
 export const MESSAGE_TEST_CAMPAIGN = "msg-test-1";
@@ -33,6 +34,12 @@ export type MessageArm = {
   subhead: string;
   /** "hero": only the hero's two lines change. "founder": the founder-story page (arm D). */
   kind: "hero" | "founder";
+  /** A promise only the regular season keeps: the arm stands down after it (#808). */
+  inSeasonOnly?: true;
+  /** The headline after Sleeper's rollover, when the hero shows the team-type sample (read through `armHeadline`). */
+  rolloverHeadline?: string;
+  /** The subhead after the regular season, when the in-season one promises something the offseason lacks (#903). */
+  offseasonSubhead?: string;
 };
 
 export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
@@ -43,6 +50,7 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     feeling: "Fear of losing a must-win week to one wrong start (teams still alive in week 14 and the playoffs).",
     headline: "Don't let one lineup call end your season.",
     subhead: "Start and sit calls for every Sleeper lineup you set, before kickoff.",
+    inSeasonOnly: true,
   },
   "arm-b": {
     id: "arm-b",
@@ -58,6 +66,9 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     label: "C, next season",
     feeling: "Hope after a lost season: the itch to plan next year (dynasty teams already out).",
     headline: "Out of the playoffs? Your next season starts now.",
+    // After Sleeper's rollover the leagues are next season's and the sample is a
+    // team with no playoffs behind it, so the headline stops asking (#904).
+    rolloverHeadline: "New season, same dynasty roster. Is it built to win?",
     subhead: "See what kind of team you built in every dynasty league, and the plan for each one.",
   },
   "arm-d": {
@@ -67,14 +78,50 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     feeling: "Trust: a real dynasty player built this to answer his own questions, and it is not a weekend project (Isaiah's bet).",
     headline: "I wanted an analyst for my fantasy teams. So I built one.",
     subhead: "Type your Sleeper username and see where each of your teams really stands, and what to do this week.",
+    offseasonSubhead: "Type your Sleeper username and see where each of your teams really stands, and the plan for each dynasty team.",
   },
 };
+
+/**
+ * The headline an arm prints. After Sleeper's rollover (offseason, no
+ * offseason card) an arm with a `rolloverHeadline` prints it, so the line
+ * agrees with the team-type sample beside it (#904).
+ */
+export function armHeadline(arm: MessageArm, read: { season: "in_season" | "offseason"; offseasonCard: boolean }): string {
+  return read.season === "offseason" && !read.offseasonCard && arm.rolloverHeadline ? arm.rolloverHeadline : arm.headline;
+}
+
+/**
+ * The arm a visitor sees in a season. Arm A sells start and sit calls, which
+ * stop with the regular season (Game Day exits outside it), so in the
+ * offseason its ad's visitors get the default homepage, never that promise
+ * (design-qa on #808). Its readout after week 18 is not an arm A result. An
+ * arm with an `offseasonSubhead` swaps its line under the headline (#903).
+ */
+export function armForSeason(arm: MessageArm | null, season: "in_season" | "offseason"): MessageArm | null {
+  if (!arm || season !== "offseason") return arm;
+  if (arm.inSeasonOnly) return null;
+  // "what to do this week" has no week after the regular season (#903).
+  return arm.offseasonSubhead ? { ...arm, subhead: arm.offseasonSubhead } : arm;
+}
 
 /** The hero-only arms (A to C): the ones whose pages must match outside the two lines. */
 export const HERO_ARM_IDS = MESSAGE_ARM_IDS.filter((id) => MESSAGE_ARMS[id].kind === "hero");
 
 /** The same button on every arm, so only the message differs. */
 export const MESSAGE_TEST_BUTTON = "Show my teams";
+
+/**
+ * The arm read counts from here (2026-12-11 on-call). Before it, the team's
+ * own browser journeys opened all four arm URLs on every preview build and
+ * nightly, at two widths, and were stored as visits with no form start: arm
+ * D had 55 "visits" while Meta had delivered its ad 0 times, and the arms
+ * had 308 visits against Meta's 40 landing page views. Automated beacons
+ * are dropped from then on (`isAutomatedVisit` in lib/growth/funnel.ts), so
+ * only rows after this time are people. Midnight Central, Sat Dec 12.
+ * Since #639 it is the funnel-wide cutoff (`FUNNEL_CLEAN_SINCE`).
+ */
+export const MESSAGE_TEST_CLEAN_SINCE = FUNNEL_CLEAN_SINCE;
 
 /** Visits each arm needs before the test is read (plan pass line). */
 export const MESSAGE_TEST_MIN_VISITS = 60;

@@ -16,7 +16,7 @@
  */
 import { customerPaidRows, paidStarts, payingNowLine, summarizePaid, type PaidRow } from "./paid";
 
-import { FUNNEL_OUTCOMES, submitToAccount, tallyFunnel, type SubmitToAccount } from "./funnel";
+import { FUNNEL_CLEAN_SINCE_MS, FUNNEL_OUTCOMES, cleanFunnelEvents, submitToAccount, tallyFunnel, type FunnelEvent, type SubmitToAccount } from "./funnel";
 
 export const FUNNEL_TZ = "America/Chicago";
 const DAY_MS = 86_400_000;
@@ -138,9 +138,12 @@ export type FunnelUser = {
 
 export type FunnelEventRow = {
   created_at: string;
-  event: "landing_view" | "signup_form_start" | "signup_submit" | "signup_result";
+  event: FunnelEvent;
   outcome: string | null;
   visit_id: string | null;
+  /** Coarse device class and in-app browser flag (migration 0023); absent before it. */
+  device?: string | null;
+  in_app?: boolean | null;
   /** Ad / creator campaign tag (issue #461); absent on older loaders. */
   utm_campaign?: string | null;
   /** Ad variant tag; the homepage message test puts its arm here. */
@@ -173,6 +176,8 @@ export type WeeklyFunnelInput = {
   /** null = Resend events unavailable (no key, API error, or tracking off). */
   resend: ResendEmailRow[] | null;
   billingLive: boolean;
+  /** First moment funnel visits count (default FUNNEL_CLEAN_SINCE, issue #639). Tests pass 0. */
+  cleanSinceMs?: number;
 };
 
 // ------------------------------------------------------------ output
@@ -180,10 +185,21 @@ export type WeeklyFunnelInput = {
 export type WeekFunnel = {
   week: string;
   partial: boolean;
+  /**
+   * How the week's visits relate to the clean cutoff (FUNNEL_CLEAN_SINCE, #639):
+   * "clean" = the whole week counts, "from" = counted from `visits_from` only,
+   * "not_clean" = the week ended before the cutoff, so `visits` is null.
+   */
+  visits_clean: "clean" | "from" | "not_clean";
+  /** Central day the week's visits count from when `visits_clean` is "from". */
+  visits_from: string | null;
   visits: null | {
     unique_visits: number;
     form_starts: number;
     submits: number;
+    /** League scout steps (#778): sent a username, saw a scouted league with the email ask. */
+    scouted: number;
+    scout_results: number;
     /** Raw `ok` results; includes team and test signups (funnel rows carry no email). */
     signup_ok: number;
     signup_existing: number;
@@ -234,6 +250,11 @@ export type WeeklyFunnel = {
   notes: string[];
 };
 
+/** "2026-12-12" -> "Sat Dec 12". */
+function shortDay(day: string): string {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).replace(",", "");
+}
+
 function inWindow(iso: string, w: { start: number; end: number }): boolean {
   const t = Date.parse(iso);
   return Number.isFinite(t) && t >= w.start && t < w.end;
@@ -279,25 +300,34 @@ export function buildWeeklyFunnel(input: WeeklyFunnelInput): WeeklyFunnel {
     return s;
   };
 
+  const cleanSince = input.cleanSinceMs ?? FUNNEL_CLEAN_SINCE_MS;
+  const cleanEvents = input.events ? cleanFunnelEvents(input.events, cleanSince) : null;
+
   const custPaid = input.paid ? customerPaidRows(input.paid, real, (e) => isInternalAccount(e, input.excluded)) : null;
 
   const weeks: WeekFunnel[] = windows.map((w, i) => {
     // 1. Visits
     let visits: WeekFunnel["visits"] = null;
-    if (input.events) {
+    // Visits count only from the clean cutoff (#639): one rule, every report.
+    const vw = { start: Math.max(w.start, cleanSince), end: w.end };
+    const visits_clean: WeekFunnel["visits_clean"] = w.end <= cleanSince ? "not_clean" : w.start < cleanSince ? "from" : "clean";
+    const visits_from = visits_clean === "from" ? centralDay(cleanSince + 3_600_000) : null;
+    if (cleanEvents && visits_clean !== "not_clean") {
       // One step count for every report (tallyFunnel, #461); accounts from real users only (#535).
-      const t = tallyFunnel(input.events.filter((e) => inWindow(e.created_at, w)));
+      const t = tallyFunnel(cleanEvents.filter((e) => inWindow(e.created_at, vw)));
       visits = {
         unique_visits: t.visits,
         form_starts: t.form_starts,
         submits: t.submits,
+        scouted: t.scouted,
+        scout_results: t.scout_results,
         signup_ok: t.results.ok,
         signup_existing: t.results.existing,
         signup_failed: FUNNEL_OUTCOMES.filter((o) => FAILED_OUTCOMES.has(o)).reduce((n, o) => n + t.results[o], 0),
         submit_to_account: submitToAccount({
           submits: t.submits,
           users: input.users,
-          inWindow: (ms) => ms >= w.start && ms < w.end,
+          inWindow: (ms) => ms >= vw.start && ms < vw.end,
           isInternal: (e) => isInternalAccount(e, input.excluded),
         }),
       };
@@ -381,7 +411,7 @@ export function buildWeeklyFunnel(input: WeeklyFunnelInput): WeeklyFunnel {
         })()
       : null;
 
-    return { week: w.label, partial: w.partial, visits, signups, usage, email, paid };
+    return { week: w.label, partial: w.partial, visits_clean, visits_from, visits, signups, usage, email, paid };
   });
 
   const notes: string[] = [];
@@ -430,13 +460,17 @@ export function renderFunnelMarkdown(f: WeeklyFunnel): string {
   if (!cur) return "No full week of data yet.";
   const v = cur.visits;
   const pv = prev?.visits ?? null;
+  // A week before the clean cutoff prints "not clean", never a number (#639).
+  const visitCell = (w: WeekFunnel | null, missing: string) =>
+    !w ? missing : w.visits_clean === "not_clean" ? "not clean" : w.visits ? String(w.visits.unique_visits) : missing;
+  const fromNote = cur.visits_clean === "from" && cur.visits_from ? `counted from ${shortDay(cur.visits_from)}, after our own test visits were removed; ` : "";
   const lines: string[] = [];
   lines.push(`## Growth funnel, week of ${cur.week} (Monday to Sunday, Central)`);
   lines.push("");
   lines.push("| Stage | This week | Week before | Note |");
   lines.push("|---|---|---|---|");
   lines.push(
-    `| 1. Visits | ${v ? v.unique_visits : "not collecting"}${delta(v?.unique_visits ?? null, pv?.unique_visits ?? null)} | ${pv ? pv.unique_visits : "not collecting"} | ${v ? `${v.form_starts} started the form, ${v.submits} submitted, ${v.signup_failed} failed` : "migration 0020 not applied"} |`,
+    `| 1. Visits | ${visitCell(cur, "not collecting")}${cur.visits_clean === "clean" && prev?.visits_clean === "clean" ? delta(v?.unique_visits ?? null, pv?.unique_visits ?? null) : ""} | ${visitCell(prev, "not collecting")} | ${v ? `${fromNote}${v.form_starts} started the form, ${v.scouted || v.scout_results ? `${v.scouted} scouted a league, ${v.scout_results} saw the email ask, ` : ""}${v.submits} submitted, ${v.signup_failed} failed` : cur.visits_clean === "not_clean" ? "before the clean count (our own test visits were in these rows)" : "migration 0020 not applied"} |`,
   );
   lines.push(
     `| 2. Signups (real accounts) | ${cur.signups.new_accounts}${delta(cur.signups.new_accounts, prev?.signups.new_accounts ?? null)} | ${prev?.signups.new_accounts ?? "n/a"} | ${cur.signups.from_homepage} from the homepage; ${cur.signups.total_accounts_end} real accounts total; ${cur.signups.internal_excluded} test/team accounts excluded |`,
@@ -463,6 +497,8 @@ export function renderFunnelMarkdown(f: WeeklyFunnel): string {
     lines.push(
       `Visit to form start ${pct(v.form_starts, v.unique_visits)}, form start to submit ${pct(v.submits, v.form_starts)}, submit to account ${pct(v.submit_to_account.accounts, v.submit_to_account.submits)} (${v.submit_to_account.accounts} real accounts from ${v.submit_to_account.submits} submits${v.submit_to_account.internal_excluded ? `; ${v.submit_to_account.internal_excluded} team or test signups excluded` : ""}), account to active next week: ${cur.usage.week2_return ? pct(cur.usage.week2_return.returned, cur.usage.week2_return.cohort) + " (last week's cohort)" : "not tracked yet"}.`,
     );
+  } else if (cur.visits_clean === "not_clean") {
+    lines.push("This week's visits predate the clean count, so drop-off starts at signup.");
   } else {
     lines.push("Top of funnel is dark until migration 0020 is applied; drop-off starts at signup.");
   }
@@ -473,7 +509,7 @@ export function renderFunnelMarkdown(f: WeeklyFunnel): string {
   for (const w of f.weeks) {
     const s = w.email.weekly_brief_sent + w.email.game_day_sent + w.email.welcome_sent;
     lines.push(
-      `| ${w.week}${w.partial ? " (so far)" : ""} | ${w.visits ? w.visits.unique_visits : "-"} | ${w.signups.new_accounts} | ${w.usage.active_accounts ?? "-"} | ${w.usage.coach_questions} | ${s} | ${w.paid ? w.paid.paying : "-"} |`,
+      `| ${w.week}${w.partial ? " (so far)" : ""} | ${w.visits_clean === "not_clean" ? "not clean" : w.visits ? w.visits.unique_visits : "-"} | ${w.signups.new_accounts} | ${w.usage.active_accounts ?? "-"} | ${w.usage.coach_questions} | ${s} | ${w.paid ? w.paid.paying : "-"} |`,
     );
   }
   if (live && live !== cur) lines.push("");

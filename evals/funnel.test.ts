@@ -13,9 +13,12 @@ import {
   buildFunnelRow,
   outcomeForBranch,
   parseClientFunnelEvent,
+  isAutomatedVisit,
   isMissingTableError,
   recordFunnelEvent,
+  scoutSilentDays,
   summarizeFunnel,
+  tallyFunnel,
   type SignupBranch,
 } from "../src/lib/growth/funnel";
 
@@ -68,6 +71,31 @@ async function main() {
   );
   const good = parseClientFunnelEvent({ event: "signup_submit", visit_id: "abcdef1234567890" });
   check("valid visit id kept", good?.visit_id === "abcdef1234567890");
+  console.log("\n── automation is never a visit (2026-12-11) ──");
+  const phone =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/470.0.0.0]";
+  check("a person on the Facebook app is a visit", parseClientFunnelEvent({ event: "landing_view", visit_id: "abcdef1234567890" }, phone) !== null);
+  check("navigator.webdriver beacon is dropped", parseClientFunnelEvent({ event: "landing_view", automated: true }, phone) === null);
+  check("automated:false keeps the event", parseClientFunnelEvent({ event: "signup_form_start", automated: false }, phone) !== null);
+  check("a truthy non-boolean is not trusted as a flag", !isAutomatedVisit({ automated: "yes", userAgent: phone }));
+  for (const ua of [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "meta-externalagent/1.1",
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+  ]) {
+    check(`dropped: ${ua.slice(0, 40)}`, parseClientFunnelEvent({ event: "landing_view" }, ua) === null);
+  }
+  check("no user agent at all is still counted", parseClientFunnelEvent({ event: "landing_view" }, null) !== null);
+  check(
+    "the homepage beacon sends the webdriver flag",
+    /automated:\s*navigator\.webdriver === true/.test(readFileSync("src/components/landing/brief-signup-form.tsx", "utf8")),
+  );
+  check(
+    "the route passes the user agent",
+    /parseClientFunnelEvent\(json, req\.headers\.get\("user-agent"\)\)/.test(readFileSync("src/app/api/funnel/route.ts", "utf8")),
+  );
+
   check(
     "row carries no email, ip, or username field",
     Object.keys(buildFunnelRow({ event: "landing_view" })).every(
@@ -217,7 +245,7 @@ async function main() {
     const nowMs = Date.parse("2026-12-08T15:00:00.000Z");
     const weekly = buildWeeklyFunnel({
       nowMs, weeks: 3, excluded, users, events, coach: [], sends: [], subscriptions: [],
-      activeUsersByDay: new Map(), previewByDay: new Map(), resend: null, billingLive: true,
+      activeUsersByDay: new Map(), previewByDay: new Map(), resend: null, billingLive: true, cleanSinceMs: 0,
     });
     const wk = weekly.weeks.find((w) => w.week === "2026-11-30")!;
     check("weekly 2026-11-30: raw ok results still 7", wk.visits?.signup_ok === 7, `${wk.visits?.signup_ok}`);
@@ -229,13 +257,47 @@ async function main() {
 
     const daily = buildDailyFunnel({
       nowMs: Date.parse("2026-12-03T15:00:00.000Z"), days: 3, excluded, users, events, coach: [], sends: [],
-      activeUsersByDay: null, resend: null, tracking: null, paid: null, checkouts: null, offerOpen: true,
+      activeUsersByDay: null, resend: null, tracking: null, paid: null, checkouts: null, offerOpen: true, cleanSinceMs: 0,
     });
     const d2 = daily.days.find((d) => d.day === "2026-12-02")!;
     check("daily Dec 2: 1 real form account of 2 submits, 6 excluded", d2.form_accounts?.accounts === 1 && d2.form_accounts?.submits === 2 && d2.form_accounts?.internal_excluded === 6, JSON.stringify(d2.form_accounts));
     const dmd = renderDailyMarkdown(daily);
     check("daily report prints the real rate", dmd.includes("submit to account 50% (1 real of 2, 6 team or test signups excluded)"), dmd.match(/submit to account[^.]*/)?.[0]);
     check("reports leak no email and no em dash", !/@/.test(wmd + dmd) && !(wmd + dmd).includes("\u2014"));
+  }
+
+  console.log("\n── league scout steps (#778) ──");
+  {
+    const t = tallyFunnel([
+      { event: "landing_view", outcome: null, visit_id: "v1" },
+      { event: "scout_submit", outcome: null, visit_id: "v1" },
+      { event: "scout_submit", outcome: null, visit_id: "v1" },
+      { event: "scout_result_view", outcome: null, visit_id: "v1" },
+      { event: "scout_submit", outcome: null, visit_id: "v2" },
+    ]);
+    check("tally: scouted counts distinct visits (2), result views (1)", t.scouted === 2 && t.scout_results === 1 && t.submits === 0, JSON.stringify(t));
+    check("scout_submit is a client event", parseClientFunnelEvent({ event: "scout_submit", visit_id: "abcdefgh1234" })?.event === "scout_submit");
+    check("scout_result_view is a client event", parseClientFunnelEvent({ event: "scout_result_view", visit_id: "abcdefgh1234" })?.event === "scout_result_view");
+    const row = parseClientFunnelEvent({ event: "scout_submit", visit_id: "abcdefgh1234", username: "izzydabomb", source: { utm_campaign: "scout-test-1" } });
+    check("no username on the row", row != null && !JSON.stringify(row).includes("izzydabomb") && row.utm_campaign === "scout-test-1", JSON.stringify(row));
+
+    const day = (iso: string) => iso.slice(0, 10);
+    const ev = (d: string, event: string, utm_campaign = "scout-test-1") => ({ created_at: `${d}T18:00:00.000Z`, event, utm_campaign });
+    check("silent check waits until the event has ever been seen", scoutSilentDays([ev("2026-12-15", "signup_form_start")], day).length === 0);
+    const silent = scoutSilentDays(
+      [
+        ev("2026-12-17", "scout_submit"),
+        ev("2026-12-18", "signup_form_start"),
+        ev("2026-12-18", "scout_submit"),
+        ev("2026-12-19", "signup_form_start"),
+        ev("2026-12-19", "signup_form_start", "dg_search_t1"),
+        ev("2026-12-20", "signup_form_start", "dg_search_t1"),
+      ],
+      day,
+    );
+    check("silent: only the scout-campaign day with starts and no scout_submit", silent.join(",") === "2026-12-19", silent.join(","));
+    const daily = readFileSync("src/app/api/ops/funnel/daily/route.ts", "utf8");
+    check("daily route logs [funnel:scout-silent]", daily.includes('"[funnel:scout-silent]"') && daily.includes("scoutSilentDays("));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

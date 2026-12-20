@@ -15,6 +15,7 @@ import { tagEmailLinks } from "@/lib/email/link-source";
 import { MAX_HTML_BYTES, leagueFacts, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { mapToken, type MapPayload } from "@/lib/strategy/build/map-image";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
 
 /**
@@ -23,7 +24,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * button) for that send went to the admin list and nobody held it
  * (src/lib/email/holds.ts), so a new template always reaches Isaiah first.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-08.desk-lookback-src";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-18.desk-founder-reply";
 
 export type { BriefTier, DeskLeague };
 
@@ -58,6 +59,11 @@ export interface ComposedBrief {
   digest: DecisionDigest;
   /** The "Worth claiming" set this email names (the same claims the brief saves for /home and Game Day). */
   claims: WaiverClaim[];
+  /**
+   * Size fallback step 5 only: the map payload the email's short link names. The send saves it under the
+   * token (mapTokenRow) BEFORE sending, so the link opens the map for a signed-out reader (#534).
+   */
+  mapToken: { token: string; payload: MapPayload } | null;
 }
 
 export function composeWeeklyBrief(args: {
@@ -114,12 +120,19 @@ export function composeWeeklyBrief(args: {
   // reader rendered 132 KB, then 98 KB with only the plans shortened, #529).
   // An email under the limit renders exactly as before.
   const compacted: string[] = [];
+  let mapTokenSaved: ComposedBrief["mapToken"] = null;
   for (const step of COMPACT_STEPS) {
     if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES) break;
     if (step.level <= 2 && !model.plans) continue;
     if (step.level >= 4 && !model.builds) continue;
-    html = tagHtml(renderDeskHtml({ ...r, compact: step.level }));
-    text = tagText(renderDeskText({ ...r, compact: step.level }));
+    // Step 5 swaps the map payload for a short stored token; no signing secret, no token (the link then carries no payload).
+    if (step.level === 5 && model.builds) {
+      const token = mapToken(model.builds.map);
+      mapTokenSaved = token ? { token, payload: model.builds.map } : null;
+    }
+    const withToken = { ...r, compact: step.level, mapToken: mapTokenSaved?.token ?? null };
+    html = tagHtml(renderDeskHtml(withToken));
+    text = tagText(renderDeskText(withToken));
     compacted.push(step.reason);
   }
   const { items, digest } = buildDecisionItems({ model, season });
@@ -169,7 +182,7 @@ export function composeWeeklyBrief(args: {
     html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
     text = `PREVIEW ONLY. The content check found:\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
   }
-  return { subject, html, text, lint, repaired, compacted, items, digest, claims: model.claims ?? [] };
+  return { subject, html, text, lint, repaired, compacted, items, digest, claims: model.claims ?? [], mapToken: mapTokenSaved };
 }
 
 /**

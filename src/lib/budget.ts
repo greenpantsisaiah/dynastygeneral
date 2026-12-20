@@ -15,7 +15,6 @@
  */
 
 import { Redis } from "@upstash/redis";
-import { alertOps } from "@/lib/ops/alert";
 
 // claude-sonnet-4-6 pricing as of 2026. Update when pricing changes.
 // Dollars per 1M tokens.
@@ -76,6 +75,62 @@ function todayUtcKey(): string {
   return `dg:budget:${y}-${m}-${d}`;
 }
 
+// Last time this instance logged the cap. The tagged log line becomes ONE
+// incident (deduped by fingerprint in the incident log) that the hourly
+// incident watch files for the on-call engineer. It does not email the
+// owner: on 2026-12-15 the per-instance email dedupe sent Isaiah three
+// "budget_cap_reached" emails in ten minutes, one per warm server.
+let capLoggedAt = 0;
+const CAP_LOG_EVERY_MS = 10 * 60 * 1000;
+
+function logCapReached(spent: number, cap: number, nowMs: number = Date.now()): void {
+  if (nowMs - capLoggedAt < CAP_LOG_EVERY_MS) return;
+  capLoggedAt = nowMs;
+  console.error(
+    "[budget:cap-reached]",
+    `Daily Anthropic budget cap reached: $${spent.toFixed(2)} of $${cap.toFixed(2)}. Coach, scout and analysis are paused until ${budgetReopensLabel(new Date(nowMs))}.`,
+  );
+}
+
+/** The next UTC midnight, when the daily budget key rolls over. */
+export function budgetReopensAt(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+/** "6:00 PM CT": the budget reset in the owner's and the reader's time zone. */
+export function budgetReopensLabel(now: Date = new Date()): string {
+  const t = budgetReopensAt(now).toLocaleTimeString("en-US", {
+    timeZone: "America/Chicago",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${t} CT`;
+}
+
+/**
+ * The one sentence a person sees when the daily budget pauses an LLM
+ * feature. Names the feature and when it comes back; never an error code.
+ */
+export function budgetPausedMessage(feature: string, now: Date = new Date()): string {
+  return `${feature} is paused until ${budgetReopensLabel(now)}. Today's analysis budget is used up.`;
+}
+
+/**
+ * JSON body for an LLM route the budget paused (HTTP 503). `error` is the
+ * readable sentence because every client prints `error`; `code` is the
+ * machine reason.
+ */
+export function budgetPausedBody(feature: string, now: Date = new Date()) {
+  const message = budgetPausedMessage(feature, now);
+  return {
+    ok: false as const,
+    error: message,
+    message,
+    code: "budget_exceeded" as const,
+    reopens_at: budgetReopensAt(now).toISOString(),
+  };
+}
+
 /**
  * Check whether we're under the daily USD cap. Call BEFORE making an
  * LLM request. Returns `{ allowed, ... }`. When Upstash isn't configured
@@ -102,18 +157,7 @@ export async function checkBudget(): Promise<{
           ? Number.parseFloat(raw) || 0
           : 0;
     const allowed = spent < cap;
-    if (!allowed) {
-      // The day's LLM features are paused until UTC midnight. Could be
-      // organic load or an attack saturating the rate limits; either way
-      // the founder wants to know now, not from a confused user report.
-      // alertOps dedupes per kind, so the per-request re-check while over
-      // cap does not spam the inbox.
-      alertOps({
-        kind: "budget_cap_reached",
-        summary: `Daily Anthropic budget cap reached: $${spent.toFixed(2)} of $${cap.toFixed(2)}. LLM features are paused until UTC midnight.`,
-        values: { spent_usd: Number(spent.toFixed(2)), cap_usd: cap },
-      });
-    }
+    if (!allowed) logCapReached(spent, cap);
     return {
       allowed,
       spent_usd: spent,
@@ -174,6 +218,13 @@ export function userMonthSpendKey(userId: string, now: Date = new Date()): strin
   return `dg:spend:user:${userId}:${y}-${m}`;
 }
 
+/** Global month spend key, UTC month (#703: the daily report's spend pace). */
+export function monthSpendKey(now: Date = new Date()): string {
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  return `dg:spend:month:${y}-${m}`;
+}
+
 /**
  * Record spend from a completed Anthropic response. Call AFTER the
  * request succeeds. Token counts come from response.usage.
@@ -189,6 +240,13 @@ export async function recordSpend(args: SpendArgs): Promise<void> {
     // rollover confusion without leaking history.
     await r.incrbyfloat(key, usd);
     await r.expire(key, 60 * 60 * 48);
+    // Whole-product month total, read by the daily report's spend pace
+    // (#703). `:since` marks when this month's counter began, so a month
+    // the counter started mid-way prints as partial, never as a full month.
+    const mk = monthSpendKey();
+    await r.incrbyfloat(mk, usd);
+    await r.expire(mk, 60 * 60 * 24 * 40);
+    await r.set(`${mk}:since`, new Date().toISOString(), { nx: true, ex: 60 * 60 * 24 * 40 });
     if (args.userId) {
       // Per-user month total. 40-day TTL keeps last month readable for
       // the product steward's cost-per-user readout after rollover.
@@ -198,6 +256,29 @@ export async function recordSpend(args: SpendArgs): Promise<void> {
     }
   } catch (err) {
     console.error("[budget:record]", err);
+  }
+}
+
+/**
+ * Month-to-date Anthropic spend across the product, with the time the
+ * counter began this month. Null when it cannot be read (no Redis, an
+ * error): the report prints "not read", never $0.
+ */
+export async function readMonthSpend(now: Date = new Date()): Promise<{ usd: number; since_ms: number | null } | null> {
+  const r = getRedis();
+  if (!r) return null;
+  try {
+    const mk = monthSpendKey(now);
+    const [raw, since] = await Promise.all([r.get<string | number>(mk), r.get<string>(`${mk}:since`)]);
+    const usd = raw == null ? 0 : typeof raw === "number" ? raw : Number.parseFloat(String(raw));
+    const sinceMs = since ? Date.parse(String(since)) : NaN;
+    // No key and no marker: the counter has not run this month (a fresh deploy
+    // or no calls yet). Report $0 since now would be a guess; say not started.
+    if (raw == null && !since) return { usd: 0, since_ms: now.getTime() };
+    return { usd: Number.isFinite(usd) ? usd : 0, since_ms: Number.isFinite(sinceMs) ? sinceMs : null };
+  } catch (err) {
+    console.error("[budget:month]", err);
+    return null;
   }
 }
 

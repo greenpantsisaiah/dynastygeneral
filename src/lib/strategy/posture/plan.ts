@@ -18,6 +18,8 @@
  *                       because their moves are all trades
  *     On plan         otherwise
  *   Win plans (Contender, Win-now push) expect a title run, so:
+ *     Behind plan     out of the title race in the fantasy playoffs
+ *                     (eliminated or in a consolation game, #676)
  *     Ahead of plan   the printed title odds lead the league (titleRace)
  *     Behind plan     title odds under an average team's 1 in N share
  *     On plan         otherwise
@@ -26,7 +28,8 @@
  */
 
 import type { PostureCategory } from "./types";
-import { postureFromRanks } from "./rules";
+import { bottomThirdCount, postureFromRanks } from "./rules";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export const PLAN_NAME: Record<PostureCategory, string> = {
   contender: "Contender",
@@ -70,18 +73,90 @@ const PLAN_LINEUP_NOTE: Record<PostureCategory, string> = {
 export function planName(category: PostureCategory): string {
   return PLAN_NAME[category];
 }
-export function planDefinition(category: PostureCategory): string {
+/**
+ * The plan's definition. With the league's size, Tank prints its bottom-third cut as ranks from the rule's own
+ * threshold (`bottomThirdCount`): "bottom 4 of 10", so a reader at 7th of 10 sees a definition his ranks meet
+ * (#816: "the bottom third" read as 8th to 10th beside "7th of 10").
+ */
+export function planDefinition(category: PostureCategory, opts: { totalTeams?: number | null } = {}): string {
+  const n = opts.totalTeams;
+  if (category === "tank" && n && n > 0) {
+    return `bottom 3 in roster value with future picks in the bottom half, or bottom ${bottomThirdCount(n)} of ${n} in both roster value and future picks`;
+  }
   return PLAN_DEFINITION[category];
 }
-/** "Tank means bottom third in both roster value and future picks." */
-export function planMeans(category: PostureCategory): string {
-  return `${planName(category)} means ${planDefinition(category)}.`;
+/** "Tank means bottom 3 in roster value ..., or bottom 4 of 10 in both roster value and future picks." */
+export function planMeans(category: PostureCategory, opts: { totalTeams?: number | null } = {}): string {
+  return `${planName(category)} means ${planDefinition(category, opts)}.`;
+}
+/**
+ * What the plan means for THIS team: the ranks definition, or, when this
+ * season's title odds moved the plan off its ranks read (posture
+ * season_reason), why the season decides it ("Contender this season: 25% to
+ * win the league, against an average team's 8%."). A flipped plan never
+ * prints the ranks definition beside ranks that contradict it (#615).
+ */
+export function planMeansFor(posture: { category: PostureCategory; season_reason?: string | null; season_decided?: boolean; future_capital?: { rank_total?: number | null } }): string {
+  return posture.season_reason ? `${seasonSetLine(posture.category, posture.season_reason, posture.season_decided)}.` : planMeans(posture.category, { totalTeams: posture.future_capital?.rank_total });
+}
+
+/**
+ * THE lead for a plan this season set, no closing period. A title race:
+ * "Contender this season: 25% to win the league ...". A decided season
+ * (#258): "Patient build: this season is decided (out of the title bracket)
+ * and you are 2nd in future picks, so the plan is next season" (design-qa on
+ * #776: "Patient build this season: out of ..." read as this season's plan).
+ */
+export function seasonSetLine(category: PostureCategory, reason: string, decided?: boolean): string {
+  return decided ? `${planName(category)}: ${reason}` : `${planName(category)} this season: ${reason}`;
+}
+/**
+ * Another team's plan when this season set it (the scout's opponent cards), or
+ * null when the ranks alone set it. Third person: the decided-season reason
+ * names "you" for the reader's own team, so an opponent gets the short form.
+ * Without it a card read "4th in roster value" beside "Win-now push", which the
+ * plan's own definition (top 3) contradicts (QA 2026-12-19, 12 Man.).
+ */
+export function seasonNoteFor(posture: { category: PostureCategory; season_reason?: string | null; season_decided?: boolean }): string | null {
+  if (!posture.season_reason) return null;
+  return posture.season_decided
+    ? `${planName(posture.category)}: this season is decided, so the plan is next season.`
+    : `${seasonSetLine(posture.category, posture.season_reason)}.`;
 }
 export function planJob(category: PostureCategory): string {
   return PLAN_JOB[category];
 }
 export function planLineupNote(category: PostureCategory): string {
   return PLAN_LINEUP_NOTE[category];
+}
+
+/**
+ * The job and lineup note once this season is decided (#258). The plan name
+ * stays the ranks read (one vocabulary), but a team out of the title race is
+ * never told Middle's "choose a direction" or Win-now's "spend picks": its
+ * job is to build or sell. Build plans already say so, so only the plans that
+ * claim something about now (Contender, Win-now push, Middle) are overridden.
+ * The sentence carries its own reason, so the reader never meets "Win-now
+ * push" beside "build for next season" unexplained. Trades open: sell what
+ * will not last. Trades closed: the date they reopen, from `tradeReopens`
+ * (the plan card's `reopenLabel`), never a literal.
+ */
+export function planJobFor(
+  category: PostureCategory,
+  state: { outOfRace?: boolean; tradesClosed?: boolean; reopenLabel?: string | null } = {},
+): string {
+  if (!state.outOfRace || isBuildPlan(category)) return planJob(category);
+  if (!state.tradesClosed) return "This season is decided, so the job is to sell what will not last and build for next season.";
+  return `This season is decided, so the job is to build for next season.${state.reopenLabel ? ` Trades reopen about ${state.reopenLabel}.` : " Trades are closed."}`;
+}
+/** The job as a card prints it: "The job: ..." normally, the job's own sentence once the season is decided. */
+export function planJobLine(category: PostureCategory, state: Parameters<typeof planJobFor>[1] = {}): string {
+  const job = planJobFor(category, state);
+  return state.outOfRace && !isBuildPlan(category) ? job : `The job: ${job.replace(/^./, (c) => c.toLowerCase())}`;
+}
+export function planLineupNoteFor(category: PostureCategory, state: { outOfRace?: boolean } = {}): string {
+  if (!state.outOfRace || isBuildPlan(category)) return planLineupNote(category);
+  return `${planName(category)} describes how the roster is built. Keep playing your best lineup every week.`;
 }
 /** The six plans, strongest read first (the "All six plans" list order). */
 export const PLAN_ORDER: PostureCategory[] = ["contender", "win_now", "balanced", "rebuilder", "teardown", "tank"];
@@ -152,7 +227,7 @@ export function distanceToNextPlan(args: {
 /** "6th in roster value reads Middle, 2 spots up" */
 export function distanceLine(step: PlanStep): string {
   const axis = step.axis === "value" ? "roster value" : "picks";
-  return `${ordinal(step.toRank)} in ${axis} reads ${planName(step.plan)}, ${step.spots} spot${step.spots === 1 ? "" : "s"} up`;
+  return `${ordinal(step.toRank)} in ${axis} reads ${planName(step.plan)}, ${countNoun(step.spots, "spot")} up`;
 }
 
 /**
@@ -163,8 +238,8 @@ export function distanceLine(step: PlanStep): string {
 export function rankBar(rank: number, totalTeams: number, step: PlanStep | null): { mePct: number; tickPct: number | null; thirdPct: number } {
   const span = Math.max(1, totalTeams - 1);
   const pos = (r: number) => Math.round(((totalTeams - r) / span) * 100);
-  // Bottom third = rank > 2n/3 (detect.ts bottomThird), so the first such rank is floor(2n/3) + 1.
-  const firstBottom = Math.floor((2 * totalTeams) / 3) + 1;
+  // The bottom third is the rule's own cut (bottomThirdCount), so the first such rank is n - count + 1.
+  const firstBottom = totalTeams - bottomThirdCount(totalTeams) + 1;
   return { mePct: pos(rank), tickPct: step ? pos(step.toRank) : null, thirdPct: pos(Math.min(firstBottom, totalTeams)) };
 }
 
@@ -209,6 +284,40 @@ export function planMap(totalTeams: number): PlanMapCell[] {
   return cells;
 }
 
+/**
+ * Where a team sits on the plans map. The map's columns are roster-value
+ * ranks, so a team sits where its ranks put it. When this season's title odds
+ * moved the plan off that read (`seasonReason`, posture `season_reason`), the
+ * cell names the ranks read and the note names the plan the season decided
+ * ("Contender this season"), so the map and the card under it never print two
+ * answers (#637: The Final Countdown sat in the "top 3" Contender cell while
+ * its card said 4th of 12). A teardown reads in the rebuilder cell.
+ */
+export function mapPlacement(p: {
+  category: PostureCategory;
+  seasonReason: string | null;
+  seasonDecided?: boolean;
+  valueRank: number | null;
+  futureRank: number | null;
+  totalTeams: number;
+  recentChampion?: boolean;
+}): { plan: PostureCategory; note: string | null } {
+  const cellOf = (c: PostureCategory): PostureCategory => (c === "teardown" ? "rebuilder" : c);
+  if (p.seasonReason && p.valueRank != null && p.futureRank != null) {
+    const ranks = postureFromRanks({ valueRank: p.valueRank, futureRank: p.futureRank, totalTeams: p.totalTeams, recentChampion: p.recentChampion }).category;
+    if (cellOf(ranks) !== cellOf(p.category)) return { plan: cellOf(ranks), note: `${planName(p.category)} ${p.seasonDecided ? "for next season" : "this season"}` };
+  }
+  return { plan: cellOf(p.category), note: p.category === "teardown" ? planName("teardown") : null };
+}
+
+/** What a plan is read from, printed under the plan (league page card footer). */
+export function planSourceLine(seasonReason: string | null, decided?: boolean): string {
+  if (seasonReason && decided) return "This season is decided, so your future pick rank sets this plan; your roster value rank is shown for reference. Recomputed weekly.";
+  return seasonReason
+    ? "This season's chance to win the title sets this plan; your roster value and pick ranks are shown for reference. Recomputed weekly."
+    : "Read from your roster value rank and future pick rank, recomputed weekly.";
+}
+
 // ---------------------------------------------------------------------------
 // Verdict
 // ---------------------------------------------------------------------------
@@ -231,6 +340,8 @@ export function planVerdict(args: {
   contending: boolean | null;
   /** Own future 1sts another team owns. */
   leaks: number;
+  /** Fantasy playoffs: this team is eliminated or in a consolation game, so a win plan has no title run left (#676). */
+  outOfRace?: boolean;
 }): PlanVerdict | null {
   const { category } = args;
   if (category === "balanced") return null;
@@ -240,6 +351,7 @@ export function planVerdict(args: {
     if ((category === "tank" || category === "teardown") && args.tradesClosed) return { kind: "waiting", label: "Waiting on the offseason" };
     return { kind: "on_plan", label: "On plan" };
   }
+  if (args.outOfRace) return { kind: "behind", label: "Behind plan" };
   if (args.titleRace === "lead") return { kind: "ahead", label: "Ahead of plan" };
   if (args.contending === false) return { kind: "behind", label: "Behind plan" };
   return { kind: "on_plan", label: "On plan" };
