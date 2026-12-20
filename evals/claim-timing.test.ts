@@ -168,6 +168,15 @@ async function realLeagues() {
       const r = render(now);
       const left = r.items.filter((i) => i.kind === "claim" && wedLeagues.has(i.league_id));
       check(`${name}: no Wednesday-run claim card shows`, left.length === 0 && !/add now/.test(r.html), left.map((i) => i.kind === "claim" && i.action_label));
+      const res = composeWeekDecisions({
+        inputs: { leagues, resultsWeek }, ownerName: "izzydabomb", tier: "pro", season: ns.season, now,
+        emailedClaims: { sentAt: TUE_SEND.toISOString(), claims: emailed }, emailedTrades: [],
+      });
+      const holds = res.holds ?? [];
+      for (const id of wedLeagues) {
+        const h = holds.find((x) => x.leagueId === id && /is locked since .* kicked off .*The next brief checks waivers again/.test(x.line));
+        check(`${name}: the league whose emailed claim locked gets one hold line saying so (OR35)`, !!h && !!h.changedFrom, holds.filter((x) => x.leagueId === id));
+      }
     }
     const savedOld = emailed.map(({ addKickoff: _k, ...c }) => c);
     const { fetchNflSchedule } = await import("../src/lib/email/game-day/schedule");

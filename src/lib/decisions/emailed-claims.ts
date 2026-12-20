@@ -15,6 +15,7 @@
 
 import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import type { DeskLeague, TradeDeskModel } from "@/lib/email/trade-desk/model";
+import { beforeMark, endSentence } from "@/lib/voice/end-sentence";
 
 type Db = {
   from: (t: string) => {
@@ -126,7 +127,7 @@ export function claimStillRuled(c: WaiverClaim, league: Pick<DeskLeague, "waiver
   return (league.waivers ?? []).some((l) => l.add.id === c.add.id || l.position === c.position);
 }
 
-const said = (c: WaiverClaim) => `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`;
+export const said = (c: WaiverClaim) => `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`;
 
 /**
  * The model /home renders: the emailed claims (still open) in place of the
@@ -225,3 +226,27 @@ export async function loadClaimAddsForUsername(username: string, now: Date): Pro
   }
   return out;
 }
+
+/**
+ * An emailed claim whose add has kicked off (`claimTiming` marks it `locked`) is past its window, and
+ * the card leaves /home and the league page. The email named the move, so the page says why it went
+ * instead of going silent (OR35, design-qa on #850): one hold per claim through the `changedFrom`
+ * path, which always shows, naming the kickoff and when the next brief checks waivers again.
+ */
+export function lockedClaimHolds(claims: readonly WaiverClaim[], nextBriefLabel: string): ClaimHold[] {
+  return claims
+    .filter((c) => c.locked)
+    .map((c) => ({
+      leagueId: c.leagueId,
+      leagueName: c.leagueName,
+      position: c.position,
+      add: c.add,
+      keep: null,
+      line: endSentence(
+        `No claim in ${beforeMark(c.leagueName)}: ${c.add.name} is locked${c.add.team && c.addKickoff ? ` since ${c.add.team} kicked off ${c.addKickoff.label}` : " since his game kicked off"}, so this week's add is gone. The next brief checks waivers again ${nextBriefLabel}`,
+      ),
+      changedFrom: said(c),
+      kind: "checked" as const,
+    }));
+}
+

@@ -30,7 +30,8 @@ import {
   type LeagueCallItem,
   type TradeItem,
 } from "@/lib/decisions/items";
-import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
+import { lockedClaimHolds, pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
+import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 import { lineupVoices } from "@/lib/roster/drop-voices";
 import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/lib/decisions/emailed";
 import type { PlayoffChange } from "@/lib/decisions/character";
@@ -174,7 +175,10 @@ export function composeWeekDecisions(args: {
   // A claim saved before the add's kickoff was stored reads it from this week's schedule; once his
   // game has kicked off the claim is past its window and is not shown.
   const kickoffOf = args.inputs.schedule ? kickoffLookup(args.inputs.schedule) : undefined;
-  const pinnedRaw = { ...pinnedEmailed, claims: openClaims((pinnedEmailed.claims ?? []).map((c) => claimTiming(c, args.now, { kickoffOf }))) };
+  const timed = (pinnedEmailed.claims ?? []).map((c) => claimTiming(c, args.now, { kickoffOf }));
+  // A locked emailed claim leaves the page with one line saying why (OR35), never silence.
+  const lockedHolds = args.now ? lockedClaimHolds(timed, nextBriefDayLabel(args.now)) : [];
+  const pinnedRaw = { ...pinnedEmailed, claims: openClaims(timed), claimHolds: [...(pinnedEmailed.claimHolds ?? []), ...lockedHolds] };
   // The drop analysts re-read against this week's lineup (OR35): a saved or live
   // dissent never argues to cut a player the lineup card beside it plays.
   const playing = args.lineups?.playing;
