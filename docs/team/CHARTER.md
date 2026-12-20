@@ -99,7 +99,7 @@ Agents merge to production without asking Isaiah, only through this gate:
 1. CI green: the `ci` workflow (all `npm test` suites, typecheck, lint, em-dash check) and the Vercel preview build both pass on the PR.
 2. The PR was reviewed by the `reviewer` agent in a separate session from the author. The author never approves or merges its own PR.
 3. The reviewer checked the change against the principles: no feature removal, no unsupported claims, Voice A, emotional ROI intact.
-4. Any Coach prompt, model, or data change passes the Coach gate on the Coach test set (`docs/team/coach-quality/README.md`, "The Coach gate").
+4. Any Coach prompt, model, or data change passes "The Coach gate" (`docs/team/coach-quality/README.md`).
 5. Experiments ship behind an on/off flag so a bad test turns off in one step.
 6. User-facing changes meet the definition of done in `docs/team/QUALITY_BAR.md`: real-data renders across league types, screenshots in the PR, a passing `design-qa` scorecard. A deadline never shortens this gate.
 7. Tripwire: an error spike or a broken core page after a release is reverted (revert PR through the same gate, merged immediately) and Isaiah is told the same day with an `interrupt` issue.
