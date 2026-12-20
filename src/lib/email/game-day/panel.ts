@@ -219,7 +219,13 @@ export function faName(fa: StrategistFix["freeAgent"]): string {
 }
 /** "free agent Kenneth Gainwell": the headline's tight form; the tag and reasons ride in the order box. */
 export function faShort(fa: StrategistFix["freeAgent"]): string {
-  return fa ? `free agent ${fa.name}` : "a free agent";
+  return fa ? `free agent ${fa.name}${dropTail(fa)}` : "a free agent";
+}
+/** Why a bench fit stands over a free agent projected higher: the roster is full and no cut clears the gate (#837, OR16). */
+const PASSED = (name: string, surname: Namer = (n) => n) => `Free agent ${surname(name)} is projected higher, but your roster is full and no player you can cut is worth less than him.`;
+/** ", dropping Will Howard": the drop a full roster's add carries (#837), on every surface the add prints. */
+export function dropTail(fa: NonNullable<StrategistFix["freeAgent"]>): string {
+  return fa.drop ? `, dropping ${fa.drop.name}` : "";
 }
 /**
  * The fact a line prints when a hole needs a free agent and nobody was named (#460, OR16): the position that was
@@ -227,12 +233,15 @@ export function faShort(fa: StrategistFix["freeAgent"]): string {
  * SCORED_WEEKS_FOR_ROLE of the last RECENT_WEEKS weeks). One sentence for every surface; never "a free agent" with no name.
  */
 export function noFaFact(n: NonNullable<StrategistFix["faNone"]>, opts: { floor?: boolean } = {}): string {
+  // A full roster: the free agent with a role is not worth any player you can cut (#837, OR16).
+  if (n.full) return `your roster is full and no player you can cut is worth less than free agent ${n.full}`;
   const floor = opts.floor ? `: none starts for his team or scored ${SCORED_WEEK_PTS}+ points in ${SCORED_WEEKS_FOR_ROLE} of his last ${RECENT_WEEKS} weeks` : "";
   return `no free-agent ${n.pos} has a role${floor}`;
 }
 /** The tail of a hole move once the clock is known: "with free agent X by 12:00 PM CT" or "by 12:00 PM CT, but no free-agent RB has a role". */
 function faTail(f: StrategistFix, by: string, tight: boolean): string {
-  if (f.freeAgent || !f.faNone) return ` with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by}`;
+  // A drop gets its own comma, so the clock never reads as the dropped player's ("dropping Will Howard, by Sun").
+  if (f.freeAgent || !f.faNone) return ` with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${f.freeAgent?.drop && by ? "," : ""}${by}`;
   return `${by}, ${tight ? "" : "but "}${noFaFact(f.faNone)}`;
 }
 
@@ -256,9 +265,9 @@ export function claimLineupNote(c: { leagueId: string; add: { name: string } }, 
 export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
   // The role once (OR7, design-qa on #454): a depth-chart starter reads "(TEN TE1)", not "(TEN TE, TEN's starting TE)".
   // A depth-chart spot prints as the approved tag "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
-  if (fa.reason === `${fa.team}'s starting ${fa.pos}`) return `${fa.name} (${fa.team} ${fa.pos}1)`;
-  if (fa.reason.endsWith("'s backup") && fa.depth) return `${fa.name} (${fa.team} ${fa.pos}${fa.depth})`;
-  return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})`;
+  if (fa.reason === `${fa.team}'s starting ${fa.pos}`) return `${fa.name} (${fa.team} ${fa.pos}1)${dropTail(fa)}`;
+  if (fa.reason.endsWith("'s backup") && fa.depth) return `${fa.name} (${fa.team} ${fa.pos}${fa.depth})${dropTail(fa)}`;
+  return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})${dropTail(fa)}`;
 }
 
 /**
@@ -294,7 +303,8 @@ function repClause(f: StrategistFix, asOf: Date): string {
   if (!r && f.faNone) return `Nobody healthy on that bench fits the slot, and ${noFaFact(f.faNone, { floor: true })}.`;
   if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
-  return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.`;
+  const passed = f.faPassed ? ` ${PASSED(f.faPassed)}` : "";
+  return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.${passed}`;
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -968,7 +978,8 @@ function fixWhy(f: StrategistFix, surname: Namer): string {
   const injury = (st?.injury ?? "out").toLowerCase() === "ir" ? "on IR" : `listed ${st?.injury ?? "out"}`;
   const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${surname(st!.name)} is on bye.` : `${surname(st!.name)} ${st!.offRoster ? `is ${st!.offRoster}` : `is ${injury}`} in Sleeper.`;
   const r = f.replacement;
-  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent?.overBench ? ` ${benchSentence(f, true, surname)}` : f.freeAgent || f.faNone ? " Nobody on your bench fits." : "";
+  const passed = r && f.faPassed ? ` ${PASSED(f.faPassed, surname)}` : "";
+  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.${passed}` : f.freeAgent?.overBench ? ` ${benchSentence(f, true, surname)}` : f.freeAgent || f.faNone ? " Nobody on your bench fits." : "";
   return `${lead}${fill}`;
 }
 const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
@@ -1060,7 +1071,7 @@ export interface PendingCheck {
 function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
   const by = f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
   const fa = !f.replacement && f.freeAgent ? faTag(f.freeAgent) : null;
-  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? f.freeAgent!.name : null, faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
+  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? `${f.freeAgent!.name}${dropTail(f.freeAgent!)}` : null, faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
 }
 
 /** Ids of starters this league's moves already sit (a swap, a matchup call, a fix that starts a fallback). */
@@ -1132,7 +1143,9 @@ export function panelHeadline(p: LineupPanel): string {
   // The league namer keeps the full name when the surname is shared on that roster (Shedeur and Raheim Sanders).
   const faLeague = p.leagues.find((l) => l.leagueName === first.league);
   const faSur = first.short.replace(/free agent (.+?)(?= by |,|$)/, (_m, n: string) => `free agent ${faLeague ? namerFor(faLeague)(n) : bareSurname(n)}`);
-  const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", ""), head(faSur, "", "")];
+  // Tightest: without the drop (#837); the order box right below names it with the add.
+  const noDrop = faSur.replace(/, dropping .+?(?=,| by |$)/, "");
+  const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", ""), head(faSur, "", ""), head(noDrop, "", "")];
   return tries.find(fitsHeadline) ?? tries[tries.length - 1];
 }
 
