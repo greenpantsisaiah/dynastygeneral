@@ -655,6 +655,13 @@ export const PILLARS: Pillar[] = [
         test: "evals/team-type.test.tsx",
         gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; the browser journey (scripts/journeys/run.cjs, team-type-ad-lands) checks the headline, the form position, the tap through to the reader's card and the tags at 390px and desktop, but not the wording of each line.",
       },
+      {
+        id: "scout-form-before-script",
+        story: "A manager on a slow phone in Facebook's or Instagram's in-app browser types a Sleeper username on a scout landing and taps before the page's script has loaded (about 2 s on Slow 4G), and still lands on their league (2026-12-20).",
+        passes_when: "The scout form is a plain GET to /api/scout-go, which opens /my-league/<username> with the landing's utm tags and section, the same URL the script opens; a blank submit returns to its own landing; another site's tags and unknown sections are dropped.",
+        status: "live",
+        test: "evals/scout-go.test.tsx",
+      },
     ],
   },
   {
