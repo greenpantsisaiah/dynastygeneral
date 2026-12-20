@@ -100,7 +100,8 @@ async function main() {
   check("Dynasty Disasters: your own next 1st is traded (the leak)", !!leak && dd.plan!.ownNextFirst?.slot != null, leak?.holder);
   const wantSlot = dd.plan!.ownNextFirst?.slot ? slotLabel(dd.plan!.ownNextFirst.slot) : "?";
   check("the own pick projects 1.01 by max points (0-14, fewest points)", wantSlot === "1.01", wantSlot);
-  check("leak line names the slot and the basis", (card.verdictLine ?? "").includes(`your own ${leak?.season} 1st, the projected ${wantSlot} by max points so far (${leak?.holder} has it)`), card.verdictLine ?? "none");
+  check("leak line names the slot and the basis", (card.verdictLine ?? "").includes(`your own ${leak?.season} 1st, the projected ${wantSlot} by max points so far. ${leak?.holder} has it.`), card.verdictLine ?? "none");
+  check("leak line nests no parentheses", !/\([^()]*\([^()]*\)[^()]*\)/.test(card.verdictLine ?? ""), card.verdictLine ?? "");
   check("leak line has no record wording here", !/current standings/.test(card.verdictLine ?? ""), card.verdictLine ?? "");
   for (const l of brief.leagues.filter((x) => x.plan && x.leagueId !== DYNASTY_DISASTERS)) {
     check(`${l.leagueName.trim()}: no detected max-points rule, record basis`, l.plan!.slotBasis === "record", l.plan!.slotBasis);

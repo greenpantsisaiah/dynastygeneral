@@ -13,6 +13,7 @@ import type { PlanRead } from "./plan-read";
 import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, seasonSetLine, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotBasisWords, slotLabel } from "@/lib/players/future-picks";
+import { endSentence } from "@/lib/voice/end-sentence";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
 import { countNoun, joinList, pluralize } from "@/lib/voice/count-noun";
 
@@ -150,8 +151,12 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
         const own = p.ownNextFirst;
         const slotOf = (season: string) =>
           own?.slot && own.season === season ? `, the projected ${slotLabel(own.slot)} ${slotBasisWords(p.slotBasis ?? "record")}` : "";
+        // One leak ends on the holder as its own sentence: a manager label carries parentheses, so "(X (handle) has it)" nests.
+        const one = p.leaks.length === 1 ? p.leaks[0] : null;
         const gone = p.leaks.map((l) => `your own ${l.season} 1st${slotOf(l.season)} (${l.holder} has it)`);
-        verdictLine = `${lead}, but not ${gone.length > 2 ? `${list(gone.slice(0, 2))} or ${gone.length - 2} more` : gone.join(" or ")}.`;
+        verdictLine = one
+          ? `${lead}, but not your own ${one.season} 1st${slotOf(one.season)}. ${endSentence(`${one.holder} has it`)}`
+          : `${lead}, but not ${gone.length > 2 ? `${list(gone.slice(0, 2))} or ${gone.length - 2} more` : gone.join(" or ")}.`;
         break;
       }
       case "ahead":
