@@ -221,6 +221,8 @@ async function main() {
     check("offseason ask: the line under the field is the offseason one", text(off).includes(sl.EMAIL_USE.offseason) && !text(off).includes(sl.EMAIL_USE.in_season));
     check("in-season ask unchanged: both perks and the in-season email line", text(on).includes("Who to root for and against") && text(on).includes(sl.EMAIL_USE.in_season));
     check("the result page reads the homepage's season on the same Sleeper state", /<ScoutEmailAsk [^>]*season=\{landingReadFor\(nfl, flagOn\("landing_season_lead", "homepage"\)\)\.season\}/.test(page));
+    check("offseason ask leads with C-058's promise: every league opens", text(off).includes(copy.SCOUT_EMAIL_OPENS) && text(off).indexOf(copy.SCOUT_EMAIL_OPENS) < text(off).indexOf(sl.OFFSEASON_BRIEF_LINES[0].title) && copy.scoutEmailAsk("Saturday").startsWith(copy.SCOUT_EMAIL_OPENS));
+    check("the render script reads the page's season, so --season-type=post renders the offseason ask", /<ScoutEmailAsk [^>]*season=\{landingReadFor\(\{ season_type: seasonType, week: nflWeek \}, true\)\.season\}/.test(readFileSync("scripts/render-league-scout.tsx", "utf8")));
     check("the homepage section reads the same offseason list", readFileSync("src/components/landing/brief-sections.tsx", "utf8").includes("OFFSEASON_BRIEF_LINES.map"));
   }
   check("the landing button names where it lands", copy.SCOUT_BUTTON === "Scout my league" && readFileSync("src/components/scout/scout-username-form.tsx", "utf8").includes("/my-league/"));

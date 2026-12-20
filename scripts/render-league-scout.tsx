@@ -30,6 +30,7 @@ async function main() {
   const { OffseasonCard, RoomGrid, ScoutOpponents, TeamScoutCard } = await import("../src/components/scout/league-scout-view");
   const { BuildMap } = await import("../src/components/home/build-map");
   const { ScoutEmailAsk } = await import("../src/components/scout/scout-email-ask");
+  const { landingReadFor } = await import("../src/lib/landing/season-lead-load");
   const { Ticker } = await import("../src/components/ui/ticker");
   const { BUILD_DOTS } = await import("../src/lib/strategy/build/geometry");
   const { priceShort } = await import("../src/lib/landing/pricing-includes");
@@ -93,7 +94,8 @@ async function main() {
         <RoomGrid scout={s} />
         </div>
         <ScoutOpponents scout={s} />
-        <ScoutEmailAsk username={username} priceTag={priceShort(true)} />
+        {/* The page's own season read (#881), so --season-type=post renders the offseason ask. */}
+        <ScoutEmailAsk username={username} priceTag={priceShort(true)} season={landingReadFor({ season_type: seasonType, week: nflWeek }, true).season} />
       </div>
     </main>,
   );

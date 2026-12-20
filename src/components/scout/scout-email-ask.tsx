@@ -17,7 +17,7 @@ import { SampleWeekResults } from "@/components/landing/sample-week-results";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { OFFSEASON_BRIEF_HEADING, OFFSEASON_BRIEF_KICKER, OFFSEASON_BRIEF_LINES, type LandingSeason } from "@/lib/landing/season-lead";
-import { SCOUT_EMAIL_BUTTON, SCOUT_EMAIL_HEADING, scoutEmailAsk, scoutEmailPerks } from "@/lib/landing/league-scout-copy";
+import { SCOUT_EMAIL_BUTTON, SCOUT_EMAIL_HEADING, SCOUT_EMAIL_OPENS, scoutEmailAsk, scoutEmailPerks } from "@/lib/landing/league-scout-copy";
 
 export function ScoutEmailAsk({ username, priceTag, season = "in_season" }: { username: string; priceTag: string; season?: LandingSeason }) {
   if (season === "offseason") {
@@ -25,9 +25,11 @@ export function ScoutEmailAsk({ username, priceTag, season = "in_season" }: { us
       <section className="mt-2 rounded-xl border border-accent/40 bg-accent/5 p-4 sm:p-6" data-section="scout-email-offseason">
         <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">{OFFSEASON_BRIEF_KICKER}</div>
         <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{OFFSEASON_BRIEF_HEADING}</h2>
+        {/* The main promise first: the email opens every league (C-058). */}
+        <p className="mt-1 text-sm text-muted">{SCOUT_EMAIL_OPENS}</p>
         <ul className="mt-4 grid gap-3 text-sm leading-relaxed text-muted lg:grid-cols-2">
           {OFFSEASON_BRIEF_LINES.map((l) => (
-            <li key={l.title}>
+            <li key={l.title} style={{ textWrap: "pretty" }}>
               <span className="font-semibold text-foreground">{l.title}</span> {l.line}
             </li>
           ))}
