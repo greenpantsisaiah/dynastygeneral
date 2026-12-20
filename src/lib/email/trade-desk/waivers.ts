@@ -151,7 +151,9 @@ export function startWords(e: StartEdge, pos: string): string {
     : `your ${e.vs.rank > 1 ? `${ordinal(e.vs.rank)}-best` : "best"} ${pos}, ${e.vs.name} (${pts1(e.vs.pts)})`;
   if (e.addPts == null) return `has no Sleeper projection this week, so the engine has no number for him against ${vs}; he would not start for you`;
   const proj = `is expected to score ${pts1(e.addPts)} points this week`;
-  if (e.gap <= 0) return `${proj}, under ${vs}, so he would not start for you`;
+  // The word follows the printed numbers (#919: "7.9, under your best TE, Sam LaPorta (7.9)").
+  if (e.gap === 0) return `${proj}, level with ${vs}, so he would not start for you`;
+  if (e.gap < 0) return `${proj}, under ${vs}, so he would not start for you`;
   if (e.gap < SWAP_GAP_PTS) return `${proj}, ${pts1(e.gap)} over ${vs}, under the ${SWAP_GAP_PTS}-point edge a lineup change needs`;
   return `${proj}, ${pts1(e.gap)} over ${vs}`;
 }
