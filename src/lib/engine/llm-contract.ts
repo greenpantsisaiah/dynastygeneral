@@ -99,6 +99,9 @@ export type FormatRules = {
   has_ir: boolean;
   /** True when the league is configured as best ball (auto-optimized lineups). */
   best_ball: boolean;
+  /** Sleeper settings.disable_trades / disable_adds (1 = off). Best ball does not imply either (#410). */
+  trades_disabled: boolean;
+  adds_disabled: boolean;
   /** Week the trade deadline lands on. null when absent. */
   trade_deadline_week: number | null;
   /** Week regular-season scoring ends. null when absent. */
@@ -237,6 +240,8 @@ export function buildFormatRulesFromSnapshot(
     ir_slots: irSlots,
     has_ir: irSlots > 0,
     best_ball: settings?.best_ball ?? false,
+    trades_disabled: settings?.trades_disabled ?? false,
+    adds_disabled: settings?.adds_disabled ?? false,
     trade_deadline_week: settings?.trade_deadline_week ?? null,
     playoff_week_start: settings?.playoff_week_start ?? null,
     waiver_type_raw: settings?.waiver_type_raw ?? null,
@@ -323,6 +328,8 @@ export function buildFormatRulesFromRosterPositions(args: {
     ir_slots: irSlots,
     has_ir: irSlots > 0,
     best_ball: (num("best_ball") ?? 0) > 0,
+    trades_disabled: (num("disable_trades") ?? 0) > 0,
+    adds_disabled: (num("disable_adds") ?? 0) > 0,
     trade_deadline_week: num("trade_deadline"),
     playoff_week_start: num("playoff_week_start"),
     waiver_type_raw: num("waiver_type"),

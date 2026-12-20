@@ -18,6 +18,7 @@ import { bracketSeeds } from "@/lib/strategy/verdict/bracket-sim";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import { leagueMoveSwitches } from "@/lib/strategy/verdict/trade-window";
 import type { DeskLeague, DeskOffseason, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { calcStanding } from "@/lib/strategy/standings";
 import { draftSlotBasisFor, projectedDraftSlots } from "@/lib/players/future-picks";
@@ -216,15 +217,15 @@ export async function buildBriefLeagues(args: {
       } catch (err) {
         console.error(`[${args.logTag}:look-back]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
-      // Waiver pickups ("Worth claiming"): best ball sets itself, and a
-      // finished season has no waivers worth naming.
+      // Waiver pickups ("Worth claiming"): skipped where the league turns adds off (best ball does not imply it, #410),
+      // and a finished season has no waivers worth naming.
       let waivers: WaiverClaim[] = [];
       const waiverHolds: ClaimHold[] = [];
       let waiversChecked = false;
       try {
         const me = ctx.snapshot.rosters.find((r) => r.is_me);
         const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
-        if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
+        if (me && !leagueMoveSwitches(buildFormatRulesFromSnapshot(ctx.snapshot)).addsOff && args.seasonType === "regular" && !eliminated) {
           const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
           const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
           // In the fantasy playoffs, a week with no title game (bye, out, consolation) gets no this-week lineup call.

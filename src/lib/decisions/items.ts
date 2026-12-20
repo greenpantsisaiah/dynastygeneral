@@ -417,6 +417,8 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       title:
         v.trade_window.reason === "best_ball"
           ? "No trades in best ball: the lineup sets itself each week."
+          : v.trade_window.reason === "trades_off"
+            ? "No trades: this league has trades turned off in its settings."
           : v.trade_window.deadline_week != null
             ? `No trades this week: the deadline passed after week ${v.trade_window.deadline_week}.`
             : "No trades this week: the trade deadline has passed.",
