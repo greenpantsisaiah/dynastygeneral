@@ -94,7 +94,10 @@ check("no tags: default", messageArmFor({}) === null);
 check("repeated param: default", messageArmFor({ utm_campaign: ["msg-test-1", "x"], utm_content: "arm-a" }) === null);
 const page = readFileSync("src/app/page.tsx", "utf8");
 check("page gates on the flag and the canonical arm picker", /flagOn\("ad_message_test"/.test(page) && /messageArmFor\(/.test(page) && /arm=\{arm\}/.test(page));
-check("page renders the founder page only for the founder arm", /arm\?\.kind === "founder"/.test(page) && /<FounderStoryPage arm=\{arm\}/.test(page));
+// The body moved to HomeBody (#808) so the season eval renders the whole page.
+const body = readFileSync("src/components/landing/home-body.tsx", "utf8");
+check("page renders the body through HomeBody", /<HomeBody arm=\{arm\}/.test(page));
+check("body renders the founder page only for the founder arm", /arm\?\.kind === "founder"/.test(body) && /<FounderStoryPage arm=\{arm\}/.test(body));
 check("flag control is off", FLAGS.ad_message_test.variants[0] === "off");
 
 console.log("\n5. Verdict never names a winner the counts can't support");

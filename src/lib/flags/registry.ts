@@ -125,6 +125,15 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [100],
   },
+  landing_season_lead: {
+    description:
+      "Homepage season lead, EXP-M4 (issue #808, docs/team/ledger/experiments.md). 'on' reads Sleeper's season type at each revalidate; when it is 'post' or 'off' the line under the email field promises only the Tuesday offseason brief on dynasty and keeper leagues, the signup confirmation says the same, the game-day and Tuesday sections give way to the offseason brief section, the founder page drops its game-day question, arm A stands down, and the hero's right column is the /offseason sample card (C-062) instead of the in-season team tiles while Sleeper's week is past every deadline; after the offseason rollover the team-type sample, never the in-season tiles. In the regular season 'on' and 'off' render the same page. 'off' = today's in-season homepage all year. Statically rendered: rollout is all or nothing (unit 'homepage'). Kill switch: FLAG_OVERRIDES=landing_season_lead=off.",
+    owner: "marketing lead",
+    created: "2026-12-20",
+    expires: "2027-02-15",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   landing_hero_short_sub: {
     description:
       "Homepage hero at phone width: 'on' replaces the 7-line subhead with one short line ('Advice on picks, trades and lineups for every Sleeper league you're in. Type your username to see yours.') so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage'). Rolled to 100 for issue #487: on the default hero the signup button sat below a 390x664 phone screen (bottom at 716px) and paid visitors started the form 6 times with 0 submits.",

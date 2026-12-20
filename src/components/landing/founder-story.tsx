@@ -2,8 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { Ticker } from "@/components/ui/ticker";
 import { BriefSignupForm } from "@/components/landing/brief-signup-form";
+import type { LandingSeason } from "@/lib/landing/season-lead";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
+import { SampleOffseason } from "@/components/landing/sample-offseason";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { MESSAGE_TEST_BUTTON, type MessageArm } from "@/lib/landing/message-test";
@@ -11,11 +13,13 @@ import {
   AGE_CHART_CAPTION,
   FOUNDER_FINAL,
   FOUNDER_KICKER,
-  FOUNDER_QUESTIONS,
+  founderAnswerFor,
+  founderQuestionFor,
+  founderQuestionsFor,
   FOUNDER_STORY,
   PLAN_CARD_CAPTION,
   TRUST_HEADLINE,
-  TRUST_LINES,
+  trustLinesFor,
   type FounderQuestion,
 } from "@/lib/landing/founder-story";
 import { ageRetention } from "@/lib/players/age-curve";
@@ -30,7 +34,7 @@ import { ageRetention } from "@/lib/players/age-curve";
  * Tuesday trade card sample and the game-day sample (both real components
  * fed through the email's own code). Copy: src/lib/landing/founder-story.ts.
  */
-export function FounderStoryPage({ arm }: { arm: MessageArm }) {
+export function FounderStoryPage({ arm, season = "in_season", offseasonCard = false }: { arm: MessageArm; season?: LandingSeason; offseasonCard?: boolean }) {
   return (
     <>
       <section className="relative overflow-hidden border-b border-border-soft" data-arm={arm.id}>
@@ -43,7 +47,7 @@ export function FounderStoryPage({ arm }: { arm: MessageArm }) {
           </h1>
           <p className="mt-3 max-w-xl text-base leading-snug text-muted sm:text-lg">{arm.subhead}</p>
           <div className="max-w-xl">
-            <BriefSignupForm priceTag={priceShort(founderProOpen())} submitLabel={MESSAGE_TEST_BUTTON} />
+            <BriefSignupForm priceTag={priceShort(founderProOpen())} submitLabel={MESSAGE_TEST_BUTTON} season={season} />
           </div>
         </div>
       </section>
@@ -56,12 +60,12 @@ export function FounderStoryPage({ arm }: { arm: MessageArm }) {
               <p key={p}>{p}</p>
             ))}
           </div>
-          <p className="mt-4 text-sm text-muted">These are the four questions I kept asking, and what you get for each one.</p>
+          <p className="mt-4 text-sm text-muted">These are the {QUESTION_COUNT_WORD[founderQuestionsFor(season).length] ?? founderQuestionsFor(season).length} questions I kept asking, and what you get for each one.</p>
         </div>
       </section>
 
-      {FOUNDER_QUESTIONS.map((q, i) => (
-        <QuestionSection key={q.id} q={q} n={i + 1} />
+      {founderQuestionsFor(season).map((q, i) => (
+        <QuestionSection key={q.id} q={q} n={i + 1} season={season} offseasonCard={offseasonCard} />
       ))}
 
       <section className="border-b border-border-soft">
@@ -69,7 +73,7 @@ export function FounderStoryPage({ arm }: { arm: MessageArm }) {
           <Kicker>How it&apos;s built</Kicker>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{TRUST_HEADLINE}</h2>
           <ul className="mt-5 space-y-3 text-sm leading-relaxed text-muted">
-            {TRUST_LINES.map((t) => (
+            {trustLinesFor(season).map((t) => (
               <li key={t} className="flex gap-3">
                 <span aria-hidden className="mt-2 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                 <span>{t}</span>
@@ -97,22 +101,26 @@ export function FounderStoryPage({ arm }: { arm: MessageArm }) {
   );
 }
 
-function QuestionSection({ q, n }: { q: FounderQuestion; n: number }) {
+/** The intro counts the questions shown: four in season, three once the game-day one drops (#808). */
+const QUESTION_COUNT_WORD: Record<number, string> = { 2: "two", 3: "three", 4: "four", 5: "five" };
+
+function QuestionSection({ q, n, season, offseasonCard }: { q: FounderQuestion; n: number; season: LandingSeason; offseasonCard: boolean }) {
+  const visual = visualFor(q.id, season, offseasonCard);
   return (
     <section className="border-b border-border-soft" data-question={q.id}>
-      <div className="mx-auto grid max-w-6xl items-start gap-8 px-6 py-12 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
+      <div className={visual ? "mx-auto grid max-w-6xl items-start gap-8 px-6 py-12 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12" : "mx-auto max-w-3xl px-6 py-12"}>
         <div className="lg:pt-2">
           <Kicker>Question {n}</Kicker>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{q.question}</h2>
-          <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">{q.answer}</p>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{founderQuestionFor(q, season, offseasonCard)}</h2>
+          <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">{founderAnswerFor(q, season, offseasonCard)}</p>
         </div>
-        <div>{visualFor(q.id)}</div>
+        {visual && <div>{visual}</div>}
       </div>
     </section>
   );
 }
 
-function visualFor(id: FounderQuestion["id"]) {
+function visualFor(id: FounderQuestion["id"], season: LandingSeason, offseasonCard: boolean) {
   if (id === "plan") {
     return (
       <figure className="mx-auto max-w-[420px]">
@@ -128,7 +136,14 @@ function visualFor(id: FounderQuestion["id"]) {
     );
   }
   if (id === "research") return <AgeChart />;
-  if (id === "trades") return <SampleTradeCard />;
+  // Offseason: the trade card's "Trade before" clock is an in-season promise;
+  // the offseason card answers the same question (who is short, who is
+  // selling) only while it renders on a reader's own league, the gate / uses
+  // (offseasonShows, C-078). After the rollover the answer stands alone.
+  if (id === "trades") {
+    if (season !== "offseason") return <SampleTradeCard />;
+    return offseasonCard ? <SampleOffseason /> : null;
+  }
   return <SampleGameDay />;
 }
 
