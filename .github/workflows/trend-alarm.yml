@@ -1,0 +1,47 @@
+name: Trend alarm
+
+# Every morning after the daily growth report (funnel-daily.yml, 5:45 AM CT), plus a catch-up run:
+# when signups, app opens or the open ready-issue count go the wrong way two full days running,
+# open one `trend-alarm` issue (owner seat, deadline, the numbers, labels ready + priority:1), or
+# comment on the one already open. Engineer lanes take these first (.claude/agents/engineer.md).
+# Rules: src/lib/ops/trend-alarm.ts. Contract: docs/team/FUNNEL.md "Trend alarm".
+#
+# Needs (repo settings): secret HEALTH_TOKEN (same as incident-watch and funnel-daily).
+# A missing secret or a failed read fails the run; it never passes silently.
+
+on:
+  schedule:
+    - cron: "5 12 * * *"
+    - cron: "35 12 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print what it would open without opening it"
+        type: boolean
+        default: false
+
+concurrency:
+  group: trend-alarm
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  alarm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Trend alarm
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/trend-alarm.ts
+        env:
+          PROD_URL: ${{ vars.PROD_URL || 'https://www.dynastygeneral.app' }}
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
