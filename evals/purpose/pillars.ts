@@ -406,6 +406,8 @@ export const PILLARS: Pillar[] = [
       "src/lib/email/feedback-notify.ts",
       "src/lib/email/aar-notify.ts",
       "src/app/api/cron/aar-notifications/**",
+      // The hourly watch kick (#522): the watch is what flags a missed send or notice.
+      "src/app/api/cron/incident-watch/**",
       "src/app/api/email/**",
       "src/app/admin/email/**",
       "scripts/ops/email-dry-run.mjs",
