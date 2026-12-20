@@ -61,9 +61,10 @@ async function main() {
   const { loadLeagueScout } = await import("../src/lib/scout/league-scout");
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
   const { OffseasonCard } = await import("../src/components/scout/league-scout-view");
+  const { readMove } = await import("../src/lib/email/welcome-read");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   const now = new Date(snap.captured_at);
-  type Row = { phase: string; id: string; kind: string; card: boolean; open: boolean; when: string | null; html: string; briefOpen: boolean | null; briefOff: boolean | null };
+  type Row = { phase: string; id: string; kind: string; card: boolean; open: boolean; when: string | null; html: string; briefOpen: boolean | null; briefOff: boolean | null; moveWhen: string | null | undefined };
   const rows: Row[] = [];
   for (const [st, wk] of [[ns.season_type, ns.week], ["post", 19], ["post", 1], ["off", 0]] as const) {
     const base = { username: "izzydabomb", season: ns.season, nflWeek: wk as number, seasonType: st as string, seasonStartDate: ns.season_start_date ?? null, now };
@@ -85,6 +86,7 @@ async function main() {
         html: s.offseason ? renderToStaticMarkup(<OffseasonCard read={s.offseason} />) : "",
         briefOpen: b?.tradeWindow ? b.tradeWindow.open : null,
         briefOff: b ? (b.offseason ? b.offseason.tradesOpen : null) : null,
+        moveWhen: b && (s.kind === "dynasty" || s.kind === "keeper") ? (readMove(b, s)?.when ?? null) : undefined,
       });
     }
   }
@@ -105,6 +107,8 @@ async function main() {
       check(`${r.phase} ${r.id}: the offseason card shows`, r.card);
       check(`${r.phase} ${r.id}: trades read open, the card says so`, r.open && r.when === "while trades are open", String(r.when));
       check(`${r.phase} ${r.id}: the card names no reopen date`, !/reopen/.test(r.html));
+      check(`${r.phase} ${r.id}: no "check again while trades are open"`, !/check again while trades are open/.test(r.html));
+      if (r.moveWhen !== undefined) check(`${r.phase} ${r.id}: the welcome's move says trades are open, never a past reopen date`, r.moveWhen === null || r.moveWhen === "Trades are open", String(r.moveWhen));
     } else {
       check(`${r.phase} ${r.id}: no offseason card`, !r.card);
       check(`${r.phase} ${r.id}: no trade reads open`, !r.open);
@@ -128,6 +132,8 @@ async function main() {
   check("the scout reads seasonPhase, not tradeWindow", scout.includes("seasonPhase({") && !/\btradeWindow\(/.test(scout) && scout.includes("offseasonReadShows(phase, kind)"));
   check("the brief's league window reads seasonPhase", /leagueTradeWindow = seasonPhase\(/.test(brief) && !/\btradeWindow\(/.test(brief));
   const ob = readFileSync(join(process.cwd(), "src/lib/email/offseason-brief.ts"), "utf8");
+  const oc = readFileSync(join(process.cwd(), "src/lib/scout/offseason.ts"), "utf8");
+  check("the card's hold with trades open matches the offseason brief's (no 'check again')", /args\.trade\.open\s*\?\s*`No veteran on your roster is set to lose \$\{args\.minLost\} or more value points \(of 100\) by August, so age gives you no reason to sell this offseason\.`/.test(oc) && ob.includes("so age gives you no reason to sell this offseason."));
   check("isOffseasonType has one definition", !/function isOffseasonType/.test(ob));
 
   console.log(`\n${passed} passed, ${failed} failed`);

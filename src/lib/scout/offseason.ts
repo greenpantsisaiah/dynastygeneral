@@ -282,9 +282,13 @@ export function offseasonRead(args: {
       short: pos ? shortAt(pos, args.opponents, args.totalTeams) : [],
     };
   });
+  // With trades open (the NFL postseason) there is nothing to "check again" for: say what the age
+  // curve shows and stop, the offseason brief's wording (offseasonLeagueRead; design-qa on #907).
   const hold = sells.length
     ? null
-    : `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August, so hold the core and check again ${when}.`;
+    : args.trade.open
+      ? `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August, so age gives you no reason to sell this offseason.`
+      : `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August, so hold the core and check again ${when}.`;
 
   const myPlan = args.me.plan;
   const buyHalf = !(myPlan && SELLERS.includes(myPlan));
