@@ -90,10 +90,11 @@ export function wipExemption(body: string): string | null {
 
 /**
  * Render paths nobody outside the authoring session can open (#803): a
- * session's own /tmp, or a file:// URL. /mnt/project-files/ is the shared
- * project mount the review seats read, so it is allowed.
+ * session's own /tmp, any /mnt/ path (a session mount that review sessions
+ * do not have), or a file:// URL. The only allowed homes are committed in the
+ * branch (for example baseline/<issue>/) or uploaded to a PR comment.
  */
-const LOCAL_RENDER = /^(?:file:\/\/|\/tmp\/)/i;
+const LOCAL_RENDER = /^(?:file:\/\/|\/tmp\/|\/mnt\/)/i;
 
 /**
  * Image references in the PR body's "User-facing" section: markdown images,
@@ -122,7 +123,7 @@ export function userFacingRenderRefs(body: string): string[] {
 export function localRenderError(body: string): string | null {
   const refs = userFacingRenderRefs(body);
   if (!refs.length || !refs.every((r) => LOCAL_RENDER.test(r))) return null;
-  return `The User-facing section cites renders only by local paths (${refs.slice(0, 3).join(", ")}${refs.length > 3 ? ", ..." : ""}), which no reviewer can open. Save them under /mnt/project-files/, commit them under baseline/<issue>/ in this branch, or upload them to a PR comment.`;
+  return `The User-facing section cites renders only by local paths (${refs.slice(0, 3).join(", ")}${refs.length > 3 ? ", ..." : ""}), which no reviewer can open. /tmp/ and /mnt/ paths are session-local. Commit them under baseline/<issue>/ in this branch, or upload them to a PR comment.`;
 }
 
 export function checkPr(input: PrCheckInput): PrCheckResult {
