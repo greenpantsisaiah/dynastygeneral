@@ -36,6 +36,8 @@ export type MessageArm = {
   kind: "hero" | "founder";
   /** A promise only the regular season keeps: the arm stands down after it (#808). */
   inSeasonOnly?: true;
+  /** The headline after Sleeper's rollover, when the hero shows the team-type sample (read through `armHeadline`). */
+  rolloverHeadline?: string;
   /** The subhead after the regular season, when the in-season one promises something the offseason lacks (#903). */
   offseasonSubhead?: string;
 };
@@ -64,6 +66,9 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     label: "C, next season",
     feeling: "Hope after a lost season: the itch to plan next year (dynasty teams already out).",
     headline: "Out of the playoffs? Your next season starts now.",
+    // After Sleeper's rollover the leagues are next season's and the sample is a
+    // team with no playoffs behind it, so the headline stops asking (#904).
+    rolloverHeadline: "New season, same dynasty roster. Is it built to win?",
     subhead: "See what kind of team you built in every dynasty league, and the plan for each one.",
   },
   "arm-d": {
@@ -76,6 +81,15 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     offseasonSubhead: "Type your Sleeper username and see where each of your teams really stands, and the plan for each dynasty team.",
   },
 };
+
+/**
+ * The headline an arm prints. After Sleeper's rollover (offseason, no
+ * offseason card) an arm with a `rolloverHeadline` prints it, so the line
+ * agrees with the team-type sample beside it (#904).
+ */
+export function armHeadline(arm: MessageArm, read: { season: "in_season" | "offseason"; offseasonCard: boolean }): string {
+  return read.season === "offseason" && !read.offseasonCard && arm.rolloverHeadline ? arm.rolloverHeadline : arm.headline;
+}
 
 /**
  * The arm a visitor sees in a season. Arm A sells start and sit calls, which
