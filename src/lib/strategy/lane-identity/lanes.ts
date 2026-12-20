@@ -103,6 +103,10 @@ function isScarcePosFormat(p: PlayerForLane, snap: LeagueSnapshot): boolean {
  *   TE: peak 25-30 (1.0), 23-24/31-32 (0.85), 33-34 (0.55)
  *   QB: peak 26-33 (1.0), 24-25/34-36 (0.85), 37-38 (0.6)
  */
+// FIXME(#782): a stepwise lane-membership curve, distinct from the canonical
+// ageRetention (age-curve.ts). Folding it in moves lane identity, so it needs
+// the age-curve gates (canon-keeper + assumption-auditor + snapshot diff).
+// No user copy may cite these bands; /rankings and /methodology print agePeakBand.
 function positionAgeMult(position: string | null, age: number): number {
   const pos = (position ?? "").toUpperCase();
   switch (pos) {

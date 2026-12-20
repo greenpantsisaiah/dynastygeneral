@@ -13,6 +13,11 @@
  * articles link from `library_slug` (article surface lands in Phase 2).
  */
 
+import { agePeakBand } from "@/lib/players/age-curve";
+
+/** "RB 23-26, WR 25-29, TE 25-29, QB 27-33": printed from the canonical, never typed (#782). */
+const PEAK_BANDS = (["RB", "WR", "TE", "QB"] as const).map((p) => `${p} ${agePeakBand(p).join("-")}`).join(", ");
+
 export type DialMethodology = {
   /** Matches DIAL_SPECS.id when applicable; rankings-page slug otherwise. */
   id: string;
@@ -39,13 +44,12 @@ export const DIAL_METHODOLOGY: Record<string, DialMethodology> = {
       "How aggressively to weight a player's position on the age curve.",
     why_it_exists: [
       "Consensus dynasty pricing treats age uniformly across positions. A 27-year-old WR and a 27-year-old RB are not the same asset, and the market knows it but does not always reflect it in price.",
-      "Our model treats peak windows as position-specific: RB 23-26, WR 24-29, TE 26-30, QB 23-33. The bands are calibrated against starter-tier production observed across the 2022-2025 NFL seasons.",
+      `Our model treats peak windows as position-specific: ${PEAK_BANDS}. These are the same peak bands the /methodology chart draws.`,
     ],
     statistical_model: [
-      "Source: positionAgeMult function in src/lib/strategy/lane-identity/lanes.ts",
-      "Band breakpoints derived from per-position production cohorts across 2022-2025 NFL seasons, restricted to top-N starters per position so the curve reflects realistic NFL roles rather than league-wide averages.",
-      "Cross-validated against the 82-roster lane-identity calibration cohort used elsewhere on the product (see /library for the cohort writeup).",
-      "Recent refits (2026-05-12): QB peak band widened to 23-33 because year-1-3 starters at QB now post peak-band production. TE peak band narrowed to 26-30 because age 25 produces 0.78 of peak, not 1.0.",
+      "Source: ageCurveSigned in src/lib/players/age-curve.ts, the signed form of the engine's canonical age curve (ageRetention), the one the board's Youth dial also reads.",
+      "A smooth curve, not steps: a tanh centered near the end of each position's peak window, positive for the young end and negative past the peak, so neighboring ages never cliff.",
+      "Peak windows and decline are grounded in published per-position age research (RESEARCH_CORPUS.md): an RB's age 28 to 29 drop in the curve (24.0%) sits next to the Northwestern 2020 cohort's 25.2% points-per-game drop.",
     ],
     engine_surfaces: [
       "Age-curve component in the player scoring function",
@@ -53,7 +57,6 @@ export const DIAL_METHODOLOGY: Record<string, DialMethodology> = {
       "Future-vs-now weighting in Decision-card synthesis",
     ],
     limitations: [
-      "v1 uses fixed band breakpoints with a step transition. v2 will use a continuous Gaussian + sigmoid blend per position so neighboring ages don't cliff.",
       "v1 doesn't yet adjust for usage-driven aging (a 28-year-old WR with low target share ages differently than one with high target share). Per-player usage-aware aging is a v3 candidate.",
     ],
     library_slug: "age-curves",
