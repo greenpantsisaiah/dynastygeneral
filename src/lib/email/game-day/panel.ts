@@ -10,9 +10,10 @@ import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet } from "./lineup";
+import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet, expectedPts } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
+import { blendInputs, pts1 } from "./expected-words";
 import { bareSurname, shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { decisionTotal } from "@/lib/decisions/home-headline";
@@ -35,7 +36,8 @@ export const ROW_MAX_CHARS = 260;
 /** Counted in code points, so a league's emoji counts once. */
 export const fitsHeadline = (h: string) => [...h].length <= HEADLINE_MAX_CHARS;
 
-const fmt1 = (n: number) => n.toFixed(1);
+// One formatter for points everywhere a lineup line prints them (design-qa on #865: 3.65 read 3.6 and 3.7).
+const fmt1 = pts1;
 const inLeague = (l: LeagueLineup) => l.leagueName;
 type Namer = (full: string) => string;
 const namers = new WeakMap<LeagueLineup, Map<boolean, Namer>>();
@@ -131,8 +133,8 @@ export function closeCallTitle(c: CloseCall, l: LeagueLineup): string {
   return `${nm(c.starter.name)} starts at ${fmt1(c.starterExp)} points expected, ${nm(c.bench.name)} is on your bench at ${fmt1(c.benchExp)}${c.playRate < 1 ? " if he plays" : ""}`;
 }
 /**
- * Why the engine held it, in plain words: Sleeper's two projections, then the chance and the bar, or the
- * status that kept it a call. "Sleeper projects Richardson 14.6 and Sanders 13.1. Richardson scores more
+ * Why the engine held it, in plain words: what its numbers were built from (blendInputs), then the chance and the bar, or the
+ * status that kept it a call. "It blends Sleeper's projections (14.6 and 13.1) with the engine's season rates (12.9 and 11.4 a game). Richardson scores more
  * 55% of the time. The 1.5-point edge is under the 2 points the engine needs to call a move." With
  * `chance: false` (the email, whose bar prints the chance) the chance sentence is left out.
  */
@@ -140,7 +142,10 @@ export function closeCallWhy(c: CloseCall, l: LeagueLineup, opts: { chance?: boo
   const withChance = opts.chance !== false;
   // The title's name form, so one player reads one way in the card ("Richardson Sr." both times, design-qa on #681).
   const nm = namerFor(l), B = nm(c.bench.name), S = nm(c.starter.name);
-  const sleeper = `Sleeper projects ${B} ${fmt1(c.bench.proj ?? c.benchExp)} and ${S} ${fmt1(c.starter.proj ?? c.starterExp)}.`;
+  // The engine's expected points lead in the title; Sleeper's projections are named as the input they are (Isaiah 2026-12-19).
+  // blendInputs names what each expected number was built from (Sleeper's projection, and his rate when he has MIN_GAMES).
+  // Starter first, the order the title names them (design-qa on #865).
+  const sleeper = blendInputs({ name: S, proj: c.starter.proj ?? c.starterExp, ppg: c.starter.ppg }, { name: B, proj: c.bench.proj ?? c.benchExp, ppg: c.bench.ppg });
   if (c.playRate < 1) {
     const tens = Math.max(1, Math.round(c.playRate * 10));
     // His inactives come out after the slot locks when the starter kicks off first: a status check then
@@ -535,7 +540,7 @@ export function ifOutSentence(cs: PendingCheck[]): string {
  * player counts only when he is playable this week (healthy, on a game, unlocked) with at least MIN_GAMES games,
  * and his raw points a game beat the weakest starter he fits. Largest gap first, one per league (the widest gap).
  */
-export interface SeasonLeader { bench: string; starter: string; benchPpg: number; starterPpg: number; games: number; benchProj: number | null; starterProj: number | null }
+export interface SeasonLeader { bench: string; starter: string; benchPpg: number; starterPpg: number; games: number; starterGames: number; benchRate: number | null; starterRate: number | null; benchProj: number | null; starterProj: number | null; benchExp: number | null; starterExp: number | null }
 export function seasonLeaders(l: LeagueLineup): SeasonLeader[] {
   const out: SeasonLeader[] = [];
   for (const b of l.benchAtSend ?? []) {
@@ -546,17 +551,31 @@ export function seasonLeaders(l: LeagueLineup): SeasonLeader[] {
     if (l.closeCalls?.some((c) => c.bench.name === b.name)) continue;
     // So does a role hold ("Where the analysts split"): the same pair is never also a no-clear-swap line (design-qa on #694).
     if (l.roleHolds?.some((h) => h.bench.name === b.name)) continue;
-    out.push({ bench: b.name, starter: v.starter, benchPpg: b.ppg, starterPpg: v.starterPpg, games: b.games, benchProj: b.proj ?? null, starterProj: v.starterProj ?? null });
+    out.push({ bench: b.name, starter: v.starter, benchPpg: b.ppg, starterPpg: v.starterPpg, games: b.games, starterGames: v.starterGames ?? 0, benchRate: b.rate ?? null, starterRate: v.starterRate ?? null, benchProj: b.proj ?? null, starterProj: v.starterProj ?? null, benchExp: b.exp ?? null, starterExp: v.starterExp ?? null });
   }
   return out.sort((a, b) => b.benchPpg - b.starterPpg - (a.benchPpg - a.starterPpg)).slice(0, 1);
 }
-/** "Skattebo averages 10.7 points a game to Douglas's 7.4, but Sleeper projects him 8.3 to Douglas's 7.5 this week." */
+/**
+ * "Skattebo averages 10.7 a game to Douglas's 7.4 (10.1 to 7.6 adjusted for sample size); with Sleeper's 8.3 and 7.5 this
+ * week the engine expects 8.9 to 7.6, under the 2 points a move needs." Raw averages and the shrunk rates are said once,
+ * together, with what separates them (design-qa on #865), and every number sits in the order the names do.
+ * The engine's numbers lead; Sleeper's are named as the input (OR39, #860).
+ */
 export function seasonLeaderLine(x: SeasonLeader, l: LeagueLineup): string {
   const nm = namerFor(l);
   const B = nm(x.bench), S = nm(x.starter);
-  const lead = `${B} averages ${fmt1(x.benchPpg)} points a game to ${S}'s ${fmt1(x.starterPpg)}`;
-  if (x.benchProj != null && x.starterProj != null) return `${lead}, but Sleeper projects ${B} ${fmt1(x.benchProj)} and ${S} ${fmt1(x.starterProj)} this week, not enough for the engine to call a move`;
-  return `${lead}, but over ${x.games} games that gap is not enough for the engine to call a move`;
+  if (x.benchProj != null && x.starterProj != null && x.benchExp != null && x.starterExp != null) {
+    // The raw averages and the shrunk rates are said once, together, with what separates them, so no
+    // player reads as two numbers with no word on why (design-qa on #865: "averages 12.4" then "rate 11.2").
+    const bRated = x.benchRate != null && x.games >= MIN_GAMES, sRated = x.starterRate != null && x.starterGames >= MIN_GAMES;
+    const noRate = (name: string, games: number) => `${name} has ${games > 0 ? countNoun(games, "game") : "no games"} for you`;
+    const counts = bRated && sRated
+      ? `${fmt1(x.benchRate!)} to ${fmt1(x.starterRate!)} adjusted for sample size`
+      : bRated ? `${B} ${fmt1(x.benchRate!)} adjusted for sample size; ${noRate(S, x.starterGames)}` : `${noRate(B, x.games)}`;
+    // The trailing period is the caller's (lines are joined with ". ").
+    return `${B} averages ${fmt1(x.benchPpg)} a game to ${S}'s ${fmt1(x.starterPpg)} (${counts}); with Sleeper's ${fmt1(x.benchProj)} and ${fmt1(x.starterProj)} this week the engine expects ${fmt1(x.benchExp)} to ${fmt1(x.starterExp)}, under the ${SWAP_GAP_PTS} points a move needs`;
+  }
+  return `${B} averages ${fmt1(x.benchPpg)} points a game to ${S}'s ${fmt1(x.starterPpg)}, but over ${x.games} games that gap is not enough for the engine to call a move`;
 }
 
 /**
@@ -630,18 +649,28 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
 }
 
 /**
- * Why a swap: Sleeper's projection for both and their season rates, then the
- * calibrated chance (PROJ_BLEND basis); the season-rate z when either has no
- * projection. One sentence, both numbers for both players (Isaiah, 2026-12-06:
- * show who was compared and the numbers).
+ * THE reason a projection-basis swap prints, on every surface (the Moneyballer card, the moves
+ * rows that feed /home, the league page and Coach `lineup_call.moves`): the engine's own expected
+ * points and chance first, then the inputs it blended (Sleeper's projections, the season rates on
+ * this roster). Null off the projection basis. Isaiah 2026-12-19, Imaginary Football: "Sleeper
+ * projects Nabers for 11.5 points, Allgeier for 7.3" read as advice that just repeats Sleeper,
+ * while the engine had computed 11.6 to 8.1 and a 65% chance and printed neither.
  */
-export function swapWhy(s: MoneyballSwap, surname: Namer): string {
+export function projectionSwapReason(s: MoneyballSwap, B: string, S: string): string | null {
   const b = s.bench, st = s.starter;
-  if (s.basis === "projection" && b.proj != null && st.proj != null) {
-    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `, and he averages ${fmt1(b.ppg.raw)} a game to ${fmt1(st.ppg.raw)}` : "";
-    const odds = s.p_higher >= 0.95 ? "a better than 9 in 10" : `about a ${Math.round(s.p_higher * 10)} in 10`;
-    return `Sleeper projects ${b.name} for ${fmt1(b.proj)} points to ${st.name}'s ${fmt1(st.proj)}${rates}: ${odds} chance ${surname(b.name)} outscores ${surname(st.name)} this week.`;
-  }
+  if (s.basis !== "projection" || b.proj == null || st.proj == null) return null;
+  const eb = expectedPts(b), es = expectedPts(st);
+  if (eb == null || es == null) return null;
+  // The inputs named are the inputs used, per player (design-qa on #858: a 1-game player read as blended).
+  const inputs = blendInputs({ name: B, proj: b.proj, ppg: b.ppg }, { name: S, proj: st.proj, ppg: st.ppg });
+  return `The engine expects ${B} to score ${fmt1(eb)} points and ${S} ${fmt1(es)}, so ${B} outscores him ${formatOdds(s.p_higher)} of the time. ${inputs}`;
+}
+
+/** Why a swap, full names (the Moneyballer card): the engine's read, else the season-rate z. */
+export function swapWhy(s: MoneyballSwap, _surname: Namer): string {
+  const b = s.bench, st = s.starter;
+  const reason = projectionSwapReason(s, b.name, st.name);
+  if (reason) return reason;
   return `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games to ${st.name}'s ${fmt1(st.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
 }
 
@@ -658,14 +687,14 @@ export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   lines.push(...byLock(leagues).flatMap((l) => (l.roleHolds ?? []).map((h) => roleHoldLine(h, l))));
   if (swaps.length > shown.length) lines.push(`${countNoun(swaps.length - shown.length, "more swap")} clear${swaps.length - shown.length === 1 ? "s" : ""} the same bar; the buttons below open those lineups.`);
   const other = swaps.length || mcalls.length || leagues.some((l) => l.fixes.length);
-  // Per league (design-qa on #468): "by Sleeper's projection" only where that league's projections loaded.
+  // Per league (design-qa on #468): "by the engine's expected points" (which start from Sleeper's projection) only where that league's projections loaded.
   const checkedLeagues = leagues.filter((l) => l.checkedSlots > 0);
   const unprojected = checkedLeagues.filter((l) => !l.projected).map((l) => l.leagueName.trim());
   const by = unprojected.length === checkedLeagues.length
     ? "by points per game this season"
     : unprojected.length
-      ? `by Sleeper's projection and points per game this season (points per game alone in ${andList(unprojected)}, where projections did not load)`
-      : "by Sleeper's projection and points per game this season";
+      ? `by the engine's expected points this week (points per game alone in ${andList(unprojected)}, where projections did not load)`
+      : "by the engine's expected points this week";
   if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, ${by}.`);
   const nMoves = swaps.length + mcalls.length;
   const title = swaps.length ? `${countNoun(nMoves, "slot")} ${nMoves === 1 ? "leaves" : "leave"} points on the bench` : mcalls.length ? `${countNoun(mcalls.length, "matchup swap")}` : "No bench upgrades";
@@ -904,14 +933,9 @@ function fallbackWhy(f: StrategistFix, surname: Namer): string {
   if (f.earlyCall) return earlyReason(f, surname);
   return `${st.name} is ${st.injury ?? "a game-time call"} and ${r.name} plays first${a && b ? `; ${r.name} averages ${a} to his ${b}` : ""}.`;
 }
-/** The moves-panel why for a swap: projections first when the call used them (PROJ_BLEND), else the rates. */
+/** The moves-panel why for a swap: the engine's read when it used projections (projectionSwapReason), else the rates. */
 function swapRowWhy(s: MoneyballSwap, surname: Namer): string {
-  const b = s.bench, st = s.starter;
-  if (s.basis === "projection" && b.proj != null && st.proj != null) {
-    const rates = b.ppg && st.ppg && b.ppg.games >= MIN_GAMES && st.ppg.games >= MIN_GAMES ? `; they average ${fmt1(b.ppg.raw)} and ${fmt1(st.ppg.raw)} a game` : "";
-    return `Sleeper projects ${surname(b.name)} for ${fmt1(b.proj)} points, ${surname(st.name)} for ${fmt1(st.proj)}${rates}.`;
-  }
-  return rateWhy(b, st, surname);
+  return projectionSwapReason(s, surname(s.bench.name), surname(s.starter.name)) ?? rateWhy(s.bench, s.starter, surname);
 }
 
 function rateWhy(bench: LineupPlayer, starter: LineupPlayer, surname: Namer): string {
