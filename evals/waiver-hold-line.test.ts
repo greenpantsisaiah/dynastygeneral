@@ -10,7 +10,7 @@
  *      while a projected one exists; when no free agent clears the lineup edge, the line names the one
  *      closest to the lineup with both numbers (the brief's checked wording, one sentence builder).
  *   2. "Keep X" never appears on its own: a keep is printed only as the would-be drop, and says so.
- *   3. A projected-points figure in a hold or a claim always names its window (#868: the brief's two-week
+ *   4. A projected-points figure in a hold or a claim always names its window (#868: the brief's two-week
  *      mean "9.3 points a week" for Rico Dowdle read as a second number beside Game Day's "projected 8.4").
  *
  *   npx tsx --tsconfig tsconfig.json evals/waiver-hold-line.test.ts
@@ -89,7 +89,7 @@ async function main() {
   }
   const thomas = (lines.get("thomas798354 · 777.") ?? []).join(" | ");
 
-  console.log("\n3. Every projected-points figure names its window (#868)");
+  console.log("\n4. Every projected-points figure names its window (#868)");
   const texts = [...[...lines.values()].flat(), ...claimText];
   const figures = texts.flatMap((t) => t.match(/projected for [\d.]+ points[^,.;"]*/g) ?? []);
   check("the replay printed projected-points figures to check", figures.length > 0, figures.length);
