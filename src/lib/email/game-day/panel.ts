@@ -443,25 +443,35 @@ function toughList(ms: MatchupCall[]): string {
  * optimized for this key moment".) Names the move when it is not, and backs
  * "already your best" with the facts that were checked.
  */
-/** The named lineup moves for one league, lowercase, in the order they lock. */
+/**
+ * THE order of lineup moves on every surface (#844): earliest lock first, then fixes before game-time fallbacks before
+ * swaps and matchup calls. `lineupMoves` (the /home and league-page row, `lineupVerdict`, Coach `lineup_call`) and
+ * `collectMoves` (the Game Day moves list and order box) both sort with it, so no surface prints a 3:05 PM move first
+ * and "Then" the one that locks at noon.
+ */
+export const moveOrder = (a: { at: number; kind: number }, b: { at: number; kind: number }) => a.at - b.at || a.kind - b.kind;
+
+/** The named lineup moves for one league, lowercase, in the order they lock (`moveOrder`). */
 export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string; row?: boolean; tightFa?: boolean } = {}): string[] {
   const nm = opts.nm ?? ((n: string) => n);
-  const moves: string[] = [];
+  const moves: { at: number; kind: number; text: string }[] = [];
+  const push = (at: Date | null | undefined, kind: number, text: string) => moves.push({ at: at?.getTime() ?? Infinity, kind, text });
   for (const f of l.fixes) {
     if (f.kind === "game_time" && !f.startFallback) continue;
     const r = f.replacement;
     const at = f.kind === "game_time" ? r?.kickoff?.at : f.lock ?? r?.kickoff?.at;
+    const kind = f.kind === "game_time" ? 1 : 0;
     const by = at ? ` by ${ctWhen(at, l.asOf)} CT` : "";
     // A /home row keeps a short reason on a free-agent move ("(bye)", "(out)"); the card and box say the long one.
     const noFa = !f.freeAgent && !!f.faNone;
-    if (f.kind === "empty") moves.push(r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
-    else if (r) moves.push(`start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
-    else if (opts.row) moves.push(`replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"})${faTail(f, by, !!opts.tightFa)}`);
-    else moves.push(`replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
+    if (f.kind === "empty") push(at, kind, r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
+    else if (r) push(at, kind, `start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
+    else if (opts.row) push(at, kind, `replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"})${faTail(f, by, !!opts.tightFa)}`);
+    else push(at, kind, `replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
   }
-  for (const sw of l.swaps) moves.push(`start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
-  for (const m of calls(l)) if (m.alt) moves.push(`start ${nm(m.alt.name)} over ${nm(m.starter.name)}${opts.row ? "" : " (matchup)"}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
-  return moves;
+  for (const sw of l.swaps) push(sw.lock, 2, `start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
+  for (const m of calls(l)) if (m.alt) push(m.lock, 2, `start ${nm(m.alt.name)} over ${nm(m.starter.name)}${opts.row ? "" : " (matchup)"}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
+  return moves.sort(moveOrder).map((m) => m.text);
 }
 
 /** The first named lineup move as a sentence ("Start X over Y by 12:00 PM CT."), or null. Feeds the /home team tile. */
@@ -1003,7 +1013,7 @@ export function collectMoves(p: LineupPanel): Move[] {
     for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
   }
   for (const m of moves) m.swing = stakesWeight(p.leagues.find((x) => x.leagueName === m.league));
-  moves.sort((a, b) => a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0) || a.kind - b.kind);
+  moves.sort((a, b) => a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0) || moveOrder(a, b));
   return moves;
 }
 
