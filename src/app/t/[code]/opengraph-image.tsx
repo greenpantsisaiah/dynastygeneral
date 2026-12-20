@@ -48,7 +48,6 @@ export default async function OgImage({ params }: Props) {
       ? toneForAction((record.output as TradeIncomingOutput).action)
       : "#f59e0b"; // accent for outbound attack
 
-  const confidence = Math.round(record.confidence ?? 50);
   const teamLine = record.team_display
     ? `for ${record.team_display}`
     : "shared verdict";
@@ -110,16 +109,6 @@ export default async function OgImage({ params }: Props) {
               }}
             >
               {verdictLabel}
-            </span>
-            <span
-              style={{
-                fontSize: 22,
-                color: "#a0a0a0",
-                fontFamily: "ui-monospace, SFMono-Regular, monospace",
-                letterSpacing: "0.16em",
-              }}
-            >
-              {confidence}% CONFIDENCE
             </span>
           </div>
           <div

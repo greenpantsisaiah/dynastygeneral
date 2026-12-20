@@ -29,8 +29,13 @@ The judge is always a separate subagent from whatever produced either answer, se
 - `origin`: the report, rule or incident the row guards.
 - `prior_answer_fault`: on `real_followup` rows, what the earlier Coach answer got wrong. The runner seeds history with an assistant turn that makes that mistake, then asks the question.
 - `league_fixture`: `evals/fixtures/real-leagues/izzydabomb.json#<league_id>` (the committed real-league snapshot) or a `synthetic:` context.
+- `history`: earlier turns of the same conversation, verbatim (`[{role, content}]`), for multi-turn reports. The harness sends them before the question; it takes precedence over `prior_answer_fault`.
 - `fixture_note`: set when the committed snapshot cannot replay the question as asked (draft-time questions against a post-draft capture).
 
 ## Rule
 
 Every bad Coach answer Isaiah reports goes in as a `regression` row the same week, with `must_not` holding the wrong claim.
+
+Lineup context in the eval (2026-12-14): the harness replays Sleeper weekly stats and projections and pins the lineup clock to the Saturday 10 AM CT Game Day send after the snapshot capture. Before this the lineup read used the wall clock (after kickoff every starter was locked) and no projections, so no held close call could ever show. r016 and r017 carry real held close calls on the snapshot.
+
+Which capture rows replay on (2026-12-15): every row is a regular-season question, so the harness defaults to the week-14 pin (`REGULAR_SEASON_PIN`, Dec 12 capture: trades open in Dynasty Disasters, Stroud already on Chris). The weekly live snapshot moved into the playoffs on Dec 15, where every trade row would read "trades are closed". `--snapshot live` replays the live capture.

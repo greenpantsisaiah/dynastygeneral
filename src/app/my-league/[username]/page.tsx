@@ -19,14 +19,15 @@ import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { BuildMap } from "@/components/home/build-map";
 import { ScoutEmailAsk } from "@/components/scout/scout-email-ask";
-import { RoomGrid, ScoutOpponents, ScoutProblem, TeamScoutCard } from "@/components/scout/league-scout-view";
+import { ScoutResultBeacon } from "@/components/scout/scout-result-beacon";
+import { OffseasonCard, RoomGrid, ScoutOpponents, ScoutProblem, TeamScoutCard } from "@/components/scout/league-scout-view";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { getNflState } from "@/lib/sleeper";
-import { loadLeagueScout, type LeagueScoutResult } from "@/lib/scout/league-scout";
+import { loadLeagueScout, scoutTimingLine, type LeagueScoutResult } from "@/lib/scout/league-scout";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { SCOUT_PATH, scoutProblemText } from "@/lib/landing/league-scout-copy";
+import { SCOUT_PATH, SCOUT_SLOW_MS, scoutProblemText } from "@/lib/landing/league-scout-copy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -87,6 +88,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
     return <Problem back={back} text={`Too many scouts from this network in a few minutes (${rate.limit} per 10 minutes). Try again in ${Math.ceil(rate.reset_ms / 60000)} minutes.`} />;
   }
 
+  const t0 = Date.now();
   const nfl = await getNflState().catch(() => null);
   if (!nfl) {
     console.error("[league-scout:nfl-state]", "Sleeper /state/nfl did not load");
@@ -105,6 +107,12 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
   } catch (err) {
     console.error("[league-scout:load]", cleaned, err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return <Problem back={back} text={scoutProblemText("sleeper_down", cleaned)} />;
+  }
+  // A slow scout costs ad money quietly: over SCOUT_SLOW_MS the tag opens an incident (#758),
+  // naming the time per stage (#813); numbers are normalized out of the fingerprint, so it stays one incident.
+  const loadMs = Date.now() - t0;
+  if (loadMs > SCOUT_SLOW_MS) {
+    console.error("[my-league:slow]", `scout took ${loadMs} ms (over ${SCOUT_SLOW_MS} ms)`, res.ok ? scoutTimingLine(res.timings) : res.reason);
   }
   if (!res.ok) {
     return (
@@ -140,10 +148,12 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
         <p className="text-base text-muted">This league did not load. Pick another above, or try again in a minute.</p>
       ) : (
         <>
+          <ScoutResultBeacon />
           <p className="text-sm text-muted">
             Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
           </p>
           {me && <TeamScoutCard t={me} totalTeams={scout.totalTeams} thisSeason={scout.trade.open === false} />}
+          {scout.offseason && <OffseasonCard read={scout.offseason} />}
           <div className="grid items-start gap-4 lg:grid-cols-2">
           {scout.builds.some((b) => b.isMe) && (
             <BuildMap

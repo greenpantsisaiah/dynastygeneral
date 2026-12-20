@@ -119,6 +119,12 @@ export type RosterSnapshot = {
    * Optional for the same reason as taxi_player_ids.
    */
   reserve_player_ids?: string[];
+  /**
+   * Sleeper's current starting lineup (`roster.starters`, empty slots "0"
+   * dropped). The drop analysts never argue to cut a player in it (OR35,
+   * design-qa on #694). Optional for the same reason as taxi_player_ids.
+   */
+  starter_player_ids?: string[];
 };
 
 export type DraftPickRecord = {
@@ -767,6 +773,7 @@ export async function buildLeagueSnapshot(args: {
       ties: asNumber(settings.ties),
       taxi_player_ids: [...(r.taxi ?? [])],
       reserve_player_ids: [...(r.reserve ?? [])],
+      starter_player_ids: (Array.isArray((r as { starters?: unknown }).starters) ? ((r as { starters: unknown[] }).starters) : []).map(String).filter((id) => id && id !== "0"),
     };
   });
 
@@ -822,20 +829,8 @@ export async function buildLeagueSnapshot(args: {
     return total / rosterSnapshots.length;
   }
 
-  // League-type per Sleeper convention: settings.type 0=redraft,
-  // 1=keeper, 2=dynasty. Default to dynasty if unset (most common
-  // case for the user's existing leagues).
   const settingsRaw = (league.settings ?? {}) as Record<string, unknown>;
-  const settingsType =
-    typeof settingsRaw["type"] === "number"
-      ? (settingsRaw["type"] as number)
-      : 2;
-  const leagueType: "redraft" | "keeper" | "dynasty" =
-    settingsType === 0
-      ? "redraft"
-      : settingsType === 1
-        ? "keeper"
-        : "dynasty";
+  const leagueType = leagueTypeFromSettings(settingsRaw);
   const maxKeepers =
     leagueType === "keeper" && typeof settingsRaw["max_keepers"] === "number"
       ? (settingsRaw["max_keepers"] as number)
@@ -879,4 +874,15 @@ export function getMyRoster(
   return (
     snapshot.rosters.find((r) => r.roster_id === snapshot.my_roster_id) ?? null
   );
+}
+
+/**
+ * League type per Sleeper convention: settings.type 0 = redraft, 1 = keeper,
+ * 2 = dynasty. Unset defaults to dynasty (most common case for the user's
+ * leagues). The one reader: the snapshot and any surface that has only the
+ * raw Sleeper league (the trade page's window, #580).
+ */
+export function leagueTypeFromSettings(settings: Record<string, unknown> | null | undefined): "redraft" | "keeper" | "dynasty" {
+  const t = typeof settings?.["type"] === "number" ? (settings["type"] as number) : 2;
+  return t === 0 ? "redraft" : t === 1 ? "keeper" : "dynasty";
 }

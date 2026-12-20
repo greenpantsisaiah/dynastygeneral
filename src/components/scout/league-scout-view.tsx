@@ -9,9 +9,12 @@
  */
 
 import type { LeagueScout, ScoutTeam } from "@/lib/scout/league-scout";
-import { BUILD_POSITIONS, ROOM_CHIP_CLASS, ROOM_WORD } from "@/lib/strategy/build/bands";
+import { BUILD_POSITIONS, ROOM_CHIP_CLASS, ROOM_WORD, buildRead, type TeamBuild } from "@/lib/strategy/build/bands";
 import { ordinal, planName } from "@/lib/strategy/posture/plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
+import { draftFirstLine, type OffseasonRead } from "@/lib/scout/offseason";
+import { TEAM_TYPE_MEANS_TITLE } from "@/lib/landing/team-type-copy";
+import { OFFSEASON_BUY_TITLE, OFFSEASON_DRAFT_NOTE, OFFSEASON_DRAFT_TITLE, OFFSEASON_HEADING, OFFSEASON_SELL_TITLE } from "@/lib/landing/offseason-copy";
 
 const ANGLE_TAG = { they_need: "They need", ask_them: "Ask them", plan: "Their plan" } as const;
 
@@ -81,6 +84,29 @@ function Chips({ t, thisSeason }: { t: ScoutTeam; thisSeason?: boolean }) {
   );
 }
 
+/**
+ * "What it means" under your own build (the /team-type promise, 2026-12-19): the team's own two measurements
+ * from `buildRead` (bands.ts) and, in dynasty and keeper leagues, the plan's meaning and job
+ * (ScoutTeam.planMeans). With no plan (redraft, best ball) the age sentence is dropped: nothing carries over.
+ */
+export function BuildMeaning({ build, planMeans }: { build: Pick<TeamBuild, "age" | "topShare" | "ageBand" | "starBand">; planMeans: string | null }) {
+  return (
+    <div data-testid="build-meaning" className="mt-1 flex flex-col gap-2 border-t border-border-soft pt-3">
+      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">{TEAM_TYPE_MEANS_TITLE}</p>
+      <p className="text-sm leading-snug text-foreground">
+        <span className="mr-1.5 font-semibold">The build:</span>
+        {buildRead(build, { age: !!planMeans }).join(" ")}
+      </p>
+      {planMeans && (
+        <p className="text-sm leading-snug text-foreground">
+          <span className="mr-1.5 font-semibold">The plan:</span>
+          {planMeans}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** One team: plan, odds, build, rooms, top 3, and (for an opponent) how to beat them. */
 /**
  * `thisSeason`: trades are closed until after the season, so the odds chip
@@ -97,6 +123,7 @@ export function TeamScoutCard({ t, totalTeams, thisSeason }: { t: ScoutTeam; tot
         <p className="text-sm text-muted">Fewer than 8 valued players, so no build read yet.</p>
       )}
       <Chips t={t} thisSeason={thisSeason} />
+      {!t.isMe && t.planSeason && <p data-testid="plan-season" className="text-xs leading-snug text-muted">{t.planSeason}</p>}
       {t.build && (
         <div className="flex flex-wrap gap-1">
           {BUILD_POSITIONS.map((pos) => {
@@ -114,6 +141,8 @@ export function TeamScoutCard({ t, totalTeams, thisSeason }: { t: ScoutTeam; tot
           Top 3: {t.build.top.map((p) => `${p.name}${p.age != null ? ` (${p.age})` : ""}`).join(", ")}
         </p>
       )}
+      {t.isMe && <span id="you" className="sr-only scroll-mt-24" aria-hidden />}
+      {t.isMe && t.build && <BuildMeaning build={t.build} planMeans={t.planMeans ?? null} />}
       {t.angles.length > 0 && (
         <div className="mt-1 flex flex-col gap-2 border-t border-border-soft pt-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">How to beat them</p>
@@ -183,5 +212,83 @@ export function ScoutProblem({ text, back }: { text: string; back: string }) {
         Try another username &rarr;
       </a>
     </div>
+  );
+}
+
+/**
+ * Your offseason (dynasty and keeper only; Isaiah 2026-12-14 "win your
+ * offseason"): the veterans the age curve hits hardest by August with the
+ * teams most short where they play, then who is selling. Every line comes from
+ * offseasonRead (lib/scout/offseason.ts). Shared by the page, the /offseason
+ * landing sample and the render script.
+ */
+export function OffseasonCard({ read, id = "offseason" }: { read: OffseasonRead; id?: string }) {
+  return (
+    <section id={id} className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-accent/50 bg-surface p-4 sm:p-5">
+      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">{OFFSEASON_HEADING}</p>
+      {read.draft && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-base font-semibold text-foreground">{OFFSEASON_DRAFT_TITLE}</h3>
+          {read.draft.concentration && <p className="text-sm font-semibold leading-snug text-foreground">{read.draft.concentration}</p>}
+          <ol className="flex flex-col gap-1">
+            {read.draft.firsts.map((f) => (
+              <li key={`${f.fromRosterId}`} className="flex items-baseline gap-2 text-sm leading-snug">
+                <span className="w-16 shrink-0 font-mono text-[11px] leading-snug tabular-nums text-muted sm:w-24">{f.slot}</span>
+                <span className={f.holderIsMe ? "font-semibold text-foreground" : "text-foreground"}>
+                  {draftFirstLine(f)}
+                  <span className="text-muted"> ({f.record})</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-xs text-muted-2">{OFFSEASON_DRAFT_NOTE}</p>
+        </div>
+      )}
+      <div className={`flex flex-col gap-2 ${read.draft ? "border-t border-border-soft pt-3" : ""}`}>
+        <h3 className="text-base font-semibold text-foreground">{OFFSEASON_SELL_TITLE}</h3>
+        {read.hold && <p className="text-sm leading-snug text-muted">{read.hold}</p>}
+        {read.sells.length > 0 && <p className="text-sm leading-snug text-muted">Shop these {read.when}.</p>}
+        {read.sellGroups.map((g) => (
+          <div key={g.pos ?? "other"} className="flex flex-col gap-1">
+            <ul className="flex flex-col gap-1">
+              {g.sells.map((s) => (
+                <li key={s.name} className="text-sm leading-snug text-foreground">
+                  <span className="font-semibold">
+                    {s.name}
+                    {s.pos || s.age != null ? ` (${[s.pos, s.age != null ? Math.floor(s.age) : null].filter((x) => x != null).join(", ")})` : ""}
+                  </span>
+                  : {s.line}.
+                </li>
+              ))}
+            </ul>
+            {g.short && <p className="text-xs leading-snug text-muted">{g.short}</p>}
+          </div>
+        ))}
+      </div>
+      {read.buyHalf && (
+        <div className="flex flex-col gap-2 border-t border-border-soft pt-3">
+          <h3 className="text-base font-semibold text-foreground">{OFFSEASON_BUY_TITLE}</h3>
+          {read.buys.length === 0 ? (
+            <p className="text-sm leading-snug text-muted">No team on a selling plan has a veteran in a room where you are Middle or Light.</p>
+          ) : (
+            <>
+              {read.buyWhy && <p className="text-sm leading-snug text-muted">{read.buyWhy}</p>}
+              {read.buyGroups.map((g) => (
+                <div key={g.pos} className="flex flex-col gap-1">
+                  <p className="text-sm font-semibold leading-snug text-foreground">{g.room}</p>
+                  <ul className="flex flex-col gap-1">
+                    {g.buys.map((b) => (
+                      <li key={b.rosterId} className="text-sm leading-snug text-foreground">
+                        {b.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

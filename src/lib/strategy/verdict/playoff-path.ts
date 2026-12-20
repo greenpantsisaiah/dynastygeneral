@@ -1,0 +1,65 @@
+/**
+ * A bracket team's path, written once (issue #644): seed, bye, this round's
+ * opponent, the chance to win this game and the title chance. Every number
+ * comes from the DeskPlayoff the brief already builds (title_odds@v3 through
+ * loadPlayoffOdds / teamPlayoffOdds, seed through bracketSeeds, opponent
+ * through managerLabel), printed through the same fmtPct, so /home, the
+ * league page strip, the plan card and the brief print one set of numbers.
+ */
+
+import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
+import { fmtPct } from "@/lib/email/trade-desk/league-week";
+
+export interface PlayoffPath {
+  /** "Seed 2" or null when the seed is unknown. */
+  seed: string | null;
+  /** Round 1 bye. */
+  bye: boolean;
+  /** Where the team plays: "round 1 vs Mud Crabs", "round 2, opponent set after the reseed", "first-round bye". */
+  game: string;
+  /** "62% to win this game" or null (bye, open slot, sim declined). */
+  gamePct: string | null;
+  /** "20% to win the title" or null when the sim declined. */
+  titlePct: string | null;
+  /** One sentence: the whole path. */
+  line: string;
+}
+
+/** `numbers: false` drops the chances (the brief's plan section prints none; its table row carries them). Null unless the team is still in the title race (alive or on a bye). */
+export function playoffPath(p: DeskPlayoff | null | undefined, opts: { numbers?: boolean } = {}): PlayoffPath | null {
+  const numbers = opts.numbers !== false;
+  if (!p) return null;
+  const st = p.status;
+  if (st.kind !== "alive" && st.kind !== "bye") return null;
+  const odds = p.odds && p.odds.alive ? p.odds : null;
+  const seed = p.seed != null ? `Seed ${p.seed}` : null;
+  let game: string;
+  if (st.kind === "bye") {
+    const nx = st.next;
+    game = `${st.round <= 1 ? "first-round bye" : "bye"}${nx ? ` (${nx.final ? "the title game" : `round ${nx.round}`} is week ${nx.week})` : ""}`;
+  } else if (st.final) {
+    game = p.opponent ? `title game vs ${p.opponent}` : "title game, opponent set after the reseed";
+  } else {
+    game = p.opponent ? `round ${st.round} vs ${p.opponent}` : `round ${st.round}, opponent set after the reseed`;
+  }
+  const gamePct = numbers && odds && odds.game_win_pct != null ? `${fmtPct(odds.game_win_pct)} to win this game` : null;
+  const titlePct = numbers && odds ? `${fmtPct(odds.title_pct)} to win the title` : null;
+  const parts = seed ? `${seed}, ${game}` : game.charAt(0).toUpperCase() + game.slice(1);
+  const nums = [gamePct, titlePct].filter(Boolean).join(", ");
+  return { seed, bye: st.kind === "bye", game, gamePct, titlePct, line: `${parts}${nums ? `: ${nums}` : ""}.` };
+}
+
+/**
+ * A team outside the title race in a playoff week (issue #719): consolation,
+ * placement, eliminated or champion. The note is the brief's own line for
+ * the team (`DeskPlayoff.line`: `playoffStatusLine`, or the next-season read
+ * for an eliminated team), so the league page and the email say one thing.
+ * Null for a team still in the title race (`playoffPath`) or an unposted bracket.
+ */
+export function outOfTitleRace(p: DeskPlayoff | null | undefined): { value: string; note: string } | null {
+  if (!p) return null;
+  const k = p.status.kind;
+  if (k === "champion") return { value: "Won", note: p.line };
+  if (k !== "consolation" && k !== "eliminated") return null;
+  return { value: "Out", note: p.line };
+}

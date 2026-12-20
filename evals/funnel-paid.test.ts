@@ -59,6 +59,7 @@ function daily(paid: PaidRow[] | null) {
     paid,
     checkouts: [],
     offerOpen: true,
+    cleanSinceMs: 0,
   };
   return buildDailyFunnel(input);
 }
@@ -76,6 +77,7 @@ function weekly(paid: PaidRow[] | null) {
     previewByDay: new Map(),
     resend: null,
     billingLive: true,
+    cleanSinceMs: 0,
   };
   return buildWeeklyFunnel(input);
 }

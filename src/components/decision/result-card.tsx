@@ -1,4 +1,5 @@
 import { ANALYST } from "@/lib/decisions/analysts";
+import { analystHeader, TAKE_LABEL } from "@/lib/engine/analyst-header";
 import type {
   AnalystTake,
   PickOutput,
@@ -75,9 +76,6 @@ export function PickResult({
           <StrategyBadge fit={result.strategy_fit} />
           {mode === "stub" && <ActionBadge label="Dev stub" tone="muted" />}
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          {Math.round(result.confidence * 100)}% confidence
-        </span>
       </div>
       <div className="px-5 pb-5 pt-3 text-xl font-semibold leading-tight text-foreground">
         {result.recommendation}
@@ -129,7 +127,6 @@ export function TradeIncomingResult({
     wait: "muted",
   };
   const verdictText = formatIncomingVerdict(result);
-  const confidencePct = Math.round(result.confidence * 100);
   return (
     <div className="overflow-hidden rounded-lg border border-border-strong bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
@@ -140,9 +137,6 @@ export function TradeIncomingResult({
           {mode === "stub" && <ActionBadge label="Dev stub" tone="muted" />}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-            {confidencePct}% confidence
-          </span>
           <VerdictCopyButton text={verdictText} />
           {shareContext && (
             <ShareVerdictButton
@@ -151,7 +145,7 @@ export function TradeIncomingResult({
               output={result as unknown as Record<string, unknown>}
               input={shareContext.input ?? null}
               teamDisplay={shareContext.teamDisplay ?? null}
-              confidencePct={confidencePct}
+              confidencePct={null}
             />
           )}
         </div>
@@ -194,22 +188,11 @@ export function TradeIncomingResult({
 
 // The three analysts' takes on an incoming offer. They can disagree; the
 // count line says how they split so the user weighs it rather than obeys.
-const TAKE_LABEL: Record<AnalystTake["stance"], string> = {
-  accept: "Take it",
-  counter: "Counter",
-  decline: "Pass",
-  wait: "Wait",
-};
 function AnalystTakes({ takes }: { takes: AnalystTake[] }) {
-  const counts = new Map<string, number>();
-  for (const t of takes) counts.set(t.stance, (counts.get(t.stance) ?? 0) + 1);
-  const split = [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([s, n]) => `${n} ${TAKE_LABEL[s as AnalystTake["stance"]].toLowerCase()}`)
-    .join(", ");
+  const header = analystHeader(takes);
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-2">{counts.size === 1 ? `All three say ${TAKE_LABEL[takes[0].stance].toLowerCase()}.` : `They split: ${split}.`}</p>
+      {header && <p className="text-xs text-muted-2">{header}</p>}
       <ul className="space-y-2">
         {takes.map((t) => {
           const a = ANALYST[t.voice];
@@ -224,7 +207,7 @@ function AnalystTakes({ takes }: { takes: AnalystTake[] }) {
               </span>
               <span>
                 <b style={{ color: a.color }}>
-                  {a.name} · {TAKE_LABEL[t.stance]}.
+                  {t.stance ? `${a.name} · ${TAKE_LABEL[t.stance]}.` : `${a.name}.`}
                 </b>{" "}
                 <span className="text-muted">{t.line}</span>
               </span>
@@ -295,7 +278,6 @@ export function TradeOutboundResult({
   };
 }) {
   const verdictText = formatOutboundVerdict(result);
-  const confidencePct = Math.round(result.confidence * 100);
   return (
     <div className="overflow-hidden rounded-lg border border-border-strong bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
@@ -304,9 +286,6 @@ export function TradeOutboundResult({
           {mode === "stub" && <ActionBadge label="Dev stub" tone="muted" />}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-            {confidencePct}% confidence
-          </span>
           <VerdictCopyButton text={verdictText} />
           {shareContext && (
             <ShareVerdictButton
@@ -315,7 +294,7 @@ export function TradeOutboundResult({
               output={result as unknown as Record<string, unknown>}
               input={shareContext.input ?? null}
               teamDisplay={shareContext.teamDisplay ?? null}
-              confidencePct={confidencePct}
+              confidencePct={null}
             />
           )}
         </div>
@@ -376,9 +355,6 @@ export function StrategyResult({
           <ActionBadge label={result.state} tone={stateTone[result.state]} />
           {mode === "stub" && <ActionBadge label="Dev stub" tone="muted" />}
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-2">
-          {Math.round(result.confidence * 100)}% confidence
-        </span>
       </div>
       <div className="px-5 pb-5 pt-3 text-xl font-semibold leading-tight text-foreground">
         Current build: {result.state}
@@ -490,11 +466,10 @@ function CalibrationFooter() {
 // ── Verdict text formatters (for league-chat sharing) ─────────────────────
 
 function formatIncomingVerdict(r: TradeIncomingOutput): string {
-  const conf = Math.round(r.confidence * 100);
   const lines: string[] = [
     `Trade verdict via Dynasty General`,
     ``,
-    `${r.action.toUpperCase()} (${conf}% confidence · ${r.leverage} leverage · ${r.strategy_fit.replace(/_/g, " ")})`,
+    `${r.action.toUpperCase()} (${r.leverage} leverage · ${r.strategy_fit.replace(/_/g, " ")})`,
     ``,
     r.recommendation,
     ``,
@@ -527,11 +502,10 @@ function formatIncomingVerdict(r: TradeIncomingOutput): string {
 }
 
 function formatOutboundVerdict(r: TradeOutboundOutput): string {
-  const conf = Math.round(r.confidence * 100);
   const lines: string[] = [
     `Trade attack via Dynasty General`,
     ``,
-    `${r.attack_angle} (${conf}% confidence · ${r.leverage} leverage)`,
+    `${r.attack_angle} (${r.leverage} leverage)`,
     ``,
     `Opponent read: ${r.opponent_read}`,
     ``,

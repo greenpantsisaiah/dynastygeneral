@@ -15,10 +15,11 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
-import { checkBudget, recordSpend } from "@/lib/budget";
+import { budgetPausedBody, checkBudget, recordSpend } from "@/lib/budget";
 import { coachModelTimeoutMs, COACH_SLOW_TURN_MS } from "@/lib/coach/time-budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { findInjuredStarterClaims, injuredStarterCorrection } from "@/lib/coach/injured-starter";
+import { findOwnPickAsks, ownPickAskCorrection } from "@/lib/players/pick-stakes";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
 import { capHitCopy } from "@/lib/consumption/window-copy";
@@ -27,7 +28,7 @@ import { flagOn } from "@/lib/flags/server";
 import { isPlanAvailable } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
 import { replyRecommendsClosedTrade, tradeClosedCorrection } from "@/lib/coach/trade-closed";
-import { bannedPhrasesIn, contextKeys, scrubFieldNames } from "@/lib/coach/reply-hygiene";
+import { bannedPhrasesIn, contextKeys, scrubFieldNames, stripStockFraming } from "@/lib/coach/reply-hygiene";
 import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
 import { currentConversation } from "@/lib/coach/conversation";
@@ -116,13 +117,7 @@ export async function POST(
 
   const budget = await checkBudget();
   if (!budget.allowed) {
-    return NextResponse.json(
-      {
-        error: "budget_exceeded",
-        message: `Daily coach capacity reached. Try again tomorrow.`,
-      },
-      { status: 503 },
-    );
+    return NextResponse.json(budgetPausedBody("Coach"), { status: 503 });
   }
 
   const { leagueId } = await params;
@@ -343,11 +338,34 @@ export async function POST(
       JSON.stringify({ leagueId, players: injuredStarters.map((i) => `${i.name} (${i.status})`) }),
     );
   }
-  // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
-  const scrubbed = scrubFieldNames(rawText, contextKeys(contextPayload));
-  if (scrubbed.leaked.length > 0) {
-    console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: scrubbed.leaked }));
+  // Post-model own-pick check (pick-stakes.ts): a reply that tells the user
+  // to ask for their own pick back from the manager who holds it (and gains
+  // when the user loses) gets a correction and opens an incident.
+  const ownPickAsks = findOwnPickAsks(rawText, built.pickStakes, built.roundsYouHold);
+  if (ownPickAsks.length > 0) {
+    console.error("[coach:own-pick-ask]", JSON.stringify({ leagueId, picks: ownPickAsks.map((p) => p.pick) }));
   }
+  const holderOf = (pick: { season: string; round: number }) => {
+    for (const st of built.pickStakes.values()) {
+      if (st.picks.some((p) => p.season === pick.season && p.round === pick.round)) {
+        const id = identities.find((i) => i.roster_id === st.holder_roster_id);
+        return id?.display ?? "The manager who holds it";
+      }
+    }
+    return "The manager who holds it";
+  };
+  // Field names never reach the user (reply-hygiene.ts): rewrite, then log.
+  const fieldScrub = scrubFieldNames(rawText, contextKeys(contextPayload));
+  if (fieldScrub.leaked.length > 0) {
+    console.error("[coach:field-leak]", JSON.stringify({ leagueId, fields: fieldScrub.leaked }));
+  }
+  // Stock framing lines ("The question behind the question is...") come out
+  // before the reply ships; each one logged opens an incident.
+  const framing = stripStockFraming(fieldScrub.text);
+  if (framing.removed.length > 0) {
+    console.error("[coach:stock-opener]", JSON.stringify({ leagueId, removed: framing.removed.map((r) => r.slice(0, 80)) }));
+  }
+  const scrubbed = { ...fieldScrub, text: framing.text };
   const voiceMisses = bannedPhrasesIn(scrubbed.text);
   if (voiceMisses.length > 0) {
     console.error("[coach:voice]", JSON.stringify({ leagueId, phrases: voiceMisses }));
@@ -356,7 +374,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}${ownPickAskCorrection(ownPickAsks, holderOf)}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is

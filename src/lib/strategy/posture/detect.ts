@@ -32,6 +32,7 @@ import type {
   RecommendedLens,
   RosterPosture,
 } from "./types";
+import { countNoun } from "@/lib/voice/count-noun";
 
 /**
  * Build a per-season-per-round breakdown of the user's owned picks.
@@ -142,7 +143,7 @@ export function headlineFor(
     const later = rankBand(f, n);
     return `${value}, ${future}: out of the ${facts.outOfRace} race now${later === "unranked" ? "" : `, ${later} in picks`}.`;
   }
-  const firsts = `${r1} future first${r1 === 1 ? "" : "s"}${facts.throughSeason ? ` through ${facts.throughSeason}` : ""}`;
+  const firsts = `${countNoun(r1, "future first")}${facts.throughSeason ? ` through ${facts.throughSeason}` : ""}`;
   const year = window.peak_year;
   switch (category) {
     case "contender":
@@ -307,6 +308,7 @@ export function classifyRosterPosture(args: {
   // pick one direction") would tell a title favorite to hedge, and /home
   // and the league page must give one label for one team.
   let seasonDriven: string | null = null;
+  let seasonDecided = false;
   if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown" || category === "balanced")) {
     category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
     seasonDriven = seasonReason;
@@ -325,6 +327,20 @@ export function classifyRosterPosture(args: {
     : "title_pct" in season
       ? season.playoff_pct != null && printedPct(season.playoff_pct) < 0.02 ? "playoff" : null
       : season.bracket === "eliminated" || season.bracket === "consolation" ? "title" : null;
+  // Middle out of the race (#258): Middle's job is "pick a direction", and a
+  // decided season has already picked it. The mirror of the contending flip
+  // above: with top-half future picks the plan reads as next season's
+  // build (Patient build). With bottom-half picks it stays Middle: a top-half
+  // roster with thin picks has no case for a sell-off (Finders Keepers, 4th
+  // in value, 8th in picks). A 0-14 team holding the 1.01 read "Middle ...
+  // no plan to be on or off" (customer seats, Dec 16, 12 Man.).
+  if (outOfRace && season && category === "balanced" && (futureTier === "top_3" || futureTier === "top_half")) {
+    category = "rebuilder";
+    const decided = "title_pct" in season ? `${formatOdds(season.playoff_pct ?? 0)} to make the playoffs` : "out of the title bracket";
+    seasonDriven = `this season is decided (${decided})${myFutureRank != null ? ` and you are ${ordinal(myFutureRank)} in future picks` : ""}, so the plan is next season`;
+    seasonDecided = true;
+    confidence = 0.7;
+  }
   if (outOfRace && season && "title_pct" in season) {
     signals.push(`This season is decided: ${formatOdds(season.playoff_pct ?? 0)} to make the playoffs. The roster value read is for next season.`);
   } else if (outOfRace) {
@@ -373,6 +389,9 @@ export function classifyRosterPosture(args: {
     signals,
     recommended_lens: lensFor(category),
     season_reason: seasonDriven,
+    // Only set when true, so a team the flip does not touch carries no new field (Coach context unchanged).
+    ...(seasonDecided ? { season_decided: true as const } : {}),
+    out_of_race: outOfRace,
     headline: headlineFor(category, window, {
       valueRank: myCurrentValueRank,
       futureRank: myFutureRank,

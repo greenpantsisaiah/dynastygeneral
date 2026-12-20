@@ -30,6 +30,7 @@ import {
   COHORT_STATS_BY_LANE,
   percentileForScore,
 } from "@/lib/strategy/lane-identity/cohort-stats";
+import { countNoun } from "@/lib/voice/count-noun";
 
 const MAX_LANES_RENDERED = 4;
 
@@ -82,7 +83,7 @@ function composeBuildFitSynthesis(memberships: LaneMembership[]): {
         ? ` Partway into ${partials.length} more (${partials.map((m) => m.label).join(", ")}).`
         : "";
     return {
-      headline: `Your roster fits ${fits.length} build${fits.length === 1 ? "" : "s"}.`,
+      headline: `Your roster fits ${countNoun(fits.length, "build")}.`,
       body:
         `Strong fits: ${fitNames}.${partialClause}\n\n` +
         `What to do with this. The builds you fit name your trade leverage. Opponents who need pieces at those builds' signature positions are your best deal partners. Coach can route specific trade angles around these fits.`,
@@ -92,7 +93,7 @@ function composeBuildFitSynthesis(memberships: LaneMembership[]): {
   if (partials.length > 0) {
     const partialNames = partials.map((m) => m.label).join(", ");
     return {
-      headline: `Your roster is partway into ${partials.length} build${partials.length === 1 ? "" : "s"}.`,
+      headline: `Your roster is partway into ${countNoun(partials.length, "build")}.`,
       body:
         `Partial fits: ${partialNames}. One or two targeted acquisitions could push you over into a strong fit.\n\n` +
         `What to do with this. Decide if you want to commit to one of these patterns. The Roster Identity panel above lists the specific players to target and the surplus pieces on your roster that could fund the deal.`,

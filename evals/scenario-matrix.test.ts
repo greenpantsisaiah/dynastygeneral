@@ -29,7 +29,7 @@ import { printedPct } from "../src/lib/strategy/verdict/format-odds";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
 
@@ -40,7 +40,10 @@ const GAMES_CSV = join(__dirname, "fixtures", "real-leagues", "nflverse-games-20
  * Invariant ids that fail on main today, with the open PR that fixes each.
  * Remove the entry in the PR that fixes it (this suite fails until you do).
  */
-const KNOWN_OPEN: Record<string, string> = {};
+const KNOWN_OPEN: Record<string, string> = {
+  // #780: Coach has no bracket field, so it cannot say what the brief, /home and the league page say in a bracket week.
+  "playoff weeks: Coach carries the brief's bracket state (status and title odds)": "#324 (Coach slice, not yet built)",
+};
 
 let passed = 0;
 let failed = 0;
@@ -176,7 +179,7 @@ interface Scenario {
 async function main() {
   // Stale is allowed: every clock below is derived from the snapshot's own week,
   // so the scenarios stay meaningful until the next weekly capture.
-  const base = loadRealLeagueSnapshot(USERNAME, { allowStale: true });
+  const base = loadRegularSeasonSnapshot();
   const quiet = { log: console.log, warn: console.warn, error: console.error };
   const mute = () => {
     console.warn = () => {};
@@ -204,6 +207,13 @@ async function main() {
   const { seasonContending, postureSeason } = await import("../src/lib/strategy/posture/season");
   const teamsIn = (leagueId: string) => Number((base.leagues.find((e) => (e.league as { league_id: string }).league_id === leagueId)?.league as { total_rosters?: number } | undefined)?.total_rosters ?? 0);
   const { resolvePlayers } = await import("../src/lib/players/cache");
+  const { SeasonStrip } = await import("../src/components/league/season-strip");
+  const { SeasonPlanCardView } = await import("../src/components/league/season-plan-card");
+  const React = await import("react");
+  const { planCardFor } = await import("../src/lib/email/trade-desk/plans");
+  const { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } = await import("../src/lib/strategy/posture/season-plan");
+  const { playoffPath, outOfTitleRace } = await import("../src/lib/strategy/verdict/playoff-path");
+  const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
 
   const ns = base.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   const gamesCsv = readFileSync(GAMES_CSV, "utf8");
@@ -443,6 +453,17 @@ async function main() {
   ];
 
   const baselineOdds = new Map<string, number>();
+  // Playoff-phase parity (#780): one check per rule across every bracket scenario and league.
+  const parityRuns = new Map<string, { n: number; bad: string[] }>();
+  const parityRan = new Set<string>();
+  const parity = (id: string, ok: boolean, detail: string) => {
+    const r = parityRuns.get(id) ?? { n: 0, bad: [] };
+    r.n++;
+    if (!ok) r.bad.push(detail);
+    parityRuns.set(id, r);
+  };
+  /** Coach builds are the slow part: the first bracket Sunday (alive, bye, out, consolation) and the title week. */
+  const coachScenarios = new Set(["playoffs_week15", "playoffs_title_week"]);
 
   for (const sc of scenarios) {
     console.log(`\n${sc.name} (${sc.now})`);
@@ -729,10 +750,85 @@ async function main() {
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
             const l = leagues.find((x) => x.leagueId === lid);
             check(`${sc.name}: ${pc.role} bracket line in ${l?.leagueName}`, !!l?.playoff && pc.line.test(l.playoff.line), l?.playoff?.line ?? "no playoff line");
+            // #644: a team in the title race gets its path (seed, bye or opponent, game and title chances) from the one DeskPlayoff, on the plan card hold too.
+            if (pc.role === "alive" || pc.role === "bye") {
+              const { playoffPath } = await import("../src/lib/strategy/verdict/playoff-path");
+              const { fmtPct } = await import("../src/lib/email/trade-desk/league-week");
+              const path = playoffPath(l?.playoff);
+              const o = l?.playoff?.odds;
+              check(`${sc.name}: ${pc.role} has a seed in ${l?.leagueName}`, typeof l?.playoff?.seed === "number", String(l?.playoff?.seed));
+              check(`${sc.name}: ${pc.role} path line in ${l?.leagueName}`, !!path && /^Seed \d+, /.test(path.line), path?.line ?? "no path");
+              if (o?.alive) check(`${sc.name}: ${pc.role} path prints the loader's title chance in ${l?.leagueName}`, !!path?.line.includes(`${fmtPct(o.title_pct)} to win the title`), path?.line ?? "");
+              if (pc.role === "alive") check(`${sc.name}: alive path names the opponent in ${l?.leagueName}`, !!l?.playoff?.opponent && !!path?.line.includes(l.playoff.opponent), path?.line ?? "");
+              if (pc.role === "bye") check(`${sc.name}: bye path says bye and has no game chance in ${l?.leagueName}`, !!path && path.bye && path.gamePct == null && /bye/i.test(path.line), path?.line ?? "");
+            }
             if (pc.result) {
               const r = l?.playoff?.result;
               const t = r ? `${r.won == null ? "T" : r.won ? "W" : "L"} ${r.my.toFixed(1)}-${r.opp.toFixed(1)} in ${r.game}${r.outcome ? `, ${r.outcome}` : ""}` : "no result";
               check(`${sc.name}: ${pc.role} result in ${l?.leagueName}`, pc.result.test(t), t);
+            }
+          }
+        }
+        // Playoff-phase parity (#780): the league page (season strip, plan card or season plan)
+        // and Coach read the same bracket state the brief prints, with no regular-season wording.
+        // #719, #770 and #773 escaped on exactly these two surfaces. Same builders the page and
+        // the Coach route call; results collect across scenarios into the checks after the loop.
+        if (effect.playoffs) {
+          for (const [lid, pc] of Object.entries(effect.playoffs)) {
+            const l = leagues.find((x) => x.leagueId === lid);
+            if (!l) continue;
+            const name = l.leagueName;
+            const where = `${sc.name} / ${name} (${pc.role})`;
+            const strip = renderToStaticMarkup(SeasonStrip({ week: wk, standing: null, totalTeams: teamsIn(lid), verdict: l.verdict ?? null, playoff: l.playoff ?? null, planHref: "#plan" }) ?? React.createElement("i")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+            const oneSeason = isOneSeasonKind(l.kind);
+            const planText = oneSeason
+              ? JSON.stringify(buildSeasonPlan(l, { claim: null, hold: seasonPlanHold(l), rankedOut: null }))
+              : l.plan
+                ? JSON.stringify(planCardFor(l, l.plan, ns.season_start_date ?? null, null, false, { now }))
+                : "";
+            const pageText = `${strip} ${planText}`;
+            if (oneSeason && process.env.SCENARIO_OUT) {
+              const card = buildSeasonPlan(l, { claim: null, hold: seasonPlanHold(l), rankedOut: null });
+              dumpRender(`${sc.name}-seasonplan-${lid}`, renderToStaticMarkup(SeasonPlanCardView({ card, leagueName: name, kind: l.kind === "best_ball" ? "best_ball" : "redraft" })), `${card.means}`);
+            }
+            const kind = l.playoff?.status.kind ?? null;
+            const path = playoffPath(l.playoff);
+            const out = outOfTitleRace(l.playoff);
+            parityRan.add(sc.name);
+            // The strip names the same bracket class the brief does.
+            if (pc.role === "alive") parity("league page strip names the bracket opponent for a team with a title game", !!l.playoff?.opponent && strip.includes(l.playoff.opponent) && /This round/.test(strip), `${where}: ${strip.slice(0, 160)}`);
+            if (pc.role === "bye") parity("league page strip says bye for a team on a bye", !!path?.bye && /Bracket/.test(strip) && /bye/i.test(strip), `${where}: ${strip.slice(0, 160)}`);
+            if (kind === "eliminated" || kind === "consolation") parity("league page strip reads the brief's line for a team out of the title race", !!out && strip.includes("Title race") && strip.includes(out.value), `${where}: ${strip.slice(0, 160)}`);
+            parity("league page strip prints no regular-season playoff odds in a bracket week", !/\bPlayoffs\b/.test(strip), `${where}: ${strip.slice(0, 160)}`);
+            // No regular-season wording on a bracket week.
+            // A bye or an eliminated team has no game this week (a bracket not posted yet is unknown, so not checked).
+            const noGame = !!path?.bye || kind === "eliminated" || kind === "champion";
+            const seasonWords = /playoff chances? (fell|rose|moved)|moves your playoff chance/i;
+            const gameWords = /this week's lever|the bracket is this week's test|email sets your lineup/i;
+            parity("league page carries no regular-season odds wording in a bracket week", !seasonWords.test(pageText), `${where}: ${pageText.match(seasonWords)?.[0]}`);
+            if (noGame) parity("a team with no game this week is never told this week's lineup or bracket game is the lever", !gameWords.test(pageText), `${where}: ${pageText.match(gameWords)?.[0]}`);
+            parity('no plan sentence reads "you have the tied for"', !/you have the tied for/i.test(planText), where);
+            // Coach: same bracket fact, no season odds, no career aging card in a one-season league.
+            if (coachScenarios.has(sc.name)) {
+              mute();
+              const built = await buildCoachPrompt({ leagueId: lid, username: USERNAME, message: "What should I do this week?", activePlays: [], companionBeat: null, userId: "anonymous-dev" }).catch((e: Error) => ({ ok: false as const, status: 500, error: e.message }));
+              unmute();
+              if (!built.ok) {
+                parity("Coach prompt builds in every bracket week", false, `${where}: ${built.error}`);
+                continue;
+              }
+              const payload = built.contextPayload as Record<string, unknown> & { inflections?: Array<{ resolutions: Array<{ window: string }> }> };
+              const ctx = JSON.stringify(payload);
+              const stateWeek = Number(ctx.match(/"league_state":\{[^}]*?"week":(\d+)/)?.[1] ?? NaN);
+              parity("Coach league_state is the bracket week", stateWeek === wk, `${where}: ${stateWeek} vs ${wk}`);
+              parity("Coach carries no regular-season playoff odds in a bracket week", !/"playoff_pct"/.test(ctx), where);
+              parity("Coach carries no regular-season odds wording in a bracket week", !seasonWords.test(ctx), `${where}: ${ctx.match(seasonWords)?.[0]}`);
+              // #324 Coach slice: Coach has no bracket field today, so it cannot say what the brief says.
+              parity("Coach carries the brief's bracket state (status and title odds)", /"bracket"\s*:\s*\{/.test(ctx) && (kind == null || ctx.includes(`"${kind}"`)), where);
+              if (oneSeason) {
+                const aging = (payload.inflections ?? []).flatMap((c) => c.resolutions.map((r) => r.window)).filter((w) => w.startsWith("aging_cliff_"));
+                parity("a one-season league gets no career aging card in Coach (page shares the builder)", aging.length === 0, `${where}: ${aging.length} aging cards`);
+              }
             }
           }
         }
@@ -917,9 +1013,9 @@ async function main() {
           check(`${sc.name}: no "no result, no odds yet" after a played playoff round`, !/no result, no odds yet/.test(brief.text));
           // Your dynasty plans: present exactly when a dynasty or keeper team has a plan, every plan word is the canonical name, in every clock (trades closed, bracket weeks).
           const planned = leagues.filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan);
-          check(`${sc.name}: the plans section appears only when a dynasty or keeper team has a plan`, /YOUR DYNASTY PLANS/.test(brief.text) === (planned.length > 0), `${planned.length} plans`);
+          check(`${sc.name}: the dynasty plans appear only when a dynasty or keeper team has a plan`, /YOUR (DYNASTY )?PLANS/.test(brief.text) === (planned.length > 0) || (planned.length === 0 && /YOUR SEASON PLANS?/.test(brief.text)), `${planned.length} plans`);
           check(`${sc.name}: every plan in the brief is named by planName`, planned.every((l) => brief.text.includes(planName(l.plan!.category))), planned.map((l) => `${l.leagueName}:${l.plan!.category}`).join(", "));
-          check(`${sc.name}: no plan section line carries a simulated number in a bracket week`, !planned.some((l) => l.playoff) || !/YOUR DYNASTY PLANS[\s\S]*?%/.test(brief.text.split(/\n\n(?=[A-Z ]{12,}\n)/).find((b) => b.startsWith("YOUR DYNASTY PLANS")) ?? ""));
+          check(`${sc.name}: no plan section line carries a simulated number in a bracket week`, !planned.some((l) => l.playoff) || !/YOUR (?:DYNASTY )?PLANS[\s\S]*?%/.test(brief.text.split(/\n\n(?=[A-Z ]{12,}\n)/).find((b) => /^YOUR (DYNASTY )?PLANS/.test(b)) ?? ""));
           // A build line's top-3 share is a definition, not a simulated chance (team-build, 2026-12-05).
           check(`${sc.name}: brief footer cites the simulator only when a simulated number shows`, /simulated seasons|simulate the rest of each Sleeper bracket/.test(brief.text) === /\d+%/.test(brief.text.replace(/simulated seasons[^\n]*/g, "").replace(/simulate the rest of each Sleeper bracket[^\n]*/g, "").replace(/https?:\/\/\S+/g, "").replace(/[^\n]*of the top 15's value[^\n]*/g, "")), brief.text.split("\n").find((x) => /simulated seasons/.test(x)));
           for (const [lid, pc] of Object.entries(effect.playoffs)) {
@@ -971,6 +1067,10 @@ async function main() {
       restore();
     }
   }
+
+  console.log(`\nplayoff-phase parity: league page and Coach (${[...parityRan].join(", ")})`);
+  check("playoff-phase parity ran on the bracket scenarios", parityRan.size >= 4 && parityRuns.size > 0, `${parityRan.size} scenarios`);
+  for (const [id, r] of parityRuns) check(`playoff weeks: ${id}`, r.bad.length === 0, `${r.bad.length} of ${r.n}: ${r.bad.slice(0, 3).join(" | ")}`);
 
   // A known-open check can stop running when a fresh capture no longer has the state
   // (no empty slot this week). That is a warning, not a pass: the fix PR still removes it.

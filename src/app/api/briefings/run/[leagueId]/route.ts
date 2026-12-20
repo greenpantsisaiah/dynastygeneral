@@ -21,7 +21,7 @@ import { rankArchetypes } from "@/lib/strategy/ranking/rank";
 import { buildOpponentReadout } from "@/lib/strategy/opponents/observe";
 import { generateBriefings } from "@/lib/strategy/briefings/analyst";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
-import { checkBudget } from "@/lib/budget";
+import { budgetPausedBody, checkBudget } from "@/lib/budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
@@ -89,13 +89,7 @@ export async function POST(
 
   const budget = await checkBudget();
   if (!budget.allowed) {
-    return NextResponse.json(
-      {
-        error: "budget_exceeded",
-        message: "Daily analyst capacity reached. Try again tomorrow.",
-      },
-      { status: 503 },
-    );
+    return NextResponse.json(budgetPausedBody("Briefings"), { status: 503 });
   }
 
   const { leagueId } = await params;
