@@ -36,6 +36,8 @@ export type MessageArm = {
   kind: "hero" | "founder";
   /** A promise only the regular season keeps: the arm stands down after it (#808). */
   inSeasonOnly?: true;
+  /** The subhead after the regular season, when the in-season one promises something the offseason lacks (#903). */
+  offseasonSubhead?: string;
 };
 
 export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
@@ -71,6 +73,7 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     feeling: "Trust: a real dynasty player built this to answer his own questions, and it is not a weekend project (Isaiah's bet).",
     headline: "I wanted an analyst for my fantasy teams. So I built one.",
     subhead: "Type your Sleeper username and see where each of your teams really stands, and what to do this week.",
+    offseasonSubhead: "Type your Sleeper username and see where each of your teams really stands, and the plan for each dynasty team.",
   },
 };
 
@@ -78,10 +81,14 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
  * The arm a visitor sees in a season. Arm A sells start and sit calls, which
  * stop with the regular season (Game Day exits outside it), so in the
  * offseason its ad's visitors get the default homepage, never that promise
- * (design-qa on #808). Its readout after week 18 is not an arm A result.
+ * (design-qa on #808). Its readout after week 18 is not an arm A result. An
+ * arm with an `offseasonSubhead` swaps its line under the headline (#903).
  */
 export function armForSeason(arm: MessageArm | null, season: "in_season" | "offseason"): MessageArm | null {
-  return arm && season === "offseason" && arm.inSeasonOnly ? null : arm;
+  if (!arm || season !== "offseason") return arm;
+  if (arm.inSeasonOnly) return null;
+  // "what to do this week" has no week after the regular season (#903).
+  return arm.offseasonSubhead ? { ...arm, subhead: arm.offseasonSubhead } : arm;
 }
 
 /** The hero-only arms (A to C): the ones whose pages must match outside the two lines. */
