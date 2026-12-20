@@ -29,6 +29,8 @@ import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { SCOUT_PATH, SCOUT_SLOW_MS, scoutProblemText } from "@/lib/landing/league-scout-copy";
 import { tradeClockWeek } from "@/lib/strategy/verdict/trade-window";
+import { landingReadFor } from "@/lib/landing/season-lead-load";
+import { flagOn } from "@/lib/flags/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -170,7 +172,8 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
           <ScoutOpponents scout={scout} />
         </>
       )}
-      <ScoutEmailAsk username={cleaned} priceTag={priceShort(founderProOpen())} />
+      {/* The homepage's season read on the same Sleeper state (#881): the offseason ask sells only the offseason brief. */}
+      <ScoutEmailAsk username={cleaned} priceTag={priceShort(founderProOpen())} season={landingReadFor(nfl, flagOn("landing_season_lead", "homepage")).season} />
     </Shell>
   );
 }

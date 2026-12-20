@@ -207,7 +207,21 @@ async function main() {
   check("the result page keeps the ad's utm tags on its links", page.includes("keepUtm(sp"));
   {
     const ask = readFileSync("src/components/scout/scout-email-ask.tsx", "utf8");
-    check("the email ask shows both samples before the form", page.includes("<ScoutEmailAsk") && ask.includes("<SampleWeekResults />") && ask.includes("<SampleGameDay />") && ask.indexOf("<SampleGameDay />") < ask.indexOf("<BriefSignupForm"));
+    check("the email ask shows both samples before the form", page.includes("<ScoutEmailAsk") && ask.includes("<SampleWeekResults />") && ask.includes("<SampleGameDay />") && ask.indexOf("<SampleGameDay />") < ask.lastIndexOf("<BriefSignupForm"));
+    // #881: after the regular season Game Day stops and only dynasty and keeper leagues get the
+    // Tuesday offseason brief, so the offseason ask sells that brief alone, in the homepage's words.
+    const { ScoutEmailAsk } = await import("../src/components/scout/scout-email-ask");
+    const sl = await import("../src/lib/landing/season-lead");
+    const { GAME_DAY_WEEKDAY } = await import("../src/lib/email/brief-schedule");
+    const off = renderToStaticMarkup(<ScoutEmailAsk username="izzydabomb" priceTag="$10" season="offseason" />);
+    const on = renderToStaticMarkup(<ScoutEmailAsk username="izzydabomb" priceTag="$10" />);
+    const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, " ");
+    check("offseason ask: no game-day email, no week table", !/game-day|game day|lineup email|What happened to each of your teams|Who to root for/i.test(text(off)) && !text(off).includes(` ${GAME_DAY_WEEKDAY} `), text(off).slice(0, 300));
+    check("offseason ask: the homepage's offseason brief lines, word for word (C-077)", [sl.OFFSEASON_BRIEF_KICKER, sl.OFFSEASON_BRIEF_HEADING, ...sl.OFFSEASON_BRIEF_LINES.flatMap((l) => [l.title, l.line])].every((w) => text(off).includes(w)));
+    check("offseason ask: the line under the field is the offseason one", text(off).includes(sl.EMAIL_USE.offseason) && !text(off).includes(sl.EMAIL_USE.in_season));
+    check("in-season ask unchanged: both perks and the in-season email line", text(on).includes("Who to root for and against") && text(on).includes(sl.EMAIL_USE.in_season));
+    check("the result page reads the homepage's season on the same Sleeper state", /<ScoutEmailAsk [^>]*season=\{landingReadFor\(nfl, flagOn\("landing_season_lead", "homepage"\)\)\.season\}/.test(page));
+    check("the homepage section reads the same offseason list", readFileSync("src/components/landing/brief-sections.tsx", "utf8").includes("OFFSEASON_BRIEF_LINES.map"));
   }
   check("the landing button names where it lands", copy.SCOUT_BUTTON === "Scout my league" && readFileSync("src/components/scout/scout-username-form.tsx", "utf8").includes("/my-league/"));
 

@@ -56,5 +56,19 @@ export const SIGNUP_DONE: Record<LandingSeason, string> = {
   offseason: "Opening your teams now. Your offseason brief comes Tuesday for your dynasty and keeper leagues.",
 };
 
+/**
+ * What the Tuesday offseason brief carries (C-077), one list for every page that sells it: the
+ * homepage section (`OffseasonBriefSection`) and the /my-league email ask (#881). Each line is a
+ * field of `offseasonLeagueRead` / `composeOffseasonBrief`; nothing here names a weekday game email.
+ */
+export const OFFSEASON_BRIEF_KICKER = "Tuesday, in the offseason";
+export const OFFSEASON_BRIEF_HEADING = "Your dynasty and keeper leagues, one email a week.";
+export const OFFSEASON_BRIEF_LINES: { title: string; line: string }[] = [
+  { title: "How the season ended.", line: "Your final record and place in each league, and who won it." },
+  { title: "Your next 1st.", line: "Where your own next rookie 1st projects by final standings, and the 1sts you hold from other teams. Your league sets the real order." },
+  { title: "Age watch.", line: "The veterans on your roster the age curve hits hardest by August: the ones to shop this offseason." },
+  { title: "The plan.", line: "Your plan in each dynasty and keeper league, and the move or hold it calls for. If all your leagues are redraft or best ball, you get one wrap when the season ends." },
+];
+
 /** The homepage's season read: the email line and body, and whether the offseason card leads. */
 export type LandingRead = { season: LandingSeason; offseasonCard: boolean };
