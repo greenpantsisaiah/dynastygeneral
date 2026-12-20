@@ -52,7 +52,7 @@ import { BUILD_POSITIONS, type BuildPos } from "@/lib/strategy/build/bands";
 import { offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
 import { draftTop, offseasonRead, type OffseasonRead } from "./offseason";
-import { resolveRookieRounds } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
 
 export type ScoutLeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 
@@ -404,7 +404,8 @@ async function scoutOneLeague(args: {
         totalTeams,
         minLost: MIN_CARD_VALUE_KEPT,
         draft: draftTop({
-          rosters: snap.rosters.map((r) => ({ roster_id: r.roster_id, wins: r.wins, losses: r.losses, ties: r.ties, label: managerLabel(r), isMe: !!r.is_me })),
+          rosters: snap.rosters.map((r) => ({ roster_id: r.roster_id, wins: r.wins, losses: r.losses, ties: r.ties, max_points: r.max_points, label: managerLabel(r), isMe: !!r.is_me })),
+          basis: draftSlotBasisFor(snap),
           tradedPicks: snap.draft.traded_picks,
           season: String(snap.season),
           rounds: resolveRookieRounds(snap.draft.rounds),
