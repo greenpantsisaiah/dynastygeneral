@@ -790,6 +790,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: pricing tokens inline, or recording spend from `input_tokens` alone once prompt caching is on (cache reads and writes are reported separately and would vanish from the budget).
 - **Bug class avoided**: 2026-11-24 cost review. The global counter could not answer "what does one user cost," and cached tokens were invisible to the budget.
 
+### Spend pace (month to date against each approved cap)
+
+- **Canonical**: `SPEND_CAPS`, `buildSpendReport(reads, nowMs)`, `renderSpendMarkdown`, `alertSpendPace` in `src/lib/growth/spend-pace.ts`; Anthropic month to date from `readMonthSpend()` in `src/lib/budget.ts` (key `dg:spend:month:YYYY-MM`, written by `recordSpend`, with a `:since` marker for a partial first month).
+- **Returns**: per approved item (Meta ads, Anthropic production, Anthropic CI, Mako) month to date, its cap scaled to the month, and the straight-line pace to month end; all read items against the $700 monthly ceiling. An item with no source prints "not read (reason)", never $0. Pace at 80% of the cap or more logs `[spend:pace]` once per item per UTC day.
+- **Consumers**: the daily growth report (`/api/ops/funnel/daily`, markdown and JSON `spend`).
+- **Anti-pattern**: a cap or ceiling number written in a report or seat prompt, or an unread source printed as $0.
+- **Bug class avoided**: issue #703 (2026-12-16). Spend was checked weekly from a hand-kept ledger while three things spend daily; 16 paid Coach-eval CI runs (Dec 4 to 11) spent about $310 against $80 approved, and Isaiah found it on his card first (#595). Locked by `evals/spend-pace.test.ts`.
+
 ### Daily model budget pause (what users see, who hears)
 
 - **Canonical**: `checkBudget()`, `budgetPausedBody(feature)`, `budgetPausedMessage(feature)`, `budgetReopensLabel()` in `src/lib/budget.ts`.

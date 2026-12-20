@@ -21,7 +21,7 @@
  */
 
 import { buildBriefLeagues } from "@/lib/email/build-brief";
-import { buildTradeDeskModel, type BriefTier, type DeskLeague, type DeskPlayoff } from "@/lib/email/trade-desk/model";
+import { buildTradeDeskModel, playoffDelta, weekSwing, type BriefTier, type DeskLeague, type DeskPlayoff } from "@/lib/email/trade-desk/model";
 import {
   buildDecisionItems,
   type ClaimItem,
@@ -33,7 +33,9 @@ import {
 import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
 import { lineupVoices } from "@/lib/roster/drop-voices";
 import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/lib/decisions/emailed";
-import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
+import type { PlayoffChange } from "@/lib/decisions/character";
+import { weekKicker, weekSwingKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
+import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
@@ -150,7 +152,7 @@ export function composeWeekDecisions(args: {
   emailedTrades: TradeItem[];
   /** The lineup desk, so a "checked waivers" line shows only where nothing else moves. */
   lineups?: LineupDesk | null;
-}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[]; tradeNotes: EmailedTradeNote[]; playoffs: Record<string, DeskPlayoff | null> } {
+}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[]; tradeNotes: EmailedTradeNote[]; playoffs: Record<string, DeskPlayoff | null>; playoffChanges: Record<string, PlayoffChange | null> } {
   const model = buildTradeDeskModel({
     ownerName: args.ownerName,
     tier: args.tier,
@@ -179,10 +181,19 @@ export function composeWeekDecisions(args: {
     return n ? { ...i, reason: `${i.reason} ${n.note}` } : i;
   });
   // The label reads the real clock: on Sunday the "ahead" week is being played (#256).
+  const swing = weekSwing(model);
+  const swingKicker = weekSwingKicker({
+    resultsWeek: args.inputs.resultsWeek,
+    record: model.record,
+    swing: swing ? { leagueName: swing.league.leagueName, before: swing.before, now: swing.now } : null,
+    pct: fmtPct,
+  });
   const digest: DecisionDigest = {
     ...overlaid.digest,
     results_week_label: resultsWeekLabel({ resultsWeek: args.inputs.resultsWeek, now: args.now }),
-    kicker: weekKicker({ ownerName: args.ownerName, resultsWeek: args.inputs.resultsWeek, aheadWeek: model.aheadWeek, now: args.now }),
+    kicker: swingKicker ?? weekKicker({ ownerName: args.ownerName, resultsWeek: args.inputs.resultsWeek, aheadWeek: model.aheadWeek, now: args.now }),
+    // The week's summary moved to the top line (#657); the table below keeps its per-league rows.
+    week_summary: swingKicker ? null : overlaid.digest.week_summary,
   };
   // A claim the engine checked and did not make ("Checked waivers"), OR16. A
   // "checked" hold (no claim fired at all) shows only for a league with no
@@ -194,7 +205,14 @@ export function composeWeekDecisions(args: {
   // Each league's bracket line as the email prints it (the model adds the date trades reopen), so the
   // league page strip and the brief's week table read one object (#719).
   const playoffs = Object.fromEntries(model.leagues.map((l) => [l.leagueId, l.playoff ?? null]));
-  return { items, digest, holds, tradeNotes: overlaid.notes, playoffs };
+  // Each league's change in the printed playoff chance since the results week, for the /home tile label (#657).
+  const playoffChanges: Record<string, PlayoffChange | null> = Object.fromEntries(
+    model.leagues.map((l) => {
+      const d = l.playoff ? null : playoffDelta(l.week);
+      return [l.leagueId, d == null || l.week?.playoff_now == null ? null : { delta: d, now: l.week.playoff_now, week: args.inputs.resultsWeek }];
+    }),
+  );
+  return { items, digest, holds, tradeNotes: overlaid.notes, playoffs, playoffChanges };
 }
 
 export type LineupRow = LineupDesk["rows"][number];
