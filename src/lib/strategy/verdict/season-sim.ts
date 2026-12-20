@@ -35,6 +35,14 @@
  * matters (Brier vs the standings baseline in the registry).
  */
 
+/**
+ * What the season simulator does NOT model yet, in reader words. The card's
+ * provenance prints this list, so closing a gap here updates the copy.
+ * Known absences (today's Out / IR / PUP / suspended starters) ARE modeled
+ * and must never appear here (evals/keep-or-sell-provenance.test.ts).
+ */
+export const SIM_KNOWN_GAPS = ["future injuries", "bye weeks", "two-week playoff rounds"] as const;
+
 /** Pseudo-games of league-average scoring blended into each roster mean.
  * INTERNAL_HEURISTIC (stats steward to calibrate against the ledger). */
 export const SHRINK_GAMES = 3;

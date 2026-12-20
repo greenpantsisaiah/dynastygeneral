@@ -13,6 +13,8 @@
 
 import { fingerprintOf, incidentFromConsoleArgs, withCronIncidents, recordIncident, __setIncidentStore, admitClientIncident, CLIENT_ERROR_NEW_PER_HOUR } from "../src/lib/ops/incidents";
 import { isSameOriginBeacon, routeKeyFor } from "../src/lib/ops/client-error-guard";
+import { classifyRequestError } from "../src/lib/ops/request-errors";
+import { readFileSync } from "node:fs";
 import { userFacingIntegrityNote, userFacingIntegrityNotes, type IntegrityIssue, type IntegrityKind } from "../src/lib/players/integrity";
 import { playerPosition } from "../src/lib/strategy/archetypes/schema";
 
@@ -137,6 +139,22 @@ async function main() {
   check("cap: overflow is one fingerprint", new Set(admitted.filter((x) => x.key === "overflow").map((x) => fingerprintOf(x))).size === 1);
   check("cap: other sources untouched", (await admitClientIncident({ source: "server_error", key: "k", message: "m" }, at)).key === "k");
   __setIncidentStore(undefined);
+
+  console.log("request errors: only our faults reach the tripwire and the incident log (#654)");
+  // The exact error Next threw for the #654 row (multipart POST to "/", E975).
+  const e975 = Object.defineProperty(new Error("Failed to find Server Action. This request might be from an older or newer deployment.\nRead more: https://nextjs.org/docs/messages/failed-to-find-server-action"), "__NEXT_ERROR_CODE", { value: "E975", enumerable: false });
+  const e974 = Object.defineProperty(new Error('Failed to find Server Action "7f3a9c". This request might be from an older or newer deployment.'), "__NEXT_ERROR_CODE", { value: "E974", enumerable: false });
+  check("#654 row (E975, no action id) is not a fault", classifyRequestError(e975) === "unknown_server_action");
+  check("unknown action id (E974) is not a fault", classifyRequestError(e974) === "unknown_server_action");
+  check("same message without the code (other Next build) is not a fault", classifyRequestError(new Error("Failed to find Server Action. This request might be from an older or newer deployment.")) === "unknown_server_action");
+  check("notFound / redirect digests are control flow", classifyRequestError(Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/home;307;" })) === "framework_control_flow");
+  check("a real throw is a fault", classifyRequestError(new TypeError("Cannot read properties of undefined (reading 'roster_id')")) === "fault");
+  check("a message that only mentions server actions is still a fault", classifyRequestError(new Error("save failed in server action: Supabase 500")) === "fault");
+  check("non-Error throws are faults", classifyRequestError("boom") === "fault" && classifyRequestError(null) === "fault");
+  const instr = readFileSync(new URL("../src/instrumentation.ts", import.meta.url), "utf8");
+  const gate = instr.indexOf("classifyRequestError(");
+  check("instrumentation classifies before it counts or records", gate > 0 && gate < instr.indexOf("recordServerError(") && gate < instr.indexOf("recordIncident("));
+  check("instrumentation returns early for every non-fault", /!==\s*"fault"\)\s*\{?[\s\S]{0,400}?return;/.test(instr));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

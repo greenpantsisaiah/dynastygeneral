@@ -41,5 +41,8 @@ export { detectInflectionWindows } from "./detect";
 export { resolveInflectionWindow } from "./resolve";
 export {
   buildInflectionsFromSnapshot,
+  leagueStartableLines,
   rosterHasAgingRb,
+  scoringLabelOf,
 } from "./from-snapshot";
+export type { StartableLine } from "./rookie-season";

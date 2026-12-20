@@ -27,6 +27,8 @@
  * Pure functions, no IO. Locked by evals/coach-league-identity.test.ts.
  */
 
+import { bareSurname } from "@/lib/players/short-name";
+
 export interface IdentityRoster {
   roster_id: number;
   owner_name?: string | null;
@@ -241,7 +243,8 @@ export function findOwnershipContradictions(
   players: RosteredPlayer[],
 ): OwnershipIssue[] {
   const issues: OwnershipIssue[] = [];
-  const sentences = reply.split(/(?<=[.!?\n])\s+/);
+  // Initials and suffixes ("C.J. Stroud", "Allen Jr. (3.9)") do not end a sentence.
+  const sentences = reply.split(/(?<=[.!?\n])(?<!(?:^|[\s(])(?:\p{Lu}\.){1,3}|\b(?:Jr|Sr|St|Mt)\.)\s+/u);
   const playerByName = new Map<string, RosteredPlayer>();
   const lastCount = new Map<string, number>();
   for (const p of players) {
@@ -256,8 +259,20 @@ export function findOwnershipContradictions(
       playerByName.set(norm(last), p);
     }
   }
-  for (const s of sentences) {
+  const me = identities.find((x) => x.is_me) ?? null;
+  for (let si = 0; si < sentences.length; si++) {
+    const s = sentences[si];
     const hypothetical = HYPOTHETICAL.test(s);
+    if (me && !hypothetical) {
+      for (const named of yourClaims(s, si > 0 ? sentences[si - 1] : "", playerByName, players)) {
+        if (named.roster_id === me.roster_id) continue;
+        const holder = identities.find((x) => x.roster_id === named.roster_id);
+        issues.push({
+          kind: "wrong_owner",
+          detail: `${named.name} is on ${holder?.display ?? `roster ${named.roster_id}`}, not your roster.`,
+        });
+      }
+    }
     for (const id of identities) {
       for (const label of id.labels) {
         if (hypothetical) break;
@@ -295,14 +310,63 @@ export function findOwnershipContradictions(
   return issues.filter((i) => (seen.has(i.detail) ? false : (seen.add(i.detail), true)));
 }
 
+// "you have Stroud", "your Stroud", "Stroud is on your roster", "Stroud is your
+// starter", and "He's your scoring engine" right after a sentence that names
+// one player. 2026-12-14, Isaiah (Dynasty Disasters): Coach called Stroud "your
+// scoring engine" four days after Isaiah traded him to Chris.
+const YOU_HAVE = /\b(?:you|you've)\s+(?:still\s+|already\s+)?(?:have|own|roster|hold)\s+([\p{L}][\p{L}.'-]*(?:\s+[\p{L}][\p{L}.'-]*){0,3})/giu;
+const YOUR_NAME = /\b[Yy]our\s+([\p{Lu}][\p{L}.'-]*(?:\s+[\p{Lu}][\p{L}.'-]*){0,3})/gu;
+const ROLE_WORD = "(?:roster|team|bench|lineup|starter|start|engine|scoring engine|QB\\d?|RB\\d?|WR\\d?|TE\\d?|anchor|best player|guy)";
+const IS_YOURS = new RegExp(`^\\s*(?:is|stays)\\s+(?:on\\s+)?(?:yours\\b|your\\s+(?:\\p{L}+\\s+){0,2}${ROLE_WORD}\\b)`, "iu");
+const HE_IS_YOURS = new RegExp(`^\\s*(?:He's|He is|He stays)\\s+(?:on\\s+)?(?:yours\\b|your\\s+(?:\\p{L}+\\s+){0,2}${ROLE_WORD}\\b)`, "iu");
+
+function yourClaims(
+  sentence: string,
+  previous: string,
+  byName: Map<string, RosteredPlayer>,
+  players: RosteredPlayer[],
+): RosteredPlayer[] {
+  const out: RosteredPlayer[] = [];
+  const add = (p: RosteredPlayer | null) => {
+    if (p && !out.includes(p)) out.push(p);
+  };
+  for (const m of sentence.matchAll(YOU_HAVE)) add(findPlayerInPhrase(m[1], byName));
+  for (const m of sentence.matchAll(YOUR_NAME)) {
+    // "your Loveland deal" names a trade, not a roster spot.
+    const after = sentence.slice((m.index ?? 0) + m[0].length);
+    if (/^\s*(?:deal|offer|trade|package|counter|ask|talks?|pitch|target)\b/i.test(after)) continue;
+    const words = m[1].split(/\s+/);
+    if (/^(?:deal|offer|trade|package|counter|ask|talks?|pitch|target)$/i.test(words[words.length - 1] ?? "")) {
+      add(findPlayerInPhrase(words.slice(0, -1).join(" "), byName));
+      continue;
+    }
+    add(findPlayerInPhrase(m[1], byName));
+  }
+  for (const [key, p] of byName) {
+    const re = new RegExp(boundary(key), "iu");
+    const m = re.exec(sentence);
+    if (m && IS_YOURS.test(sentence.slice(m.index + m[0].length))) add(p);
+  }
+  if (HE_IS_YOURS.test(sentence)) {
+    const named = new Map(findPlayerMentions(previous, players).map((x) => [x.player_id, x]));
+    if (named.size === 1) {
+      const only = [...named.values()][0];
+      add(players.find((p) => p.player_id === only.player_id) ?? null);
+    }
+  }
+  return out;
+}
+
 function findPlayerInPhrase(phrase: string, byName: Map<string, RosteredPlayer>): RosteredPlayer | null {
-  const words = phrase
-    .split(/\s+/)
-    .map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ""))
-    .filter(Boolean);
-  for (let n = Math.min(4, words.length); n >= 1; n--) {
-    const hit = byName.get(norm(words.slice(0, n).join(" ")));
-    if (hit) return hit;
+  const raw = phrase.split(/\s+/).filter(Boolean);
+  // Keep the dots of initials ("C.J."); drop other trailing punctuation.
+  const kept = raw.map((w) => w.replace(/^[^\p{L}]+/u, "").replace(/[^\p{L}.]+$/u, ""));
+  const bare = raw.map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ""));
+  for (let n = Math.min(4, raw.length); n >= 1; n--) {
+    for (const words of [kept, bare]) {
+      const hit = byName.get(norm(words.slice(0, n).join(" ")));
+      if (hit) return hit;
+    }
   }
   return null;
 }
@@ -338,12 +402,11 @@ function distinct(xs: Array<string | null>): string[] {
   return out;
 }
 
+/** The surname a user may type for a player (null for a one-word name); one rule with copy (#530). */
 function lastName(full: string): string | null {
-  const parts = full
-    .replace(/\b(?:Jr|Sr|II|III|IV|V)\.?$/i, "")
-    .trim()
-    .split(/\s+/);
-  return parts.length >= 2 ? parts[parts.length - 1] : null;
+  const t = full.trim();
+  const last = bareSurname(t, { suffix: false });
+  return last === t ? null : last;
 }
 
 function escapeRe(s: string): string {

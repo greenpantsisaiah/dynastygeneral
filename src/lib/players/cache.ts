@@ -129,6 +129,64 @@ export async function resolvePlayers(
   return out;
 }
 
+/**
+ * Each NFL team's depth-chart starter (depth_chart_order 1) by "TEAM:POS",
+ * built once per players blob. The free-agent pool reads it so a backup whose
+ * starter is ruled out carries that starter (free-agent-pick.ts `startsFor`).
+ */
+let depthIndex: { at: number; map: Map<string, SleeperPlayer> } | null = null;
+export async function depthStarters(): Promise<Map<string, SleeperPlayer>> {
+  const entry = await getCache();
+  if (depthIndex && depthIndex.at === entry.fetchedAt) return depthIndex.map;
+  const map = new Map<string, SleeperPlayer>();
+  for (const p of entry.players.values()) {
+    const r = p as SleeperPlayer & { depth_chart_order?: number | null; position?: string | null };
+    if (r.depth_chart_order === 1 && r.team && r.position) map.set(`${r.team}:${String(r.position).toUpperCase()}`, p);
+  }
+  depthIndex = { at: entry.fetchedAt, map };
+  return map;
+}
+
+/**
+ * Every player on an NFL depth chart (depth_chart_order set, with a team), the
+ * NFL rooms the inflection cards read (`same_team_same_position`). One read of
+ * the NFL team, the same in every fantasy league (issue #797: the Seattle RB
+ * room read "2 established RBs" in 777. and "1" in Finders Keepers because it
+ * was built from whoever each league happened to roster). The cards read
+ * `nfl_room` from this for the rookie room count; other room signals keep the
+ * league's rosters.
+ */
+let roomIndex: { at: number; list: NflRoomPlayer[] } | null = null;
+/** A depth-chart player with the fields the rookie room count reads (#797). */
+export type NflRoomPlayer = HumanPlayer & { depthOrder: number | null; injuryStatus: string | null; status: string | null };
+
+export async function nflRoomContext(): Promise<NflRoomPlayer[]> {
+  const entry = await getCache();
+  if (roomIndex && roomIndex.at === entry.fetchedAt) return roomIndex.list;
+  const list: NflRoomPlayer[] = [];
+  for (const p of entry.players.values()) {
+    if (p.team && p.position && p.depth_chart_order != null)
+      list.push({ ...humanize(p), depthOrder: p.depth_chart_order ?? null, injuryStatus: p.injury_status ?? null, status: p.status ?? null });
+  }
+  roomIndex = { at: entry.fetchedAt, list };
+  return list;
+}
+
+/**
+ * `nflRoomContext` for a card build: a failed players read logs
+ * `[inflection:nfl-room]` and returns undefined, so the cards fall back to the
+ * league's rosters instead of going missing.
+ */
+export async function nflRoomContextOrNone(): Promise<NflRoomPlayer[] | undefined> {
+  try {
+    return await nflRoomContext();
+  } catch (err) {
+    const e = err instanceof Error ? err : new Error(String(err));
+    console.error("[inflection:nfl-room]", e.message, e.stack);
+    return undefined;
+  }
+}
+
 export async function resolvePlayer(
   id: string,
 ): Promise<SleeperPlayer | null> {

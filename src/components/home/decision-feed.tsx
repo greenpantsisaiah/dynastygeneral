@@ -30,6 +30,7 @@ import type {
 import type { Stance, VoiceName } from "@/lib/strategy/verdict/voices";
 import type { LineupDesk } from "@/lib/email/game-day/panel";
 import type { RoomRead, TeamTile } from "@/lib/decisions/character";
+import { playoffChangeLabel } from "@/lib/decisions/week-clock";
 
 export type { TeamTile };
 
@@ -40,6 +41,8 @@ const ordinal = (n: number) => {
 
 /** One cast everywhere: same names and colors as the email (off the red/green axis). */
 import { ANALYST } from "@/lib/decisions/analysts";
+import { lineupLeadHeadline } from "@/lib/decisions/home-headline";
+import { countNoun, acrossLeagues } from "@/lib/voice/count-noun";
 
 export { ANALYST };
 
@@ -354,10 +357,20 @@ export function LeagueCallCard({
   );
 }
 
+/** What the week table's number column holds: bracket title chance in the playoffs, else the season sim's playoff chance. */
+export function weekTableFooter(rows: Pick<WeekRowItem, "title_pct" | "playoffs">[]): string {
+  const title = rows.some((r) => r.title_pct != null);
+  const playoff = rows.some((r) => r.title_pct == null && r.playoffs != null);
+  if (title && playoff) return "Title chance for teams in a playoff bracket; playoff chance, with the change since last week, for the rest.";
+  if (title) return "Title chance for teams still in the playoff bracket.";
+  return "Playoff chance, with the change since last week.";
+}
+
 export function WeekTable({
   rows,
   summary,
   week,
+  weekLabel,
   leagueHref,
   recHref,
   calls,
@@ -369,6 +382,8 @@ export function WeekTable({
   allLeaguesHref: string;
   summary: string | null;
   week: number;
+  /** "Week 12 final" when the clock is past that week's games; defaults to "Week {week}". */
+  weekLabel?: string;
   leagueHref: (leagueId: string) => string;
   /** Anchor of this league's first card on the home, or the league page. */
   recHref: (leagueId: string) => string;
@@ -377,7 +392,7 @@ export function WeekTable({
     <section className="rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
-          Week {week} across your {rows.length} league{rows.length === 1 ? "" : "s"}
+          {weekLabel ?? `Week ${week}`} {acrossLeagues(rows.map((r) => r.league_name ?? r.title))}
         </h2>
         <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
           All my leagues →
@@ -400,7 +415,12 @@ export function WeekTable({
                 </span>
               </a>
               <span className="text-right font-mono text-xs">
-                {r.refused_reason ? (
+                {r.title_pct != null ? (
+                  <>
+                    {pct(r.title_pct)}
+                    <span className="block text-[11px] text-muted-2">title</span>
+                  </>
+                ) : r.refused_reason ? (
                   <span className="text-muted-2">No read</span>
                 ) : r.playoffs != null ? (
                   <>
@@ -415,7 +435,7 @@ export function WeekTable({
               </span>
               {r.recs > 0 ? (
                 <a href={recHref(r.league_id ?? "")} className="min-w-14 rounded-full bg-foreground px-2.5 py-1 text-center text-xs font-semibold text-background">
-                  {r.recs} rec{r.recs === 1 ? "" : "s"} →
+                  {countNoun(r.recs, "rec")} →
                 </a>
               ) : call ? (
                 <a href={`#${call.id}`} className="min-w-14 rounded-full border border-border-strong px-2.5 py-1 text-center text-xs text-foreground hover:border-foreground">
@@ -424,12 +444,14 @@ export function WeekTable({
               ) : (
                 <span className="min-w-14" aria-hidden />
               )}
-              {r.refused_reason && <p className="col-span-3 text-xs text-muted">{r.refused_reason}</p>}
+              {(r.note ?? r.refused_reason) && <p className="col-span-3 text-xs text-muted">{r.note ?? r.refused_reason}</p>}
             </li>
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-muted-2">Playoff chance, with the change since last week. Tap a league to open it.</p>
+      <p className="mt-2 text-xs text-muted-2">
+        {weekTableFooter(rows)} Tap a league to open it.
+      </p>
     </section>
   );
 }
@@ -599,10 +621,10 @@ export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupH
 }
 
 /** A claim the engine checked and did not make this week (OR16), one card on /home and the league page. */
-export function HoldCard({ leagueName, line, changedFrom, coachHref }: { leagueName: string; line: string; changedFrom: string | null; coachHref: string }) {
+export function HoldCard({ leagueName, line, changedFrom, coachHref, kicker = "Checked waivers" }: { leagueName: string; line: string; changedFrom: string | null; coachHref: string; kicker?: string }) {
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
-      <Kicker>{`Checked waivers · ${leagueName.trim()}`}</Kicker>
+      <Kicker>{`${kicker} · ${leagueName.trim()}`}</Kicker>
       {changedFrom && <p className="text-sm text-muted">{`Updated since the brief, which said ${changedFrom}.`}</p>}
       <p className="text-base text-foreground">{line}</p>
       <div className="mt-2">
@@ -643,10 +665,10 @@ export function ClaimCard({ item, focused, coachHref }: { item: ClaimItem; focus
   return (
     <section id={item.id} className={`scroll-mt-4 flex flex-col gap-2 rounded-xl border bg-surface p-5 ${focused ? "border-accent ring-2 ring-accent/40" : "border-border-strong"}`}>
       <Kicker>{item.kicker}</Kicker>
-      {(item.runs_label || item.faab) && (
+      {(item.runs_label || item.action_label) && (
         <div className="flex flex-wrap gap-2">
           {item.runs_label && <Chip>{item.runs_label}</Chip>}
-          {item.faab && <Chip>Bid: your call</Chip>}
+          {item.action_label && <Chip>{item.action_label}</Chip>}
         </div>
       )}
       <h3 className="font-serif text-2xl font-semibold leading-snug text-foreground">{item.title}</h3>
@@ -713,11 +735,14 @@ export function QuietCalls({ calls, focusId, leagueHref, heading }: { calls: Lea
 /** Width for a probability bar: never zero, so a "<2%" still shows a sliver. */
 const barWidth = (p: number) => `${Math.max(3, Math.min(100, p * 100))}%`;
 
-function OddsMeter({ label, value, tone }: { label: string; value: { pct: number; label: string }; tone: "accent" | "success" }) {
+function OddsMeter({ label, value, tone, change }: { label: string; value: { pct: number; label: string }; tone: "accent" | "success"; change?: { delta: number; week: number } | null }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-3xl font-semibold leading-none tabular-nums text-foreground">{value.label}</span>
-      <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">{label}</span>
+      <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
+        {label}
+        {change && playoffChangeLabel(change) && <span className={change.delta > 0 ? "text-success" : "text-danger"}>{` ${playoffChangeLabel(change)}`}</span>}
+      </span>
       <div className="h-1.5 rounded-full bg-surface-2" role="img" aria-label={`${label} ${value.label}`}>
         <div className={`h-1.5 rounded-full ${tone === "success" ? "bg-success" : "bg-accent"}`} style={{ width: barWidth(value.pct) }} />
       </div>
@@ -797,9 +822,10 @@ function TeamTileCard({ t, href }: { t: TeamTile; href: string }) {
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent">First move</span> {t.move}
         </p>
       )}
+      {t.game && <p className="mt-1.5 text-sm text-foreground">{t.game}</p>}
       {(t.playoff || t.title) && (
         <div className="mt-3 grid grid-cols-2 gap-4">
-          {t.playoff && <OddsMeter label="Playoffs" value={t.playoff} tone="success" />}
+          {t.playoff && <OddsMeter label="Playoffs" value={t.playoff} tone="success" change={t.playoffChange} />}
           {t.title && <OddsMeter label="Win it all" value={t.title} tone="accent" />}
         </div>
       )}
@@ -861,7 +887,7 @@ export function DecisionHome({
   /** The build map (classifyLeagueBuilds per league), shown under the team tiles. */
   builds?: Omit<BuildMapLeague, "href">[];
   /** "Checked waivers": stash claims the engine withdrew (every drop projected to score), one line each (OR16). */
-  holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string }[];
+  holds?: { leagueId: string; leagueName: string; line: string; changedFrom?: string | null; coachHref: string; kicker?: string }[];
   digest: DecisionDigest;
   items: DecisionItem[];
   focusId: string | null;
@@ -900,11 +926,11 @@ export function DecisionHome({
   // A short headline with the count, the first move under it (Isaiah, 2026-12-01: an 8-line headline was
   // overwhelming). The email keeps its own long subject line; the facts are the same.
   const shortLead = lineupsLead && lineups!.count > 0 && !!lineups!.first;
-  const headline = shortLead
-    ? `${lineups!.count} lineup ${lineups!.count === 1 ? "decision" : "decisions"} ${lineups!.countWhen ?? "this week"}.`
-    : lineupsLead
-      ? lineups!.headline
-      : digest.headline;
+  // One count of every move rendered below it, lineup moves and claims (issue #221, AI3).
+  const countLead = lineupsLead
+    ? lineupLeadHeadline({ lineupMoves: shortLead ? lineups!.count : 0, when: lineups!.countWhen ?? "this week", claims: claims.length })
+    : null;
+  const headline = countLead ?? (lineupsLead ? lineups!.headline : digest.headline);
   const subline = shortLead ? `First: ${lineups!.first}` : lineupsLead ? lineups!.sub : digest.subline;
   // The email's lineup button links to #lineups, so the anchor always exists (design-qa on #319): with no
   // lineup read yet, it says so and where to set them.
@@ -927,8 +953,7 @@ export function DecisionHome({
   return (
     <div className="mx-auto grid max-w-6xl gap-7 px-4 py-7 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
       <div className="flex min-w-0 flex-col gap-5">
-        {/* #310: the What's new / Feedback pills step aside while the headline sits in their band (floating-pills.ts). */}
-        <section data-floating-avoid="">
+        <section>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">{digest.kicker}</p>
           <h1 className="mt-2 font-serif text-2xl font-semibold leading-tight sm:text-[42px]">{headline}</h1>
           <p className="mt-3 max-w-2xl text-base text-muted">{subline}</p>
@@ -967,8 +992,8 @@ export function DecisionHome({
           <ClaimCard key={c.id} item={c} focused={c.id === focusId} coachHref={hrefs.coach(c)} />
         ))}
 
-        {holds.map((h) => (
-          <HoldCard key={`hold-${h.leagueId}`} leagueName={h.leagueName} line={h.line} changedFrom={h.changedFrom ?? null} coachHref={h.coachHref} />
+        {holds.map((h, i) => (
+          <HoldCard key={`hold-${h.leagueId}-${i}`} leagueName={h.leagueName} line={h.line} changedFrom={h.changedFrom ?? null} coachHref={h.coachHref} kicker={h.kicker} />
         ))}
 
         {!lineupsLead && lineupCard}
@@ -1004,6 +1029,7 @@ export function DecisionHome({
             rows={rows}
             summary={digest.week_summary}
             week={rows[0].week}
+            weekLabel={digest.results_week_label}
             leagueHref={hrefs.league}
             calls={calls}
             allLeaguesHref={hrefs.allLeagues}

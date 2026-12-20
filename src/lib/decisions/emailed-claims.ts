@@ -13,8 +13,9 @@
  * no live claim replaces it until the next brief.
  */
 
-import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import type { DeskLeague, TradeDeskModel } from "@/lib/email/trade-desk/model";
+import { beforeMark, endSentence } from "@/lib/voice/end-sentence";
 
 type Db = {
   from: (t: string) => {
@@ -115,9 +116,29 @@ export function withLiveDrop(c: WaiverClaim, live: readonly WaiverClaim[], leagu
 }
 
 /**
+ * True while today's waiver rules would still make this claim in its league:
+ * the live check names the same add, or still makes a claim at the same
+ * position (the email's add then stays, so /home and the email never name two
+ * different adds for one hole). Only when the live check ran (`waiversChecked`);
+ * a failed or missing check keeps the email's claim.
+ */
+export function claimStillRuled(c: WaiverClaim, league: Pick<DeskLeague, "waivers" | "waiversChecked"> | undefined): boolean {
+  if (!league?.waiversChecked) return true;
+  return (league.waivers ?? []).some((l) => l.add.id === c.add.id || l.position === c.position);
+}
+
+export const said = (c: WaiverClaim) => `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`;
+
+/**
  * The model /home renders: the emailed claims (still open) in place of the
  * live ones, when this week's brief sent any. Every claim-facing line (the
  * headline, the cards) reads `model.claims`, so one swap keeps them all in step.
+ *
+ * Every emailed claim is re-checked against today's rules (OR35, #752): one
+ * that can no longer be made (`claimStillOpen`), that the engine withdrew (a
+ * live hold names its add), or that today's waiver check no longer makes at
+ * all (`claimStillRuled`) is not shown as a move. The league shows a hold
+ * instead, saying what the brief said.
  */
 export function pinEmailedClaims(args: {
   model: TradeDeskModel;
@@ -132,14 +153,100 @@ export function pinEmailedClaims(args: {
   const holds = args.model.claimHolds ?? [];
   const withdrawn = (c: WaiverClaim) =>
     holds.find((h) => h.leagueId === c.leagueId && [h.add, ...(h.alsoAdds ?? [])].some((a) => a.id === c.add.id));
-  const claims = open.filter((c) => !withdrawn(c)).map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
+  const kept = open.filter((c) => !withdrawn(c));
+  const stale = kept.filter((c) => !claimStillRuled(c, byId.get(c.leagueId)));
+  for (const c of stale) console.warn("[emailed-claim:stale]", c.leagueId, c.add.id);
+  const claims = kept.filter((c) => !stale.includes(c)).map((c) => withLiveDrop(c, args.model.claims ?? [], byId.get(c.leagueId)));
   // Per hold, not per league: a merged hold can replace two emailed adds, and
   // two separate holds in one league each cite only the claim they replace.
-  const said = (c: WaiverClaim) => `add ${c.add.name}${c.drop ? `, drop ${[c.drop, ...(c.extraDrops ?? [])].filter(Boolean).map((d) => d!.name).join(" and ")}` : ""}`;
   const changedFrom = (h: (typeof holds)[number]) => {
     const ids = new Set([h.add, ...(h.alsoAdds ?? [])].map((a) => a.id));
     const was = open.filter((c) => c.leagueId === h.leagueId && ids.has(c.add.id)).map(said);
     return was.length ? was.join(" and ") : null;
   };
-  return { ...args.model, claims, claimHolds: holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; }) };
+  const outHolds = holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; });
+  // A claim today's check no longer makes: the league's own hold carries what
+  // the brief said (its line already names what was checked, OR16), the same
+  // position first. Only a league with no hold gets a line of its own.
+  for (const c of stale) {
+    const free = (h: ClaimHold) => h.leagueId === c.leagueId && !h.changedFrom;
+    let i = outHolds.findIndex((h) => free(h) && h.position === c.position);
+    if (i < 0) i = outHolds.findIndex(free);
+    if (i >= 0) {
+      outHolds[i] = { ...outHolds[i], changedFrom: said(c) };
+      continue;
+    }
+    const same = outHolds.findIndex((h) => h.leagueId === c.leagueId);
+    if (same >= 0) {
+      outHolds[same] = { ...outHolds[same], changedFrom: `${outHolds[same].changedFrom} and ${said(c)}` };
+      continue;
+    }
+    outHolds.push({
+      leagueId: c.leagueId,
+      leagueName: c.leagueName,
+      position: c.position,
+      add: c.add,
+      keep: null,
+      line: `No ${c.position} claim in ${c.leagueName.trim()} now: today's check finds no ${c.position} starting spot empty, hurt or thin that needs ${c.add.name}.`,
+      changedFrom: said(c),
+      kind: "checked",
+    });
+  }
+  return { ...args.model, claims, claimHolds: outHolds };
 }
+
+/**
+ * The last brief's claim adds for a Sleeper username, by league (service role;
+ * every account on that username). The lineup's hole picker takes one of
+ * these first when he still qualifies, so the Game Day fix, /home, /lineup and
+ * Coach name the add the brief named (pickHoleFreeAgent `prefer`). Best
+ * effort: no database (offline renders, tests) or any error reads as none.
+ */
+export async function loadClaimAddsForUsername(username: string, now: Date): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return out;
+  try {
+    const { getAdminClient } = await import("@/lib/supabase/admin");
+    const db = getAdminClient();
+    const { data, error } = await db.from("profiles").select("id").ilike("sleeper_username", username.trim());
+    if (error) {
+      console.error("[emailed-claims:by-username]", error.message);
+      return out;
+    }
+    for (const row of (data ?? []) as Array<{ id: string }>) {
+      const e = await loadEmailedClaims(db, row.id, now);
+      for (const c of e?.claims ?? []) {
+        const ids = out.get(c.leagueId) ?? [];
+        if (!ids.includes(c.add.id)) ids.push(c.add.id);
+        out.set(c.leagueId, ids);
+      }
+    }
+  } catch (err) {
+    console.error("[emailed-claims:by-username]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+  }
+  return out;
+}
+
+/**
+ * An emailed claim whose add has kicked off (`claimTiming` marks it `locked`) is past its window, and
+ * the card leaves /home and the league page. The email named the move, so the page says why it went
+ * instead of going silent (OR35, design-qa on #850): one hold per claim through the `changedFrom`
+ * path, which always shows, naming the kickoff and when the next brief checks waivers again.
+ */
+export function lockedClaimHolds(claims: readonly WaiverClaim[], nextBriefLabel: string): ClaimHold[] {
+  return claims
+    .filter((c) => c.locked)
+    .map((c) => ({
+      leagueId: c.leagueId,
+      leagueName: c.leagueName,
+      position: c.position,
+      add: c.add,
+      keep: null,
+      line: endSentence(
+        `No claim in ${beforeMark(c.leagueName)}: ${c.add.name} locked when ${c.add.team && c.addKickoff ? `${c.add.team} kicked off ${c.addKickoff.label}` : "his game kicked off"}, so this week's add is gone. The next brief checks waivers again ${nextBriefLabel}`,
+      ),
+      changedFrom: said(c),
+      kind: "checked" as const,
+    }));
+}
+

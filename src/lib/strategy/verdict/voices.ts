@@ -21,7 +21,7 @@
  * to "push", never to sell.
  */
 
-import type { VerdictHorizon } from "./decay";
+import { dropPointsWords, type VerdictHorizon } from "./decay";
 import { formatOdds, formatShare, printedPct } from "./format-odds";
 
 /**
@@ -63,6 +63,8 @@ export interface VoiceFacts {
   title_delta: number;
   /** Value points kept by selling before the offseason (sum of package decay). */
   value_kept_by_selling: number;
+  /** Who the sale names on the card's own panel ("Jordan Mason and Kalif Raymond"); the Moneyballer line says what it counts. */
+  sold?: string;
   /** Value-weighted share of the whole roster's value kept through the offseason. */
   roster_retained_share: number;
   /** "this_season" in redraft. Absent means multi-year (keeper, dynasty). */
@@ -148,11 +150,12 @@ export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?:
   // value (2026-11-26: "keeps about 4" read against "worth about 24").
   const keptClause = Math.round(gain) < 1
     ? "avoids almost no offseason value drop"
-    : `avoids about ${pts(gain)} value point${Math.round(gain) === 1 ? "" : "s"} of offseason drop`;
+    : `avoids ${dropPointsWords(gain)} of offseason drop`;
   return {
     voice: "moneyball",
     stance,
-    line: `Selling ${ctx ? `${ctx.player} ` : ""}${keptClause} and ${oddsClause}.`,
+    // The sale named: one player on a per-player panel, the whole package on the card's panel (#570).
+    line: `Selling ${ctx ? `${ctx.player} ` : f.sold ? `${f.sold} ` : ""}${keptClause} and ${oddsClause}.`,
   };
 }
 
@@ -171,6 +174,32 @@ const GAMBLER_CARD_TAKE: Record<Stance, (p: string) => string> = {
   lean_sell: (p) => `a long shot, so start shopping ${p}`,
   sell: (p) => `a long shot, so cash in ${p} while the price holds`,
 };
+
+/**
+ * A sell-side voice under a hold states its lean, never an order (issue #226,
+ * design-qa on #499: "A long shot; cash the chips." under a Hold chip read
+ * as act and do not act at once, ACTIONABLE_INTELLIGENCE AI2). Each pair
+ * rephrases one sell-side sentence the builders above print, so a new
+ * sell-side sentence without a pair fails `evals/league-call.test.ts`.
+ */
+const HOLD_REPHRASE: Array<[RegExp, string]> = [
+  [/A long shot; cash the chips\.$/, "A long shot; the chips are worth cashing at a fair price."],
+  [/A long shot; start cashing chips\.$/, "A long shot; worth shopping for a fair price."],
+  [/a long shot, so start shopping (.+)\.$/, "a long shot, so $1 is worth shopping for a fair price."],
+  [/a long shot, so cash in (.+) while the price holds\.$/, "a long shot, so $1 is worth cashing in while the price holds."],
+  [/Sell the aging pieces before they lose more\.$/, "The aging pieces are worth selling before they lose more."],
+  [/: sell (.+) before the value drops\.$/, ": $1 is worth selling before the value drops."],
+  [/Lean toward selling\.$/, "The lean is toward selling."],
+  [/, so lean toward selling (.+)\.$/, ", so the lean is toward selling $1."],
+];
+
+/** The line a voice prints under a hold: sell-side orders become a stated lean. */
+export function holdDissentLine(v: Pick<VoiceRead, "stance" | "line">): string {
+  if (v.stance !== "sell" && v.stance !== "lean_sell") return v.line;
+  let line = v.line;
+  for (const [re, to] of HOLD_REPHRASE) line = line.replace(re, to);
+  return line;
+}
 
 export function gambler(f: VoiceFacts, ctx?: VoiceContext): VoiceRead {
   // Every Gambler call keys on the PRINTED odds and share, so two leagues

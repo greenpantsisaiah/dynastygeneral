@@ -1,0 +1,9 @@
+# Design note: Coach never calls an Out / IR player a starter
+
+- **Pillar and purpose.** `coach`: answer the user's question from the same facts the board shows, so the manager wins the decision in front of him.
+- **The user problem.** Issue #563, coach-quality r003 (Dynasty Disasters): asked about a trade for C.J. Stroud, Coach called Drake Maye a usable starter while Sleeper listed him Out. A trade answer built on a player who cannot play this week is a wrong fact.
+- **Designed from the purpose.** Coach should know every priceable player's status, on both sides of a trade, from one read. `me.players[]` already carried `injury_status`; `opponents[i].roster[]` did not, so Coach had no status for the other side. Kept: my-roster's field. Extended: the opponent named roster gets the same field from the same `resolvePlayers` blob. Added: prompt rule naming the field, and a post-model check that appends a correction (INVARIANTS three-layer fix).
+- **One source of truth.** Status: the Sleeper players blob the lineup call reads. Unavailable set: `UNAVAILABLE_STATUSES` (trade desk, `verdict/ask.ts`). Short names: `bareSurname` (surname only when unique). New canonical entry: "Coach injured-player check".
+- **Failure modes.** False positive: a sentence that values a hurt player for later without words like "out" or "returns" gets a correction it did not need; the correction is one factual line, so the cost is low. False negative: a claim phrased outside the starter patterns passes; the prompt rule still holds. Questionable / Doubtful are not flagged (they may play).
+- **What breaks at scale.** Nothing new: no extra fetch (the opponent resolve already runs), a few regex passes per reply.
+- **How we will know it works.** `evals/coach-injured-starter.test.ts` on the real-league snapshot (payload parity + the exact case); the coach-eval harness runs the same check; a production hit logs `[coach:injured-starter]`, which opens an incident.

@@ -17,6 +17,7 @@ import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
 import { getOptionalUser } from "@/lib/auth/session";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { sendFeedbackNotification } from "@/lib/email/feedback-notify";
+import { siteOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 
@@ -92,8 +93,7 @@ export async function POST(req: Request) {
     // Fire-and-forget notification email. The DB insert succeeded;
     // notification failure must not turn a 200 into a 500. Logs failures
     // so we can see misconfigured env in Vercel logs.
-    const appUrl =
-      process.env.NEXT_PUBLIC_SITE_URL ?? "https://dynastygeneral.app";
+    const appUrl = siteOrigin();
     void sendFeedbackNotification({
       rating: parsed.data.rating ?? null,
       message: parsed.data.message,

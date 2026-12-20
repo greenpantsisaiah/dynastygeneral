@@ -19,6 +19,7 @@
  */
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -32,6 +33,9 @@ import {
 } from "@/components/billing/paywall-modal";
 import { UsageChip } from "@/components/billing/usage-meter";
 import { track } from "@/lib/analytics";
+import { friendlyFetchError, isNetworkError, isTimeoutError } from "@/lib/http/fetch-error";
+import { COACH_CLIENT_TIMEOUT_MS } from "@/lib/coach/time-budget";
+import { conversationStartIndex } from "@/lib/coach/conversation";
 import { getActivePlayCommitments } from "@/lib/plays-storage";
 
 type Role = "user" | "assistant";
@@ -104,6 +108,17 @@ function buildActivePlaysPayload(leagueId: string) {
 
 function storageKey(leagueId: string): string {
   return `dc:coach-chat:${leagueId}`;
+}
+
+function conversationKey(leagueId: string): string {
+  return `dc:coach-conversation-start:${leagueId}`;
+}
+
+/** When the user last tapped "New conversation" in this league (epoch ms), or null. */
+function readConversationStart(leagueId: string): number | null {
+  if (typeof window === "undefined") return null;
+  const n = Number(window.localStorage.getItem(conversationKey(leagueId)));
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 function draftKey(leagueId: string): string {
@@ -198,6 +213,21 @@ export function CoachChat({
   seasonPrompts?: string[] | null;
 }) {
   const quickPrompts = seasonPrompts ?? QUICK_PROMPTS;
+  // Where the current conversation starts (conversation.ts): Coach does not
+  // see the messages above the divider. Same rule the route applies.
+  const [conversationStartedAt, setConversationStartedAt] = useState<number | null>(null);
+  useEffect(() => {
+    setConversationStartedAt(readConversationStart(leagueId));
+  }, [leagueId]);
+  function newConversation() {
+    const now = Date.now();
+    try {
+      window.localStorage.setItem(conversationKey(leagueId), String(now));
+    } catch {
+      // Storage full or blocked: the divider still shows for this visit.
+    }
+    setConversationStartedAt(now);
+  }
   const history = useSyncExternalStore(
     subscribe,
     useCallback(() => getCachedHistory(leagueId), [leagueId]),
@@ -364,6 +394,11 @@ export function CoachChat({
       setDraft("");
       setPendingBeat(null);
       setPending(true);
+      const sentAt = Date.now();
+      // Give up when the server can no longer be working on it (its 60 s
+      // limit plus network), with a sentence that says so, never a spinner.
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), COACH_CLIENT_TIMEOUT_MS);
       try {
         const url = new URL(
           `/api/coach/${leagueId}`,
@@ -372,12 +407,15 @@ export function CoachChat({
         url.searchParams.set("username", username);
         const res = await fetch(url.toString(), {
           method: "POST",
+          signal: controller.signal,
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             history: updated.slice(0, -1).map((m) => ({
               role: m.role,
               content: m.content,
+              ts: m.ts,
             })),
+            conversation_started_at: conversationStartedAt ?? undefined,
             message,
             active_plays: buildActivePlaysPayload(leagueId),
             companion_beat: pendingBeat ?? undefined,
@@ -439,11 +477,32 @@ export function CoachChat({
           turn_count: final.filter((m) => m.role === "user").length,
         });
       } catch (err) {
-        // Network / unexpected error path. Idempotent if already
-        // restored above. The user's question text is their WORK.
+        // The connection dropped or timed out with no response. The server
+        // may still have finished and saved the reply (2026-12-11, "Failed to
+        // fetch" on a trade question): look for it before calling it a miss.
+        if (isNetworkError(err) || isTimeoutError(err)) {
+          const recovered = await recoverReply(leagueId, message, sentAt);
+          if (recovered) {
+            const final = [
+              ...updated,
+              { role: "assistant" as const, content: recovered, ts: Date.now() },
+            ].slice(-MAX_HISTORY);
+            writeHistory(leagueId, final);
+            setDraft("");
+            return;
+          }
+          writeHistory(leagueId, history);
+        }
+        // The user's question text is their WORK: it goes back in the box.
         restoreDraft();
-        setError(err instanceof Error ? err.message : String(err));
+        setError(
+          friendlyFetchError(err, {
+            action: "Coach's answer",
+            retry: "your question is still in the box; tap Send again.",
+          }),
+        );
       } finally {
+        window.clearTimeout(timer);
         setPending(false);
       }
     },
@@ -469,6 +528,10 @@ export function CoachChat({
   }
 
   const isPanel = variant === "panel";
+  const dividerAt = conversationStartIndex(history, {
+    now: Date.now(),
+    startedAt: conversationStartedAt,
+  });
 
   return (
     <section
@@ -508,14 +571,24 @@ export function CoachChat({
             )}
           </div>
           {history.length > 0 && (
+            <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={newConversation}
+              className="inline-flex min-h-[44px] items-center px-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 hover:text-accent"
+              title="Start a new conversation. Coach stops reading the messages above."
+            >
+              New conversation
+            </button>
             <button
               type="button"
               onClick={clearChat}
-              className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 hover:text-danger"
+              className="inline-flex min-h-[44px] items-center px-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2 hover:text-danger"
               title="Clear this league's conversation"
             >
               Clear
             </button>
+            </div>
           )}
         </header>
       )}
@@ -586,8 +659,13 @@ export function CoachChat({
         >
           <ul className="space-y-3">
             {history.map((m, i) => (
+              <Fragment key={i}>
+              {i > 0 && i === dividerAt && (
+                <li className="py-1 text-center text-xs text-muted">
+                  New conversation. Coach does not read the messages above.
+                </li>
+              )}
               <li
-                key={i}
                 className={
                   m.role === "user"
                     ? "flex justify-end"
@@ -612,7 +690,13 @@ export function CoachChat({
                   <div className="mt-1 whitespace-pre-wrap">{m.content}</div>
                 </div>
               </li>
+              </Fragment>
             ))}
+            {history.length > 0 && dividerAt === history.length && !pending && (
+              <li className="py-1 text-center text-xs text-muted">
+                New conversation. Coach does not read the messages above.
+              </li>
+            )}
             {pending && (
               <li className="flex justify-start">
                 <div className="max-w-[95%] rounded-lg border border-border-soft bg-surface-2 px-3 py-2 text-sm text-muted">
@@ -686,9 +770,6 @@ export function CoachChat({
 
       {/* Input form. Sticky at bottom of panel; below content on page. */}
       <form
-        // Phones: the floating What's new / Feedback pills step aside
-        // while this input is in their band (floating-pills.ts).
-        data-floating-avoid=""
         className={
           isPanel
             ? "border-t border-border-soft px-3 py-3"
@@ -736,11 +817,19 @@ export function CoachChat({
           </button>
         </div>
         {!isPanel && history.length > 0 && (
-          <div className="mt-2 flex justify-end">
+          <div className="mt-2 flex justify-end gap-4">
+            <button
+              type="button"
+              onClick={newConversation}
+              className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2 hover:text-accent"
+              title="Start a new conversation. Coach stops reading the messages above."
+            >
+              New conversation
+            </button>
             <button
               type="button"
               onClick={clearChat}
-              className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2 hover:text-danger"
+              className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-2 hover:text-danger"
             >
               Clear conversation
             </button>
@@ -843,4 +932,35 @@ function CopyButton({ text }: { text: string }) {
       {copied ? "Copied" : "Copy"}
     </button>
   );
+}
+
+/**
+ * A reply the server saved for this question after the browser lost the
+ * connection. Coach writes every signed-in turn to chat_history; the history
+ * route returns it. Matches the newest question with this exact text, sent
+ * no earlier than a few minutes before this send (server and device clocks
+ * differ), followed by an assistant reply.
+ */
+async function recoverReply(
+  leagueId: string,
+  message: string,
+  sentAt: number,
+): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/coach/${leagueId}/history`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const { messages } = (await res.json()) as {
+      messages: Array<{ role: string; content: string; ts: number }>;
+    };
+    for (let i = messages.length - 2; i >= 0; i--) {
+      const q = messages[i];
+      const a = messages[i + 1];
+      if (q.role !== "user" || q.content.trim() !== message) continue;
+      if (q.ts < sentAt - 5 * 60_000) return null;
+      return a?.role === "assistant" && a.content.trim() ? a.content : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }

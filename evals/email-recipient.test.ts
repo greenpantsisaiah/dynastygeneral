@@ -39,10 +39,11 @@ const USER_SENDS = [
   "src/app/api/cron/weekly-brief/route.ts",
   "src/app/api/cron/game-day/route.ts",
   "src/lib/email/welcome-send.ts",
+  "src/lib/email/welcome-resend.ts",
   "src/lib/auth/signin-link.ts",
   "src/lib/email/aar-notify.ts",
 ];
-const ADMIN_SENDS = ["src/lib/ops/alert.ts", "src/lib/email/feedback-notify.ts", "src/app/api/admin/welcome-preview/route.ts"];
+const ADMIN_SENDS = ["src/lib/ops/alert.ts", "src/lib/billing/money-alert.ts", "src/lib/email/feedback-notify.ts", "src/app/api/admin/welcome-preview/route.ts"];
 function walk(dir: string, out: string[] = []): string[] {
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);

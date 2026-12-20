@@ -47,8 +47,9 @@ Rules that keep it from breaking:
 - **One backlog.** Every finding from every seat becomes an `idea` issue for the product lead, never a report. Only the product lead moves an issue to `ready`.
 - **No `ready` without acceptance criteria.** A `ready` issue states the why (which principle or user it serves), what done looks like, how QA will check it, and the test to add.
 - **Claim before you build.** Claim by adding `in-progress` and commenting the branch name, so two engineers never build the same issue. An engineer that finishes a PR pulls the next `ready` issue in the same run when there is time left.
-- **No WIP cap (removed 2026-12-07).** Isaiah, 2026-12-07: "This is not yet a performing and money-making product and I need it to move fast." The old cap (4 PRs waiting stops all new work) idled the engineer on a day with 12 `ready` issues. What protects users is the gate every PR passes (tests, real-data render, design-qa for user-facing work, reviewer), not how many PRs wait. The one ordering rule left: an engineer whose own PR is `design-qa-blocked` or `reviewer-blocked` fixes that feedback first, because a near-done PR is the fastest thing to ship. Overlap is handled by claiming, and two PRs touching the same file rebase on merge.
-- **Stale blocked PRs get parked.** A PR with no commit and no comment for 3 days (72 hours) gets one nudge comment to its owning thread naming what would unblock it; if nothing changes by the next product-lead run, the product lead adds `parked`. Removing `parked` (a new commit, or the owner asking) puts it back in the cap.
+- **No WIP cap (removed 2026-12-07).** Isaiah, 2026-12-07: "This is not yet a performing and money-making product and I need it to move fast." The old cap (4 PRs waiting stops all new work) idled the engineer on a day with 12 `ready` issues. What protects users is the gate every PR passes (tests, real-data render, design-qa for user-facing work, reviewer), not how many PRs wait. The one ordering rule left: an engineer lane finishes any blocked PR that has a fix list (its own or an orphaned one) before taking a new issue, because a near-done PR is the fastest thing to ship (`engineer.md` step 2). Overlap is handled by claiming, and two PRs touching the same file rebase on merge.
+- **Blocked PRs are finished, not parked.** A blocked PR with no commit for 24 hours is orphaned and goes to the next engineer lane run, which finishes it through a replacement PR (`engineer.md` step 2). `parked` is only for a PR that waits on Isaiah, a claims decision, or a Coach team run; the product lead names which in the label comment. A PR whose fix list is mechanical (renders, a conflict, a copy edit) is never parked. (2026-12-14: 13 PRs carrying user-visible fixes sat parked up to 11 days.)
+- **Coach PRs are scored at their head.** Coach-quality scores an open Coach PR on its next run after design-qa pass, never after another merge; with no gate comment in 24 hours the next engineer lane runs the team run (`docs/team/coach-quality/README.md`, "The Coach gate").
 - **Review on arrival.** QA and the reviewer take PRs as they arrive (the scheduled sweeps are a backstop, not the cadence): a PR marked `needs-review` gets its scorecard and verdict in the next sweep, which runs every hour or two through the day.
 - **No agent grades its own work.** QA, reviewer and evaluator always run in a separate session from the author.
 - **Isaiah's word wins.** He can add `priority:1` to any issue, or comment on it, and the next product-lead run honors it.
@@ -59,11 +60,13 @@ When Isaiah gives feedback in chat, it is never one fixer's job. The coordinator
 
 ## The activity log
 
-One issue per week labelled `activity-log`, titled `Team activity, week of <Monday date>`. Every scheduled run, including runs that found nothing to do, adds exactly one comment:
+One issue per week labelled `activity-log`, titled `Team activity, week of <Monday date>`. Every scheduled run that did work adds exactly one comment. A run that found nothing new since its last comment adds none (`docs/team/SCHEDULE.md`, "Every run starts from what changed"); the next run then looks back from the last real comment.
 
 ```
 <seat> <YYYY-MM-DD HH:MM CT>: <what it did in one line>. Links: <PRs/issues>. Next: <one line or "none">.
 ```
+
+The comment names the "since" the run used and the change it acted on, for example `QA 2026-12-08 09:47 CT: since 07:47, #530 got 2 commits and the brief sends in 21h; rescored #530 (pass), pre-send brief check on 9 rosters (pass)...`.
 
 If the current week's issue does not exist yet, the first run of the week creates it. The chief of staff reads this issue (not a pile of reports) to write the Monday brief, and the evaluator grades from the artifacts it links.
 

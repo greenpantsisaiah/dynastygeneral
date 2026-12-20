@@ -5,10 +5,13 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/welcome-brief.test.ts
  */
+import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadRealLeagueSnapshot, listRealLeagueSnapshots } from "./fixtures/real-leagues/load";
+import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot, REGULAR_SEASON_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { untaggedAppLinks } from "../src/lib/email/link-source";
+import { visibleText } from "../src/lib/email/trade-desk/lint";
 
 let passed = 0;
 let failed = 0;
@@ -120,8 +123,8 @@ async function main() {
   console.log("real leagues");
   console.error = () => {};
   console.warn = () => {};
-  for (const username of listRealLeagueSnapshots()) {
-    const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+  for (const username of [REGULAR_SEASON_PIN.username]) {
+    const snap = loadRegularSeasonSnapshot();
     const restore = installSnapshotFetch(snap);
     try {
       const unsub = "https://dynastygeneral.app/api/email/unsubscribe?u=x";
@@ -131,10 +134,12 @@ async function main() {
       });
       if ("error" in b) { check(`${username}: builds`, false, b.error); continue; }
       check(`${username}: lint clean`, b.lint.length === 0, b.lint.join(" | "));
+      check(`${username}: every app link carries src=email_welcome (#365)`, untaggedAppLinks(b.html, "https://dynastygeneral.app").length === 0 && untaggedAppLinks(b.text, "https://dynastygeneral.app").length === 0 && b.html.includes("src=email_welcome"), untaggedAppLinks(b.html, "https://dynastygeneral.app").slice(0, 3).join(" "));
       check(`${username}: characterizes every league with a read`, b.tiles.length >= Math.min(snap.leagues.length - 1, 1) && b.tiles.length > 0, `${b.tiles.length} tiles`);
       check(`${username}: shows at most ${WELCOME_TEAMS_SHOWN} rows, names the rest`, b.tiles.slice(WELCOME_TEAMS_SHOWN).every((t) => b.text.includes(t.leagueName)));
-      check(`${username}: a first call links to its /home item`, !!b.firstCall && b.html.includes(encodeURIComponent(b.firstCall.id).replace(/'/g, "&#39;")));
-      check(`${username}: subject leads with a move or the teams`, (/^First move( by .+?)? in .+?: [a-z]/.test(b.subject) || /(^Your best shot: |^)[^]*Where your \d+ teams stand$/.test(b.subject)) && !SUBJECT_BANNED_STANCES.some((st) => b.subject.includes(st)), b.subject);
+      const hasReads = b.html.includes("Ask Coach about this team");
+      check(`${username}: a first call links to its /home item (or the characterize-first reads lead)`, hasReads || !!b.firstCall && b.html.includes(encodeURIComponent(b.firstCall.id).replace(/'/g, "&#39;")));
+      check(`${username}: subject leads with a move, the lineup changes, or the teams`, (/^First move( by .+?)? in .+?: [a-z]/.test(b.subject) || /^\d+ lineup changes? this week\. First: [a-z]/.test(b.subject) || /(^Your best shot: |^)[^]*Where your \d+ teams stand$/.test(b.subject) || (hasReads && (/^Your \d+ dynasty teams: (a|two|three|four|five|six|seven|eight|nine) /.test(b.subject) || /^.+: .+, \d+(st|nd|rd|th) of \d+ in roster value$/.test(b.subject)))) && !SUBJECT_BANNED_STANCES.some((st) => b.subject.includes(st)), b.subject);
       if (b.firstCall?.kind === "trade") check(`${username}: trade subject names the league and the clock`, b.subject.includes(` in ${b.firstCall.league_name ?? "\u0000"}: `) && (!b.firstCall.deadline_label?.startsWith("Trade before ") || / by \w{3} \d{1,2}:\d{2} [AP]M CT in /.test(b.subject)) && b.subject.indexOf(" by ") < 45, b.subject);
       // One-league accounts (most signups): every league of the snapshot alone, through the signup path.
       const nfl = (await getNflState())!;
@@ -176,6 +181,72 @@ async function main() {
       restore();
     }
   }
+  // #324: a signup during the fantasy playoffs. The season verdict stands down at
+  // playoff_week_start, so a redraft or best-ball team with no standout room had no
+  // read, the email printed an empty "Where your team stands" and the lint blocked
+  // the send. Every league of the live bracket capture alone must send, name its
+  // league, and carry the bracket's own read (title odds while on the title path).
+  console.log("playoff-week signups (#324)");
+  {
+    const live = loadRealLeagueSnapshot(REGULAR_SEASON_PIN.username);
+    const restore = installSnapshotFetch(live);
+    try {
+      const nfl = (await getNflState())!;
+      const built = await buildBriefLeagues({ username: REGULAR_SEASON_PIN.username, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, logTag: "eval", now: new Date(live.captured_at), withCharacter: true });
+      const inBracket = built.leagues.filter((l) => l.playoff?.status && l.playoff.status.kind !== "unknown");
+      check("the live capture is a playoff week with brackets", inBracket.length > 0, `${inBracket.length} leagues`);
+      check("the live capture has a redraft or best-ball league", inBracket.some((l) => l.kind === "redraft" || l.kind === "best_ball"));
+      for (const one of inBracket) {
+        const tag = `playoffs / one league "${one.leagueName}" (${one.kind}, ${one.playoff!.status.kind})`;
+        const w = composeWelcomeFromLeagues({
+          username: REGULAR_SEASON_PIN.username, displayName: live.user.display_name, tier: "free", appUrl: "https://dynastygeneral.app",
+          unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?u=x", mailingAddress: "1 Sample Street, Chicago, IL",
+          leagues: [one], resultsWeek: built.resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now: new Date(live.captured_at),
+        });
+        check(`${tag}: lint clean, so the welcome sends`, w.lint.length === 0, w.lint.join(" | "));
+        check(`${tag}: one tile that names the league`, w.tiles.length === 1 && w.text.includes(one.leagueName));
+        const t = w.tiles[0];
+        const onPath = one.playoff!.status.kind === "alive" || one.playoff!.status.kind === "bye";
+        const briefTitle = one.playoff?.odds?.title_pct ?? null;
+        if (onPath && briefTitle != null) {
+          check(`${tag}: tile title odds are the brief's bracket odds`, t?.title?.pct === briefTitle, `${t?.title?.pct} vs ${briefTitle}`);
+        } else {
+          check(`${tag}: no title odds off the title path`, !t?.title, t?.title?.label);
+        }
+        check(`${tag}: no "No odds yet" in a bracket tile`, !w.html.includes("No odds yet") && !/no odds yet/i.test(w.text));
+        const k = one.playoff!.status.kind;
+        const plays = k === "alive" || k === "bye" || k === "consolation";
+        check(`${tag}: this week's game ${plays ? "is named" : "is absent (no game)"}`, plays ? !!t?.game && t.game.startsWith(one.playoff!.game!.line) : !t?.game, t?.game ?? "none");
+        const gw = one.playoff?.odds?.game_win_pct ?? null;
+        if (k === "alive" && gw != null) check(`${tag}: the game carries its printed win chance`, !!t?.game?.includes(`${fmtPct(gw)} to win this game`), t?.game ?? "none");
+        if (k === "bye") check(`${tag}: "first-round" only in round 1`, (one.playoff!.status.round <= 1) === /first-round/i.test(t?.game ?? ""), t?.game ?? "none");
+        check(`${tag}: the bye is said once`, (([t?.note ?? "", t?.game ?? ""].join(" ").match(/\bbye\b/gi)) ?? []).length <= 1, `${t?.note} / ${t?.game}`);
+        const tiles = [t?.note ?? "", t?.game ?? ""].join(" ").toLowerCase();
+        check(`${tag}: each fact once (no repeated "title race")`, (tiles.match(/title race/g) ?? []).length <= 1, tiles);
+        check(`${tag}: the intro promises only what the email holds`, (!/best and thinnest rooms/.test(w.text) || !!(t?.best || t?.thinnest)) && (!/rival to watch/.test(w.text) || /rival/i.test(w.text.split("YOUR TEAM")[1] ?? "")) && (!/first call worth making/.test(w.text) || w.text.includes("YOUR FIRST CALL")), w.text.split("\n").slice(2, 5).join(" / "));
+        check(`${tag}: no trade promise to a playoff-week signup`, !w.text.includes("trades worth trying"));
+        const rec = `${one.character?.bracket?.wins}-${one.character?.bracket?.losses}`;
+        check(`${tag}: the note carries the record`, !!t?.note && t.note.includes(rec), t?.note ?? "none");
+        // A room the note names is not printed again under it (Europa:
+        // "Best WR room in the league, thin at RB (9th of 10)" then
+        // "Strongest WR, 1st of 10. Thinnest RB, 9th of 10.").
+        const block = (w.text.split(/YOUR TEAMS?[^\n]*\n/)[1] ?? "").split("\n\n")[0];
+        for (const r of [t?.best, t?.thinnest]) {
+          if (!r) continue;
+          const n = (block.match(new RegExp(`\\b${r.position}\\b`, "g")) ?? []).length;
+          check(`${tag}: the ${r.position} room is said once in the tile`, n <= 1, block);
+        }
+        const htmlTile = visibleText(w.html);
+        for (const r of [t?.best, t?.thinnest]) {
+          if (!r || !t?.note?.includes(r.position)) continue;
+          check(`${tag}: html: no "Strongest/Thinnest ${r.position}" under a note that names it`, !new RegExp(`(Strongest|Thinnest) ${r.position},`).test(htmlTile), htmlTile.slice(0, 400));
+        }
+      }
+    } finally {
+      restore();
+    }
+  }
+
   console.error = origError;
   console.warn = origWarn;
   console.log(`\n${passed} passed, ${failed} failed`);

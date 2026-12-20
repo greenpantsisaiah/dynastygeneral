@@ -10,7 +10,8 @@ name: journeys
 #   for Automation). Without it the preview run is skipped with a notice.
 # - Nightly against production, so a journey that breaks from data alone
 #   (a new week, a deadline passing) opens an incident before a user sees it.
-# - Signed in (nightly and on demand): with the HEALTH_TOKEN secret, the
+# - Signed in (nightly, on demand, and on PR previews via the bypass
+#   secret, #593): with the HEALTH_TOKEN secret, the
 #   runner signs in as the fixed test account (/api/ops/journey-signin) and
 #   walks /home, every league page against /home's moves, and Coach typed on
 #   a phone (the launch gate, 2026-12-04).
@@ -63,6 +64,7 @@ jobs:
         env:
           DEPLOY_URL: ${{ github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
           INPUT_URL: ${{ inputs.base_url }}
+          GIT_REF: ${{ github.ref }}
           HAS_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET != '' }}
         run: |
           if [ "${{ github.event_name }}" = "deployment_status" ]; then
@@ -83,6 +85,18 @@ jobs:
                 fi ;;
             esac
             echo "base=$BASE" >> "$GITHUB_OUTPUT"
+            # Only main's code against the live site is a production check. A
+            # run dispatched against a PR preview (incident #415), or a branch's
+            # new journeys dispatched against the live site (incident #585, #588),
+            # reports to its run, never as a production incident.
+            case "${BASE%/}" in
+              https://www.dynastygeneral.app|https://dynastygeneral.app)
+                if [ "$GIT_REF" = "refs/heads/main" ]; then
+                  echo "prod=true" >> "$GITHUB_OUTPUT"
+                else
+                  echo "::notice::Branch ${GIT_REF#refs/heads/} walks its own journeys against production. Failures here are not production faults, so no incident opens."
+                fi ;;
+            esac
           fi
       - name: Walk the journeys
         if: steps.site.outputs.skip != 'true'
@@ -93,17 +107,32 @@ jobs:
           # Empty: the journey picks the username's own leagues (incident #433).
           JOURNEY_LEAGUES: ${{ inputs.leagues }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-          # Signed-in journeys (launch gate): production only, where the
-          # HEALTH_TOKEN the site checks is set. Previews run signed out.
-          HEALTH_TOKEN: ${{ github.event_name != 'deployment_status' && secrets.HEALTH_TOKEN || '' }}
+          # Paid model calls (Coach through production's Anthropic key) only on
+          # the nightly run and a manual dispatch, never on a deployment: about
+          # 100 deployments a day each asking Coach a real question spent the
+          # whole daily budget by 10 AM CT on 2026-12-15 and paused Coach and
+          # scout for real users. evals/journeys-workflow.test.ts locks it.
+          JOURNEY_MODEL_CALLS: ${{ github.event_name != 'deployment_status' && '1' || '0' }}
+          # Signed-in journeys (launch gate): nightly, dispatch and the
+          # production deployment of a main merge sign in with HEALTH_TOKEN.
+          # A PR preview signs in with the protection bypass secret, which
+          # the route accepts only when VERCEL_ENV is preview (#593). The
+          # choice keys on the deployment's environment, not the event name:
+          # deployment_status also fires for Production, and sending it the
+          # bypass secret failed every signed-in journey on every merge (#641).
+          HEALTH_TOKEN: ${{ (github.event_name != 'deployment_status' || github.event.deployment.environment == 'Production') && secrets.HEALTH_TOKEN || '' }}
+          JOURNEY_SIGNIN_TOKEN: ${{ github.event_name == 'deployment_status' && github.event.deployment.environment != 'Production' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
       - uses: actions/upload-artifact@v4
         if: always() && steps.site.outputs.skip != 'true'
         with:
           name: journeys
           path: journeys-out/
           retention-days: 14
+      - name: Say why a failed non-production run opened no incident
+        if: failure() && steps.site.outputs.base != '' && steps.site.outputs.prod != 'true'
+        run: echo "::notice::Journeys failed against ${{ steps.site.outputs.base }} from ${{ github.ref_name }}, which is not main's code on the production site, so no incident was opened. See the journeys artifact."
       - name: Open an incident when production breaks a journey
-        if: failure() && github.event_name != 'deployment_status' && steps.site.outputs.base == 'https://www.dynastygeneral.app'
+        if: failure() && steps.site.outputs.prod == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -145,6 +174,15 @@ jobs:
         run: |
           mkdir -p "$DIR"
           for f in journeys-out/league-[0-9]*.png; do [ -e "$f" ] && cp "$f" "$DIR/$LABEL-$(basename "$f")"; done || true
+      - name: Journey screenshots (every journey, phone and desktop)
+        run: |
+          # Signed-in journeys can only be seen here: a cloud session cannot
+          # sign in or download the artifact, so the shots land on the branch.
+          mkdir -p "$DIR/journeys"
+          for f in journeys-out/*-phone.png journeys-out/*-desktop.png; do
+            case "$(basename "$f")" in league-*) continue;; esac
+            [ -e "$f" ] && cp "$f" "$DIR/journeys/"
+          done || true
       - name: Capture the user's leagues live
         if: env.LABEL == 'after'
         run: npx tsx scripts/capture-real-leagues.ts "$USERNAME"
@@ -176,7 +214,7 @@ jobs:
           git diff --cached --quiet && { echo "No screenshots"; exit 0; }
           git commit -m "Screenshots: $USERNAME $LABEL ($DIR)"
           for i in 1 2 3 4; do
-            git pull --rebase origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && exit 0
+            git pull --rebase --autostash origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && exit 0
             sleep $((i * 5))
           done
           exit 1

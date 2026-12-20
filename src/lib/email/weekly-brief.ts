@@ -10,10 +10,12 @@
  */
 
 import { buildTradeDeskModel, type BriefTier, type DeskLeague } from "@/lib/email/trade-desk/model";
-import { deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
-import { lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
+import { COMPACT_STEPS, deskSubject, renderDeskHtml, renderDeskText, esc } from "@/lib/email/trade-desk/render";
+import { tagEmailLinks } from "@/lib/email/link-source";
+import { MAX_HTML_BYTES, leagueFacts, lintDecisionItems, lintTradeDesk, repeatedSentences, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { classifyLint, dropRepeatedSentences, withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { mapToken, type MapPayload } from "@/lib/strategy/build/map-image";
 import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/lib/decisions/items";
 
 /**
@@ -22,7 +24,7 @@ import { buildDecisionItems, type DecisionDigest, type DecisionItem } from "@/li
  * button) for that send went to the admin list and nobody held it
  * (src/lib/email/holds.ts), so a new template always reaches Isaiah first.
  */
-export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-05.desk-builds";
+export const WEEKLY_BRIEF_TEMPLATE_VERSION = "2026-12-18.desk-founder-reply";
 
 export type { BriefTier, DeskLeague };
 
@@ -47,11 +49,21 @@ export interface ComposedBrief {
   lint: string[];
   /** Repeated sentences cut from their later spot before the lint ran again. */
   repaired: string[];
+  /**
+   * Size steps taken so the email fits under MAX_HTML_BYTES (the plans
+   * section shortened). Not a content fault: logged without opening an incident.
+   */
+  compacted: string[];
   /** The shared decision items and digest the email was written from (/home reads the same). */
   items: DecisionItem[];
   digest: DecisionDigest;
   /** The "Worth claiming" set this email names (the same claims the brief saves for /home and Game Day). */
   claims: WaiverClaim[];
+  /**
+   * Size fallback step 5 only: the map payload the email's short link names. The send saves it under the
+   * token (mapTokenRow) BEFORE sending, so the link opens the map for a signed-out reader (#534).
+   */
+  mapToken: { token: string; payload: MapPayload } | null;
 }
 
 export function composeWeeklyBrief(args: {
@@ -95,9 +107,37 @@ export function composeWeeklyBrief(args: {
     season,
   };
   const subject = deskSubject(model);
-  let html = renderDeskHtml(r);
-  let text = renderDeskText(r);
+  // Every link into our pages carries src=email_brief (#365, tagEmailLinks).
+  // Tagged before the size check, so the size measured is the size sent.
+  const tagHtml = (h: string) => tagEmailLinks(h, args.appUrl, "email_brief", { html: true });
+  const tagText = (t: string) => tagEmailLinks(t, args.appUrl, "email_brief", { html: false });
+  let html = tagHtml(renderDeskHtml(r));
+  let text = tagText(renderDeskText(r));
+  // Size fallback: Gmail clips past ~102 KB, so the lint holds an email over
+  // MAX_HTML_BYTES. Before that hold, shorten step by step (COMPACT_STEPS:
+  // the plans section, then quiet week rows, then the map payload) so a
+  // reader with many leagues still gets the brief (2026-12-08: a 24-league
+  // reader rendered 132 KB, then 98 KB with only the plans shortened, #529).
+  // An email under the limit renders exactly as before.
+  const compacted: string[] = [];
+  let mapTokenSaved: ComposedBrief["mapToken"] = null;
+  for (const step of COMPACT_STEPS) {
+    if (Buffer.byteLength(html, "utf8") <= MAX_HTML_BYTES) break;
+    if (step.level <= 2 && !model.plans) continue;
+    if (step.level >= 4 && !model.builds) continue;
+    // Step 5 swaps the map payload for a short stored token; no signing secret, no token (the link then carries no payload).
+    if (step.level === 5 && model.builds) {
+      const token = mapToken(model.builds.map);
+      mapTokenSaved = token ? { token, payload: model.builds.map } : null;
+    }
+    const withToken = { ...r, compact: step.level, mapToken: mapTokenSaved?.token ?? null };
+    html = tagHtml(renderDeskHtml(withToken));
+    text = tagText(renderDeskText(withToken));
+    compacted.push(step.reason);
+  }
   const { items, digest } = buildDecisionItems({ model, season });
+  // Which leagues print each sentence: a fact true in two leagues is kept in both (2026-12-08, #539 to #543).
+  const facts = leagueFacts(model, items.filter((i) => i.delivery.emailed), userSuppliedNames(model));
   const runLint = () => [...lintDecisionItems(items, userSuppliedNames(model)), ...lintTradeDesk({
     model,
     html,
@@ -107,6 +147,7 @@ export function composeWeeklyBrief(args: {
     expectedLeagueIds: args.expectedLeagueIds ?? args.leagues.map((l) => l.leagueId),
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
+    facts,
   })];
   let lint = runLint();
   // A sentence that renders twice is cut from its later spot, then the lint
@@ -115,7 +156,7 @@ export function composeWeeklyBrief(args: {
   // The hidden inbox preheader repeats the subject on purpose and comes
   // first in the HTML, so it never counts: cutting the "later" copy there
   // would empty the visible hero instead (reviewer, PR #345).
-  const dups = repeatedSentences(visibleText(withoutHiddenPreheader(html)));
+  const dups = repeatedSentences(visibleText(withoutHiddenPreheader(html)), facts);
   if (dups.length) {
     const fixed = dropRepeatedSentences(html, text, dups);
     if (fixed.removed.length) {
@@ -134,14 +175,14 @@ export function composeWeeklyBrief(args: {
     html = html.replace(/<body([^>]*)>/, `<body$1><div style="background-color:#FFF4D6;color:#7A4B00;font:600 13px/1.5 sans-serif;padding:12px 16px;">${esc(staleNote)}</div>`);
     text = `${staleNote}\n\n${text}`;
   }
-  if (args.preview && lint.length > 0) {
+  if (args.preview && (lint.length > 0 || compacted.length > 0)) {
     const { block, warn } = classifyLint(lint);
-    const lines = [...block.map((l) => `Holds this email: ${l}`), ...warn.map((l) => `Sends anyway, flagged: ${l}`), ...repaired.map((l) => `Removed a repeat: ${l}`)];
+    const lines = [...block.map((l) => `Holds this email: ${l}`), ...warn.map((l) => `Sends anyway, flagged: ${l}`), ...repaired.map((l) => `Removed a repeat: ${l}`), ...compacted.map((l) => `Shortened to fit: ${l}`)];
     const banner = `<div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content check found:<br>${lines.map(esc).join("<br>")}</div>`;
     html = html.replace(/<body([^>]*)>/, `<body$1>${banner}`);
     text = `PREVIEW ONLY. The content check found:\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${text}`;
   }
-  return { subject, html, text, lint, repaired, items, digest, claims: model.claims ?? [] };
+  return { subject, html, text, lint, repaired, compacted, items, digest, claims: model.claims ?? [], mapToken: mapTokenSaved };
 }
 
 /**

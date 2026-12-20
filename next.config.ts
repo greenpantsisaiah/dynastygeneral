@@ -1,6 +1,13 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
+// Render fingerprints for the guarded emails (#696, src/lib/email/render-drift.ts):
+// computed here at build so the notice and the broadcast can tell whether the
+// code that renders an email changed between them.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { renderFingerprints } = require("./scripts/lib/render-fingerprint.cjs") as { renderFingerprints: (root: string) => Record<"weekly-brief" | "game-day", string> };
+const EMAIL_RENDER_FP = renderFingerprints(path.join(__dirname));
+
 /**
  * Security headers per security-auditor 2026-04-23 LOW finding.
  * - HSTS pins HTTPS for a year (Vercel serves HTTPS by default; this
@@ -33,11 +40,11 @@ import type { NextConfig } from "next";
  */
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://js.stripe.com https://*.vercel-insights.com",
+  "script-src 'self' 'unsafe-inline' https://js.stripe.com https://*.vercel-insights.com https://connect.facebook.net",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://api.sleeper.app https://api.fantasycalc.com https://keeptradecut.com https://api.anthropic.com https://*.supabase.co wss://*.supabase.co https://*.vercel-insights.com https://api.resend.com",
+  "connect-src 'self' https://api.sleeper.app https://api.fantasycalc.com https://keeptradecut.com https://api.anthropic.com https://*.supabase.co wss://*.supabase.co https://*.vercel-insights.com https://api.resend.com https://www.facebook.com https://connect.facebook.net",
   "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
   "object-src 'none'",
   "base-uri 'self'",
@@ -77,6 +84,11 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  env: {
+    EMAIL_RENDER_FP_WEEKLY_BRIEF: EMAIL_RENDER_FP["weekly-brief"],
+    EMAIL_RENDER_FP_GAME_DAY: EMAIL_RENDER_FP["game-day"],
+    EMAIL_RENDER_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? "",
+  },
   turbopack: {
     root: path.join(__dirname),
   },

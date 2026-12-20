@@ -7,6 +7,7 @@
  * Run: npm run test:weekly-brief
  */
 
+import { briefResultsWeek } from "../src/lib/email/build-brief";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SleeperMatchup } from "../src/lib/sleeper/schemas";
@@ -20,7 +21,7 @@ import { emailedTradeRows, overlayEmailedTrades } from "../src/lib/decisions/ema
 import type { TradeItem } from "../src/lib/decisions/items";
 import { decisionItemHref } from "../src/lib/decisions/ids";
 import { leagueHref } from "../src/lib/email/trade-desk/render";
-import { tradeBy } from "../src/lib/email/trade-desk/deadline";
+import { tradeBy, tradeByAt } from "../src/lib/email/trade-desk/deadline";
 import { resolveMailingAddress } from "../src/lib/email/mailing-address";
 import { lintDecisionItems, BANNED_SUBJECT_LEAD, withoutScorePairs } from "../src/lib/email/trade-desk/lint";
 import { inactiveRosterIds } from "../src/lib/sleeper/manager-activity";
@@ -29,10 +30,11 @@ import { briefFrom } from "../src/lib/email/sender";
 import { strategist } from "../src/lib/strategy/verdict/voices";
 import type { DeskLeague } from "../src/lib/email/trade-desk/model";
 import { briefRenderTier, composeWeeklyBrief, WEEKLY_BRIEF_TEMPLATE_VERSION } from "../src/lib/email/weekly-brief";
+import { tagEmailLinks, tagUrl, untaggedAppLinks } from "../src/lib/email/link-source";
 import { FLAGS } from "../src/lib/flags/registry";
 import { unsubscribeToken, verifyUnsubscribeToken } from "../src/lib/email/unsubscribe";
 import { owedLandingSignups, WELCOME_LAUNCHED_AT } from "../src/lib/email/welcome-send";
-import { briefSendKind, emailSendStatus, honorForce, resolveSendMode, versionDate, HOLD_LEAD_HOURS, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
+import { briefSendKind, emailSendStatus, honorForce, previewRecipients, resolveSendMode, versionDate, HOLD_LEAD_HOURS, OWNER_PREVIEW_EMAIL, SEND_NOW_WINDOW_HOURS } from "../src/lib/email/send-guard";
 import { BRIEF_CRON, GAME_DAY_CRON, GAME_DAY_WEEKDAY, nextWeeklySend } from "../src/lib/email/brief-schedule";
 import { SENTENCE_END } from "../src/lib/email/trade-desk/lint";
 import { alreadySentIds, gateFromRows, holdKind, holdUrl, inNoticeWindow, noticeKind, sendLabel, sendNowKind, sendNowUrl, slotDate, verifyHold, verifySendNow, withHoldBanner } from "../src/lib/email/holds";
@@ -76,6 +78,7 @@ function verdict(window: ContendOrSellVerdict["trade_window"] = { open: true, de
     sim,
     rosterId: ME,
     sims: 2000,
+    now: new Date("2026-11-25T18:00:00Z"),
     tradeWindow: window,
     players: [
       { player_id: "old", name: `Old Receiver${tag}`, position: "WR", age: 33, value: 35, ppg_started: 16, weeks_started: 9, replacement_ppg: 8 },
@@ -163,7 +166,7 @@ console.log("\n── zero trades and closed-only states ──");
 const zero = compose(FIXTURES.zero_trades);
 check("0 trades: says so in the headline", zero.text.includes("No trades worth trying this week."));
 check("0 trades: explains the closed leagues", zero.text.includes("past the trade deadline or best ball"));
-check("0 trades: founder ask changes", zero.text.includes("What would you want this email to tell you next Tuesday?"));
+check("0 trades: the close is the founder line, never the old survey or a reply prompt", !zero.text.includes("What would you want this email to tell you next Tuesday?") && zero.text.includes("Reply to this email. It comes straight to me.") && !/Reply (yes or no|sell or hold|fix or ride)\./.test(zero.text) && !/worth reading/i.test(zero.text));
 check("0 trades: subject is the week, not a card", zero.subject.startsWith("Week 11 is in"));
 check("closed leagues never show sell words", !/Sell now|Lean sell|Open the offer/.test(compose(FIXTURES.best_ball_only).text + compose(FIXTURES.past_deadline_only).text));
 
@@ -184,7 +187,7 @@ check("best ball shows points rank", /Jabroni \(Best ball[^)]*\): \d+(st|nd|rd|t
 console.log("\n── compliance + escaping ──");
 for (const [n, b] of [["free", free], ["pro", pro], ["none", none]] as const) {
   check(`${n}: unsubscribe + address in html and text`, b.html.includes("unsubscribe") && b.text.includes("PO Box 1, Chicago IL") && b.html.includes("PO Box 1, Chicago IL"));
-  check(`${n}: beta + reply ask`, /BETA/.test(b.html) && b.text.includes("Hit reply") && b.text.includes("Isaiah, founder"));
+  check(`${n}: beta + founder line`, /BETA/.test(b.html) && b.text.includes("Reply to this email. It comes straight to me.") && !b.text.includes("Hit reply") && b.text.includes("Isaiah, founder"));
   check(`${n}: FantasyCalc credit links fantasycalc.com in html and text (issue #360)`, b.html.includes('href="https://fantasycalc.com"') && b.text.includes("FantasyCalc (https://fantasycalc.com)"));
 }
 // Design QA 2026-12-02: the week table scrolled 6 px sideways at 390 px because
@@ -198,6 +201,20 @@ check("team names are escaped in html", !pro.html.includes("<script>Evil") );
 check("league name is escaped", pro.html.includes("Finders &amp; Keepers"));
 const nameless = compose(FIXTURES.trades, "pro", "");
 check("nameless owner: no dangling separator", !nameless.text.includes("· Week 11 is in") || nameless.text.split("\n")[2].startsWith("Week 11 is in"));
+
+console.log("\n── email link source (#365) ──");
+{
+  const tagged = compose(FIXTURES.trades, "pro", "Izzy");
+  const APP = "https://dynastygeneral.app";
+  check("every app link in the brief carries src=email_brief (html and text)", untaggedAppLinks(tagged.html, APP).length === 0 && untaggedAppLinks(tagged.text, APP).length === 0 && tagged.html.includes("src=email_brief"), [...untaggedAppLinks(tagged.html, APP), ...untaggedAppLinks(tagged.text, APP)].slice(0, 3).join(" "));
+  check("unsubscribe and image links are left alone", !/\/api\/[^"\s]*src=email_brief/.test(tagged.html));
+  check("tagUrl keeps the fragment last and joins with &amp; in html", tagUrl("https://a.app/home?item=builds#builds", "email_brief", "&amp;") === "https://a.app/home?item=builds&amp;src=email_brief#builds");
+  check("tagUrl adds ? when there is no query", tagUrl("https://a.app/leagues/1", "email_brief") === "https://a.app/leagues/1?src=email_brief");
+  check("tagUrl never double-tags", tagUrl("https://a.app/home?src=email_welcome", "email_brief") === "https://a.app/home?src=email_welcome");
+  check("text: a trailing period stays outside the link", tagEmailLinks("Open https://a.app/home.", "https://a.app", "email_brief", { html: false }) === "Open https://a.app/home?src=email_brief.");
+  check("other sites are untouched", tagEmailLinks('<a href="https://sleeper.com/x">', "https://a.app", "email_brief", { html: true }) === '<a href="https://sleeper.com/x">');
+  check("a host that only starts like ours is untouched", tagEmailLinks("https://a.apple.com/x", "https://a.app", "email_brief", { html: false }) === "https://a.apple.com/x");
+}
 
 console.log("\n── content lint catches what it should ──");
 const atName = compose(FIXTURES.trades, "pro", "someone@example.com");
@@ -218,6 +235,18 @@ const sun = new Date("2026-11-29T23:00:00Z");
 check("week final on Tuesday only when every row scored", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: matchups, now: tue }) === 11);
 check("Sunday night is not final even when every team scored", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: matchups, now: sun }) === 10);
 {
+  // The header week is the one every league has finished, never the last league read (#383 review).
+  {
+    const errs: unknown[][] = [];
+    const orig = console.error;
+    console.error = (...a: unknown[]) => { errs.push(a); };
+    const split = briefResultsWeek([13, 12, 13], 13, "t");
+    const same = briefResultsWeek([12, 12], 13, "t");
+    console.error = orig;
+    check("brief header week is the earliest finished week across leagues", split === 12 && same === 12, `${split} ${same}`);
+    check("a split across leagues logs a tagged line (opens an incident)", errs.length === 1 && String(errs[0][0]) === "[t:results-week-split]");
+    check("no leagues falls back to the week before nfl_state", briefResultsWeek([], 13) === 12);
+  }
   // An abandoned roster that scored 0.0 must not hold the whole league a week behind.
   const withZero = { ...matchups, 11: (matchups[11] ?? []).map((r, i) => (i === 0 ? { ...r, points: 0 } : r)) };
   check("week final on Tuesday even when one abandoned roster scored 0", lastCompletedWeek({ nflWeek: 11, matchupsByWeek: withZero, now: tue }) === 11);
@@ -247,18 +276,21 @@ check("template version bumped for the Trade Desk", WEEKLY_BRIEF_TEMPLATE_VERSIO
 
 
 console.log("\n── desk1 review fixes ──");
-check("trade-by: week 12 is Thanksgiving, 11:30 AM CT", tradeBy(12, "2026-09-09")?.label === "Thu Nov 26, 11:30 AM CT");
-check("trade-by: week 13 is a Thursday night", tradeBy(13, "2026-09-09")?.label === "Thu Dec 3, 7:15 PM CT");
+// #620: Sleeper's deadline week is the last week trades are allowed (a trade went through Fri Dec 11 in a
+// week-14 league), so the safe time is that week's last game day at noon CT, never its Thursday kickoff.
+check("trade-by: week 12 is its Monday, noon CT", tradeBy(12, "2026-09-09")?.label === "Mon Nov 30, 12:00 PM CT", tradeBy(12, "2026-09-09")?.label);
+check("trade-by: week 13 is its Monday, noon CT", tradeBy(13, "2026-09-09")?.label === "Mon Dec 7, 12:00 PM CT");
+check("trade-by: week 14 (Dynasty Disasters) is still ahead on Fri Dec 11 (#620)", tradeByAt(14, "2026-09-09", new Date("2026-12-11T21:00:00Z"))?.passed === false && tradeByAt(14, "2026-09-09", new Date("2026-12-14T19:00:00Z"))?.passed === true);
 check("trade-by: no deadline or no start date prints no day", tradeBy(null, "2026-09-09") === null && tradeBy(12, null) === null);
 const dated = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL" });
-check("hero names the trade-by day", dated.text.includes("1 trade worth trying before Thu Nov 26, 11:30 AM CT."), dated.text.split("\n")[3]);
-check("card chip names the trade-by day", dated.text.includes("Trade before Thu Nov 26, 11:30 AM CT"));
+check("hero names the trade-by day", dated.text.includes("1 trade worth trying before Mon Nov 30, 12:00 PM CT."), dated.text.split("\n")[3]);
+check("card chip names the trade-by day", dated.text.includes("Trade before Mon Nov 30, 12:00 PM CT"));
 check("dated brief is lint clean", dated.lint.length === 0, dated.lint.join(" | "));
-const late = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-26T20:23:00Z") });
-check("a send after the trade-by time drops that trade", !late.text.includes("before Thu Nov 26") && !late.text.includes("WORTH TRYING"), late.text.split("\n")[3]);
+const late = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-30T20:23:00Z") });
+check("a send after the trade-by time drops that trade", !late.text.includes("before Mon Nov 30") && !late.text.includes("WORTH TRYING"), late.text.split("\n")[3]);
 check("past-deadline brief is lint clean", late.lint.length === 0, late.lint.join(" | "));
 const early = composeWeeklyBrief({ ownerName: "Izzy", tier: "pro", leagues: FIXTURES.trades, resultsWeek: RESULTS_WEEK, nflWeek: 12, seasonStartDate: "2026-09-09", appUrl: "https://dynastygeneral.app", unsubscribeUrl: "https://x/u", mailingAddress: "PO Box 1, Chicago IL", sendDate: new Date("2026-11-24T13:00:00Z") });
-check("a send before the trade-by time keeps the trade", early.text.includes("1 trade worth trying before Thu Nov 26, 11:30 AM CT."));
+check("a send before the trade-by time keeps the trade", early.text.includes("1 trade worth trying before Mon Nov 30, 12:00 PM CT."));
 check("playoffs tile leads with the range label", /Playoffs: (Favorite|In the hunt|Bubble|Long shot|No chance) \(/.test(pro.text));
 check("one player per card: no other-piece line", !pro.text.includes("other piece worth moving"));
 const cardVoices = pro.text.split("\n").filter((l) => /^  (Strategist|Moneyballer|Gambler) · /.test(l));
@@ -358,7 +390,8 @@ const offerHref = card0 ? decisionItemHref("https://dynastygeneral.app", card0.i
 check("Open the offer links to the same item on /home", !!card0 && dated.text.includes(`Open the offer to`) && dated.text.includes(offerHref) && dated.html.includes(offerHref.replace(/&/g, "&amp;")), offerHref);
 check("the email no longer sends the offer to the league trade page", !dated.text.includes("/trade?username") && !dated.html.includes("/trade?username"));
 const oneClosed = compose([FIXTURES.past_deadline_only[0]]);
-check("one closed league reads singular", oneClosed.text.includes("Your 1 league is past the trade deadline") && !oneClosed.text.includes("All 1 league"));
+// One league is named, never counted ("Your 1 league", Isaiah 2026-12-15).
+check("one closed league is named, not counted", oneClosed.text.includes(`${FIXTURES.past_deadline_only[0].leagueName.trim()} is past the trade deadline`) && !/All 1 league|Your 1 league/.test(oneClosed.text), oneClosed.text.split("\n").find((x) => /past the trade deadline/.test(x)));
 
 console.log("\n── mailing address from any env var name ──");
 const SAMPLE = "1 Sample Rd., Springfield, IL 62701";
@@ -391,13 +424,17 @@ const g = (o: Partial<Parameters<typeof resolveSendMode>[0]>) =>
 check("notice went out a day ahead and nobody held: broadcast", g({}).mode === "broadcast");
 check("held: nothing sends", g({ held: true }).mode === "held");
 const noNotice = g({ noticeSentAt: null });
-check("no preview notice: preview to the reply-to inbox only, never a broadcast", noNotice.mode === "preview" && noNotice.to.join() === "owner@dg.app" && noNotice.reason.startsWith("no_preview_notice"));
+check("no preview notice: preview to the owner and the reply-to inbox, never a broadcast", noNotice.mode === "preview" && noNotice.to.join() === `${OWNER_PREVIEW_EMAIL},owner@dg.app` && noNotice.reason.startsWith("no_preview_notice"));
 const tooSoon = g({ noticeSentAt: new Date(NOW.getTime() - (HOLD_LEAD_HOURS - 1) * 3_600_000) });
 check(`notice under ${HOLD_LEAD_HOURS}h old: no broadcast yet`, tooSoon.mode === "preview" && tooSoon.reason.startsWith("preview_too_recent"));
 check(`notice exactly ${HOLD_LEAD_HOURS}h old: broadcast`, g({ noticeSentAt: new Date(NOW.getTime() - HOLD_LEAD_HOURS * 3_600_000) }).mode === "broadcast");
-check("explicit preview list wins over reply-to", (() => { const r = g({ noticeSentAt: null, previewTo: "A@x.com, b@y.com" }); return r.mode === "preview" && r.to.join() === "a@x.com,b@y.com"; })());
+check("explicit preview list wins over reply-to; the owner is always on it", (() => { const r = g({ noticeSentAt: null, previewTo: "A@x.com, b@y.com" }); return r.mode === "preview" && r.to.join() === `${OWNER_PREVIEW_EMAIL},a@x.com,b@y.com`; })());
 check("?mode=preview forces preview even when clear to send", g({ requestedMode: "preview" }).mode === "preview");
-check("no notice and no admin address refuses", g({ noticeSentAt: null, replyTo: undefined }).mode === "refuse");
+// 2026-12-05: with EMAIL_PREVIEW_TO unset, previews went to the team reply-to
+// inbox only, so the Hold button never reached Isaiah. The owner inbox needs no env var.
+check("no env addresses at all: the preview still reaches the owner", (() => { const r = g({ noticeSentAt: null, replyTo: undefined }); return r.mode === "preview" && r.to.join() === OWNER_PREVIEW_EMAIL; })());
+check("owner listed twice is one recipient", previewRecipients({ previewTo: `${OWNER_PREVIEW_EMAIL.toUpperCase()}, x@y.com`, replyTo: undefined }).join() === `${OWNER_PREVIEW_EMAIL},x@y.com`);
+check("every preview sender reads previewRecipients, none builds its own list", ["src/lib/email/welcome-send.ts", "src/app/api/admin/welcome-preview/route.ts"].every((f) => { const t = readFileSync(join(process.cwd(), f), "utf8"); return t.includes("previewRecipients(") && !/parseEmailList\(process\.env\.EMAIL_PREVIEW_TO\)/.test(t); }));
 check("the guard reads no approval env var", !/APPROVED_VERSION/.test(readFileSync(join(process.cwd(), "src/lib/email/send-guard.ts"), "utf8")));
 check("force is ignored on broadcasts", !honorForce(true, "broadcast") && honorForce(true, "preview"));
 check("a new version gets a new broadcast key (deliberate resend)", briefSendKind("wb_w12", "v1", "broadcast") !== briefSendKind("wb_w12", "v2", "broadcast"));

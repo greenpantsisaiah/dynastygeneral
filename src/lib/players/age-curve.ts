@@ -154,6 +154,16 @@ function oldShoulder(shape: AgeShape, age: number): number {
 }
 
 /**
+ * The flat peak shelf [peakLow, peakHigh] for a skill position, the
+ * years ageRetention reads 1.0. For surfaces that draw the curve (the
+ * methodology chart), so a band never gets typed twice.
+ */
+export function agePeakBand(position: SkillPosition): [number, number] {
+  const shape = AGE_SHAPES[position];
+  return [shape.peakLow, shape.peakHigh];
+}
+
+/**
  * THE CORE. Position-conditioned production-retention multiplier in
  * [floor, 1.0]. 1.0 across the flat peak shelf; smooth Gaussian
  * shoulders falling toward floorYoung (young) and floorOld (old).
@@ -182,6 +192,39 @@ export function ageRetention(
  */
 export function ageMultiplier(position: string, age: number | null): number {
   return ageRetention(position, age);
+}
+
+/**
+ * ADAPTER A' (rubrics, dynasty value). The age term on a DYNASTY value:
+ * `ageMultiplier` past the start of the peak shelf, 1.0 before it.
+ *
+ * `ageMultiplier` is a single-season production curve, so it reads a
+ * 21-year-old WR as 0.85 of peak. A dynasty value is the price of every
+ * season the player has left, and the market prior the rubric starts
+ * from (FantasyCalc) already prices the years before his peak; taking
+ * points off for youth counts age against a young player twice, the
+ * wrong way round. So a pre-peak player keeps his market price and the
+ * curve only bites from the peak shelf on (its young shoulder ends at
+ * 1.0 with zero slope, so the read stays smooth). Issue #917: Carnell
+ * Tate (21) read "Age -7.6 pts" and fell behind an IR Lamar Jackson in
+ * the Finders Keepers keeper slate.
+ */
+export function dynastyAgeMultiplier(position: string, age: number | null): number {
+  if (age == null) return 1.0;
+  const pos = position.toUpperCase();
+  if (pos === "QB" || pos === "RB" || pos === "WR" || pos === "TE") {
+    const [peakLow] = agePeakBand(pos);
+    if (age < peakLow) return 1.0;
+  }
+  return ageMultiplier(position, age);
+}
+
+/** True when `age` is before the position's peak shelf (no age term on a dynasty value). */
+export function isPrePeak(position: string, age: number | null): boolean {
+  if (age == null) return false;
+  const pos = position.toUpperCase();
+  if (pos !== "QB" && pos !== "RB" && pos !== "WR" && pos !== "TE") return false;
+  return age < agePeakBand(pos)[0];
 }
 
 // ADAPTER B + C calibration constants. Shared across positions so a
@@ -393,6 +436,15 @@ export function rookiePenalty(
  * sell-before-it-fades piece). QB/RB/WR/TE only; null for anything else or an
  * unknown age.
  */
+/**
+ * A position's peak window in whole years (the AGE_SHAPES shelf), for
+ * surfaces that draw it (the welcome's age strip). Null for K, DST, unknown.
+ */
+export function peakWindow(position: string): { lo: number; hi: number } | null {
+  const shape = AGE_SHAPES[position as SkillPosition];
+  return shape ? { lo: shape.peakLow, hi: shape.peakHigh } : null;
+}
+
 export function peakPosition(position: string, age: number | null): "early" | "peak" | "past" | null {
   const shape = AGE_SHAPES[position as SkillPosition];
   if (!shape || age == null) return null;

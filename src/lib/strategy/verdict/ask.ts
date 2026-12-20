@@ -28,6 +28,8 @@ export interface AskRung {
   age?: number | null;
   /** In the buyer's lineup last week: never asked for. */
   starter?: boolean;
+  /** A pick's original owner (its slot follows that team's finish). Never the seller (#612). */
+  from?: number;
   /**
    * A smaller second piece from the same roster when no single player lands
    * in the band ("DJ Moore plus Rome Odunze"). `value` is then the package
@@ -146,6 +148,10 @@ export function buildAskLadder(args: {
  * offerablePieces filters by it for the buy side.
  */
 export const FAIR_BAND = 0.15;
+/** The value gap inside which two pieces read "about even" (FAIR_BAND of the larger side's value). Waiver claims use it as part of their minimum gain. */
+export function evenGap(value: number): number {
+  return value * FAIR_BAND;
+}
 
 /** Sleeper statuses that keep a player off the field now (no redraft value). */
 export const UNAVAILABLE_STATUSES = new Set(["Out", "IR", "PUP", "Suspended", "COV", "NA"]);
@@ -197,8 +203,21 @@ export function offerablePieces(args: {
 /**
  * How an offer sits against the target's value, in the words the trade
  * cards use: "about even" inside +/-5%, else the gap in percent.
+ *
+ * `side` says who made the offer. "outgoing" (default): the user offers
+ * `giveValue` for a target worth `targetValue`; the gap is against the
+ * target and a short offer reads "expect a counter". "incoming": another
+ * manager offered it, so the user sends `giveValue` and receives
+ * `targetValue`; the gap is against what the user sends (the pasted-offer
+ * check's "+36%") and no counter is implied, because the user decides.
  */
-export function offerFairness(giveValue: number, targetValue: number): string {
+export function offerFairness(giveValue: number, targetValue: number, side: "outgoing" | "incoming" = "outgoing"): string {
+  if (side === "incoming") {
+    if (!(giveValue > 0)) return "";
+    const pct = Math.round(((targetValue - giveValue) / giveValue) * 100);
+    if (Math.abs(pct) <= 5) return "about even by the engine's trade values";
+    return pct > 0 ? `you receive ${pct}% more than you send by the engine's trade values` : `you receive ${-pct}% less than you send by the engine's trade values`;
+  }
   if (!(targetValue > 0)) return "";
   const pct = Math.round(((giveValue - targetValue) / targetValue) * 100);
   if (Math.abs(pct) <= 5) return "about even by the engine's trade values";

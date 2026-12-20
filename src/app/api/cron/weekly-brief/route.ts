@@ -29,6 +29,13 @@
  * Content findings: only BLOCK holds a person's email (lint-policy.ts).
  * Runs hourly on Tuesday (vercel.json) with a time budget, so a run that
  * cannot finish leaves the rest to the next hour; idempotent per week.
+ *
+ * After the regular season (nfl_state season_type "post" or "off", issue
+ * #264) the same cron sends the offseason brief (offseason-brief.ts) under
+ * its own template version, keyed per send date. A person whose leagues all
+ * reset (redraft, best ball) gets it once a season; dynasty and keeper
+ * managers get it every Tuesday. Only "pre" (no league set yet) stays dark,
+ * and an unreadable NFL state logs [cron:weekly-brief:skipped] (an incident).
  */
 
 import { withCronIncidents } from "@/lib/ops/incidents";
@@ -42,16 +49,23 @@ import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { briefFrom } from "@/lib/email/sender";
 import { effectiveTier } from "@/lib/auth/session";
 import { WEEKLY_BRIEF_TEMPLATE_VERSION, briefRenderTier, composeWeeklyBrief, type DeskLeague } from "@/lib/email/weekly-brief";
+import { OFFSEASON_BRIEF_TEMPLATE_VERSION, composeOffseasonBrief, isOffseasonType } from "@/lib/email/offseason-brief";
 import { briefSendKind, honorForce, resolveSendMode } from "@/lib/email/send-guard";
-import { claimSend } from "@/lib/email/send-claim";
+import { claimSend, recordHeld } from "@/lib/email/send-claim";
+import { loadHeldWithoutSend } from "@/lib/email/held-ledger";
 import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
+import { checkRenderDrift, recordRenderStamp, type RenderDrift } from "@/lib/email/render-drift";
 import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
-import { emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
+import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
+import { mapTokenRow, emailedTradeRows, loadPreviousEmailedTrades, loadPreviousGameDayCalls, saveEmailedTrades } from "@/lib/decisions/emailed";
 import { briefItemRows } from "@/lib/decisions/emailed-calls";
+import { markForAudience } from "@/lib/email/audience";
+import { loadAudiencePlan } from "@/lib/email/audience-load";
+import { siteOrigin } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -100,7 +114,7 @@ async function handleCron(request: Request): Promise<Response> {
       { status: 503 },
     );
   }
-  if (!dry && !unsubscribeUrl("https://x", "preflight")) {
+  if (!dry && !unsubscribeUrl("https://x", "preflight", "weekly_brief")) {
     console.warn("[cron:weekly-brief:exit] unsubscribe_secret_unconfigured");
     return NextResponse.json({ ok: false, error: "unsubscribe_secret_unconfigured" }, { status: 503 });
   }
@@ -111,7 +125,26 @@ async function handleCron(request: Request): Promise<Response> {
   // that window there is nothing to preview yet.
   if (notice && !inNoticeWindow(BRIEF_CRON, new Date())) return NextResponse.json({ ok: true, note: "outside_notice_window" });
   const now = new Date();
-  const slot: SendSlot = { email: "weekly-brief", version: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slotDate(BRIEF_CRON, now) };
+  // The season decides which brief this run sends, so it is read before the
+  // send gate: the notice and the broadcast must agree on the template.
+  let nflError: string | null = null;
+  const nfl = await getNflState().catch((err: unknown) => {
+    nflError = err instanceof Error ? err.message : String(err);
+    return null;
+  });
+  if (!nfl) {
+    // A scheduled send that silently does nothing is how #264 hid: always an incident.
+    console.error("[cron:weekly-brief:skipped]", "nfl_state_unreadable", nflError);
+    return NextResponse.json({ ok: false, error: "nfl_state_unreadable" }, { status: 503 });
+  }
+  const offseason = isOffseasonType(nfl.season_type);
+  if (!offseason && (nfl.season_type !== "regular" || !nfl.week)) {
+    // Preseason: leagues for the new season are not set yet. Expected, not an incident.
+    console.warn("[cron:weekly-brief:exit] preseason", nfl.season_type, nfl.week);
+    return NextResponse.json({ ok: true, note: "preseason" });
+  }
+  const templateVersion = offseason ? OFFSEASON_BRIEF_TEMPLATE_VERSION : WEEKLY_BRIEF_TEMPLATE_VERSION;
+  const slot: SendSlot = { email: "weekly-brief", version: templateVersion, slot: slotDate(BRIEF_CRON, now) };
   const admin = getAdminClient();
   let gate;
   try {
@@ -121,7 +154,7 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "send_gate_unreadable" }, { status: 503 });
   }
   const guard = resolveSendMode({
-    templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION,
+    templateVersion,
     previewTo: process.env.EMAIL_PREVIEW_TO,
     replyTo,
     requestedMode,
@@ -130,10 +163,10 @@ async function handleCron(request: Request): Promise<Response> {
     sendNowAt: gate.sendNowAt,
     now,
   });
-  console.log("[cron:weekly-brief:guard]", JSON.stringify({ ...guard, template: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slot.slot }));
+  console.log("[cron:weekly-brief:guard]", JSON.stringify({ ...guard, template: templateVersion, offseason, slot: slot.slot }));
   if (guard.mode === "held" && !audit) {
     console.info("[email:held]", "weekly-brief", slot.version, slot.slot);
-    return NextResponse.json({ ok: true, mode: "held", template: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: slot.slot });
+    return NextResponse.json({ ok: true, mode: "held", template: templateVersion, slot: slot.slot });
   }
   // A scheduled run that cannot broadcast is an incident: users get nothing this week.
   if (guard.mode === "preview" && requestedMode !== "preview" && !dry) console.error("[email:preview-only]", "weekly-brief", guard.reason);
@@ -141,19 +174,18 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
   const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  // A broadcast checks that the code rendering it is the code its preview used (#696). It never blocks the send.
+  const renderDrift: RenderDrift | null = guard.mode === "broadcast" && !notice && !audit ? await checkRenderDrift(admin, "weekly-brief", slot) : null;
+  const appUrl = siteOrigin();
   const from = briefFrom();
 
-  const nfl = await getNflState();
-  if (!nfl || nfl.season_type !== "regular" || !nfl.week) {
-    console.warn("[cron:weekly-brief:exit] not_regular_season", nfl?.season_type, nfl?.week);
-    return NextResponse.json({ ok: true, note: "not_regular_season" });
-  }
-  const weekKind = `${WEEKLY_BRIEF_LIST}_${nfl.season}_w${nfl.week}`;
+  // Offseason sends are keyed by send date: there is no NFL week to key on.
+  const offseasonPrefix = `${WEEKLY_BRIEF_LIST}_${nfl.season}_off`;
+  const weekKind = offseason ? `${offseasonPrefix}_${slot.slot}` : `${WEEKLY_BRIEF_LIST}_${nfl.season}_w${nfl.week}`;
   // Previews log under their own kind so they never mark the real send done.
   const sendMode = preview ? "preview" : "broadcast";
   // The notice run logs under the notice kind: that row is what lets Tuesday broadcast.
-  const sendKind = notice ? noticeKind(slot) : briefSendKind(weekKind, WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode);
+  const sendKind = notice ? noticeKind(slot) : briefSendKind(weekKind, templateVersion, sendMode);
   const forceResend = honorForce(force, sendMode);
 
   const { data: profiles, error } = await admin
@@ -171,10 +203,10 @@ async function handleCron(request: Request): Promise<Response> {
       .select("user_id, kind, status, sent_at")
       .in("user_id", ids)
       .eq("league_id", OPT_OUT.league_id)
-      .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), sendKind]),
+      .in("kind", [...optOutKinds("weekly_brief"), sendKind]),
   ]);
   const tierBy = new Map((subs ?? []).map((s) => [s.user_id as string, effectiveTier(s)]));
-  const optedOut = new Set((marks ?? []).filter((m) => m.kind !== sendKind).map((m) => m.user_id as string));
+  const optedOut = optedOutUsers((marks ?? []) as Array<{ user_id: string; kind: string }>, "weekly_brief");
   const doneThisWeek = alreadySentIds((marks ?? []) as Array<{ user_id: string; kind: string; status: string; sent_at: string | null }>, { kind: sendKind, notice, slot, force: forceResend });
   // One brief per person per week, under ANY template version (2026-12-02
   // audit): a fix merged mid-week must never re-mail someone who already
@@ -194,9 +226,36 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of weekGuard((weekRows ?? []).map((r) => ({ user_id: r.user_id as string, kind: r.kind as string })), weekPrefix, "broadcast").sentUsers) doneThisWeek.add(u);
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: WEEKLY_BRIEF_TEMPLATE_VERSION, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
+  // Redraft and best ball leagues reset, so a person with only those gets the
+  // offseason brief once a season (the wrap), not every Tuesday.
+  const hadOffseasonBrief = new Set<string>();
+  if (offseason && sendMode === "broadcast" && !notice && ids.length) {
+    const { data: offRows, error: offErr } = await admin
+      .from("notifications")
+      .select("user_id")
+      .in("user_id", ids)
+      .eq("status", "sent")
+      .like("kind", `${offseasonPrefix.replace(/_/g, "\\_")}\\_%`);
+    if (offErr) {
+      console.error("[cron:weekly-brief:offseason-check]", offErr.message);
+      return NextResponse.json({ ok: false, error: "offseason_check_failed" }, { status: 500 });
+    }
+    for (const r of offRows ?? []) hadOffseasonBrief.add(r.user_id as string);
+  }
+  let offseasonNoLeagues = 0;
+
+  // Test accounts are marked and duplicates skipped (audience.ts, 2026-12-08).
+  let audience: Awaited<ReturnType<typeof loadAudiencePlan>>;
+  try {
+    audience = await loadAudiencePlan(admin, (profiles ?? []).map((p) => ({ id: p.id as string, sleeper_username: (p.sleeper_username as string | null) ?? null })));
+  } catch (err) {
+    console.error("[cron:weekly-brief:audience]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
+  }
+
+  const result = { ok: true, dry, mode: guard.mode, render_drift: renderDrift, template: templateVersion, offseason, wrap_done: 0, duplicate: 0, test_accounts: 0, not_admin: 0, lint_blocked: 0, lint_warned: 0, lint_repaired: 0, compacted: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per recipient, no email addresses. */
-  const auditRows: Array<{ user: string; status: "would_send" | "would_send_flagged" | "held" | "already_sent" | "deferred"; block: string[]; warn: string[]; repaired: string[]; leagues: number }> = [];
+  const auditRows: Array<{ user: string; status: "would_send" | "would_send_flagged" | "held" | "already_sent" | "deferred"; block: string[]; warn: string[]; repaired: string[]; compacted: string[]; leagues: number }> = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
 
@@ -226,21 +285,15 @@ async function handleCron(request: Request): Promise<Response> {
     }
     if (Date.now() - started > TIME_BUDGET_MS) {
       result.deferred++;
-      if (audit) auditRows.push({ user: auditUser, status: "deferred", block: [], warn: [], repaired: [], leagues: 0 });
+      if (audit) auditRows.push({ user: auditUser, status: "deferred", block: [], warn: [], repaired: [], compacted: [], leagues: 0 });
       return;
     }
-    const unsub = unsubscribeUrl(appUrl, userId);
+    const unsub = unsubscribeUrl(appUrl, userId, "weekly_brief");
     if (!unsub) {
       unsubscribeUnconfigured = true;
       return;
     }
-    let email: string | null = null;
-    try {
-      const { data } = await admin.auth.admin.getUserById(userId);
-      email = data?.user?.email ?? null;
-    } catch (err) {
-      console.error("[cron:weekly-brief:auth]", userId, err instanceof Error ? err.message : err);
-    }
+    const email = audience.emails.get(userId) ?? null;
     if (!email) {
       result.skipped++;
       return;
@@ -253,23 +306,48 @@ async function handleCron(request: Request): Promise<Response> {
       result.not_admin++;
       return;
     }
+    const plan = audience.plan.get(userId);
+    // A second account reading the same Sleeper user into the same inbox
+    // (or a test account on a customer's Sleeper user) repeats a real email.
+    if (plan?.duplicateOf && !preview && !notice) {
+      result.duplicate++;
+      return;
+    }
     result.eligible++;
     // Beta: everyone gets the full brief until the free/Pro split is switched on.
     const tier = briefRenderTier(tierBy.get(userId) ?? "free", flagOn("brief_pro_split", userId));
     const username = (profile.sleeper_username as string | null) ?? null;
     let leagues: DeskLeague[] = [];
-    let resultsWeek = nfl.week - 1;
+    let resultsWeek = (nfl.week ?? 0) - 1;
     if (username) {
       try {
-        const lastCalls = await loadPreviousEmailedTrades(admin, userId, new Date());
-        const lastGameDayCalls = await loadPreviousGameDayCalls(admin, userId, new Date());
-        ({ leagues, resultsWeek } = await buildBriefLeagues({ username, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, logTag: "cron:weekly-brief", lastCalls, lastGameDayCalls }));
+        const lastCalls = offseason ? [] : await loadPreviousEmailedTrades(admin, userId, new Date());
+        const lastGameDayCalls = offseason ? [] : await loadPreviousGameDayCalls(admin, userId, new Date());
+        ({ leagues, resultsWeek } = await buildBriefLeagues({ username, season: nfl.season, nflWeek: nfl.week ?? 0, seasonType: nfl.season_type, logTag: "cron:weekly-brief", lastCalls, lastGameDayCalls }));
       } catch (err) {
         console.error("[cron:weekly-brief:sleeper]", userId, err instanceof Error ? err.message : err);
       }
     }
+    if (offseason) {
+      if (leagues.length === 0) offseasonNoLeagues++;
+      // Nothing changes week to week in a league that resets: one wrap a season.
+      if (hadOffseasonBrief.has(userId) && !leagues.some((l) => l.kind === "dynasty" || l.kind === "keeper")) {
+        result.wrap_done++;
+        return;
+      }
+    }
     const sendStart = new Date();
-    const brief = composeWeeklyBrief({
+    const brief = offseason
+      ? composeOffseasonBrief({
+          ownerName: briefOwnerName(profile.display_name as string | null, username),
+          sleeperUsername: username,
+          leagues,
+          appUrl,
+          unsubscribeUrl: unsub,
+          mailingAddress: mailingAddress ?? "",
+          sendDate: sendStart,
+        })
+      : composeWeeklyBrief({
       // display_name holds the email for email signups: never greet with an address.
       ownerName: briefOwnerName(profile.display_name as string | null, username),
       sleeperUsername: username,
@@ -300,6 +378,7 @@ async function handleCron(request: Request): Promise<Response> {
         block: verdict.block,
         warn: verdict.warn,
         repaired: brief.repaired,
+        compacted: brief.compacted,
         leagues: leagues.length,
       });
       if (verdict.block.length) {
@@ -307,16 +386,24 @@ async function handleCron(request: Request): Promise<Response> {
         for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
       } else if (verdict.warn.length) result.lint_warned++;
       if (brief.repaired.length) result.lint_repaired++;
+      if (brief.compacted.length) result.compacted++;
       return;
     }
     if (brief.repaired.length) {
       result.lint_repaired++;
       console.error("[email:lint-repaired]", "weekly-brief", userId, JSON.stringify(brief.repaired));
     }
+    // A size step is the fallback working, not a fault: info, no incident.
+    if (brief.compacted.length) {
+      result.compacted++;
+      console.info("[email:compacted]", "weekly-brief", userId, JSON.stringify(brief.compacted));
+    }
     if (!preview && verdict.block.length > 0) {
       result.lint_blocked++;
       for (const r of verdict.block) result.lint_reasons[r] = (result.lint_reasons[r] ?? 0) + 1;
       console.error("[cron:weekly-brief:lint]", userId, JSON.stringify(verdict.block));
+      // The ledger keeps the hold, so this person never goes missing (held-ledger.ts).
+      if (!dry && !notice) await recordHeld(admin, userId, sendKind, verdict.block);
       return;
     }
     if (!preview && verdict.warn.length > 0) {
@@ -340,18 +427,30 @@ async function handleCron(request: Request): Promise<Response> {
         return;
       }
     }
+    // Last check before the send: a list that is off never gets mail (issue #371).
+    if (!sendAllowed({ userId, list: "weekly_brief", optedOut })) {
+      result.skipped++;
+      return;
+    }
     const hold = notice ? holdUrl(appUrl, userId, slot) : null;
     const sendNow = notice ? sendNowUrl(appUrl, userId, slot) : null;
     const body = hold
-      ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Monday night's game and the odds refresh when it sends." })
+      ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: slot.version, when: sendLabel(slot.slot, BRIEF_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: offseason ? "Plans, picks and values refresh when it sends." : "Monday night's game and the odds refresh when it sends." })
       : { html: brief.html, text: brief.text };
+    const marked = markForAudience({ subject: brief.subject, ...body }, { audience: plan?.audience ?? "customer", email, sleeperUsername: username });
+    if (plan?.audience === "test") result.test_accounts++;
+    // Size fallback step 5 (#534): the link carries a short token, so the map
+    // it opens is saved BEFORE the send (a failed save logs and incidents).
+    if (brief.mapToken) {
+      await saveEmailedTrades(admin, [mapTokenRow({ userId, token: brief.mapToken.token, payload: brief.mapToken.payload, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt: new Date() })], "[build-map:token-save]");
+    }
     const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from,
       to: email,
       replyTo,
-      subject: preview ? `[Preview] ${brief.subject}` : brief.subject,
-      html: body.html,
-      text: body.text,
+      subject: preview ? `[Preview] ${marked.subject}` : marked.subject,
+      html: marked.html,
+      text: marked.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     }));
     const { error: markErr } = await admin.from("notifications").upsert(
@@ -366,12 +465,14 @@ async function handleCron(request: Request): Promise<Response> {
       { onConflict: "user_id,league_id,kind" },
     );
     if (markErr) console.error("[cron:weekly-brief:mark]", userId, markErr.message);
+    // The preview Isaiah sees is the render the broadcast is checked against (#696).
+    if (notice && !sendErr && !dry) await recordRenderStamp(admin, userId, "weekly-brief", slot);
     // The app shows these trades exactly as emailed until their trade-by
     // time (decisions/emailed.ts). Best-effort; never fails the send.
-    if (!sendErr) {
+    if (!sendErr && !offseason) {
       await saveEmailedTrades(admin, [
-        ...emailedTradeRows({ userId, items: brief.items, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt }),
-        ...briefItemRows({ userId, items: brief.items, templateVersion: WEEKLY_BRIEF_TEMPLATE_VERSION, sendMode: preview ? "preview" : "broadcast", sentAt }),
+        ...emailedTradeRows({ userId, items: brief.items, templateVersion, sendMode: preview ? "preview" : "broadcast", sentAt }),
+        ...briefItemRows({ userId, items: brief.items, templateVersion, sendMode: preview ? "preview" : "broadcast", sentAt }),
       ]);
     }
     if (sendErr) {
@@ -400,9 +501,23 @@ async function handleCron(request: Request): Promise<Response> {
   }
   // One summary line per run so the Vercel log answers "why zero sent"
   // (flag_off = override not live, skipped = opted out / already sent).
+  // Every eligible person with no league after the season: Sleeper's season
+  // rolled over before our league read did. Users would get an empty brief.
+  if (offseason && result.eligible > 0 && offseasonNoLeagues === result.eligible) {
+    console.error("[cron:weekly-brief:offseason-empty]", JSON.stringify({ season: nfl.season, season_type: nfl.season_type, eligible: result.eligible }));
+  }
   console.log("[cron:weekly-brief:result]", JSON.stringify({ ...result, profiles: (profiles ?? []).length, from }));
   if (audit) return NextResponse.json({ ...result, audit: auditRows.sort((a, b) => a.user.localeCompare(b.user)) });
-  return NextResponse.json(result);
+  // Everyone held this week whose brief still has not gone out (this run or an earlier one).
+  let heldWithoutSend: Array<{ user: string; reasons: string[] }> | null = null;
+  if (!dry && !preview && !notice) {
+    try {
+      heldWithoutSend = (await loadHeldWithoutSend(admin, `${weekKind}_`)).map((h) => ({ user: h.username ?? `account ${h.user_id.slice(0, 8)}`, reasons: h.reasons }));
+    } catch (err) {
+      console.error("[cron:weekly-brief:held-ledger]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    }
+  }
+  return NextResponse.json({ ...result, held_without_send: heldWithoutSend });
 }
 
 // A throw or 5xx records a cron incident; a clean run stamps the heartbeat

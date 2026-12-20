@@ -71,6 +71,23 @@ export type InflectionComparator = {
   story: "a" | "b";
 };
 
+// What a rookie has actually done this season, from the canonical season
+// stats (buildOpportunityProfile / describeRole). Voice A, numbers with units.
+export type RookieSeasonRead = {
+  games_played: number;
+  // "Averaging 11.2 PPR points a game over 9 games; 62% snaps, 5.1 tgt/g."
+  // Or "No games played this season yet." when he has not appeared.
+  line: string;
+  // "3rd of 14 rookie WRs in PPR points a game", when the rookie pool allows.
+  rank_line: string | null;
+  // The preseason odds, kept only as provenance ("Preseason read: ...").
+  preseason_read: string;
+  // The split once this season's production is counted ("Read now, counting
+  // his season: ..."), or null when he has no rank among this league's
+  // rookies yet. `p_story_a` on the resolution is this read.
+  current_read: string | null;
+};
+
 // One inflection window resolution for a player at decision time.
 export type InflectionResolution = {
   // The window type. Stable IDs for cross-system reference.
@@ -85,9 +102,18 @@ export type InflectionResolution = {
   story_a_label: string; // e.g., "Continued bellcow"
   story_b_label: string; // e.g., "Cliff"
   // Heuristic probabilities (Phase 1). Phase 2 will replace with fitted
-  // logistic-regression posteriors. Always sum to 1.0 (rounded).
-  p_story_a: number;
-  p_story_b: number;
+  // logistic-regression posteriors. Always sum to 1.0 (rounded). Null on a
+  // rookie whose season is decided (no games left): the outcome is a fact
+  // the card states in words, never odds (#797), so no surface or Coach
+  // can print one.
+  p_story_a: number | null;
+  p_story_b: number | null;
+  // True on a rookie card whose season is decided (`productionSplit`
+  // decided). The read is `in_season_read.current_read`, in words.
+  season_decided?: boolean;
+  // True on a rookie card that can still reach 3 games but is short at his
+  // pace: no odds, the card states what he needs (`seasonShortRead`).
+  season_short?: boolean;
   // Calibration honesty fields. Tells the user how confident we are in
   // the bifurcation itself, not just the call.
   confidence_summary: {
@@ -113,8 +139,15 @@ export type InflectionResolution = {
   };
   // The K signals (typically 3-7) that distinguish A from B at this window.
   signals: InflectionSignal[];
+  // Rookie cards only, set once the NFL regular season is under way. The
+  // card leads with what the rookie has done; p_story_a / p_story_b are then
+  // the PRESEASON read and print only behind provenance (issue #650).
+  in_season_read?: RookieSeasonRead;
   // 2-3 comparators per story.
   comparators: InflectionComparator[];
+  // Who the examples are for, in reader words ("Day 2 rookie WRs"). A
+  // panel that points to another card's examples names this group.
+  comparator_group?: string;
   // Plain-English summary the LLM and UI lead with.
   // "Player X is in the aging-RB cliff window. The model leans Story B
   // (cliff) at 65% based on signals X, Y. The user should decide..."
@@ -159,6 +192,11 @@ export type InflectionInputs = {
   // (buildOpportunitySignal). Null when no prior-season usage is available.
   prev_season_opportunity: OpportunityProfile | null;
   prev_prev_season_opportunity: OpportunityProfile | null;
+  // WR only: finish among NFL WRs by PPR points for the same two seasons
+  // (wrFinishRanker). Only a top-12 finish (a WR1 season) gets the
+  // "Continued WR1 production" story (issue #722). Absent or null = unknown.
+  prev_season_wr_finish?: number | null;
+  prev_prev_season_wr_finish?: number | null;
   // Roster signals. The set of player_ids on the same team at the same
   // position, with their ages and years_exp, lets us detect "team drafted
   // a backup RB" or "rookie inheriting a crowded WR room."
@@ -168,11 +206,54 @@ export type InflectionInputs = {
     years_exp: number | null;
     is_rookie: boolean;
   }>;
+  // The NFL room from Sleeper's depth charts (same team, same position,
+  // every player with a depth slot, rostered in this league or not). The
+  // rookie card counts established players ahead of him from this, so one
+  // rookie reads one room in every league (#797). Absent = fall back to
+  // same_team_same_position.
+  nfl_room?: Array<{
+    player_id: string;
+    years_exp: number | null;
+    depth_chart_order?: number | null;
+    injury_status?: string | null;
+    status?: string | null;
+  }> | null;
+  // His own slot on that depth chart; the room counts only players ahead of
+  // him (lower order) who can play (design-qa on #933). Null when unlisted.
+  nfl_depth_order?: number | null;
   // Draft pick number (overall, 1-262) when available. Surfaces draft
   // capital for rookies.
   draft_pick_overall: number | null;
+  // This season's read once the NFL regular season is under way (rookie
+  // cards). Absent in the offseason and preseason.
+  rookie_season?: {
+    games_played: number;
+    ppg: number | null;
+    scoring_label: "PPR" | "half-PPR" | "standard";
+    role_line: string;
+    rank_line: string | null;
+    // His place among this league's rostered rookies at his position by
+    // points a game (1 = best), and how many there are. Null when the pool
+    // is under MIN_ROOKIES_FOR_RANK.
+    rank?: number | null;
+    of?: number | null;
+    // Share of his team's snaps in the games he played, this season.
+    snap_share_in_games?: number | null;
+    // The startable line at his position in this league (`startableLines`):
+    // points a game of the last rostered starter, and which one that is.
+    line_ppg?: number | null;
+    line_slots?: number | null;
+    // Regular-season games he has left (gamesLeftThisSeason), a rate.
+    games_left?: number | null;
+    // Regular-season weeks he can still play (weeksLeftThisSeason); decides
+    // whether 3 games are still reachable.
+    weeks_left?: number | null;
+  } | null;
   // Compounding-news count (RB-specific signal we already extract). Used
   // as a partial proxy for "new role uncertainty." More-developed
   // injury-history signal is queued for v2.
   compounding_news_count: number | null;
+  // Sleeper injury_status (Out, IR, PUP, ...) for the rookie card's
+  // no-games line. Null or absent when healthy.
+  injury_status?: string | null;
 };

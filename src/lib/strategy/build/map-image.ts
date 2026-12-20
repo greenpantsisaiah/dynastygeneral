@@ -50,20 +50,58 @@ export function signedMapQuery(p: MapPayload, key = secret()): string | null {
   return `d=${d}&s=${sign(d, key)}`;
 }
 
-/** Verify and parse; null on a bad signature or a malformed payload. */
-export function readMapQuery(d: string | null, s: string | null, key = secret()): MapPayload | null {
-  if (!d || !s || !key || d.length > 20000) return null;
+/** Why a map query was refused, so a refusal in production names its cause (incident #533). */
+export type MapRejectReason = "missing" | "no_key" | "too_long" | "signature" | "json" | "shape" | "too_many_points" | "other_point" | "my_point";
+
+/** Verify and parse, with the reason on a refusal. */
+export function readMapQueryWhy(d: string | null, s: string | null, key = secret()): { payload: MapPayload } | { reason: MapRejectReason } {
+  if (!d || !s) return { reason: "missing" };
+  if (!key) return { reason: "no_key" };
+  if (d.length > 20000) return { reason: "too_long" };
   const want = Buffer.from(sign(d, key));
   const got = Buffer.from(s);
-  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return { reason: "signature" };
+  let p: MapPayload;
   try {
-    const p = JSON.parse(Buffer.from(d, "base64url").toString("utf8")) as MapPayload;
-    const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
-    if (!Array.isArray(p.o) || !Array.isArray(p.m) || p.o.length + p.m.length > MAP_MAX_POINTS) return null;
-    if (!p.o.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]))) return null;
-    if (!p.m.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]) && num(x[2]) && typeof x[3] === "string" && x[3].length <= LABEL_MAX && typeof x[4] === "string" && x[4].length <= LINE_MAX && typeof x[5] === "string" && !!unpackRooms(x[5]))) return null;
-    return p;
+    p = JSON.parse(Buffer.from(d, "base64url").toString("utf8")) as MapPayload;
   } catch {
-    return null;
+    return { reason: "json" };
   }
+  const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+  if (!p || !Array.isArray(p.o) || !Array.isArray(p.m)) return { reason: "shape" };
+  if (p.o.length + p.m.length > MAP_MAX_POINTS) return { reason: "too_many_points" };
+  if (!p.o.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]))) return { reason: "other_point" };
+  if (!p.m.every((x) => Array.isArray(x) && num(x[0]) && num(x[1]) && num(x[2]) && typeof x[3] === "string" && x[3].length <= LABEL_MAX && typeof x[4] === "string" && x[4].length <= LINE_MAX && typeof x[5] === "string" && !!unpackRooms(x[5]))) return { reason: "my_point" };
+  return { payload: p };
+}
+
+/** Verify and parse; null on a bad signature or a malformed payload. */
+export function readMapQuery(d: string | null, s: string | null, key = secret()): MapPayload | null {
+  const r = readMapQueryWhy(d, s, key);
+  return "payload" in r ? r.payload : null;
+}
+
+/**
+ * A short token for a map payload (size fallback step 5, #534). The long signed
+ * link carries the payload in the URL and prints three times; the token names a
+ * stored copy instead. It is content-addressed: an HMAC of the payload under the
+ * email secret, so the same payload always gets the same token (a re-composed
+ * brief never orphans a row), the id cannot be guessed without the secret, and a
+ * stored row is checked against its token before it is drawn.
+ */
+export const MAP_TOKEN_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+export function mapToken(p: MapPayload, key = secret()): string | null {
+  if (!key) return null;
+  const d = Buffer.from(JSON.stringify(p)).toString("base64url");
+  return createHmac("sha256", `build-map-token:${key}`).update(d).digest("base64url").slice(0, 22);
+}
+/** The item id the token's payload is stored under (emailed_decision_items, kind "build_map"). */
+export const mapTokenItemId = (token: string) => `buildmap:${token}`;
+/** True when `p` is the payload this token names (the stored row is read back and checked before it is drawn). */
+export function mapTokenMatches(token: string, p: MapPayload, key = secret()): boolean {
+  if (!MAP_TOKEN_PATTERN.test(token)) return false;
+  const want = mapToken(p, key);
+  if (!want) return false;
+  const a = Buffer.from(want), b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
 }

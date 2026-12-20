@@ -17,8 +17,8 @@ All faults land in one deduped incident log (`src/lib/ops/incidents.ts`, Upstash
 
 | Source | How it is captured |
 |---|---|
-| `server_error` | `onRequestError` in `src/instrumentation.ts` (every uncaught server error, by route) |
-| `logged_error` | Every tagged `console.error("[stage]", err)`, mirrored by the console capture installed in `register()` |
+| `server_error` | `onRequestError` in `src/instrumentation.ts` (every uncaught server error that is our fault, by route; `classifyRequestError` in `src/lib/ops/request-errors.ts` keeps framework control flow and requests naming a Server Action this deploy does not have, which are scanner POSTs or deploy skew, out of this log and out of the tripwire count, incident #654) |
+| `logged_error` | Every tagged `console.error("[stage]", err)`, mirrored by the console capture installed in `register()`. Test traffic logs `console.warn` instead: a journey sign-in link spent by an overlapping journey run is tagged at mint (`journeyLinkTag` in `src/lib/auth/journey-signin.ts`) and stays out of the log; a real user's failed link still records `auth:confirm` (incident #653) |
 | `integrity` | Each severe engine-integrity issue on the hub, one incident per kind |
 | `cron` | `withCronIncidents` around every cron: a throw or 5xx records an incident; a clean run stamps a heartbeat |
 | `client_error` | The app error boundaries post to `/api/ops/client-error` when a page crashes in the browser (same-origin only, 10 per minute per IP, route ids collapsed, at most 25 new client fingerprints per hour; the rest group under `client_error / overflow`) |
@@ -26,7 +26,11 @@ All faults land in one deduped incident log (`src/lib/ops/incidents.ts`, Upstash
 
 Deduping: one fingerprint per source + key + normalized message (ids and numbers stripped), with a running count.
 
+**A production incident needs production code on the production site.** The browser journeys (`.github/workflows/journeys.yml`) open a "production journey failed" incident only when main's code walks the live site (the nightly run, a dispatch from main). A run against a PR preview (incident #415) or a branch's own journeys dispatched against the live site (incident #585, #588) still runs and uploads screenshots, and reports a notice instead. Locked by `evals/journeys-workflow.test.ts`.
+
 **The hourly incident watch** (`.github/workflows/incident-watch.yml`, `scripts/ops/incident-watch.mjs`) reads `/api/ops/incidents`, runs the probes, checks cron heartbeats (a cron that stops running is an incident too), and keeps exactly one GitHub issue per fingerprint, labelled `incident` plus `severity:red` or `severity:amber`. It updates counts on an open issue and reopens a closed one when the fault recurs after the fix. It also reads `/api/ops/email-approvals` and opens a red issue when a send's preview notice (the email with the Hold button) has not gone out by 20 hours before it (welcome: 2 days after a new version); see `docs/team/email/APPROVAL_CADENCE.md`.
+
+**Keeping the watch hourly (#522).** GitHub drops scheduled runs (6 watch runs in 72 hours, Dec 6 to 8). Each real run stamps the heartbeat `incident-watch` (POST `/api/ops/incidents`). A Vercel cron, `/api/cron/incident-watch` at :37, reads it: a run in the last 45 minutes covers the hour; otherwise it dispatches the same workflow through the GitHub API (needs `GH_WATCH_TOKEN` in Vercel). The GitHub schedule at :07 stays as the backstop. A stamp older than 2 hours logs `[incident-watch:gap]`, and the watch's own heartbeat check files it on the next run. Rules: `src/lib/ops/watch-kick.ts`; locked by `evals/incident-watch-kick.test.ts`.
 
 ## 3. Resolve
 

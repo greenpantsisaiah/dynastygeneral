@@ -17,15 +17,18 @@
 import { getAdminClient } from "@/lib/supabase/admin";
 import { isDeliverableAddress } from "@/lib/email/recipient";
 import { safeNextPath } from "@/lib/auth/safe-next";
+import { siteOrigin } from "@/lib/site-url";
 
 export const SIGNIN_FROM = "Dynasty General <login@dynastygeneral.app>";
 
-export function buildConfirmUrl(appUrl: string, tokenHash: string, next: string): string {
+export function buildConfirmUrl(appUrl: string, tokenHash: string, next: string, journeyTag?: string | null): string {
   const q = new URLSearchParams({
     token_hash: tokenHash,
     type: "magiclink",
     next: safeNextPath(next),
   });
+  // Journey test links only (#653): see journeyLinkTag.
+  if (journeyTag) q.set("j", journeyTag);
   return `${appUrl.replace(/\/+$/, "")}/auth/confirm?${q.toString()}`;
 }
 
@@ -66,7 +69,7 @@ export async function sendSignInLink(email: string, next = "/home"): Promise<Sig
       console.error("[signin-link:config]", "RESEND_API_KEY missing");
       return "unconfigured";
     }
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+    const appUrl = siteOrigin();
     const { data, error } = await getAdminClient().auth.admin.generateLink({ type: "magiclink", email });
     const tokenHash = data?.properties?.hashed_token;
     if (error || !tokenHash) {

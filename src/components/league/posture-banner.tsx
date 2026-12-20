@@ -13,7 +13,7 @@
  */
 
 import type { RosterPosture } from "@/lib/strategy/posture/types";
-import { planMeans, planName } from "@/lib/strategy/posture/plan";
+import { planMeansFor, planName } from "@/lib/strategy/posture/plan";
 
 const POSTURE_TONE: Record<
   RosterPosture["category"],
@@ -83,7 +83,7 @@ const LENS_COPY: Record<
   collect_picks: {
     label: "Collect picks and young players",
     instruction:
-      "Roster value and future picks both sit in the bottom third of the league. Sell aging starters for picks and young players. Keep playing your best lineup every week.",
+      "Roster value and future picks both sit near the bottom of the league. Sell aging starters for picks and young players. Keep playing your best lineup every week.",
   },
 };
 
@@ -167,7 +167,7 @@ export function PostureBanner({
       <p className="mt-3 text-lg font-semibold leading-tight text-foreground">
         {posture.headline}
       </p>
-      <p className="mt-1 text-xs leading-snug text-muted">{planMeans(posture.category)}</p>
+      <p className="mt-1 text-xs leading-snug text-muted">{planMeansFor(posture)}</p>
       {longTerm && (
         <p className="mt-2 text-xs text-muted">
           The roster&apos;s multi-year shape, from player ages and future picks. This week&apos;s keep-or-sell call reads this season&apos;s results and sits at the top of the page.

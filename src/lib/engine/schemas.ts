@@ -116,7 +116,8 @@ export type CounterOffer = z.infer<typeof counterOfferSchema>;
 /** One analyst's take on an incoming offer (the three can disagree). */
 export const analystTakeSchema = z.object({
   voice: z.enum(["strategist", "moneyball", "gambler"]),
-  stance: tradeActionSchema,
+  /** Absent on a voice rebuilt from facts (its read has no verdict of its own); the model always sends one. */
+  stance: tradeActionSchema.optional(),
   line: z.string().min(4),
 });
 export type AnalystTake = z.infer<typeof analystTakeSchema>;

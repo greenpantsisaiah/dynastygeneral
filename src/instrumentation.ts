@@ -11,6 +11,7 @@
  */
 
 import type { Instrumentation } from "next";
+import { classifyRequestError } from "@/lib/ops/request-errors";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -19,10 +20,19 @@ export async function register() {
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
-  // Framework control flow (notFound, redirect) surfaces as digests that
-  // start with NEXT_. Those are not failures.
+  // Only our faults count. Framework control flow (notFound, redirect) and
+  // requests naming a Server Action this deployment does not have (scanner
+  // POSTs or deploy skew, incident #654) never reach the tripwire count or
+  // the incident log: a burst of junk POSTs must not revert a good deploy.
+  const kind = classifyRequestError(err);
+  if (kind !== "fault") {
+    if (kind === "unknown_server_action") {
+      // Untagged on purpose: visible in Vercel logs, not an incident.
+      console.warn("unknown server action request", request?.method ?? "", request?.path?.split("?")[0] ?? "");
+    }
+    return;
+  }
   const digest = (err as { digest?: unknown }).digest;
-  if (typeof digest === "string" && digest.startsWith("NEXT_")) return;
   if (process.env.NEXT_RUNTIME === "edge") return;
   const { recordServerError } = await import("@/lib/ops/error-counter");
   const { recordIncident } = await import("@/lib/ops/incidents");

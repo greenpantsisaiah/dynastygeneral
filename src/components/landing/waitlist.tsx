@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Ticker } from "@/components/ui/ticker";
+import { friendlyFetchError } from "@/lib/http/fetch-error";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -136,9 +137,7 @@ export function Waitlist() {
     } catch (err) {
       setStatus("error");
       setError(
-        err instanceof Error
-          ? err.message
-          : "Couldn't submit your request. Try again in a moment.",
+        friendlyFetchError(err, { action: "your request", retry: "try again in a moment." }),
       );
     }
   }
@@ -232,7 +231,7 @@ export function Waitlist() {
             </div>
             <p className="text-xs text-muted-2">
               By joining you agree to our{" "}
-              <a href="/privacy" className="text-accent hover:underline">
+              <a href="/privacy" className="text-accent underline underline-offset-2">
                 Privacy Policy
               </a>{" "}
               and to one email when a new platform ships. Unsubscribe in any

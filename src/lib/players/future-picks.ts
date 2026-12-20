@@ -43,6 +43,9 @@ export const FUTURE_PICK_HORIZON = 5;
 // rebuilders accumulating 2027 picks "with little to no interest in
 // 2026 picks." KTC corroborates: 2027 Early 1st (6913) > 2026 Mid 1st
 // (4677). Refresh annually; default 1.0 for unknown seasons.
+/** When the class-strength read above was taken; surfaces print it so the premium reads as dated. */
+export const CLASS_STRENGTH_AS_OF = "April 2026";
+
 export const CLASS_STRENGTH_MULTIPLIER: Record<string, number> = {
   "2026": 0.95,
   "2027": 1.10,
@@ -282,4 +285,91 @@ export function totalFuturePickValue(
       formatMultiplier;
   }
   return total;
+}
+
+/** A projected rookie-draft slot range: `lo === hi` for a team alone on its record. */
+export interface ProjectedSlot {
+  lo: number;
+  hi: number;
+}
+
+/**
+ * What a projected slot is ordered by. "record": worst record first (the
+ * default, and every league whose rule we could not detect). "max_points":
+ * lowest max potential points first, for a league whose last rookie draft
+ * followed max points (`loadDraftOrderRule`, #786: Dynasty Disasters).
+ */
+export type DraftSlotBasis = "record" | "max_points";
+
+/**
+ * The one choice of basis for a snapshot: max points only when the league's
+ * detected rule is max points AND every roster carries its max points, so the
+ * order and its label never disagree. Everything else reads record.
+ */
+export function draftSlotBasisFor(snap: {
+  draft_order?: { rule: string } | null;
+  rosters: ReadonlyArray<{ max_points?: number | null }>;
+}): DraftSlotBasis {
+  return snap.draft_order?.rule === "max_points" && snap.rosters.length > 0 && snap.rosters.every((r) => typeof r.max_points === "number")
+    ? "max_points"
+    : "record";
+}
+
+/** "1,956.3": a max-points total the way Sleeper's standings print it. */
+export function maxPointsWords(n: number): string {
+  return n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+/**
+ * The words every surface prints beside a projected slot: "by current
+ * standings" / "by final record" for record order, "by max points so far" /
+ * "by final max points" for a max-points league. One source, so a slot is
+ * never ordered one way and labelled another.
+ */
+export function slotBasisWords(basis: DraftSlotBasis, opts: { final?: boolean } = {}): string {
+  if (basis === "max_points") return opts.final ? "by final max points" : "by max points so far";
+  return opts.final ? "by final record" : "by current standings";
+}
+
+/**
+ * Where each team's NEXT rookie-draft 1st projects to land (council #258,
+ * Isaiah's Sam and Vic seats: "your 2027 1sts: projected slots 1, 4 and 9").
+ * Record basis: the worst record picks first; teams level on record share a
+ * range ("1.01 or 1.02"), since the snapshot carries no points tiebreak.
+ * Max-points basis (#786): the lowest max potential points picks first, for
+ * the leagues whose last rookie draft followed that rule.
+ *
+ * A projection, not the league's draft order: every surface labels it with
+ * `slotBasisWords`. Null before any game is played.
+ *
+ * The one source for a projected slot; never re-rank records inline.
+ */
+export function projectedDraftSlots(
+  rosters: ReadonlyArray<{ roster_id: number; wins: number; losses: number; ties: number; max_points?: number | null }>,
+  basis: DraftSlotBasis = "record",
+): Map<number, ProjectedSlot> | null {
+  const pct = (r: { wins: number; losses: number; ties: number }) => {
+    const g = r.wins + r.losses + r.ties;
+    return g > 0 ? (r.wins + 0.5 * r.ties) / g : null;
+  };
+  if (rosters.length === 0 || rosters.some((r) => pct(r) == null)) return null;
+  const keyOf =
+    basis === "max_points" && rosters.every((r) => typeof r.max_points === "number")
+      ? (r: (typeof rosters)[number]) => r.max_points as number
+      : (r: (typeof rosters)[number]) => pct(r) as number;
+  const out = new Map<number, ProjectedSlot>();
+  for (const r of rosters) {
+    const mine = keyOf(r);
+    const worse = rosters.filter((o) => keyOf(o) < mine).length;
+    const level = rosters.filter((o) => o.roster_id !== r.roster_id && keyOf(o) === mine).length;
+    out.set(r.roster_id, { lo: worse + 1, hi: worse + 1 + level });
+  }
+  return out;
+}
+
+/** "1.01", "1.01 or 1.02", "1.04 to 1.06": a projected slot the way managers say it. */
+export function slotLabel(s: ProjectedSlot, round = 1): string {
+  const at = (n: number) => `${round}.${String(n).padStart(2, "0")}`;
+  if (s.lo === s.hi) return at(s.lo);
+  return s.hi - s.lo === 1 ? `${at(s.lo)} or ${at(s.hi)}` : `${at(s.lo)} to ${at(s.hi)}`;
 }

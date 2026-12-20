@@ -9,7 +9,7 @@
  *
  * Every number here maps to a registered prediction type:
  *   playoff_odds@v2, title_odds@v2, title_odds_delta@v2,
- *   offseason_value_decay@v1, contender_premium@v1 (0, unknown).
+ *   offseason_value_decay@v2, contender_premium@v1 (0, unknown).
  */
 
 import { decayYearsFor, offseasonValueDecay, verdictHorizon, type DecayRead, type LeagueType, type VerdictHorizon } from "./decay";
@@ -17,6 +17,7 @@ import { rankBuyers, type BuyerInput, type BuyerRead } from "./buyers";
 import { simulateSeason, type SimInput, type TeamOdds } from "./season-sim";
 import type { TradeWindow } from "./trade-window";
 import { convene, DEFAULT_TITLE_WORTH, type Panel, type VoiceFacts } from "./voices";
+import { titleStanding } from "./title-race";
 
 export interface VerdictPlayer {
   player_id: string;
@@ -55,7 +56,8 @@ export interface ContendOrSellVerdict {
   odds: TeamOdds;
   /** Every team's odds from the same simulator run (standings table). */
   league_odds: Record<number, TeamOdds>;
-  league: { teams: number; fair_title_share: number; rank_by_title_odds: number };
+  /** Rank by PRINTED title odds (titleStanding); `tied_by_title_odds` other teams print the same. */
+  league: { teams: number; fair_title_share: number; rank_by_title_odds: number; tied_by_title_odds: number };
   candidates: SellCandidate[];
   package: {
     player_ids: string[];
@@ -88,6 +90,8 @@ export interface ContendOrSellVerdict {
     weeks_remaining: number;
     playoff_teams: number;
     prediction_types: string[];
+    /** Starters out today that the sim took off their roster's mean (SimInput.absences). */
+    known_absences: number;
   };
 }
 
@@ -108,6 +112,9 @@ export function buildContendOrSellVerdict(args: {
   leagueType?: LeagueType | null;
   sims?: number;
   seed?: number;
+  /** Today: the offseason decay runs from here to the August read (`offseasonYears`, #908). Required: a
+   *  composer with its own fallback clock could print a second date beside the brief's (stats steward on #921). */
+  now: Date;
 }): VerdictResult {
   const titleWorth = args.titleWorth ?? DEFAULT_TITLE_WORTH;
   const window: TradeWindow = args.tradeWindow ?? { open: true, deadline_week: null };
@@ -122,14 +129,14 @@ export function buildContendOrSellVerdict(args: {
   const teams = args.sim.teams.length;
   const me = args.sim.teams.find((t) => t.roster_id === args.rosterId);
   const record = me ? `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ""}` : "";
-  const ranked = Object.values(base.odds).sort((a, b) => b.title_pct - a.title_pct);
-  const rank = ranked.findIndex((o) => o.roster_id === args.rosterId) + 1;
+  // Rank on PRINTED odds, ties shared (#531): two teams at a printed 30% are both 1st.
+  const standing = titleStanding(mine.title_pct, Object.values(base.odds).filter((o) => o.roster_id !== args.rosterId).map((o) => o.title_pct));
 
   let totalValue = 0;
   let keptValue = 0;
   const decays = new Map<string, DecayRead>();
   for (const p of args.players) {
-    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon) });
+    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon, args.now) });
     decays.set(p.player_id, d);
     totalValue += d.value_now;
     keptValue += d.value_later;
@@ -199,6 +206,7 @@ export function buildContendOrSellVerdict(args: {
     playoff_pct: mine.playoff_pct,
     title_delta: pkgOdds.title_pct - mine.title_pct,
     value_kept_by_selling: valueKept,
+    sold: pool.length ? pool.map((p) => p.name).join(" and ") : undefined,
     roster_retained_share: retained,
     horizon,
     record: record || undefined,
@@ -211,7 +219,7 @@ export function buildContendOrSellVerdict(args: {
       roster_id: args.rosterId,
       odds: mine,
       league_odds: base.odds,
-      league: { teams, fair_title_share: 1 / teams, rank_by_title_odds: rank },
+      league: { teams, fair_title_share: 1 / teams, rank_by_title_odds: standing.rank, tied_by_title_odds: standing.tied },
       candidates,
       package: {
         player_ids: pool.map((p) => p.player_id),
@@ -229,13 +237,14 @@ export function buildContendOrSellVerdict(args: {
         sims: base.sims,
         seed: base.seed,
         ...base.model,
+        known_absences: args.sim.absences?.length ?? 0,
         prediction_types: seasonOnly
           ? ["playoff_odds@v2", "title_odds@v2"]
           : [
               "playoff_odds@v2",
               "title_odds@v2",
               "title_odds_delta@v2",
-              "offseason_value_decay@v1",
+              "offseason_value_decay@v2",
               "contender_premium@v1",
             ],
       },

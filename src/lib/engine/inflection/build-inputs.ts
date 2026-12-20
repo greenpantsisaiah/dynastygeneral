@@ -30,7 +30,7 @@
  * The architecture is right; the data plumbing fills in over v2.
  */
 
-import type { HumanPlayer } from "@/lib/players/cache";
+import type { HumanPlayer, NflRoomPlayer } from "@/lib/players/cache";
 import type { OpportunityProfile } from "@/lib/players/season-stats";
 import type { Position } from "../../strategy/archetypes/schema";
 import type { InflectionInputs } from "./types";
@@ -42,6 +42,10 @@ export function buildInflectionInputsFromHumanPlayer(args: {
   // Other players on the same NFL team at the same position. Used to
   // detect successor / position-room saturation signals.
   sameTeamSamePosition: HumanPlayer[];
+  /** Same team and position from the NFL depth charts (`nflRoomContext`). */
+  nflRoom?: NflRoomPlayer[] | null;
+  /** His own depth-chart slot on that chart (null when unlisted). */
+  nflDepthOrder?: number | null;
   draftPickOverall?: number | null;
   careerCarries?: number | null;
   careerTargets?: number | null;
@@ -51,6 +55,8 @@ export function buildInflectionInputsFromHumanPlayer(args: {
   prevPrevSeasonTargets?: number | null;
   prevSeasonOpportunity?: OpportunityProfile | null;
   prevPrevSeasonOpportunity?: OpportunityProfile | null;
+  prevSeasonWrFinish?: number | null;
+  prevPrevSeasonWrFinish?: number | null;
   compoundingNewsCount?: number | null;
 }): InflectionInputs | null {
   const { player } = args;
@@ -72,12 +78,18 @@ export function buildInflectionInputsFromHumanPlayer(args: {
     prev_prev_season_targets: args.prevPrevSeasonTargets ?? null,
     prev_season_opportunity: args.prevSeasonOpportunity ?? null,
     prev_prev_season_opportunity: args.prevPrevSeasonOpportunity ?? null,
+    prev_season_wr_finish: args.prevSeasonWrFinish ?? null,
+    prev_prev_season_wr_finish: args.prevPrevSeasonWrFinish ?? null,
     same_team_same_position: args.sameTeamSamePosition.map((p) => ({
       player_id: p.id,
       age: p.age,
       years_exp: p.yearsExp,
       is_rookie: p.yearsExp === 0,
     })),
+    nfl_room: args.nflRoom
+      ? args.nflRoom.map((p) => ({ player_id: p.id, years_exp: p.yearsExp, depth_chart_order: p.depthOrder, injury_status: p.injuryStatus, status: p.status }))
+      : null,
+    nfl_depth_order: args.nflDepthOrder ?? null,
     draft_pick_overall: args.draftPickOverall ?? null,
     compounding_news_count: args.compoundingNewsCount ?? null,
   };

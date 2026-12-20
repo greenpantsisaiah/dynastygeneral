@@ -191,3 +191,27 @@ export function wontScoreLine(c: { injury?: string | null; recent?: { known: num
   if (pj && pj.of > 0 && pj.weeks === 0) return `not projected to play the next ${pj.of === 1 ? "week" : `${pj.of} weeks`}${injuryTail(c.injury)}`;
   return c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : "healthy, no recent points";
 }
+
+/**
+ * "projected for 7.2 points a week over the next 2 weeks": a player's projected weekly points, as every
+ * drop and keep line prints them. The window is always named: Game Day prints this week's projection
+ * alone, so an unlabelled two-week mean read as a second number for the same thing (#868: Rico Dowdle
+ * "9.3 points a week" in the brief, "projected 8.4" in Game Day).
+ */
+export function projectedPtsLine(pj: ProjectedWeeks | null | undefined): string | null {
+  if (!pj || pj.of <= 0 || pj.weeks <= 0) return null;
+  const pts = (Math.round(pj.perWeek * 10) / 10).toFixed(1);
+  return pj.of === 1 ? `projected for ${pts} points in the coming week` : `projected for ${pts} points a week over the next ${pj.of} weeks`;
+}
+
+/**
+ * Why a player Sleeper projects to score is still the drop: only an empty
+ * starting spot justifies it (the stash rule keeps him otherwise). One
+ * sentence, printed after the value reason, so the card that cuts him and
+ * the card that keeps him in another league read as one rule (Isaiah,
+ * 2026-12-07: "drop McMillan" in 12 Man. beside "Keep McMillan" in Europa).
+ */
+export function emptySpotCostLine(p: { projected?: ProjectedWeeks | null }, position: string): string | null {
+  const pts = projectedPtsLine(p.projected);
+  return pts ? `He is ${pts}, but a ${position} spot in your lineup is empty, and an empty spot scores 0.` : null;
+}

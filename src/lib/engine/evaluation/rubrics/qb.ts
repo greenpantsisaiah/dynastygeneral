@@ -14,6 +14,7 @@
 
 import type { EvaluationContext, RubricOutput } from "../types";
 import {
+  isPrePeak,
   blendWithPrior,
   DEFAULT_PRIOR_WEIGHT,
   clamp,
@@ -33,22 +34,22 @@ function classifyTier(ktc: number | null | undefined): 1 | 2 | 3 {
   return 3;
 }
 
+// No discount before the peak (issue #917): a dynasty value already
+// carries a young QB's years in its market price, so youth is never a
+// minus here. Decline past the tier's peak stays.
 function qbAgeMultiplier(age: number | null, tier: 1 | 2 | 3): number {
   if (age == null) return 1.0;
   if (tier === 1) {
-    if (age < 26) return 0.9;
     if (age < 36) return 1.0;
     if (age < 38) return 0.95;
     return 0.85;
   }
   if (tier === 2) {
-    if (age < 26) return 0.9;
     if (age < 33) return 1.0;
     if (age < 35) return 0.85;
     return 0.65;
   }
   // Tier 3
-  if (age < 26) return 0.85;
   if (age < 31) return 1.0;
   if (age < 33) return 0.8;
   return 0.55;
@@ -85,10 +86,11 @@ export function evaluateQb(ctx: EvaluationContext): RubricOutput {
   if (age != null) {
     const ageDelta = (ageMult - 1.0) * estimate;
     const note =
-      ageMult === 1.0
-        ? `Tier ${tier} peak`
-        : ageMult > 1.0
-          ? `Tier ${tier} pre-peak`
+      // Pre-peak reads the canonical QB peak window (27, isPrePeak in age-curve.ts), never a local cutoff.
+      isPrePeak("QB", age)
+        ? `Tier ${tier} pre-peak, priced by the market`
+        : ageMult === 1.0
+          ? `Tier ${tier} peak`
           : `Tier ${tier} decline`;
     stack.push(
       evidence(

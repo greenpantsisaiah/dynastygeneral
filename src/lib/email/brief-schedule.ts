@@ -22,6 +22,15 @@ export const GAME_DAY_CRON = { weekdayUtc: 6, hourUtc: 16 } as const;
 /** "Saturday": the game-day send day, for copy (never a hardcoded weekday). */
 export const GAME_DAY_WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][GAME_DAY_CRON.weekdayUtc];
 
+/**
+ * True from this week's game-day send until the next brief: the email that sets this week's lineups has
+ * already gone, so copy must not point to it as still coming (#918: Sunday's league page said "Saturday's
+ * game-day email sets your lineup"). The window is "the next game-day send comes after the next brief".
+ */
+export function gameDayEmailSent(now: Date): boolean {
+  return nextWeeklySend(GAME_DAY_CRON, now).getTime() > nextBriefSend(now).getTime();
+}
+
 /** The next send at or after `now` for a weekly cron slot. */
 export function nextWeeklySend(slot: { weekdayUtc: number; hourUtc: number }, now: Date): Date {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), slot.hourUtc));

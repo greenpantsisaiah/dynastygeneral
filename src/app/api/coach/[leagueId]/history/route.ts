@@ -3,8 +3,11 @@
  * DELETE /api/coach/[leagueId]/history
  *
  * GET returns the authenticated user's server-side chat history for one
- * league. Pro feature: free users get localStorage-only and don't
- * call this endpoint. Quietly returns an empty list when:
+ * league, for every signed-in user. The Coach route writes history for every
+ * signed-in user (founder direction 2026-05-14), so reads follow the writes:
+ * a reply that finished on the server after the browser lost the connection
+ * is recovered from here (2026-12-11, Failed to fetch on a free account).
+ * Quietly returns an empty list when:
  *   - The user isn't authenticated (anonymous; just use localStorage).
  *   - Supabase isn't configured (dev / misconfigured prod).
  *   - The user has no prior chat in this league.
@@ -39,7 +42,7 @@ export async function GET(
   }
 
   const user = await getOptionalUser();
-  if (!user || user.tier !== "pro") {
+  if (!user) {
     return NextResponse.json({ messages: [] });
   }
 
@@ -50,7 +53,10 @@ export async function GET(
       .select("role, content, created_at")
       .eq("user_id", user.id)
       .eq("league_id", leagueId)
-      .order("created_at", { ascending: true })
+      // Newest first so the limit keeps the LATEST messages (ascending +
+      // limit returned the oldest 30 and hid every recent reply), then
+      // put them back in reading order below.
+      .order("created_at", { ascending: false })
       .limit(MAX_HISTORY);
 
     const messages = (data ?? []).map((row: {
@@ -62,7 +68,7 @@ export async function GET(
       content: row.content,
       ts: new Date(row.created_at).getTime(),
     }));
-    return NextResponse.json({ messages });
+    return NextResponse.json({ messages: chronological(messages) });
   } catch (err) {
     console.error("[coach:history]", err);
     return NextResponse.json({ messages: [] });
@@ -114,4 +120,14 @@ export async function DELETE(
       { status: 500 },
     );
   }
+}
+
+/**
+ * Reading order. The route writes a turn's question and reply in one insert,
+ * so they share a timestamp; the question goes first.
+ */
+function chronological<T extends { role: string; ts: number }>(rows: T[]): T[] {
+  return [...rows].sort(
+    (a, b) => a.ts - b.ts || (a.role === b.role ? 0 : a.role === "user" ? -1 : 1),
+  );
 }

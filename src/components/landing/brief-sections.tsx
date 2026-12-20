@@ -3,8 +3,10 @@ import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
 import { priceLine } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { ANALYSTS } from "@/components/landing/analysts";
+import { SampleBuilds } from "@/components/landing/sample-builds";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
+import { OFFSEASON_BRIEF_HEADING, OFFSEASON_BRIEF_KICKER, OFFSEASON_BRIEF_LINES, type LandingSeason } from "@/lib/landing/season-lead";
 
 /**
  * Homepage sections after the hero (2026-11-26). Each describes a
@@ -12,6 +14,36 @@ import { SampleTradeCard } from "@/components/landing/sample-trade-card";
  * Claims stay at register level 0 (what the product does). No accuracy
  * or "beats the market" claims: the prediction log is not live.
  */
+
+/**
+ * Builds map (2026-12-08, PR #441): the direct answer to the hero's question.
+ * Copy is claim C-035; the sample is the real `BuildMap` (sample-builds.tsx).
+ */
+/** `leadWith` opens the map on another made-up league when the hero already shows the Couch GMs team. */
+export function BuildsSection({ leadWith = 0 }: { leadWith?: number } = {}) {
+  return (
+    <section className="border-b border-border-soft">
+      <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div>
+          <Kicker>How your teams are built</Kicker>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Every roster in your leagues, on one map.
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            See how every team in your leagues is built: how old its core is,
+            how much of its value sits in its top 3 players, and where your
+            QB, RB, WR and TE rooms rank in each league.
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Each of your teams gets a one-line build, like &ldquo;Prime,
+            WR-led, stars, light at TE&rdquo;, on your home page.
+          </p>
+        </div>
+        <SampleBuilds leadWith={leadWith} />
+      </div>
+    </section>
+  );
+}
 
 /** Game-day email (2026-11-29): lineup fixes, the big game, who to root for. */
 export function GameDaySection() {
@@ -26,12 +58,15 @@ export function GameDaySection() {
           <ul className="mt-6 space-y-4 text-sm leading-relaxed text-muted">
             <li>
               <span className="font-semibold text-foreground">Your weekend forecast.</span>{" "}
-              Your chance to win each matchup, from 5,000 simulated seasons of
-              that league.
+              Your chance to win each regular-season matchup, from 5,000
+              simulated seasons of that league. In your playoffs, it says what
+              each game decides.
             </li>
             <li>
               <span className="font-semibold text-foreground">The game that matters.</span>{" "}
-              Your playoff chance with a win and with a loss, and the score
+              In the regular season, your playoff chance with a win and with
+              a loss; in your playoffs, win and you advance, if you&apos;re still
+              alive. Plus the score
               from last time if it&apos;s a rematch or a revenge game.
             </li>
             <li>
@@ -79,6 +114,35 @@ export function TuesdaySection() {
           </p>
         </div>
         <SampleTradeCard />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The offseason brief (#808, shown in place of the game-day and Tuesday
+ * sections once Sleeper's season type is post or off). Each line is a field
+ * of `offseasonLeagueRead` / `composeOffseasonBrief` (src/lib/email/
+ * offseason-brief.ts): final record and place, the champion, your next 1st by
+ * final record and the 1sts you hold, the veterans to shop (`offseasonDrops`),
+ * the plan's move or hold. Game Day does not send outside the regular season,
+ * so nothing here names a weekday game email.
+ */
+export function OffseasonBriefSection() {
+  return (
+    <section className="border-b border-border-soft" data-section="offseason-brief">
+      <div className="mx-auto max-w-6xl px-6 py-16">
+        <Kicker>{OFFSEASON_BRIEF_KICKER}</Kicker>
+        <h2 className="mt-2 max-w-2xl text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          {OFFSEASON_BRIEF_HEADING}
+        </h2>
+        <ul className="mt-6 grid max-w-4xl gap-4 text-sm leading-relaxed text-muted md:grid-cols-2">
+          {OFFSEASON_BRIEF_LINES.map((l) => (
+            <li key={l.title}>
+              <span className="font-semibold text-foreground">{l.title}</span> {l.line}
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -146,7 +210,13 @@ export function AnalystsSection() {
   );
 }
 
-export function LeaguesSection() {
+/** The format card's line. In the offseason no league has odds or lineups left, so it promises only the wrap (claims steward on #808, C-077). */
+export const LEAGUES_FORMAT_LINE = {
+  in_season: "Best ball and leagues past their trade deadline get the recap and playoff odds, never a trade you can't make.",
+  offseason: "Redraft and best ball leagues get a season wrap, never a trade you can't make.",
+} as const;
+
+export function LeaguesSection({ season = "in_season" }: { season?: LandingSeason } = {}) {
   return (
     <section className="border-b border-border-soft">
       <div className="mx-auto max-w-6xl px-6 py-16">
@@ -157,7 +227,7 @@ export function LeaguesSection() {
         <div className="mt-10 grid gap-4 md:grid-cols-2">
           <Card
             title="Dynasty, redraft, keeper, best ball"
-            body="Best ball and leagues past their trade deadline get the recap and playoff odds, never a trade you can't make."
+            body={LEAGUES_FORMAT_LINE[season]}
           />
           <Card
             title="Your league's rules"

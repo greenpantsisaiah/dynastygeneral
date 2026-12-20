@@ -5,7 +5,7 @@
  *   ?username=<sleeper name>   required
  *   ?format=html|text|json     default html (opens in the browser as the email)
  *   ?send=1                    send a "[Preview]" copy to the admin preview
- *                              list (EMAIL_PREVIEW_TO, else EMAIL_REPLY_TO) and
+ *                              list (the owner inbox plus EMAIL_PREVIEW_TO, else EMAIL_REPLY_TO) and
  *                              nobody else
  *
  * Admin-only: ADMIN_EMAILS session or the CRON_SECRET bearer. This is how a
@@ -16,10 +16,11 @@
 import { NextResponse } from "next/server";
 import { getAdminUser } from "@/lib/auth/admin";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
-import { parseEmailList } from "@/lib/email/send-guard";
+import { previewRecipients } from "@/lib/email/send-guard";
 import { briefFrom } from "@/lib/email/sender";
 import { WELCOME_BRIEF_TEMPLATE_VERSION } from "@/lib/email/welcome-brief";
 import { buildWelcomeBrief } from "@/lib/email/welcome-send";
+import { siteOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export async function GET(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "pass ?username=<sleeper name>" }, { status: 400 });
   }
   const format = url.searchParams.get("format") ?? "html";
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://dynastygeneral.app";
+  const appUrl = siteOrigin();
   const address = resolveMailingAddress();
   const brief = await buildWelcomeBrief({
     username,
@@ -57,8 +58,7 @@ export async function GET(request: Request): Promise<Response> {
   if (url.searchParams.get("send") === "1") {
     const apiKey = process.env.RESEND_API_KEY;
     const replyTo = process.env.EMAIL_REPLY_TO?.trim();
-    const to = parseEmailList(process.env.EMAIL_PREVIEW_TO);
-    const list = to.length > 0 ? to : parseEmailList(replyTo);
+    const list = previewRecipients({ previewTo: process.env.EMAIL_PREVIEW_TO, replyTo });
     if (!apiKey || list.length === 0) {
       return NextResponse.json({ ok: false, error: "email_unconfigured", missing: { RESEND_API_KEY: !apiKey, preview_list: list.length === 0 } }, { status: 503 });
     }
