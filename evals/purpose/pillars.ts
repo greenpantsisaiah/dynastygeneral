@@ -373,6 +373,9 @@ export const PILLARS: Pillar[] = [
     serves_parent_by: "Lineup moves are time-boxed; this is the one reminder that lands in the window.",
     owner: "product-steward",
     paths: ["src/lib/email/game-day/**", "src/app/api/cron/game-day/**"],
+    failure_modes: [
+      "A close call reads one way in the email and another on /home or in Coach. Every surface prints the number the engine compared (a Questionable player counted at his chance to play) and the same verdict (QA 2026-12-20, 12 Man.: /home said Gordon II was ahead 10.2 to 5.5 \"(60%)\", hiding the 7.2 the engine weighed).",
+    ],
     journeys: [
       {
         id: "game-day-only-real-moves",

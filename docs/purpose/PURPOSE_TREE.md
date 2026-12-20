@@ -147,6 +147,10 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 **Owner.** product-steward. Open PRs touching this pillar: no cap (more than 2 gets an overlap note).
 
+**How it fails users.**
+
+- A close call reads one way in the email and another on /home or in Coach. Every surface prints the number the engine compared (a Questionable player counted at his chance to play) and the same verdict (QA 2026-12-20, 12 Man.: /home said Gordon II was ahead 10.2 to 5.5 "(60%)", hiding the 7.2 the engine weighed).
+
 **Journeys.**
 
 - `game-day-only-real-moves` (checked in CI, `evals/game-day.test.ts`): Saturday morning, a manager with one Out starter and one optimal lineup. Passes when: One email per person per week; the Out starter gets a named replacement; the optimal league says so in one line.
