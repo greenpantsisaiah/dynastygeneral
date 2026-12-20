@@ -15,7 +15,7 @@
  * And the Barkley case itself (Dec 6 numbers) as a unit: held, said with both numbers and his status.
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -68,7 +68,7 @@ async function main() {
   check("Out and Doubtful bench players are never close calls", out.length === 0);
 
   // ---- 2. Every league of the real snapshot at the Saturday send. ----
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadOr39Snapshot();
   const ns = snap.nfl_state as { season: string; week: number };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {

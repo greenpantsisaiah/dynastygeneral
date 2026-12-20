@@ -23,7 +23,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/rookie-decided-season.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { productionSplit, seasonDecidedRead } from "../src/lib/engine/inflection/rookie-season";
 
@@ -68,7 +68,7 @@ async function main() {
   console.log("2. Real cards on the snapshot");
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadOr39Snapshot();
   installSnapshotFetch(snap, { sleeperWeeks: true });
   const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
   const quiet = { warn: console.warn, error: console.error, log: console.log };
