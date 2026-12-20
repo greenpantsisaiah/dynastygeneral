@@ -34,6 +34,8 @@ export type MessageArm = {
   subhead: string;
   /** "hero": only the hero's two lines change. "founder": the founder-story page (arm D). */
   kind: "hero" | "founder";
+  /** A promise only the regular season keeps: the arm stands down after it (#808). */
+  inSeasonOnly?: true;
 };
 
 export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
@@ -44,6 +46,7 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     feeling: "Fear of losing a must-win week to one wrong start (teams still alive in week 14 and the playoffs).",
     headline: "Don't let one lineup call end your season.",
     subhead: "Start and sit calls for every Sleeper lineup you set, before kickoff.",
+    inSeasonOnly: true,
   },
   "arm-b": {
     id: "arm-b",
@@ -70,6 +73,16 @@ export const MESSAGE_ARMS: Record<MessageArmId, MessageArm> = {
     subhead: "Type your Sleeper username and see where each of your teams really stands, and what to do this week.",
   },
 };
+
+/**
+ * The arm a visitor sees in a season. Arm A sells start and sit calls, which
+ * stop with the regular season (Game Day exits outside it), so in the
+ * offseason its ad's visitors get the default homepage, never that promise
+ * (design-qa on #808). Its readout after week 18 is not an arm A result.
+ */
+export function armForSeason(arm: MessageArm | null, season: "in_season" | "offseason"): MessageArm | null {
+  return arm && season === "offseason" && arm.inSeasonOnly ? null : arm;
+}
 
 /** The hero-only arms (A to C): the ones whose pages must match outside the two lines. */
 export const HERO_ARM_IDS = MESSAGE_ARM_IDS.filter((id) => MESSAGE_ARMS[id].kind === "hero");

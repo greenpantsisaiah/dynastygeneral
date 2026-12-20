@@ -65,7 +65,9 @@ const ph = [...form.matchAll(/placeholder="([^"]+)"/g)].map((m) => m[1]);
 check("no placeholder longer than 24 characters", ph.length >= 2 && ph.every((p) => p.length <= 24), ph.join(" | "));
 
 console.log("\n6. reviewer follow-ups (#489)");
-check("the form says what the email is for", /id="email-use"/.test(form) && /\{GAME_DAY_WEEKDAY\} lineup email and Tuesday brief/.test(form));
+// The line lives in season-lead.ts since #808 (in-season and offseason wording).
+const seasonLead = readFileSync("src/lib/landing/season-lead.ts", "utf8");
+check("the form says what the email is for", /id="email-use"/.test(form) && /\{EMAIL_USE\[season\]\}/.test(form) && /\$\{GAME_DAY_WEEKDAY\} lineup email and Tuesday brief/.test(seasonLead));
 check("typing clears the field message", /onInput=\{\(\) => \{[\s\S]*?setState\(\{ kind: "idle" \}\)/.test(form));
 
 console.log(`\nsignup-form: ${passed} passed, ${failed} failed`);
