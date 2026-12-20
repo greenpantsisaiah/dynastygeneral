@@ -19,6 +19,7 @@ import { formatShare, playoffOddsSentence } from "@/lib/strategy/verdict/format-
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
+  weekSwing,
   round5,
   STANCE_LABEL,
   STANCE_STOP,
@@ -369,17 +370,11 @@ export function weekHeadline(m: TradeDeskModel): string | null {
   return `${rec} Your playoff chances ${parts.join(", ")}.`;
 }
 export function biggestSwing(m: TradeDeskModel): string | null {
-  let best: DeskLeague | null = null;
-  let bd = 0;
-  for (const l of m.leagues) {
-    if (l.playoff) continue;
-    const d = playoffDelta(l.week);
-    if (d != null && Math.abs(d) > Math.abs(bd)) { bd = d; best = l; }
-  }
-  if (!best || Math.abs(bd) < 5 || !best.week) return null;
-  const r = best.week.result;
+  const sw = weekSwing(m);
+  if (!sw) return null;
+  const r = sw.league.week!.result;
   const how = r?.kind === "h2h" && r.won != null ? ` after a ${fmtScore(r.my)}-${fmtScore(r.opp)} ${r.won ? "win" : "loss"}` : "";
-  return `The biggest swing: ${best.leagueName}, where your playoff chance went from ${fmtPct(best.week.playoff_before!)} to ${fmtPct(best.week.playoff_now!)}${how}.`;
+  return `The biggest swing: ${sw.league.leagueName}, where your playoff chance went from ${fmtPct(sw.before)} to ${fmtPct(sw.now)}${how}.`;
 }
 export const MAX_SHIFT_ROWS = 8;
 const ORDER: PlayoffRange[] = ["no_chance", "long_shot", "bubble", "in_the_hunt", "favorite"];

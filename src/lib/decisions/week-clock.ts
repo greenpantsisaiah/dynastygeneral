@@ -53,3 +53,36 @@ export function weekKicker(args: { ownerName: string; resultsWeek: number; ahead
 export function resultsWeekLabel(args: { resultsWeek: number; now: Date }): string {
   return weekPhase(args.now) === "in_progress" ? `Week ${args.resultsWeek} final` : `Week ${args.resultsWeek}`;
 }
+
+/** Longest league name the one-line kicker prints whole at 390px; longer names cut at a word. */
+export const KICKER_LEAGUE_MAX = 16;
+
+function shortLeague(name: string): string {
+  const n = name.trim();
+  if (n.length <= KICKER_LEAGUE_MAX) return n;
+  const cut = n.slice(0, KICKER_LEAGUE_MAX + 1).replace(/\s+\S*$/, "");
+  return `${(cut.length >= 6 ? cut : n.slice(0, KICKER_LEAGUE_MAX)).trimEnd()}…`;
+}
+
+/**
+ * The week in one line for the top of /home (#657): the results week's
+ * record and its largest printed playoff swing (`weekSwing`, the same pick the
+ * brief's "The biggest swing" line makes). "Wk 13: 4-3 · 12 Man. playoffs 40%
+ * to 10%". Null when no league moved 5 points, so the clock kicker stays.
+ */
+export function weekSwingKicker(args: {
+  resultsWeek: number;
+  record: { wins: number; losses: number; ties: number };
+  swing: { leagueName: string; before: number; now: number } | null;
+  pct: (p: number) => string;
+}): string | null {
+  if (!args.swing) return null;
+  const r = args.record;
+  const rec = r.wins + r.losses + r.ties > 0 ? `: ${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}` : "";
+  return `Wk ${args.resultsWeek}${rec} · ${shortLeague(args.swing.leagueName)} playoffs ${args.pct(args.swing.before)} to ${args.pct(args.swing.now)}`;
+}
+
+/** "▲5 wk 13", "▼30 wk 13", "held wk 13". */
+export function playoffChangeLabel(c: { delta: number; week: number }): string {
+  return c.delta === 0 ? `held wk ${c.week}` : `${c.delta > 0 ? "▲" : "▼"}${Math.abs(c.delta)} wk ${c.week}`;
+}

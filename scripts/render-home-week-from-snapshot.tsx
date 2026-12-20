@@ -10,13 +10,13 @@
  * Default clock: Sunday 9 AM CT of the capture's week (the test's clock).
  * Prints the headline, the lineup move count and the claim cards rendered.
  *
- * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO] [--sleeper-weeks]
+ * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO] [--sleeper-weeks] [--regular]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
-import { loadRealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
+import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot } from "../evals/fixtures/real-leagues/load";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
 
 /** Sunday 9 AM CT (15:00 UTC) of the snapshot's capture week, as the test computes it. */
@@ -31,12 +31,13 @@ async function main() {
   const [username, out = "home.html"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const cssPath = process.argv.find((a) => a.startsWith("--css="))?.split("=")[1];
   const nowArg = process.argv.find((a) => a.startsWith("--now="))?.split("=")[1];
-  const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+  // --regular renders the pinned regular-season capture (week 14) instead of the latest.
+  const snap = process.argv.includes("--regular") ? loadRegularSeasonSnapshot() : loadRealLeagueSnapshot(username, { allowStale: true });
   // --sleeper-weeks serves the captured weekly stats and projections (start/sit blend, close calls).
   installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--sleeper-weeks") });
   const { loadWeekInputs, composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");
   const { DecisionHome } = await import("../src/components/home/decision-feed");
-  const { attachFirstMove, teamTile } = await import("../src/lib/decisions/character");
+  const { homeTeamTiles } = await import("../src/lib/decisions/character");
   const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
   const now = nowArg ? new Date(nowArg) : captureSunday(snap.captured_at);
   const inputs = await loadWeekInputs({ username, season: nfl.season, week: nfl.week, seasonType: nfl.season_type, now, logTag: "render-home", withCharacter: true });
@@ -47,10 +48,7 @@ async function main() {
   const emailedFile = process.argv.find((a) => a.startsWith("--emailed-claims="))?.split("=")[1];
   const emailedClaims = emailedFile ? { sentAt: snap.captured_at, claims: JSON.parse(readFileSync(emailedFile, "utf8")) } : null;
   const d = composeWeekDecisions({ inputs, ownerName: username, tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims, emailedTrades: [], lineups: inputs.lineups });
-  const teams = inputs.leagues.flatMap((l) => {
-    const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character) : null;
-    return t ? [attachFirstMove(t, { lineupMove: inputs.lineups?.firstMoves?.[l.leagueId] ?? null, items: d.items })] : [];
-  }).sort((a, b) => b.order - a.order);
+  const teams = homeTeamTiles(inputs.leagues, { items: d.items, firstMoves: inputs.lineups?.firstMoves, playoffChanges: d.playoffChanges });
   const hrefs = {
     offer: (t: { league_id: string | null }) => `/leagues/${t.league_id}/trade`,
     coach: (t: { league_id: string | null }) => `/leagues/${t.league_id}/coach`,
