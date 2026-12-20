@@ -4,7 +4,7 @@
  * failure when the email scrolls sideways or a lineup change is not visible
  * (the rendered half of evals/welcome-first-read.test.ts).
  *
- *   npx tsx --tsconfig tsconfig.json scripts/check-welcome-render.ts [username] [outDir]
+ *   npx tsx --tsconfig tsconfig.json scripts/check-welcome-render.ts [username] [outDir] [--season-type=post --week=19]
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -12,8 +12,12 @@ import { loadRealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
 
 async function main() {
-  const [username = "izzydabomb", outDir = "render-out/welcome"] = process.argv.slice(2);
-  const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+  const [username = "izzydabomb", outDir = "render-out/welcome"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split("=")[1];
+  const snap = structuredClone(loadRealLeagueSnapshot(username, { allowStale: true }));
+  // --season-type=post --week=19: render another phase of the same rosters (#264).
+  if (arg("season-type")) (snap.nfl_state as Record<string, unknown>).season_type = arg("season-type");
+  if (arg("week")) (snap.nfl_state as Record<string, unknown>).week = Number(arg("week"));
   installSnapshotFetch(snap);
   const { buildWelcomeBrief } = await import("../src/lib/email/welcome-send");
   const brief = await buildWelcomeBrief({

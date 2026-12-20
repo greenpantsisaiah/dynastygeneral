@@ -30,6 +30,7 @@ import type {
 import type { Stance, VoiceName } from "@/lib/strategy/verdict/voices";
 import type { LineupDesk } from "@/lib/email/game-day/panel";
 import type { RoomRead, TeamTile } from "@/lib/decisions/character";
+import { playoffChangeLabel } from "@/lib/decisions/week-clock";
 
 export type { TeamTile };
 
@@ -734,11 +735,14 @@ export function QuietCalls({ calls, focusId, leagueHref, heading }: { calls: Lea
 /** Width for a probability bar: never zero, so a "<2%" still shows a sliver. */
 const barWidth = (p: number) => `${Math.max(3, Math.min(100, p * 100))}%`;
 
-function OddsMeter({ label, value, tone }: { label: string; value: { pct: number; label: string }; tone: "accent" | "success" }) {
+function OddsMeter({ label, value, tone, change }: { label: string; value: { pct: number; label: string }; tone: "accent" | "success"; change?: { delta: number; week: number } | null }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-3xl font-semibold leading-none tabular-nums text-foreground">{value.label}</span>
-      <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">{label}</span>
+      <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
+        {label}
+        {change && playoffChangeLabel(change) && <span className={change.delta > 0 ? "text-success" : "text-danger"}>{` ${playoffChangeLabel(change)}`}</span>}
+      </span>
       <div className="h-1.5 rounded-full bg-surface-2" role="img" aria-label={`${label} ${value.label}`}>
         <div className={`h-1.5 rounded-full ${tone === "success" ? "bg-success" : "bg-accent"}`} style={{ width: barWidth(value.pct) }} />
       </div>
@@ -821,7 +825,7 @@ function TeamTileCard({ t, href }: { t: TeamTile; href: string }) {
       {t.game && <p className="mt-1.5 text-sm text-foreground">{t.game}</p>}
       {(t.playoff || t.title) && (
         <div className="mt-3 grid grid-cols-2 gap-4">
-          {t.playoff && <OddsMeter label="Playoffs" value={t.playoff} tone="success" />}
+          {t.playoff && <OddsMeter label="Playoffs" value={t.playoff} tone="success" change={t.playoffChange} />}
           {t.title && <OddsMeter label="Win it all" value={t.title} tone="accent" />}
         </div>
       )}

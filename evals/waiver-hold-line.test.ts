@@ -13,7 +13,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/waiver-hold-line.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -35,7 +35,8 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  // The Dec 15 week-15 cases this file names (incident #854: the live refresh moved past them).
+  const snap = loadPlayoffWeekSnapshot();
   const own = { ...snap.user };
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
@@ -66,24 +67,45 @@ async function main() {
   console.log("\n1. A projected week never leads with a free agent who has no projection");
   for (const [where, ls] of lines) {
     for (const line of ls) {
-      const projected = /Sleeper points this week|by Sleeper's projection/.test(line);
+      const projected = /is expected to score|Sleeper points this week|by Sleeper's projection/.test(line);
       if (!projected) continue;
       check(`${where}: no "no projection" headline`, !/no Sleeper projection|\) no projection vs/.test(line), line);
     }
   }
   const europa = lines.get("Shhhh777 · Europa")?.[0] ?? "";
-  check("Shhhh777 · Europa: the line names the free agent closest to the lineup, with both numbers", /the closest to your lineup, .+ projects \d+\.\d Sleeper points this week, .+\(\d+\.\d\), under the 2-point edge a lineup change needs\.$/.test(europa), europa);
+  check("Shhhh777 · Europa: the line names the free agent closest to the lineup, with both numbers", /the closest to your lineup, .+ is expected to score \d+\.\d points this week, .+\(\d+\.\d\), under the 2-point edge a lineup change needs\. .*Sleeper's/.test(europa), europa);
   check("Shhhh777 · Europa: Mac Jones (no projection) is not the check", !europa.includes("Mac Jones"), europa);
 
   console.log('\n2. "Keep X" only as the would-be drop, and it says so');
   for (const [where, ls] of lines) {
     for (const line of ls) {
       check(`${where}: no bare "Keep X"`, !/\bKeep [A-Z]/.test(line.replace(/Keep [^,]*, the would-be drop/g, "")), line);
-      if (/the would-be drop/.test(line)) check(`${where}: the would-be drop keeps his projection`, /Keep [A-Z][^,]*, the would-be drop(, projected for [\d.]+ points a week( over the next \d+ weeks?)?)?\.$/.test(line), line);
+      if (/the would-be drop/.test(line)) check(`${where}: the would-be drop keeps his projection`, /Keep [A-Z][^,]*, the would-be drop(, projected for [\d.]+ points a week( over the next \d+ weeks?)?|, a young stash to hold|, who will not score but is worth at least as much as (him|either of them|any of them))?\.$/.test(line), line);
     }
   }
   const thomas = (lines.get("thomas798354 · 777.") ?? []).join(" | ");
   check("thomas798354 · 777.: no line tells him to keep Brevyn Spann-Ford", !/Keep Brevyn Spann-Ford/.test(thomas), thomas);
+
+  console.log("\n3. The comparison word follows the printed numbers (#919: \"7.9, under ... (7.9)\")");
+  const { startWords } = await import("../src/lib/email/trade-desk/waivers");
+  const vs = { id: "x", name: "Sam LaPorta", pts: 7.9, rank: 1 };
+  check('a printed tie reads "level with"', /7\.9 points this week, level with your best TE, Sam LaPorta \(7\.9\)/.test(startWords({ addPts: 7.94, vs, gap: 0 }, "TE")), startWords({ addPts: 7.94, vs, gap: 0 }, "TE"));
+  check('a printed shortfall reads "under"', /, under your best TE/.test(startWords({ addPts: 7.5, vs, gap: -0.4 }, "TE")));
+  check('a printed edge reads "N over"', /, 0\.4 over your best TE/.test(startWords({ addPts: 8.3, vs, gap: 0.4 }, "TE")));
+  let compared = 0;
+  for (const [where, ls] of lines) {
+    for (const line of ls) {
+      for (const m of line.matchAll(/expected to score (\d+\.\d) points this week, (under|level with|(\d+\.\d) over) [^(]*\((?:[A-Z]+, )?(\d+\.\d)\)/g)) {
+        compared++;
+        const a = Number(m[1]);
+        const b = Number(m[4]);
+        const d = Math.round((a - b) * 10) / 10;
+        const ok = m[2] === "under" ? d < 0 : m[2] === "level with" ? d === 0 : Number(m[3]) === d && d > 0;
+        check(`${where}: "${m[2]}" matches ${a} vs ${b}`, ok, line);
+      }
+    }
+  }
+  check("the replay printed at least one comparison to check", compared >= 1, compared);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);

@@ -169,6 +169,7 @@ export function buildPlansSection(args: {
       hold: seasonPlanHold(l),
       rankedOut: args.rankedOut?.find((h) => h.leagueId === l.leagueId) ?? null,
       named: true,
+      now: args.now ?? null,
     }),
   }));
   const kicker = planLeagues.length && seasons.length ? MIXED_KICKER : planLeagues.length ? PLANS_KICKER : SEASON_KICKER(seasons.length);

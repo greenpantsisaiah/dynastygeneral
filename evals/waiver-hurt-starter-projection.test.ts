@@ -16,7 +16,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/waiver-hurt-starter-projection.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -34,7 +34,8 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  // The Dec 15 week-15 cases this file names (incident #854: the live refresh moved past them).
+  const snap = loadPlayoffWeekSnapshot();
   const own = { ...snap.user };
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
@@ -67,14 +68,14 @@ async function main() {
   check("a TE claim fires", !!te, (lg?.waivers ?? []).map((c) => `${c.position} ${c.add.name}`));
   check("the add is Chig Okonkwo, the free agent Sleeper projects highest (9.3)", te?.add.name === "Chig Okonkwo", te?.add.name);
   check("it is a lineup fix this week, not a stash", te?.reasonKind === "thin" && te?.startsThisWeek === true, [te?.reasonKind, te?.startsThisWeek]);
-  check("the reason prints both projections: Okonkwo 9.3 over Spann-Ford 1.1", /Chig Okonkwo projects 9\.3 Sleeper points this week, 8\.2 over your best TE by Sleeper's projection, Brevyn Spann-Ford \(1\.1\)/.test(te?.reason ?? ""), te?.reason);
+  check("the reason prints both projections: Okonkwo 9.3 over Spann-Ford 1.1", /Chig Okonkwo is expected to score 9\.3 points this week, 8\.2 over your best TE, Brevyn Spann-Ford \(1\.1\).*both are Sleeper's projections \(Chig Okonkwo 9\.3, Brevyn Spann-Ford 1\.1\)/.test(te?.reason ?? ""), te?.reason);
   check("the reason names the hurt TEs (Jake Ferguson and Darren Waller, the set starter)", /Jake Ferguson/.test(te?.reason ?? "") && /Darren Waller/.test(te?.reason ?? ""), te?.reason);
   const starters777 = new Set(snap.leagues.find((x: { league: { name: string } }) => String(x.league.name).trim().startsWith("777"))?.rosters.flatMap((r) => (r.owner_id === THOMAS.uid ? ((r.starters as string[] | undefined) ?? []) : [])) ?? []);
   check("the drop is no other starter this week (Spann-Ford, the cover Okonkwo benches, may go)", !!te && (te.drop == null || te.drop.name === "Brevyn Spann-Ford" || !starters777.has(te.drop.id)), te?.drop);
   // Spann-Ford sits on the bench in the lineup thomas798354 set (Darren Waller, Out, holds the TE spot and
   // Game Day replaces Waller), so the drop line words the spot by Sleeper's projection (reviewer on #812).
   check("Spann-Ford is not a set starter in this snapshot", !!te?.drop && !starters777.has(te.drop.id), [...starters777]);
-  check("the drop line names him as a bench player Okonkwo passes by Sleeper's projection", /Brevyn Spann-Ford \(1 value point\) is your lowest-value bench player, and Chig Okonkwo passes him at TE by Sleeper's projection, so cutting him costs this week's lineup nothing\./.test(te?.dropWhy ?? ""), te?.dropWhy);
+  check("the drop line names him as a bench player Okonkwo passes by the engine's expected points", /Brevyn Spann-Ford \(1 value point\) is your lowest-value bench player, and Chig Okonkwo passes him at TE by the engine's expected points, so cutting him costs this week's lineup nothing\./.test(te?.dropWhy ?? ""), te?.dropWhy);
   check('the drop line parses in one read: "passes him", no "ahead of by", no league name mid-sentence', /passes him/.test(te?.dropWhy ?? "") && !/ahead of by/.test(te?.dropWhy ?? "") && !/777\. bench/.test(te?.dropWhy ?? ""), te?.dropWhy);
   check('the drop line never says "in your lineup" for a player who is not a set starter', !(te?.drop && !starters777.has(te.drop.id) && /in your lineup/.test(te?.dropWhy ?? "")), te?.dropWhy);
   console.log(`    claim: ${te?.reason} Drop: ${te?.drop?.name ?? "none"} (${te?.drop?.value ?? "-"}). ${te?.dropWhy ?? ""}`);
@@ -108,7 +109,7 @@ async function main() {
   console.log("\n2. izzydabomb's own leagues: no hurt-starter stash prints an edge it declines");
   for (const l of await brief(null)) {
     for (const h of l.waiverHolds ?? []) {
-      const m = h.line.match(/projects [\d.]+ Sleeper points this week, ([\d.]+) over your (?:\d+\w\w-)?best \w+ by Sleeper's projection/);
+      const m = h.line.match(/is expected to score [\d.]+ points this week, ([\d.]+) over your (?:\d+\w\w-)?best \w+,/);
       const declined = !!m && Number(m[1]) >= SWAP_GAP_PTS ;
       check(`${l.leagueName.trim()}: no hold names a ${SWAP_GAP_PTS}-point lineup edge and declines it`, !declined, h.line);
     }
@@ -151,14 +152,14 @@ async function main() {
       lineupIds: ["t1", "w1", "w2"],
     });
     const why = benchCover[0]?.dropWhy ?? "";
-    check('a benched cover never reads "in your lineup"; it reads as a bench player by Sleeper\'s projection', benchCover[0]?.drop?.name === "Cover TE" && !/in your lineup/.test(why) && /is your lowest-value bench player, and Free TE passes him at TE/.test(why) && !/ahead of by/.test(why) && /by Sleeper's projection/.test(why), why);
+    check('a benched cover never reads "in your lineup"; it reads as a bench player by the engine\'s expected points', benchCover[0]?.drop?.name === "Cover TE" && !/in your lineup/.test(why) && /is your lowest-value bench player, and Free TE passes him at TE/.test(why) && !/ahead of by/.test(why) && /by the engine's expected points/.test(why), why);
   }
   const full = run({ faPts: 9, wrNeed: 3 });
   check("every WR starts this week: still a claim, and the drop is the benched cover", full.claims.length === 1 && full.claims[0].drop?.name === "Cover TE", names(full));
   const out = run({ faPts: 9, wrNeed: 3, hurt: "out" });
   check("TE1 Out but off IR: he is never the drop for the claim that covers his slot", out.claims.length === 1 && out.claims[0].drop?.name !== "Hurt TE", names(out));
   const healthyCover = run({ faPts: 9, wrNeed: 2, hurt: "none" });
-  check("no hurt starter: unchanged, a projection claim with the same reason wording", healthyCover.claims.length === 1 && /^Free TE projects 9\.0 Sleeper points this week, 8\.0 over your best TE/.test(healthyCover.claims[0].reason), [names(healthyCover), healthyCover.claims[0]?.reason]);
+  check("no hurt starter: unchanged, a projection claim with the same reason wording", healthyCover.claims.length === 1 && /^Free TE is expected to score 9\.0 points this week, 8\.0 over your best TE/.test(healthyCover.claims[0].reason), [names(healthyCover), healthyCover.claims[0]?.reason]);
   const under = run({ faPts: 2.5, wrNeed: 2 });
   check("free agent under the edge: no lineup claim (the value-stash rules decide)", !under.claims.some((c) => c.startsThisWeek), names(under));
 

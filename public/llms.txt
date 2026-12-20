@@ -12,13 +12,13 @@ Dynasty General reads Sleeper fantasy football leagues. Every line below is an a
 - Every Tuesday during the season: your odds in each league and the trades worth trying, by email.
 - During a draft, one call per pick with the reasoning and the odds the player is still there at your next turn.
 - Your league, scouted. Type your Sleeper username and see how every team in your league is built: each room's rank, each dynasty team's plan, and which opponents are thin where you are strong.
-- Win your offseason. Type your Sleeper username and see who holds the top picks in your next rookie draft by current standings, which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.
+- Win your offseason. Type your Sleeper username and see who holds the top picks in your next rookie draft by standings (or max points, if your league drafts that way), which of your veterans the age curve hits hardest by August, and which rebuilding teams have a veteran to sell you.
 
 ## Pages
 
 - [Home and signup](https://www.dynastygeneral.app/): what the product does, with a sample, and the signup form
 - [Scout your league](https://www.dynastygeneral.app/my-league): type a Sleeper username and see how every team in the league is built
-- [Offseason read](https://www.dynastygeneral.app/offseason): rookie picks by current standings, the age curve on your veterans, who is selling
+- [Offseason read](https://www.dynastygeneral.app/offseason): rookie picks by standings or max points, the age curve on your veterans, who is selling
 - [How it works](https://www.dynastygeneral.app/how-it-works): how the engine turns a league into one decision
 - [Methodology](https://www.dynastygeneral.app/methodology): how the engine is measured and what it is tested against
 - [Library](https://www.dynastygeneral.app/library): long-form dynasty research articles

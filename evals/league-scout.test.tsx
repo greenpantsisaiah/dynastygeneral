@@ -22,7 +22,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { askThem, scoutAngles, theyNeed, type ScoutPiece, type ScoutRoster } from "../src/lib/scout/angles";
+import { askThem, MAX_PIECE_OPPONENTS, scoutAngles, theyNeed, type ScoutPiece, type ScoutRoster } from "../src/lib/scout/angles";
 import type { TeamBuild } from "../src/lib/strategy/build/bands";
 
 let passed = 0;
@@ -117,6 +117,14 @@ async function main() {
     const fair = 1 / s.totalTeams;
     const bad = teams.filter((t) => t.titlePct != null && t.titlePct >= fair && (t.plan === "tank" || t.plan === "teardown" || t.plan === "rebuilder"));
     check(`${s.leagueName}: no title-race team reads as a sell-off`, bad.length === 0, bad.map((t) => `${t.label} ${t.plan}`).join(", "));
+    // QA 2026-12-19 (12 Man.): a plan the ranks alone would not give (a 4th in
+    // roster value on Win-now push, a 5th on Patient build) says on its card
+    // that this season set it, in the third person, so the card never
+    // contradicts the plan definitions /team-type just printed.
+    const half = Math.ceil(s.totalTeams / 2);
+    const offRanks = teams.filter((t) => !t.isMe && t.valueRank != null && (((t.plan === "contender" || t.plan === "win_now") && t.valueRank > 3) || ((t.plan === "rebuilder" || t.plan === "teardown") && t.valueRank <= half)));
+    check(`${s.leagueName}: every off-ranks opponent plan names the season that set it`, offRanks.every((t) => !!t.planSeason), offRanks.filter((t) => !t.planSeason).map((t) => `${t.label} ${t.plan} ${t.valueRank}`).join(", "));
+    check(`${s.leagueName}: no opponent season note says "you"`, teams.every((t) => !t.planSeason || !/\byou\b/i.test(t.planSeason)));
     // Every angle is backed by its fact.
     const myB = meT?.build;
     let grounded = true;
@@ -131,6 +139,18 @@ async function main() {
     // design-qa on #592: no sentence repeats across cards, and every plan line names a player.
     const texts = teams.flatMap((t) => t.angles.map((a) => a.text));
     check(`${s.leagueName}: no angle sentence appears on two cards`, new Set(texts).size === texts.length, texts.filter((x, i) => texts.indexOf(x) !== i).join(" | "));
+    // #867 (12 Man., Dec 20): Brenton Strange pitched to five of eleven opponents, three times to mid-pack TE rooms.
+    // Numbers stripped, so "6th of 12" vs "8th of 12" still reads as the same sentence.
+    const bare = texts.map((x) => x.replace(/\d+(st|nd|rd|th)?/g, "#"));
+    check(`${s.leagueName}: no angle sentence repeats with its numbers stripped`, new Set(bare).size === bare.length, bare.filter((x, i) => bare.indexOf(x) !== i).join(" | "));
+    const mineNamed = new Map<string, number>();
+    for (const t of teams.filter((x) => !x.isMe)) for (const a of t.angles) if (a.mine && a.player) mineNamed.set(a.player, (mineNamed.get(a.player) ?? 0) + 1);
+    const over = [...mineNamed].filter(([, c]) => c > MAX_PIECE_OPPONENTS);
+    check(`${s.leagueName}: none of your players is offered on more than ${MAX_PIECE_OPPONENTS} cards`, over.length === 0, over.map(([p, c]) => `${p} x${c}`).join(", "));
+    const bestOver = [...mineNamed.keys()].filter((p) => s.best.filter((b) => b.text.includes(`offer ${p}`)).length > MAX_PIECE_OPPONENTS);
+    check(`${s.leagueName}: the best-angles line offers no player more than ${MAX_PIECE_OPPONENTS} times`, bestOver.length === 0, bestOver.join(", "));
+    const midBuy = teams.filter((x) => !x.isMe && x.build).flatMap((t) => t.angles.filter((a) => a.kind === "plan" && a.mine && a.pos && t.build!.rooms[a.pos].rank <= s.totalTeams / 2).map((a) => `${t.label} ${a.pos} ${t.build!.rooms[a.pos!].rank}`));
+    check(`${s.leagueName}: no buyer plan line pitches into a top-half room`, midBuy.length === 0, midBuy.join(", "));
     check(`${s.leagueName}: every plan line names a player`, teams.every((t) => t.angles.filter((a) => a.kind === "plan").every((a) => !!a.player && a.text.includes(a.player))));
     check(`${s.leagueName}: no "No direction yet" line`, !texts.some((x) => /No direction yet/.test(x)));
     const roomAngles = teams.some((t) => t.angles.some((a) => a.kind !== "plan"));
@@ -147,6 +167,7 @@ async function main() {
     .join("");
   check("no engine ids on the page", !/\b(rebuilder|win_now|they_need|ask_them|best_ball|title_pct)\b/.test(html.replace(/id="[^"]*"/g, "")));
   check("no em dashes", !html.includes("\u2014"));
+  check("opponent season notes render on their cards", scouts.flatMap((s) => s.teams).filter((t) => t.planSeason).every((t) => html.includes(t.planSeason!.replace(/'/g, "&#x27;"))));
   check("closed windows label the odds as this season's", scouts.filter((x) => x.trade.open === false && x.teams.some((t) => t.titlePct != null)).every((x) => html.includes("this season")));
   check("every card links from the grid", scouts.every((s) => s.teams.filter((t) => t.build).every((t) => html.includes(`href="#team-${t.rosterId}"`))));
 

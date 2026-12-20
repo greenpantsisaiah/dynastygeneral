@@ -38,6 +38,7 @@ import { claimSend, recordHeld } from "@/lib/email/send-claim";
 import { loadHeldWithoutSend } from "@/lib/email/held-ledger";
 import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
+import { checkRenderDrift, recordRenderStamp, type RenderDrift } from "@/lib/email/render-drift";
 import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
@@ -51,6 +52,7 @@ import { gameDayRows, splitGameLines } from "@/lib/decisions/emailed-calls";
 import { composeGameDayEmail, GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { loadGameDayDecisions } from "@/lib/email/game-day/moves";
 import { siteOrigin } from "@/lib/site-url";
+import { GAME_DAY_OFF_SEASON_NOTE, gameDayRuns } from "@/lib/email/game-day/season";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -136,9 +138,9 @@ async function handleCron(request: Request): Promise<Response> {
     console.error("[cron:game-day:skipped]", "nfl_state_unreadable", nflError);
     return NextResponse.json({ ok: false, error: "nfl_state_unreadable" }, { status: 503 });
   }
-  if (nfl.season_type !== "regular" || !nfl.week) {
+  if (!gameDayRuns(nfl)) {
     console.info("[cron:game-day:exit] regular_season_only", nfl.season_type, nfl.week);
-    return NextResponse.json({ ok: true, note: "regular_season_only" });
+    return NextResponse.json({ ok: true, note: GAME_DAY_OFF_SEASON_NOTE });
   }
   const slot: SendSlot = { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: slotDate(GAME_DAY_CRON, new Date()) };
   const admin = getAdminClient();
@@ -170,6 +172,8 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "send_guard_refused", reason: guard.reason }, { status: 503 });
   }
   const preview = guard.mode === "preview" && !audit ? new Set(guard.to) : null;
+  // A broadcast checks that the code rendering it is the code its preview used (#696). It never blocks the send.
+  const renderDrift: RenderDrift | null = guard.mode === "broadcast" && !notice && !audit ? await checkRenderDrift(admin, "game-day", slot) : null;
   const appUrl = siteOrigin();
 
   const sendMode = preview ? "preview" : "broadcast";
@@ -229,7 +233,7 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, duplicate: 0, test_accounts: 0, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
+  const result = { ok: true, dry, mode: guard.mode, render_drift: renderDrift, template: GAME_DAY_TEMPLATE_VERSION, week: nfl.week, kind: sendKind, duplicate: 0, test_accounts: 0, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, not_admin: 0, no_read: 0, nothing_to_set: 0, undeliverable: 0, lint_blocked: 0, lint_warned: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per person, Sleeper username, no email addresses. */
   const auditRows: GameDayAuditRow[] = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
@@ -381,6 +385,8 @@ async function handleCron(request: Request): Promise<Response> {
       },
       { onConflict: "user_id,league_id,kind" },
     );
+    // The preview Isaiah sees is the render the broadcast is checked against (#696).
+    if (notice && !sendErr && !dry) await recordRenderStamp(admin, userId, "game-day", slot);
     // The calls this email made, saved for the look-back. Best-effort; never fails the send.
     // The game lines are also the logged predictions for matchup_win_odds@v1 (#536): a failed save opens its own incident.
     if (!sendErr) {

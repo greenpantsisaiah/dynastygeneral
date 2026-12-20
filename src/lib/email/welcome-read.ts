@@ -25,7 +25,7 @@ import type { PostureCategory } from "@/lib/strategy/posture/types";
 import { peakWindow } from "@/lib/players/age-curve";
 import { joinList } from "@/lib/voice/count-noun";
 import { ordinal } from "@/lib/email/trade-desk/render";
-import { slotLabel } from "@/lib/players/future-picks";
+import { slotBasisWords, slotLabel, type DraftSlotBasis } from "@/lib/players/future-picks";
 import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
 
 /** Card order in the welcome (the approved mockup): buyers, builders, sellers, then the team between plans. */
@@ -96,7 +96,8 @@ export interface WelcomeRead {
   /** Up to two findings true of this roster (a sell's position past its peak, a room at or before the start of its peak, or the WR round rates). */
   research: ResearchCard[];
   /** The next draft's 1sts the reader holds, by slot (current standings). */
-  firsts: { season: string; cells: Array<{ slot: number; mine: "yes" | "maybe" | "own" | null }>; caption: string } | null;
+  /** `basis`: the slot words ("by current standings", "by max points so far"; slotBasisWords, #786). */
+  firsts: { season: string; cells: Array<{ slot: number; mine: "yes" | "maybe" | "own" | null }>; caption: string; basis: string } | null;
   move: { when: string | null; text: string } | null;
   headline: string;
   /** The hero row's short job ("Win now, sell aging RBs after", "Holding the 1.01"). */
@@ -120,6 +121,8 @@ export function pickResearch(args: {
   roster: LeagueScout["myRoster"];
   wrRoom: { level: RoomLevel; rank: number; of: number } | null;
   bestFirst: { lo: number; hi: number } | null;
+  /** What `bestFirst` is ordered by (the plan's slotBasis); record when absent. */
+  slotBasis?: DraftSlotBasis;
   /** Positions of this team's offseason sells (scout offseason.sells). */
   sellPositions?: ReadonlySet<string>;
   /** Print the findings still awaiting Isaiah's yes (PENDING_RESEARCH). Off by default. */
@@ -145,6 +148,7 @@ export function researchCandidates(args: {
   roster: LeagueScout["myRoster"];
   wrRoom: { level: RoomLevel; rank: number; of: number } | null;
   bestFirst: { lo: number; hi: number } | null;
+  slotBasis?: DraftSlotBasis;
   sellPositions?: ReadonlySet<string>;
 }): ResearchCard[] {
   const out: ResearchCard[] = [];
@@ -169,7 +173,7 @@ export function researchCandidates(args: {
   }
   // Context for a WR-light team with a top-4 pick, not a forecast for the pick (claims-steward on #838).
   if (args.wrRoom?.level === "light" && args.bestFirst != null && args.bestFirst.lo <= 4) {
-    out.push({ id: "wr_round", mine: `Your WR room is ${ordinal(args.wrRoom.rank)} of ${args.wrRoom.of}, and your best 1st is ${slotLabel(args.bestFirst)} by current standings. These rates are by NFL draft round, not rookie-draft slot, and are not a forecast for that pick.` });
+    out.push({ id: "wr_round", mine: `Your WR room is ${ordinal(args.wrRoom.rank)} of ${args.wrRoom.of}, and your best 1st is ${slotLabel(args.bestFirst)} ${slotBasisWords(args.slotBasis ?? "record")}. These rates are by NFL draft round, not rookie-draft slot, and are not a forecast for that pick.` });
   }
   return out;
 }
@@ -224,7 +228,9 @@ const SELLING: readonly PostureCategory[] = ["tank", "teardown"];
  */
 export function readMove(l: DeskLeague, scout: LeagueScout | null): WelcomeRead["move"] {
   const trade = scout?.trade;
-  const when = !trade || trade.open ? null : trade.reopens ? `Trades reopen about ${trade.reopens}` : null;
+  // An offseason read with trades open is the NFL postseason (season-phase.ts): say so, where the
+  // regular season after the deadline names the reopen date (design-qa on #907).
+  const when = !trade ? null : trade.open ? (scout?.offseason ? "Trades are open" : null) : trade.reopens ? `Trades reopen about ${trade.reopens}` : null;
   const alive = l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye";
   const plan = l.plan;
   const named = (ps: NonNullable<typeof plan>["keep"]) => joinList(ps.map((p) => (p.age != null ? `${p.name} (${p.age})` : p.name)), { max: 3 });
@@ -239,7 +245,7 @@ export function readMove(l: DeskLeague, scout: LeagueScout | null): WelcomeRead[
   if (!plan) return null;
   const own = plan.nextFirsts.find((f) => f.from == null);
   if (plan.category === "balanced" && own && own.slot.lo === 1 && own.slot.hi === 1) {
-    return { when, text: "Pick a direction. Your own 1st projects to 1.01 by current standings: keep it and build, or sell it for a starter and chase a title." };
+    return { when, text: `Pick a direction. Your own 1st projects to 1.01 ${slotBasisWords(plan.slotBasis ?? "record")}: keep it and build, or sell it for a starter and chase a title.` };
   }
   if (plan.keep.length) {
     return { when, text: `Hold the core: ${named(plan.keep)}. No veteran here is set to lose ${MIN_CARD_VALUE_KEPT} or more value points (of 100) by August.` };
@@ -285,9 +291,10 @@ function firstsStrip(l: DeskLeague, teams: number): WelcomeRead["firsts"] {
   // Your own pick, held by another team: shaded in the light tone where no pick of yours lands.
   const ownSlot = own?.holder && own.season === firsts[0].season ? own.slot : null;
   if (ownSlot) for (let s = ownSlot.lo; s <= ownSlot.hi && s <= teams; s++) if (!cells[s - 1].mine) cells[s - 1].mine = "own";
-  const ownLine = own?.holder ? ` Your own 1st${ownSlot ? ` (${slotLabel(ownSlot)} by current standings)` : ""} belongs to ${own.holder}.` : "";
-  const caption = `You hold ${NUMBER_WORD[firsts.length] ?? firsts.length} ${firsts[0].season} 1sts by current standings: ${joinList(slots, { max: 6 })}.${ownLine}`;
-  return { season: firsts[0].season, cells, caption };
+  const basis = slotBasisWords(l.plan?.slotBasis ?? "record");
+  const ownLine = own?.holder ? ` Your own 1st${ownSlot ? ` (${slotLabel(ownSlot)} ${basis})` : ""} belongs to ${own.holder}.` : "";
+  const caption = `You hold ${NUMBER_WORD[firsts.length] ?? firsts.length} ${firsts[0].season} 1sts ${basis}: ${joinList(slots, { max: 6 })}.${ownLine}`;
+  return { season: firsts[0].season, cells, caption, basis };
 }
 
 /** The reads for every dynasty and keeper league with a plan, buyers first (PLAN_ORDER). */
@@ -314,7 +321,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
     const bestFirst = plan.nextFirsts.length ? [...plan.nextFirsts].sort((a, b) => a.slot.lo - b.slot.lo)[0].slot : null;
     const wr = me ? me.rooms.WR : null;
     const sellPositions = new Set((scout?.offseason?.sells ?? []).flatMap((x) => (x.pos ? [x.pos] : [])));
-    const research = pickResearch({ roster: scout?.myRoster ?? null, wrRoom: wr ? { level: wr.level, rank: wr.rank, of: wr.of } : null, bestFirst, sellPositions, pendingResearch: opts.pendingResearch });
+    const research = pickResearch({ roster: scout?.myRoster ?? null, wrRoom: wr ? { level: wr.level, rank: wr.rank, of: wr.of } : null, bestFirst, slotBasis: plan.slotBasis, sellPositions, pendingResearch: opts.pendingResearch });
     const seed = l.playoff?.seed;
     const rec = plan.record ? `${plan.record.wins}-${plan.record.losses}${plan.record.ties ? `-${plan.record.ties}` : ""}${seed && (l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye") ? ` · seed ${seed}` : ""}` : null;
     out.push({

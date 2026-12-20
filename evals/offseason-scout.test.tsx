@@ -126,10 +126,18 @@ async function main() {
   }
   const brief = await buildBriefLeagues({ username: "izzydabomb", season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "eval-offseason", now });
   const { getRosters } = await import("../src/lib/sleeper");
-  const recordsBy = new Map<string, Array<{ roster_id: number; wins: number; losses: number; ties: number }>>();
+  const recordsBy = new Map<string, Array<{ roster_id: number; wins: number; losses: number; ties: number; max_points: number | null }>>();
+  const num = (v: unknown) => (typeof v === "number" ? v : 0);
   for (const s of scouts) {
     const raw = await getRosters(s.leagueId);
-    recordsBy.set(s.leagueId, raw.map((r) => ({ roster_id: r.roster_id, wins: r.settings?.wins ?? 0, losses: r.settings?.losses ?? 0, ties: r.settings?.ties ?? 0 })));
+    recordsBy.set(s.leagueId, raw.map((r) => ({
+      roster_id: r.roster_id,
+      wins: num(r.settings?.wins),
+      losses: num(r.settings?.losses),
+      ties: num(r.settings?.ties),
+      // #786: a league whose rookie draft went by max points projects its slots that way.
+      max_points: typeof r.settings?.ppts === "number" ? r.settings.ppts + num(r.settings?.ppts_decimal) / 100 : null,
+    })));
   }
   const snap0 = (id: string) => recordsBy.get(id) ?? [];
   console.warn = quiet.warn;
@@ -161,7 +169,7 @@ async function main() {
     }));
     check(`${s.leagueName}: when says trades reopen`, o.when.startsWith("when trades reopen"));
     if (o.draft) {
-      const slots = projectedDraftSlots(snap0(s.leagueId));
+      const slots = projectedDraftSlots(snap0(s.leagueId), o.draft.basis);
       check(`${s.leagueName}: draft slots are projectedDraftSlots`, !!slots && o.draft.firsts.every((f) => slotLabel(slots.get(f.fromRosterId)!) === f.slot));
       check(`${s.leagueName}: draft lists the best projected slots in order`, o.draft.firsts.every((f, i, a) => i === 0 || a[i - 1].lo <= f.lo));
       // A group of level records at the cut is kept whole (QA 2026-12-17: 12 Man. listed two of three 7-7 teams as "1.04 to 1.06"
@@ -193,6 +201,13 @@ async function main() {
   check("sample shows the buy half with a seller's veteran", sr.buyHalf && sr.buys.length >= 1);
   const sampleHtml = renderToStaticMarkup(<SampleOffseason />);
   check("sample is labeled made-up", sampleHtml.includes("made-up dynasty league") && sampleHtml.includes(SAMPLE_OFFSEASON_LEAGUE));
+  // The homepage and founder page show the sample only in post (trades open); /offseason renders
+  // in any phase and keeps the closed window (claims steward on #909).
+  check("the closed sample (/offseason) waits for trades to reopen", /when trades reopen after the league/.test(sampleHtml) && !/while trades are open/.test(sampleHtml));
+  const openHtml = renderToStaticMarkup(<SampleOffseason tradesOpen />);
+  check("the open sample says trades are open, never that they reopen", /while trades are open/.test(openHtml) && !/when trades reopen/.test(openHtml));
+  check("the open sample is the real read with trades open", sampleOffseasonRead(new Date(), { tradesOpen: true }).sells.length === sr.sells.length);
+  check("the homepage hero and the founder visual pass trades open", readFileSync("src/components/landing/hero.tsx", "utf8").includes("<SampleOffseason tradesOpen />") && readFileSync("src/components/landing/founder-story.tsx", "utf8").includes("<SampleOffseason tradesOpen />"));
   {
     const src = readFileSync("src/components/landing/sample-offseason.tsx", "utf8");
     const names = [...src.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== "You");
