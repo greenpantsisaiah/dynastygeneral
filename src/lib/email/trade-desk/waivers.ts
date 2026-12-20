@@ -708,7 +708,7 @@ export function waiverClaims(args: {
         dropsNeeded === 0
           ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so adding ${d.claim.add.name} needs no drop.`
           : drop && extra.length
-            ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
+            ? endSentence(`You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, your lowest-value bench players in ${d.claim.leagueName.trim()}`)
             : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
               ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
               : drop && drop.id === d.benched
@@ -721,7 +721,9 @@ export function waiverClaims(args: {
                     `${why(drop)} is your lowest-value bench player, and ${d.claim.add.name} passes him at ${d.claim.position} by the engine's expected points, so cutting him costs this week's lineup nothing.`
               : drop
                 ? [
-                    `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`,
+                    // The league name ends the sentence, never sits mid-sentence (#828: "your 12 Man. bench" read as
+                    // a sentence end on a phone); it stays so the same drop in two leagues reads as two sentences.
+                    endSentence(`${why(drop)} is your lowest-value bench player in ${d.claim.leagueName.trim()}`),
                     // A player projected to score goes only to fill an empty starting spot; say so, so this card
                     // and a "Keep him" line elsewhere read as one rule (Isaiah, 2026-12-07, McMillan).
                     d.empty ? emptySpotCostLine(drop, d.claim.position) : null,
