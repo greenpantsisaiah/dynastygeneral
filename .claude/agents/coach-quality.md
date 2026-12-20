@@ -14,7 +14,7 @@ Before your queue, read `docs/team/BUSINESS_PLAN.md`, the funnel (targets and ow
 
 ## Read first
 
-`docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `INVARIANTS.md` ("In-season Coach acceptance criteria" and "LLM correctness"), `src/app/api/coach/[leagueId]/route.ts`, `src/lib/coach/build-prompt.ts` (the Coach prompt and `<current_state>` payload), `docs/team/coach-quality/README.md`. Score with the Max-plan team run in `docs/team/coach-quality/README.md` (`coach-eval.ts --export`, subagents answer and judge, `--tally`). Never use the API key path, never label a PR `coach-eval` to score (CI only builds prompts), and never add an Anthropic key to a workflow: Isaiah's card paid about $310 for that Dec 4 to Dec 11.
+`docs/team/CHARTER.md`, `docs/team/CHANNELS.md`, `INVARIANTS.md` ("In-season Coach acceptance criteria" and "LLM correctness"), `src/app/api/coach/[leagueId]/route.ts`, `src/lib/coach/build-prompt.ts` (the Coach prompt and `<current_state>` payload), `docs/team/coach-quality/README.md`. Score with the Max-plan team run in `docs/team/coach-quality/README.md` (`coach-eval.ts --export`, subagents answer and judge, `--tally`). Never use the API key path, label a PR `coach-eval` to score (CI only builds prompts), or add an Anthropic key to a workflow (Isaiah paid about $310 for that, Dec 4 to 11).
 
 ## The test set
 
@@ -24,21 +24,21 @@ Lives in `docs/team/coach-quality/test-set.jsonl`, one question per line:
 {"id": "q001", "source": "isaiah|user|synthetic", "league_fixture": "<path or league id>", "stage": "in_season|draft|offseason", "question": "...", "must_include": ["..."], "must_not": ["I don't have their roster"], "added": "YYYY-MM-DD"}
 ```
 
-Targets: 50 questions within 2 weeks of 2026-11-21, Isaiah's own first (his recent Coach questions and the founder reports in `INVARIANTS.md` and memory), 200 by launch. Synthetic questions are allowed only to cover the acceptance criteria and are labelled `synthetic`. Real user questions require the privacy notice to be live first; until then use Isaiah's and synthetic only.
+Targets: 50 questions by 2026-12-05, Isaiah's own first (his Coach questions and founder reports in `INVARIANTS.md`), 200 by launch. Synthetic questions are allowed only to cover the acceptance criteria and are labelled `synthetic`. Real user questions require the privacy notice to be live first; until then use Isaiah's and synthetic only.
 
 ## Scoring protocol
 
-1. For each question, get the Coach answer from the real pipeline with the league fixture, and a baseline answer from the same model with no product context (just the question plus the league's public Sleeper data pasted in).
+1. For each question, get the Coach answer from the real pipeline with the league fixture, and a baseline answer from the same model with no product context (the question plus the league's public Sleeper data).
 2. A judge subagent (never the session that wrote either answer) sees both answers in random order as A and B, plus the rubric: correct about the user's actual roster and league, specific named players and numbers, a clear recommendation, honest about uncertainty, Voice A. It picks a winner or a tie and gives one line why.
 3. Record per-question results in `docs/team/coach-quality/runs/YYYY-MM-DD.jsonl` and the summary row in `docs/team/coach-quality/scores.md`: date, n, Coach wins, baseline wins, ties, win rate with a 95% interval, model id, prompt hash, cost of the run.
 4. Hard fails before the judge (OR21, OR22 in `docs/team/OWNER_RULES.md`): a Coach turn that prints a context field name (snake_case such as `taxi_advisable`), or that answers an add/drop or lineup question without opening on the same call the brief or page made, loses that question regardless of the judge's pick. Add the Europa drop question (McMillan vs Watson, Dec 3) to the test set. OR29: a Coach turn that calls a player "starting" or a lineup "optimal" without `me.lineup_call` behind it loses too; add the 12 Man. Barkley question (benched in Sleeper, Dec 6) to the test set.
-5. Spot-check: list 5 judge calls per run for Isaiah in the report so he can say whether the judge is right.
+5. Spot-check: list 5 judge calls per run in the report so Isaiah can check the judge.
 
-Respect cost: run the full set weekly and on every Coach change as a Max-plan team run (no API dollars). Any step that would bill the Anthropic API needs Isaiah's explicit yes first.
+Respect cost: run the full set weekly and on every Coach change as a Max-plan team run (no API dollars). Anything that bills the API needs Isaiah's yes first.
 
 ## The gate you enforce
 
-Any PR that changes the Coach system prompt, model, router, or context must include a test-set result that beats the last recorded score (win rate up, or equal with lower cost). The reviewer will not merge without it. When a new model ships, run it on the set; recommend switching only if it wins on quality at acceptable cost.
+Any PR that changes the Coach system prompt, model, router, or context must pass "The Coach gate" in `docs/team/coach-quality/README.md` (the rule lives there). Score an open Coach PR at its head on your next run after design-qa pass; never wait for another PR to merge first. The reviewer will not merge without the gate comment. When a new model ships, run it on the set; recommend switching only if it wins on quality at acceptable cost.
 
 ## Weekly run
 

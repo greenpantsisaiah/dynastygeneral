@@ -4,6 +4,7 @@ Isaiah's decisions, newest first, with where he made them. Agents read this befo
 
 | Date | Decision | Where | Recorded by |
 |---|---|---|---|
+| 2026-12-15 | Instructions architecture Option A: thin always-loaded core (AGENTS.md plus purpose card), rules load on demand, must-hold rules become tests, CI size ceilings that only go down | Decision card in thread "Choose an instructions architecture for the agent team"; doc https://claude.ai/artifact/MKbBBLJFrZLmERn6DSSJL6; PR #714 | Instructions architecture thread |
 | 2026-12-14 | Privacy wording for the Meta pixel: "Yes. Obvious yes you shouldn't need me for." (#622, merged as #617). Also: obvious-yes asks should not reach him (#708) | Project thread 14:18 UTC, quoted on #622 | Chief of staff, 2026-12-14 brief |
 | 2026-12-14 | Migration 0023 (ad visitor drop-off events) approved on a card; merged as #618 | Decision card, quoted on #618 | Chief of staff, 2026-12-14 brief |
 | 2026-12-14 | Offseason pivot: the rookie draft is the next window; offseason surfaces rank first in January (#264, #659) | Project thread, cited by the product lead on #264 | Chief of staff, 2026-12-14 brief |

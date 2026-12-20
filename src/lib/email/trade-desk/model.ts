@@ -28,7 +28,7 @@ import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeByAt, tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
-import { rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
+import { claimTiming, openClaims, rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
@@ -112,7 +112,7 @@ export interface DeskOffseason {
   champion: { label: string; isMe: boolean } | null;
   /** Dynasty and keeper: veterans with the largest drop by August (offseasonDrops). Empty otherwise. */
   drops: OffseasonDrop[];
-  /** tradeWindow over the league's rules with no NFL week: open unless best ball. */
+  /** The offseason trade window (seasonPhase): open unless best ball, or a redraft league whose rosters reset. */
   tradesOpen: boolean;
   /** Your own next 1st: where it projects by final record and who holds it (null holder = you). */
   ownFirst: { season: string; holder: string | null; slot: { lo: number; hi: number } | null } | null;
@@ -318,8 +318,11 @@ export function buildTradeDeskModel(args: {
     );
     return { ...l, week: { ...l.week, shifts } };
   });
-  const claims = topClaims(rankableClaims(args.leagues));
-  const rankedOut = rankedOutHolds(args.leagues, claims);
+  const ranked = topClaims(rankableClaims(args.leagues));
+  const rankedOut = rankedOutHolds(args.leagues, ranked);
+  // A bid only while this week's waiver run is still ahead; after it, an add now before his
+  // kickoff; once his game has kicked off the claim is gone (#796).
+  const claims = openClaims(ranked.map((c) => claimTiming(c, args.now)));
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -390,6 +393,26 @@ export function playoffDelta(w: LeagueWeek | null | undefined): number | null {
   if (!w || w.playoff_now == null || w.playoff_before == null) return null;
   return Math.round((printedPct(w.playoff_now) - printedPct(w.playoff_before)) * 100);
 }
+/**
+ * The week's largest printed playoff swing across non-bracket leagues (at
+ * least 5 points), the one fact /home's kicker and the brief's "The biggest
+ * swing" line both print (#657). Null when no league moved that much.
+ */
+export function weekSwing(m: { leagues: DeskLeague[] }): { league: DeskLeague; delta: number; before: number; now: number } | null {
+  let best: DeskLeague | null = null;
+  let bd = 0;
+  for (const l of m.leagues) {
+    if (l.playoff) continue;
+    const d = playoffDelta(l.week);
+    if (d != null && Math.abs(d) > Math.abs(bd)) {
+      bd = d;
+      best = l;
+    }
+  }
+  if (!best || Math.abs(bd) < 5 || !best.week || best.week.playoff_before == null || best.week.playoff_now == null) return null;
+  return { league: best, delta: bd, before: best.week.playoff_before, now: best.week.playoff_now };
+}
+
 export function round5(p: number): number {
   return Math.round((p * 100) / 5) * 5;
 }

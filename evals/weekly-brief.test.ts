@@ -78,6 +78,7 @@ function verdict(window: ContendOrSellVerdict["trade_window"] = { open: true, de
     sim,
     rosterId: ME,
     sims: 2000,
+    now: new Date("2026-11-25T18:00:00Z"),
     tradeWindow: window,
     players: [
       { player_id: "old", name: `Old Receiver${tag}`, position: "WR", age: 33, value: 35, ppg_started: 16, weeks_started: 9, replacement_ppg: 8 },

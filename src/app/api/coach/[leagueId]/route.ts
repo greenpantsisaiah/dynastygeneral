@@ -19,6 +19,7 @@ import { budgetPausedBody, checkBudget, recordSpend } from "@/lib/budget";
 import { coachModelTimeoutMs, COACH_SLOW_TURN_MS } from "@/lib/coach/time-budget";
 import { guardLlmEnforcement } from "@/lib/ops/llm-guard";
 import { findInjuredStarterClaims, injuredStarterCorrection } from "@/lib/coach/injured-starter";
+import { findOfferDirectionIssue, offerDirectionCorrection } from "@/lib/coach/live-offer";
 import { findOwnPickAsks, ownPickAskCorrection } from "@/lib/players/pick-stakes";
 import { checkProGate } from "@/lib/auth/paywall";
 import { checkCap, recordUse } from "@/lib/consumption/track";
@@ -31,6 +32,7 @@ import { replyRecommendsClosedTrade, tradeClosedCorrection } from "@/lib/coach/t
 import { bannedPhrasesIn, contextKeys, scrubFieldNames, stripStockFraming } from "@/lib/coach/reply-hygiene";
 import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
+import { currentConversation } from "@/lib/coach/conversation";
 import { findLineupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
 import { buildProductEventRow, recordProductEvents } from "@/lib/growth/product-events";
@@ -151,7 +153,14 @@ export async function POST(
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  const { history, message, activePlays, companionBeat } = parsed.data;
+  const { message, activePlays, companionBeat } = parsed.data;
+  // Only the current conversation reaches the model (conversation.ts): an
+  // older chat in the same league never answers a new question (2026-12-14,
+  // Isaiah's Dec 11 Stroud chat answered his Loveland question).
+  const history = currentConversation(parsed.data.history, {
+    now: Date.now(),
+    startedAt: parsed.data.conversationStartedAt,
+  });
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -330,6 +339,16 @@ export async function POST(
       JSON.stringify({ leagueId, players: injuredStarters.map((i) => `${i.name} (${i.status})`) }),
     );
   }
+  // Post-model offer-direction check (#761): a reply that calls the user's
+  // stated deal one-sided for the wrong side gets a correction and opens
+  // an incident.
+  const offerDirection = findOfferDirectionIssue(rawText, built.liveOffer);
+  if (offerDirection) {
+    console.error(
+      "[coach:offer-direction]",
+      JSON.stringify({ leagueId, said: offerDirection.said, send: offerDirection.offer.send_value, receive: offerDirection.offer.receive_value }),
+    );
+  }
   // Post-model own-pick check (pick-stakes.ts): a reply that tells the user
   // to ask for their own pick back from the manager who holds it (and gains
   // when the user loses) gets a correction and opens an incident.
@@ -366,7 +385,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}${ownPickAskCorrection(ownPickAsks, holderOf)}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}${offerDirectionCorrection(offerDirection)}${ownPickAskCorrection(ownPickAsks, holderOf)}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is

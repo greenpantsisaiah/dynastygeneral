@@ -1,6 +1,15 @@
 # Coach quality evals
 
-Owner: `coach-quality` agent. Gate: any Coach prompt, model, router, or context change must beat the last row of `scores.md` before the reviewer merges it.
+Owner: `coach-quality` agent. Gate: any Coach prompt, model, router, or context change must pass the Coach gate below before the reviewer merges it.
+
+## The Coach gate (gate 7)
+
+**When a PR head is scored.** Coach-quality scores an open Coach PR at its head on its next run after the PR reaches `design-qa-pass` (or straight away for a PR with no user-facing change). It does not wait for another PR to merge. A rescore after merge only confirms the result. A Coach PR with `design-qa-pass` and no gate comment for 24 hours goes to the next engineer lane run, whose parent session runs the same team run (issue #788: five fixes for Isaiah's own reports sat 2 to 5 days because the reviewer waited for a score and coach-quality waited for a merge).
+
+**What passes.** One run moves about 7 points either way on the same prompt (`scores.md`, Dec 6: 60%, 53%, 55%), so "beat the last row" decides on noise at n 5 (issue #651).
+- **Targeted run** (only the rows the change touches): (a) no hard fail (OR21, OR22, OR29); (b) the paired head-vs-main judge gives no losing reason that cites a changed field; (c) every changed row is judged at least 3 times, in both answer orders, so a 5-row change is n 15. Post the paired counts and every losing reason on the PR.
+- **A change that does not alter the request** on any row (a post-model check, a history cut): the paired score is a tie by construction. The gate evidence is the code test that covers the change, named in the gate comment.
+- **Full-set run:** the win rate must be at least the mean of the last 3 comparable rows in `scores.md` (Max-plan rows with Max-plan rows), with no new hard fail.
 
 - `test-set.jsonl`: one question per line (schema in `.claude/agents/coach-quality.md`). Target 50 by 2026-12-05, 200 by launch. Isaiah's real questions first.
 - `runs/YYYY-MM-DD.jsonl`: per-question results for a run (Coach answer, baseline answer, judge verdict, reason). `runs/YYYY-MM-DD.md`: the run note.

@@ -181,6 +181,7 @@ export const PILLARS: Pillar[] = [
       "Tells a manager to swap in an auto-sub league.",
       "Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).",
       "A \"Fix lineup\" button lands on more advice and more buttons instead of the change to make (Isaiah, 2026-12-05, Finders Keepers).",
+      "A start/sit reason prints only Sleeper's projections, so the call reads as Sleeper repeated back instead of the engine's own read. Every start/sit reason leads with the engine's expected points and chance and names Sleeper's projection only as an input it blended (Isaiah, 2026-12-19, Imaginary Football).",
     ],
     journeys: [
       {
@@ -196,6 +197,14 @@ export const PILLARS: Pillar[] = [
         passes_when: "The call reads the matchup and recent points, never names a player with zero recent snaps.",
         status: "live",
         test: "evals/game-day.test.ts",
+      },
+      {
+        id: "lineup-engine-reason",
+        story: "Imaginary Football: Isaiah has Tyler Allgeier at FLEX and Malik Nabers benched; Sleeper projects 11.5 and 7.3. He reads the Game Day call and asks whether it is our model or Sleeper's.",
+        passes_when: "The email moves row, the Moneyballer card, the /home and league-page move, and Coach lineup_call.swaps all lead with the engine's expected points and chance, and name Sleeper's projections as the input; no lineup reason opens with \"Sleeper projects\".",
+        status: "live",
+        test: "evals/lineup-engine-reason.test.ts",
+        gap: "The engine still does not read a role change (Allgeier's 21 and 29 carries since Jeremiyah Love went on IR) or the defense matchup inside the blend; that needs a backtest before it moves a number.",
       },
       {
         id: "one-hole-one-player",
@@ -227,6 +236,13 @@ export const PILLARS: Pillar[] = [
         status: "live",
         test: "evals/waiver-hold-line.test.ts",
       },
+      {
+        id: "superflex-cover-not-empty",
+        story: "12 Man.: one healthy QB, George Pickens (WR) in the superflex, Mason Rudolph on waivers. Isaiah reads the lineup card (no change) and the claim card under it.",
+        passes_when: "No claim says a QB spot is empty or that an empty spot scores 0 while a healthy RB, WR or TE holds the superflex; in a week that counts the QB add is measured against that player by Sleeper's projection and claimed only past the 2-point edge, and that player is never the drop.",
+        status: "live",
+        test: "evals/superflex-cover-claims.test.ts",
+      },
     ],
   },
   {
@@ -240,6 +256,7 @@ export const PILLARS: Pillar[] = [
     paths: [
       "src/lib/trade/**",
       "src/lib/strategy/verdict/ask.ts",
+      "src/lib/strategy/verdict/season-phase.ts",
       "src/lib/strategy/verdict/buyers.ts",
       "src/lib/email/trade-desk/deadline.ts",
       "src/app/api/decisions/trade/**",
@@ -381,14 +398,18 @@ export const PILLARS: Pillar[] = [
       "src/lib/email/audience*.ts",
       "src/lib/email/holds.ts",
       "src/lib/email/held-ledger.ts",
+      "src/lib/email/render-drift.ts",
       "src/lib/email/lint-policy.ts",
       "src/lib/email/unsubscribe.ts",
       "src/lib/email/subscriptions.ts",
       "src/lib/email/brief-schedule.ts",
+      "src/lib/email/approval-slots.ts",
       "src/lib/email/mailing-address.ts",
       "src/lib/email/feedback-notify.ts",
       "src/lib/email/aar-notify.ts",
       "src/app/api/cron/aar-notifications/**",
+      // The hourly watch kick (#522): the watch is what flags a missed send or notice.
+      "src/app/api/cron/incident-watch/**",
       "src/app/api/email/**",
       "src/app/admin/email/**",
       "scripts/ops/email-dry-run.mjs",
@@ -633,6 +654,13 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/team-type.test.tsx",
         gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; the browser journey (scripts/journeys/run.cjs, team-type-ad-lands) checks the headline, the form position, the tap through to the reader's card and the tags at 390px and desktop, but not the wording of each line.",
+      },
+      {
+        id: "scout-form-before-script",
+        story: "A manager on a slow phone in Facebook's or Instagram's in-app browser types a Sleeper username on a scout landing and taps before the page's script has loaded (about 2 s on Slow 4G), and still lands on their league (2026-12-20).",
+        passes_when: "The scout form is a plain GET to /api/scout-go, which opens /my-league/<username> with the landing's utm tags and section, the same URL the script opens; a blank submit returns to its own landing; another site's tags and unknown sections are dropped.",
+        status: "live",
+        test: "evals/scout-go.test.tsx",
       },
     ],
   },

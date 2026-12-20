@@ -46,7 +46,7 @@ async function main() {
   const fakeLeague = { leagueName: "12 Man.", rosterNames: ["Saquon Barkley", "Josh Cameron", "Malachi Fields"], asOf: new Date("2026-12-05T16:00:00Z"), fixes: [], swaps: [] } as unknown as import("../src/lib/email/game-day/lineup").LeagueLineup;
   if (calls[0]) {
     const why = P.closeCallWhy(calls[0], fakeLeague);
-    check("Barkley's reason names both Sleeper projections", /Barkley 10\.8/.test(why) && /Cameron 8\.4/.test(why), why);
+    check("Barkley's reason names both Sleeper projections as the inputs", /Barkley 10\.8/.test(why) && /Cameron 8\.4/.test(why) && /Sleeper's projections/.test(why), why);
     check("Barkley's reason says he is Questionable, counts his chance to play, and says who stays in", /Questionable/.test(why) && /7 in 10/.test(why) && /Cameron stays in/.test(why), why);
     check("Barkley's reason gives the status check time", /Check his status Sun at 10:30 AM CT/.test(why), why);
     check("the title says who is in the lineup now (design-qa on #661, AI1)", /^Cameron starts at 8\.4 points expected, Barkley is on your bench at 10\.8 if he plays$/.test(P.closeCallTitle(calls[0], fakeLeague)), P.closeCallTitle(calls[0], fakeLeague));

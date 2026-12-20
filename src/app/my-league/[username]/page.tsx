@@ -28,6 +28,9 @@ import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { SCOUT_PATH, SCOUT_SLOW_MS, scoutProblemText } from "@/lib/landing/league-scout-copy";
+import { tradeClockWeek } from "@/lib/strategy/verdict/trade-window";
+import { landingReadFor } from "@/lib/landing/season-lead-load";
+import { flagOn } from "@/lib/flags/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -100,7 +103,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
       username: cleaned,
       leagueId: typeof sp.league === "string" ? sp.league : null,
       season: nfl.season,
-      nflWeek: nfl.week ?? null,
+      nflWeek: tradeClockWeek(nfl),
       seasonType: nfl.season_type ?? null,
       seasonStartDate: nfl.season_start_date ?? null,
     });
@@ -148,7 +151,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
         <p className="text-base text-muted">This league did not load. Pick another above, or try again in a minute.</p>
       ) : (
         <>
-          <ScoutResultBeacon />
+          <ScoutResultBeacon dynasty={res.leagues.some((l) => l.kind === "dynasty" || l.kind === "keeper")} />
           <p className="text-sm text-muted">
             Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
           </p>
@@ -169,7 +172,8 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
           <ScoutOpponents scout={scout} />
         </>
       )}
-      <ScoutEmailAsk username={cleaned} priceTag={priceShort(founderProOpen())} />
+      {/* The homepage's season read on the same Sleeper state (#881): the offseason ask sells only the offseason brief. */}
+      <ScoutEmailAsk username={cleaned} priceTag={priceShort(founderProOpen())} season={landingReadFor(nfl, flagOn("landing_season_lead", "homepage")).season} />
     </Shell>
   );
 }

@@ -464,3 +464,28 @@ export async function loadDraftOrderRule(args: {
   }
   return detectDraftOrderRule({ pairs });
 }
+
+const RULE_TTL_MS = 6 * 60 * 60 * 1000;
+const ruleCache = new Map<string, { at: number; result: Promise<DraftOrderRuleResult> }>();
+
+/**
+ * The league's draft-order rule, once per league per process (6 hours).
+ * A league with no previous season, or a redraft league (no rookie draft),
+ * reads unknown / no_history without a fetch. `buildStrategySnapshot` calls
+ * this, so every surface built on `buildLeagueContext` carries the same rule
+ * on `snapshot.draft_order` (#786).
+ */
+export function draftOrderRuleFor(league: {
+  league_id: string;
+  previous_league_id?: string | null;
+  settings?: Record<string, unknown> | null;
+}): Promise<DraftOrderRuleResult> {
+  if (!league.previous_league_id || league.settings?.type === 0) {
+    return Promise.resolve({ rule: "unknown", basis: "no_history" });
+  }
+  const hit = ruleCache.get(league.league_id);
+  if (hit && Date.now() - hit.at < RULE_TTL_MS) return hit.result;
+  const result = loadDraftOrderRule({ leagueId: league.league_id });
+  ruleCache.set(league.league_id, { at: Date.now(), result });
+  return result;
+}

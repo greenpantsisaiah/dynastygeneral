@@ -24,7 +24,9 @@ import type {
   RiskFingerprint,
   TeamIdentity,
 } from "./types";
-import { countNoun } from "@/lib/voice/count-noun";
+import { countNoun, pluralize } from "@/lib/voice/count-noun";
+import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { ordinal } from "@/lib/strategy/posture/plan";
 
 const SCORING_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 
@@ -255,6 +257,9 @@ export function analyzeTeamIdentity(args: {
           total: calls.weakest.of,
           count: myRoster.position_counts[calls.weakest.pos] ?? 0,
           required: reqs[calls.weakest.pos] ?? 0,
+          startable: myRoster.startable_counts?.[calls.weakest.pos] ?? null,
+          index: calls.weakest.index,
+          share: calls.weakest.share,
         }
       : null,
   };
@@ -458,4 +463,44 @@ export function analyzeTeamIdentity(args: {
   }
 
   return { headline, build, position_room, risk, forward, comparator };
+}
+
+/**
+ * The fact under the "Address next" / "Light room" card on the Team Identity panel.
+ *
+ * It printed `count/required starters at POS` from raw headcount ("12/3 starters
+ * at WR" on a 12th-of-12 WR room), which reads as a surplus beside "Address next".
+ * The room is picked on value (`roomCalls`: bottom 3 by the value of its starters
+ * plus one backup, at most ROOM_LIGHT_INDEX of the league's average share), so the
+ * line says the fact it was picked on. When fewer players sit in the league's
+ * startable tier (`startable_counts`, buildPositionDepth) than there are starting
+ * spots, that count leads; when the spots are covered, the line says so and that
+ * the room is still short on value, so it never reads as a surplus under
+ * "Address next" (design-qa on #822: "2 startable TEs of 2 rostered, for 1 starting spot").
+ */
+export interface WeakRoomFacts {
+  position: string;
+  rank: number;
+  total: number;
+  count: number;
+  required: number;
+  startable: number | null;
+  /** The room's value share over the league's average share (RoomRead.index). */
+  index?: number | null;
+  /** The room's share of the roster's four-room starting value (RoomRead.share). */
+  share?: number | null;
+}
+
+export function weakRoomLine(w: WeakRoomFacts): string {
+  const spots = `${w.required} starting ${pluralize(w.required, "spot")}`;
+  const posWord = (n: number) => pluralize(n, w.position, `${w.position}s`);
+  // The fact the room was picked on: its share of the starting value against
+  // the league's average share (share / index). Rank already prints in the header.
+  const value =
+    w.share != null && w.index != null && w.index > 0
+      ? `${w.position} is ${formatShare(w.share)} of your starting value; the league average is ${formatShare(w.share / w.index)}.`
+      : `Starters plus one backup rank ${ordinal(w.rank)} of ${w.total} by value.`;
+  if (w.startable == null) return `${w.count} ${posWord(w.count)} rostered for ${spots}. ${value}`;
+  if (w.startable < w.required) return `${w.startable} startable ${posWord(w.startable)} of ${w.count} rostered, for ${spots}.`;
+  return `${w.startable} startable ${posWord(w.startable)} ${pluralize(w.startable, "covers", "cover")} ${spots}, but the room is short on value. ${value}`;
 }

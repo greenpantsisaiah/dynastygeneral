@@ -144,8 +144,8 @@ async function main() {
     ],
   });
   const md = renderDailyMarkdown(withDetail);
-  check("detail table header", md.includes("| Campaign | Visits | Stayed 10s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Tapped sign up | Looked up, no email | Results |"), md);
-  check("detail row: 3 visits, 2 stayed, 2 phone, 1 in-app, 1 start, 1 lookup", md.includes("| scout-test-1 | 3 | 2 | 2 | 1 | 1 | 0 | 0 | 0 | 1 | none |"), md);
+  check("detail table header", md.includes("| Campaign | Visits | Stayed 10s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Typed a username with a dynasty league | Tapped sign up | Looked up, no email | Results |"), md);
+  check("detail row: 3 visits, 2 stayed, 2 phone, 1 in-app, 1 start, 1 lookup", md.includes("| scout-test-1 | 3 | 2 | 2 | 1 | 1 | 0 | 0 | 0 | 0 | 1 | none |"), md);
   const oldRows = renderDailyMarkdown(
     buildDailyFunnel({ ...base, events: [ev("17:00", "landing_view", "a1"), ev("17:01", "signup_form_start", "a1")] }),
   );
@@ -169,7 +169,7 @@ async function main() {
       ],
     }),
   );
-  check("scout row: 3 visits, 2 starts, 2 scouted (one per visit), 1 saw the email ask", scoutMd.includes("| scout-test-1 | 3 | 0 | 0 | 0 | 2 | 2 | 1 | 0 | 0 | none |"), scoutMd);
+  check("scout row: 3 visits, 2 starts, 2 scouted (one per visit), 1 saw the email ask, written before the dynasty tag", scoutMd.includes("| scout-test-1 | 3 | 0 | 0 | 0 | 2 | 2 | 1 | 0 (1 not tagged) | 0 | 0 | none |"), scoutMd);
 
   console.log("\n── wiring ──");
   const form = readFileSync("src/components/landing/brief-signup-form.tsx", "utf8");
@@ -189,7 +189,7 @@ async function main() {
   check("scout form beacons scout_submit before it navigates", scout.indexOf('beacon("scout_submit")') > 0 && scout.indexOf('beacon("scout_submit")') < scout.indexOf("window.location.assign"));
   const resultPage = readFileSync("src/app/my-league/[username]/page.tsx", "utf8");
   const resultBeacon = readFileSync("src/components/scout/scout-result-beacon.tsx", "utf8");
-  check("scouted league page counts the result view only when a league rendered", resultPage.includes("<ScoutResultBeacon />") && resultPage.indexOf("<ScoutResultBeacon />") > resultPage.indexOf("!scout ?") && resultBeacon.includes('beacon("scout_result_view")') && resultBeacon.includes("sessionStorage"));
+  check("scouted league page counts the result view only when a league rendered", resultPage.includes("<ScoutResultBeacon dynasty=") && resultPage.indexOf("<ScoutResultBeacon dynasty=") > resultPage.indexOf("!scout ?") && resultBeacon.includes('beacon("scout_result_view", { dynasty })') && resultBeacon.includes("sessionStorage"));
   const mig25 = readFileSync("supabase/migrations/0025_funnel_scout.sql", "utf8");
   check("migration 0025 keeps every event and adds the two scout steps", ["landing_view", "landing_engaged", "lookup_click", "signup_form_start", "signup_submit", "signup_result", "scout_submit", "scout_result_view"].every((e) => mig25.includes(`'${e}'`)));
   const route = readFileSync("src/app/api/funnel/route.ts", "utf8");

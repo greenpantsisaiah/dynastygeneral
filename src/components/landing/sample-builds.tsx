@@ -114,14 +114,30 @@ export const SAMPLE_BUILD_LEAGUES: BuildMapLeague[] = [
   },
 ];
 
-export function SampleBuilds() {
+/**
+ * `leadWith` picks which made-up league opens selected. After Sleeper's
+ * rollover the hero already shows the Couch GMs team (SampleTeamType), so the
+ * builds section opens on another league and the page never reads the same
+ * team twice in two screens (design-qa round 3 on #880).
+ */
+export function sampleBuildLeagues(leadWith = 0): BuildMapLeague[] {
+  const lead = SAMPLE_BUILD_LEAGUES[leadWith] ?? SAMPLE_BUILD_LEAGUES[0];
+  return [lead, ...SAMPLE_BUILD_LEAGUES.filter((l) => l !== lead)];
+}
+
+/** The reader's build line in the league the section opens on (the example the section quotes). */
+export function sampleLeadNameLine(leadWith = 0): string {
+  return sampleBuildLeagues(leadWith)[0].builds.find((b) => b.isMe)!.nameLine;
+}
+
+export function SampleBuilds({ leadWith = 0 }: { leadWith?: number } = {}) {
   return (
     <div className="min-w-0 sm:rounded-2xl sm:border sm:border-border-strong sm:bg-background/60 sm:p-4 sm:shadow-2xl">
       <div className="mb-3 flex items-center justify-between gap-2 px-1">
         <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">Sample · your build map</span>
         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">Made-up leagues</span>
       </div>
-      <BuildMap leagues={SAMPLE_BUILD_LEAGUES} othersTappable={false} planLink={false} />
+      <BuildMap leagues={sampleBuildLeagues(leadWith)} othersTappable={false} planLink={false} />
     </div>
   );
 }

@@ -125,6 +125,12 @@ export type FunnelRow = {
   device?: DeviceClass | null;
   /** Opened inside a social app's browser (migration 0023). */
   in_app?: boolean | null;
+  /**
+   * scout_result_view only (migration 0026): the scouted username has at
+   * least one dynasty or keeper league on Sleeper. One yes/no, never the
+   * username or the league. Lets the ad read count real dynasty players.
+   */
+  dynasty?: boolean | null;
 };
 
 const VISIT_ID = /^[a-zA-Z0-9_-]{8,64}$/;
@@ -141,6 +147,8 @@ export function buildFunnelRow(args: {
   source?: unknown;
   /** Raw user agent; only its device class is kept. */
   userAgent?: string | null;
+  /** scout_result_view only: the username has a dynasty or keeper league. */
+  dynasty?: unknown;
 }): FunnelRow {
   const src: SignupSource | null = parseSignupSource(args.source);
   const dev = args.userAgent !== undefined ? deviceOf(args.userAgent) : null;
@@ -155,6 +163,7 @@ export function buildFunnelRow(args: {
     ref: src?.ref ?? null,
     referrer_host: src?.referrer_host ?? null,
     ...(dev ? { device: dev.device, in_app: dev.in_app } : {}),
+    ...(args.event === "scout_result_view" && typeof args.dynasty === "boolean" ? { dynasty: args.dynasty } : {}),
   };
 }
 
@@ -191,7 +200,7 @@ export function parseClientFunnelEvent(json: unknown, userAgent?: string | null)
   const event = CLIENT_FUNNEL_EVENTS.find((e) => e === b.event);
   if (!event) return null;
   if (isAutomatedVisit({ automated: b.automated, userAgent })) return null;
-  return buildFunnelRow({ event, visitId: b.visit_id, source: b.source, userAgent: userAgent ?? null });
+  return buildFunnelRow({ event, visitId: b.visit_id, source: b.source, userAgent: userAgent ?? null, dynasty: b.dynasty });
 }
 
 /**
@@ -249,6 +258,13 @@ export async function recordFunnelEvent(
     let { error } = await client.from("funnel_events").insert(row);
     // Database older than this code (migration 0023 not applied yet): keep
     // the row without the new fields; a new event name is dropped quietly.
+    // Migration 0026 not applied yet: drop the dynasty tag first, keep the row.
+    if (error && isSchemaBehindError(error) && "dynasty" in row) {
+      const { dynasty: _y, ...noTag } = row;
+      void _y;
+      row = noTag;
+      ({ error } = await client.from("funnel_events").insert(row));
+    }
     if (error && isSchemaBehindError(error) && ("device" in row || "in_app" in row)) {
       const { device: _d, in_app: _i, ...legacy } = row;
       void _d;
@@ -320,6 +336,14 @@ export type FunnelTally = {
   scouted: number;
   /** Visits whose scout result page rendered a league, so the email ask was on the page (#778). */
   scout_results: number;
+  /**
+   * Of those, visits whose username has a dynasty or keeper league (the
+   * `dynasty` tag, migration 0026): real dynasty players. A result view
+   * written before the tag counts in `scout_untagged` instead.
+   */
+  dynasty_results: number;
+  /** Result views with no dynasty tag (written before migration 0026). */
+  scout_untagged: number;
   results: Record<FunnelOutcome, number>;
 };
 
@@ -337,9 +361,10 @@ export function tallyFunnel(
     visit_id: string | null;
     device?: string | null;
     in_app?: boolean | null;
+    dynasty?: boolean | null;
   }>,
 ): FunnelTally {
-  const t: FunnelTally = { visits: 0, engaged: 0, lookups: 0, phone: 0, in_app: 0, form_starts: 0, submits: 0, scouted: 0, scout_results: 0, results: emptyResults() };
+  const t: FunnelTally = { visits: 0, engaged: 0, lookups: 0, phone: 0, in_app: 0, form_starts: 0, submits: 0, scouted: 0, scout_results: 0, dynasty_results: 0, scout_untagged: 0, results: emptyResults() };
   const seen: Record<string, Set<string>> = {
     landing_view: new Set(),
     landing_engaged: new Set(),
@@ -369,7 +394,11 @@ export function tallyFunnel(
     else if (e.event === "lookup_click") t.lookups += 1;
     else if (e.event === "signup_form_start") t.form_starts += 1;
     else if (e.event === "scout_submit") t.scouted += 1;
-    else if (e.event === "scout_result_view") t.scout_results += 1;
+    else if (e.event === "scout_result_view") {
+      t.scout_results += 1;
+      if (e.dynasty === true) t.dynasty_results += 1;
+      else if (e.dynasty == null) t.scout_untagged += 1;
+    }
     else t.submits += 1;
   }
   return t;

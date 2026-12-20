@@ -35,7 +35,12 @@ export interface ScoutAngle {
   text: string;
   /** The player the line names, when it names one. */
   player?: string;
+  /** True when the named player is yours (an offer: they-need, or a buyer's plan line). One of yours can be traded once. */
+  mine?: boolean;
 }
+
+/** How many opponents one of your players is pitched to on a page (#867: Brenton Strange to five of eleven). */
+export const MAX_PIECE_OPPONENTS = 2;
 
 /** One rostered player, for naming a piece. Value is the scoring seam's. */
 export interface ScoutPiece {
@@ -118,7 +123,7 @@ export function scoutAngles(args: {
       const lead = `${WORD[them.rooms[need].level]} at ${need} (${ordinal(them.rooms[need].rank)} of ${n}). Yours is ${ordinal(me.rooms[need].rank)}`;
       out.push(
         spare
-          ? { kind: "they_need", pos: need, player: spare.piece.name, text: `${lead}: offer ${spare.piece.name}, your ${need}${spare.depth}.` }
+          ? { kind: "they_need", pos: need, player: spare.piece.name, mine: true, text: `${lead}: offer ${spare.piece.name}, your ${need}${spare.depth}.` }
           : { kind: "they_need", pos: need, text: `${lead}: they need what you have.` },
       );
     }
@@ -145,7 +150,8 @@ export function scoutAngles(args: {
     }
   } else if (plan && BUYERS.includes(plan) && me && them) {
     // Their thinnest room where yours ranks higher and you have a spare; skip the room the they-need line already names.
-    const rooms = BUILD_POSITIONS.filter((p) => p !== needPos && me.rooms[p].rank < them.rooms[p].rank && sparePiece(args.myRoster, p));
+    // Only a room in their bottom half (rank worse than n/2): a mid-pack room is not a need (#867).
+    const rooms = BUILD_POSITIONS.filter((p) => p !== needPos && them.rooms[p].rank > n / 2 && me.rooms[p].rank < them.rooms[p].rank && sparePiece(args.myRoster, p));
     rooms.sort((a, b) => them.rooms[b].rank - them.rooms[a].rank);
     const pos = rooms[0];
     if (pos) {
@@ -154,11 +160,40 @@ export function scoutAngles(args: {
         kind: "plan",
         pos,
         player: spare.piece.name,
+        mine: true,
         text: `${planName(plan)}, so they pay for help now. Their ${pos} room is ${ordinal(them.rooms[pos].rank)} of ${n}: shop ${spare.piece.name}, your ${pos}${spare.depth}, for a pick.`,
       });
     }
   }
   return out;
+}
+
+/**
+ * One page, one pitch per piece (#867): a player of yours is named on at most MAX_PIECE_OPPONENTS cards, the
+ * opponents where his room gap is widest (their rank minus yours). The other cards drop that line rather than
+ * repeat it, because he can be traded once. Run over the whole league before bestAngles.
+ */
+export function capPieceAngles<T extends { angles: ScoutAngle[]; build: TeamBuild | null; label: string }>(teams: T[], me: TeamBuild | null, max = MAX_PIECE_OPPONENTS): T[] {
+  if (!me) return teams;
+  const offers: Array<{ t: number; a: ScoutAngle; gap: number }> = [];
+  teams.forEach((t, i) => {
+    for (const a of t.angles) if (a.mine && a.player && a.pos && t.build) offers.push({ t: i, a, gap: t.build.rooms[a.pos].rank - me.rooms[a.pos].rank });
+  });
+  const keep = new Map<ScoutAngle, string>();
+  const byPlayer = new Map<string, typeof offers>();
+  for (const o of offers) byPlayer.set(o.a.player!, [...(byPlayer.get(o.a.player!) ?? []), o]);
+  for (const os of byPlayer.values()) {
+    // Widest gap first; a they-need line (their room is Light) before a plan line at the same gap.
+    os.sort((x, y) => y.gap - x.gap || Number(y.a.kind === "they_need") - Number(x.a.kind === "they_need"));
+    const cards: number[] = [];
+    for (const o of os) {
+      if (cards.includes(o.t) || cards.length >= max) continue;
+      // The second card says it is the same player, so the two read as one choice, not a template.
+      keep.set(o.a, cards.length ? o.a.text.replace(/\.$/, `, if ${teams[cards[0]].label} passes on him.`) : o.a.text);
+      cards.push(o.t);
+    }
+  }
+  return teams.map((t) => ({ ...t, angles: t.angles.filter((a) => !(a.mine && a.player) || keep.has(a)).map((a) => (keep.has(a) ? { ...a, text: keep.get(a)! } : a)) }));
 }
 
 /**

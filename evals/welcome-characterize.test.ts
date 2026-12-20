@@ -141,7 +141,7 @@ async function main() {
     const own = l.plan!.ownNextFirst;
     if (r.firsts && own?.holder && own.slot && own.season === r.firsts.season) {
       check(`${r.leagueName}: own 1st held elsewhere is shaded`, r.firsts.cells.some((c) => c.mine === "own" || (c.slot >= own.slot!.lo && c.slot <= own.slot!.hi)), JSON.stringify(own.slot));
-      check(`${r.leagueName}: caption names the own 1st's slot`, r.firsts.caption.includes(`Your own 1st (${slotLabel(own.slot)} by current standings) belongs to`), r.firsts.caption);
+      check(`${r.leagueName}: caption names the own 1st's slot`, r.firsts.caption.includes(`Your own 1st (${slotLabel(own.slot)} ${r.firsts.basis}) belongs to`), r.firsts.caption);
     }
   }
   // 7. A one-season row never reads "No lineup call" (design-qa round 3).
