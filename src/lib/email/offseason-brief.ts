@@ -23,7 +23,7 @@ import { FOUNDER_REPLY } from "@/lib/voice/reply-ask";
 import { MIN_CARD_VALUE_KEPT, type DeskLeague, type DeskOffseason } from "@/lib/email/trade-desk/model";
 import { emailKit, esc, KIND_LABEL } from "@/lib/email/trade-desk/render";
 import { eliminatedRead, firstOffseasonMove } from "@/lib/email/trade-desk/eliminated";
-import { slotLabel } from "@/lib/players/future-picks";
+import { slotBasisWords, slotLabel } from "@/lib/players/future-picks";
 import { ordinal, planJob } from "@/lib/strategy/posture/plan";
 import { ranksLine } from "@/lib/strategy/posture/plan-card";
 import { tagEmailLinks } from "@/lib/email/link-source";
@@ -67,6 +67,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1
 export function offseasonLeagueRead(l: DeskLeague): OffseasonLeagueRead {
   const o = l.offseason ?? null;
   const dynastyLike = l.kind === "dynasty" || l.kind === "keeper";
+  const finalBasis = slotBasisWords(l.plan?.slotBasis ?? "record", { final: true });
   let result: string | null = null;
   if (o?.record) {
     const place = o.standing != null ? `, ${ordinal(o.standing)} of ${o.teams}` : "";
@@ -79,14 +80,14 @@ export function offseasonLeagueRead(l: DeskLeague): OffseasonLeagueRead {
   let picks: string | null = null;
   if (dynastyLike && l.plan && l.plan.nextFirsts.length) {
     const nf = l.plan.nextFirsts;
-    const items = nf.map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.record})`);
-    picks = `Your ${nf[0].season} ${pluralize(nf.length, "1st")} by final record: ${list(items)}.`;
+    const items = nf.map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.standing})`);
+    picks = `Your ${nf[0].season} ${pluralize(nf.length, "1st")} ${finalBasis}: ${list(items)}.`;
   } else if (dynastyLike && l.plan && l.plan.firsts === 0) {
     picks = "You hold no 1st in the next draft.";
   }
   let ownPick: string | null = null;
   if (dynastyLike && o?.ownFirst?.holder) {
-    const slot = o.ownFirst.slot ? `, ${slotLabel(o.ownFirst.slot)} by final record` : "";
+    const slot = o.ownFirst.slot ? `, ${slotLabel(o.ownFirst.slot)} ${finalBasis}` : "";
     ownPick = `${o.ownFirst.holder} holds your own ${o.ownFirst.season} 1st${slot}.`;
   }
   const read = eliminatedRead({

@@ -14,7 +14,7 @@ import { ordinal, planName } from "@/lib/strategy/posture/plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { draftFirstLine, type OffseasonRead } from "@/lib/scout/offseason";
 import { TEAM_TYPE_MEANS_TITLE } from "@/lib/landing/team-type-copy";
-import { OFFSEASON_BUY_TITLE, OFFSEASON_DRAFT_NOTE, OFFSEASON_DRAFT_TITLE, OFFSEASON_HEADING, OFFSEASON_SELL_TITLE } from "@/lib/landing/offseason-copy";
+import { OFFSEASON_BUY_TITLE, OFFSEASON_DRAFT_TITLE, OFFSEASON_HEADING, OFFSEASON_SELL_TITLE, offseasonDraftNote } from "@/lib/landing/offseason-copy";
 
 const ANGLE_TAG = { they_need: "They need", ask_them: "Ask them", plan: "Their plan" } as const;
 
@@ -236,12 +236,12 @@ export function OffseasonCard({ read, id = "offseason" }: { read: OffseasonRead;
                 <span className="w-16 shrink-0 font-mono text-[11px] leading-snug tabular-nums text-muted sm:w-24">{f.slot}</span>
                 <span className={f.holderIsMe ? "font-semibold text-foreground" : "text-foreground"}>
                   {draftFirstLine(f)}
-                  <span className="text-muted"> ({f.record})</span>
+                  <span className="text-muted"> ({f.standing})</span>
                 </span>
               </li>
             ))}
           </ol>
-          <p className="text-xs text-muted-2">{OFFSEASON_DRAFT_NOTE}</p>
+          <p className="text-xs text-muted-2">{offseasonDraftNote(read.draft.basis)}</p>
         </div>
       )}
       <div className={`flex flex-col gap-2 ${read.draft ? "border-t border-border-soft pt-3" : ""}`}>

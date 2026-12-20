@@ -21,7 +21,7 @@ import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { DeskLeague, DeskOffseason, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { calcStanding } from "@/lib/strategy/standings";
-import { projectedDraftSlots } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, projectedDraftSlots } from "@/lib/players/future-picks";
 import { isOffseasonType } from "@/lib/email/offseason-brief";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
@@ -226,11 +226,14 @@ export async function buildBriefLeagues(args: {
           const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
           // In the fantasy playoffs, a week with no title game (bye, out, consolation) gets no this-week lineup call.
           let thisWeekCounts = true;
+          let forWeek: number | null = null;
           if (resultsWeek + 1 >= playoffWeekStart) {
             const [winners, losers] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]);
             const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
             const st = playoffStatus({ playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers, week: resultsWeek + 1 });
             thisWeekCounts = st.kind === "alive" || st.kind === "unknown";
+            // A bye checks waivers for the next game's week (#818: "say the check is for week 16").
+            if (st.kind === "bye" && st.next) forWeek = st.next.week;
           }
           waivers = waiverClaims({
             leagueId: lg.league_id,
@@ -262,6 +265,7 @@ export async function buildBriefLeagues(args: {
             onHold: (h) => waiverHolds.push(h),
             lineupIds: me.starter_player_ids ?? [],
             thisWeekCounts,
+            forWeek,
             rosterPositions: Array.isArray(lg.roster_positions) ? (lg.roster_positions as string[]) : null,
           });
           waiversChecked = true;
@@ -485,7 +489,7 @@ export function briefResultsWeek(leagueWeeks: number[], nflWeek: number, logTag 
  * the record and place from the standings sort, the champion from the
  * Sleeper winners bracket (the p 1 game), the veterans to shop from
  * offseasonDrops, trades from tradeWindow with no NFL week, and the user's
- * own next 1st with its slot by final record (projectedDraftSlots).
+ * own next 1st with its slot on the league's basis (projectedDraftSlots).
  */
 export async function offseasonFacts(args: {
   kind: LeagueKind;
@@ -501,7 +505,7 @@ export async function offseasonFacts(args: {
   const standing = me && played ? calcStanding(args.rosters, me.roster_id) : null;
   const final = args.winners.filter((m) => m.p === 1 && typeof m.w === "number").sort((a, b) => (b.r ?? 0) - (a.r ?? 0))[0];
   const champRoster = final ? args.snap.rosters.find((r) => r.roster_id === final.w) : undefined;
-  const slots = projectedDraftSlots(args.snap.rosters);
+  const slots = projectedDraftSlots(args.snap.rosters, draftSlotBasisFor(args.snap));
   const own = args.plan?.ownNextFirst ?? null;
   return {
     record: me && played ? `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ""}` : null,
