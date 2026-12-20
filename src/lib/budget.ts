@@ -218,6 +218,13 @@ export function userMonthSpendKey(userId: string, now: Date = new Date()): strin
   return `dg:spend:user:${userId}:${y}-${m}`;
 }
 
+/** Global month spend key, UTC month (#703: the daily report's spend pace). */
+export function monthSpendKey(now: Date = new Date()): string {
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  return `dg:spend:month:${y}-${m}`;
+}
+
 /**
  * Record spend from a completed Anthropic response. Call AFTER the
  * request succeeds. Token counts come from response.usage.
@@ -233,6 +240,13 @@ export async function recordSpend(args: SpendArgs): Promise<void> {
     // rollover confusion without leaking history.
     await r.incrbyfloat(key, usd);
     await r.expire(key, 60 * 60 * 48);
+    // Whole-product month total, read by the daily report's spend pace
+    // (#703). `:since` marks when this month's counter began, so a month
+    // the counter started mid-way prints as partial, never as a full month.
+    const mk = monthSpendKey();
+    await r.incrbyfloat(mk, usd);
+    await r.expire(mk, 60 * 60 * 24 * 40);
+    await r.set(`${mk}:since`, new Date().toISOString(), { nx: true, ex: 60 * 60 * 24 * 40 });
     if (args.userId) {
       // Per-user month total. 40-day TTL keeps last month readable for
       // the product steward's cost-per-user readout after rollover.
@@ -242,6 +256,29 @@ export async function recordSpend(args: SpendArgs): Promise<void> {
     }
   } catch (err) {
     console.error("[budget:record]", err);
+  }
+}
+
+/**
+ * Month-to-date Anthropic spend across the product, with the time the
+ * counter began this month. Null when it cannot be read (no Redis, an
+ * error): the report prints "not read", never $0.
+ */
+export async function readMonthSpend(now: Date = new Date()): Promise<{ usd: number; since_ms: number | null } | null> {
+  const r = getRedis();
+  if (!r) return null;
+  try {
+    const mk = monthSpendKey(now);
+    const [raw, since] = await Promise.all([r.get<string | number>(mk), r.get<string>(`${mk}:since`)]);
+    const usd = raw == null ? 0 : typeof raw === "number" ? raw : Number.parseFloat(String(raw));
+    const sinceMs = since ? Date.parse(String(since)) : NaN;
+    // No key and no marker: the counter has not run this month (a fresh deploy
+    // or no calls yet). Report $0 since now would be a guess; say not started.
+    if (raw == null && !since) return { usd: 0, since_ms: now.getTime() };
+    return { usd: Number.isFinite(usd) ? usd : 0, since_ms: Number.isFinite(sinceMs) ? sinceMs : null };
+  } catch (err) {
+    console.error("[budget:month]", err);
+    return null;
   }
 }
 
