@@ -18,6 +18,7 @@ import { bracketSeeds } from "@/lib/strategy/verdict/bracket-sim";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import { leagueMoveSwitches } from "@/lib/strategy/verdict/trade-window";
 import type { DeskLeague, DeskOffseason, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { calcStanding } from "@/lib/strategy/standings";
 import { draftSlotBasisFor, projectedDraftSlots } from "@/lib/players/future-picks";
@@ -42,7 +43,7 @@ import { loadProjectedReader, recentProductionReader } from "@/lib/players/recen
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
 import { fetchNflSchedule } from "@/lib/email/game-day/schedule";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
-import { titleField, type TitleField } from "@/lib/strategy/posture/season-plan";
+import { titleField, isOneSeasonKind, type TitleField } from "@/lib/strategy/posture/season-plan";
 
 export function leagueKind(lg: SleeperLeague): LeagueKind {
   const s = (lg.settings ?? {}) as Record<string, unknown>;
@@ -129,6 +130,8 @@ export async function buildBriefLeagues(args: {
       // down in the fantasy playoffs (#587). The week's labels and the plan card both read it.
       // After the regular season the window comes from the season type, not the week (season-phase.ts, #264).
       const leagueTradeWindow = seasonPhase({ seasonType: args.seasonType, nflWeek: args.nflWeek, rules: buildFormatRulesFromSnapshot(ctx.snapshot) }).window;
+      // Count only, once per league per brief: a best-ball league with trades on is the case #410 opened (no user data).
+      if (buildFormatRulesFromSnapshot(ctx.snapshot).best_ball && !leagueMoveSwitches(buildFormatRulesFromSnapshot(ctx.snapshot)).tradesOff) console.info("[trade-window] best ball with trades on", lg.league_id);
       const resultRows = matchupsByWeek[resultsWeek] ?? [];
       // Built after the plan (below), so a seller line never offers a build plan's young core (design-qa #438).
       const weekFor = async (protectedIds: Set<string>) =>
@@ -216,15 +219,17 @@ export async function buildBriefLeagues(args: {
       } catch (err) {
         console.error(`[${args.logTag}:look-back]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
-      // Waiver pickups ("Worth claiming"): best ball sets itself, and a
-      // finished season has no waivers worth naming.
+      // Waiver pickups ("Worth claiming"): skipped where the league turns adds off (best ball does not imply it, #410),
+      // and a finished season has no waivers worth naming.
       let waivers: WaiverClaim[] = [];
       const waiverHolds: ClaimHold[] = [];
       let waiversChecked = false;
+      const addsOff = leagueMoveSwitches(buildFormatRulesFromSnapshot(ctx.snapshot)).addsOff;
+      let seasonDone = false;
       try {
         const me = ctx.snapshot.rosters.find((r) => r.is_me);
         const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
-        if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
+        if (me && !addsOff && args.seasonType === "regular" && !eliminated) {
           const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
           const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
           // In the fantasy playoffs, a week with no title game (bye, out, consolation) gets no this-week lineup call.
@@ -235,10 +240,13 @@ export async function buildBriefLeagues(args: {
             const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
             const st = playoffStatus({ playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers, week: resultsWeek + 1 });
             thisWeekCounts = st.kind === "alive" || st.kind === "unknown";
+            // A one-season league (redraft or best ball) out of the title race has nothing left to build: no claim,
+            // not even a stash (#410 design QA: a consolation best-ball league topped the brief with an add).
+            if (isOneSeasonKind(base.kind) && (st.kind === "consolation" || st.kind === "eliminated" || st.kind === "champion")) seasonDone = true;
             // A bye checks waivers for the next game's week (#818: "say the check is for week 16").
             if (st.kind === "bye" && st.next) forWeek = st.next.week;
           }
-          waivers = waiverClaims({
+          if (!seasonDone) waivers = waiverClaims({
             leagueId: lg.league_id,
             leagueName: base.leagueName,
             settings: lg.settings as Record<string, unknown> | undefined,
@@ -274,7 +282,7 @@ export async function buildBriefLeagues(args: {
           // Each add's kickoff in the week the claim is for: after the waiver run the add's by-when (#796).
           const kickoffOf = kickoffLookup(await scheduleFor(resultsWeek + 1));
           waivers = waivers.map((c) => ({ ...c, addKickoff: c.add.team ? kickoffOf(c.add.team) : null }));
-          waiversChecked = true;
+          waiversChecked = !seasonDone;
         }
       } catch (err) {
         console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -473,6 +481,7 @@ export async function buildBriefLeagues(args: {
         waivers,
         waiverHolds,
         waiversChecked,
+        addsOff,
         rosteredIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids),
         offseason,
         playersByManager: Object.fromEntries(ctx.snapshot.rosters.map((r) => [managerLabel(r), [...r.player_ids, ...(r.reserve_player_ids ?? []), ...(r.taxi_player_ids ?? [])]])),
