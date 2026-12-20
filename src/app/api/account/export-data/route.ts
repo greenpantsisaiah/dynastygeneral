@@ -6,13 +6,9 @@
  * server-side. Streams as `Content-Disposition: attachment` so the
  * browser saves a file rather than rendering JSON in the address bar.
  *
- * Includes:
- *   - profile (display name, created_at)
- *   - subscription (tier, status, trial dates; NO Stripe internals
- *     beyond IDs that the user already sees in the billing portal)
- *   - leagues (the user's connected league list)
- *   - chat_history (every coach message across every league)
- *   - pinned_briefings (every War Room pin across every league)
+ * Includes every table /privacy discloses as holding user data, scoped to
+ * the user (EXPORT_TABLES in src/lib/account/export-plan.ts; issue #361).
+ * evals/privacy-tables.test.ts fails when a disclosed table is left out.
  *
  * Excludes:
  *   - other users' data of any kind
@@ -30,6 +26,7 @@ import { NextResponse } from "next/server";
 import { getOptionalUser } from "@/lib/auth/session";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
+import { buildAccountExport } from "@/lib/account/export";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,46 +53,27 @@ export async function GET(req: Request) {
   }
 
   const admin = getAdminClient();
+  const { tables, failed } = await buildAccountExport(async (q) => {
+    // A caseless match escapes LIKE wildcards, so "a_b@x.com" never matches "axb@x.com".
+    const base = admin.from(q.table).select("*");
+    let query = q.caseless ? base.ilike(q.column, q.values[0].replace(/[\\%_]/g, (c) => `\\${c}`)) : base.in(q.column, q.values);
+    for (const col of q.order) query = query.order(col, { ascending: true });
+    const res = await query.range(q.from, q.to);
+    return { data: (res.data ?? null) as Record<string, unknown>[] | null, error: res.error };
+  }, { id: user.id, email: user.email ?? null });
 
-  const [profile, subscription, leagues, chats, pins] = await Promise.all([
-    admin.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-    admin
-      .from("subscriptions")
-      .select(
-        "tier, status, trial_end, current_period_end, cancel_at_period_end, stripe_customer_id, stripe_subscription_id, stripe_price_id, created_at, updated_at",
-      )
-      .eq("user_id", user.id)
-      .maybeSingle(),
-    admin
-      .from("leagues")
-      .select("sleeper_league_id, name, season, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: true }),
-    admin
-      .from("chat_history")
-      .select("league_id, role, content, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: true }),
-    admin
-      .from("pinned_briefings")
-      .select(
-        "league_id, briefing_id, kind, severity, headline, body, data, pinned_at",
-      )
-      .eq("user_id", user.id)
-      .order("pinned_at", { ascending: true }),
-  ]);
-
+  const { profiles, subscriptions, ...rest } = tables;
   const payload = {
     exported_at: new Date().toISOString(),
     user: {
       id: user.id,
       email: user.email,
     },
-    profile: profile.data ?? null,
-    subscription: subscription.data ?? null,
-    leagues: leagues.data ?? [],
-    chat_history: chats.data ?? [],
-    pinned_briefings: pins.data ?? [],
+    profile: profiles?.[0] ?? null,
+    subscription: subscriptions?.[0] ?? null,
+    ...rest,
+    // A table whose read failed is named here, never printed as an empty list.
+    tables_not_read: failed,
   };
 
   const body = JSON.stringify(payload, null, 2);

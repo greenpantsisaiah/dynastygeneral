@@ -44,8 +44,8 @@ export function PrivacyPanel() {
         Privacy
       </div>
       <p className="mt-2 text-sm text-muted">
-        Export your profile, saved leagues, Coach chats and pinned
-        briefings, or wipe everything you typed or set across all your
+        Export everything stored on your account, or wipe everything you
+        typed or set across all your
         leagues: Coach chats, pinned briefings, notes on other managers,
         dial settings, plays and paths, shared trade links and feedback,
         plus the notes you typed on logged calls.
