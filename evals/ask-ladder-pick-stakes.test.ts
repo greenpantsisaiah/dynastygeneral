@@ -17,7 +17,7 @@
 import { loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { askablePicks } from "../src/lib/players/pick-stakes";
-import { ownedPicksWithOrigin } from "../src/lib/players/future-picks";
+import { draftSlotBasisFor, ownedPicksWithOrigin } from "../src/lib/players/future-picks";
 
 let passed = 0;
 let failed = 0;
@@ -39,6 +39,15 @@ async function main() {
   check("it is not askable", !ok.some((p) => p.original_owner === 7));
   check("every other pick the buyer holds still is", ok.length === all.length - 1 && ok.some((p) => p.round === 2 && p.original_owner === 3));
 
+  console.log("stakeCardLine by draft rule");
+  const { stakeCardLine } = await import("../src/lib/players/pick-stakes");
+  const stake = (moved_by: "record" | "max_points", slot_basis: string) =>
+    ({ holder_roster_id: 1, motive: "", picks: [{ pick: "2027 1st", season: "2027", round: 1, projected_slot: "1.03", slot_basis, moved_by, value_now: 20, value_if_early: null, value_if_mid: null }] }) as never;
+  const rec = stakeCardLine(stake("record", "by current standings"), "X");
+  check("record league: slot by current standings, gains when you lose", rec.includes("1.03 by current standings") && rec.includes("when you lose"), rec);
+  const mp = stakeCardLine(stake("max_points", "by max points so far"), "X");
+  check("max-points league: no record wording", mp.includes("1.03 by max points so far") && !/current standings|your record|when you lose/.test(mp), mp);
+
   const snap = loadRegularSeasonSnapshot();
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   const { getLeague, getRosters, getLeagueUsers } = await import("../src/lib/sleeper/client");
@@ -53,6 +62,9 @@ async function main() {
   const ctx = await buildLeagueContext({ league, rosters, users, draftState, mySleeperUserId: snap.user.user_id });
   const me = ctx.snapshot.rosters.find((r) => r.is_me)!.roster_id;
   const realTraded = ctx.snapshot.draft.traded_picks;
+  // Dynasty Disasters orders its draft by max points (#786); the card must say so, never "record" or "when you lose".
+  const basis = draftSlotBasisFor(ctx.snapshot);
+  check("Dynasty Disasters orders its draft by max points", basis === "max_points", basis);
   const run = async (inject: Array<{ season: string; round: number; to: number }>) => {
     const extra = inject.map((i) => ({ season: i.season, round: i.round, original_owner: me, current_owner: i.to, previous_owner: me, roster_id: me }));
     ctx.snapshot.draft.traded_picks = realTraded.filter((t) => !extra.some((i) => i.season === t.season && i.round === t.round && i.original_owner === t.original_owner)).concat(extra as never[]);
@@ -86,7 +98,8 @@ async function main() {
             const askable = askablePicks({ buyerRosterId: holder, sellerRosterId: me, rosterIds: ctx.snapshot.rosters.map((r) => r.roster_id), tradedPicks: ctx.snapshot.draft.traded_picks, seasons: [season], rounds: 4 }).filter((p) => p.round === round).length;
             check(`${c.player.name} -> holder's ${word} rungs are all its own (${named} of ${askable})`, named <= askable);
             const line = (askLine({ buyer: b } as never) ?? verdictLine({ buyer: b, lead: c, sellLeaning: 2, verdict: v } as never)) ?? "";
-            check(`${c.player.name} -> holder card names the held pick`, !!b.stake && line.includes(`holds your own ${season} `) && line.includes("not in the ask") && line.includes("they gain when you lose"), line.slice(-180));
+            check(`${c.player.name} -> holder card names the held pick`, !!b.stake && line.includes(`holds your own ${season} `) && line.includes("not in the ask") && line.includes("they gain when your roster scores less"), line.slice(-200));
+            check(`${c.player.name} -> holder card has no record wording on a max-points league`, !/by current standings|your record|when you lose/.test(line), line.slice(-200));
           } else {
             check(`${c.player.name} -> non-holder ${b.roster_id} reads the same ask`, !b.stake && JSON.stringify(b.ask) === baseAsk.get(`${c.player.player_id}:${b.roster_id}`));
           }

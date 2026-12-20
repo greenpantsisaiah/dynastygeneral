@@ -29,7 +29,7 @@ import { buildContendOrSellVerdict, type VerdictPlayer, type VerdictResult } fro
 import { buildSimInputFromSleeper, leagueBenchLevels, replacementPpg, scoredRegularWeeks, simPlayerIds, startedPoints } from "./from-sleeper";
 import type { BuyerInput, BuyerRead } from "./buyers";
 import { buildAskLadder, type AskRung } from "./ask";
-import { FUTURE_PICK_HORIZON, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
+import { FUTURE_PICK_HORIZON, draftSlotBasisFor, ownedPicksWithOrigin, resolveRookieRounds } from "@/lib/players/future-picks";
 import { askablePicks, yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
 import type { TeamOdds } from "./season-sim";
 import { futurePickKey, type PickTier } from "@/lib/players/values";
@@ -318,6 +318,7 @@ async function attachAskLadders(
       : yourPicksHeldByOthers({
           myRosterId: seller,
           rosters: snapshot.rosters,
+          basis: draftSlotBasisFor(snapshot),
           tradedPicks: snapshot.draft.traded_picks,
           season: snapshot.season,
           rounds,
