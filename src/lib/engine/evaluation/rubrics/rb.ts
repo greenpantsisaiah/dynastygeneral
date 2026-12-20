@@ -17,7 +17,8 @@
 
 import type { RubricOutput } from "../types";
 import {
-  ageMultiplier,
+  dynastyAgeMultiplier,
+  isPrePeak,
   blendWithPrior,
   DEFAULT_PRIOR_WEIGHT,
   clamp,
@@ -138,14 +139,14 @@ export function evaluateRb(ctx: EvaluationContext): RubricOutput {
   // that the rubric considered age. Citation: Mass 2018 RB cliff +
   // Apex peak-age. Peak shelf 23-26 is flat; cliff begins at 27.
   const age = ctx.age ?? ctx.player?.age ?? null;
-  const ageMult = ageMultiplier("RB", age);
+  const ageMult = dynastyAgeMultiplier("RB", age);
   if (age != null) {
     const ageDelta = (ageMult - 1.0) * estimate;
     const note =
-      ageMult === 1.0
-        ? "peak shelf"
-        : ageMult > 1.0
-          ? "pre-peak ramp"
+      isPrePeak("RB", age)
+        ? "pre-peak, priced by the market"
+        : ageMult === 1.0
+          ? "peak shelf"
           : "post-peak decline";
     stack.push(
       evidence(

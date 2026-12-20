@@ -14,7 +14,8 @@
 
 import type { EvaluationContext, RubricOutput } from "../types";
 import {
-  ageMultiplier,
+  dynastyAgeMultiplier,
+  isPrePeak,
   blendWithPrior,
   DEFAULT_PRIOR_WEIGHT,
   clamp,
@@ -50,17 +51,15 @@ export function evaluateTe(ctx: EvaluationContext): RubricOutput {
   // (PFF TE breakout cohort; year-3 modal). Strong pre-breakout
   // discount through year 2 (rookie TEs rarely produce).
   const age = ctx.age ?? ctx.player?.age ?? null;
-  const ageMult = ageMultiplier("TE", age);
+  const ageMult = dynastyAgeMultiplier("TE", age);
   if (age != null) {
     const ageDelta = (ageMult - 1.0) * estimate;
     const note =
-      ageMult === 1.0
-        ? "post-breakout peak"
-        : ageMult > 1.0
-          ? "breakout window"
-          : age < 24
-            ? "pre-breakout"
-            : "post-peak decline";
+      isPrePeak("TE", age)
+        ? "pre-breakout, priced by the market"
+        : ageMult === 1.0
+          ? "post-breakout peak"
+          : "post-peak decline";
     stack.push(
       evidence(
         "intrinsic",
