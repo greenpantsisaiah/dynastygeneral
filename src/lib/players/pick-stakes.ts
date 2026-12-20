@@ -121,6 +121,44 @@ export function yourPicksHeldByOthers(args: {
   return out;
 }
 
+/**
+ * The future picks a buyer holds that a seller may ask for (#612). Never the
+ * seller's own pick: its slot follows the seller's finish, and the buyer holds
+ * it because the seller losing moves it up, so they will not hand it back.
+ * Every trade ask that offers a buyer's picks reads this list.
+ */
+export function askablePicks(args: {
+  buyerRosterId: number;
+  sellerRosterId: number;
+  rosterIds: number[];
+  tradedPicks: TradedPick[];
+  seasons: string[];
+  rounds: number;
+}): Array<{ season: string; round: number; original_owner: number }> {
+  return args.seasons.flatMap((season) =>
+    ownedPicksWithOrigin({ rosterId: args.buyerRosterId, rosterIds: args.rosterIds, tradedPicks: args.tradedPicks, season, rounds: args.rounds }).filter(
+      (p) => p.original_owner !== args.sellerRosterId,
+    ),
+  );
+}
+
+/**
+ * The trade card's one sentence on a buyer who holds the seller's own picks
+ * (#612): which picks, and why they are not part of the ask. Short form of
+ * the motive Coach reads.
+ */
+export function stakeCardLine(stake: HolderStake, label: string): string {
+  const names = stake.picks.map((p) => (p.projected_slot ? `${p.pick} (${p.projected_slot} ${p.slot_basis})` : p.pick));
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const one = stake.picks.length === 1;
+  // What moves the pick is the league's own draft rule (#786): record, or max points.
+  const moved =
+    (stake.picks[0]?.moved_by ?? "record") === "max_points"
+      ? "your roster's max points, so they gain when your roster scores less"
+      : "your record, so they gain when you lose";
+  return `${label} holds your own ${list}. ${one ? "Its slot follows" : "Those slots follow"} ${moved}, and ${one ? "it is" : "they are"} not in the ask.`;
+}
+
 function motiveLine(picks: PickStake[]): string {
   const names = picks.map((p) => (p.projected_slot ? `${p.pick} (${p.projected_slot} ${p.slot_basis})` : p.pick));
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;

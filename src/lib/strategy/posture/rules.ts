@@ -30,6 +30,14 @@ export function hasRecentTitle(championHistory: ChampionHistory | null | undefin
   );
 }
 
+/**
+ * How many teams the "bottom third" holds in an n-team league: the ranks above 2n/3 (10 teams: 7th to 10th, 4 teams;
+ * 12 teams: 9th to 12th, 4 teams). The one cut the Tank rule and its printed definition both read (#816).
+ */
+export function bottomThirdCount(totalTeams: number): number {
+  return totalTeams - Math.floor((2 * totalTeams) / 3);
+}
+
 export interface PostureFromRanks {
   category: PostureCategory;
   confidence: number;
@@ -56,7 +64,7 @@ export function postureFromRanks(args: {
   // Signals explain WHY the category, not the ranks themselves: the
   // headline already states both ranks (design-qa #227: the bullet
   // repeated the headline word for word).
-  const bottomThird = (r: number | null) => r != null && r > (2 * totalTeams) / 3;
+  const bottomThird = (r: number | null) => r != null && r > totalTeams - bottomThirdCount(totalTeams);
   if (currentTier === "top_3" && (futureTier === "top_3" || futureTier === "top_half")) {
     return { category: "contender", confidence: 0.85, signal: "Top 3 in roster value with future picks in the top half: built to win now without spending the future." };
   }
@@ -82,7 +90,16 @@ export function postureFromRanks(args: {
     // Bottom third on both axes reads as no window, not "balanced"
     // (design-qa #227: Europa, 7th of 10 and 9th in picks, wore BALANCED
     // over a lens that said "contend now").
-    return { category: "tank", confidence: currentTier === "bottom_3" ? 0.75 : 0.6, signal: "Roster value and future picks both sit in the bottom third: no title window in view yet." };
+    // The signal names the clause that fired, in ranks, so it never contradicts the ranks beside it (#816).
+    const k = bottomThirdCount(totalTeams);
+    const both = bottomThird(myCurrentValueRank) && bottomThird(myFutureRank);
+    return {
+      category: "tank",
+      confidence: currentTier === "bottom_3" ? 0.75 : 0.6,
+      signal: both
+        ? `Roster value and future picks both sit in the bottom ${k} of ${totalTeams}: no title window in view yet.`
+        : "Bottom 3 in roster value with future picks in the bottom half: no title window in view yet.",
+    };
   }
   return {
     category: "balanced",

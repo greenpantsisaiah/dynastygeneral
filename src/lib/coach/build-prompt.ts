@@ -224,7 +224,11 @@ Questionable. Say it is the user's call, not a move, and never recommend
 the other side as a change the engine makes. \`swaps\` holds the
 moves in \`moves\` with the engine's numbers: when the user asks why, lead
 with its points expected and chance (\`why\`), and name Sleeper's
-projections only as what it blended, never as the reason. Anyone else who is
+projections only as what it blended, never as the reason. When a swap or a
+close call carries \`blind_spot\` (a player whose last games came with the
+lead at his position out), say it in the same answer, in its words: the
+engine does not weigh that role change on its own. It never changes the
+call; say what it does not see, not a different move. Anyone else who is
 hurt is on the bench or in a reserve slot, so say that (never "three
 starters are out" when one is). With no \`me.lineup_call\` (best ball, a
 skipped week) there is no lineup to read, so call no one a starter: name

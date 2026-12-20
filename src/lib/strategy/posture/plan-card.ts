@@ -13,6 +13,7 @@ import type { PlanRead } from "./plan-read";
 import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, seasonSetLine, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotBasisWords, slotLabel } from "@/lib/players/future-picks";
+import { endSentence } from "@/lib/voice/end-sentence";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
 import { countNoun, joinList, pluralize } from "@/lib/voice/count-noun";
 
@@ -146,8 +147,16 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
         break;
       case "leak": {
         const lead = p.mostFirsts ? "The most future 1sts in the league" : plural(p.firsts, "future 1st");
-        const gone = p.leaks.map((l) => `your own ${l.season} 1st (${l.holder} has it)`);
-        verdictLine = `${lead}, but not ${gone.length > 2 ? `${list(gone.slice(0, 2))} or ${gone.length - 2} more` : gone.join(" or ")}.`;
+        // The leak's cost is its slot (#845): the next draft's own 1st names where it projects, on the league's basis.
+        const own = p.ownNextFirst;
+        const slotOf = (season: string) =>
+          own?.slot && own.season === season ? `, the projected ${slotLabel(own.slot)} ${slotBasisWords(p.slotBasis ?? "record")}` : "";
+        // One leak ends on the holder as its own sentence: a manager label carries parentheses, so "(X (handle) has it)" nests.
+        const one = p.leaks.length === 1 ? p.leaks[0] : null;
+        const gone = p.leaks.map((l) => `your own ${l.season} 1st${slotOf(l.season)} (${l.holder} has it)`);
+        verdictLine = one
+          ? `${lead}, but not your own ${one.season} 1st${slotOf(one.season)}. ${endSentence(`${one.holder} has it`)}`
+          : `${lead}, but not ${gone.length > 2 ? `${list(gone.slice(0, 2))} or ${gone.length - 2} more` : gone.join(" or ")}.`;
         break;
       }
       case "ahead":
@@ -252,12 +261,12 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   return {
     name: planName(category),
     chip: p.windowYear ? `${planName(category)} · window ${p.windowYear}` : planName(category),
-    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided }),
+    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided, future_capital: { rank_total: p.totalTeams } }),
     ranks: ranksLine(p),
     // A plan the season moved prints why the season decides it, never the ranks definition its ranks contradict (#615).
     definitionLine: p.seasonReason
       ? `${seasonSetLine(category, p.seasonReason, p.seasonDecided)}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
-      : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
+      : `${planName(category)} means ${planDefinition(category, { totalTeams: p.totalTeams })}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
     lineupNote: planLineupNoteFor(category, { outOfRace: outNow }),
     job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
     jobLine: planJobLine(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
@@ -271,8 +280,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
 }
 
 /** The "All six plans" line: "Tank: bottom third in both roster value and future picks (or bottom 3 in value). Collect picks and young players." */
-export function planLine(category: Parameters<typeof planName>[0]): string {
-  return `${planName(category)}: ${planDefinition(category)}. ${planJob(category)}`;
+export function planLine(category: Parameters<typeof planName>[0], opts: { totalTeams?: number | null } = {}): string {
+  return `${planName(category)}: ${planDefinition(category, opts)}. ${planJob(category)}`;
 }
 
 /** How many other leagues one sentence can name before the footer counts by plan instead. */
