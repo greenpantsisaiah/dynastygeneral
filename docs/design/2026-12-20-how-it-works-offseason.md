@@ -1,6 +1,6 @@
 # Design note: /how-it-works in the offseason
 
-Pillars: landing (marketing site). Issue #912, same class as #903.
+Pillars: marketing-site. Issue #912, same class as #903.
 
 Purpose: a visitor reading /how-it-works between Sleeper's "post" season type and August should see only what an offseason signup actually gets. The page still promised title odds, a Game Day email and a Tuesday trade card, none of which go out in the offseason.
 
