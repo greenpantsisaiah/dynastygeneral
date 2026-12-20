@@ -148,7 +148,7 @@ function visualFor(id: FounderQuestion["id"], season: LandingSeason, offseasonCa
   // (offseasonShows, C-078). After the rollover the answer stands alone.
   if (id === "trades") {
     if (season !== "offseason") return <SampleTradeCard />;
-    return offseasonCard ? <SampleOffseason /> : null;
+    return offseasonCard ? <SampleOffseason tradesOpen /> : null;
   }
   return <SampleGameDay />;
 }

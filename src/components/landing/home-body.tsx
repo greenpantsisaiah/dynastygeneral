@@ -18,7 +18,10 @@ import type { LandingRead } from "@/lib/landing/season-lead";
  * Everything the homepage mounts under the site nav, one component so the
  * season eval renders the whole page, not just the hero (design-qa on #808).
  * In the offseason the game-day and Tuesday sections give way to the
- * offseason brief section, and arm A (start and sit calls) stands down.
+ * offseason brief section, arm A (start and sit calls) stands down, and the
+ * keep-or-sell analysts section is not mounted: the three analysts weigh a
+ * call from the season simulator, which reads only finished regular-season
+ * weeks (`loadContendOrSellVerdict`), so no offseason reader gets one (#904).
  */
 export function HomeBody({
   arm: armIn,
@@ -52,7 +55,7 @@ export function HomeBody({
           <TuesdaySection />
         </>
       )}
-      <AnalystsSection />
+      {season === "in_season" ? <AnalystsSection /> : null}
       <LeaguesSection season={season} />
       <HonestySection />
       <FinalCta />

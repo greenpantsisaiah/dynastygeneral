@@ -17,6 +17,7 @@
 import { readFileSync } from "node:fs";
 import { signupFieldProblem } from "../src/lib/growth/signup-fields";
 import { FLAGS } from "../src/lib/flags/registry";
+import { HERO_SUBHEAD_SHORT } from "../src/lib/landing/season-lead";
 
 let passed = 0;
 let failed = 0;
@@ -35,7 +36,8 @@ check("landing_hero_short_sub is on for everyone", FLAGS.landing_hero_short_sub.
 // must say what the product does, not only ask for a username (6/10 vs 10/10).
 const hero = readFileSync("src/components/landing/hero.tsx", "utf8");
 const phoneSub = hero.slice(hero.indexOf("shortPhoneSub ? ("), hero.indexOf(") : null}"));
-check("phone subhead says what the product does", /Advice on picks, trades and lineups/.test(phoneSub), phoneSub.replace(/\s+/g, " ").slice(0, 160));
+// The line lives in HERO_SUBHEAD_SHORT by season (#903); both say what the product does.
+check("phone subhead says what the product does", /HERO_SUBHEAD_SHORT\[season\]/.test(phoneSub) && /Advice on picks, trades and lineups/.test(HERO_SUBHEAD_SHORT.in_season) && /What kind of team you built/.test(HERO_SUBHEAD_SHORT.offseason), phoneSub.replace(/\s+/g, " ").slice(0, 160));
 
 console.log("\n2. field check");
 const ok = { email: "a@b.co", sleeper_username: "someone" };

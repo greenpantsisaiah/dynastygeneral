@@ -4,10 +4,10 @@ import { BriefSignupForm } from "@/components/landing/brief-signup-form";
 import { SampleTeams } from "@/components/landing/sample-teams";
 import { SampleOffseason } from "@/components/landing/sample-offseason";
 import { SampleTeamType } from "@/components/landing/sample-team-type";
-import type { LandingSeason } from "@/lib/landing/season-lead";
+import { HERO_SUBHEAD, HERO_SUBHEAD_SHORT, type LandingSeason } from "@/lib/landing/season-lead";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { MESSAGE_TEST_BUTTON, type MessageArm } from "@/lib/landing/message-test";
+import { MESSAGE_TEST_BUTTON, armHeadline, type MessageArm } from "@/lib/landing/message-test";
 
 /**
  * Hero, rebuilt 2026-11-29 around the payoff (Isaiah: the page never
@@ -48,18 +48,12 @@ export function Hero({
             </h1>
             {/* EXP-M1 (flag landing_hero_short_sub): one line at phone width. */}
             {shortPhoneSub ? (
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">
-                Advice on picks, trades and lineups for every Sleeper
-                league you&apos;re in. Type your username to see yours.
-              </p>
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">{HERO_SUBHEAD_SHORT[season]}</p>
             ) : null}
             <p
               className={`mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg ${shortPhoneSub ? "hidden sm:block" : ""}`}
             >
-              Advice on picks, trades and lineups across every dynasty league
-              you&apos;re in. See how each opponent is building, what kind of
-              team you built, and your chances to win the title, so you can
-              make sharp decisions. Type your Sleeper username to see yours.
+              {HERO_SUBHEAD[season]}
             </p>
 
             <BriefSignupForm priceTag={priceShort(founderProOpen())} season={season} />
@@ -104,7 +98,7 @@ function MessageArmHero({ arm, season, offseasonCard }: { arm: MessageArm; seaso
         <div className="mt-4 grid items-start gap-10 sm:mt-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
           <div>
             <h1 className="text-[28px] font-semibold leading-[1.1] tracking-tight text-foreground sm:text-5xl">
-              {arm.headline}
+              {armHeadline(arm, { season, offseasonCard })}
             </h1>
             <p className="mt-3 max-w-xl text-base leading-snug text-muted sm:text-lg">{arm.subhead}</p>
 
@@ -141,6 +135,6 @@ function MessageArmHero({ arm, season, offseasonCard }: { arm: MessageArm; seaso
  * (design-qa round 2 on #808).
  */
 function LeadSample({ card, season }: { card: boolean; season: LandingSeason }) {
-  if (card) return <SampleOffseason />;
+  if (card) return <SampleOffseason tradesOpen />;
   return season === "offseason" ? <SampleTeamType /> : <SampleTeams />;
 }
