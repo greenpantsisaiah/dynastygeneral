@@ -86,6 +86,27 @@ async function main() {
   const thomas = (lines.get("thomas798354 · 777.") ?? []).join(" | ");
   check("thomas798354 · 777.: no line tells him to keep Brevyn Spann-Ford", !/Keep Brevyn Spann-Ford/.test(thomas), thomas);
 
+  console.log("\n3. The comparison word follows the printed numbers (#919: \"7.9, under ... (7.9)\")");
+  const { startWords } = await import("../src/lib/email/trade-desk/waivers");
+  const vs = { id: "x", name: "Sam LaPorta", pts: 7.9, rank: 1 };
+  check('a printed tie reads "level with"', /7\.9 points this week, level with your best TE, Sam LaPorta \(7\.9\)/.test(startWords({ addPts: 7.94, vs, gap: 0 }, "TE")), startWords({ addPts: 7.94, vs, gap: 0 }, "TE"));
+  check('a printed shortfall reads "under"', /, under your best TE/.test(startWords({ addPts: 7.5, vs, gap: -0.4 }, "TE")));
+  check('a printed edge reads "N over"', /, 0\.4 over your best TE/.test(startWords({ addPts: 8.3, vs, gap: 0.4 }, "TE")));
+  let compared = 0;
+  for (const [where, ls] of lines) {
+    for (const line of ls) {
+      for (const m of line.matchAll(/expected to score (\d+\.\d) points this week, (under|level with|(\d+\.\d) over) [^(]*\((?:[A-Z]+, )?(\d+\.\d)\)/g)) {
+        compared++;
+        const a = Number(m[1]);
+        const b = Number(m[4]);
+        const d = Math.round((a - b) * 10) / 10;
+        const ok = m[2] === "under" ? d < 0 : m[2] === "level with" ? d === 0 : Number(m[3]) === d && d > 0;
+        check(`${where}: "${m[2]}" matches ${a} vs ${b}`, ok, line);
+      }
+    }
+  }
+  check("the replay printed at least one comparison to check", compared >= 1, compared);
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }
