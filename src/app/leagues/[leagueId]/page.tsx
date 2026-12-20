@@ -2356,6 +2356,7 @@ async function LeagueHub({
           rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null,
           // The "This week" block above already prints this hold as a card.
           holdShown: !!hold && !!weekMoves?.holds.some((h) => h.line === hold.line),
+          now: new Date(),
         });
       })()
     : null;

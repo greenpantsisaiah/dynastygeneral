@@ -18,7 +18,7 @@
 import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
 import { titleStanding, titleRankWords, type TitleStanding } from "@/lib/strategy/verdict/title-race";
 import { printedPct } from "@/lib/email/trade-desk/league-week";
-import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
+import { GAME_DAY_WEEKDAY, gameDayEmailSent } from "@/lib/email/brief-schedule";
 import { BUILD_POSITIONS, type TeamBuild } from "@/lib/strategy/build/bands";
 import { ordinal } from "@/lib/strategy/posture/plan";
 import { endSentence } from "@/lib/voice/end-sentence";
@@ -241,7 +241,7 @@ export function roomsLine(build: Pick<TeamBuild, "rooms"> | null | undefined): s
   return `Strongest room: ${best.pos}, ${ordinal(best.rank)} of ${best.of}. Thinnest: ${thin.pos}, ${ordinal(thin.rank)} of ${thin.of}.`;
 }
 
-function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, named: boolean, holdShown = false): SeasonPlanCard["move"] {
+function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, named: boolean, holdShown = false, now: Date | null = null): SeasonPlanCard["move"] {
   const here = named ? `in ${l.leagueName.trim()}` : "in this league";
   if (isOver(name)) return { kind: "hold", text: `Hold: no move left ${here} this season.` };
   if (claim) {
@@ -257,6 +257,9 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     ? endSentence(`No lineup to set${where} this week${next ? `; your next game is ${next.final ? "the title game" : `round ${next.round}`}, week ${next.week}` : ""}`)
     : l.kind === "best_ball"
     ? endSentence(`Sleeper sets your lineup${where}`)
+    : now && gameDayEmailSent(now)
+    // This week's game-day email already went (Saturday to Monday): say the action, not an email that is past (#918).
+    ? endSentence(`Set your lineup${opp ? ` against ${opp}` : where} before kickoff`)
     : endSentence(`${GAME_DAY_WEEKDAY}'s game-day email sets your lineup${opp ? ` against ${opp}` : where}`);
   if (hold) {
     // One colon per sentence (design-qa on #759: "Hold: no claim in X: checked ..."): the hold's own
@@ -278,7 +281,7 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
  * the email (topClaims) and `hold` its checked-waivers line, so the plan, the
  * claim card and /home name the same move.
  */
-export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | null; hold?: ClaimHold | null; /** This league's best claim when the cross-league cap left it out (rankedOutHolds): named as the hold. */ rankedOut?: ClaimHold | null; /** The email: generic sentences name the league, so two leagues never print one sentence twice. */ named?: boolean; /** The page already renders `hold` as its own card (HoldCard), so the move names the call without repeating the paragraph. */ holdShown?: boolean } = {}): SeasonPlanCard {
+export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | null; hold?: ClaimHold | null; /** This league's best claim when the cross-league cap left it out (rankedOutHolds): named as the hold. */ rankedOut?: ClaimHold | null; /** The email: generic sentences name the league, so two leagues never print one sentence twice. */ named?: boolean; /** The page already renders `hold` as its own card (HoldCard), so the move names the call without repeating the paragraph. */ holdShown?: boolean; /** The clock: once this week's game-day email has gone, the move no longer points to it. */ now?: Date | null } = {}): SeasonPlanCard {
   const named = opts.named ?? false;
   const name = planName(l);
   return {
@@ -289,7 +292,7 @@ export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | n
     path: playoffPath(l.playoff, { numbers: false })?.line ?? null,
     rooms: isOver(name) ? null : roomsLine(l.builds?.find((b) => b.isMe)),
     // A claim the cross-league cap left out is this league's hold: it names the add and why it waits.
-    move: moveLine(l, name, opts.claim ?? null, opts.rankedOut ?? opts.hold ?? null, named, !!opts.holdShown && !opts.rankedOut),
+    move: moveLine(l, name, opts.claim ?? null, opts.rankedOut ?? opts.hold ?? null, named, !!opts.holdShown && !opts.rankedOut, opts.now ?? null),
   };
 }
 
