@@ -151,7 +151,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
         <p className="text-base text-muted">This league did not load. Pick another above, or try again in a minute.</p>
       ) : (
         <>
-          <ScoutResultBeacon />
+          <ScoutResultBeacon dynasty={res.leagues.some((l) => l.kind === "dynasty" || l.kind === "keeper")} />
           <p className="text-sm text-muted">
             Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
           </p>

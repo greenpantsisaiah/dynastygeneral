@@ -144,6 +144,8 @@ export type FunnelEventRow = {
   /** Coarse device class and in-app browser flag (migration 0023); absent before it. */
   device?: string | null;
   in_app?: boolean | null;
+  /** scout_result_view: the username has a dynasty or keeper league (migration 0026). */
+  dynasty?: boolean | null;
   /** Ad / creator campaign tag (issue #461); absent on older loaders. */
   utm_campaign?: string | null;
   /** Ad variant tag; the homepage message test puts its arm here. */
