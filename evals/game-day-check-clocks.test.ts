@@ -3,7 +3,7 @@
  * ("If Jakobi Meyers is ruled out: Europa, start Brian Thomas Jr.") was counted in "one Sun 10:30 AM
  * inactives check for 3", sat in the Sunday calendar event, and ended "Thomas Jr.." with two periods.
  *
- * On the real-league snapshot (izzydabomb, the Saturday send), plus one late-game check added to a real
+ * On the pinned playoff-week capture (izzydabomb, Dec 15 week 15, the Saturday send), plus one late-game check added to a real
  * league's roster shape (the same snapshot has no Monday starter this week):
  *   1. every check group has its own header, its own table rows and its own calendar event (the event's
  *      start is that group's clock, its notes list only that group's rows);
@@ -13,7 +13,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/game-day-check-clocks.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -25,7 +25,9 @@ function check(name: string, ok: boolean, detail?: unknown) {
 const z = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  // The Dec 15 week-15 Saturday send (#854): the check-grouping cases need a real game-time call to copy,
+  // and a live refresh may have none (Dec 19: none from this seat).
+  const snap = loadPlayoffWeekSnapshot();
   const ns = snap.nfl_state as { season: string; week: number };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   const log = console.error;

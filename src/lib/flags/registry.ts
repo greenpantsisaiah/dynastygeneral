@@ -20,6 +20,15 @@
 import type { FlagDefinition } from "./evaluate";
 
 export const FLAGS = {
+  welcome_wr_research: {
+    description:
+      "Welcome email research cards on receivers: the WR peak-age strip (claim C-071) and WR top-12 rates by NFL round (C-072). Isaiah approved both 2026-12-19 (decision card), so it is on; FLAG_OVERRIDES=welcome_wr_research=off is the kill switch. Delete the flag and PENDING_RESEARCH once the lines have run clean for a week.",
+    owner: "claims-steward",
+    created: "2026-12-19",
+    expires: "2027-02-28",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   weekly_brief_email: {
     description:
       "Tuesday brief email to every account: contend-or-sell verdict per league; Pro adds who to sell to. Bulk send is red tier: Isaiah approves the first send.",

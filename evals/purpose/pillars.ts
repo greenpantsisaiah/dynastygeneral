@@ -596,6 +596,9 @@ export const PILLARS: Pillar[] = [
       "src/app/offseason/**",
       "src/lib/scout/offseason.ts",
       "src/lib/landing/offseason-copy.ts",
+      "src/app/team-type/**",
+      "src/lib/landing/team-type-copy.ts",
+      "src/components/landing/sample-team-type.tsx",
     ],
     journeys: [
       {
@@ -629,6 +632,14 @@ export const PILLARS: Pillar[] = [
         status: "partial",
         test: "evals/offseason-scout.test.tsx",
         gap: "Checked offline on the real-league snapshot and by rendered HTML and screenshots at 390px and 1280px; no browser journey walks /offseason on production yet.",
+      },
+      {
+        id: "team-type-ad-lands",
+        story: "A dynasty manager taps a 'What kind of dynasty team do you have?' ad on a phone, types a Sleeper username on /team-type, and lands on their own team's card with its build, its plan and what each means (2026-12-19).",
+        passes_when: "/team-type asks only for a username, with the form inside the first screen and a labeled made-up sample under it; the page prints the nine builds and six plans from the engine; the result opens at the reader's own card, which prints the brief's build line, that build's meaning and, for dynasty and keeper leagues, the plan's meaning and job; the ad's utm tags survive; no line promises an email.",
+        status: "partial",
+        test: "evals/team-type.test.tsx",
+        gap: "Checked offline on the real-league snapshot (all 8 izzydabomb leagues) and by rendered HTML; the browser journey (scripts/journeys/run.cjs, team-type-ad-lands) checks the headline, the form position, the tap through to the reader's card and the tags at 390px and desktop, but not the wording of each line.",
       },
     ],
   },

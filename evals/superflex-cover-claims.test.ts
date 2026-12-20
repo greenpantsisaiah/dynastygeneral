@@ -18,7 +18,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/superflex-cover-claims.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { flexCovers } from "../src/lib/email/trade-desk/waivers";
 
@@ -37,7 +37,8 @@ const PICKENS = "8137";
 type Lg = { league: { league_id: string; settings: Record<string, unknown> }; rosters: { owner_id: string | null; players: string[]; starters: string[] }[] };
 
 async function brief(counts: boolean) {
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  // The Dec 15 playoff-week pin: the live snapshot moves on weekly, and from Dec 19 week 15 reads as played.
+  const snap = loadPlayoffWeekSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const uid = (snap.user as { user_id: string }).user_id;
   const lg = (snap.leagues as unknown as Lg[]).find((l) => l.league.league_id === TWELVE_MAN)!;

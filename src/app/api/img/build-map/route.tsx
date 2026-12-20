@@ -35,6 +35,9 @@ export async function GET(req: Request) {
     return new Response("Bad map", { status: 400 });
   }
   const p = read.payload;
+  // v=thumb: the welcome's small map beside the rank bars (about 150px wide), so
+  // three large words and large dots, no band words or labels (design-qa on #838).
+  const thumb = url.searchParams.get("v") === "thumb";
   try {
     const lines = mapBandLines();
     const { at, mine, spots } = imageMapLayout(p.m);
@@ -48,14 +51,21 @@ export async function GET(req: Request) {
           {lines.starY.map((y, i) => (
             <div key={`s${i}`} style={{ position: "absolute", left: PAD.l, top: PAD.t + y * PH, width: PW, height: 2, backgroundColor: RULE, display: "flex" }} />
           ))}
-          {[
+          {thumb && (
+            <>
+              <div style={{ position: "absolute", left: PAD.l, top: H - PAD.b + 6, display: "flex", fontSize: 100, color: MUTE }}>younger</div>
+              <div style={{ position: "absolute", left: W - PAD.r - 250, top: H - PAD.b + 6, width: 250, display: "flex", justifyContent: "flex-end", fontSize: 100, color: MUTE }}>older</div>
+              <div style={{ position: "absolute", left: W - PAD.r - 400, top: PAD.t + 6, width: 380, display: "flex", justifyContent: "flex-end", fontSize: 100, color: MUTE }}>stars ↑</div>
+            </>
+          )}
+          {!thumb && [
             { t: "Young", x: lines.ageX[0] / 2 },
             { t: "Prime", x: (lines.ageX[0] + lines.ageX[1]) / 2 },
             { t: "Veteran", x: (lines.ageX[1] + 1) / 2 },
           ].map((b) => (
             <div key={b.t} style={{ position: "absolute", left: PAD.l + b.x * PW - 90, top: H - PAD.b + 10, width: 180, display: "flex", justifyContent: "center", fontSize: 36, color: MUTE }}>{b.t}</div>
           ))}
-          {[
+          {!thumb && [
             { t: "Stars", y: lines.starY[0] / 2 },
             { t: "Even", y: (lines.starY[0] + lines.starY[1]) / 2 },
             { t: "Deep", y: (lines.starY[1] + 1) / 2 },
@@ -64,20 +74,22 @@ export async function GET(req: Request) {
           ))}
           {p.o.map(([a, s], i) => {
             const q = at(a, s);
-            return <div key={`o${i}`} style={{ position: "absolute", left: q.x - 10, top: q.y - 10, width: 20, height: 20, borderRadius: 10, backgroundColor: "#C9C6BE", display: "flex" }} />;
+            const r = thumb ? 40 : 10;
+            return <div key={`o${i}`} style={{ position: "absolute", left: q.x - r, top: q.y - r, width: r * 2, height: r * 2, borderRadius: r, backgroundColor: thumb ? "#B8B4AA" : "#C9C6BE", display: "flex" }} />;
           })}
-          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0 }}>
+          {!thumb && <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0 }}>
             {mine.map((q, i) => {
               if (!spots[i].moved) return null;
               const ln = leaderLine(q, spots[i], IMAGE_MAP.DOT_R);
               const rad = (ln.deg * Math.PI) / 180;
               return <line key={`ld${i}`} x1={ln.x} y1={ln.y} x2={ln.x + Math.cos(rad) * ln.len} y2={ln.y + Math.sin(rad) * ln.len} stroke={q.color} strokeWidth={3} />;
             })}
-          </svg>
-          {mine.map((q, i) => (
-            <div key={`m${i}`} style={{ position: "absolute", left: q.x - 20, top: q.y - 20, width: 40, height: 40, borderRadius: 20, backgroundColor: q.color, border: "4px solid #FFFFFF", display: "flex" }} />
-          ))}
+          </svg>}
           {mine.map((q, i) => {
+            const r = thumb ? 70 : 20;
+            return <div key={`m${i}`} style={{ position: "absolute", left: q.x - r, top: q.y - r, width: r * 2, height: r * 2, borderRadius: r, backgroundColor: q.color, border: `${thumb ? 12 : 4}px solid #FFFFFF`, display: "flex" }} />;
+          })}
+          {!thumb && mine.map((q, i) => {
             const sp = spots[i];
             const w = 420;
             return (
@@ -101,7 +113,7 @@ export async function GET(req: Request) {
               </div>
             );
           })}
-          <div style={{ position: "absolute", left: PAD.l, right: PAD.r, bottom: 12, display: "flex", justifyContent: "space-between", fontSize: 30, color: MUTE }}><span>Across: core age. Up: top 3 share.</span><span>dynastygeneral.app</span></div>
+          {!thumb && <div style={{ position: "absolute", left: PAD.l, right: PAD.r, bottom: 12, display: "flex", justifyContent: "space-between", fontSize: 30, color: MUTE }}><span>Across: core age. Up: top 3 share.</span><span>dynastygeneral.app</span></div>}
         </div>
       ),
       { width: W, height: H, headers: { "Cache-Control": "public, max-age=604800, immutable" } },

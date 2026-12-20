@@ -121,6 +121,7 @@ export function sampleScout(): LeagueScout {
     builds,
     best: [],
     offseason: null,
+    myRoster: ROSTERS[1] ?? null,
   } as LeagueScout;
 }
 

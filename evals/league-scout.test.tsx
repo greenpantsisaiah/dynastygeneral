@@ -117,6 +117,14 @@ async function main() {
     const fair = 1 / s.totalTeams;
     const bad = teams.filter((t) => t.titlePct != null && t.titlePct >= fair && (t.plan === "tank" || t.plan === "teardown" || t.plan === "rebuilder"));
     check(`${s.leagueName}: no title-race team reads as a sell-off`, bad.length === 0, bad.map((t) => `${t.label} ${t.plan}`).join(", "));
+    // QA 2026-12-19 (12 Man.): a plan the ranks alone would not give (a 4th in
+    // roster value on Win-now push, a 5th on Patient build) says on its card
+    // that this season set it, in the third person, so the card never
+    // contradicts the plan definitions /team-type just printed.
+    const half = Math.ceil(s.totalTeams / 2);
+    const offRanks = teams.filter((t) => !t.isMe && t.valueRank != null && (((t.plan === "contender" || t.plan === "win_now") && t.valueRank > 3) || ((t.plan === "rebuilder" || t.plan === "teardown") && t.valueRank <= half)));
+    check(`${s.leagueName}: every off-ranks opponent plan names the season that set it`, offRanks.every((t) => !!t.planSeason), offRanks.filter((t) => !t.planSeason).map((t) => `${t.label} ${t.plan} ${t.valueRank}`).join(", "));
+    check(`${s.leagueName}: no opponent season note says "you"`, teams.every((t) => !t.planSeason || !/\byou\b/i.test(t.planSeason)));
     // Every angle is backed by its fact.
     const myB = meT?.build;
     let grounded = true;
@@ -147,6 +155,7 @@ async function main() {
     .join("");
   check("no engine ids on the page", !/\b(rebuilder|win_now|they_need|ask_them|best_ball|title_pct)\b/.test(html.replace(/id="[^"]*"/g, "")));
   check("no em dashes", !html.includes("\u2014"));
+  check("opponent season notes render on their cards", scouts.flatMap((s) => s.teams).filter((t) => t.planSeason).every((t) => html.includes(t.planSeason!.replace(/'/g, "&#x27;"))));
   check("closed windows label the odds as this season's", scouts.filter((x) => x.trade.open === false && x.teams.some((t) => t.titlePct != null)).every((x) => html.includes("this season")));
   check("every card links from the grid", scouts.every((s) => s.teams.filter((t) => t.build).every((t) => html.includes(`href="#team-${t.rosterId}"`))));
 
