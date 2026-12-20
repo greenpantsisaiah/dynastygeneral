@@ -12,7 +12,7 @@
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import type { LeagueLineup } from "@/lib/email/game-day/lineup";
 import { ctWhen } from "@/lib/email/game-day/lineup";
-import { actionVerb, blindSpotLine, closeCallShort, closeCallWhy, isCoinFlip, lineupMoves, projectionSwapReason, rowLine, slotName } from "@/lib/email/game-day/panel";
+import { actionVerb, blindSpotLine, closeCallShort, closeCallWhy, ifOutClause, isCoinFlip, lineupMoves, pendingChecks, projectionSwapReason, rowLine, slotName } from "@/lib/email/game-day/panel";
 import { expectedPts } from "@/lib/email/game-day/lineup";
 import { bareSurname } from "@/lib/players/short-name";
 
@@ -26,6 +26,12 @@ export interface CoachLineupCall {
   moves: string[];
   /** When the first move locks (CT), or null. */
   locks: string | null;
+  /**
+   * Each starter waiting on inactives with his full if-out move ("if Calvin Ridley is ruled out by Sun 11:30 AM
+   * CT, start Brian Thomas Jr."). The /home row may shorten a check to its name and clock to fit; Coach keeps the
+   * action (design-qa round 3 on #939). Empty when nobody waits.
+   */
+  if_out: string[];
   /**
    * The starting lineup as read now, slot by slot (null name = empty slot).
    * `injury_status` is Sleeper's tag (Out, IR, Doubtful, Questionable) and
@@ -75,6 +81,7 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
     verb: actionVerb(l),
     verdict: rowLine(l),
     moves: lineupMoves(l),
+    if_out: pendingChecks({ leagues: [l] }).map((c) => ifOutClause(c)),
     locks: l.lock ? ctWhen(l.lock, l.asOf) : null,
     starters: (l.startersAtSend ?? []).map((s) => ({ slot: s.slot, name: s.name, injury_status: s.injury ?? null, cannot_play: s.offRoster ?? null })),
     bench: (l.benchAtSend ?? []).map((b) => ({
