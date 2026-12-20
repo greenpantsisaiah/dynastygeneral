@@ -48,8 +48,8 @@ export const DIAL_METHODOLOGY: Record<string, DialMethodology> = {
     ],
     statistical_model: [
       "Source: ageCurveSigned in src/lib/players/age-curve.ts, the signed form of the engine's canonical age curve (ageRetention), the one the board's Youth dial also reads.",
-      "A smooth curve, not steps: a tanh centered near the end of each position's peak window, positive for the young end and negative past the peak, so neighboring ages never cliff.",
-      "Peak windows and decline are grounded in published per-position age research (RESEARCH_CORPUS.md): an RB's age 28 to 29 drop in the curve (24.0%) sits next to the Northwestern 2020 cohort's 25.2% points-per-game drop.",
+      "A smooth curve, not steps: a tanh that is positive for young players, falls through each position's peak window, and crosses zero late in it, negative from there on, so neighboring ages never cliff.",
+      "Peak windows and decline come from the engine's retention curve (ageRetention), grounded in published per-position age research (RESEARCH_CORPUS.md): its RB drop from age 28 to 29 (24.0%) sits next to the Northwestern Sports Analytics Group's 2020 finding of a 25.2% drop in PPR points per game.",
     ],
     engine_surfaces: [
       "Age-curve component in the player scoring function",

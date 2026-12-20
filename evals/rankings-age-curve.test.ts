@@ -32,7 +32,14 @@ const build = readFileSync("src/lib/rankings/build.ts", "utf8");
 const fn = build.slice(build.indexOf("function youthScore"), build.indexOf("function bellcowScore"));
 check("the Youth dial score calls ageCurveSigned", /return ageCurveSigned\(position, age\)/.test(fn));
 check("no stepwise age ladder left in the Youth dial", !/if \(age <=/.test(fn));
-check("ageCurveSigned is young-positive, peak-near-0, old-negative", ageCurveSigned("RB", 21) > 0.5 && ageCurveSigned("RB", 31) < -0.5 && Math.abs(ageCurveSigned("WR", 28.5)) < 0.01);
+// What the copy says, across each peak window: positive at its start, at or below about 0.2 at its end, negative past it.
+for (const p of ["RB", "WR", "TE", "QB"] as const) {
+  const [lo, hi] = agePeakBand(p);
+  const at = (a: number) => ageCurveSigned(p, a);
+  check(`${p}: positive at peak start ${lo}, falling to <= 0.2 at peak end ${hi}, negative past it`, at(lo) > 0 && at(hi) <= 0.2 && at(hi + 1) < 0 && at(lo) > at(hi), `${at(lo).toFixed(2)} -> ${at(hi).toFixed(2)} -> ${at(hi + 1).toFixed(2)}`);
+}
+check("copy no longer says the curve is near 0 on the peak", !/near 0 on the peak/.test(readFileSync("src/components/rankings/algorithm-equation.tsx", "utf8")) && !/negative past the peak/.test(text));
+check("the 24.0% drop is attributed to ageRetention", /retention curve \(ageRetention\)[^"]*24\.0%/.test(text));
 
 const eq = readFileSync("src/components/rankings/algorithm-equation.tsx", "utf8");
 check("algorithm card prints peaks from agePeakBand", /agePeakBand\(p\)/.test(eq) && /Peak windows \$\{YOUTH_PEAKS\}/.test(eq));

@@ -238,7 +238,7 @@ function ExpandedFunctions() {
           formula="f_Y(p) = tanh((c_pos − age) / s_pos)"
           body={[
             `Position-aware age curve, the engine's one age curve (ageCurveSigned). Peak windows ${YOUTH_PEAKS}.`,
-            "Smooth, not stepped: positive for the young end, near 0 on the peak, negative past it.",
+            "Smooth, not stepped: positive for the young end, falling through the peak window, crossing 0 late in it and negative past it.",
           ]}
         />
         <FunctionCard
