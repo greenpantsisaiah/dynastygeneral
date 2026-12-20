@@ -104,12 +104,14 @@ for (const [re, why] of [
   [/lineup|start|sit\b|kickoff|before the games|this weekend|game day/i, "Game Day exits outside the regular season"],
   [/trades? worth trying|manager to ask|what to ask for/i, "no Tuesday trade card in the offseason"],
   [/rival you're chasing|revenge/i, "in-season framing"],
+  [/this week|trades closed after week|root (for|against)/i, "a this-week promise or trade clock"],
 ] as Array<[RegExp, string]>) {
   const hit = off.find((t) => re.test(t));
   check(`offseason copy has no '${re.source}'`, !hit, `${why}: ${hit}`);
 }
 check("offseason drops the game-day step", !HOW_IT_WORKS_STEPS_OFFSEASON.some((s) => s.id === "gameday"));
 check("offseason teams step shows the offseason sample", /season === "offseason" \? <SampleTeamType \/> : <SampleTeams \/>/.test(code));
+check("offseason plan step shows no in-season plan card", /if \(season === "offseason"\) return null;/.test(code));
 check("offseason Tuesday step shows no trade card", /id === "tuesday"\) return season === "offseason" \? null : <SampleTradeCard \/>/.test(code));
 
 console.log(`\n${passed} passed, ${failed} failed`);

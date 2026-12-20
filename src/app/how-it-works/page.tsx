@@ -120,6 +120,9 @@ function Step({ step, n, season }: { step: HowStep; n: number; season: LandingSe
 function visualFor(id: HowStep["id"], season: LandingSeason) {
   if (id === "teams") return season === "offseason" ? <SampleTeamType /> : <SampleTeams />;
   if (id === "plan") {
+    // The plan-card image is an in-season capture ("Trades closed after week 12 ... This week: root for ...",
+    // "Keep playing your best lineup every week"), so the offseason shows no visual here (#912; same class as #905).
+    if (season === "offseason") return null;
     return (
       <figure className="mx-auto max-w-[420px]">
         <Image
