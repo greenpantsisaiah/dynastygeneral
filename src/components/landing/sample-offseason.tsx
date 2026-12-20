@@ -109,7 +109,7 @@ export function sampleOffseasonRead(now: Date = new Date(), opts: { tradesOpen?:
     season,
     rounds: 4,
   });
-  const years = decayYearsFor("next_season");
+  const years = decayYearsFor("next_season", now);
   const drops = MY_VETERANS.map((v) => ({ ...v, lost: offseasonValueDecay({ value: v.value, position: v.position, age: v.age, years }).value_lost }))
     .filter((d) => Math.round(d.lost) >= MIN_CARD_VALUE_KEPT)
     .sort((a, b) => b.lost - a.lost);
