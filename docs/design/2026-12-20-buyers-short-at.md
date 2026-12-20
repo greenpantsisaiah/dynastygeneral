@@ -1,6 +1,6 @@
 # Buyers are teams short at the position (issue #196)
 
-Pillar: trade-desk (contend-or-sell verdict). Serves: help the manager win the sell decision with a buyer who actually needs the player.
+Pillar: trade-advice. Serves: help the manager win the sell decision with a buyer who actually needs the player.
 
 ## Problem
 `rankBuyers` took the top 3 by title odds weighted by need, then the brief and /home filtered for short teams (`isShortAt`). Deep contenders filled the top 3, so the league card and Coach named teams with more startable players than starter slots, and when all three were deep the brief and /home said "No team is short at RB" while short teams existed. Real case, 12 Man. week 12, Saquon Barkley: Willfredson 6 for 4, MrFinance19 5 for 4, GrizzlyAdams 6 for 4; Mafew666 4 for 4 and rexrdot 3 for 4 were short.
