@@ -59,7 +59,7 @@ import {
   orderOpponentRosters,
 } from "@/lib/strategy/opponents/observe";
 import { buildOpponentTradeHistory } from "@/lib/strategy/opponents/trade-history";
-import { resolveRookieRounds } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
 import { roundsYouHold, yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
 import {
   groupNotesByOpponent,
@@ -193,11 +193,12 @@ value is for 2027"). In a trade question, either use the status as leverage
 that as the reason.
 Model the other side: before any trade ask, say what the other manager wants
 and why, from their record, plan and roster. When \`opponents[i].holds_your_picks\`
-is present, that manager owns one of YOUR own picks and gains every time you
-lose (\`motive\` says how much). Never tell the user to ask that manager for
+is present, that manager owns one of YOUR own picks and gains when it lands
+higher (\`motive\` says what moves it in this league: losses, or under max
+points a roster that scores less; \`moved_by\` names which). Never tell the user to ask that manager for
 that pick back: they are trading for it to land higher. Name the motive in one
 sentence, take the ask from their other players and picks, and price the deal
-at the player's value plus what a weaker lineup this season adds to that pick
+at the player's value plus what a weaker season for you adds to that pick
 (the gap between its early and middle price in \`picks\`). If they hold your
 pick and you are losing, a player who would cost you points this season is
 worth more to them than to anyone else: say so and ask for that premium.
@@ -1699,7 +1700,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   const pickStakes = me
     ? yourPicksHeldByOthers({
         myRosterId: me.roster_id,
-        rosters: standingRows,
+        rosters: snapshot.rosters,
+        basis: draftSlotBasisFor(snapshot),
         tradedPicks: snapshot.draft.traded_picks,
         season: snapshot.season,
         rounds: resolveRookieRounds(snapshot.draft.rounds),

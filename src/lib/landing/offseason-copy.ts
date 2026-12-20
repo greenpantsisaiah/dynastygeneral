@@ -25,6 +25,13 @@ export const OFFSEASON_SELL_TITLE = "Age watch";
 export const OFFSEASON_DRAFT_TITLE = "Top of your rookie draft";
 /** The projection caveat, every time the slots print (projectedDraftSlots). */
 export const OFFSEASON_DRAFT_NOTE = "Projected by current standings, worst record first. Your league sets the real order.";
+
+/** The caveat for the basis the slots were ordered by (#786): a max-points league reads its own rule. */
+export function offseasonDraftNote(basis: "record" | "max_points"): string {
+  return basis === "max_points"
+    ? "Projected by max points so far, lowest first: the order this league used for its last rookie draft."
+    : OFFSEASON_DRAFT_NOTE;
+}
 export const OFFSEASON_BUY_TITLE = "Who is selling";
 
 /** The sample under the landing form is labeled, with a made-up league. */

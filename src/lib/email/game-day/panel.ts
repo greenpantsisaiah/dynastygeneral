@@ -438,25 +438,35 @@ function toughList(ms: MatchupCall[]): string {
  * optimized for this key moment".) Names the move when it is not, and backs
  * "already your best" with the facts that were checked.
  */
-/** The named lineup moves for one league, lowercase, in the order they lock. */
+/**
+ * THE order of lineup moves on every surface (#844): earliest lock first, then fixes before game-time fallbacks before
+ * swaps and matchup calls. `lineupMoves` (the /home and league-page row, `lineupVerdict`, Coach `lineup_call`) and
+ * `collectMoves` (the Game Day moves list and order box) both sort with it, so no surface prints a 3:05 PM move first
+ * and "Then" the one that locks at noon.
+ */
+export const moveOrder = (a: { at: number; kind: number }, b: { at: number; kind: number }) => a.at - b.at || a.kind - b.kind;
+
+/** The named lineup moves for one league, lowercase, in the order they lock (`moveOrder`). */
 export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string; row?: boolean; tightFa?: boolean } = {}): string[] {
   const nm = opts.nm ?? ((n: string) => n);
-  const moves: string[] = [];
+  const moves: { at: number; kind: number; text: string }[] = [];
+  const push = (at: Date | null | undefined, kind: number, text: string) => moves.push({ at: at?.getTime() ?? Infinity, kind, text });
   for (const f of l.fixes) {
     if (f.kind === "game_time" && !f.startFallback) continue;
     const r = f.replacement;
     const at = f.kind === "game_time" ? r?.kickoff?.at : f.lock ?? r?.kickoff?.at;
+    const kind = f.kind === "game_time" ? 1 : 0;
     const by = at ? ` by ${ctWhen(at, l.asOf)} CT` : "";
     // A /home row keeps a short reason on a free-agent move ("(bye)", "(out)"); the card and box say the long one.
     const noFa = !f.freeAgent && !!f.faNone;
-    if (f.kind === "empty") moves.push(r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
-    else if (r) moves.push(`start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
-    else if (opts.row) moves.push(`replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"})${faTail(f, by, !!opts.tightFa)}`);
-    else moves.push(`replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
+    if (f.kind === "empty") push(at, kind, r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
+    else if (r) push(at, kind, `start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
+    else if (opts.row) push(at, kind, `replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"})${faTail(f, by, !!opts.tightFa)}`);
+    else push(at, kind, `replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
   }
-  for (const sw of l.swaps) moves.push(`start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
-  for (const m of calls(l)) if (m.alt) moves.push(`start ${nm(m.alt.name)} over ${nm(m.starter.name)}${opts.row ? "" : " (matchup)"}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
-  return moves;
+  for (const sw of l.swaps) push(sw.lock, 2, `start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
+  for (const m of calls(l)) if (m.alt) push(m.lock, 2, `start ${nm(m.alt.name)} over ${nm(m.starter.name)}${opts.row ? "" : " (matchup)"}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
+  return moves.sort(moveOrder).map((m) => m.text);
 }
 
 /** The first named lineup move as a sentence ("Start X over Y by 12:00 PM CT."), or null. Feeds the /home team tile. */
@@ -556,8 +566,9 @@ export function seasonLeaders(l: LeagueLineup): SeasonLeader[] {
   return out.sort((a, b) => b.benchPpg - b.starterPpg - (a.benchPpg - a.starterPpg)).slice(0, 1);
 }
 /**
- * "Skattebo averages 10.7 a game to Douglas's 7.4 (10.1 to 7.6 adjusted for sample size); with Sleeper's 8.3 and 7.5 this
- * week the engine expects 8.9 to 7.6, under the 2 points a move needs." Raw averages and the shrunk rates are said once,
+ * "Skattebo averages 10.7 a game to Douglas's 7.4 (Skattebo 10.1 and Douglas 7.6 adjusted for sample size); the engine expects
+ * Skattebo 8.9 and Douglas 7.6 this week from Sleeper's 8.3 and 7.5, under the 2 points a move needs." With the starter
+ * ahead: "..., so it has Douglas ahead" (#872). Raw averages and the shrunk rates are said once,
  * together, with what separates them (design-qa on #865), and every number sits in the order the names do.
  * The engine's numbers lead; Sleeper's are named as the input (OR39, #860).
  */
@@ -569,11 +580,19 @@ export function seasonLeaderLine(x: SeasonLeader, l: LeagueLineup): string {
     // player reads as two numbers with no word on why (design-qa on #865: "averages 12.4" then "rate 11.2").
     const bRated = x.benchRate != null && x.games >= MIN_GAMES, sRated = x.starterRate != null && x.starterGames >= MIN_GAMES;
     const noRate = (name: string, games: number) => `${name} has ${games > 0 ? countNoun(games, "game") : "no games"} for you`;
+    // Every number beside its own name: "B 10.1 and S 7.6", never "10.1 to 7.6" (it read as one player's range, #872).
+    // Each side prints its rate or why it has none, so no branch drops a fact (#873).
     const counts = bRated && sRated
-      ? `${fmt1(x.benchRate!)} to ${fmt1(x.starterRate!)} adjusted for sample size`
-      : bRated ? `${B} ${fmt1(x.benchRate!)} adjusted for sample size; ${noRate(S, x.starterGames)}` : `${noRate(B, x.games)}`;
+      ? `${B} ${fmt1(x.benchRate!)} and ${S} ${fmt1(x.starterRate!)} adjusted for sample size`
+      : bRated
+        ? `${B} ${fmt1(x.benchRate!)} adjusted for sample size; ${noRate(S, x.starterGames)}`
+        : sRated
+          ? `${noRate(B, x.games)}; ${S} ${fmt1(x.starterRate!)} adjusted for sample size`
+          : `${noRate(B, x.games)}; ${noRate(S, x.starterGames)}`;
+    // When the engine has the starter ahead this week, say so plainly; "under the bar" fits only a bench edge.
+    const verdict = x.benchExp < x.starterExp ? `so it has ${S} ahead` : `under the ${SWAP_GAP_PTS} points a move needs`;
     // The trailing period is the caller's (lines are joined with ". ").
-    return `${B} averages ${fmt1(x.benchPpg)} a game to ${S}'s ${fmt1(x.starterPpg)} (${counts}); with Sleeper's ${fmt1(x.benchProj)} and ${fmt1(x.starterProj)} this week the engine expects ${fmt1(x.benchExp)} to ${fmt1(x.starterExp)}, under the ${SWAP_GAP_PTS} points a move needs`;
+    return `${B} averages ${fmt1(x.benchPpg)} a game to ${S}'s ${fmt1(x.starterPpg)} (${counts}); the engine expects ${B} ${fmt1(x.benchExp)} and ${S} ${fmt1(x.starterExp)} this week from Sleeper's ${fmt1(x.benchProj)} and ${fmt1(x.starterProj)}, ${verdict}`;
   }
   return `${B} averages ${fmt1(x.benchPpg)} points a game to ${S}'s ${fmt1(x.starterPpg)}, but over ${x.games} games that gap is not enough for the engine to call a move`;
 }
@@ -966,7 +985,7 @@ export function collectMoves(p: LineupPanel): Move[] {
     for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
   }
   for (const m of moves) m.swing = stakesWeight(p.leagues.find((x) => x.leagueName === m.league));
-  moves.sort((a, b) => a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0) || a.kind - b.kind);
+  moves.sort((a, b) => a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0) || moveOrder(a, b));
   return moves;
 }
 
