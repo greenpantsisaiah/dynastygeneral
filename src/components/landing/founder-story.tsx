@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Ticker } from "@/components/ui/ticker";
 import { BriefSignupForm } from "@/components/landing/brief-signup-form";
+import type { LandingSeason } from "@/lib/landing/season-lead";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { priceShort } from "@/lib/landing/pricing-includes";
@@ -30,7 +31,7 @@ import { ageRetention } from "@/lib/players/age-curve";
  * Tuesday trade card sample and the game-day sample (both real components
  * fed through the email's own code). Copy: src/lib/landing/founder-story.ts.
  */
-export function FounderStoryPage({ arm }: { arm: MessageArm }) {
+export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageArm; season?: LandingSeason }) {
   return (
     <>
       <section className="relative overflow-hidden border-b border-border-soft" data-arm={arm.id}>
@@ -43,7 +44,7 @@ export function FounderStoryPage({ arm }: { arm: MessageArm }) {
           </h1>
           <p className="mt-3 max-w-xl text-base leading-snug text-muted sm:text-lg">{arm.subhead}</p>
           <div className="max-w-xl">
-            <BriefSignupForm priceTag={priceShort(founderProOpen())} submitLabel={MESSAGE_TEST_BUTTON} />
+            <BriefSignupForm priceTag={priceShort(founderProOpen())} submitLabel={MESSAGE_TEST_BUTTON} season={season} />
           </div>
         </div>
       </section>

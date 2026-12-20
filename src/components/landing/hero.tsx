@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Ticker } from "@/components/ui/ticker";
 import { BriefSignupForm } from "@/components/landing/brief-signup-form";
 import { SampleTeams } from "@/components/landing/sample-teams";
+import { SampleOffseason } from "@/components/landing/sample-offseason";
+import type { LandingSeason } from "@/lib/landing/season-lead";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { MESSAGE_TEST_BUTTON, type MessageArm } from "@/lib/landing/message-test";
@@ -19,12 +21,15 @@ import { MESSAGE_TEST_BUTTON, type MessageArm } from "@/lib/landing/message-test
 export function Hero({
   shortPhoneSub = false,
   arm = null,
+  season = "in_season",
 }: {
   shortPhoneSub?: boolean;
   /** Homepage message test arm (flag ad_message_test), from the ad's URL. */
   arm?: MessageArm | null;
+  /** EXP-M4 (#808): in the offseason the email line and the lead sample are the offseason ones. */
+  season?: LandingSeason;
 }) {
-  if (arm) return <MessageArmHero arm={arm} />;
+  if (arm) return <MessageArmHero arm={arm} season={season} />;
   return (
     <section className="relative overflow-hidden border-b border-border-soft">
       <div className="absolute inset-0 bg-grid opacity-50" />
@@ -53,7 +58,7 @@ export function Hero({
               make sharp decisions. Type your Sleeper username to see yours.
             </p>
 
-            <BriefSignupForm priceTag={priceShort(founderProOpen())} />
+            <BriefSignupForm priceTag={priceShort(founderProOpen())} season={season} />
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-2">
               <Link href="/how-it-works" className="hover:text-foreground">
@@ -69,7 +74,7 @@ export function Hero({
           </div>
 
           <div className="lg:pl-2">
-            <SampleTeams />
+            <LeadSample season={season} />
           </div>
         </div>
       </div>
@@ -84,7 +89,7 @@ export function Hero({
  * issue #487). Everything except those two lines is the same on all three
  * arms: the ticker, the form, the button, the links and the sample teams.
  */
-function MessageArmHero({ arm }: { arm: MessageArm }) {
+function MessageArmHero({ arm, season }: { arm: MessageArm; season: LandingSeason }) {
   return (
     <section className="relative overflow-hidden border-b border-border-soft" data-arm={arm.id}>
       <div className="absolute inset-0 bg-grid opacity-50" />
@@ -99,7 +104,7 @@ function MessageArmHero({ arm }: { arm: MessageArm }) {
             </h1>
             <p className="mt-3 max-w-xl text-base leading-snug text-muted sm:text-lg">{arm.subhead}</p>
 
-            <BriefSignupForm priceTag={priceShort(founderProOpen())} submitLabel={MESSAGE_TEST_BUTTON} />
+            <BriefSignupForm priceTag={priceShort(founderProOpen())} submitLabel={MESSAGE_TEST_BUTTON} season={season} />
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-2">
               <Link href="/how-it-works" className="hover:text-foreground">
@@ -115,10 +120,15 @@ function MessageArmHero({ arm }: { arm: MessageArm }) {
           </div>
 
           <div className="lg:pl-2">
-            <SampleTeams />
+            <LeadSample season={season} />
           </div>
         </div>
       </div>
     </section>
   );
+}
+
+/** The right column: the in-season team tiles, or in the offseason the offseason card /offseason shows (C-062). */
+function LeadSample({ season }: { season: LandingSeason }) {
+  return season === "offseason" ? <SampleOffseason /> : <SampleTeams />;
 }

@@ -17,6 +17,7 @@ import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { messageArmFor } from "@/lib/landing/message-test";
 import { FounderStoryPage } from "@/components/landing/founder-story";
 import { SITE_ORIGIN } from "@/lib/site-url";
+import { loadLandingSeason } from "@/lib/landing/season-lead-load";
 
 const DESCRIPTION =
   `What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. ${priceLine(founderProOpen())}`;
@@ -66,6 +67,8 @@ export default async function HomePage({
   // Homepage message test (bet 1): only a visit from one of the test's ads
   // (utm_campaign msg-test-1 plus an arm in utm_content) changes the hero.
   const arm = flagOn("ad_message_test", "homepage") ? messageArmFor(await searchParams) : null;
+  // EXP-M4 (#808): after the regular season the email line and lead sample are the offseason ones.
+  const season = await loadLandingSeason();
   return (
     <>
       <script
@@ -76,11 +79,11 @@ export default async function HomePage({
       {arm?.kind === "founder" ? (
         // Arm D (Isaiah's bet, 2026-12-09): the founder-story page, same form and button.
         <main className="flex-1">
-          <FounderStoryPage arm={arm} />
+          <FounderStoryPage arm={arm} season={season} />
         </main>
       ) : (
       <main className="flex-1">
-        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} arm={arm} />
+        <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} arm={arm} season={season} />
         <BuildsSection />
         <GameDaySection />
         <TuesdaySection />
