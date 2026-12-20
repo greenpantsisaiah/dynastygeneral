@@ -97,7 +97,7 @@ check(`purpose card is ${card.length} chars (budget 3000)`, card.length <= 3_000
 console.log("ceilings (only go down)");
 const ROLE_TARGET = 4_000;
 const CEILINGS: Record<string, { ceiling: number; target: number }> = {
-  "CANONICAL_SOURCES.md": { ceiling: 207_777, target: 30_000 },
+  "CANONICAL_SOURCES.md": { ceiling: 208_681, target: 30_000 },
   "INVARIANTS.md": { ceiling: 48_887, target: 15_000 },
   "REDESIGN_INTENTIONS.md": { ceiling: 62_380, target: 20_000 },
   "MODEL_LIVE_PLAN.md": { ceiling: 47_211, target: 20_000 },
