@@ -57,6 +57,10 @@ check("no gate reads contendOrSell.trade_window", !/contendOrSell\??\.trade_wind
 check("the trade buttons hide on the canonical window", /:\s*!postureTradesOpen \? \(/.test(code));
 check("the team card's room label follows the canonical window", (code.match(/movesClosed=\{inSeasonLayout && !postureTradesOpen\}/g) ?? []).length === 2);
 check("Coach quick prompts follow the canonical window", /tradeOpen: postureTradesOpen/.test(code));
+check(
+  "with no snapshot the window comes from league settings, never a fixed open",
+  !/postureTradesOpen = leagueSnapshot[\s\S]{0,200}?:\s*true;/.test(code) && /trade_deadline_week: typeof leagueSettings\.trade_deadline/.test(code),
+);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

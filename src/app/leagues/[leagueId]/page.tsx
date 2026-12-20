@@ -2463,9 +2463,19 @@ async function LeagueHub({
   // gate on this page reads this one value, never contendOrSell.trade_window:
   // the verdict stands down at playoff_week_start, so a gate on it reads
   // "trades open" all playoffs (QA 2026-12-17, 777. week 15 "Address next").
-  const postureTradesOpen = leagueSnapshot
-    ? tradeWindow(buildFormatRulesFromSnapshot(leagueSnapshot), typeof nflState?.week === "number" ? nflState.week : null).open
-    : true;
+  // With no snapshot the window still comes from Sleeper's league settings, so
+  // a failed snapshot never reopens the trade buttons after the deadline.
+  const tradeWeek = typeof nflState?.week === "number" ? nflState.week : null;
+  const leagueSettings = (league.settings ?? {}) as Record<string, unknown>;
+  const postureTradesOpen = tradeWindow(
+    leagueSnapshot
+      ? buildFormatRulesFromSnapshot(leagueSnapshot)
+      : {
+          best_ball: Number(leagueSettings.best_ball ?? 0) > 0,
+          trade_deadline_week: typeof leagueSettings.trade_deadline === "number" ? leagueSettings.trade_deadline : null,
+        },
+    tradeWeek,
+  ).open;
 
   return (
     <>
