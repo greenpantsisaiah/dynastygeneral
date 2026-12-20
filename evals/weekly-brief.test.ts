@@ -165,7 +165,7 @@ console.log("\n── zero trades and closed-only states ──");
 const zero = compose(FIXTURES.zero_trades);
 check("0 trades: says so in the headline", zero.text.includes("No trades worth trying this week."));
 check("0 trades: explains the closed leagues", zero.text.includes("past the trade deadline or best ball"));
-check("0 trades: founder ask is still a decision, never the old survey", !zero.text.includes("What would you want this email to tell you next Tuesday?") && /Reply (yes or no|sell or hold|fix or ride|with its name|with the player)\./.test(zero.text) && !/worth reading/i.test(zero.text));
+check("0 trades: the close is the founder line, never the old survey or a reply prompt", !zero.text.includes("What would you want this email to tell you next Tuesday?") && zero.text.includes("Reply to this email. It comes straight to me.") && !/Reply (yes or no|sell or hold|fix or ride)\./.test(zero.text) && !/worth reading/i.test(zero.text));
 check("0 trades: subject is the week, not a card", zero.subject.startsWith("Week 11 is in"));
 check("closed leagues never show sell words", !/Sell now|Lean sell|Open the offer/.test(compose(FIXTURES.best_ball_only).text + compose(FIXTURES.past_deadline_only).text));
 
@@ -186,7 +186,7 @@ check("best ball shows points rank", /Jabroni \(Best ball[^)]*\): \d+(st|nd|rd|t
 console.log("\n── compliance + escaping ──");
 for (const [n, b] of [["free", free], ["pro", pro], ["none", none]] as const) {
   check(`${n}: unsubscribe + address in html and text`, b.html.includes("unsubscribe") && b.text.includes("PO Box 1, Chicago IL") && b.html.includes("PO Box 1, Chicago IL"));
-  check(`${n}: beta + reply ask`, /BETA/.test(b.html) && b.text.includes("Hit reply") && b.text.includes("Isaiah, founder"));
+  check(`${n}: beta + founder line`, /BETA/.test(b.html) && b.text.includes("Reply to this email. It comes straight to me.") && !b.text.includes("Hit reply") && b.text.includes("Isaiah, founder"));
   check(`${n}: FantasyCalc credit links fantasycalc.com in html and text (issue #360)`, b.html.includes('href="https://fantasycalc.com"') && b.text.includes("FantasyCalc (https://fantasycalc.com)"));
 }
 // Design QA 2026-12-02: the week table scrolled 6 px sideways at 390 px because

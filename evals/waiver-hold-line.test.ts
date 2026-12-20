@@ -13,7 +13,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/waiver-hold-line.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -35,7 +35,8 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  // The Dec 15 week-15 cases this file names (incident #854: the live refresh moved past them).
+  const snap = loadPlayoffWeekSnapshot();
   const own = { ...snap.user };
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
@@ -57,7 +58,11 @@ async function main() {
     }
   }
   (snap as { user: typeof own }).user = own;
-  check("the replay produced hold lines from all three seats", SEATS.every(([s]) => [...lines.keys()].some((k) => k.startsWith(`${s} ·`))), [...lines.keys()]);
+  // thomas798354's 777. gets a claim since #805 (Chig Okonkwo for the hurt TE), not a hold line;
+  // evals/waiver-hurt-starter-projection.test.ts locks that claim.
+  const holdSeats = SEATS.filter(([s]) => s !== "thomas798354");
+  check("the replay produced hold lines from izzydabomb's and Shhhh777's seats", holdSeats.every(([s]) => [...lines.keys()].some((k) => k.startsWith(`${s} ·`))), [...lines.keys()]);
+  check("thomas798354 · 777.: no hold line, the hurt TE gets a claim (#805)", !lines.has("thomas798354 · 777."), lines.get("thomas798354 · 777."));
 
   console.log("\n1. A projected week never leads with a free agent who has no projection");
   for (const [where, ls] of lines) {

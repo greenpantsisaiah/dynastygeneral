@@ -101,6 +101,19 @@ export function planMeansFor(posture: { category: PostureCategory; season_reason
 export function seasonSetLine(category: PostureCategory, reason: string, decided?: boolean): string {
   return decided ? `${planName(category)}: ${reason}` : `${planName(category)} this season: ${reason}`;
 }
+/**
+ * Another team's plan when this season set it (the scout's opponent cards), or
+ * null when the ranks alone set it. Third person: the decided-season reason
+ * names "you" for the reader's own team, so an opponent gets the short form.
+ * Without it a card read "4th in roster value" beside "Win-now push", which the
+ * plan's own definition (top 3) contradicts (QA 2026-12-19, 12 Man.).
+ */
+export function seasonNoteFor(posture: { category: PostureCategory; season_reason?: string | null; season_decided?: boolean }): string | null {
+  if (!posture.season_reason) return null;
+  return posture.season_decided
+    ? `${planName(posture.category)}: this season is decided, so the plan is next season.`
+    : `${seasonSetLine(posture.category, posture.season_reason)}.`;
+}
 export function planJob(category: PostureCategory): string {
   return PLAN_JOB[category];
 }

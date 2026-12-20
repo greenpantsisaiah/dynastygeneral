@@ -49,7 +49,8 @@ export interface PlanRead {
   mostFirsts: boolean;
   firstsThrough: string | null;
   /** Your next draft's 1st: the season, and who holds it when it is not you. */
-  ownNextFirst: { season: string; holder: string | null } | null;
+  /** `slot`: where the original pick projects by current standings (projectedDraftSlots), when it is the next draft's. */
+  ownNextFirst: { season: string; holder: string | null; slot: ProjectedSlot | null } | null;
   /** Own future 1sts another team owns. */
   leaks: Array<{ season: string; holder: string }>;
   /** 1sts of other teams you own. */
@@ -180,7 +181,9 @@ export function buildPlanRead(args: {
     title = { pct: args.odds.me.title_pct, ...titleStanding(args.odds.me.title_pct, others.map((o) => o.title_pct)), rival };
   }
 
-  const ownNextFirst = seasons[0] ? { season: seasons[0], holder: leaks.find((l) => l.season === seasons[0])?.holder ?? null } : null;
+  const ownNextFirst = seasons[0]
+    ? { season: seasons[0], holder: leaks.find((l) => l.season === seasons[0])?.holder ?? null, slot: seasons[0] === nextSeason ? (slots?.get(mine.roster_id) ?? null) : null }
+    : null;
   const recentChampion = hasRecentTitle(args.championHistory, snap.season);
   const futureRank = posture.future_capital.league_rank;
   return {

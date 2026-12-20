@@ -15,7 +15,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadRegularSeasonSnapshot, REGULAR_SEASON_PIN, isStale } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, loadPlayoffWeekSnapshot, PLAYOFF_WEEK_PIN, REGULAR_SEASON_PIN, isStale } from "./fixtures/real-leagues/load";
 
 let passed = 0;
 let failed = 0;
@@ -34,6 +34,16 @@ check("every league in the pin is still in its regular season", before.length ==
 const open = pin.leagues.filter((l) => Number((l.league.settings as Record<string, unknown> | undefined)?.trade_deadline ?? 0) >= ns.week);
 check("at least one league in the pin has trades open (keep-or-sell and trade cards have something to exercise)", open.length > 0);
 check("the pin is exempt from the 8-day rule only through its own loader (the live loader still refuses it)", isStale(pin.captured_at, Date.parse(pin.captured_at) + 9 * 86_400_000));
+
+// The playoff-week pin (incident #854): the Dec 15 week-15 capture the waiver hold and hurt-starter cases name.
+const po = loadPlayoffWeekSnapshot();
+const poWeek = Number((po.nfl_state as { week?: number }).week ?? 0);
+check("the playoff-week pin names its own Sleeper weeks file", po.sleeper_weeks_file === PLAYOFF_WEEK_PIN.weeksFile);
+check("the playoff-week pin has a league in its playoffs", po.leagues.some((l) => {
+  const start = Number((l.league.settings as Record<string, unknown> | undefined)?.playoff_week_start ?? 0);
+  return start > 0 && start <= poWeek;
+}));
+check("the playoff-week pin is a different capture from the regular-season pin", po.captured_at !== pin.captured_at);
 
 // No eval pins a live-snapshot fact with a promise to edit it every refresh: such a check reads the pin instead.
 const dir = __dirname;
