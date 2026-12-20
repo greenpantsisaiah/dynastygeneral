@@ -207,6 +207,14 @@ export const PILLARS: Pillar[] = [
         gap: "The engine still does not read a role change (Allgeier's 21 and 29 carries since Jeremiyah Love went on IR) or the defense matchup inside the blend; that needs a backtest before it moves a number.",
       },
       {
+        id: "lineup-one-scale",
+        story: "777. pays 0.2 a carry, first downs and long-play bonuses. Isaiah weighs Cam Ward, his starter (28.5 a game in 777. scoring), against Anthony Richardson, just added, before kickoff.",
+        passes_when: "Both QBs' expected points are on 777.'s own scoring: each Sleeper projection is scored with the league's scoring_settings before it is blended with a season rate from 777.'s matchup points, so a new pickup is never behind by the gap between scales.",
+        status: "live",
+        test: "evals/league-scored-projections.test.ts",
+        gap: "The captured fixture projections carry points only, so the test injects two stat lines; recapturing with CAPTURED_STAT_KEYS makes every replayed line league-scored. Position-only bonuses (bonus_rec_te) are not in a projection line and are left out.",
+      },
+      {
         id: "one-hole-one-player",
         story: "Europa: Quinshon Judkins is Out and the best healthy player on the bench is projected 3.9 points. Isaiah reads the lineup fix and the brief's claim for that hole.",
         passes_when: "One rule names the free agent for a hole (the Out starter's backup, then this week's projection, then recent points), and he is named over a healthy bench fit only when projected 2 or more points above it. A backup's number is labelled as the Out starter's, never printed as his own.",
@@ -373,6 +381,9 @@ export const PILLARS: Pillar[] = [
     serves_parent_by: "Lineup moves are time-boxed; this is the one reminder that lands in the window.",
     owner: "product-steward",
     paths: ["src/lib/email/game-day/**", "src/app/api/cron/game-day/**"],
+    failure_modes: [
+      "A close call reads one way in the email and another on /home or in Coach. Every surface prints the number the engine compared (a Questionable player counted at his chance to play) and the same verdict (QA 2026-12-20, 12 Man.: /home said Gordon II was ahead 10.2 to 5.5 \"(60%)\", hiding the 7.2 the engine weighed).",
+    ],
     journeys: [
       {
         id: "game-day-only-real-moves",
