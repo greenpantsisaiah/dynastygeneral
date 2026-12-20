@@ -154,7 +154,7 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
                     ? " and barely moves your chance to win the league"
                     : ` and ${oddsPointsWords(c.title_delta)} of your chance to win the league${c.title_delta > 0 ? " (a gain: his replacement scores more)" : ""}`}
                   {/* A team still in the playoff race pays in playoff chance too (#196 round 2: 70% "In the hunt", -5 points unshown). */}
-                  {Math.abs(c.playoff_delta) >= 0.005 ? `, ${c.playoff_delta < 0 ? "and costs" : "and adds"} ${oddsPointsWords(c.playoff_delta)} of playoff chance` : ""}
+                  {Math.abs(c.playoff_delta) >= 0.005 ? `; your playoff chance ${c.playoff_delta < 0 ? "drops" : "rises"} ${oddsPointsWords(c.playoff_delta)}` : ""}
                   .
                 </p>
                 {c.buyers.length > 0 ? (

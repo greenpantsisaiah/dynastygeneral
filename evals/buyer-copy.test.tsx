@@ -19,7 +19,7 @@ import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { rankBuyers, playoffAlive, noBuyerHold } from "../src/lib/strategy/verdict/buyers";
 import { oddsPointsWords } from "../src/lib/strategy/verdict/format-odds";
 import { ContendOrSellCard } from "../src/components/league/contend-or-sell-card";
-import { cardTitle, openingOffer } from "../src/lib/email/trade-desk/render";
+import { cardTitle, sellEffect, openingOffer } from "../src/lib/email/trade-desk/render";
 import type { TradeCard } from "../src/lib/email/trade-desk/model";
 
 let passed = 0;
@@ -58,6 +58,13 @@ const card = (b: typeof alive) =>
   }) as unknown as TradeCard;
 check("the brief title names an out buyer's season", /out of the playoffs, so buying for next season/.test(cardTitle(card(out))), cardTitle(card(out)));
 check("the brief title for an alive buyer stays a need line", !/next season/.test(cardTitle(card(alive))), cardTitle(card(alive)));
+{
+  // The brief and /home line (sellEffect) name the playoff cost when the seller is in the hunt (design-qa on #947).
+  const lead = (pd: number) => ({ lead: { player: { name: "Saquon Barkley", position: "RB" }, title_delta: -0.03, title_pct_if_sold: 0.1, playoff_delta: pd, decay: { value_lost: 4 } } }) as unknown as TradeCard;
+  const hunt = sellEffect(lead(-0.053)).sub;
+  check("in the hunt: the brief line names the playoff cost", /playoff chance down 5 points/.test(hunt), hunt);
+  check("no playoff move: no playoff clause", !/playoff/.test(sellEffect(lead(0)).sub), sellEffect(lead(0)).sub);
+}
 const msgOut = openingOffer(card(out))?.message ?? "";
 const msgAlive = openingOffer(card(alive))?.message ?? "";
 check("the message to an out buyer says next season", /for next season/.test(msgOut) && !/stretch run/.test(msgOut), msgOut);
@@ -103,7 +110,8 @@ async function main() {
         check(`${name}: no word glued to a comma`, !/,[A-Za-z]/.test(html), html.match(/.{20},[A-Za-z].{10}/)?.[0]);
         for (const c of res.verdict.candidates) {
           if (c.buyers.length === 0) check(`${name} ${c.player.name}: no buyer prints the hold`, html.includes("No buyer:") && html.includes(`runs short at ${c.player.position}`), c.player.name);
-          if (Math.abs(c.playoff_delta) >= 0.005) check(`${name} ${c.player.name}: the playoff cost is printed`, html.includes(`${oddsPointsWords(c.playoff_delta)} of playoff chance`));
+          if (Math.abs(c.playoff_delta) >= 0.005) check(`${name} ${c.player.name}: the playoff cost is printed`, html.includes(`your playoff chance ${c.playoff_delta < 0 ? "drops" : "rises"} ${oddsPointsWords(c.playoff_delta)}`));
+          check(`${name} ${c.player.name}: "costs" is said once per sentence`, html.split(/\.\s/).every((sent) => (sent.match(/\bcosts\b/g) ?? []).length <= 1));
           for (const b of c.buyers) {
             if (playoffAlive(b.playoff_pct)) continue;
             outBuyers++;

@@ -10,7 +10,7 @@
  * Default clock: Sunday 9 AM CT of the capture's week (the test's clock).
  * Prints the headline, the lineup move count and the claim cards rendered.
  *
- * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO] [--sleeper-weeks] [--regular]
+ * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO] [--sleeper-weeks] [--regular] [--week=N]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as React from "react";
@@ -40,7 +40,10 @@ async function main() {
   const { homeTeamTiles } = await import("../src/lib/decisions/character");
   const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
   const now = nowArg ? new Date(nowArg) : captureSunday(snap.captured_at);
-  const inputs = await loadWeekInputs({ username, season: nfl.season, week: nfl.week, seasonType: nfl.season_type, now, logTag: "render-home", withCharacter: true });
+  // --week=N renders an earlier week of the same capture (trades open before the deadline), as the brief script does.
+  const weekArg = process.argv.find((a) => a.startsWith("--week="))?.split("=")[1];
+  const week = weekArg ? Number(weekArg) : nfl.week;
+  const inputs = await loadWeekInputs({ username, season: nfl.season, week, seasonType: nfl.season_type, now, logTag: "render-home", withCharacter: true });
   // --dump-claims=<file> writes this week's claims as the brief would save them; --emailed-claims=<file> pins
   // saved claims the way production does (loadEmailedClaims), e.g. ones a brief on older code saved.
   const dumpClaims = process.argv.find((a) => a.startsWith("--dump-claims="))?.split("=")[1];

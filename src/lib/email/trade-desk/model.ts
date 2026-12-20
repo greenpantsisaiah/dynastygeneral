@@ -313,7 +313,7 @@ export function buildTradeDeskModel(args: {
     // brief (2026-12-02 Send now).
     const first = l.week.shifts.findIndex((s) => s.role === "seller" && s.action);
     const shifts = l.week.shifts.map((s, i) =>
-      i === first ? { ...s, action: `${s.action} Send it before ${by.label}, the ${l.leagueName.trim()} week ${by.week} deadline.` } : s,
+      i === first ? { ...s, action: `${s.action} Send it before ${by.label}, ${/^the\s/i.test(l.leagueName.trim()) ? "" : "the "}${l.leagueName.trim()} week ${by.week} deadline.` } : s,
     );
     return { ...l, week: { ...l.week, shifts } };
   });

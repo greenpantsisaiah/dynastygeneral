@@ -16,7 +16,7 @@ import { stakeCardLine } from "@/lib/players/pick-stakes";
 import { firstOffseasonMove } from "./eliminated";
 import { playoffAlive, type BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
-import { formatShare, playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
+import { formatShare, oddsPointsWords, playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -190,9 +190,12 @@ export function sellEffect(c: TradeCard): { big: string; sub: string; tone: stri
   const d = Math.round(c.lead.title_delta * 100);
   const kept = Math.round(c.lead.decay.value_lost);
   const keptLine = `avoids a ${kept}-point offseason drop`;
-  if (d <= -1) return { big: `&minus;${-d} pts`, sub: `league-win chance to ${fmtPct(c.lead.title_pct_if_sold)}, ${keptLine}`, tone: C.red };
-  if (d >= 1) return { big: `+${d} pts`, sub: `the replacement scores more; ${keptLine}`, tone: C.green };
-  return { big: "&lt;1 pt", sub: `barely moves it; ${keptLine}`, tone: C.ink };
+  // A seller still in the playoff hunt pays in playoff chance too; the league card says the same (design-qa on #947).
+  const pd = c.lead.playoff_delta ?? 0;
+  const playoff = Math.abs(pd) >= 0.005 ? `playoff chance ${pd < 0 ? "down" : "up"} ${oddsPointsWords(pd)}, ` : "";
+  if (d <= -1) return { big: `&minus;${-d} pts`, sub: `league-win chance to ${fmtPct(c.lead.title_pct_if_sold)}, ${playoff}${keptLine}`, tone: C.red };
+  if (d >= 1) return { big: `+${d} pts`, sub: `the replacement scores more; ${playoff}${keptLine}`, tone: C.green };
+  return { big: "&lt;1 pt", sub: `barely moves it; ${playoff}${keptLine}`, tone: C.ink };
 }
 /** Replaces "fair share is 8%" (council: jargon). */
 export const avgTeamLine = (v: TradeCard["verdict"]) => `an average team has ${formatShare(v.league.fair_title_share)}`;
