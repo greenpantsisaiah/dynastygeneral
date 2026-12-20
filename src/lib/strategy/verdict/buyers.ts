@@ -9,6 +9,13 @@
  * title (`titleRivalIds`): "offer Jonathan Taylor to GrogansHeroes" from a
  * 13.6% contender arms the 38.6% favorite it has to beat (#274, The Final
  * Countdown on the real-league snapshot).
+ *
+ * A buyer is short at the position (`isShortAt`: startable players no more
+ * than starter slots). A team already deeper than its lineup is never named,
+ * and the cut happens before the top 3 is taken, so a short team ranked
+ * below three deep contenders still reaches every surface (#196: 12 Man.
+ * listed Willfredson, 6 startable RB for 4 slots, while Mafew666 and
+ * rexrdot were short, and the brief then said no team was short at RB).
  */
 
 import type { AskLadder } from "./ask";
@@ -47,6 +54,13 @@ export interface BuyerRead extends BuyerInput {
   reason: string;
 }
 
+/** The one test for "this team needs a player at the position": startable
+ * players no more than starter slots. Every surface (league card, brief,
+ * /home, Coach) reads buyers through `rankBuyers`, which applies it. */
+export function isShortAt(b: Pick<BuyerInput, "startable_at_pos" | "starters_at_pos">): boolean {
+  return b.startable_at_pos <= b.starters_at_pos;
+}
+
 /** Weight on need relative to contention. INTERNAL_HEURISTIC; logged
  * outcomes (trade accepted or not) calibrate it. */
 const NEED_WEIGHT = 0.75;
@@ -76,6 +90,8 @@ export function rankBuyers(args: {
     if (rivals.has(r.roster_id)) continue;
     // A manager who stopped setting lineups will not answer an offer (#240).
     if (r.inactive) continue;
+    // A team deeper than its lineup does not need him (#196).
+    if (!isShortAt(r)) continue;
     const target = Math.max(1, r.starters_at_pos + 1);
     const need = Math.min(1, Math.max(0, (target - r.startable_at_pos) / target));
     const score = r.title_pct * (1 - NEED_WEIGHT + NEED_WEIGHT * need);

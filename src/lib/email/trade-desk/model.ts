@@ -191,10 +191,9 @@ export interface TradeCard {
 export function hasNamedAsk(b: BuyerRead): boolean {
   return !!(b.ask && (b.ask.fair || b.ask.floor || b.ask.great));
 }
-/** A buyer the email may name: short at the position, not merely deep. */
-export function isShortAt(b: BuyerRead): boolean {
-  return b.startable_at_pos <= b.starters_at_pos;
-}
+/** A buyer the email may name: short at the position, not merely deep. One test, in buyers.ts. */
+import { isShortAt } from "@/lib/strategy/verdict/buyers";
+export { isShortAt };
 
 export function sellLeaningCount(p: Panel): number {
   return p.voices.filter((x) => SELL_LEANING.includes(x.stance)).length;
