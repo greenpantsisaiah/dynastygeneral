@@ -69,7 +69,7 @@ async function main() {
       });
       const moves = P.collectMoves(res.panel);
       for (const l of res.panel.leagues) {
-        const lg = (snap.leagues as Array<{ league: SleeperLeague; rosters: SleeperRoster[] }>).find((x) => x.league.league_id === l.leagueId);
+        const lg = (snap.leagues as unknown as Array<{ league: SleeperLeague; rosters: SleeperRoster[] }>).find((x) => x.league.league_id === l.leagueId);
         const mine = lg?.rosters.find((r) => r.owner_id === uid || ((r as { co_owners?: string[] }).co_owners ?? []).includes(uid));
         if (!lg || !mine) continue;
         const parked = new Set([...((mine.reserve as string[] | undefined) ?? []), ...((mine.taxi as string[] | undefined) ?? [])]);
@@ -155,7 +155,7 @@ async function main() {
       { roster_id: 1, owner_id: "u1", players: ids, starters },
       { roster_id: 2, owner_id: "u2", players: [], starters: [] },
     ] as unknown as SleeperRoster[];
-    const v = { ...values, fa1: opts.faValue ?? values.fa1 };
+    const v: Record<string, number> = { ...values, fa1: opts.faValue ?? values.fa1 };
     return L.buildLeagueLineup({
       input: { league, rosters, users, matchupsByWeek: mw }, sleeperUserId: "u1", week: 12, schedule: sched, players, now: sunday10,
       playoffWeekStart: 15, playoffTeams: 2, medianGame: false, seed: 7, freeAgents, projections,
