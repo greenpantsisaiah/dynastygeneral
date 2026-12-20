@@ -132,8 +132,8 @@ export function closeCallTitle(c: CloseCall, l: LeagueLineup): string {
   return `${nm(c.starter.name)} starts at ${fmt1(c.starterExp)} points expected, ${nm(c.bench.name)} is on your bench at ${fmt1(c.benchExp)}${c.playRate < 1 ? " if he plays" : ""}`;
 }
 /**
- * Why the engine held it, in plain words: the Sleeper projections its numbers start from, then the chance and the bar, or the
- * status that kept it a call. "Those numbers start from Sleeper's projections (Richardson 14.6, Sanders 13.1). Richardson scores more
+ * Why the engine held it, in plain words: what its numbers were built from (blendInputs), then the chance and the bar, or the
+ * status that kept it a call. "It blends Sleeper's projections (14.6 and 13.1) with the engine's season rates (12.9 and 11.4 a game). Richardson scores more
  * 55% of the time. The 1.5-point edge is under the 2 points the engine needs to call a move." With
  * `chance: false` (the email, whose bar prints the chance) the chance sentence is left out.
  */
@@ -538,7 +538,7 @@ export function ifOutSentence(cs: PendingCheck[]): string {
  * player counts only when he is playable this week (healthy, on a game, unlocked) with at least MIN_GAMES games,
  * and his raw points a game beat the weakest starter he fits. Largest gap first, one per league (the widest gap).
  */
-export interface SeasonLeader { bench: string; starter: string; benchPpg: number; starterPpg: number; games: number; benchProj: number | null; starterProj: number | null }
+export interface SeasonLeader { bench: string; starter: string; benchPpg: number; starterPpg: number; games: number; starterGames: number; benchRate: number | null; starterRate: number | null; benchProj: number | null; starterProj: number | null; benchExp: number | null; starterExp: number | null }
 export function seasonLeaders(l: LeagueLineup): SeasonLeader[] {
   const out: SeasonLeader[] = [];
   for (const b of l.benchAtSend ?? []) {
@@ -549,16 +549,24 @@ export function seasonLeaders(l: LeagueLineup): SeasonLeader[] {
     if (l.closeCalls?.some((c) => c.bench.name === b.name)) continue;
     // So does a role hold ("Where the analysts split"): the same pair is never also a no-clear-swap line (design-qa on #694).
     if (l.roleHolds?.some((h) => h.bench.name === b.name)) continue;
-    out.push({ bench: b.name, starter: v.starter, benchPpg: b.ppg, starterPpg: v.starterPpg, games: b.games, benchProj: b.proj ?? null, starterProj: v.starterProj ?? null });
+    out.push({ bench: b.name, starter: v.starter, benchPpg: b.ppg, starterPpg: v.starterPpg, games: b.games, starterGames: v.starterGames ?? 0, benchRate: b.rate ?? null, starterRate: v.starterRate ?? null, benchProj: b.proj ?? null, starterProj: v.starterProj ?? null, benchExp: b.exp ?? null, starterExp: v.starterExp ?? null });
   }
   return out.sort((a, b) => b.benchPpg - b.starterPpg - (a.benchPpg - a.starterPpg)).slice(0, 1);
 }
-/** "Skattebo averages 10.7 points a game to Douglas's 7.4, but Sleeper projects him 8.3 to Douglas's 7.5 this week." */
+/**
+ * "Skattebo averages 10.7 points a game to Douglas's 7.4, but the engine expects 8.9 to 7.6 this week, under the 2 points
+ * it needs to call a move. It blends Sleeper's projections (8.3 and 7.5) with the engine's season rates (10.1 and 7.6 a game)."
+ * The engine's numbers lead; Sleeper's are named as the input (OR39, #860).
+ */
 export function seasonLeaderLine(x: SeasonLeader, l: LeagueLineup): string {
   const nm = namerFor(l);
   const B = nm(x.bench), S = nm(x.starter);
   const lead = `${B} averages ${fmt1(x.benchPpg)} points a game to ${S}'s ${fmt1(x.starterPpg)}`;
-  if (x.benchProj != null && x.starterProj != null) return `${lead}, but Sleeper projects ${B} ${fmt1(x.benchProj)} and ${S} ${fmt1(x.starterProj)} this week, not enough for the engine to call a move`;
+  if (x.benchProj != null && x.starterProj != null && x.benchExp != null && x.starterExp != null) {
+    const inputs = blendInputs({ name: B, proj: x.benchProj, ppg: x.benchRate == null ? null : { games: x.games, shrunk: x.benchRate } }, { name: S, proj: x.starterProj, ppg: x.starterRate == null ? null : { games: x.starterGames, shrunk: x.starterRate } });
+    // The trailing period is the caller's (lines are joined with ". "), so the inputs sentence drops its own.
+    return `${lead}, but the engine expects ${fmt1(x.benchExp)} to ${fmt1(x.starterExp)} this week, under the ${SWAP_GAP_PTS} points it needs to call a move. ${inputs.replace(/\.$/, "")}`;
+  }
   return `${lead}, but over ${x.games} games that gap is not enough for the engine to call a move`;
 }
 
@@ -671,14 +679,14 @@ export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   lines.push(...byLock(leagues).flatMap((l) => (l.roleHolds ?? []).map((h) => roleHoldLine(h, l))));
   if (swaps.length > shown.length) lines.push(`${countNoun(swaps.length - shown.length, "more swap")} clear${swaps.length - shown.length === 1 ? "s" : ""} the same bar; the buttons below open those lineups.`);
   const other = swaps.length || mcalls.length || leagues.some((l) => l.fixes.length);
-  // Per league (design-qa on #468): "by Sleeper's projection" only where that league's projections loaded.
+  // Per league (design-qa on #468): "by the engine's expected points" (which start from Sleeper's projection) only where that league's projections loaded.
   const checkedLeagues = leagues.filter((l) => l.checkedSlots > 0);
   const unprojected = checkedLeagues.filter((l) => !l.projected).map((l) => l.leagueName.trim());
   const by = unprojected.length === checkedLeagues.length
     ? "by points per game this season"
     : unprojected.length
-      ? `by Sleeper's projection and points per game this season (points per game alone in ${andList(unprojected)}, where projections did not load)`
-      : "by Sleeper's projection and points per game this season";
+      ? `by the engine's expected points this week (points per game alone in ${andList(unprojected)}, where projections did not load)`
+      : "by the engine's expected points this week";
   if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, ${by}.`);
   const nMoves = swaps.length + mcalls.length;
   const title = swaps.length ? `${countNoun(nMoves, "slot")} ${nMoves === 1 ? "leaves" : "leave"} points on the bench` : mcalls.length ? `${countNoun(mcalls.length, "matchup swap")}` : "No bench upgrades";

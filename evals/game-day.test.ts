@@ -675,10 +675,10 @@ console.log("send guard");
   const sw = agreed.swaps.find((s) => s.bench.id === "w2" && s.starter.id === "w1");
   check("projection and rate agree: swap, basis projection, calibrated chance", !!sw && sw.basis === "projection" && sw.p_higher < 0.95 && sw.p_higher > 0.5, JSON.stringify(sw && { b: sw.basis, p: sw.p_higher }));
   const line = moneyballRead([agreed]).lines.join(" ");
-  check("the swap line leads with the engine's expected points and chance, then names both projections and both rates", /The engine expects Walt Fast to score \d+\.\d points and Will Slow \d+\.\d, so Walt Fast outscores him \d+% of the time\. It blends Sleeper's projections \(14\.0 and 5\.0\) with their averages \(\d+\.\d and \d+\.\d a game\)\./.test(line), line);
+  check("the swap line leads with the engine's expected points and chance, then names both projections and both rates", /The engine expects Walt Fast to score \d+\.\d points and Will Slow \d+\.\d, so Walt Fast outscores him \d+% of the time\. It blends Sleeper's projections \(14\.0 and 5\.0\) with the engine's season rates \(\d+\.\d and \d+\.\d a game\)\./.test(line), line);
   const row = collectMoves({ week: 12, leagues: [agreed], skipped: [] }).find((m) => m.by === "moneyball");
   check("the moves row why leads with the engine's read and names the projections as its input", !!row && /^The engine expects Fast to score \d+\.\d points and Slow \d+\.\d, so Fast outscores him \d+% of the time\. It blends Sleeper's projections \(14\.0 and 5\.0\)/.test(row.why), row?.why);
-  check("the no-upgrade line says projections were read", /by Sleeper's projection and points per game/.test(moneyballRead([vetoed]).lines.join(" ")));
+  check("the no-upgrade line says the engine's expected points were read", /by the engine's expected points this week/.test(moneyballRead([vetoed]).lines.join(" ")));
   {
     const mixed = moneyballRead([vetoed, { ...at10, leagueName: "Rate League" }]).lines.join(" ");
     check("a league whose projections did not load is named, never covered by 'Sleeper's projection'", /\(points per game alone in Rate League, where projections did not load\)/.test(mixed), mixed);
@@ -718,7 +718,7 @@ console.log("send guard");
   check("12 Man. without projections: the old gap (no comparison possible) is still a hold, never a swap", !rateOnly.swaps.some((s) => s.bench.id === BARKLEY));
   check("12 Man. as Sleeper projected it (10.8 vs 8.4 and 7.9): a swap, Barkley over Fields", asSeen.swaps.some((s) => s.bench.id === BARKLEY && s.starter.id === FIELDS && s.basis === "projection"), JSON.stringify(asSeen.swaps.map((s) => [s.bench.name, s.starter.name, s.p_higher])));
   const seenLine = moneyballRead([asSeen]).lines.join(" ");
-  check("12 Man.: the move leads with the engine's numbers, names Sleeper's as input, and drops the rate Fields does not have", /start Saquon Barkley over Malachi Fields at FLEX .* The engine expects Saquon Barkley to score 10\.3 points and Malachi Fields 7\.9, so Saquon Barkley outscores him 60% of the time\. It reads Sleeper's projections \(10\.8 and 7\.9\); one of them has too few games/.test(seenLine), seenLine);
+  check("12 Man.: the move leads with the engine's numbers and names each player's own inputs (Barkley blended, Fields Sleeper's alone; design-qa on #858)", /start Saquon Barkley over Malachi Fields at FLEX .* The engine expects Saquon Barkley to score 10\.3 points and Malachi Fields 7\.9, so Saquon Barkley outscores him 60% of the time\. It blends Sleeper's 10\.8 for Saquon Barkley with his season rate of 8\.8 a game; Malachi Fields has no games for you, so his 7\.9 is Sleeper's alone\./.test(seenLine), seenLine);
 }
 
 // ---------- returning starter (Isaiah, 2026-12-02) ----------

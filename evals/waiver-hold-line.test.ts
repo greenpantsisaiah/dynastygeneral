@@ -67,13 +67,13 @@ async function main() {
   console.log("\n1. A projected week never leads with a free agent who has no projection");
   for (const [where, ls] of lines) {
     for (const line of ls) {
-      const projected = /Sleeper points this week|by Sleeper's projection/.test(line);
+      const projected = /is expected to score|Sleeper points this week|by Sleeper's projection/.test(line);
       if (!projected) continue;
       check(`${where}: no "no projection" headline`, !/no Sleeper projection|\) no projection vs/.test(line), line);
     }
   }
   const europa = lines.get("Shhhh777 · Europa")?.[0] ?? "";
-  check("Shhhh777 · Europa: the line names the free agent closest to the lineup, with both numbers", /the closest to your lineup, .+ projects \d+\.\d Sleeper points this week, .+\(\d+\.\d\), under the 2-point edge a lineup change needs\.$/.test(europa), europa);
+  check("Shhhh777 · Europa: the line names the free agent closest to the lineup, with both numbers", /the closest to your lineup, .+ is expected to score \d+\.\d points this week, .+\(\d+\.\d\), under the 2-point edge a lineup change needs\. .*Sleeper's/.test(europa), europa);
   check("Shhhh777 · Europa: Mac Jones (no projection) is not the check", !europa.includes("Mac Jones"), europa);
 
   console.log('\n2. "Keep X" only as the would-be drop, and it says so');

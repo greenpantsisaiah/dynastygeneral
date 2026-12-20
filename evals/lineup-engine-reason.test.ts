@@ -18,7 +18,9 @@ import { join } from "node:path";
 import type { SleeperMatchup, SleeperPlayer } from "../src/lib/sleeper/schemas";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, expectedPts, type LeagueLineup } from "../src/lib/email/game-day/lineup";
-import { closeCallWhy, collectMoves, lineupMoves, moneyballRead } from "../src/lib/email/game-day/panel";
+import { closeCallWhy, collectMoves, lineupMoves, moneyballRead, projectionSwapReason } from "../src/lib/email/game-day/panel";
+import { shrinkPpg } from "../src/lib/email/game-day/lineup";
+import { traceInputs } from "./expected-trace";
 import { coachLineupCall } from "../src/lib/coach/lineup-call";
 import { formatOdds } from "../src/lib/strategy/verdict/format-odds";
 
@@ -76,6 +78,22 @@ if (swap) {
   check("Coach lineup_call.swaps carries the engine's numbers and the same reason the email prints", !!cs && cs.start_expected === Math.round(eb * 10) / 10 && cs.sit_expected === Math.round(es * 10) / 10 && cs.start_sleeper === 11.5 && cs.sit_sleeper === 7.3 && !!cs.why && cs.why.startsWith(`The engine expects Malik Nabers to score ${eb.toFixed(1)} points and Tyler Allgeier ${es.toFixed(1)}`) && cs.why.includes("Sleeper's projections (11.5 and 7.3)"), { cs, row: row?.why });
   check("Coach lineup_call.moves still names the move", coach.moves.some((m) => /Nabers/.test(m)), coach.moves);
   check("the league page move list names the move", lineupMoves(l).some((m) => /Nabers/.test(m)));
+
+  // design-qa on #858: a player short on games for this roster reads Sleeper's projection alone, and
+  // the sentence must say so, by name, with the other side's season rate (never "their averages").
+  const traced = (why: string) => {
+    const m = why.match(/The engine expects (.+?) to score ([\d.]+) points and (.+?) ([\d.]+), so .+? of the time\. (.+)$/);
+    return m ? traceInputs(m[5], new Map([[m[1], Number(m[2])], [m[3], Number(m[4])]]), () => NaN) : { ok: false, why: `no engine lead: ${why}` };
+  };
+  const oneGame = { ...swap, starter: { ...swap.starter, ppg: shrinkPpg("RB", 1, 9) } };
+  const unrated = projectionSwapReason(oneGame as typeof swap, "Nabers", "Allgeier") ?? "";
+  check("unrated branch: names the player short on games and the other's season rate", /blends Sleeper's 11\.5 for Nabers with his season rate of [\d.]+ a game; Allgeier has 1 game for you, so his 7\.3 is Sleeper's alone\./.test(unrated), unrated);
+  check("unrated branch: the printed numbers trace to the named inputs", traced(unrated).ok, traced(unrated).why);
+  const noGames = { ...swap, bench: { ...swap.bench, ppg: null }, starter: { ...swap.starter, ppg: shrinkPpg("RB", 2, 9) } };
+  const neither = projectionSwapReason(noGames as typeof swap, "Nabers", "Allgeier") ?? "";
+  check("neither rated: both are Sleeper's projections, named", /Neither has 3 games for you, so both are Sleeper's projections \(Nabers 11\.5, Allgeier 7\.3\)\./.test(neither), neither);
+  check("neither rated: the printed numbers trace", traced(neither).ok, traced(neither).why);
+  check("both rated (the real call): the printed numbers trace", traced(row?.why ?? "").ok, traced(row?.why ?? "").why);
 }
 
 // The class: no start/sit reason on any path opens with Sleeper's number as if it were the call.
