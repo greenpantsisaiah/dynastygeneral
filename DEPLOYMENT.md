@@ -37,6 +37,7 @@ Set in Vercel project settings AND in `.env.local` for local dev:
 | `OPS_ALERT_TO` | optional | Comma-separated recipients for ops alerts (enforcement-disabled, budget-cap-reached). Falls back to the first `ADMIN_EMAILS` entry. | `lib/ops/alert.ts` |
 | `OPS_ALERT_DEDUPE_MS` | optional, default `3600000` (1h) | Per-kind in-process email dedupe window so a sustained condition does not flood the inbox. | `lib/ops/alert.ts` |
 | `HEALTH_TOKEN` | recommended | Shared secret that unlocks per-commit server error counts on `/api/health`. Set the SAME value as the GitHub repo secret `HEALTH_TOKEN` so the post-deploy tripwire can detect an error spike. Without it the tripwire watches page probes only. | `app/api/health/route.ts` |
+| `GH_WATCH_TOKEN` | recommended | GitHub fine-grained token for this repo with Actions read and write only. The hourly Vercel cron `/api/cron/incident-watch` uses it to start the incident watch when GitHub dropped its schedule (#522). Without it the cron still flags a gap but cannot start the run. | `lib/ops/watch-kick.ts` |
 | `FLAG_OVERRIDES` | optional | Feature-flag kill switch, e.g. `team_card_verdict=off,coach_v2=on`. Beats any rollout percentage. Change it and redeploy; no code change. | `lib/flags/server.ts` |
 
 If `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset, rate limits and budget caps cannot be enforced. Behavior splits by route:
