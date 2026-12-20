@@ -81,6 +81,8 @@ export async function buildBriefLeagues(args: {
   /** Game-day calls emailed last week (loadPreviousGameDayCalls), graded in the look-back. */
   lastGameDayCalls?: GameDayCallRow[];
 }): Promise<BriefBuild> {
+  // One clock for the whole build: the results week, the verdict and every Age watch read it (#908).
+  const now = args.now ?? new Date();
   const leagues: DeskLeague[] = [];
   // Each league reads its OWN finished week (a mid-week brief can see one league's
   // week final and another's not yet); the brief's header week is the one every
@@ -105,7 +107,7 @@ export async function buildBriefLeagues(args: {
         resolveDraftState(lg.league_id, su.user_id),
         fetchSeasonMatchups(lg),
       ]);
-      const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
+      const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now });
       leagueWeeks.push(resultsWeek);
       const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
       // One players map for the verdict and the league week (#297): rostered
@@ -120,6 +122,7 @@ export async function buildBriefLeagues(args: {
         playersMap: players,
         matchupsByWeek,
         resultsWeek,
+        now,
       });
       const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(lg);
       // One trade window per league, read from its own rules and not from the verdict, which stands
@@ -173,7 +176,7 @@ export async function buildBriefLeagues(args: {
             myRow: myResultRow,
             schedule: await scheduleFor(resultsWeek),
             teamOf: (id) => (teamPlayers.get(id) as { team?: string | null } | undefined)?.team ?? null,
-            now: args.now ?? new Date(),
+            now,
           });
           if (!finalRead.final) console.error("[lookback:not-final]", lg.league_id, `week ${resultsWeek}`, finalRead.reason);
         }
@@ -310,6 +313,7 @@ export async function buildBriefLeagues(args: {
               week: resultsWeek + 1,
               valueOf: (id) => ctx.pricedPool.playerValuesById[id],
               playerOf: (id) => playerFacts(players.get(id)),
+              now,
             });
             const read = eliminatedRead({ ...facts, kind: base.kind, reopenLabel: null });
             line = read.line;
@@ -429,6 +433,7 @@ export async function buildBriefLeagues(args: {
             plan,
             valueOf: (id) => ctx.pricedPool.playerValuesById[id],
             playerOf: (id) => playerFacts(players.get(id)),
+            now,
           });
         } catch (err) {
           console.error(`[${args.logTag}:offseason]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -508,6 +513,7 @@ export async function offseasonFacts(args: {
   plan: PlanRead | null;
   valueOf: (id: string) => number | undefined;
   playerOf: (id: string) => { name: string; position: string | null; age: number | null } | null;
+  now: Date;
 }): Promise<DeskOffseason> {
   const me = args.snap.rosters.find((r) => r.is_me) ?? null;
   const played = me != null && me.wins + me.losses + me.ties > 0;
@@ -521,7 +527,7 @@ export async function offseasonFacts(args: {
     standing: standing?.rank ?? null,
     teams: args.snap.total_teams,
     champion: champRoster ? { label: managerLabel(champRoster), isMe: champRoster.is_me } : null,
-    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf }) : [],
+    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf, now: args.now }) : [],
     tradesOpen: args.tradesOpen,
     ownFirst: own && me ? { season: own.season, holder: own.holder, slot: slots?.get(me.roster_id) ?? null } : null,
   };
