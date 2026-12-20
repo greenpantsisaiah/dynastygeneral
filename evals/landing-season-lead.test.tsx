@@ -23,6 +23,8 @@ import { landingReadFor, landingSeasonFor, offseasonCardShows } from "../src/lib
 import { HomeBody } from "../src/components/landing/home-body";
 import { armForSeason } from "../src/lib/landing/message-test";
 import { FOUNDER_QUESTIONS } from "../src/lib/landing/founder-story";
+import { SAMPLE_TEAM_TYPE } from "../src/components/landing/sample-team-type";
+import { sampleLeadNameLine } from "../src/components/landing/sample-builds";
 import { EMAIL_USE, SIGNUP_DONE } from "../src/lib/landing/season-lead";
 import { GAME_DAY_WEEKDAY } from "../src/lib/email/brief-schedule";
 import { OFFSEASON_SAMPLE_LABEL } from "../src/lib/landing/offseason-copy";
@@ -116,12 +118,22 @@ for (const [where, html] of rolledPages) {
 }
 for (const [where, html] of rolledPages.filter(([w]) => !/arm-d/.test(w))) {
   check(`${where}: leads with the team-type sample, which holds all offseason`, /data-testid="sample-team-type"|Your team · /.test(html));
+  // design-qa round 3 on #880: the hero's team is not repeated by the builds map.
+  const heroLine = SAMPLE_TEAM_TYPE.nameLine;
+  check(`${where}: the builds map opens on another team than the hero's`, sampleLeadNameLine(1) !== heroLine && html.includes(sampleLeadNameLine(1)) && (html.match(/Core age 25\.9/g) ?? []).length <= 1, String((html.match(/Core age 25\.9/g) ?? []).length));
 }
 check("the claims steward's offseason lines print word for word", ["The veterans on your roster the age curve hits hardest by August: the ones to shop this offseason.", "Where your own next rookie 1st projects by final standings, and the 1sts you hold from other teams. Your league sets the real order.", "Your plan in each dynasty and keeper league, and the move or hold it calls for. If all your leagues are redraft or best ball, you get one wrap when the season ends.", "Redraft and best ball leagues get a season wrap, never a trade you can't make."].every((l) => pages[0][1].includes(l)), pages[0][1].slice(0, 200));
 const founderRolled = rolledPages.find(([w]) => /arm-d/.test(w))![1];
 const tradesQ = FOUNDER_QUESTIONS.find((q) => q.id === "trades")!;
 check("founder page after the rollover: no offseason card (same gate as /)", !founderRolled.includes(OFFSEASON_SAMPLE_LABEL));
 check("founder page after the rollover: the trades answer promises only the brief", founderRolled.includes(tradesQ.offseasonAnswer!.brief) && !founderRolled.includes(tradesQ.offseasonAnswer!.card));
+// Claims steward round 3 on #880 (rewrites A and B), word for word; design-qa
+// round 3: the question after the rollover matches the brief-only answer.
+const STEWARD_A = "In your dynasty and keeper leagues, the Tuesday offseason brief names the veterans to shop: the ones the age curve hits hardest by August.";
+const STEWARD_B = "During the season, the playoff and title numbers come from 5,000 simulated seasons of your league.";
+check("founder page after the rollover: steward rewrite A word for word", founderRolled.includes(STEWARD_A) && tradesQ.offseasonAnswer!.brief === STEWARD_A);
+check("founder page in the offseason: steward rewrite B word for word, never 'every'", founderRolled.includes(STEWARD_B) && !/every playoff and title number/.test(founderRolled));
+check("founder page after the rollover: the trades question asks what the answer answers", founderRolled.includes("Which of my veterans should I shop this offseason?") && !founderRolled.includes(tradesQ.question));
 const offHome = pages[0][1];
 check("the offseason body says what the offseason brief carries", /Tuesday, in the offseason/.test(offHome) && /Age watch/.test(offHome) && /Your next 1st/.test(offHome));
 check("arm A stands down in the offseason (default page)", armForSeason(MESSAGE_ARMS["arm-a"], "offseason") === null && pages.find(([w]) => w === "homepage arm-a")![1] === offHome);
@@ -130,6 +142,7 @@ check("arms B, C and D keep their pages in the offseason", ["arm-b", "arm-c", "a
 const founderOff = pages.find(([w]) => w === "homepage arm-d")![1];
 check("founder intro counts the questions it shows", /These are the three questions I kept asking/.test(founderOff));
 check("founder page with the card: the steward's answer and the card", founderOff.includes(tradesQ.offseasonAnswer!.card) && founderOff.includes(OFFSEASON_SAMPLE_LABEL));
+check("founder page with the card: the trades question still asks who needs it", founderOff.includes(tradesQ.question));
 check("founder page drops the game-day question in the offseason", !founderOff.includes(FOUNDER_QUESTIONS.find((q) => q.id === "rooting")!.question) && founderOff.includes(FOUNDER_QUESTIONS[0].question));
 
 console.log("\n5. In season the whole page is today's page");

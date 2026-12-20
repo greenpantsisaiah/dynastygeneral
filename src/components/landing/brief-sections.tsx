@@ -19,7 +19,8 @@ import type { LandingSeason } from "@/lib/landing/season-lead";
  * Builds map (2026-12-08, PR #441): the direct answer to the hero's question.
  * Copy is claim C-035; the sample is the real `BuildMap` (sample-builds.tsx).
  */
-export function BuildsSection() {
+/** `leadWith` opens the map on another made-up league when the hero already shows the Couch GMs team. */
+export function BuildsSection({ leadWith = 0 }: { leadWith?: number } = {}) {
   return (
     <section className="border-b border-border-soft">
       <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -38,7 +39,7 @@ export function BuildsSection() {
             WR-led, stars, light at TE&rdquo;, on your home page.
           </p>
         </div>
-        <SampleBuilds />
+        <SampleBuilds leadWith={leadWith} />
       </div>
     </section>
   );

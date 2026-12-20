@@ -43,6 +43,11 @@ export type FounderQuestion = {
    * after Sleeper's rollover, when only the Tuesday brief is left to promise.
    */
   offseasonAnswer?: { card: string; brief: string };
+  /**
+   * The question to print after the rollover, when the answer is the brief
+   * alone and no longer says who needs the player (design-qa round 3 on #880).
+   */
+  offseasonBriefQuestion?: string;
 };
 
 export const FOUNDER_QUESTIONS: FounderQuestion[] = [
@@ -67,8 +72,9 @@ export const FOUNDER_QUESTIONS: FounderQuestion[] = [
     claim: "C-054",
     offseasonAnswer: {
       card: "In your dynasty and keeper leagues, the Tuesday offseason brief names the veterans to shop, and the \"Your offseason\" card on your league scout shows the teams most short at each one's position and which rebuilding teams have a veteran to sell you.",
-      brief: "In your dynasty and keeper leagues, the Tuesday offseason brief names the veterans to shop, before the age curve takes their value.",
+      brief: "In your dynasty and keeper leagues, the Tuesday offseason brief names the veterans to shop: the ones the age curve hits hardest by August.",
     },
+    offseasonBriefQuestion: "Which of my veterans should I shop this offseason?",
   },
   {
     id: "rooting",
@@ -83,6 +89,12 @@ export const FOUNDER_QUESTIONS: FounderQuestion[] = [
 /** The questions the founder page shows in a season: the offseason drops the game-day one (#808). */
 export function founderQuestionsFor(season: "in_season" | "offseason"): FounderQuestion[] {
   return season === "offseason" ? FOUNDER_QUESTIONS.filter((q) => !q.inSeasonOnly) : FOUNDER_QUESTIONS;
+}
+
+/** The question a section prints: after the rollover the trades question matches the brief-only answer. */
+export function founderQuestionFor(q: FounderQuestion, season: "in_season" | "offseason", offseasonCard: boolean): string {
+  if (season !== "offseason" || offseasonCard || !q.offseasonBriefQuestion) return q.question;
+  return q.offseasonBriefQuestion;
 }
 
 /** The answer a question prints for the season and card state (offseason answers: C-077). */
@@ -127,7 +139,7 @@ export const TRUST_LINES = [
  */
 export function trustLinesFor(season: "in_season" | "offseason"): string[] {
   if (season !== "offseason") return TRUST_LINES;
-  return TRUST_LINES.map((l, i) => (i === 0 ? "During the season, every playoff and title number comes from 5,000 simulated seasons of your league." : l));
+  return TRUST_LINES.map((l, i) => (i === 0 ? "During the season, the playoff and title numbers come from 5,000 simulated seasons of your league." : l));
 }
 
 export const FOUNDER_FINAL = "See your teams the way an analyst would.";

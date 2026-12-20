@@ -14,6 +14,7 @@ import {
   FOUNDER_FINAL,
   FOUNDER_KICKER,
   founderAnswerFor,
+  founderQuestionFor,
   founderQuestionsFor,
   FOUNDER_STORY,
   PLAN_CARD_CAPTION,
@@ -110,7 +111,7 @@ function QuestionSection({ q, n, season, offseasonCard }: { q: FounderQuestion; 
       <div className={visual ? "mx-auto grid max-w-6xl items-start gap-8 px-6 py-12 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12" : "mx-auto max-w-3xl px-6 py-12"}>
         <div className="lg:pt-2">
           <Kicker>Question {n}</Kicker>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{q.question}</h2>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{founderQuestionFor(q, season, offseasonCard)}</h2>
           <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">{founderAnswerFor(q, season, offseasonCard)}</p>
         </div>
         {visual && <div>{visual}</div>}
