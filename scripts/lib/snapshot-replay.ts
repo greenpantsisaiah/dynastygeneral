@@ -167,7 +167,8 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
           if (!(wk in l.matchups)) throw new Error(`snapshot-replay: week ${wk} matchups not captured for ${l.league.name}; re-capture`);
           return json(l.matchups[wk]);
         }
-        if (rest.startsWith("/transactions/")) return json([]);
+        // Transactions are not captured; a scenario can set them on the entry by leg (#849).
+        if (rest.startsWith("/transactions/")) return json((l as { transactions?: Record<string, unknown[]> }).transactions?.[rest.split("/")[2]] ?? []);
         // Brackets are not captured before the playoffs; a scenario can set them on the entry.
         if (rest === "/winners_bracket") return json((l as { winners_bracket?: unknown[] }).winners_bracket ?? []);
         if (rest === "/losers_bracket") return json((l as { losers_bracket?: unknown[] }).losers_bracket ?? []);
