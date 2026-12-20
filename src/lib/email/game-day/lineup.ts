@@ -142,6 +142,30 @@ export interface LineupPlayer {
    * 31.1 a game came in the 3 games Kenneth Walker III missed).
    */
   roleShift?: RoleShift | null;
+  /**
+   * Set when a teammate ahead of him at his position is out now and has not
+   * played since a week before some of his games: the engine's number reads
+   * his whole season, so it does not weigh the bigger role on its own (OR39,
+   * #861). Printed beside a start/sit he is in; never changes the call.
+   */
+  roleGrowth?: RoleGrowth | null;
+}
+
+/** A role opened by a teammate's absence (see LineupPlayer.roleGrowth). */
+export interface RoleGrowth {
+  /** The teammate who is out. */
+  lead: string;
+  /** His tag now ("on IR", "Out"). */
+  leadStatus: string;
+  /** The last week the teammate scored. */
+  leadLastWeek: number;
+  /** His last ROLE_GROWTH_GAMES games for this roster, in week order, and his points in each (league scoring). */
+  weeks: number[];
+  points: number[];
+  /** His scoring games before them (the season rate counts them too). */
+  gamesBefore: number;
+  /** His season rate for this roster (points a game, league scoring). */
+  rate: number;
 }
 
 /** A sample split by a returning teammate (see LineupPlayer.roleShift). */
@@ -727,6 +751,66 @@ export function returningLead(args: {
   return best ? { lead: { id: best.id, name: best.name, injury: best.injury }, dropWeeks: best.dropWeeks } : null;
 }
 
+/** The recent games a role-growth read compares (#861: "the last 2 weeks"). */
+export const ROLE_GROWTH_GAMES = 2;
+
+/**
+ * The role-growth read (OR39, #861; Isaiah, 2026-12-19, Imaginary Football: Tyler Allgeier had 21 and 29
+ * carries since Jeremiyah Love went on IR, and the engine's number did not say it could not see that). The
+ * mirror of `returningLead`, for a QB, RB or TE:
+ *   (a) his last ROLE_GROWTH_GAMES scoring games for this roster are the latest weeks played, and at least
+ *       as many games came before them, so his season rate mostly predates the change;
+ *   (b) a teammate at his position cannot play this week (Out / IR / PUP / suspended, or off an active
+ *       roster), had MIN_GAMES scoring games at a rate no lower than the player's earlier games, and has not
+ *       scored since before those recent games (he is the lead whose absence opened the role);
+ *   (c) the jump is big enough to matter: the season-rate share of the engine's number
+ *       (1 - PROJ_BLEND with a projection, all of it without) would move by at least SWAP_GAP_PTS if his
+ *       recent games replaced his season rate.
+ * Returns null otherwise. A read of what the engine does not weigh, never an input to the call.
+ */
+export function vacatedLead(args: {
+  playerId: string;
+  pos: string;
+  team: string;
+  weeks: number[];
+  points: number[];
+  /** The week being set: recent games must reach the last finished week before it, give or take a bye. */
+  week: number;
+  projected: boolean;
+  players: Map<string, SleeperPlayer>;
+  leaguePoints: Map<string, Map<number, number>>;
+}): RoleGrowth | null {
+  const n = args.weeks.length;
+  if (!ROLE_POSITIONS.has(args.pos) || n < 2 * ROLE_GROWTH_GAMES) return null;
+  if (args.weeks[n - 1] < args.week - 2) return null;
+  const recentW = args.weeks.slice(-ROLE_GROWTH_GAMES), recentP = args.points.slice(-ROLE_GROWTH_GAMES);
+  const earlier = args.points.slice(0, -ROLE_GROWTH_GAMES);
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const rate = mean(args.points), earlierRate = mean(earlier), recentRate = mean(recentP);
+  const share = args.projected ? 1 - PROJ_BLEND : 1;
+  if (share * (recentRate - rate) < SWAP_GAP_PTS) return null;
+  let best: RoleGrowth | null = null;
+  for (const [id, byWeek] of args.leaguePoints) {
+    if (id === args.playerId) continue;
+    const p = args.players.get(id);
+    if (!p) continue;
+    const r = p as Record<string, unknown>;
+    if (r.team !== args.team || playerPosition(p) !== args.pos) continue;
+    const inj = (r.injury_status as string | null | undefined) || null;
+    const out = inj && CANT_PLAY[inj] ? CANT_PLAY[inj] : typeof r.status === "string" && r.status !== "Active" ? "off the active roster" : null;
+    if (!out) continue;
+    const played = [...byWeek].filter(([, v]) => v > 0);
+    if (played.length < MIN_GAMES) continue;
+    const last = Math.max(...played.map(([w]) => w));
+    if (last >= recentW[0]) continue;
+    if (mean(played.map(([, v]) => v)) < earlierRate) continue;
+    if (!best || last > best.leadLastWeek) {
+      best = { lead: playerName(id, p) ?? id, leadStatus: out, leadLastWeek: last, weeks: recentW, points: recentP, gamesBefore: earlier.length, rate };
+    }
+  }
+  return best;
+}
+
 function playerName(id: string, p: SleeperPlayer | undefined): string | null {
   if (!p) return /^[A-Z]{2,3}$/.test(id) ? id : null;
   const r = p as Record<string, unknown>;
@@ -846,6 +930,9 @@ export function buildLeagueLineup(args: {
         roleShift = { lead: shift.lead.name, leadQuestionableBy: leadBy, fillInGames: shift.dropWeeks.length, gamesAll: season.games, rawAll: season.raw };
       }
     }
+    const roleGrowth = !roleShift && pos && team
+      ? vacatedLead({ playerId: id, pos, team, weeks: season.weeks, points: season.points, week: args.week, projected: projections?.get(id) != null, players: args.players, leaguePoints: leaguePoints() })
+      : null;
     const status = typeof r.status === "string" ? r.status : null;
     const offRoster = pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
     return {
@@ -857,6 +944,7 @@ export function buildLeagueLineup(args: {
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
       proj: projections?.get(id) ?? null,
       roleShift,
+      roleGrowth,
     };
   };
 

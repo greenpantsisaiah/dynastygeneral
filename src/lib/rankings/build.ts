@@ -16,6 +16,7 @@
  */
 
 import { __dumpAllPlayers } from "@/lib/players/cache";
+import { ageCurveSigned } from "@/lib/players/age-curve";
 import { getPlayerValues } from "@/lib/players/values";
 
 export const RANKINGS_FORMAT_DEFAULT = {
@@ -77,44 +78,14 @@ function normalizePosition(pos: string | null): RankedPlayer["position"] {
 }
 
 /**
- * Position-aware age curve, centered at 0. Returns roughly -1 to +1
- * with +1 at the youngest end of the position's peak band and -1
- * past the cliff. Differs from `positionAgeMult` in `lane-identity`
- * (which returns 0..1 multipliers); we want a SIGNED score so the
- * Youth dial can both promote and demote.
+ * The Youth dial's per-player score: the canonical signed age curve
+ * (`ageCurveSigned`, age-curve.ts), the same shape the board's youth_weight
+ * dial reads, so /rankings and the board move by one curve (#782). Was a
+ * stepwise local ladder with its own bands.
  */
 function youthScore(position: RankedPlayer["position"], age: number | null): number {
-  if (age == null || Number.isNaN(age)) return 0;
-  switch (position) {
-    case "RB":
-      if (age <= 22) return 1;
-      if (age <= 24) return 0.7;
-      if (age <= 26) return 0.3;
-      if (age <= 28) return -0.2;
-      if (age <= 30) return -0.7;
-      return -1;
-    case "WR":
-      if (age <= 23) return 1;
-      if (age <= 25) return 0.7;
-      if (age <= 28) return 0.2;
-      if (age <= 30) return -0.2;
-      if (age <= 32) return -0.7;
-      return -1;
-    case "TE":
-      if (age <= 24) return 1;
-      if (age <= 26) return 0.5;
-      if (age <= 29) return 0.1;
-      if (age <= 31) return -0.4;
-      return -1;
-    case "QB":
-      if (age <= 24) return 1;
-      if (age <= 27) return 0.6;
-      if (age <= 31) return 0.2;
-      if (age <= 34) return -0.3;
-      return -1;
-    default:
-      return 0;
-  }
+  if (age == null || Number.isNaN(age) || position === "OTHER") return 0;
+  return ageCurveSigned(position, age);
 }
 
 /**
