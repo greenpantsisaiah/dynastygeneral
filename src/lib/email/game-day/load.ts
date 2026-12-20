@@ -10,7 +10,8 @@ import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import { playoffStatus } from "@/lib/sleeper/playoff-status";
 import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
-import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupPanel, type PlayoffTeamOdds } from "./lineup";
+import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupDropInputs, type LineupPanel, type PlayoffTeamOdds } from "./lineup";
+import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
@@ -107,6 +108,8 @@ export async function loadLineupPanel(args: {
       // pool, so the email and the lineup page agree on the pickup. A failed
       // read names no free agent; the move still says "a free agent".
       let freeAgents: FreeAgentCandidate[] | undefined;
+      // The drop a full roster makes for a free agent (#837): the brief's values and starter needs.
+      let drops: LineupDropInputs | undefined;
       // Free agents' recent production (Sleeper weekly stats, this league's reception points): only a player
       // with a role is named (design-qa on #332). A failed fetch is an unknown week, not a zero.
       const rec = Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0);
@@ -121,11 +124,13 @@ export async function loadLineupPanel(args: {
         const tw = tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week);
         tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tw.open, deadlineWeek: tw.deadline_week });
         freeAgents = (await loadWaiverPool({ available: ctx.pricedPool.available, valueOf: (id) => ctx.pricedPool.playerValuesById[id] })).pool;
+        drops = { valueOf: (id) => ctx.pricedPool.playerValuesById[id], starterReqs: getHardStarterReqs(ctx.snapshot) };
       } catch (err) {
         console.error(`[${args.logTag}:free-agents]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
       const res = buildLeagueLineup({
         freeAgents,
+        drops,
         claimAdds: claimAdds.get(lg.league_id) ?? [],
         statsByWeek,
         projections,

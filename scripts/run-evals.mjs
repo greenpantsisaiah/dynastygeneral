@@ -30,6 +30,7 @@ import { spawn } from "node:child_process";
 /** Files that also run with extra arguments (each entry is one more run). */
 export const EXTRA_RUNS = {
   "evals/seller-line-offers.test.ts": [["--week13"]],
+  "evals/lineup-fix-roster-room.test.ts": [["--snap=week14"], ["--snap=current"]],
 };
 
 export function listEvalFiles(dir = "evals") {

@@ -219,7 +219,7 @@ export function faName(fa: StrategistFix["freeAgent"]): string {
 }
 /** "free agent Kenneth Gainwell": the headline's tight form; the tag and reasons ride in the order box. */
 export function faShort(fa: StrategistFix["freeAgent"]): string {
-  return fa ? `free agent ${fa.name}` : "a free agent";
+  return fa ? `free agent ${fa.name}${fa.drop ? ` (drop ${fa.drop.name})` : ""}` : "a free agent";
 }
 /**
  * The fact a line prints when a hole needs a free agent and nobody was named (#460, OR16): the position that was
@@ -254,11 +254,29 @@ export function claimLineupNote(c: { leagueId: string; add: { name: string } }, 
 
 /** "Kenneth Gainwell (PIT RB, 21.8 last week)": the reason he has a role rides with the name (design-qa on #332). */
 export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
+  // A full roster: the add names its drop inside the tag, so every surface that prints the add prints the cut (#837).
+  const drop = fa.drop ? `; drop ${fa.drop.name}` : "";
   // The role once (OR7, design-qa on #454): a depth-chart starter reads "(TEN TE1)", not "(TEN TE, TEN's starting TE)".
   // A depth-chart spot prints as the approved tag "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
-  if (fa.reason === `${fa.team}'s starting ${fa.pos}`) return `${fa.name} (${fa.team} ${fa.pos}1)`;
-  if (fa.reason.endsWith("'s backup") && fa.depth) return `${fa.name} (${fa.team} ${fa.pos}${fa.depth})`;
-  return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})`;
+  if (fa.reason === `${fa.team}'s starting ${fa.pos}`) return `${fa.name} (${fa.team} ${fa.pos}1${drop})`;
+  if (fa.reason.endsWith("'s backup") && fa.depth) return `${fa.name} (${fa.team} ${fa.pos}${fa.depth}${drop})`;
+  return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""}${drop})`;
+}
+
+/**
+ * The free agent the bench fit beat because the roster is full and no drop is worth less than him (#837):
+ * "Free agent Samaje Perine is projected 10.6, but your roster is full and the cheapest player you could
+ * drop, X, is worth more than him." Empty when no free agent was passed over.
+ */
+export function faPassedSentence(f: StrategistFix): string {
+  const x = f.faPassed;
+  if (!x) return "";
+  const why = x.overLimit
+    ? "your roster is over the limit, so one drop does not free a spot"
+    : x.cheapestDrop
+      ? `your roster is full and the cheapest player you could drop, ${x.cheapestDrop}, is worth more than him`
+      : "your roster is full and nobody on it can go without breaking this lineup";
+  return ` Free agent ${x.name} is projected ${fmt1(x.points)} points, but ${why}.`;
 }
 
 /**
@@ -294,7 +312,7 @@ function repClause(f: StrategistFix, asOf: Date): string {
   if (!r && f.faNone) return `Nobody healthy on that bench fits the slot, and ${noFaFact(f.faNone, { floor: true })}.`;
   if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
-  return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.`;
+  return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.${faPassedSentence(f)}`;
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -969,7 +987,7 @@ function fixWhy(f: StrategistFix, surname: Namer): string {
   const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${surname(st!.name)} is on bye.` : `${surname(st!.name)} ${st!.offRoster ? `is ${st!.offRoster}` : `is ${injury}`} in Sleeper.`;
   const r = f.replacement;
   const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent?.overBench ? ` ${benchSentence(f, true, surname)}` : f.freeAgent || f.faNone ? " Nobody on your bench fits." : "";
-  return `${lead}${fill}`;
+  return `${lead}${fill}${r ? faPassedSentence(f) : ""}`;
 }
 const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
 function fallbackWhy(f: StrategistFix, surname: Namer): string {
@@ -1131,8 +1149,16 @@ export function panelHeadline(p: LineupPanel): string {
   // Last resort: the free agent by surname ("with free agent Sanders"); the order box right below names him in full.
   // The league namer keeps the full name when the surname is shared on that roster (Shedeur and Raheim Sanders).
   const faLeague = p.leagues.find((l) => l.leagueName === first.league);
-  const faSur = first.short.replace(/free agent (.+?)(?= by |,|$)/, (_m, n: string) => `free agent ${faLeague ? namerFor(faLeague)(n) : bareSurname(n)}`);
-  const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", ""), head(faSur, "", "")];
+  const faSur = first.short.replace(/free agent (.+?)(?= by |,| \(|$)/, (_m, n: string) => `free agent ${faLeague ? namerFor(faLeague)(n) : bareSurname(n)}`);
+  // A full roster's add carries its drop (#837): the drop by surname, then the roster move alone ("add Bryant and drop
+  // McMillan in Europa by ..."); the order box right below says whom he starts for.
+  const nmL = faLeague ? namerFor(faLeague) : bareSurname;
+  const dropFix = faLeague?.fixes.find((f) => f.kind !== "game_time" && f.freeAgent?.drop && first.clause.includes(f.freeAgent.name));
+  const dropSur = dropFix ? faSur.replace(`(drop ${dropFix.freeAgent!.drop!.name})`, `(drop ${nmL(dropFix.freeAgent!.drop!.name)})`) : null;
+  const addDrop = dropFix && faLeague
+    ? `add ${nmL(dropFix.freeAgent!.name)} and drop ${nmL(dropFix.freeAgent!.drop!.name)} in ${faLeague.leagueName}${dropFix.lock ? ` by ${ctWhen(dropFix.lock, faLeague.asOf)} CT` : ""}`
+    : null;
+  const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", ""), head(faSur, "", ""), ...(dropSur ? [head(dropSur, "", "")] : []), ...(addDrop ? [head(addDrop, "", "")] : [])];
   return tries.find(fitsHeadline) ?? tries[tries.length - 1];
 }
 
