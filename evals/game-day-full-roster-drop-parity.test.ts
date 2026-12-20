@@ -52,11 +52,28 @@ async function main() {
     const fa = jud?.freeAgent;
     check("Europa: Judkins's FLEX goes to free agent Pat Bryant", fa?.name === "Pat Bryant", fa?.name ?? null);
     check("Europa: the add drops Jalen McMillan", fa?.drop?.name === "Jalen McMillan", fa?.drop ?? null);
-    check("Europa: the drop carries a reason with both numbers", /\d+\.\d to his \d+\.\d/.test(fa?.drop?.why ?? "") || /projected/.test(fa?.drop?.why ?? ""), fa?.drop?.why ?? null);
+    check("Europa: the drop reason names both players with their values", fa?.drop?.why === "the lowest trade value you can cut: McMillan 5.5, Bryant 17.6", fa?.drop?.why ?? null);
+    check("Europa: no bare 'to his' after a drop (whose is it?)", !/to his/.test(fa?.drop?.why ?? ""), fa?.drop?.why ?? null);
     check("email order box: ', dropping X (reason)'", !!fa?.drop && text.includes(`dropping ${fa.drop.name} (${fa.drop.why})`));
-    const row = P.lineupMoves(eu!, { row: true }).find((m) => m.includes("Bryant")) ?? "";
+    // The string /home and the league page print, and Coach's lineup_call.verdict (round 3 on #939: assert the rendered row).
+    const row = P.rowLine(eu!);
     check("the /home row (Strategist line) prints the drop and its reason", !!fa?.drop && row.includes(`dropping ${fa.drop.name} (${fa.drop.why})`), row);
-    const coach = coachLineupCall(eu!, ns.week) as { moves?: string[] };
+    check("the /home row keeps the add's tag", row.includes("free agent Pat Bryant (DEN WR, projected 9.9 points this week)"), row);
+    check("the /home row fits the row limit", [...row].length <= P.ROW_MAX_CHARS, [...row].length);
+    const coach = coachLineupCall(eu!, ns.week) as { moves?: string[]; verdict?: string };
+    check("Coach's lineup_call.verdict is the /home row, drop reason and tag included", coach.verdict === row && !!fa?.drop && row.includes(`dropping ${fa.drop.name} (${fa.drop.why})`), coach.verdict);
+    console.log("\n1b. After a drop, no pronoun points at the dropped player");
+    const moves = P.lineupMoves(eu!);
+    const mv = moves.find((m) => m.includes("Bryant")) ?? "";
+    check("the move names the hurt starter after the drop, not 'he'", mv.includes("(Quinshon Judkins can't play") && !/\(he can't play/.test(mv), mv);
+    const box = text.split("\n").find((l) => l.includes("Europa") && l.includes("Bryant")) ?? "";
+    const html = String(email.html ?? "");
+    void html;
+    const pick = P.strategistRead([eu!]).lines.filter((l) => /Pick up free agent Pat Bryant/.test(l));
+    check("the Strategist card's pickup names Bryant after the drop", pick.length > 0 && pick.every((l) => /and start Pat Bryant by/.test(l)), pick);
+    const pc = { starter: "Jakobi Meyers", pos: "WR", replacement: null, freeAgent: "Pat Bryant (DEN WR), dropping Jalen McMillan (x)", freeAgentName: "Pat Bryant, dropping Jalen McMillan", startWho: "Pat Bryant", faNone: null, league: "Europa", inLeague: "in Europa", by: "Sun 12:00 PM", at: 0 };
+    check("an if-out pickup with a drop says 'start Pat Bryant'", P.ifOutMove(pc as Parameters<typeof P.ifOutMove>[0]).endsWith("and start Pat Bryant"), P.ifOutMove(pc as Parameters<typeof P.ifOutMove>[0]));
+    check("no 'and start him' right after a drop", !/dropping [^.]*\) and start him/.test(text) && !/dropping [^.]*\), start him/.test(text), box);
     check("Coach's lineup call prints the drop and its reason", (coach.moves ?? []).some((m) => !!fa?.drop && m.includes(`dropping ${fa.drop.name} (${fa.drop.why})`)), coach.moves);
 
     console.log("\n2. The headline never leaves a stray comma before the clock");

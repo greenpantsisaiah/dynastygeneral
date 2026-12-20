@@ -37,6 +37,7 @@ import { MIN_PROJECTED_ENTRIES, recentProductionReader } from "@/lib/players/rec
 import { pickHoleFreeAgent, whyNotHolePick } from "@/lib/roster/free-agent-pick";
 import { activeRosterSpots, dropCandidates, rosterRoom, wontScoreLine } from "@/lib/roster/roster-room";
 import type { ProjectedWeeks } from "@/lib/players/recent-production";
+import { shortNamer } from "@/lib/players/short-name";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
 
@@ -1028,7 +1029,7 @@ export function buildLeagueLineup(args: {
   /** The last free agent a full roster passed over (no drop worth less than him), for the copy. */
   let fullPass: FullRosterPass | null = null;
   let lastCheapest: { name: string; value: number } | null = null;
-  const dropFor = (addId: string, covered: LineupPlayer | null): LineupDrop | null => {
+  const dropFor = (addId: string, addName: string, covered: LineupPlayer | null): LineupDrop | null => {
     lastCheapest = null;
     // Without a value lookup (a caller with no priced pool) the drop order alone decides; with one, the drop
     // must be worth less than the add, and an add with no value gets no drop.
@@ -1054,7 +1055,11 @@ export function buildLeagueLineup(args: {
       c.lost_role || c.no_return
         ? wontScoreLine(c)
         : addValue != null
-          ? `the lowest trade value you can cut, ${round1(c.value)} to his ${round1(addValue)}`
+          ? (() => {
+              // Both players named, so "his" never reads as the dropped player's (design-qa round 3 on #939).
+              const nm = shortNamer([...[...rosterIds, ...reserve].map((id) => playerName(id, args.players.get(id))), addName]);
+              return `the lowest trade value you can cut: ${nm(c.name)} ${round1(c.value)}, ${nm(addName)} ${round1(addValue)}`;
+            })()
           : "first in the drop order";
     return { id: c.id, name: c.name, why, value: c.value ?? null, addValue: addValue ?? null };
   };
@@ -1130,7 +1135,7 @@ export function buildLeagueLineup(args: {
     // A full roster: the add needs a drop the brief would make, or he is not the move (#837).
     let drop: LineupDrop | null = null;
     if (openSpots <= 0) {
-      drop = dropFor(pick.c.id, starter ?? null);
+      drop = dropFor(pick.c.id, pick.c.name, starter ?? null);
       if (!drop) {
         usedFa.delete(pick.c.id);
         fullPass = { name: pick.c.name, points: pick.points ?? null, addValue: args.playerValue?.(pick.c.id) ?? null, cheapest: lastCheapest };

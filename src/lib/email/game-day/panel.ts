@@ -310,8 +310,10 @@ export function benchSentence(f: StrategistFix, named = false, surname: Namer = 
 
 function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
-  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${benchSentence(f)} Pick up ${faName(f.freeAgent)} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
-  if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
+  // After a drop the last name is the dropped player's, so "start him" names the add (round 3 on #939).
+  const him = (fa: NonNullable<StrategistFix["freeAgent"]>) => (fa.drop ? fa.name : "him");
+  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${benchSentence(f)} Pick up ${faName(f.freeAgent)} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
+  if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r && f.faNone) return `Nobody healthy on that bench fits the slot, and ${noFaFact(f.faNone, { floor: true })}.`;
   if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
@@ -319,9 +321,13 @@ function repClause(f: StrategistFix, asOf: Date): string {
   return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.${passed}`;
 }
 
-/** "(he can't play)" after a move; with no free agent named the line ends on someone else, so the starter is named (design-qa on #939). */
+/**
+ * "(he can't play)" after a move. The starter is named when the line ends on someone else: no free agent
+ * (design-qa on #939), or a drop, which puts the dropped player last (round 3 on #939: "dropping Jalen McMillan
+ * (...), by Sun (he can't play" read as McMillan).
+ */
 function outWhy(f: StrategistFix, noFa: boolean, nm: Namer): string {
-  const who = noFa ? nm(f.starter!.name) : "he";
+  const who = noFa || f.freeAgent?.drop ? nm(f.starter!.name) : "he";
   return f.kind === "bye" ? `${who} is on bye` : `${who} can't play`;
 }
 
@@ -528,7 +534,7 @@ export function ifOutMoveShort(c: PendingCheck): string {
 /** What to do if he is ruled out: start the bench fit, pick up the named free agent, or any free agent at his position. */
 export function ifOutMove(c: PendingCheck, many = false): string {
   if (c.replacement) return `start ${c.replacement}`;
-  if (c.freeAgent) return `pick up free agent ${c.freeAgent} and start him`;
+  if (c.freeAgent) return `pick up free agent ${c.freeAgent} and start ${c.startWho ?? "him"}`;
   if (c.faNone) return noFaMove(c);
   // The pool failed to load (logged, opens an incident): the only path that still hands the search back.
   return many ? `pick up the best free-agent ${c.pos ?? "player"} for each one and start them` : `pick up the best free-agent ${c.pos ?? "player"} and start him`;
@@ -1066,6 +1072,8 @@ export interface PendingCheck {
   freeAgent?: string | null;
   /** The same free agent, name only, for a line that has to fit a phone headline or a short row. */
   freeAgentName?: string | null;
+  /** Who "start ..." names after the pickup: "him", or the add by name once a drop puts another player last (round 3 on #939). */
+  startWho?: string;
   /** No bench fit and no free agent named: the position checked and whether the pool was read (noFaFact). */
   faNone?: StrategistFix["faNone"];
   league: string;
@@ -1089,7 +1097,7 @@ export interface PendingCheck {
 function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
   const by = f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
   const fa = !f.replacement && f.freeAgent ? faTag(f.freeAgent) : null;
-  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? `${f.freeAgent!.name}${dropTail(f.freeAgent!)}` : null, faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
+  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? `${f.freeAgent!.name}${dropTail(f.freeAgent!)}` : null, startWho: f.freeAgent?.drop ? f.freeAgent.name : "him", faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
 }
 
 /** Ids of starters this league's moves already sit (a swap, a matchup call, a fix that starts a fallback). */
@@ -1480,7 +1488,7 @@ export function blindSpotShort(pair: { bench: LineupPlayer; starter: LineupPlaye
 function baseRowLine(l: LeagueLineup): string {
   // Cut in this order, and only while the row is over ROW_MAX_CHARS (a row that fits keeps every move, check and
   // fallback, design-qa on #383 and the #319 AI7 rule): full names, surnames, counted checks, then tight moves.
-  const build = (nm: (n: string) => string, tight: boolean, countChecks: boolean): string => {
+  const build = (nm: (n: string) => string, tight: boolean, countChecks: boolean, shortChecks = false): string => {
     const moves = lineupMoves(l, { nm, row: true, tightFa: tight });
     // Each waiting starter keeps its clock and its fallback: the same if-then the headline prints (pendingChecks).
     const all = pendingChecks({ leagues: [l] }).map((c) =>
@@ -1488,7 +1496,12 @@ function baseRowLine(l: LeagueLineup): string {
         ? `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, ${tight ? "" : "nobody on your bench fits: "}${tight ? ifOutMoveShort(c) : ifOutMove(c)}.`
         : `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, start ${nm(c.replacement)}.`,
     );
-    const checks = countChecks && all.length > 1 ? [all[0], `${all.length - 1} more to check after inactives.`] : all;
+    // shortChecks: the waiting starters by name and clock only ("Check Meyers after inactives, Mon 5:45 PM CT."), so a
+    // full-roster add keeps its tag and drop reason, the decision, before any move is cut to its tight form (round 3 on #939).
+    const pend = pendingChecks({ leagues: [l] });
+    const checks = shortChecks && pend.length
+      ? [`Check ${orList(pend.map((c) => nm(c.starter)))} after inactives${pend.length === 1 ? `, ${pend[0].by} CT` : ""}.`]
+      : countChecks && all.length > 1 ? [all[0], `${all.length - 1} more to check after inactives.`] : all;
     // OR10: a league that auto-subs swaps an inactive starter itself; say so beside the check.
     // Only when a bench player fits: with no bench fit, an auto-sub has nobody to swap in (QA on #395, 12 Man.).
     const auto = checks.length && l.autoSub && pendingChecks({ leagues: [l] }).some((c) => c.replacement) ? (tight ? " Auto-subs are on." : " Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive.") : "";
@@ -1502,10 +1515,19 @@ function baseRowLine(l: LeagueLineup): string {
     return [...settled].length <= ROW_MAX_CHARS ? settled : lineupVerdict(l, true, { lean: true });
   }
   const surname = namerFor(l);
-  const ladder: Array<[(n: string) => string, boolean, boolean]> = [[(n) => n, false, false], [surname, true, false], [surname, true, true]];
+  const full = (n: string) => n;
+  const ladder: Array<[(n: string) => string, boolean, boolean, boolean]> = [
+    [full, false, false, false],
+    [full, false, true, false],
+    [surname, false, true, false],
+    [full, false, true, true],
+    [surname, false, true, true],
+    [surname, true, false, false],
+    [surname, true, true, false],
+  ];
   let last = "";
-  for (const [nm, tight, count] of ladder) {
-    last = build(nm, tight, count);
+  for (const [nm, tight, count, short] of ladder) {
+    last = build(nm, tight, count, short);
     if ([...last].length <= ROW_MAX_CHARS) return last;
   }
   return last;

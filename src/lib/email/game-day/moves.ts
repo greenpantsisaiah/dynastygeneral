@@ -115,7 +115,7 @@ export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set
           ? `start ${c.replacement} (auto-subs are on, so Sleeper can swap him in if ${c.starter} is ruled inactive)`
           : `start ${c.replacement}`
         : // The mockup's table verb: "add free agent DeMario Douglas (NE WR1), start him".
-          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : noFaAct(c);
+          c.freeAgent ? `add free agent ${c.freeAgent}, start ${c.startWho ?? "him"}` : noFaAct(c);
     const row = rows.find((r) => r.starter === c.starter && r.by === c.by);
     if (row) row.acts.push({ league: c.league, act });
     else rows.push({ starter: c.starter, by: c.by, acts: [{ league: c.league, act }] });
