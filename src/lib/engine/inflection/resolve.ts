@@ -837,7 +837,8 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       name: "This season's production",
       description: "Points a game against this league's startable line at his position, and his place among its rostered rookies.",
       confidence: "partial",
-      direction: prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
+      // A decided season points at no story: the observation says where it ended (#797).
+      direction: prod.decided ? "neutral" : prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
       observation:
         season.games_played <= 0 || season.ppg == null
           ? (season.games_left ?? 0) >= 3
@@ -871,6 +872,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
                 lineSlots: season.line_slots,
                 position: p.position,
                 why: p.injury_status && UNAVAILABLE_STATUSES.has(p.injury_status) ? statusPhrase(p.injury_status) : null,
+                gamesLeft: season.games_left ?? 0,
               })
             : `Read now, counting his season: ${nowSplit.a}% Year-1 breakout, ${nowSplit.b}% slow start / bust.`
           : null,
@@ -881,8 +883,10 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       window: "rookie_debut",
       story_a_label: "Year-1 breakout",
       story_b_label: "Slow start / bust",
-      p_story_a: round2(pA),
-      p_story_b: round2(pB),
+      // A decided season carries no odds anywhere it is read (#797).
+      p_story_a: prod?.decided ? null : round2(pA),
+      p_story_b: prod?.decided ? null : round2(pB),
+      ...(prod?.decided ? { season_decided: true } : {}),
       confidence_summary: confidenceSummary(signals, { hideMissing: true }),
       signals,
       comparators: rookieComps,

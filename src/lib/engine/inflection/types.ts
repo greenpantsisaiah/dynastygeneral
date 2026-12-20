@@ -102,9 +102,15 @@ export type InflectionResolution = {
   story_a_label: string; // e.g., "Continued bellcow"
   story_b_label: string; // e.g., "Cliff"
   // Heuristic probabilities (Phase 1). Phase 2 will replace with fitted
-  // logistic-regression posteriors. Always sum to 1.0 (rounded).
-  p_story_a: number;
-  p_story_b: number;
+  // logistic-regression posteriors. Always sum to 1.0 (rounded). Null on a
+  // rookie whose season is decided (no games left): the outcome is a fact
+  // the card states in words, never odds (#797), so no surface or Coach
+  // can print one.
+  p_story_a: number | null;
+  p_story_b: number | null;
+  // True on a rookie card whose season is decided (`productionSplit`
+  // decided). The read is `in_season_read.current_read`, in words.
+  season_decided?: boolean;
   // Calibration honesty fields. Tells the user how confident we are in
   // the bifurcation itself, not just the call.
   confidence_summary: {

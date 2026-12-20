@@ -177,7 +177,7 @@ async function main() {
   check("Tate (the reported case, 1st among rookie WRs) leans breakout", !!tate && tate.r.p_story_a >= 0.6, `${tate?.r.in_season_read?.rank_line} ${tate?.r.p_story_a}`);
   const noRead = all.filter((x) => x.r.window === "rookie_debut" && x.r.in_season_read && !x.r.in_season_read.current_read);
   check("no in-season rookie keeps the preseason chance (every one prints a read now)", noRead.length === 0, noRead.map((x) => `${x.card.player_name} (${x.league})`).join(", "));
-  check("every in-season read stays inside the 5% to 95% printed band", all.every((x) => x.r.window !== "rookie_debut" || !x.r.in_season_read || (x.r.p_story_a >= 0.05 && x.r.p_story_a <= 0.95)));
+  check("every in-season read stays inside the 5% to 95% printed band", all.every((x) => x.r.window !== "rookie_debut" || !x.r.in_season_read || (x.r.season_decided ? x.r.p_story_a == null : x.r.p_story_a != null && x.r.p_story_a >= 0.05 && x.r.p_story_a <= 0.95)));
   check("Sarratt (1.1 points a game) leans slow start", !!sarratt && sarratt.r.p_story_a <= 0.3, `${sarratt?.r.in_season_read?.line} ${sarratt?.r.p_story_a}`);
 
 

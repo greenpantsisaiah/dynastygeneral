@@ -720,8 +720,11 @@ export function renderContextForPrompt(ctx: DecisionContext): string {
         lines.push(
           `- Calibration: ${r.confidence_summary.text}`,
         );
-        lines.push(`- Story A "${r.story_a_label}" probability: ${Math.round(r.p_story_a * 100)}%`);
-        lines.push(`- Story B "${r.story_b_label}" probability: ${Math.round(r.p_story_b * 100)}%`);
+        // A decided rookie season has no odds; its headline says where it ended (#797).
+        if (r.p_story_a != null && r.p_story_b != null) {
+          lines.push(`- Story A "${r.story_a_label}" probability: ${Math.round(r.p_story_a * 100)}%`);
+          lines.push(`- Story B "${r.story_b_label}" probability: ${Math.round(r.p_story_b * 100)}%`);
+        }
         lines.push(`- Scorecard:`);
         for (const s of r.signals) {
           const arrow =

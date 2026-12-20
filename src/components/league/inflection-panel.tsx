@@ -79,9 +79,12 @@ export function InflectionPanel({
       <ul>
         {rows.map((row, idx) => {
           const r = row.resolution;
-          const lean = r.p_story_a >= r.p_story_b ? "a" : "b";
+          // A decided rookie season carries no odds (#797); it renders the in-season words only.
+          const pa = r.p_story_a ?? 0.5;
+          const pb = r.p_story_b ?? 0.5;
+          const lean = pa >= pb ? "a" : "b";
           const leanLabel = lean === "a" ? r.story_a_label : r.story_b_label;
-          const pcts = splitPcts(r.p_story_a, r.p_story_b);
+          const pcts = splitPcts(pa, pb);
           const leanPct = Math.max(pcts.a, pcts.b);
           const offPct = Math.min(pcts.a, pcts.b);
           const offLabel = lean === "a" ? r.story_b_label : r.story_a_label;
@@ -144,13 +147,13 @@ export function InflectionPanel({
                   <div className="mt-3 flex gap-1 text-[10px]">
                     <div
                       className="flex min-h-7 min-w-0 items-center justify-center rounded-sm bg-success/20 px-1 text-center font-mono uppercase leading-tight tracking-[0.06em] text-success"
-                      style={{ flex: r.p_story_a, minWidth: "34%" }}
+                      style={{ flex: pa, minWidth: "34%" }}
                     >
                       {pcts.a}% {r.story_a_label}
                     </div>
                     <div
                       className="flex min-h-7 min-w-0 items-center justify-center rounded-sm bg-danger/20 px-1 text-center font-mono uppercase leading-tight tracking-[0.06em] text-danger"
-                      style={{ flex: r.p_story_b, minWidth: "34%" }}
+                      style={{ flex: pb, minWidth: "34%" }}
                     >
                       {pcts.b}% {r.story_b_label}
                     </div>

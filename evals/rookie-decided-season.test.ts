@@ -38,8 +38,11 @@ function check(name: string, ok: boolean, detail?: string) {
 type Signal = { name: string; observation: string };
 type Resolution = {
   window: string;
-  p_story_a: number;
-  signals: Signal[];
+  p_story_a: number | null;
+  p_story_b?: number | null;
+  season_decided?: boolean;
+  league_chat_framing?: string;
+  signals: (Signal & { direction?: string })[];
   comparators: unknown[];
   headline?: string;
   in_season_read?: { games_played: number; current_read: string | null } | null;
@@ -54,11 +57,13 @@ async function main() {
   const live = productionSplit({ games_played: 7, ppg: 6.8, line_ppg: 6.9, games_left: 4 }, "RB", 0.35);
   check("games left keep the live odds", live?.decided === false);
   const w = seasonDecidedRead({ gamesPlayed: 7, ppg: 6.8, line: 6.7, lineSlots: 48, position: "RB", why: "On IR" });
-  check("the words name the season, the gap and the line", w === "His season is decided (On IR, no games left): 6.8 points a game ends 0.1 over this league's startable line of 6.7 (the 48th best rostered RB).", w);
+  check("the words name the season, the gap, the line and the verdict", w === "His season is decided (on IR, no games left): 6.8 points a game, 0.1 over this league's startable line of 6.7 (the 48th best rostered RB), so a startable rookie season here.", w);
   const u = seasonDecidedRead({ gamesPlayed: 7, ppg: 6.8, line: 6.9, lineSlots: 48, position: "RB", why: "On IR" });
-  check("under the line reads under", /ends 0\.1 under this league's startable line of 6\.9/.test(u), u);
+  check("under the line reads under, not a startable season", /6\.8 points a game, 0\.1 under this league's startable line of 6\.9 \(the 48th best rostered RB\), so not a startable rookie season here\.$/.test(u), u);
+  const healthy = seasonDecidedRead({ gamesPlayed: 2, ppg: 1.1, line: 6.9, lineSlots: 48, position: "WR", why: null, gamesLeft: 1 });
+  check("a healthy rookie who cannot reach 3 games is not told his season is over", healthy === "His season is decided: 2 games played, and the games left will not reach the 3 a season read needs.", healthy);
   const few = seasonDecidedRead({ gamesPlayed: 2, ppg: 4, line: 6.9, lineSlots: 48, position: "RB", why: "On IR" });
-  check("fewer than 3 games says so", /2 games played, under the 3 a season read needs/.test(few), few);
+  check("fewer than 3 games says so", few === "His season is decided (on IR): 2 games played, and the games left will not reach the 3 a season read needs.", few);
 
   console.log("2. Real cards on the snapshot");
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -88,9 +93,20 @@ async function main() {
   check("Jadarian Price (the reported case) has a card on the snapshot", price.length >= 1, String(price.length));
   for (const x of price) {
     const cr = x.r.in_season_read?.current_read ?? "";
-    check(`Price (${x.league}): the card says his season is decided, in words`, /^His season is decided \(On IR, no games left\): 6\.8 points a game ends [\d.]+ (over|under) this league's startable line/.test(cr), cr);
+    check(`Price (${x.league}): the card says his season is decided, in words`, /^His season is decided \(on IR, no games left\): 6\.8 points a game, [\d.]+ (over|under) this league's startable line .*, so (not )?a startable rookie season here\.$/.test(cr), cr);
     check(`Price (${x.league}): no breakout odds and no breakout examples`, !/%/.test(cr) && !/Read now/.test(x.r.headline ?? "") && !/What would change the read/.test(x.r.league_chat_framing ?? "") && x.r.comparators.length === 0, `${x.r.headline} comps=${x.r.comparators.length}`);
   }
+
+  // Coach reads the same card: no odds and no arrow on a decided season (design-qa on #801).
+  const prodDirs = new Set<string>();
+  for (const x of price) {
+    check(`Price (${x.league}): Coach's card carries no breakout odds`, x.r.p_story_a == null && x.r.p_story_b == null && x.r.season_decided === true, `p_a=${x.r.p_story_a} p_b=${x.r.p_story_b}`);
+    const row = x.r.signals.find((s) => s.name === "This season's production");
+    prodDirs.add(row?.direction ?? "missing");
+  }
+  check("Price: the production row is neutral in every league", prodDirs.size === 1 && prodDirs.has("neutral"), [...prodDirs].join(","));
+  const decided = rookies.filter((x) => x.r.season_decided);
+  check("every decided rookie card on the snapshot carries no odds", decided.every((x) => x.r.p_story_a == null && x.r.p_story_b == null && !/Read now|\d+% Year-1 breakout/.test((x.r.headline ?? "").replace(/Preseason read:.*$/, "")) && !/regular season is over/.test(x.r.in_season_read?.current_read ?? "")), decided.map((x) => `${x.card.player_name}:${x.r.p_story_a}:${x.r.headline}`).join(" ;; "));
 
   // Every rookie with a card in two leagues reads the same NFL room.
   const roomOf = (r: Resolution) => r.signals.find((s) => s.name === "Position-room saturation")?.observation ?? "";

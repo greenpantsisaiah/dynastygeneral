@@ -13,6 +13,7 @@ import {
   buildOpportunityProfile,
   type PlayerSeasonStats,
 } from "@/lib/players/season-stats";
+import { countNoun } from "@/lib/voice/count-noun";
 import { describeRole } from "@/lib/players/opportunity-read";
 import { normCdf, PPG_PRIOR } from "@/lib/email/game-day/lineup";
 import { knownAbsenceGames } from "@/lib/strategy/verdict/from-sleeper";
@@ -294,18 +295,33 @@ export function seasonDecidedRead(args: {
   line: number | null | undefined;
   lineSlots: number | null | undefined;
   position: string;
-  /** "On IR", "Out": why no games are left; null once the regular season is over. */
+  /** "On IR", "Out": why he is not playing; null when he is healthy. */
   why: string | null;
+  /** Games he can still play this regular season (0 when none). */
+  gamesLeft?: number | null;
 }): string {
-  const lead = args.why ? `His season is decided (${args.why}, no games left)` : "His regular season is over";
+  // Mid-sentence, so "On IR" reads "on IR" (design-qa on #801).
+  const why = args.why ? args.why.charAt(0).toLowerCase() + args.why.slice(1) : null;
+  // Expected games he can still play (`gamesLeftThisSeason`, his play rate
+  // times open weeks), so it can be fractional and is never printed.
+  const left = Math.max(0, args.gamesLeft ?? 0);
   const g = Math.max(0, args.gamesPlayed);
   if (g < LINE_MIN_GAMES || args.ppg == null || args.line == null) {
-    return `${lead}: ${g === 0 ? "no games played" : `${g} ${g === 1 ? "game" : "games"} played`}, under the ${LINE_MIN_GAMES} a season read needs.`;
+    // Decided because he cannot reach the games a read needs: never say the
+    // season is over while weeks remain (a healthy rookie with no snaps).
+    const lead = why ? `His season is decided (${why})` : "His season is decided";
+    const played = g === 0 ? "no games played" : `${countNoun(g, "game")} played`;
+    return `${lead}: ${played}, and the games left will not reach the ${LINE_MIN_GAMES} a season read needs.`;
   }
+  // Three or more games and none left: hurt, or the regular season is over.
+  const lead = why ? `His season is decided (${why}${left === 0 ? ", no games left" : ""})` : "His regular season is over";
   const gap = Math.round((args.ppg - args.line) * 10) / 10;
   const where = args.lineSlots != null ? ` (the ${ordinal(args.lineSlots)} best rostered ${args.position})` : "";
   const rel = gap === 0 ? "on" : `${Math.abs(gap).toFixed(1)} ${gap > 0 ? "over" : "under"}`;
-  return `${lead}: ${args.ppg.toFixed(1)} points a game ends ${rel} this league's startable line of ${args.line.toFixed(1)}${where}.`;
+  // The verdict in the sentence (design-qa on #801): at or over the line is a
+  // startable season, the same test `rookie_breakout_odds@v1` registers.
+  const verdict = gap >= 0 ? "a startable rookie season here" : "not a startable rookie season here";
+  return `${lead}: ${args.ppg.toFixed(1)} points a game, ${rel} this league's startable line of ${args.line.toFixed(1)}${where}, so ${verdict}.`;
 }
 
 /**
