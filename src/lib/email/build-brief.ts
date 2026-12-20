@@ -6,7 +6,8 @@
  * (BUILD_SPEC PR 1: "Every league the user is in, no cap").
  */
 
-import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getTransactions, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { onWaiversMap, waiverClearDays } from "@/lib/sleeper/waiver-clear";
 import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
 import { eliminatedFacts, eliminatedRead, offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
@@ -246,7 +247,12 @@ export async function buildBriefLeagues(args: {
             // A bye checks waivers for the next game's week (#818: "say the check is for week 16").
             if (st.kind === "bye" && st.next) forWeek = st.next.week;
           }
-          if (!seasonDone) waivers = waiverClaims({
+          const projectedOf = await loadProjectedReader({
+            season: args.season,
+            afterWeek: resultsWeek,
+            rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
+          });
+          const claimsFrom = (avail: typeof pool, holds: ClaimHold[]) => waiverClaims({
             leagueId: lg.league_id,
             leagueName: base.leagueName,
             settings: lg.settings as Record<string, unknown> | undefined,
@@ -255,33 +261,61 @@ export async function buildBriefLeagues(args: {
             taxiIds: me.taxi_player_ids ?? [],
             starterReqs: getHardStarterReqs(ctx.snapshot),
             startable: me.startable_counts,
-            available: pool,
+            available: avail,
             facts: fact,
             valueOf,
             rosterSpots: Array.isArray(lg.roster_positions) ? lg.roster_positions.length : null,
             // The same recent weeks the seller line reads, so a veteran who lost his job is the drop.
             recentOf: recentProductionReader({ matchupsByWeek, throughWeek: resultsWeek }),
             // Sleeper's projections for the next weeks: who will not score (season-ending IR, lost job).
-            projectedOf: await loadProjectedReader({
-              season: args.season,
-              afterWeek: resultsWeek,
-              rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
-            }),
+            projectedOf,
             // This season's rate on this roster for the week ahead: the lineup panel's read, so a claim's
             // expected points equal the lineup row's for the same player (OR39, #860).
             ppgOf: (id, pos) => {
               const g = seasonPpg(matchupsByWeek as Parameters<typeof seasonPpg>[0], me.roster_id, id, resultsWeek + 1);
               return shrinkPpg(pos, g.games, g.raw);
             },
-            onHold: (h) => waiverHolds.push(h),
+            onHold: (h) => holds.push(h),
             lineupIds: me.starter_player_ids ?? [],
             thisWeekCounts,
             forWeek,
             rosterPositions: Array.isArray(lg.roster_positions) ? (lg.roster_positions as string[]) : null,
           });
+          // A player dropped inside waiver_clear_days is still on waivers after the run (#849): read the drops of the
+          // last two legs, mark each claim on him, and never make a this-week lineup claim on a player who clears after his game.
+          let onWaivers = new Map<string, { at: string; label: string }>();
+          const clearDays = waiverClearDays(lg.settings as Record<string, unknown> | undefined);
+          if (clearDays) {
+            try {
+              const legs = [resultsWeek, resultsWeek + 1].filter((w) => w > 0);
+              const tx = (await Promise.all(legs.map((w) => getTransactions(lg.league_id, w)))).flat();
+              onWaivers = onWaiversMap({ transactions: tx, clearDays, now });
+            } catch (err) {
+              console.error(`[${args.logTag}:waiver-clear]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+            }
+          }
           // Each add's kickoff in the week the claim is for: after the waiver run the add's by-when (#796).
           const kickoffOf = kickoffLookup(await scheduleFor(resultsWeek + 1));
-          waivers = waivers.map((c) => ({ ...c, addKickoff: c.add.team ? kickoffOf(c.add.team) : null }));
+          const mark = (cs: WaiverClaim[]) => cs.map((c) => ({ ...c, addKickoff: c.add.team ? kickoffOf(c.add.team) : null, onWaiversUntil: onWaivers.get(c.add.id) ?? null }));
+          const lateForLineup = (c: WaiverClaim) =>
+            !!c.onWaiversUntil && !!c.addKickoff && Date.parse(c.onWaiversUntil.at) > Date.parse(c.addKickoff.at) && (c.reasonKind === "empty_slot" || (c.reasonKind === "thin" && c.startsThisWeek === true));
+          let holds: ClaimHold[] = [];
+          // Re-run until no lineup claim names a player who clears after his game: the next free agent at the
+          // emptied position can clear late too (design-qa on #956, Dynasty Disasters TE). Each pass blocks at
+          // least one more player, so the loop ends; the cap is the pool size.
+          // A finished one-season league (#410) gets no claims and no checked line.
+          if (!seasonDone) {
+            const blocked = new Set<string>();
+            waivers = mark(claimsFrom(pool, holds));
+            for (let pass = 0; pass < pool.length; pass++) {
+              const late = waivers.filter(lateForLineup).map((c) => c.add.id).filter((id) => !blocked.has(id));
+              if (!late.length) break;
+              for (const id of late) blocked.add(id);
+              holds = [];
+              waivers = mark(claimsFrom(pool.filter((p) => !blocked.has(p.id)), holds));
+            }
+            waiverHolds.push(...holds);
+          }
           waiversChecked = !seasonDone;
         }
       } catch (err) {
