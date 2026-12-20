@@ -89,7 +89,6 @@ import { isThisSeasonOnly, leagueKind } from "@/lib/email/build-brief";
 import { rookieValueIds } from "@/lib/players/rookie-value";
 import { TradeCard as WeekTradeCard, LeagueCallCard, ClaimCard, LineupRowCard, HoldCard } from "@/components/home/decision-feed";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
-import { flagOn } from "@/lib/flags/server";
 import { computeContenderForecast } from "@/lib/strategy/contender-outlook/forecast";
 import { managerLabel } from "@/lib/coach/league-identity";
 import { synthesizeContenderOutlook } from "@/lib/strategy/contender-outlook/synthesize";
@@ -358,7 +357,7 @@ async function LeagueHub({
   // the resolved auth user without re-fetching the session.
   const authUser = await getOptionalUser().catch(() => null);
   // Activation and week-2 return (#365): fire-and-forget, never throws.
-  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
+  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src });
   try {
     if (authUser) {
       const supabase = await createClient();
@@ -2139,15 +2138,11 @@ async function LeagueHub({
   // The verdict loads for every in-season hub: its odds feed the season
   // strip (the same playoff / league-win chances /home and the weekly
   // email already show everyone). Only the full card stays behind the
-  // contend_or_sell_card flag (Coach keeps contend_or_sell_verdict).
+  // card (flag contend_or_sell_card promoted in #266; Coach keeps contend_or_sell_verdict).
   let contendOrSell: ContendOrSellVerdict | null = null;
   let contendResultsWeek: number | null = null;
   // Redraft leagues read the verdict's "this_season" horizon (PR #143):
   // no offseason decay, no sell package.
-  const showContendOrSellCard = flagOn(
-    "contend_or_sell_card",
-    sleeperUser?.username ?? null,
-  );
   if (leagueSnapshot && !draftActive) {
     try {
       const res = await loadContendOrSellVerdict({
@@ -2705,7 +2700,7 @@ async function LeagueHub({
               playoff={weekPlayoff !== undefined ? weekPlayoff : (weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null)}
               planHref={planCard ? "#plan" : null}
               call={
-                weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
+                weekCall?.kind === "league_call" && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
                   : null
               }
@@ -2931,7 +2926,7 @@ async function LeagueHub({
                   )}
                 </section>
               )}
-              {inSeasonLayout && weekCall && (weekCall.kind === "trade" ? !weekHasMove : !showContendOrSellCard) && (
+              {inSeasonLayout && weekCall && weekCall.kind === "trade" && !weekHasMove && (
                 <section aria-label="This week's call" className="mt-6">
                   <h2 className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
                     {weekHasMove ? "Keep or sell" : "This week's call"}
@@ -2950,7 +2945,7 @@ async function LeagueHub({
                 </section>
               )}
 
-              {inSeasonLayout && contendOrSell && showContendOrSellCard && (
+              {inSeasonLayout && contendOrSell && (
                 <div className="mt-6">
                   <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                 </div>
@@ -3407,7 +3402,7 @@ async function LeagueHub({
                         rubricByPlayerId={rubricByPlayerId}
                       />
                     )}
-                    {contendOrSell && showContendOrSellCard && !inSeasonLayout && (
+                    {contendOrSell && !inSeasonLayout && (
                       <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                     )}
                     {/* A 5-year contender forecast is dynasty and keeper

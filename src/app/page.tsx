@@ -71,7 +71,7 @@ export default async function HomePage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdFor(season.season)) }}
       />
       <SiteNav />
-      <HomeBody arm={arm} read={season} shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} />
+      <HomeBody arm={arm} read={season} />
     </>
   );
 }

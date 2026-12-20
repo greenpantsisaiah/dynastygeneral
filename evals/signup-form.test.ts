@@ -6,7 +6,7 @@
  * 13 of 21 starts. At a 390x664 screen the default hero put the signup
  * button at 716px, below the screen, and the form relied on the browser's
  * "fill out this field" bubble. This locks the fixes:
- *   1. The phone hero is the one-line subhead (flag landing_hero_short_sub on).
+ *   1. The phone hero is the one-line subhead (EXP-M1, promoted in #266).
  *   2. The form checks its own fields and prints the fix under the button.
  *   3. A tap on the button is counted before the field check, so the daily
  *      report separates "stopped by a field" from "never tapped".
@@ -31,11 +31,11 @@ function check(name: string, cond: boolean, detail?: string) {
 const form = readFileSync("src/components/landing/brief-signup-form.tsx", "utf8");
 
 console.log("\n1. phone hero");
-check("landing_hero_short_sub is on for everyone", FLAGS.landing_hero_short_sub.rollout[0] === 100);
+check("landing_hero_short_sub is promoted (no flag left)", !("landing_hero_short_sub" in FLAGS));
 // Council 5-second test (docs/team/council/runs/2026-12-07-expm1.md): the line
 // must say what the product does, not only ask for a username (6/10 vs 10/10).
 const hero = readFileSync("src/components/landing/hero.tsx", "utf8");
-const phoneSub = hero.slice(hero.indexOf("shortPhoneSub ? ("), hero.indexOf(") : null}"));
+const phoneSub = hero.slice(hero.indexOf("EXP-M1"), hero.indexOf("HERO_SUBHEAD[season]"));
 // The line lives in HERO_SUBHEAD_SHORT by season (#903); both say what the product does.
 check("phone subhead says what the product does", /HERO_SUBHEAD_SHORT\[season\]/.test(phoneSub) && /Advice on picks, trades and lineups/.test(HERO_SUBHEAD_SHORT.in_season) && /What kind of team you built/.test(HERO_SUBHEAD_SHORT.offseason), phoneSub.replace(/\s+/g, " ").slice(0, 160));
 

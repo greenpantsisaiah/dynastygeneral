@@ -30,7 +30,7 @@ export const HERO_SUBHEAD: Record<LandingSeason, string> = {
     "Every dynasty league you're in, on one page: how each opponent is building, what kind of team you built, and the plan for each of your dynasty teams. Type your Sleeper username to see yours.",
 };
 
-/** The one-line phone version (EXP-M1, flag landing_hero_short_sub). */
+/** The one-line phone version (EXP-M1, promoted in #266). */
 export const HERO_SUBHEAD_SHORT: Record<LandingSeason, string> = {
   in_season: "Advice on picks, trades and lineups for every Sleeper league you're in. Type your username to see yours.",
   offseason: "What kind of team you built, in every Sleeper league you're in. Type your username to see yours.",
