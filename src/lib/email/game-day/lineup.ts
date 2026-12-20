@@ -1240,6 +1240,9 @@ export function buildLeagueLineup(args: {
             return p ? playerPosition(p) : /^[A-Z]{2,3}$/.test(id) ? "DST" : null;
           },
           nameOf: (id) => playerName(id, args.players.get(id)) ?? id,
+          statusOf: (id) => read(id)?.injury ?? null,
+          byeOf: (id) => read(id)?.bye ?? false,
+          autoSub: readAutoSubPolicy(settings).auto_sub,
           weeklySd: (() => {
             try { return scoreModel(sim).weekly_sd; } catch { return null; }
           })(),

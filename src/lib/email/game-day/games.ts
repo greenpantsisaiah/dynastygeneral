@@ -13,7 +13,8 @@ import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
 import { actionVerb, buttonLeagueName, lineupVerdict, pctOf, swingLeague, tidy } from "./panel";
 import { formatOdds, playoffOddsSentence, printedPct } from "@/lib/strategy/verdict/format-odds";
-import { joinList } from "@/lib/voice/count-noun";
+import { countNoun, joinList } from "@/lib/voice/count-noun";
+import type { ZeroReason } from "@/lib/strategy/verdict/lineup-game";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -41,20 +42,48 @@ export function gameLeagues(leagues: LeagueLineup[]): WithGame[] {
   return leagues.filter(hasGame).sort((a, b) => stage(a.game) - stage(b.game) || swing(b.game) - swing(a.game) || now(b.game) - now(a.game) || a.leagueName.localeCompare(b.leagueName));
 }
 
-/** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
 /**
  * What the printed playoff game chance does not count (#861 slice 3). The
- * chance is by season strength (matchup_win_odds@v2); when the opponent starts
- * a player Sleeper projects for 0 points this week, say so as a fact, by name.
- * The lineup-based chance (matchup_win_odds@v3) is registered, not printed.
- * Your own 0-projected starters are the lineup fixes above, not this line.
+ * chance is by season strength (matchup_win_odds@v2), which already takes out
+ * a starter ruled Out, on IR, PUP or suspended (computeKnownAbsences). It does
+ * not see a 0 for any other reason: a bye, a Questionable or Doubtful tag, a
+ * healthy player Sleeper projects for 0, no projection, an empty slot. When
+ * the opponent starts one of those, say so by name with the reason, and say
+ * which way the two lineups as set lean by Sleeper's projections, so the line
+ * never reads as pointing one way while the lineups point the other.
+ *
+ * Silent when: the league auto-subs (Sleeper swaps those starters itself), the
+ * opponent has no such 0, or our own lineup has one (the fixes above change
+ * our number first, so a lineup total would mislead). The lineup-based chance
+ * (matchup_win_odds@v3) is registered, not printed.
  */
+const ZERO_WORDS: Record<ZeroReason, string> = {
+  out: "out",
+  bye: "on a bye",
+  questionable: "Questionable",
+  doubtful: "Doubtful",
+  projected_zero: "healthy, projected for 0",
+  no_projection: "no projection",
+};
 export function lineupBlindSpot(g: WeekGame): string | null {
-  const zeros = g.playoff?.lineups?.theirs.zeros ?? [];
-  if (!zeros.length || g.playoff?.odds?.game_win_pct == null) return null;
-  return `That chance does not count this week's lineups: ${g.opponent} starts ${joinList(zeros.map((z) => z.name), { max: 3 })}, projected for 0 points.`;
+  const lu = g.playoff?.lineups;
+  if (!lu || g.playoff?.odds?.game_win_pct == null) return null;
+  const empty = lu.uncounted_empty;
+  if ((!lu.uncounted.length && !empty) || lu.mine_uncounted > 0) return null;
+  const named = lu.uncounted.map((z) => `${z.name} (${ZERO_WORDS[z.reason]})`);
+  const parts = empty ? [...named, countNoun(empty, "empty slot")] : named;
+  const them = lu.theirs.as_set;
+  const us = lu.mine.as_set;
+  const lean = them > us
+    ? `${g.opponent} leads ${them.toFixed(1)} to ${us.toFixed(1)}`
+    : us > them
+      ? `you lead ${us.toFixed(1)} to ${them.toFixed(1)}`
+      : `the two are level at ${us.toFixed(1)}`;
+  const whose = them > us ? "" : ` for ${g.opponent}`;
+  return `That chance is by season strength. By Sleeper's projections for the lineups as set, ${lean}, counting ${joinList(parts, { max: 3 })} at 0${whose}.`;
 }
 
+/** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
 export function stakesLine(g: WeekGame): string {
   const median = g.medianGame ? " You also play the league median this week." : "";
   if (g.playoff) {

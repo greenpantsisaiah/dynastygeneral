@@ -66,8 +66,27 @@ async function main() {
       check(`${l.leagueName}: both lineups read from projections`, !!lu && lu.mine.expected > 40 && lu.theirs.expected > 40, lu && { mine: lu.mine.expected, theirs: lu.theirs.expected });
       check(`${l.leagueName}: the lineup chance is a probability`, lu?.win_pct != null && lu.win_pct > 0 && lu.win_pct < 1, lu?.win_pct);
       const blind = lineupBlindSpot(g);
-      check(`${l.leagueName}: the blind-spot line appears only when the opponent starts a 0`, (blind != null) === ((lu?.theirs.zeros.length ?? 0) > 0), { blind, zeros: lu?.theirs.zeros });
-      if (blind) check(`${l.leagueName}: the blind-spot line rides in the game line`, line.includes(blind), line);
+      const expectLine = !!lu && !l.autoSub && (lu.uncounted.length > 0 || lu.uncounted_empty > 0) && lu.mine_uncounted === 0;
+      check(`${l.leagueName}: the caveat appears only for a 0 the chance does not count, outside auto-sub, with our lineup clean`, (blind != null) === expectLine, { blind, autoSub: l.autoSub, zeros: lu?.theirs.zeros, mine_uncounted: lu?.mine_uncounted });
+      for (const z of lu?.theirs.zeros ?? []) {
+        if (z.reason === "out") check(`${l.leagueName}: ${z.name} (${z.status}) is already counted by the season model, never named`, !(blind ?? "").includes(z.name), blind);
+      }
+      if (lu && l.autoSub) check(`${l.leagueName}: auto-sub league lists no uncounted 0`, lu.uncounted.length === 0 && lu.uncounted_empty === 0, lu.uncounted);
+      if (blind) {
+        check(`${l.leagueName}: the caveat rides in the game line`, line.includes(blind), line);
+        const lead = lu!.theirs.as_set > lu!.mine.as_set ? `${g.opponent} leads ${lu!.theirs.as_set.toFixed(1)} to ${lu!.mine.as_set.toFixed(1)}` : lu!.mine.as_set > lu!.theirs.as_set ? `you lead ${lu!.mine.as_set.toFixed(1)} to ${lu!.theirs.as_set.toFixed(1)}` : "level";
+        check(`${l.leagueName}: the caveat says which way the lineups as set lean, with both numbers`, blind.includes(lead), blind);
+      }
+    }
+
+    log("\n1b. The saved game row carries v2 and v3");
+    const { gameDayRows } = await import("../src/lib/decisions/emailed-calls");
+    const rows0 = gameDayRows({ userId: "eval", panel: r.panel, season: ns.season, templateVersion: "eval", sendMode: "preview", sentAt: new Date("2026-12-19T16:00:00Z") } as Parameters<typeof gameDayRows>[0]);
+    for (const l of games) {
+      const row = rows0.find((x) => x.kind === "matchup_forecast" && (x as { league_id?: string }).league_id === l.leagueId);
+      const pg = (row?.item as { playoff_game?: { v2?: { prediction_type: string; win_pct: number } | null; v3?: { prediction_type: string; win_pct: number | null } | null } } | undefined)?.playoff_game;
+      check(`${l.leagueName}: saved row has the printed v2 chance`, pg?.v2?.prediction_type === "matchup_win_odds@v2" && pg.v2.win_pct === l.game!.playoff!.odds!.game_win_pct, pg?.v2 ?? row);
+      check(`${l.leagueName}: saved row has the v3 lineup read`, pg?.v3?.prediction_type === "matchup_win_odds@v3" && pg.v3.win_pct === l.game!.playoff!.lineups!.win_pct, pg?.v3);
     }
 
     // 3 and 4: replay one real game with the opponent's top projected starter at 0.
@@ -96,27 +115,66 @@ async function main() {
       const positionOf = (id: string) => players.get(id)?.position ?? (/^[A-Z]{2,3}$/.test(id) ? "DST" : null);
       const nameOf = (id: string) => { const p = players.get(id); return p?.full_name ?? ([p?.first_name, p?.last_name].filter(Boolean).join(" ") || id); };
       const sd = 25;
-      const base = (projectionOf: (id: string) => number | null, theirBench: string[]) =>
+      // Everyone else keeps his live Sleeper status (Bucky Irving is Out on the snapshot).
+      const realStatus = (id: string) => ((players.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null);
+      // Our own 0s go to the lineup fixes and silence the caveat, so the
+      // scenarios read our starters as projected (at least 1 point).
+      const mineSet = new Set(myRow.starters);
+      const base = (o: { projectionOf: (id: string) => number | null; theirBench: string[]; statusOf?: (id: string) => string | null; byeOf?: (id: string) => boolean; autoSub?: boolean }) =>
         lineupGameRead({
           mine: { starters: myRow.starters, bench: benchOf(myId, myRow.starters) },
-          theirs: { starters: oppRow.starters, bench: theirBench },
-          projectionOf, positionOf, nameOf, weeklySd: sd,
+          theirs: { starters: oppRow.starters, bench: o.theirBench },
+          projectionOf: (id) => (mineSet.has(id) ? Math.max(1, o.projectionOf(id) ?? 0) : o.projectionOf(id)),
+          positionOf, nameOf, weeklySd: sd,
+          statusOf: (id) => (o.statusOf?.(id) ?? realStatus(id)), byeOf: o.byeOf, autoSub: o.autoSub,
         });
-      const asIs = base((id) => proj.get(id) ?? null, benchOf(oppId, oppRow.starters));
+      const real = (id: string) => proj.get(id) ?? null;
+      const asIs = base({ projectionOf: real, theirBench: benchOf(oppId, oppRow.starters) });
       const top = oppRow.starters.filter((id) => id && id !== "0").sort((a, b) => (proj.get(b) ?? 0) - (proj.get(a) ?? 0))[0];
-      const zeroed = base((id) => (id === top ? 0 : proj.get(id) ?? null), []);
-      check(`zeroing ${nameOf(top)} with no bench cover lowers their expected points`, zeroed.theirs.expected < asIs.theirs.expected, { asIs: asIs.theirs.expected, zeroed: zeroed.theirs.expected });
+      const name = nameOf(top);
+      const zeroProj = (id: string) => (id === top ? 0 : real(id));
+      const show = (lu: ReturnType<typeof lineupGameRead>) => stakesLine({ ...g, playoff: { ...g.playoff!, lineups: lu } });
+
+      const zeroed = base({ projectionOf: zeroProj, theirBench: [], statusOf: (id) => (id === top ? "Questionable" : null) });
+      check(`zeroing ${name} with no bench cover lowers their expected points`, zeroed.theirs.expected < asIs.theirs.expected, { asIs: asIs.theirs.expected, zeroed: zeroed.theirs.expected });
       check("and moves the lineup chance toward us", (zeroed.win_pct ?? 0) > (asIs.win_pct ?? 1), { asIs: asIs.win_pct, zeroed: zeroed.win_pct });
-      check("and names him as a zero", zeroed.theirs.zeros.some((z) => z.id === top), zeroed.theirs.zeros);
-      const shown = { ...g, playoff: { ...g.playoff!, lineups: zeroed } };
-      check("the game line names him and says the chance does not count lineups", (() => { const t = stakesLine(shown); return t.includes(`${g.opponent} starts `) && t.includes(nameOf(top)) && t.includes("projected for 0 points"); })(), stakesLine(shown));
-      check("the printed season-strength sentence is unchanged", stakesLine(shown).includes(GAME_CHANCE_BASIS), stakesLine(shown));
+
+      log(`\n3. ${l.leagueName}: a 0 the chance does not count (${name}, Questionable)`);
+      const q = show(zeroed);
+      check("the caveat names him with his reason", q.includes(`${name} (Questionable)`), q);
+      check("it says the chance is by season strength", q.includes("That chance is by season strength."), q);
+      const leanQ = zeroed.theirs.as_set > zeroed.mine.as_set ? `${g.opponent} leads` : "you lead";
+      check(`it says which way the lineups as set lean (${leanQ}), with numbers`, q.includes(leanQ) && q.includes(zeroed.theirs.as_set.toFixed(1)) && q.includes(zeroed.mine.as_set.toFixed(1)), q);
+      check("it never writes 'projected for 0' for a Questionable tag", !q.includes("projected for 0"), q);
+      check("the printed season-strength sentence is unchanged", q.includes(GAME_CHANCE_BASIS), q);
+
+      const bye = show(base({ projectionOf: zeroProj, theirBench: [], byeOf: (id) => id === top }));
+      check("a bye reads 'on a bye'", bye.includes(`${name} (on a bye)`), bye);
+      const row0 = show(base({ projectionOf: zeroProj, theirBench: [] }));
+      check("a healthy player with a Sleeper 0 row reads 'projected for 0'", row0.includes(`${name} (healthy, projected for 0)`), row0);
+      const none = show(base({ projectionOf: (id) => (id === top ? null : real(id)), theirBench: [] }));
+      check("no Sleeper row reads 'no projection', never 'projected for 0'", none.includes(`${name} (no projection)`) && !none.includes("projected for 0"), none);
+
+      log(`\n4. ${l.leagueName}: a 0 the chance already counts, and auto-sub`);
+      for (const st of ["Out", "IR", "PUP", "Sus"]) {
+        const out = show(base({ projectionOf: zeroProj, theirBench: [], statusOf: (id) => (id === top ? st : null) }));
+        check(`${name} ruled ${st} is already in the season model: no caveat`, !out.includes("That chance is by season strength") && !out.includes(name), out);
+      }
+      const sub = show(base({ projectionOf: zeroProj, theirBench: [], statusOf: (id) => (id === top ? "Questionable" : null), autoSub: true }));
+      check("an auto-sub league gets no caveat (Sleeper swaps the starter itself)", !sub.includes("That chance is by season strength"), sub);
+      const mineZero = lineupGameRead({
+        mine: { starters: myRow.starters, bench: [] },
+        theirs: { starters: oppRow.starters, bench: [] },
+        projectionOf: (id) => (id === top || id === myRow.starters.find((x) => x && x !== "0") ? 0 : real(id)),
+        positionOf, nameOf, weeklySd: sd,
+      });
+      check("our own uncounted 0 silences the caveat (the fixes above change our number first)", !show(mineZero).includes("That chance is by season strength"), show(mineZero));
 
       // 4. Covered: the same 0 with the whole bench available reads the bench player.
       const pos = positionOf(top);
       const cover = benchOf(oppId, oppRow.starters).filter((id) => positionOf(id) === pos && (proj.get(id) ?? 0) > 0).sort((a, b) => (proj.get(b) ?? 0) - (proj.get(a) ?? 0))[0];
       if (cover) {
-        const covered = base((id) => (id === top ? 0 : proj.get(id) ?? null), benchOf(oppId, oppRow.starters));
+        const covered = base({ projectionOf: zeroProj, theirBench: benchOf(oppId, oppRow.starters) });
         check(`a 0 with ${nameOf(cover)} on the bench reads covered (more points than no cover)`, covered.theirs.expected > zeroed.theirs.expected, { covered: covered.theirs.expected, zeroed: zeroed.theirs.expected });
       } else log(`  (no projected ${pos} on the bench to test cover)`);
     }
