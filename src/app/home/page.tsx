@@ -10,7 +10,7 @@
 
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
-import { HOME_PREVIEW_COOKIE, SIGNUP_EMAIL_COOKIE, readHomePreview, readSignupEmail } from "@/lib/auth/home-preview";
+import { HOME_PREVIEW_COOKIE, SIGNUP_EMAIL_COOKIE, readEmailReader, readHomePreview, readSignupEmail } from "@/lib/auth/home-preview";
 import { PreviewSignInLink } from "@/components/home/preview-sign-in-link";
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
@@ -56,16 +56,20 @@ export const maxDuration = 120;
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ item?: string; d?: string; s?: string; src?: string; m?: string }>;
+  searchParams: Promise<{ item?: string; d?: string; s?: string; src?: string; m?: string; r?: string }>;
 }) {
-  const { item, d: mapD, s: mapS, m: mapM, src } = await searchParams;
+  const { item, d: mapD, s: mapS, m: mapM, src, r } = await searchParams;
   const loginHref = signInHref(item ? `/home?item=${encodeURIComponent(item)}` : "/home", src);
   const user = await getOptionalUser();
   // Activation and week-2 return (#365): fire-and-forget, never throws.
   if (user) recordPageView({ event: "home_view", userId: user.id, src, enabled: flagOn("product_events", user.id) });
   // Signed out: a fresh homepage signup carries a view-only preview of its
   // Sleeper username's public leagues (no session, no account data).
-  const previewUsername = user ? null : readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now());
+  // A welcome email link carries a signed reader token (`r`): a reader signed
+  // out on this device opens their own read, and the visit counts for them.
+  const reader = user ? null : readEmailReader(r, Date.now());
+  if (reader) recordPageView({ event: "home_view", userId: reader.userId, src, enabled: flagOn("product_events", reader.userId) });
+  const previewUsername = user ? null : (readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now()) ?? reader?.username ?? null);
   const hasSignupEmail = !user && readSignupEmail((await cookies()).get(SIGNUP_EMAIL_COOKIE)?.value, Date.now()) !== null;
   // The brief's build map (/home?item=builds&d=&s=) opens straight to the map
   // the email drew, signed in or out: the signed payload is all it shows, so

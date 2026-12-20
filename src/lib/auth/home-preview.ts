@@ -82,3 +82,44 @@ export function readSignupEmail(token: string | undefined | null, now: number, k
   const email = Buffer.from(e, "base64url").toString("utf8");
   return email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email) ? email : null;
 }
+
+/**
+ * Email reader link (incident: Dec 19 welcome resend, 2 Resend clicks and 0
+ * counted app views). A welcome email's links carry `r=<token>` so a reader
+ * who is not signed in on that device opens their own read instead of a
+ * sign-in wall, and the visit is counted against their account. Same
+ * reasoning as the preview cookie: it shows PUBLIC Sleeper data for the
+ * account's own username, grants no session, no account data, no writes.
+ * A different HMAC tag from the preview token, so neither forges the other.
+ */
+export const EMAIL_READER_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+function signReader(payload: string, key: string): string {
+  return createHmac("sha256", key).update(`email_reader:${payload}`).digest("base64url");
+}
+
+export function emailReaderToken(userId: string, username: string, now: number, key = secret()): string | null {
+  if (!key || !userId || !username) return null;
+  const payload = `${Buffer.from(`${userId}:${username}`, "utf8").toString("base64url")}.${now + EMAIL_READER_TTL_MS}`;
+  return `${payload}.${signReader(payload, key)}`;
+}
+
+/** The emailed account and its Sleeper username, or null when missing, forged or expired. */
+export function readEmailReader(token: string | undefined | null, now: number, key = secret()): { userId: string; username: string } | null {
+  if (!key || !token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [body, exp, mac] = parts;
+  const expected = Buffer.from(signReader(`${body}.${exp}`, key));
+  const got = Buffer.from(mac);
+  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
+  const expiresAt = Number(exp);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) return null;
+  const decoded = Buffer.from(body, "base64url").toString("utf8");
+  const at = decoded.indexOf(":");
+  if (at <= 0) return null;
+  const userId = decoded.slice(0, at);
+  const username = decoded.slice(at + 1);
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[A-Za-z0-9_.-]{1,64}$/.test(username)) return null;
+  return { userId, username };
+}

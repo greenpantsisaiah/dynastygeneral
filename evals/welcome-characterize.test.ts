@@ -73,7 +73,7 @@ async function main() {
     const register = (await import("node:fs")).readFileSync("docs/team/claims-register.md", "utf8");
     const dflt = buildWelcomeReads(built.leagues, scouts, KEY);
     check("pending research findings are off without the flag", dflt.every((r) => r.research.every((c) => !PENDING_RESEARCH.has(c.id))));
-    check("welcome_wr_research is on only with both claims approved in the register", FLAGS.welcome_wr_research.rollout[0] === 0 || ["C-071", "C-072"].every((id) => new RegExp(`\\| ${id} \\|.*\\| approved`).test(register)));
+    check("welcome_wr_research is on only with both claims approved in the register", (FLAGS.welcome_wr_research.rollout[0] as number) === 0 || ["C-071", "C-072"].every((id) => new RegExp(`\\| ${id} \\|.*\\| approved`).test(register)));
     const wd = composeWelcomeFromLeagues({
       username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://www.dynastygeneral.app",
       unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues: built.leagues,
@@ -82,6 +82,19 @@ async function main() {
     check("without the flag the welcome prints no WR claim", !wd.text.includes(WELCOME_RESEARCH.wr_round.claim) && !wd.text.includes(WELCOME_RESEARCH.wr_age.claim) && wd.lint.length === 0, wd.lint.join(" | "));
   }
   check("all leagues: lint clean", w.lint.length === 0, w.lint.join(" | "));
+  // The recipient's copy carries the reader token on every app link and still lints clean and fits (signed-out links, Dec 20).
+  {
+    const { emailReaderToken } = await import("../src/lib/auth/home-preview");
+    const { MAX_HTML_BYTES: CLIP } = await import("../src/lib/email/trade-desk/lint");
+    const tok = emailReaderToken("8ed8dbcc-2e21-4132-af4d-accac85bf1fc", snap.user.username, now.getTime(), "eval-key")!;
+    const wr = composeWelcomeFromLeagues({
+      username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://www.dynastygeneral.app",
+      unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues: built.leagues,
+      resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now, scouts, mapKey: KEY, readerToken: tok,
+    });
+    const appLinks = [...wr.html.matchAll(/href="(https:\/\/www\.dynastygeneral\.app\/(?!api\/)[^"]*)"/g)].map((m) => m[1]);
+    check("reader token on every app link, lint clean, under the clip", appLinks.length > 0 && appLinks.every((h) => h.includes(`r=${encodeURIComponent(tok)}`)) && wr.lint.length === 0 && Buffer.byteLength(wr.html, "utf8") <= CLIP, `${appLinks.length} links, ${wr.lint.join(" | ")}`);
+  }
   // A league with no read and no tile is named, not dropped (incident #841: "league not named: Last Man Standing" blocked a send).
   {
     const oneSeason = built.leagues.find((l) => l.kind !== "dynasty" && l.kind !== "keeper");

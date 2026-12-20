@@ -264,6 +264,7 @@ import type { ActivePathCommitment } from "@/lib/strategy/path-commitment/types"
 import { SamePathThreatsCard } from "@/components/league/same-path-threats";
 import { buildPathCompetition } from "@/lib/strategy/same-path-threats/build";
 import { recordPageView, signInHref } from "@/lib/growth/product-events";
+import { readEmailReader } from "@/lib/auth/home-preview";
 import type { PathCompetition } from "@/lib/strategy/same-path-threats/build";
 import type {
   RankedArchetype,
@@ -280,6 +281,7 @@ type PageProps = {
     season?: string;
     diagnose?: string;
     src?: string;
+    r?: string;
   }>;
 };
 
@@ -326,6 +328,7 @@ async function LeagueHub({
     season: seasonParam,
     diagnose: diagnoseParam,
     src,
+    r: readerParam,
   } = await searchParams;
   const diagnose = diagnoseParam === "1";
   const issues: DiagnosticIssue[] | null = diagnose ? [] : null;
@@ -359,6 +362,11 @@ async function LeagueHub({
   const authUser = await getOptionalUser().catch(() => null);
   // Activation and week-2 return (#365): fire-and-forget, never throws.
   if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
+  else {
+    // A welcome email link opened signed out (signed reader token): count it for that account.
+    const reader = readEmailReader(readerParam, Date.now());
+    if (reader) recordPageView({ event: "league_view", userId: reader.userId, leagueId, src, enabled: flagOn("product_events", reader.userId) });
+  }
   try {
     if (authUser) {
       const supabase = await createClient();

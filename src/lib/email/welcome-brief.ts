@@ -166,6 +166,8 @@ export function whereYourTeamsStand(n: number): string {
 export const SUBJECT_BANNED_STANCES = ["Keep going", "Lean keep", "Lean sell", "Sell now", "Split", "Nothing to trade"];
 
 export interface WelcomeBriefArgs {
+  /** Signed reader token (`emailReaderToken`) so links open signed out; omitted on previews. */
+  readerToken?: string | null;
   ownerName: string;
   leagues: DeskLeague[];
   items: DecisionItem[];
@@ -705,8 +707,8 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}${unreadLine ? card(p(esc(
   out.push(useReads ? READS_METHOD : METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
   // Every link into our pages carries src=email_welcome (#365, tagEmailLinks).
-  html = tagEmailLinks(html, a.appUrl, "email_welcome", { html: true });
-  text = tagEmailLinks(text, a.appUrl, "email_welcome", { html: false });
+  html = tagEmailLinks(html, a.appUrl, "email_welcome", { html: true, reader: a.readerToken });
+  text = tagEmailLinks(text, a.appUrl, "email_welcome", { html: false, reader: a.readerToken });
 
   const lint = lintWelcomeBrief({ subject, html, text, unsubscribeUrl: a.unsubscribeUrl, mailingAddress: a.mailingAddress, leagues: a.leagues, ownerName: a.ownerName });
   if (a.preview && lint.length > 0) {
