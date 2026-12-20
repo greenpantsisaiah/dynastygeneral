@@ -141,6 +141,6 @@ function MessageArmHero({ arm, season, offseasonCard }: { arm: MessageArm; seaso
  * (design-qa round 2 on #808).
  */
 function LeadSample({ card, season }: { card: boolean; season: LandingSeason }) {
-  if (card) return <SampleOffseason />;
+  if (card) return <SampleOffseason tradesOpen />;
   return season === "offseason" ? <SampleTeamType /> : <SampleTeams />;
 }
