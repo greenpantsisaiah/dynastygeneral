@@ -139,6 +139,11 @@ export function closeCallTitle(c: CloseCall, l: LeagueLineup): string {
  * `chance: false` (the email, whose bar prints the chance) the chance sentence is left out.
  */
 export function closeCallWhy(c: CloseCall, l: LeagueLineup, opts: { chance?: boolean } = {}): string {
+  const base = closeCallReason(c, l, opts);
+  const blind = blindSpotLine(c, namerFor(l));
+  return blind ? `${base} ${blind}` : base;
+}
+function closeCallReason(c: CloseCall, l: LeagueLineup, opts: { chance?: boolean }): string {
   const withChance = opts.chance !== false;
   // The title's name form, so one player reads one way in the card ("Richardson Sr." both times, design-qa on #681).
   const nm = namerFor(l), B = nm(c.bench.name), S = nm(c.starter.name);
@@ -438,25 +443,35 @@ function toughList(ms: MatchupCall[]): string {
  * optimized for this key moment".) Names the move when it is not, and backs
  * "already your best" with the facts that were checked.
  */
-/** The named lineup moves for one league, lowercase, in the order they lock. */
+/**
+ * THE order of lineup moves on every surface (#844): earliest lock first, then fixes before game-time fallbacks before
+ * swaps and matchup calls. `lineupMoves` (the /home and league-page row, `lineupVerdict`, Coach `lineup_call`) and
+ * `collectMoves` (the Game Day moves list and order box) both sort with it, so no surface prints a 3:05 PM move first
+ * and "Then" the one that locks at noon.
+ */
+export const moveOrder = (a: { at: number; kind: number }, b: { at: number; kind: number }) => a.at - b.at || a.kind - b.kind;
+
+/** The named lineup moves for one league, lowercase, in the order they lock (`moveOrder`). */
 export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string; row?: boolean; tightFa?: boolean } = {}): string[] {
   const nm = opts.nm ?? ((n: string) => n);
-  const moves: string[] = [];
+  const moves: { at: number; kind: number; text: string }[] = [];
+  const push = (at: Date | null | undefined, kind: number, text: string) => moves.push({ at: at?.getTime() ?? Infinity, kind, text });
   for (const f of l.fixes) {
     if (f.kind === "game_time" && !f.startFallback) continue;
     const r = f.replacement;
     const at = f.kind === "game_time" ? r?.kickoff?.at : f.lock ?? r?.kickoff?.at;
+    const kind = f.kind === "game_time" ? 1 : 0;
     const by = at ? ` by ${ctWhen(at, l.asOf)} CT` : "";
     // A /home row keeps a short reason on a free-agent move ("(bye)", "(out)"); the card and box say the long one.
     const noFa = !f.freeAgent && !!f.faNone;
-    if (f.kind === "empty") moves.push(r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
-    else if (r) moves.push(`start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
-    else if (opts.row) moves.push(`replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"})${faTail(f, by, !!opts.tightFa)}`);
-    else moves.push(`replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
+    if (f.kind === "empty") push(at, kind, r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
+    else if (r) push(at, kind, `start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
+    else if (opts.row) push(at, kind, `replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"})${faTail(f, by, !!opts.tightFa)}`);
+    else push(at, kind, `replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
   }
-  for (const sw of l.swaps) moves.push(`start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
-  for (const m of calls(l)) if (m.alt) moves.push(`start ${nm(m.alt.name)} over ${nm(m.starter.name)}${opts.row ? "" : " (matchup)"}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
-  return moves;
+  for (const sw of l.swaps) push(sw.lock, 2, `start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
+  for (const m of calls(l)) if (m.alt) push(m.lock, 2, `start ${nm(m.alt.name)} over ${nm(m.starter.name)}${opts.row ? "" : " (matchup)"}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
+  return moves.sort(moveOrder).map((m) => m.text);
 }
 
 /** The first named lineup move as a sentence ("Start X over Y by 12:00 PM CT."), or null. Feeds the /home team tile. */
@@ -556,8 +571,9 @@ export function seasonLeaders(l: LeagueLineup): SeasonLeader[] {
   return out.sort((a, b) => b.benchPpg - b.starterPpg - (a.benchPpg - a.starterPpg)).slice(0, 1);
 }
 /**
- * "Skattebo averages 10.7 a game to Douglas's 7.4 (10.1 to 7.6 adjusted for sample size); with Sleeper's 8.3 and 7.5 this
- * week the engine expects 8.9 to 7.6, under the 2 points a move needs." Raw averages and the shrunk rates are said once,
+ * "Skattebo averages 10.7 a game to Douglas's 7.4 (Skattebo 10.1 and Douglas 7.6 adjusted for sample size); the engine expects
+ * Skattebo 8.9 and Douglas 7.6 this week from Sleeper's 8.3 and 7.5, under the 2 points a move needs." With the starter
+ * ahead: "..., so it has Douglas ahead" (#872). Raw averages and the shrunk rates are said once,
  * together, with what separates them (design-qa on #865), and every number sits in the order the names do.
  * The engine's numbers lead; Sleeper's are named as the input (OR39, #860).
  */
@@ -569,11 +585,19 @@ export function seasonLeaderLine(x: SeasonLeader, l: LeagueLineup): string {
     // player reads as two numbers with no word on why (design-qa on #865: "averages 12.4" then "rate 11.2").
     const bRated = x.benchRate != null && x.games >= MIN_GAMES, sRated = x.starterRate != null && x.starterGames >= MIN_GAMES;
     const noRate = (name: string, games: number) => `${name} has ${games > 0 ? countNoun(games, "game") : "no games"} for you`;
+    // Every number beside its own name: "B 10.1 and S 7.6", never "10.1 to 7.6" (it read as one player's range, #872).
+    // Each side prints its rate or why it has none, so no branch drops a fact (#873).
     const counts = bRated && sRated
-      ? `${fmt1(x.benchRate!)} to ${fmt1(x.starterRate!)} adjusted for sample size`
-      : bRated ? `${B} ${fmt1(x.benchRate!)} adjusted for sample size; ${noRate(S, x.starterGames)}` : `${noRate(B, x.games)}`;
+      ? `${B} ${fmt1(x.benchRate!)} and ${S} ${fmt1(x.starterRate!)} adjusted for sample size`
+      : bRated
+        ? `${B} ${fmt1(x.benchRate!)} adjusted for sample size; ${noRate(S, x.starterGames)}`
+        : sRated
+          ? `${noRate(B, x.games)}; ${S} ${fmt1(x.starterRate!)} adjusted for sample size`
+          : `${noRate(B, x.games)}; ${noRate(S, x.starterGames)}`;
+    // When the engine has the starter ahead this week, say so plainly; "under the bar" fits only a bench edge.
+    const verdict = x.benchExp < x.starterExp ? `so it has ${S} ahead` : `under the ${SWAP_GAP_PTS} points a move needs`;
     // The trailing period is the caller's (lines are joined with ". ").
-    return `${B} averages ${fmt1(x.benchPpg)} a game to ${S}'s ${fmt1(x.starterPpg)} (${counts}); with Sleeper's ${fmt1(x.benchProj)} and ${fmt1(x.starterProj)} this week the engine expects ${fmt1(x.benchExp)} to ${fmt1(x.starterExp)}, under the ${SWAP_GAP_PTS} points a move needs`;
+    return `${B} averages ${fmt1(x.benchPpg)} a game to ${S}'s ${fmt1(x.starterPpg)} (${counts}); the engine expects ${B} ${fmt1(x.benchExp)} and ${S} ${fmt1(x.starterExp)} this week from Sleeper's ${fmt1(x.benchProj)} and ${fmt1(x.starterProj)}, ${verdict}`;
   }
   return `${B} averages ${fmt1(x.benchPpg)} points a game to ${S}'s ${fmt1(x.starterPpg)}, but over ${x.games} games that gap is not enough for the engine to call a move`;
 }
@@ -666,12 +690,33 @@ export function projectionSwapReason(s: MoneyballSwap, B: string, S: string): st
   return `The engine expects ${B} to score ${fmt1(eb)} points and ${S} ${fmt1(es)}, so ${B} outscores him ${formatOdds(s.p_higher)} of the time. ${inputs}`;
 }
 
+/**
+ * What the engine cannot see in this pair (OR39, #861): a player whose last games came with the lead at his
+ * position out (`LineupPlayer.roleGrowth`, `vacatedLead`). One sentence, his numbers and the absent lead's, then
+ * which part of the engine's number misses it. Empty when neither player has one. It never changes the call.
+ */
+export function blindSpotLine(pair: { bench: LineupPlayer; starter: LineupPlayer }, nm: Namer = (n) => n): string {
+  const p = [pair.bench, pair.starter].find((x) => x.roleGrowth);
+  const g = p?.roleGrowth;
+  if (!p || !g) return "";
+  const P = nm(p.name);
+  const pts = joinList(g.points.map(fmt1));
+  // The rate the engine blends (shrunk, as blendInputs prints it), so one player reads one number in the card.
+  const rate = p.ppg?.shrunk ?? g.rate;
+  // His expected points blend Sleeper's projection when he has one (expectedPts), else they are his rate alone.
+  const part = p.proj != null
+    ? `a quarter of its number is his season rate of ${fmt1(rate)} a game, which counts ${countNoun(g.gamesBefore, "game")} before them`
+    : `its number is his season rate of ${fmt1(rate)} a game, which counts ${countNoun(g.gamesBefore, "game")} before them`;
+  return `${P} scored ${pts} in his last ${countNoun(g.points.length, "game")}, and ${g.lead} (${g.leadStatus}) has not played since week ${g.leadLastWeek}. The engine does not weigh that bigger role on its own: ${part}.`;
+}
+
 /** Why a swap, full names (the Moneyballer card): the engine's read, else the season-rate z. */
 export function swapWhy(s: MoneyballSwap, _surname: Namer): string {
   const b = s.bench, st = s.starter;
-  const reason = projectionSwapReason(s, b.name, st.name);
-  if (reason) return reason;
-  return `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games to ${st.name}'s ${fmt1(st.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
+  const reason = projectionSwapReason(s, b.name, st.name)
+    ?? `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games to ${st.name}'s ${fmt1(st.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
+  const blind = blindSpotLine(s);
+  return blind ? `${reason} ${blind}` : reason;
 }
 
 export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
@@ -935,7 +980,9 @@ function fallbackWhy(f: StrategistFix, surname: Namer): string {
 }
 /** The moves-panel why for a swap: the engine's read when it used projections (projectionSwapReason), else the rates. */
 function swapRowWhy(s: MoneyballSwap, surname: Namer): string {
-  return projectionSwapReason(s, surname(s.bench.name), surname(s.starter.name)) ?? rateWhy(s.bench, s.starter, surname);
+  const reason = projectionSwapReason(s, surname(s.bench.name), surname(s.starter.name)) ?? rateWhy(s.bench, s.starter, surname);
+  const blind = blindSpotLine(s, surname);
+  return blind ? `${reason} ${blind}` : reason;
 }
 
 function rateWhy(bench: LineupPlayer, starter: LineupPlayer, surname: Namer): string {
@@ -966,7 +1013,7 @@ export function collectMoves(p: LineupPanel): Move[] {
     for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
   }
   for (const m of moves) m.swing = stakesWeight(p.leagues.find((x) => x.leagueName === m.league));
-  moves.sort((a, b) => a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0) || a.kind - b.kind);
+  moves.sort((a, b) => a.at - b.at || (b.swing ?? 0) - (a.swing ?? 0) || moveOrder(a, b));
   return moves;
 }
 
@@ -1374,12 +1421,30 @@ export function oddsLine(p: LineupPanel): string {
 export function rowLine(l: LeagueLineup): string {
   const base = baseRowLine(l);
   const calls = [...(l.closeCalls ?? [])].sort((a, b) => Number(isCoinFlip(a)) - Number(isCoinFlip(b)));
-  if (!calls.length) return base;
-  for (const nm of [(n: string) => n, namerFor(l)]) {
-    const line = tidy(`${base} ${closeCallShort(calls[0], l, nm)}`);
-    if ([...line].length <= ROW_MAX_CHARS) return line;
+  // What the engine cannot see in a move (OR39, #861) comes before a held close call; a blind spot on the
+  // close call itself rides with it.
+  const swapBlind = l.swaps.find((x) => x.bench.roleGrowth || x.starter.roleGrowth);
+  const callBlind = calls[0] && (calls[0].bench.roleGrowth || calls[0].starter.roleGrowth) ? calls[0] : null;
+  const tries: ((nm: Namer) => string[])[] = [
+    (nm) => [base, swapBlind ? blindSpotShort(swapBlind, nm) : "", calls[0] ? closeCallShort(calls[0], l, nm) : "", callBlind ? blindSpotShort(callBlind, nm) : ""],
+    (nm) => [base, swapBlind ? blindSpotShort(swapBlind, nm) : "", calls[0] ? closeCallShort(calls[0], l, nm) : ""],
+    (nm) => [base, swapBlind ? blindSpotShort(swapBlind, nm) : ""],
+    (nm) => [base, calls[0] ? closeCallShort(calls[0], l, nm) : ""],
+  ];
+  for (const t of tries) {
+    for (const nm of [(n: string) => n, namerFor(l)]) {
+      const line = tidy(t(nm).filter(Boolean).join(" "));
+      if ([...line].length <= ROW_MAX_CHARS) return line;
+    }
   }
   return base;
+}
+/** The row form of blindSpotLine: "Blind spot: Allgeier scored 16.1 and 20.3 his last 2 games with Love on IR; the engine does not weigh that." */
+export function blindSpotShort(pair: { bench: LineupPlayer; starter: LineupPlayer }, nm: Namer): string {
+  const p = [pair.bench, pair.starter].find((x) => x.roleGrowth);
+  const g = p?.roleGrowth;
+  if (!p || !g) return "";
+  return `Blind spot: ${nm(p.name)} scored ${joinList(g.points.map(fmt1))} his last ${countNoun(g.points.length, "game")} with ${nm(g.lead)} ${g.leadStatus}; the engine does not weigh that.`;
 }
 function baseRowLine(l: LeagueLineup): string {
   // Cut in this order, and only while the row is over ROW_MAX_CHARS (a row that fits keeps every move, check and

@@ -44,7 +44,7 @@ import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import type { ChampionHistory, PostureCategory } from "@/lib/strategy/posture/types";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import { managerLabel } from "@/lib/coach/league-identity";
-import { bestAngles, scoutAngles, type ScoutAngle, type ScoutRoster } from "./angles";
+import { bestAngles, capPieceAngles, scoutAngles, type ScoutAngle, type ScoutRoster } from "./angles";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
 import { peakPosition } from "@/lib/players/age-curve";
@@ -52,7 +52,7 @@ import { BUILD_POSITIONS, type BuildPos } from "@/lib/strategy/build/bands";
 import { offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
 import { draftTop, offseasonRead, type OffseasonRead } from "./offseason";
-import { resolveRookieRounds } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
 
 export type ScoutLeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 
@@ -328,7 +328,7 @@ async function scoutOneLeague(args: {
   const meRoster = snap.rosters.find((r) => r.is_me) ?? null;
   const myBuild = meRoster ? buildOf.get(meRoster.roster_id) ?? null : null;
   const myRoster = meRoster ? rosterOf(meRoster.player_ids) : null;
-  const teams: ScoutTeam[] = snap.rosters.map((r) => {
+  const scouted: ScoutTeam[] = snap.rosters.map((r) => {
     const valueRank = rosterValueRank({ snap, rosterId: r.roster_id, valueOf });
     const odds = leagueOdds?.[r.roster_id] ?? null;
     let plan: PostureCategory | null = null;
@@ -374,6 +374,8 @@ async function scoutOneLeague(args: {
       angles: r.is_me ? [] : scoutAngles({ me: myBuild, them: build, plan, totalTeams, tradesPossible, myRoster, theirRoster: rosterOf(r.player_ids) }),
     };
   });
+  // One pitch per piece across the page (#867), before the best-angles line reads the cards.
+  const teams = capPieceAngles(scouted, myBuild);
   teams.sort((a, b) => Number(b.isMe) - Number(a.isMe) || (a.valueRank ?? 99) - (b.valueRank ?? 99));
   const best = bestAngles(teams.filter((t) => !t.isMe), myBuild);
 
@@ -402,7 +404,8 @@ async function scoutOneLeague(args: {
         totalTeams,
         minLost: MIN_CARD_VALUE_KEPT,
         draft: draftTop({
-          rosters: snap.rosters.map((r) => ({ roster_id: r.roster_id, wins: r.wins, losses: r.losses, ties: r.ties, label: managerLabel(r), isMe: !!r.is_me })),
+          rosters: snap.rosters.map((r) => ({ roster_id: r.roster_id, wins: r.wins, losses: r.losses, ties: r.ties, max_points: r.max_points, label: managerLabel(r), isMe: !!r.is_me })),
+          basis: draftSlotBasisFor(snap),
           tradedPicks: snap.draft.traded_picks,
           season: String(snap.season),
           rounds: resolveRookieRounds(snap.draft.rounds),

@@ -6,14 +6,14 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadPlayoffWeekSnapshot, loadRealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
+import { loadOr39Snapshot, loadPlayoffWeekSnapshot, loadRealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
 
 async function main() {
   const [username, outDir = "render-out", csvPath] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   if (!username || !csvPath) throw new Error("usage: render-game-day-from-snapshot.ts <username> <outDir> <games.csv> [--now=ISO]");
   // --pin: the committed week-15 playoff capture (izzydabomb), the cases design-qa scores against.
-  const snap = process.argv.includes("--pin") ? loadPlayoffWeekSnapshot() : loadRealLeagueSnapshot(username);
+  const snap = process.argv.includes("--pin") ? loadPlayoffWeekSnapshot() : process.argv.includes("--or39") ? loadOr39Snapshot() : loadRealLeagueSnapshot(username);
   installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--rate-only") ? "stats-only" : true });
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");

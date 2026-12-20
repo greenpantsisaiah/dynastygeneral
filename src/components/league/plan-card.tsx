@@ -10,6 +10,7 @@
 import Link from "next/link";
 import type { OtherPlansRead, PlanCard as PlanCardData } from "@/lib/strategy/posture/plan-card";
 import { planLine } from "@/lib/strategy/posture/plan-card";
+import { bottomThirdCount } from "@/lib/strategy/posture/rules";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
 import { PLAN_ORDER, distanceLine, ordinal, planMeans, planSourceLine, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
 import { PlanFeedback } from "./plan-feedback";
@@ -93,7 +94,7 @@ export function PlanCardView({
           </>
         ) : (
           <>
-            <b style={{ color: ACCENT }}>{planMeans(plan.category).split(" means ")[0]}</b> means {planMeans(plan.category).split(" means ")[1]}
+            <b style={{ color: ACCENT }}>{planMeans(plan.category, { totalTeams: plan.totalTeams }).split(" means ")[0]}</b> means {planMeans(plan.category, { totalTeams: plan.totalTeams }).split(" means ")[1]}
           </>
         )}{" "}
         {card.ranks} {card.jobLine}
@@ -121,7 +122,7 @@ export function PlanCardView({
         <summary className="cursor-pointer text-sm font-semibold">How you&apos;ll move up</summary>
         <Bar label="Roster value" rank={plan.valueRank} total={plan.totalTeams} step={plan.distance.value} />
         <Bar label="Future picks" rank={plan.futureRank} total={plan.totalTeams} step={plan.distance.picks} />
-        <div className="mt-2 text-xs text-muted-2">Shaded: bottom third, the zone where both axes read Tank.</div>
+        <div className="mt-2 text-xs text-muted-2">Shaded: bottom {bottomThirdCount(plan.totalTeams)} of {plan.totalTeams}, the zone where both axes read Tank.</div>
         <dl className="mt-3 text-sm">
           {facts.map(([k, v]) => (
             <div key={k} className="border-t border-border-soft py-1.5">
@@ -137,10 +138,10 @@ export function PlanCardView({
         <div className="mt-2 text-[13px]">
           {PLAN_ORDER.map((c) => (
             <div key={c} className={`border-t border-border-soft py-1.5 ${c === plan.category ? "bg-surface-2 pl-1.5" : ""}`}>
-              <b style={{ color: ACCENT }}>{planLine(c).split(":")[0]}</b>
+              <b style={{ color: ACCENT }}>{planLine(c, { totalTeams: plan.totalTeams }).split(":")[0]}</b>
               {/* A plan the season set contradicts its row's rank definition, so the row says why it is yours (design-qa on #776). */}
               {c === plan.category ? (plan.seasonReason ? (plan.seasonDecided ? " (you, season decided)" : " (you, set by this season)") : " (you)") : ""}
-              {planLine(c).slice(planLine(c).indexOf(":"))}
+              {planLine(c, { totalTeams: plan.totalTeams }).slice(planLine(c, { totalTeams: plan.totalTeams }).indexOf(":"))}
             </div>
           ))}
         </div>

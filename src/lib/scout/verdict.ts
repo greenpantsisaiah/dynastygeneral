@@ -22,7 +22,7 @@ export type ScoutVerdict = {
   stub: boolean;
 };
 
-const VERDICT_PROMPT = `You are the analyst team behind Dynasty General. The user wants a SCOUT REPORT on a Sleeper player's full dynasty portfolio. You're given each team's composite score, headliners, gaps, age skew, and record.
+export const VERDICT_PROMPT = `You are the analyst team behind Dynasty General. The user wants a SCOUT REPORT on a Sleeper player's full dynasty portfolio. You're given each team's composite score, headliners, gaps, age skew, and record.
 
 VOICE
 - Decisive. No hedging openers. No "it depends." No "there are several factors."

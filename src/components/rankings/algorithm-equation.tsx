@@ -15,6 +15,10 @@
  */
 
 import { useMemo, useState } from "react";
+import { agePeakBand } from "@/lib/players/age-curve";
+
+/** Peak windows printed from the canonical curve (#782). */
+const YOUTH_PEAKS = (["RB", "WR", "TE", "QB"] as const).map((p) => `${p} ${agePeakBand(p).join("-")}`).join(", ");
 
 export type AlgorithmDials = {
   /** Signed -100..+100 with 0 default. */
@@ -231,10 +235,10 @@ function ExpandedFunctions() {
       <div className="grid gap-3 lg:grid-cols-2">
         <FunctionCard
           title="Youth"
-          formula="f_Y(p) = sign(μ_pos − age) · ω_pos(age)"
+          formula="f_Y(p) = tanh((c_pos − age) / s_pos)"
           body={[
-            "Position-aware age curve with peak centers RB 24.5, WR 26.5, TE 28, QB 28.",
-            "Calibrated from 2022 to 2025 NFL starter cohort. Refit when validation surfaces drift.",
+            `Position-aware age curve, the engine's one age curve (ageCurveSigned). Peak windows ${YOUTH_PEAKS}.`,
+            "Smooth, not stepped: positive for the young end, falling through the peak window, crossing 0 late in it and negative past it.",
           ]}
         />
         <FunctionCard

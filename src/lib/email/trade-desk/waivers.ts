@@ -76,32 +76,50 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
   return `nobody on your bench should go for ${adds === 1 ? "him" : "them"}: ${parts.join("; ")}`;
 }
 
+/**
+ * The one reason a stash hold keeps its would-be drop (#818): the line answers
+ * with him alone, never with a bench scan that says "nobody should go" and then
+ * names who would. He is projected to score, he is a young stash, or he will
+ * not score but is worth more than the add.
+ */
+type HoldKeep = { name: string; v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number; perWeek: number } | null };
+function keepReason(keep: HoldKeep, adds: number, window: boolean): string {
+  const pts = projectedPtsLine(keep.projected);
+  if (pts) return `${pts}${window && keep.projected?.of ? ` over the next ${countNoun(keep.projected.of, "week")}` : ""}`;
+  if (!keep.lost_role && !keep.no_return) return "a young stash to hold";
+  // Idle and still kept means he is worth at least the add (else he would be the drop).
+  return `who will not score but is worth at least as much as ${adds === 1 ? "him" : adds === 2 ? "either of them" : "any of them"}`;
+}
+
 // "Keep X, the would-be drop, projected for 7.2 points a week": the same number the card that cuts him for an empty spot prints.
 // `start` is what this week's projections say (startWords); without it the line says only that he is a stash.
+// With a keep, his reason is the whole answer (#818); with none, `reason` is the bench scan. When every add is
+// worth less than everyone on the bench, the line says only that (no drop to name). `forWeek` names the week the
+// check is for when this week has no game (a playoff bye).
 type HoldAdd = { name: string; value: number; start?: { e: StartEdge; pos: string } | null };
-const holdLine = (leagueName: string, adds: HoldAdd[], reason: string, keep: string | null, keepProjected?: string | null, keepWeeks?: number) => {
-  const L = beforeMark(leagueName);
+const holdLine = (leagueName: string, adds: HoldAdd[], reason: string, keep: HoldKeep | null, forWeek?: number | null) => {
+  // "for week 16" bridges a name ending in "." on its own ("No claim in 777. for week 16:").
+  const lead = forWeek ? `No claim in ${leagueName.trim()} for week ${forWeek}` : `No claim in ${beforeMark(leagueName)}`;
   // keepProjected is a two-week average; once the line prints this week's numbers it says so (design-qa: one window per line).
   // The keep is the player the stash would have cut, so the line says so (#798: a bare "Keep X, 1.2 points a
   // week" read as advice nobody had asked for).
-  const keepTail = (window: boolean) =>
-    keep
-      ? `. Keep ${keep}, the would-be drop${keepProjected ? `, ${keepProjected}${window && keepWeeks ? ` over the next ${countNoun(keepWeeks, "week")}` : ""}` : ""}`
-      : "";
+  const worthLess = !!keep && adds.every((a) => a.value < keep.v);
+  const keepTail = (window: boolean) => (keep && !worthLess ? `. Keep ${keep.name}, the would-be drop, ${keepReason(keep, adds.length, window)}` : "");
+  const why = worthLess ? `${adds.length > 1 ? "they are" : "he is"} worth less than everyone on your bench` : keep ? "" : reason;
   const starts = adds.every((a) => a.start);
   if (starts && adds.length > 1) {
     // Several adds: one short item each, the shared clause once (design-qa: a 92-word Europa line on a phone).
     const none = adds.every((a) => a.start!.e.addPts == null || a.start!.e.gap < SWAP_GAP_PTS);
     const items = adds.map((a) => startItem(a.name, a.start!.e, a.start!.pos)).join("; ");
     const head = none ? "none of them would change your lineup this week, by the engine's expected points" : "the engine's expected points this week against your starters";
-    return endSentence(`No claim in ${L}: ${head}: ${items}. ${reason.charAt(0).toUpperCase()}${reason.slice(1)}${keepTail(starts)}`);
+    return endSentence(`${lead}: ${head}: ${items}${why ? `. ${why.charAt(0).toUpperCase()}${why.slice(1)}` : ""}${keepTail(starts)}`);
   }
   const said = starts
     ? `${adds[0].name} (${valuePts(adds[0].value)}) ${startWords(adds[0].start!.e, adds[0].start!.pos)}`
     : `${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} ${adds.length > 1 ? "are stashes" : "is a stash"}, not ${adds.length > 1 ? "lineup fixes" : "a lineup fix"}`;
   // endSentence: "Keep Gregory Desrosiers Jr." ends on the name's own period, never "Jr.." (#695 class).
   const inputs = starts ? startInputs(adds[0].start!.e) : "";
-  return `${endSentence(`No claim in ${L}: ${said}, and ${reason}${keepTail(starts)}`)}${inputs ? ` ${inputs}` : ""}`;
+  return `${endSentence(`${lead}: ${said}${why ? `, and ${why}` : ""}${keepTail(starts)}`)}${inputs ? ` ${inputs}` : ""}`;
 };
 
 /** One decimal, as Sleeper prints projections. */
@@ -313,6 +331,8 @@ export function waiverClaims(args: {
    * this-week comparison then (design-qa: The Final Countdown was compared on its bye week).
    */
   thisWeekCounts?: boolean;
+  /** On a playoff bye: the week of the next game, so a hold says which week it checked (#818). */
+  forWeek?: number | null;
   /**
    * The league's lineup slots (league.roster_positions). With them, a flex spot a position's count
    * includes (a SUPER_FLEX in the QB count) that another healthy player holds is not empty (#817).
@@ -362,6 +382,7 @@ export function waiverClaims(args: {
   // claim that is dropped never spends the slack or a bench player.
   const startSlack = args.rosterSpots != null ? args.rosterSpots - active : 0;
   type P = (typeof all)[number];
+  const holdKeepOf = (k: P): HoldKeep => ({ name: k.f?.name ?? k.id, v: k.v, lost_role: k.lost_role, no_return: k.no_return, projected: k.projected });
   const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean; proj?: boolean; benched?: string }[] = [];
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
@@ -522,8 +543,9 @@ export function waiverClaims(args: {
           leagueName: args.leagueName,
           position: pos,
           add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
-          keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
-          line: holdLine(args.leagueName, [{ name: add.name, value: addV, start: holdStart(add.id, pos) }], holdReason(pool), keep ? keep.f?.name ?? keep.id : null, keep ? projectedPtsLine(keep.projected) : null, keep?.projected?.of),
+          // Worth less than everyone on the bench: the line names no drop, so the hold keeps nobody (#818).
+          keep: keep && !(addV < keep.v) ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
+          line: holdLine(args.leagueName, [{ name: add.name, value: addV, start: holdStart(add.id, pos) }], holdReason(pool), keep ? holdKeepOf(keep) : null, args.forWeek),
         });
         holdKeeps.push(keep);
         holdStarts.push(holdStart(add.id, pos));
@@ -665,7 +687,7 @@ export function waiverClaims(args: {
       args.onHold?.({
         ...first,
         alsoAdds: rest.map((h) => h.add),
-        line: holdLine(args.leagueName, holds.map((h, i) => ({ name: h.add.name, value: h.add.value, start: holdStarts[i] })), holdReason(holdPools[0], holds.length), first.keep?.name ?? null, holdKeeps[0] ? projectedPtsLine(holdKeeps[0].projected) : null, holdKeeps[0]?.projected?.of),
+        line: holdLine(args.leagueName, holds.map((h, i) => ({ name: h.add.name, value: h.add.value, start: holdStarts[i] })), holdReason(holdPools[0], holds.length), holdKeeps[0] ? holdKeepOf(holdKeeps[0]) : null, args.forWeek),
       });
     } else {
       holds.forEach((h) => args.onHold?.(h));
@@ -708,7 +730,7 @@ export function waiverClaims(args: {
         dropsNeeded === 0
           ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so adding ${d.claim.add.name} needs no drop.`
           : drop && extra.length
-            ? `You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, the lowest-value players on your ${d.claim.leagueName.trim()} bench.`
+            ? endSentence(`You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, your lowest-value bench players in ${d.claim.leagueName.trim()}`)
             : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
               ? `${drop.f?.name ?? drop.id} is ${wontScoreLine({ injury: drop.f?.injury, recent: drop.recent, projected: drop.projected })}: ${drop.projected && drop.projected.of > 0 ? "he will not score for you" : "he has lost his job"}, so he goes before anyone with a role to return to.`
               : drop && drop.id === d.benched
@@ -721,7 +743,9 @@ export function waiverClaims(args: {
                     `${why(drop)} is your lowest-value bench player, and ${d.claim.add.name} passes him at ${d.claim.position} by the engine's expected points, so cutting him costs this week's lineup nothing.`
               : drop
                 ? [
-                    `${why(drop).replace(/ \(/, ` is the lowest-value player on your ${d.claim.leagueName.trim()} bench (`)}.`,
+                    // The league name ends the sentence, never sits mid-sentence (#828: "your 12 Man. bench" read as
+                    // a sentence end on a phone); it stays so the same drop in two leagues reads as two sentences.
+                    endSentence(`${why(drop)} is your lowest-value bench player in ${d.claim.leagueName.trim()}`),
                     // A player projected to score goes only to fill an empty starting spot; say so, so this card
                     // and a "Keep him" line elsewhere read as one rule (Isaiah, 2026-12-07, McMillan).
                     d.empty ? emptySpotCostLine(drop, d.claim.position) : null,
